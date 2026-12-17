@@ -271,8 +271,8 @@ fn two_lines_frame_in_order_one_exchange_at_a_time() {
     // assert pins the contract's carriage and no behaviour beyond it.
     assert_eq!(frame.dialer, Some(12345), "the frame names its dialer");
     // Its groups the rule names ride beside it, as the accept judged them
-    // (`weaver-harness-gate-contract` section 2, from the loop seam's
-    // version 6), and not the peer's whole list. Perturbation: carry none and this fails.
+    // (`weaver-harness-gate-contract` section 2), and not the peer's whole
+    // list. Perturbation: carry none and this fails.
     assert_eq!(
         frame.dialer_groups,
         Some(vec![12345, 20000]),

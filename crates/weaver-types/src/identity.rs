@@ -32,8 +32,7 @@ use serde::{Deserialize, Serialize};
 ///
 /// `groups` is the primary `gid` together with the supplementary groups
 /// `SO_PEERGROUPS` reads on the accepted connection, each once, in ascending
-/// order, so it is never empty (`weaver-types-Spec` section 3, from the loop
-/// seam's version 6). The predicate matches a group grant against it, so a
+/// order, so it is never empty (`weaver-types-Spec` section 3). The predicate matches a group grant against it, so a
 /// peer is admitted on a group it holds whether that group is its primary one
 /// or not.
 #[derive(Debug, Clone, PartialEq, Serialize)]

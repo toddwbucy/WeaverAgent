@@ -490,8 +490,8 @@ fn a_refusal_reason_quotes_client_content_within_the_echo_bound() {
 }
 
 /// **The dialer and its groups ride an inbound frame and are absent from a
-/// response**, per `weaver-harness-gate-contract` section 2 on the ruling of
-/// 2026-10-06 and from the loop seam's version 6: a frame carried from a
+/// response**, per `weaver-harness-gate-contract` section 2 on the rulings of
+/// 2026-10-06 and 2026-12-17: a frame carried from a
 /// dialer serializes both members, its groups as an array even where empty, a
 /// frame carried with none omits both, and a line without them reads as none,
 /// so a gate built before a member still parses. Perturbation: drop the serde
@@ -525,6 +525,32 @@ fn the_dialer_rides_inbound_frames_only() {
         serde_json::from_str(r#"{"octets":"QUI="}"#).expect("a member-less line reads");
     assert_eq!(bare.dialer, None);
     assert_eq!(bare.dialer_groups, None);
+}
+
+/// **A frame carrying `dialer_groups` reads in a party built before the
+/// member** (`weaver-harness-gate-contract` section 2: a harness below the
+/// loop seam's version 6 ignores it): the frame as the floor declared it
+/// before the member, a mirror here, reads the gate's frame with its octets
+/// and dialer, because the frame denies no unknown member. Perturbation: give
+/// the mirror `deny_unknown_fields`, as the frame would need to refuse the
+/// member, and this fails.
+#[test]
+fn a_frame_carrying_groups_reads_where_the_member_is_unknown() {
+    #[derive(serde::Deserialize)]
+    struct BeforeGroups {
+        octets: String,
+        #[serde(default)]
+        dialer: Option<u32>,
+    }
+    let carried = serde_json::to_string(&weaver_types::TurnFrame::carry_from(
+        b"AB",
+        1000,
+        vec![900, 1000],
+    ))
+    .expect("serializes");
+    let read: BeforeGroups = serde_json::from_str(&carried).expect("reads");
+    assert_eq!(read.octets, "QUI=");
+    assert_eq!(read.dialer, Some(1000));
 }
 
 /// The label trio round-trips through bytes, per `weaver-types-Spec` section

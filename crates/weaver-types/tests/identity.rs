@@ -44,7 +44,7 @@ fn denial_precedes_permission() {
 }
 
 /// **A group grant admits a peer holding the group as a supplementary group**,
-/// per `weaver-types-Spec` section 3 (from the loop seam's version 6): a peer
+/// per `weaver-types-Spec` section 3: a peer
 /// whose primary group the rule does not name is admitted on another group it
 /// holds, and a peer holding no named group is refused. Perturbation: match
 /// the grant against `gid` alone and the first assertion fails.

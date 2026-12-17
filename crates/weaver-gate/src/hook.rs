@@ -409,7 +409,7 @@ const NGROUPS_MAX: usize = 65_536;
 ///
 /// The identity is the kernel's and the peer never asserts it, which is why the
 /// floor derives no `Deserialize` for it. **The groups are read beside the
-/// credential**, from the loop seam's version 6: the primary gid together with
+/// credential**: the primary gid together with
 /// the supplementary groups `SO_PEERGROUPS` reports, each once, in ascending
 /// order. A read of either that fails is `None`, and the caller refuses the
 /// peer, since a group the gate could not read must not admit or deny by guess.

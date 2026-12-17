@@ -641,8 +641,8 @@ to: gate-socket-mode-is-the-boundarys-election
 **Every connection is authenticated at accept, before any byte is read.**
 The accepting call sets close-on-exec on the connection, the peer's
 credential is read with `SO_PEERCRED`, and the identity is judged by the
-floor's one predicate against the instruction's rule. **From the loop seam's version 6
-the peer's groups are read beside it**: the primary gid `SO_PEERCRED` reports, together
+floor's one predicate against the instruction's rule. **The peer's groups are read
+beside it**: the primary gid `SO_PEERCRED` reports, together
 with the supplementary groups `SO_PEERGROUPS` reports, each once in ascending order,
 into `PeerIdentity`'s `groups` (`weaver-types-Spec` section 3). The gate reads
 `SO_PEERGROUPS` into a buffer of 64 groups first, and where the call answers `ERANGE`
@@ -848,7 +848,8 @@ Closure of the channel stays only the escalation, where this crate does not answ
 2026-10-06 (#1): the `turn-frame` this crate opens inward names the connection's
 peer uid, the kernel credential the predicate judged at accept, as its `dialer`, on
 every inbound frame and never on a response, per `weaver-harness-gate-contract`
-section 2, and from the loop seam's version 6 its groups as `dialer_groups`: those of
+section 2, and its groups as `dialer_groups`, which the harness reads from the loop
+seam's version 6 and a harness below it ignores: those of
 the `groups` the predicate judged that the access rule's allowed gids name, in
 ascending order, so the harness picks the route on the same facts the gate admitted,
 and the member is bounded by the rule's gids, one per `group` route, whatever a peer

@@ -8841,7 +8841,9 @@ fn the_request_parse_refuses_every_role() {
 /// **A `system` line from every dialer refuses, and the channel stands**,
 /// per `weaver-harness-Spec` section 6.1 on the operator's ruling of
 /// 2026-12-02: a frame carrying no dialer, a frame carrying another uid, and
-/// a frame carrying the operator's own uid, the enter's `operator`, each
+/// a frame carrying the operator's own uid, the enter's `operator`, and one
+/// carrying `dialer_groups` too, which this harness, below the loop seam's
+/// version 6, takes and answers as any other frame, each
 /// answer `refused` naming the role, no seat is granted, nothing is
 /// authored, and the next frame is served. Perturbation: admit the
 /// operator's `system` line again and the third case seats a prefix, the
@@ -8881,6 +8883,10 @@ fn a_system_line_from_every_dialer_refuses_and_the_channel_stands() {
         (
             3,
             weaver_types::TurnFrame::carry_from(line, 1000, Vec::new()),
+        ),
+        (
+            4,
+            weaver_types::TurnFrame::carry_from(line, 1000, vec![900, 1000, u32::MAX]),
         ),
     ] {
         gate_peer

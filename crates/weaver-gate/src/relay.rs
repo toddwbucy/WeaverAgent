@@ -230,8 +230,8 @@ pub struct Served {
     dialer: u32,
     /// The dialer's groups the access rule names, judged at accept with the
     /// uid and carried beside it on every frame inward
-    /// (`weaver-harness-gate-contract` section 2, from the loop seam's
-    /// version 6).
+    /// (`weaver-harness-gate-contract` section 2), which the harness reads
+    /// from the loop seam's version 6.
     dialer_groups: Vec<u32>,
     /// The peer closed its writing half. A half-closed connection is a
     /// client that said its piece and awaits the answer, so the read side

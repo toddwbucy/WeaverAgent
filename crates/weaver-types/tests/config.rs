@@ -181,6 +181,40 @@ fn missing_model_binding_refuses() {
 }
 
 /// A field no organ registered refuses rather than being ignored: a mistyped
+/// **The gate's rule names at most 16 gids** (`weaver-types-Spec` section 3,
+/// the operator's ruling of 2026-12-17): sixteen parse, a seventeenth refuses
+/// `BadValue` naming `gate-instruction.access-rule.allowed-gids`, so a frame's
+/// groups never outgrow the line bound's derivation. Perturbation: let the
+/// bound pass one more, or count nothing, and the seventeenth parses.
+#[test]
+fn the_gate_rule_names_at_most_sixteen_gids() {
+    let with = |count: u32| {
+        let gids: Vec<String> = (0..count).map(|at| (3000 + at).to_string()).collect();
+        full_config().replace(
+            "allowed-gids = []",
+            &format!("allowed-gids = [{}]", gids.join(", ")),
+        )
+    };
+    let config = parse(&with(16)).expect("sixteen gids parse");
+    assert_eq!(
+        config
+            .gate_instruction
+            .expect("a gate")
+            .access_rule
+            .allowed_gids
+            .len(),
+        16
+    );
+    let err = parse(&with(17)).expect_err("a seventeenth refuses");
+    assert_eq!(err.kind, ConfigErrorKind::BadValue);
+    assert_eq!(
+        err.field,
+        Some(FieldName(
+            "gate-instruction.access-rule.allowed-gids".into()
+        ))
+    );
+}
+
 /// `tool-set` must not vanish.
 ///
 /// Perturbation: remove `deny_unknown_fields` from `AgentConfig` and the
