@@ -216,7 +216,7 @@ does not judge which process produced it: a `message.user` holds the world's wor
 a `model.output` holds the model's. A named query that reads a rule's table selects its
 `origin` column, as one reading an append's table does, and its answer is marked
 `external` (`weaver-state-Spec` section 4). The mark is open with the operator (section
-11, question 2).
+11, question 1).
 
 **Only the rules write a rule's table.** No named append names it (TF-RULE), and admin's
 Install state refuses an entry for it, or a part of one, `PromptRefused` naming
@@ -400,13 +400,12 @@ Spec's change.
 
 ## 9. The loop's keyed write
 
-**TF-WRITE. The filter stands whether or not the loop keeps its keyed `write` ask**,
-which is open with the operator (section 11, question 1). A rule never names
-`state.write`, so under the cut of 2026-12-11 a loop's write still never lands in a
-declared table (`weaver-state-Spec` section 4), whatever rules the operator lays. If the
-ask retires, no rule changes. The other state kinds are refused for the same reason: a
-`state.append` and a `state.clear` are already state's records, and a rule on
-`state.filtered` would record its own outcomes.
+**TF-WRITE. The loop keeps its keyed `write` ask**, on the operator's pick of
+2026-12-17, and the filter leaves it as it is. A rule never names `state.write`, so
+under the cut of 2026-12-11 a loop's write still never lands in a declared table
+(`weaver-state-Spec` section 4), whatever rules the operator lays. The other state kinds
+are refused for the same reason: a `state.append` and a `state.clear` are already
+state's records, and a rule on `state.filtered` would record its own outcomes.
 
 ## 10. What is enforced, and by which instrument
 
@@ -429,12 +428,11 @@ claims it.
 
 Each is on the operator's list, and stays open in this text until he answers.
 
-1. Does the loop keep its keyed `write` ask? The filter stands either way (TF-WRITE).
-2. Is every rule row marked `external`, as this text says, or does a rule's row take a
+1. Is every rule row marked `external`, as this text says, or does a rule's row take a
    mark of its own, or a finer mark by its kind?
-3. Do rules sit beside named appends and behaviour rows, as TF-BESIDE proposes, or
+2. Do rules sit beside named appends and behaviour rows, as TF-BESIDE proposes, or
    replace named appends?
-4. Does `state.filtered` record every row that landed, as this text says, or only the
+3. Does `state.filtered` record every row that landed, as this text says, or only the
    refusals? Every landing makes the agent page's marks possible from the trace alone.
 
 ## 12. Owning-document changes
