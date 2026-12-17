@@ -156,6 +156,25 @@ pub enum ReadAnswer {
     Absent,
 }
 
+/// **The `query` answer's bound**, 65280 bytes of its value's spelling, the
+/// state member's `QUERY_ANSWER_BOUND` (`weaver-harness-loop-contract`
+/// section 2.2). The harness links no organ, so the number is written here,
+/// and a value past it is malformed.
+pub const QUERY_ANSWER_BOUND: usize = 65_280;
+
+/// **The `query` answer**, per the contract's ninth ask of 2026-12-12: the
+/// member's refusal by its reason, or the value `{"columns":[...],"rows":
+/// [...],"more":B}` **carried as the raw JSON the member served**, with the
+/// answer's mark where the member named one (`weaver-state-Spec` section 4).
+#[derive(Debug, Clone)]
+pub enum QueryAnswer {
+    Refused(&'static str),
+    Answered {
+        value: Box<serde_json::value::RawValue>,
+        origin: Option<weaver_trace::Origin>,
+    },
+}
+
 /// A save point's stamp as the member answers it, per
 /// `weaver-harness-state-contract` section 2: the save point's digest, and
 /// the trace position it covers, the run and sequence of the last distillate
@@ -385,6 +404,43 @@ impl StateSeam {
             return None;
         }
         self.await_answer(ANSWER_BOUND_MS, parse_read_answer)
+    }
+
+    /// **The `query` ask**, per the contract's ninth ask of 2026-12-12: a
+    /// named query of the laid schema run by the member, `params` the object
+    /// the relay judged and spelled, awaited inside the harness's two
+    /// seconds. `None` is the contract's dead peer, as for `read`: the leg
+    /// down, the bound expired or the answer malformed, and the serve
+    /// direction retires on it. A refusal is an answer and retires nothing.
+    pub(crate) fn ask_query(
+        &mut self,
+        name: &str,
+        params: &serde_json::value::RawValue,
+    ) -> Option<QueryAnswer> {
+        if self.dead {
+            return None;
+        }
+        let answered = self.query_exchange(name, params);
+        if answered.is_none() {
+            self.dead = true;
+        }
+        answered
+    }
+
+    fn query_exchange(
+        &mut self,
+        name: &str,
+        params: &serde_json::value::RawValue,
+    ) -> Option<QueryAnswer> {
+        let frame = format!(
+            "{{\"ask\":\"query\",\"name\":{},\"params\":{}}}\n",
+            weaver_types::write_grammar::quoted(name),
+            params.get()
+        );
+        if !self.send(frame.as_bytes()) {
+            return None;
+        }
+        self.await_answer(ANSWER_BOUND_MS, parse_query_answer)
     }
 
     /// The `restored` ask, per the contract's `restored` ask of 2026-10-02: what
@@ -894,6 +950,105 @@ fn prefix_message(event: &Recalled) -> Option<weaver_traits::Message> {
         .1
         .as_str();
     serde_json::from_str(&format!("{{\"role\":{role},\"content\":{content}}}")).ok()
+}
+
+/// **Parse the query answer**, per the contract's ninth ask:
+/// `{"answer":{"query":V}}`, `{"answer":{"query":V,"origin":O}}` or
+/// `{"answer":{"query":{"refused":R}}}`, and nothing else. `R` is one of the
+/// five reasons, and a refusal carries no `origin`. `V` is exactly
+/// `columns`, a list of strings, `rows`, lists of one value for each column,
+/// and `more`, a boolean, in that order, holding no number that is not an
+/// integer, and spelled in at most [`QUERY_ANSWER_BOUND`] bytes. `O` is one
+/// of the six origins. `V` is kept as the raw JSON that crossed.
+fn parse_query_answer(line: &str) -> Option<QueryAnswer> {
+    use serde_json::value::RawValue;
+    use weaver_types::write_grammar::{Strict, parse_strict};
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Frame {
+        answer: Answer,
+    }
+    #[derive(serde::Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Answer {
+        query: Box<RawValue>,
+        #[serde(default)]
+        origin: Option<String>,
+    }
+    /// No double anywhere in the value: no frame of the seam carries one.
+    fn exact(value: &Strict) -> bool {
+        match value {
+            Strict::Number(_) => false,
+            Strict::List(items) => items.iter().all(exact),
+            Strict::Object(members) => members.iter().all(|(_, member)| exact(member)),
+            _ => true,
+        }
+    }
+    // The frame read strictly first, so a member named twice is malformed,
+    // and an `origin` present is a string: a `null` one is no absence.
+    let Strict::Object(outer) = parse_strict(line.as_bytes()).ok()? else {
+        return None;
+    };
+    let [(_, Strict::Object(inner))] = outer.as_slice() else {
+        return None;
+    };
+    let frame: Frame = serde_json::from_str(line).ok()?;
+    if inner.len() != 1 + usize::from(frame.answer.origin.is_some()) {
+        return None;
+    }
+    let value = frame.answer.query;
+    let Strict::Object(members) = parse_strict(value.get().as_bytes()).ok()? else {
+        return None;
+    };
+    if let [(member, Strict::Str(reason))] = members.as_slice()
+        && member == "refused"
+    {
+        let reason = [
+            "unknown-query",
+            "parameters",
+            "value-type",
+            "interrupted",
+            "bound",
+            "engine",
+        ]
+        .into_iter()
+        .find(|each| each == reason)?;
+        return frame
+            .answer
+            .origin
+            .is_none()
+            .then_some(QueryAnswer::Refused(reason));
+    }
+    let [
+        (c, Strict::List(columns)),
+        (r, Strict::List(rows)),
+        (m, Strict::Bool(_)),
+    ] = members.as_slice()
+    else {
+        return None;
+    };
+    let shaped = c == "columns"
+        && r == "rows"
+        && m == "more"
+        && columns.iter().all(|column| matches!(column, Strict::Str(_)))
+        && rows.iter().all(|row| {
+            matches!(row, Strict::List(values) if values.len() == columns.len() && values.iter().all(exact))
+        })
+        && value.get().len() <= QUERY_ANSWER_BOUND;
+    if !shaped {
+        return None;
+    }
+    let origin = match frame.answer.origin.as_deref() {
+        None => None,
+        Some("external") => Some(weaver_trace::Origin::External),
+        Some("tool") => Some(weaver_trace::Origin::Tool),
+        Some("model") => Some(weaver_trace::Origin::Model),
+        Some("loop") => Some(weaver_trace::Origin::Loop),
+        Some("runtime") => Some(weaver_trace::Origin::Runtime),
+        Some("operator") => Some(weaver_trace::Origin::Operator),
+        Some(_) => return None,
+    };
+    Some(QueryAnswer::Answered { value, origin })
 }
 
 /// Parse the read answer, per the contract's eighth ask:

@@ -2590,7 +2590,7 @@ the loop would read back other bytes than it wrote. Like the write, it is the lo
 seam's alone.
 
 **The seat carries the named query, 2026-12-12, with `weaver-harness-loop-contract`
-version 4**, on the operator's rulings of 2026-12-11 that the agent owns its schema and
+version 5**, on the operator's rulings of 2026-12-11 that the agent owns its schema and
 that named queries are in January. `Ports` grows one call, `query(name, params)`, the
 loop contract's row 10: the `query` ask of `weaver-harness-state-contract` section 2,
 answering the member's answer, the columns, the rows and `more`, or its refusal, or

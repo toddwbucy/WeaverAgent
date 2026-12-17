@@ -22,8 +22,9 @@ pub use serving_store::{FileCommit, FileFault, ObservedFiling, ReadFault, Servin
 
 pub use store::{
     AppendOutcome, Ask, CustodyFault, Distillate, Election, HeldWrite, ImageFacts, ORIGINS,
-    ProvenAppend, ProvenQuery, RecalledEvent, Restored, RunShape, SavePointAnswer, SchemaRefusal,
-    Store, TABLES_ANSWER_BOUND, is_shape_ask, origin_rank, parse_ask, parse_distillate,
+    ProvenAppend, ProvenQuery, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND, QUERY_TIME_BOUND,
+    QueryAnswer, RecalledEvent, Restored, RunShape, SavePointAnswer, SchemaRefusal, Store,
+    TABLES_ANSWER_BOUND, is_shape_ask, origin_rank, parse_ask, parse_distillate,
     render_finished_answer, render_grants_answer, render_identity_answer, render_read_answer,
     render_recall_answer, render_replay_answer, render_restored_answer, render_shape_answer,
     render_snapshot_answer,

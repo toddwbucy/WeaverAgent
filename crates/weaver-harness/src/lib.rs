@@ -134,7 +134,7 @@ pub use loop_relay::{HelloRefused, LOOP_VERSION, LoopRelay};
 pub use record::{Record, RecordFailure};
 pub use seat::Seat;
 pub use spawn::fork_organ;
-pub use state::{ReadAnswer, Recalled, RunShape, SessionShape, StateSeam};
+pub use state::{QueryAnswer, ReadAnswer, Recalled, RunShape, SessionShape, StateSeam};
 pub use tools::ToolResult;
 pub use weaver_trace::LoopIdentity;
 

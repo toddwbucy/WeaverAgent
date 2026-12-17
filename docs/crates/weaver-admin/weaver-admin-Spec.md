@@ -2312,9 +2312,10 @@ digest, and the count is the array's length. Then, in order:
    them. One holding a string, or any value that is not those rows, refuses
    `PromptRefused` naming `entries`, before any lock, and so does `entries.2` where no
    `entries` stands before it. So an agent holding such an entry is not carried under
-   template 1 until the query ask lands, since a loop that reads that key by `read`
-   would lose it. Choosing another template, or another key for the entry, is the
-   operator's and Weaver Web's. **Then the enter is rendered** (#743): the enter that
+   template 1, since a loop that reads that key by `read` would lose it. Moving such an
+   agent (another key for the entry, another template, or a loop changed to find the
+   rows by a named query) is the operator's and Weaver Web's, and admin converts
+   nothing. **Then the enter is rendered** (#743): the enter that
    will carry the prompt to the harness, at its widest (the run's reference of the
    length every minted one has, the largest ordinal, a reset for the longer reason,
    every binary a run may hand named in the stack, the `schema` member at
@@ -2376,11 +2377,11 @@ digest, and the count is the array's length. Then, in order:
    the newest write wins). **A row of a declared table is not found by `read`**, which
    answers from `event` and `field` by the write's key, so a `read` of the table's name
    answers the entry's value as written, the rows whole, and a loop finds one row by the
-   named query ask (`weaver-harness-loop-contract` section 2.2, row 10). So until that
-   ask lands, an existing agent recreated under template 1 has its entries installed as
-   keyed entries, an agent holding an entry keyed `entries`, or `entries.` and digits,
-   not carried under it until then (step 2), and once it lands they may be installed as rows of `entries`
-   (`weaver-types-Spec` section 2.1). The harness
+   named query ask (`weaver-harness-loop-contract` section 2.2, row 10). So an existing
+   agent recreated under template 1 has its entries installed as keyed entries, an agent
+   holding an entry keyed `entries`, or `entries.` and digits, not carried under it
+   (step 2), and they are rows of `entries` only where the operator or Weaver Web
+   installs them so (`weaver-types-Spec` section 2.1). The harness
    reports the entries' digest and count beside the prompt
    (`weaver-admin-harness-contract` section 3), and the published manifest line carries
    them (section 6).

@@ -137,7 +137,7 @@ impl Far {
 }
 
 fn hello_text() -> String {
-    format!(r#"{{"kind":"hello","version":"weaver-loop/4","wires_sha256":"{DIGEST}"}}"#)
+    format!(r#"{{"kind":"hello","version":"weaver-loop/5","wires_sha256":"{DIGEST}"}}"#)
 }
 
 fn quick() -> Bounds {
@@ -211,6 +211,8 @@ enum Call {
     Write(String, String),
     /// A read's key.
     Read(String),
+    /// A query's name and its `params` as the relay spelled them.
+    Query(String, String),
     /// The delta's messages, the step's sampling and its adapter.
     Decode(
         Vec<(String, Vec<String>)>,
@@ -238,6 +240,8 @@ struct Asked {
     rendered: (String, String),
     /// The write a found read answered, as the relay handed it.
     written: Option<weaver_trace::Written>,
+    /// A query's mark, as the relay handed it.
+    origin: Option<weaver_trace::Origin>,
 }
 
 /// The seat's reads take `&self`, so they are told apart by their answers;
@@ -278,6 +282,10 @@ struct Stand {
     refuse_write: bool,
     /// Whether a `read` finds the member silent.
     silent_member: bool,
+    /// What a `query` answers, `None` the member's silence.
+    query: Option<QueryAnswer>,
+    /// Time the seat takes in `query`, which the pass's bound counts.
+    query_takes: Duration,
     /// The scale each `fullness`, `flush` and `decode` reached the seat with,
     /// by ask, in order.
     scales: RefCell<Vec<(&'static str, Option<f32>)>>,
@@ -310,6 +318,14 @@ fn stand() -> Stand {
             }],
         }),
         answer: Answer::Done,
+        query: Some(QueryAnswer::Answered {
+            value: serde_json::value::RawValue::from_string(
+                r#"{"columns":["value"],"rows":[[{"b":1,"a":2}]],"more":false}"#.to_string(),
+            )
+            .expect("a value"),
+            origin: Some(weaver_trace::Origin::Model),
+        }),
+        query_takes: Duration::ZERO,
         halt: None,
         halt_on_wait: None,
         waits: 0,
@@ -426,6 +442,12 @@ impl Seat for Stand {
             None => ReadAnswer::Absent,
         })
     }
+    fn query(&mut self, name: &str, params: &serde_json::value::RawValue) -> Option<QueryAnswer> {
+        self.calls
+            .push(Call::Query(name.to_string(), params.get().to_string()));
+        thread::sleep(self.query_takes);
+        self.query.clone()
+    }
     fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError> {
         self.calls.push(Call::Open(request.to_string()));
         self.halt = None;
@@ -505,6 +527,7 @@ impl Seat for Stand {
         arguments: &serde_json::value::RawValue,
         value: &serde_json::value::RawValue,
         written: Option<&weaver_trace::Written>,
+        origin: Option<weaver_trace::Origin>,
     ) -> bool {
         self.asked.push(Asked {
             ask: ask.to_string(),
@@ -513,6 +536,7 @@ impl Seat for Stand {
             value: serde_json::from_str(value.get()).expect("raw JSON parses"),
             rendered: (arguments.get().to_string(), value.get().to_string()),
             written: written.cloned(),
+            origin,
         });
         // As `Ports` does: a `loop.ask` the record did not take halts the
         // pass lost.
@@ -805,6 +829,7 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
             value: value.clone(),
             rendered: (arguments.to_string(), value.to_string()),
             written: None,
+            origin: None,
         })
         .collect();
     assert_eq!(
@@ -1927,4 +1952,145 @@ fn a_read_the_member_does_not_answer_returns_null() {
     });
     assert_eq!(raw, br#"{"kind":"return","pass":1,"tag":0,"value":null}"#);
     assert_eq!(seat.asked[0].rendered.1, "null");
+}
+
+/// **A query reaches its seat call and splices its value** (the contract's
+/// row 10): the seat is called with the name and `params` spelled compactly,
+/// members in the order sent; the member's value crosses spliced, never
+/// parsed, into the `return` and the `loop.ask` alike; the mark rides on the
+/// `loop.ask` alone; a refusal returns `{"refused":r}` with no mark; a silent
+/// member returns `null`.
+///
+/// Perturbations: render the value through `serde_json::Value`, and its
+/// members sort; drop the mark from the `loop.ask`; carry the mark onto a
+/// refusal; each fails here.
+#[test]
+fn a_query_reaches_its_seat_call_and_splices_its_value() {
+    let (mut relay, far, lines) = made(wide());
+    let mut seat = stand();
+    let (result, raws) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.ask(
+            1,
+            3,
+            "query",
+            r#","name":"entry","params": { "key" : "k", "low":-9223372036854775808, "on":true }"#,
+        );
+        far.raw(3000).expect("the query's return")
+    });
+    assert!(
+        result.is_ok() || lost(&result),
+        "{result:?} {}",
+        lines.text()
+    );
+    assert_eq!(
+        String::from_utf8(raws).expect("UTF-8"),
+        r#"{"kind":"return","pass":1,"tag":3,"value":{"columns":["value"],"rows":[[{"b":1,"a":2}]],"more":false}}"#
+    );
+    let params = r#"{"key":"k","low":-9223372036854775808,"on":true}"#;
+    assert_eq!(
+        seat.calls[1],
+        Call::Query("entry".to_string(), params.to_string())
+    );
+    let asked = &seat.asked[0];
+    assert_eq!(asked.ask, "query");
+    assert_eq!(
+        asked.rendered,
+        (
+            format!(r#"{{"name":"entry","params":{params}}}"#),
+            r#"{"columns":["value"],"rows":[[{"b":1,"a":2}]],"more":false}"#.to_string()
+        )
+    );
+    assert_eq!(asked.origin, Some(weaver_trace::Origin::Model));
+    assert_eq!(asked.written, None);
+
+    let (mut relay, far, _lines) = made(wide());
+    let mut seat = stand();
+    seat.query = Some(QueryAnswer::Refused("unknown-query"));
+    let (_, refused) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.ask(1, 0, "query", r#","name":"nothing","params":{}"#);
+        let refused = far.frame().expect("a return");
+        far.end(1, 1, "null");
+        refused
+    });
+    assert_eq!(refused["value"], json!({"refused": "unknown-query"}));
+    assert_eq!(seat.asked[0].origin, None, "a refusal carries no mark");
+
+    let (mut relay, far, _lines) = made(wide());
+    let mut seat = stand();
+    seat.query = None;
+    let (_, silent) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.ask(1, 0, "query", r#","name":"entry","params":{"key":"k"}"#);
+        let silent = far.frame().expect("a return");
+        far.end(1, 1, "null");
+        silent
+    });
+    assert_eq!(silent["value"], Value::Null);
+    assert_eq!(seat.asked[0].rendered.1, "null");
+}
+
+/// **A halted pass answers a query `null` and asks the member nothing** (the
+/// contract's section 3.2), so a stop waits on no query, while its
+/// `loop.ask` is still written.
+///
+/// Perturbation: ask the seat in a halted pass, as a read does; this fails.
+#[test]
+fn a_halted_pass_answers_a_query_null_and_asks_nothing() {
+    let (mut relay, far, _lines) = made(wide());
+    let mut seat = stand();
+    seat.halt_on_wait = Some(Halt::Directive);
+    let (_, value) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.ask(1, 0, "query", r#","name":"entry","params":{"key":"k"}"#);
+        let value = far.frame().expect("a return");
+        far.end(1, 1, "null");
+        value
+    });
+    assert!(seat.halt.is_some(), "the pass halted");
+    assert_eq!(value["value"], Value::Null);
+    assert!(
+        !seat
+            .calls
+            .iter()
+            .any(|call| matches!(call, Call::Query(..))),
+        "no query reached the seat: {:?}",
+        seat.calls
+    );
+    assert_eq!(seat.asked[0].ask, "query");
+}
+
+/// **A query's time counts toward the pass's bound** (the contract's section
+/// 5, `weaver-harness-Spec` section 6), as the seat's other time does not: a
+/// seat holding each query 1.9 seconds, under the state seam's two-second
+/// answer bound, answers five queries inside the contract's 10 seconds, and
+/// the pass breaks on the sixth query's `return` send, the sum then past
+/// them, so no sixth `return` reaches the loop.
+///
+/// Perturbation: leave the query's time out of the budget, as `seated`'s is;
+/// the sixth return is then sent and this fails.
+#[test]
+fn a_querys_time_counts_toward_the_pass_bound() {
+    let (mut relay, far, lines) = made(wide());
+    let mut seat = stand();
+    seat.query_takes = Duration::from_millis(1900);
+    let (result, returned) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        let mut returned = 0;
+        for tag in 0..6 {
+            far.ask(1, tag, "query", r#","name":"entry","params":{}"#);
+            if far.frame().is_none() {
+                break;
+            }
+            returned += 1;
+        }
+        returned
+    });
+    assert!(lost(&result), "{result:?}");
+    assert_eq!(returned, 5, "five returns, none for the sixth query");
+    assert_eq!(
+        lines.text(),
+        format!("{PREFIX}the bound expired in a send\n")
+    );
 }
