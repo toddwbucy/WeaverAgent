@@ -42,7 +42,9 @@ mod agent_cgroup;
 mod channel;
 mod conclusion;
 mod containment;
+mod conversations;
 mod gate_con;
+mod held_turn;
 mod inventory;
 mod log;
 mod loop_folder;
@@ -536,6 +538,18 @@ fn dispatch_said(
             )
             .map(Said::from),
         ),
+        surface::Request::ReleaseTurn(_) => (
+            "release-turn",
+            held_turn::answer(config, weaver_types::HoldAnswer::Release, input).map(Said::from),
+        ),
+        surface::Request::RefuseTurn(_) => (
+            "refuse-turn",
+            held_turn::answer(config, weaver_types::HoldAnswer::Refuse, input).map(Said::from),
+        ),
+        surface::Request::SetConversation(_) => (
+            "set-conversation",
+            conversations::set(config, input).map(Said::from),
+        ),
         surface::Request::InstallTables(agent) => (
             "install-tables",
             tables_install::install(config, &agent, input, &mut entries_laid).map(Said::from),
@@ -693,6 +707,9 @@ fn dispatch_answer(
         | surface::Request::InstallState(_)
         | surface::Request::Seed(_)
         | surface::Request::InstallTables(_)
+        | surface::Request::ReleaseTurn(_)
+        | surface::Request::RefuseTurn(_)
+        | surface::Request::SetConversation(_)
         | surface::Request::LaySchema(_)
         | surface::Request::Restore(_)
         | surface::Request::ReadLoop(_)
@@ -1429,6 +1446,16 @@ fn judged_inventory(
     }
     judge_loop(config, agent, &mut inventory)?;
     judge_laid_schema(config, &mut inventory)?;
+    // **A serving load hands every channel's conversation on the enter**
+    // (Spec section 4, a channel's conversation), read under the run lock
+    // where the load takes it: a file that does not judge refuses
+    // `ConfigInvalid` naming `conversations`.
+    if matches!(
+        inventory.binding,
+        weaver_types::EnterBinding::Serving { .. }
+    ) {
+        inventory.conversations = conversations::read(config.territory_fd()?, config.access_gid)?;
+    }
     Ok(inventory)
 }
 
@@ -2141,6 +2168,16 @@ fn run_load(
     }
     let worker_log = start::open_log(&config.worker_log(), Some(config.file_owner()))
         .map_err(|_| LifecycleRefusal::BoundaryUnverified)?;
+    // **An install's `Seeding` run empties the channels' conversations
+    // directly before it stands** (Spec section 4, a channel's conversation),
+    // every judgment and the selection passed: from here a save point the
+    // run takes may become the next load's, published at its leave or
+    // recovered later whatever the act answers, and its routes may number
+    // the channels otherwise. A file that will not go refuses with no run
+    // stood. A refusal before this point keeps every setting.
+    if seeding.is_some() {
+        conversations::empty(config)?;
+    }
     // **The run is minted before the agent's cgroup is made**, per Spec
     // section 7 and 6.1: the record names the run its load made it for, and
     // is written before the first constituent fork. The reference is this
@@ -2839,6 +2876,17 @@ fn name_recovering(
     load_may_select_as(config, "restore", deferred)?;
     let line =
         save_points::name_at_restore(config.save_points_fd()?, config.file_owner(), named, owner)?;
+    // **The channels' conversations are emptied in the naming step** (Spec
+    // section 4, a channel's conversation), once the name is the next
+    // load's: a restore brings back the save point's routes, and a name
+    // refused keeps every setting. A file that will not go refuses, said on
+    // standard error with the name already made the latest.
+    conversations::empty(config).inspect_err(|_| {
+        diag!(
+            "weaver-admin: restore: {} is named for the next load, but the channels' conversations still stand; set or clear each channel again",
+            line.name
+        );
+    })?;
     Ok(LifecycleAnswer::RestoreNamed {
         save_point: line.digest,
         name: line.name,
@@ -2968,6 +3016,7 @@ fn enter_envelope(
                 // diagnostic inventory judges none, so its enter names none.
                 schema: enter_schema(inventory),
                 acts,
+                conversations: inventory.conversations.clone(),
             }),
         }),
     })
@@ -4794,6 +4843,11 @@ fn record_laid_into(
         entries,
         after: after.clone(),
         schema,
+        // The final line alone takes the act's note, so an intermediate line
+        // leaves it for the final one.
+        emptied: timed.is_some() && conversations::take_emptied(),
+        held: timed.as_ref().and_then(|_| held_turn::take_noted()),
+        setting: timed.as_ref().and_then(|_| conversations::take_setting()),
         timed,
         queued,
     });

@@ -236,6 +236,7 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
         }),
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     seeding_inventory(&mut inventory, Some("You are Ada."), None);
     assert_eq!(
@@ -814,6 +815,7 @@ pub(crate) fn schema_inventory() -> crate::inventory::Inventory {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     }
 }
 

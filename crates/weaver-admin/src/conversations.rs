@@ -1,0 +1,264 @@
+//! **`conversations`, each channel's current conversation, and
+//! `set-conversation`**, per `weaver-admin-Spec` section 4 (a channel's
+//! conversation) and `weaver-admin-operator-contract` section 8.19, whose
+//! state table is the authority. The file is the operator's setting, not
+//! state: it survives an unload, a serving load hands it on the enter, and
+//! every act that may change the routes empties it.
+
+use crate::ServiceConfig;
+use crate::channel::{ChannelFault, Coordination};
+use std::cell::Cell;
+use std::os::fd::BorrowedFd;
+use weaver_types::conversation::{CONVERSATIONS_HELD, ConversationLine};
+use weaver_types::{
+    ConversationAt, ConversationInput, ExchangeId, LifecycleAnswer, LifecycleDirective,
+    LifecycleRefusal, Opener, Payload, Position,
+};
+
+/// The file's name beneath the territory.
+pub(crate) const FILE: &str = "conversations";
+
+/// The temporary a setting is written to before its rename.
+const PARTIAL: &str = "conversations.partial";
+
+/// **The file's bound**: [`CONVERSATIONS_HELD`] lines at their longest, 127
+/// bytes and a newline each.
+const FILE_BOUND: u64 = CONVERSATIONS_HELD as u64 * 128;
+
+/// **How long the line waits for a serving worker's answer** (section 8.19).
+pub(crate) const SET_BOUND: std::time::Duration = std::time::Duration::from_secs(10);
+
+thread_local! {
+    /// **Whether this thread's act emptied the file**, for its `admin.log`
+    /// line (`weaver-admin-Spec` section 4): one act runs on one thread, the
+    /// binary's main one and each test's own.
+    static EMPTIED: Cell<bool> = const { Cell::new(false) };
+    /// **The setting this thread's act read**, for its `admin.log` line
+    /// (section 8.19, the record).
+    static SETTING: std::cell::RefCell<Option<(u64, Option<String>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// The setting this act read, the note taken, so the final line names it
+/// once.
+pub(crate) fn take_setting() -> Option<(u64, Option<String>)> {
+    SETTING.with(|setting| setting.borrow_mut().take())
+}
+
+/// **Whether this act emptied `conversations`**, the note taken, so the
+/// final line names it once.
+pub(crate) fn take_emptied() -> bool {
+    EMPTIED.with(|emptied| emptied.replace(false))
+}
+
+/// **`conversations` read and judged**: absent reads as none; a file that
+/// stands is judged as the schema file is (root's, the access group's, mode
+/// `0640`, one link, no access entry), refusing `BoundaryUnverified`, then by
+/// the floor's grammar, refusing `ConfigInvalid` naming `conversations`.
+pub(crate) fn read(
+    territory: BorrowedFd<'_>,
+    access_gid: u32,
+) -> Result<Vec<ConversationLine>, LifecycleRefusal> {
+    let Some(bytes) = crate::schema_lay::read_owned(territory, FILE, access_gid, FILE_BOUND)?
+    else {
+        return Ok(Vec::new());
+    };
+    let judged = if bytes.len() as u64 > FILE_BOUND {
+        Err("the file passes its bound")
+    } else {
+        weaver_types::conversation::judge_file(&bytes)
+    };
+    judged.map_err(|why| {
+        diag!("weaver-admin: the territory's {FILE} does not judge: {why}");
+        LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName(FILE.into())),
+        }
+    })
+}
+
+/// **The lines kept, by a temporary and a rename** (`weaver-admin-Spec`
+/// section 4): the temporary written root's, grouped to the access group,
+/// mode `0640` and synced, renamed over the file, and the territory synced.
+/// No line left removes the file. A failure refuses `BoundaryUnverified`
+/// before the rename, nothing changed.
+pub(crate) fn write(
+    territory: BorrowedFd<'_>,
+    owner: (u32, u32),
+    lines: &[ConversationLine],
+) -> Result<(), LifecycleRefusal> {
+    let refuse = |why: String| {
+        diag!("weaver-admin: {FILE}: {why}");
+        LifecycleRefusal::BoundaryUnverified
+    };
+    if lines.is_empty() {
+        return remove(territory).map_err(refuse);
+    }
+    let bytes = weaver_types::conversation::spell_file(lines);
+    crate::schema_lay::write_partial(territory, PARTIAL, owner, &bytes).map_err(refuse)?;
+    if let Err(e) = nix::fcntl::renameat(territory, PARTIAL, territory, FILE) {
+        let _ = crate::schema_lay::remove_stale(territory, PARTIAL);
+        return Err(refuse(format!("{PARTIAL} is not renamed: {e}")));
+    }
+    nix::unistd::fsync(territory).map_err(|e| refuse(format!("the territory is not synced: {e}")))
+}
+
+/// The file removed, and the territory synced where it stood.
+fn remove(territory: BorrowedFd<'_>) -> Result<(), String> {
+    match nix::unistd::unlinkat(territory, FILE, nix::unistd::UnlinkatFlags::NoRemoveDir) {
+        Ok(()) => {
+            nix::unistd::fsync(territory).map_err(|e| format!("the territory is not synced: {e}"))
+        }
+        Err(nix::errno::Errno::ENOENT) => Ok(()),
+        Err(e) => Err(format!("{FILE} is not removed: {e}")),
+    }
+}
+
+/// **Every setting emptied, by an act that may change the routes**
+/// (`weaver-admin-Spec` section 4): `install-state` and `install-tables`
+/// directly before their `Seeding` run stands, and `restore` once its name
+/// is the next load's, each under its locks. A file that will not go refuses
+/// `BoundaryUnverified`. The act's `admin.log` line names it once emptied,
+/// the file standing or not.
+pub(crate) fn empty(config: &ServiceConfig) -> Result<(), LifecycleRefusal> {
+    remove(config.territory_fd()?).map_err(|why| {
+        diag!("weaver-admin: {FILE}: {why}; the act changes nothing");
+        LifecycleRefusal::BoundaryUnverified
+    })?;
+    EMPTIED.with(|emptied| emptied.set(true));
+    Ok(())
+}
+
+/// **`set-conversation`'s input**: the one line read to its end within its
+/// bound, or `ConversationRefused` naming `input`, said on standard error.
+fn read_input(mut input: impl std::io::Read) -> Result<(u64, Option<String>), LifecycleRefusal> {
+    let refused = |why: &str| {
+        diag!("weaver-admin: set-conversation: the standard input names no setting: {why}");
+        LifecycleRefusal::ConversationRefused {
+            cause: ConversationInput::Input,
+        }
+    };
+    let mut bytes = Vec::new();
+    let mut chunk = [0u8; 256];
+    loop {
+        match input.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                bytes.extend_from_slice(&chunk[..n]);
+                if bytes.len() > weaver_types::conversation::SETTING_INPUT_BOUND {
+                    return Err(refused("it passes 128 bytes"));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(refused(&format!("it does not read ({e})"))),
+        }
+    }
+    weaver_types::conversation::read_setting(&bytes).map_err(refused)
+}
+
+/// **`set-conversation`** (`weaver-admin-Spec` section 4, a channel's
+/// conversation): the line read, the invocation lock taken, the setting kept
+/// first, then a serving worker told. `at` is `next_turn` where the worker
+/// took it and `next_load` otherwise, the setting kept in every case.
+pub(crate) fn set(
+    config: &ServiceConfig,
+    input: impl std::io::Read,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let (channel, conversation) = read_input(input)?;
+    SETTING.with(|setting| *setting.borrow_mut() = Some((channel, conversation.clone())));
+    let _invocation = crate::start::take_invocation_lock(
+        &config.run_directory(),
+        crate::verb_table::HolderVerb::SetConversation,
+    )?;
+    let uid = crate::invocation_cause().uid;
+    keep(config, channel, conversation.as_deref(), uid)?;
+    let at = match crate::dial_worker(config) {
+        Ok(mut coordination) => tell(
+            &mut coordination,
+            channel,
+            conversation.clone(),
+            uid,
+            SET_BOUND,
+        ),
+        Err(ChannelFault::WrongPeer { .. }) => {
+            diag!(
+                "weaver-admin: set-conversation: the coordination socket's peer is not the agent's worker; the setting is kept for the next load"
+            );
+            ConversationAt::NextLoad
+        }
+        Err(_) => ConversationAt::NextLoad,
+    };
+    Ok(LifecycleAnswer::ConversationKept {
+        channel,
+        conversation,
+        at,
+    })
+}
+
+/// **The setting kept**: the file read and judged, the channel's line
+/// replaced, added or removed, and written back. A 65th channel refuses
+/// `ConversationRefused` naming `count`, nothing written.
+pub(crate) fn keep(
+    config: &ServiceConfig,
+    channel: u64,
+    conversation: Option<&str>,
+    uid: u32,
+) -> Result<(), LifecycleRefusal> {
+    let territory = config.territory_fd()?;
+    let lines = read(territory, config.access_gid)?;
+    let Some(kept) = weaver_types::conversation::apply(&lines, channel, conversation, uid) else {
+        diag!(
+            "weaver-admin: set-conversation: {CONVERSATIONS_HELD} channels hold a conversation already; clear one first"
+        );
+        return Err(LifecycleRefusal::ConversationRefused {
+            cause: ConversationInput::Count,
+        });
+    };
+    write(territory, config.file_owner(), &kept)
+}
+
+/// **The eighth exchange**: `SetConversation` sent and the close read within
+/// `bound`. `ConversationTaken` naming the channel is `next_turn`; anything
+/// else, `OutOfOrder`, a close that does not come or a broken channel, is
+/// `next_load`, since the setting is already kept.
+pub(crate) fn tell(
+    channel: &mut Coordination,
+    position: u64,
+    conversation: Option<String>,
+    uid: u32,
+    bound: std::time::Duration,
+) -> ConversationAt {
+    let ordinal = channel.next_ordinal();
+    if channel
+        .send_directive(
+            ordinal,
+            LifecycleDirective::SetConversation {
+                channel: position,
+                conversation,
+                uid,
+            },
+        )
+        .is_err()
+    {
+        return ConversationAt::NextLoad;
+    }
+    match channel.recv_within(bound) {
+        Ok(closed)
+            if closed.exchange
+                == (ExchangeId {
+                    opener: Opener::Admin,
+                    ordinal,
+                })
+                && closed.position == Position::Close
+                && closed.payload
+                    == Payload::Answer(LifecycleAnswer::ConversationTaken {
+                        channel: position,
+                    }) =>
+        {
+            ConversationAt::NextTurn
+        }
+        _ => ConversationAt::NextLoad,
+    }
+}
+
+#[cfg(test)]
+mod tests;

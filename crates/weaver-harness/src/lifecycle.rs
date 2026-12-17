@@ -2327,6 +2327,22 @@ impl Harness {
                 self.answer(connection, &exchange, answer)?;
                 Ok(None)
             }
+            // **A held turn's answer finds no hold** (`weaver-admin-harness-contract`
+            // section 3, the seventh exchange, its "Not held" row): no loop
+            // holds a turn until the loop children of
+            // `state-management-spec-15` (D4b), so an entered run answers
+            // `NotHeld` naming the answer's run and turn, authoring nothing.
+            // A channel's conversation (the eighth exchange) falls to the
+            // arm below until then, `OutOfOrder`, which admin keeps as
+            // `next_load`: a serving run's turns name no conversation yet.
+            (ChannelState::Entered(_), LifecycleDirective::HeldTurn { run, turn, .. }) => {
+                self.refuse(
+                    connection,
+                    &exchange,
+                    LifecycleRefusal::NotHeld { run, turn },
+                )?;
+                Ok(None)
+            }
             // Every other pairing is out of order for the position. The left
             // position is terminal, so a directive of any kind arriving after
             // a leave answers the same refusal.

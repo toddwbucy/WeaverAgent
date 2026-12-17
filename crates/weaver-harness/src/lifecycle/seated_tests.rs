@@ -389,6 +389,7 @@ fn enter_seated_with(
         wires: Some(election.clone()),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
     let mut payload = payload;
     let acts_memfd = acts.map(|records| {

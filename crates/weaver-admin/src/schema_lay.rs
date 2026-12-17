@@ -64,13 +64,33 @@ pub(crate) fn read_laid(
     territory: BorrowedFd<'_>,
     access_gid: u32,
 ) -> Result<Option<Vec<u8>>, LifecycleRefusal> {
+    read_owned(
+        territory,
+        SCHEMA_FILE,
+        access_gid,
+        weaver_types::SCHEMA_FILE_BOUND as u64,
+    )
+}
+
+/// **A root-owned file of the territory, read as [`read_laid`] reads the
+/// schema**: `name` absent answers `None`; otherwise a regular file of one
+/// link, root's, grouped to the access group, mode `0640` and carrying no
+/// access-control entry, each failure refusing `BoundaryUnverified` said on
+/// standard error. At most `bound` bytes and one past are read, so a caller
+/// tells a file past its bound by the length.
+pub(crate) fn read_owned(
+    territory: BorrowedFd<'_>,
+    name: &str,
+    access_gid: u32,
+    bound: u64,
+) -> Result<Option<Vec<u8>>, LifecycleRefusal> {
     let refuse = |what: &str| {
-        diag!("weaver-admin: the territory's {SCHEMA_FILE} {what}");
+        diag!("weaver-admin: the territory's {name} {what}");
         LifecycleRefusal::BoundaryUnverified
     };
     let fd = match nix::fcntl::openat(
         territory,
-        SCHEMA_FILE,
+        name,
         OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC,
         nix::sys::stat::Mode::empty(),
     ) {
@@ -111,7 +131,7 @@ pub(crate) fn read_laid(
     }
     let mut bytes = Vec::new();
     (&file)
-        .take(weaver_types::SCHEMA_FILE_BOUND as u64 + 1)
+        .take(bound + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| refuse("does not read"))?;
     Ok(Some(bytes))
@@ -210,7 +230,7 @@ fn with_key(source: &str, frame: &StateSchema) -> String {
 }
 
 /// A stale temporary a killed lay left, removed under the locks.
-fn remove_stale(territory: BorrowedFd<'_>, name: &str) -> Result<(), String> {
+pub(crate) fn remove_stale(territory: BorrowedFd<'_>, name: &str) -> Result<(), String> {
     match nix::unistd::unlinkat(territory, name, nix::unistd::UnlinkatFlags::NoRemoveDir) {
         Ok(()) | Err(nix::errno::Errno::ENOENT) => Ok(()),
         Err(e) => Err(format!("a stale {name} is not removed: {e}")),
@@ -220,7 +240,7 @@ fn remove_stale(territory: BorrowedFd<'_>, name: &str) -> Result<(), String> {
 /// **A temporary made beneath the territory with `O_EXCL`**, set through its
 /// descriptor to `owner` and mode `0640`, written and synced. A failure
 /// removes it.
-fn write_partial(
+pub(crate) fn write_partial(
     territory: BorrowedFd<'_>,
     name: &str,
     owner: (u32, u32),

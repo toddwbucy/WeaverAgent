@@ -644,6 +644,13 @@ turn in flight; the harness judges no channel against the routes, since a channe
 no route names starts no turn; admin writes no line of the record, and the harness
 never reads admin's file.
 
+**The harness's side of these two exchanges is a stub until the loop's code act D4b**
+(`weaver-harness-Spec` section 2.5): it answers every `HeldTurn` `NotHeld` and every
+`SetConversation` `OutOfOrder`, authoring nothing, and carries the enter's
+`conversations` unread. Admin's side is whole, so its lines answer `NotHeld` and
+`next_load` until then, as the two tables above read for a run that holds no turn and
+one whose leave is pending.
+
 **Observe the run.** Opened by admin, added 2026-09-04 per issue #435 as the observation
 exchange this contract's parties named as owed on 2026-08-06. Admin asks what stands and
 carries nothing. During pending Diagnostic setup or while a refused partial Diagnostic

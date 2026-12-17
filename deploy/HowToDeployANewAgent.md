@@ -58,6 +58,7 @@ table.
 | Trace sink | `<territory>/trace.ndjson` | made by create-agent before the first load, root:weaver-<name>-trace 0640, so the member cannot read it, and admin opens it append-only at load and leaves its owner and mode alone |
 | Declaration | `<territory>/agent.toml` | root:weaver-<name>-admin 0640, written by create-agent as root; you edit it with `sudoedit`, and admin refuses any other owner, group or mode |
 | Prompt draft | `<territory>/system-prompt.md` | root:weaver-<name>-admin 0640, written by create-agent; you read it through the access group and install it from a root shell with admin's `install-state`, while the agent is unloaded (section 4) |
+| Each channel's conversation | `<territory>/conversations` | made by admin's `set-conversation`, root:weaver-<name>-admin 0640, one line per channel, absent where none is set; `install-state`, `install-tables` and `restore` empty it |
 | Operations and worker logs | `<territory>/admin.log` and `worker.log` | made by admin at the first verb, root:weaver-<name>-admin 0640 |
 | Published save points and their manifest | `<territory>/save-points/`: `<YYYYMMDDTHHMMSSZ>-<digest>.save-point` and `save-points.manifest` | the directory root:weaver-<name>-admin 0750; each save point root:weaver-<name>-admin 0640, the manifest root 0644, all written by admin |
 | Agent root, which is the admission | `/etc/weaver/admin/<name>/`: `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root` (and `library-path`, `headroom-bytes`, `load-bound-seconds`, `shell-binary` where the stack record has them), copied from the stack record, `gate-con-binary` copied from it too where it names one (written by `bootstrap-stack.sh` or `update-stack.sh` from `--gate-con`) with `gate-con-config` and `gate-con-key` beside it, plus `models-root` (the stack record's, or `/mnt/weaver/models` where it names none), `territory` (the territory's path), `operator` (the operator's uid, 0 where root is the operator) and `roles.toml` (`trace-reader = "weaver-admin"`) | root, directory 0755, files 0644, and admin refuses a root that is not root-owned or is group- or world-writable |
@@ -607,8 +608,8 @@ sudo cat -- "$T/system-prompt.md" \
 | sudo "$ADMIN" install-state $N
 ```
 
-`install-state` is `seed` renamed, and `seed` stays its alias while the service speaks
-version 8: the same verb under either word, whose records name the word typed.
+`install-state` is `seed` renamed, and `seed` stays its alias until the service's
+version 10: the same verb under either word, whose records name the word typed.
 
 It answers `{"kind":"prompt_seeded","sha256":...,"bytes":...,"save_point":...}`: the
 prompt's digest and size and the save point now the manifest's latest. The prompt is at
@@ -702,7 +703,11 @@ reads back the prompt the next load seats, `save_points` lists what a load can r
 and `restore_named` names one. An agent made before version 4 has no `seed`,
 `read-prompt` or `list-save-points` line in its sudo rule, and is recreated. One made
 before version 8 has no `install-state` or `lay-schema` line, so on a connection of
-version 8 its `install_prompt` answers `not_granted`, and it is recreated too. `deploy/prompt-trial.py` drives those four
+version 8 its `install_prompt` answers `not_granted`, and it is recreated too. One made
+before version 9 has no `release-turn`, `refuse-turn`, `install-tables` or
+`set-conversation` line, so on a connection of version 9 a `held_turn`, an
+`install_tables` or a `set_conversation` answers `not_granted`, and it is recreated too
+(`weaver-admin-operator-contract` sections 8.17 to 8.19). `deploy/prompt-trial.py` drives those four
 asks against the standing service as the connector's account, then reads the next
 load's `seated` from the trace; its header gives both command lines.
 
@@ -804,13 +809,14 @@ for the box's weaver-admin account, which `weaver-admin-service` runs as:
 
 ```text
 Defaults:weaver-admin !pam_session
-weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt/weaver/bin/weaver-admin validate <name>, /opt/weaver/bin/weaver-admin load <name>, /opt/weaver/bin/weaver-admin unload <name>, /opt/weaver/bin/weaver-admin stop <name>, /opt/weaver/bin/weaver-admin save-point <name>, /opt/weaver/bin/weaver-admin restore <name>, /opt/weaver/bin/weaver-admin force-unload <name>, /opt/weaver/bin/weaver-admin read-loop <name>, /opt/weaver/bin/weaver-admin install-loop <name>, /opt/weaver/bin/weaver-admin gate-request <name>, /opt/weaver/bin/weaver-admin gate-adopt <name>, /opt/weaver/bin/weaver-admin seed <name>, /opt/weaver/bin/weaver-admin read-prompt <name>, /opt/weaver/bin/weaver-admin list-save-points <name>, /opt/weaver/bin/weaver-admin check-model <name>, /opt/weaver/bin/weaver-admin lay-schema <name>, /opt/weaver/bin/weaver-admin install-state <name>
+weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt/weaver/bin/weaver-admin validate <name>, /opt/weaver/bin/weaver-admin load <name>, /opt/weaver/bin/weaver-admin unload <name>, /opt/weaver/bin/weaver-admin stop <name>, /opt/weaver/bin/weaver-admin save-point <name>, /opt/weaver/bin/weaver-admin restore <name>, /opt/weaver/bin/weaver-admin force-unload <name>, /opt/weaver/bin/weaver-admin read-loop <name>, /opt/weaver/bin/weaver-admin install-loop <name>, /opt/weaver/bin/weaver-admin gate-request <name>, /opt/weaver/bin/weaver-admin gate-adopt <name>, /opt/weaver/bin/weaver-admin seed <name>, /opt/weaver/bin/weaver-admin read-prompt <name>, /opt/weaver/bin/weaver-admin list-save-points <name>, /opt/weaver/bin/weaver-admin check-model <name>, /opt/weaver/bin/weaver-admin lay-schema <name>, /opt/weaver/bin/weaver-admin install-state <name>, /opt/weaver/bin/weaver-admin release-turn <name>, /opt/weaver/bin/weaver-admin refuse-turn <name>, /opt/weaver/bin/weaver-admin install-tables <name>, /opt/weaver/bin/weaver-admin set-conversation <name>
 ```
 
-That is the operator role's eighteen lines, `seed` staying as `install-state`'s alias
-while the service speaks version 8. The observer role's rule grants `show`,
+That is the operator role's twenty-two lines, `seed` staying as `install-state`'s
+alias until the service's version 10. The observer role's rule grants `show`,
 `read-loop`, `read-prompt` and `list-save-points` alone, and never `seed`,
-`install-state`, `lay-schema` or `check-model`. Each grant is one fixed command
+`install-state`, `lay-schema`, `check-model`, `release-turn`, `refuse-turn`,
+`install-tables` or `set-conversation`. Each grant is one fixed command
 line, so the service can pass no argument of its own, and it runs them with `sudo -n`.
 **The `load` line stands as an operator's load does**: admin's start step moves it out
 of the service's unit into the agent's own scope (`weaver-admin-Spec` section 6.1), so

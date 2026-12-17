@@ -899,6 +899,8 @@ fn dispatch_at(
             | LifecycleDirective::Enter { .. }
             | LifecycleDirective::Leave { .. }
             | LifecycleDirective::Stop { .. }
+            | LifecycleDirective::HeldTurn { .. }
+            | LifecycleDirective::SetConversation { .. }
             | LifecycleDirective::Observe
             | LifecycleDirective::Admit { .. }
             | LifecycleDirective::Release

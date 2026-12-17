@@ -43,6 +43,7 @@ pub(super) fn seeding_payload(prompt: &str) -> weaver_types::EnterPayload {
         wires: None,
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     }
 }
 

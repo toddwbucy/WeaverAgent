@@ -51,6 +51,20 @@ pub struct Act {
     /// Spec section 4, the schema, laid. The sha256 and the byte count are
     /// `laid`'s.
     pub schema: Option<SchemaLogged>,
+    /// **For an act's final line, whether it emptied `conversations`**
+    /// (`weaver-admin-Spec` section 4, a channel's conversation):
+    /// `install-state`, `install-tables` and `restore` name it once emptied,
+    /// spelled `"conversations":"emptied"`.
+    pub emptied: bool,
+    /// **For a held turn's answer, the run and the turn it named**
+    /// (`weaver-admin-operator-contract` section 8.17, the record), each a
+    /// JSON string, spelled `"run"` and `"turn"`; `None` where the line did
+    /// not read.
+    pub held: Option<(String, String)>,
+    /// **For `set-conversation`, the channel and the conversation it kept**
+    /// (section 8.19, the record), spelled `"channel"` and `"conversation"`,
+    /// a cleared channel's `null`; `None` where the line did not read.
+    pub setting: Option<(u64, Option<String>)>,
     /// **For an act's final line, its time** (Spec section 8, the two
     /// clocks): its `act`, its start's wall reading and its duration, and the
     /// end's wall reading, which stands as the line's `wall_ms`. Absent on an
@@ -237,6 +251,17 @@ impl OperationsLog {
         }
         if !act.after.is_empty() {
             line.insert("after".into(), act.after.clone().into());
+        }
+        if act.emptied {
+            line.insert("conversations".into(), "emptied".into());
+        }
+        if let Some((run, turn)) = &act.held {
+            line.insert("run".into(), run.clone().into());
+            line.insert("turn".into(), turn.clone().into());
+        }
+        if let Some((channel, conversation)) = &act.setting {
+            line.insert("channel".into(), (*channel).into());
+            line.insert("conversation".into(), conversation.clone().into());
         }
         if let Some(schema) = &act.schema {
             line.insert(

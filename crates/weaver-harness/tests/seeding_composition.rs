@@ -238,6 +238,7 @@ fn seeding_enter(
             wires: None,
             schema: None,
             acts: None,
+            conversations: Vec::new(),
         }),
     }
 }

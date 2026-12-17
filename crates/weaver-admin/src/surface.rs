@@ -52,6 +52,15 @@ pub enum Request {
     /// keeps the rest of the agent's state, per `weaver-admin-Spec` section 4,
     /// the nine tables.
     InstallTables(AgentName),
+    /// Release a held turn named on standard input, per `weaver-admin-Spec`
+    /// section 4, the held turn: no lock, the seventh exchange.
+    ReleaseTurn(AgentName),
+    /// Refuse a held turn named on standard input, as [`Request::ReleaseTurn`].
+    RefuseTurn(AgentName),
+    /// Keep a channel's conversation named on standard input and tell a
+    /// serving worker, per `weaver-admin-Spec` section 4, a channel's
+    /// conversation.
+    SetConversation(AgentName),
     /// Lay the agent's schema file from the frame on standard input and
     /// write the declaration's `[state-schema]`, per `weaver-admin-Spec`
     /// section 4, the schema, laid.
@@ -93,6 +102,9 @@ impl Request {
             Request::InstallState(_) => "install-state",
             Request::Seed(_) => "seed",
             Request::InstallTables(_) => "install-tables",
+            Request::ReleaseTurn(_) => "release-turn",
+            Request::RefuseTurn(_) => "refuse-turn",
+            Request::SetConversation(_) => "set-conversation",
             Request::LaySchema(_) => "lay-schema",
             Request::ReadPrompt(_) => "read-prompt",
             Request::ListSavePoints(_) => "list-save-points",
@@ -118,6 +130,9 @@ impl Request {
             | Request::InstallState(agent)
             | Request::Seed(agent)
             | Request::InstallTables(agent)
+            | Request::ReleaseTurn(agent)
+            | Request::RefuseTurn(agent)
+            | Request::SetConversation(agent)
             | Request::LaySchema(agent)
             | Request::ReadLoop(agent)
             | Request::ReadPrompt(agent)
@@ -187,6 +202,9 @@ where
         "install-state" => Ok(Request::InstallState(named(rest)?)),
         "seed" => Ok(Request::Seed(named(rest)?)),
         "install-tables" => Ok(Request::InstallTables(named(rest)?)),
+        "release-turn" => Ok(Request::ReleaseTurn(named(rest)?)),
+        "refuse-turn" => Ok(Request::RefuseTurn(named(rest)?)),
+        "set-conversation" => Ok(Request::SetConversation(named(rest)?)),
         "lay-schema" => Ok(Request::LaySchema(named(rest)?)),
         "read-prompt" => Ok(Request::ReadPrompt(named(rest)?)),
         "list-save-points" => Ok(Request::ListSavePoints(named(rest)?)),

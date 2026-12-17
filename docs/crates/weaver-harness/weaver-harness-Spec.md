@@ -1072,6 +1072,17 @@ harness reads its route's conversation and writes it on the `turn.started` as
 change taken while a turn is in flight holds from that channel's next `turn.started`.
 No loop sets it, and the dialer's line carries no key.
 
+**Until the loop's code act D4b, the harness's side of the held turn's and the
+conversation's exchanges is a stub** (`state-management-spec-15`'s code plan): the
+version 9 act lands admin's lines, the service's asks and the enter's
+`conversations`, and no child of it changes the serving turn. Meanwhile the harness
+answers every `HeldTurn` `NotHeld`, naming the asked run and turn, since no ask holds a
+turn yet, and every `SetConversation` `OutOfOrder`, authoring nothing for either. It
+takes the enter's `conversations` and reads none, authors no `conversation.set`, and a
+`turn.started` names no conversation. So `release-turn` and `refuse-turn` answer
+`NotHeld`, and `set-conversation` answers `next_load`, its setting kept for the first
+load D4b serves (`weaver-admin-harness-contract` section 3).
+
 | State (one runner) | Entered when | Leaves to | What holds |
 | --- | --- | --- | --- |
 | Starting | its launcher forks, after the gate stands | Idle, at a right `hello`; Failed otherwise | no pass is sent to it |

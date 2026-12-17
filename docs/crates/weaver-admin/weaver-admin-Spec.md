@@ -2125,9 +2125,13 @@ bytes as the enter spells it, `"conversations":` and the array with each line at
 longest, 127 bytes, and the enter's complete-envelope check stands as before. A file
 that fails the floor's judgment refuses the load `ConfigInvalid` naming
 `conversations`. **Every act that may change the routes empties it**: `install-state`
-and `install-tables`, in the step that publishes the run's save point, and `restore`,
-in the step that names the save point the next load seats, since a restore brings back
-the save point's routes (`state-management-spec-15` section 8). Each may number the
+and `install-tables` directly before their `Seeding` run stands, once every judgment
+and the selection have passed, since from then a save point the run takes may become
+the next load's, published at the leave or recovered later whatever the act answers;
+and `restore` in the step that names the save point the next load seats, once the name
+is made the latest, since a restore brings back the save point's routes
+(`state-management-spec-15` section 8). A refusal before that point keeps every
+setting, and a file that will not go refuses `BoundaryUnverified`. Each may number the
 channels otherwise, so the operator sets each channel again. Each of those acts'
 `admin.log` lines names `conversations` emptied, and the next serving run's record
 opens with no `conversation.set`. Its own `admin.log` line names the channel, the

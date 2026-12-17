@@ -28,7 +28,14 @@
 //! `lay-schema`, and `install_state`, `seed_state` renamed and run as
 //! `install-state`, which `install_prompt` also runs at version 8; its
 //! grants name eighteen, `seed` staying among them as `install-state`'s
-//! alias, which `seed_state` still runs. It runs the
+//! alias, which `seed_state` still runs. Version 9 adds three control asks
+//! (sections 8.17 to 8.19): `held_turn`, run as `release-turn` or
+//! `refuse-turn` by its answer with the held turn's line on standard input,
+//! `install_tables`, framed as `install_state` is and run as
+//! `install-tables` with the tables form's line, and `set_conversation`, run
+//! as `set-conversation` with the setting's line; its grants name
+//! twenty-two, and its `lay_schema` line asks that the schema declare
+//! `routes`. It runs the
 //! root program `weaver-admin` only through sudo, one fixed line per verb or
 //! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
 //! files with the root program, the name rule and the random source, and
@@ -62,7 +69,7 @@ const LISTENER_FD: RawFd = 3;
 
 /// The contract version this service speaks, section 8.2, and every version
 /// at or below it, each answered as it was written.
-const VERSION: u64 = 8;
+const VERSION: u64 = 9;
 
 /// The first version whose `ran` and `fault` carry the run's time,
 /// `started_ms` and `elapsed_ms` (section 8.15).
@@ -109,6 +116,27 @@ const SCHEMA_LINES: [&str; 2] = ["lay-schema", "install-state"];
 /// The first version that speaks the schema laid and Install state, and
 /// whose `install_prompt` runs `install-state` (section 8.16).
 const INSTALL_STATE: u64 = 8;
+
+/// **Version 9's four lines** (sections 8.17 to 8.19), named after
+/// `install-state` in a grants answer of a version 9 connection:
+/// `release-turn` and `refuse-turn`, which `held_turn` runs by its answer,
+/// `install-tables`, which `install_tables` runs, and `set-conversation`,
+/// which `set_conversation` runs. None is a verb of the `verb` ask.
+const CONTROL_LINES: [&str; 4] = [
+    "release-turn",
+    "refuse-turn",
+    "install-tables",
+    "set-conversation",
+];
+
+/// The first version that speaks the held turn, the nine tables installed
+/// alone and a channel's conversation (sections 8.17 to 8.19), and whose
+/// `lay_schema` line asks that the schema declare `routes` (section 8.16).
+const CONTROL_ASKS: u64 = 9;
+
+/// A held turn's `run` or `turn`, section 8.17: 1 to 256 bytes, no control
+/// character.
+const HOLD_PART_BOUND: usize = weaver_types::conversation::HOLD_PART_BOUND;
 
 /// A `restore_named`'s save point, section 8.12: a published name or a
 /// 64-hex digest, at most 255 bytes, the root program's bound on the name.
@@ -983,10 +1011,15 @@ enum Ask {
         line: &'static str,
         principal: String,
     },
-    /// Version 4's `restore_named`: the verb `restore`, its standard input
-    /// the one line `{"save_point":"<value>"}`.
-    Named {
-        save_point: String,
+    /// Version 4's `restore_named`, the verb `restore` with the one line
+    /// `{"save_point":"<value>"}`, version 9's `held_turn`, the line of its
+    /// answer with `{"run":"<run>","turn":"<turn>"}`, or version 9's
+    /// `set_conversation`, `set-conversation` with
+    /// `{"channel":P,"conversation":"<c>"}`: the root line `line`, its
+    /// standard input the one line `said` and the end of input.
+    Lined {
+        line: &'static str,
+        said: String,
         principal: String,
     },
 }
@@ -999,8 +1032,16 @@ enum FrameForm {
     Plain,
     /// `,"form":"state"`, the state form of sections 8.14 and 8.16.
     State,
-    /// `,"form":"schema","version":V,"origin":"<string>"`, a `lay_schema`'s.
-    Schema { version: u64, origin: String },
+    /// `,"form":"schema","version":V,"origin":"<string>"`, a `lay_schema`'s,
+    /// then `,"routes":"required"` where the connection is of version 9 or
+    /// later (section 8.16).
+    Schema {
+        version: u64,
+        origin: String,
+        routes: bool,
+    },
+    /// `,"form":"tables"`, an `install_tables`'s (section 8.18).
+    Tables,
 }
 
 impl FrameForm {
@@ -1009,12 +1050,22 @@ impl FrameForm {
         match self {
             FrameForm::Plain => String::new(),
             FrameForm::State => r#","form":"state""#.into(),
-            FrameForm::Schema { version, origin } => {
+            FrameForm::Schema {
+                version,
+                origin,
+                routes,
+            } => {
                 format!(
-                    r#","form":"schema","version":{version},"origin":{}"#,
-                    js(origin)
+                    r#","form":"schema","version":{version},"origin":{}{}"#,
+                    js(origin),
+                    if *routes {
+                        r#","routes":"required""#
+                    } else {
+                        ""
+                    }
                 )
             }
+            FrameForm::Tables => r#","form":"tables""#.into(),
         }
     }
 }
@@ -1079,11 +1130,13 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     let check_asks = version >= 5;
     let state_asks = version >= 6;
     let schema_asks = version >= INSTALL_STATE;
+    let control_asks = version >= CONTROL_ASKS;
     let framed = (loop_asks && tag == "install_loop")
         || (gate_asks && tag == "gate_adopt")
         || (prompt_asks && tag == "install_prompt")
         || (state_asks && tag == "seed_state")
-        || (schema_asks && (tag == "install_state" || tag == "lay_schema"));
+        || (schema_asks && (tag == "install_state" || tag == "lay_schema"))
+        || (control_asks && tag == "install_tables");
     if body.contains_key("length") && !framed {
         return Err(malformed(match version {
             1 => "an ask naming length is not of version 1",
@@ -1095,8 +1148,11 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
             6 | 7 => {
                 "an ask naming length is an install_loop, a gate_adopt, an install_prompt or a seed_state alone"
             }
-            _ => {
+            8 => {
                 "an ask naming length is an install_loop, a gate_adopt, an install_prompt, a seed_state, an install_state or a lay_schema alone"
+            }
+            _ => {
+                "an ask naming length is an install_loop, a gate_adopt, an install_prompt, a seed_state, an install_state, a lay_schema or an install_tables alone"
             }
         }));
     }
@@ -1144,8 +1200,78 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                     malformed("the frame's origin is not 1 to 255 printable ASCII bytes")
                 })?
                 .to_string();
-            judge_frame(body, "lay-schema", SCHEMA_FRAME_BOUND)
-                .map(|ask| with_form(ask, FrameForm::Schema { version, origin }))
+            judge_frame(body, "lay-schema", SCHEMA_FRAME_BOUND).map(|ask| {
+                with_form(
+                    ask,
+                    FrameForm::Schema {
+                        version,
+                        origin,
+                        routes: control_asks,
+                    },
+                )
+            })
+        }
+        // **`install_tables` is `install_state`'s frame carrying tables
+        // only** (section 8.18), at the state form's bound, run on
+        // `install-tables` with the tables form's line.
+        "install_tables" if control_asks => judge_frame(body, "install-tables", STATE_FRAME_BOUND)
+            .map(|ask| with_form(ask, FrameForm::Tables)),
+        // **`held_turn` runs the line of its answer** (section 8.17), the
+        // held turn's run and turn on standard input, the principal left out.
+        "held_turn" if control_asks => {
+            let principal = judge_principal(body.get("principal"))
+                .ok_or_else(|| malformed("the principal is not of its shape"))?;
+            let line = match body.get("answer").and_then(Value::as_str) {
+                Some("release") => "release-turn",
+                Some("refuse") => "refuse-turn",
+                _ => return Err(malformed("the answer is not release or refuse")),
+            };
+            let part = |name: &str| {
+                body.get(name)
+                    .and_then(Value::as_str)
+                    .filter(|s| judge_hold_part(s))
+                    .ok_or_else(|| {
+                        malformed(&format!(
+                            "the {name} is not a string of 1 to {HOLD_PART_BOUND} bytes without a control character"
+                        ))
+                    })
+            };
+            let (run, turn) = (part("run")?, part("turn")?);
+            Ok(Ask::Lined {
+                line,
+                said: object(&[("run", js(run)), ("turn", js(turn))]),
+                principal,
+            })
+        }
+        // **`set_conversation` runs `set-conversation`** (section 8.19), the
+        // channel and its conversation, or `null`, on standard input.
+        "set_conversation" if control_asks => {
+            let principal = judge_principal(body.get("principal"))
+                .ok_or_else(|| malformed("the principal is not of its shape"))?;
+            let channel = body
+                .get("channel")
+                .and_then(Value::as_u64)
+                .filter(|c| *c <= weaver_types::conversation::CHANNEL_MAX)
+                .ok_or_else(|| {
+                    malformed("the channel is not an integer from 0 to 9007199254740991")
+                })?;
+            let conversation = match body.get("conversation") {
+                Some(Value::Null) => "null".to_string(),
+                Some(Value::String(c)) if weaver_types::conversation::name_admitted(c) => js(c),
+                _ => {
+                    return Err(malformed(
+                        "the conversation is not null or 1 to 64 bytes of ASCII letters, digits, ., _ and -",
+                    ));
+                }
+            };
+            Ok(Ask::Lined {
+                line: "set-conversation",
+                said: object(&[
+                    ("channel", channel.to_string()),
+                    ("conversation", conversation),
+                ]),
+                principal,
+            })
         }
         "prompt" | "save_points" if prompt_asks => {
             let principal = judge_principal(body.get("principal"))
@@ -1167,8 +1293,9 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                 .and_then(Value::as_str)
                 .filter(|s| judge_save_point(s))
                 .ok_or_else(|| malformed("the save point is not of its shape"))?;
-            Ok(Ask::Named {
-                save_point: save_point.to_string(),
+            Ok(Ask::Lined {
+                line: "restore",
+                said: object(&[("save_point", js(save_point))]),
                 principal,
             })
         }
@@ -1230,6 +1357,12 @@ fn judge_save_point(text: &str) -> bool {
         && !text
             .chars()
             .any(|c| c == '/' || c == '"' || c == '\\' || c.is_control())
+}
+
+/// **A held turn's `run` or `turn` of its shape** (section 8.17): 1 to 256
+/// bytes and no control character, as the root program reads it.
+fn judge_hold_part(text: &str) -> bool {
+    (1..=HOLD_PART_BOUND).contains(&text.len()) && !text.chars().any(char::is_control)
 }
 
 /// A framed ask given the form its root line names.
@@ -1404,21 +1537,24 @@ fn control(
                 None,
                 version,
             ),
-            // **A `restore_named` is the verb `restore`** (section 8.12), its
-            // standard input the one line naming the save point, then the
-            // end of input, the principal left out.
-            Ask::Named {
-                save_point,
+            // **A `restore_named` is the verb `restore`** (section 8.12), a
+            // `held_turn` the line of its answer (section 8.17) and a
+            // `set_conversation` the line `set-conversation` (section 8.19):
+            // the standard input the one line the ask said, then the end of
+            // input, the principal left out.
+            Ask::Lined {
+                line,
+                said,
                 principal,
             } => asked_run(
                 service,
                 &mut stream,
                 &pending,
                 agent,
-                "restore",
+                line,
                 principal,
                 asked,
-                Some(format!("{}\n", object(&[("save_point", js(&save_point))])).into_bytes()),
+                Some(format!("{said}\n").into_bytes()),
                 version,
             ),
             // **The ask arrives with its last byte** (sections 8.9, 8.11,
@@ -2007,8 +2143,10 @@ impl Service {
     /// **The grants ask**, section 8.3: the reads of the version opened, the
     /// eight, at version 2 the loop's two lines after them, at version 3
     /// gate-con's two after those, at version 4 the prompt's three after
-    /// those, at version 5 `check-model` after those, and at version 8
-    /// `lay-schema` and `install-state` after it, all by 10 seconds from the
+    /// those, at version 5 `check-model` after those, at version 8
+    /// `lay-schema` and `install-state` after it, and at version 9
+    /// `release-turn`, `refuse-turn`, `install-tables` and `set-conversation`
+    /// after those, all by 10 seconds from the
     /// ask, or `grants_unread`, never a shorter list.
     fn grants(&self, agent: &str, version: u64, asked: Instant) -> String {
         let deadline = asked + self.timing.grant;
@@ -2022,6 +2160,11 @@ impl Service {
         } else {
             &[]
         };
+        let control_lines: &[&str] = if version >= CONTROL_ASKS {
+            &CONTROL_LINES
+        } else {
+            &[]
+        };
         for verb in VERBS
             .iter()
             .chain(loop_lines)
@@ -2029,6 +2172,7 @@ impl Service {
             .chain(prompt_lines)
             .chain(check_lines)
             .chain(schema_lines)
+            .chain(control_lines)
         {
             match self.read_grant(agent, verb, deadline) {
                 Grant::Granted => granted.push(js(verb)),
@@ -2135,6 +2279,7 @@ impl Service {
                     || PROMPT_LINES.contains(&verb)
                     || CHECK_LINES.contains(&verb)
                     || SCHEMA_LINES.contains(&verb)
+                    || CONTROL_LINES.contains(&verb)
                 {
                     format!("the grant read of the root line {verb} answers not granted")
                 } else {

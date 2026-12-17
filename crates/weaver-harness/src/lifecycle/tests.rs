@@ -592,6 +592,7 @@ fn the_declared_election_reaches_the_tee() {
         wires: Some(election()),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
 
     // The fan-out fails after-load at the SPU exec, which is the point:
@@ -688,6 +689,7 @@ fn loop_enter(
         wires,
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     }
 }
 
@@ -1459,6 +1461,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
         wires: Some(election()),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
     // The fan-out fails after-load at the SPU exec, which is the arm
     // this test exists for: the bracket stands and the refusal is the
@@ -1638,6 +1641,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
             }),
             schema: None,
             acts: None,
+            conversations: Vec::new(),
         };
         // The member's end, where it stands: one half of a pair the test
         // holds, the way admin's spawn hands the harness its half, its
@@ -1771,6 +1775,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
         wires: Some(election()),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::BeforeLoad(refusal)) => refusal,
@@ -1996,6 +2001,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
         wires: Some(election()),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::BeforeLoad(refusal)) => refusal,
@@ -2244,6 +2250,7 @@ fn enter_against_a_member_seating(
         wires: (!diagnostic).then(election),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
     let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
     // Every line the member reads and every directive the gate stand-in
@@ -3622,6 +3629,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
         wires: Some(election()),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
     let mut run = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::AfterLoad(run, _)) => run,
@@ -3737,6 +3745,7 @@ fn the_declared_elections_reach_the_load_record() {
             wires: Some(election()),
             schema: None,
             acts: None,
+            conversations: Vec::new(),
         };
         let mut run = match harness.enter(payload, Some(sink), None) {
             Err(EnterFailure::AfterLoad(run, _)) => run,
@@ -3897,6 +3906,7 @@ fn the_diagnostic_enter_forks_no_gate() {
         wires: None,
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
 
     let mut run = match harness.enter(payload, Some(sink), None) {
@@ -4051,6 +4061,7 @@ fn the_turn_rehearses_on_the_device() {
         wires: Some(election),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
 
     // The real fan-out: real forks, real admit against real weights,
@@ -4399,6 +4410,93 @@ fn stop_records_the_close_and_answers_turn_aborted() {
             assert_eq!(turn.0, "t-1")
         }
         other => panic!("a stop on a turn answers TurnAborted, got {other:?}"),
+    }
+}
+
+/// **A held turn's answer finds no hold, and a conversation is not taken,
+/// before the loop children** (`weaver-admin-harness-contract` section 3,
+/// the seventh and eighth exchanges; the act's brief, the harness's side a
+/// stub until D4b): an entered run answers a `HeldTurn` `NotHeld` naming its
+/// run and turn and a `SetConversation` `OutOfOrder`, authoring nothing for
+/// either, and a run not yet entered answers both `OutOfOrder`.
+///
+/// Perturbation: drop the `HeldTurn` arm, and the entered run answers
+/// `OutOfOrder`.
+#[test]
+fn a_held_turn_finds_no_hold_and_a_conversation_is_not_taken() {
+    let (run, _spare, _sink_path) = entered_run(None);
+    let (coordination, _coordination_dir) = test_listener();
+    let mut harness = Harness {
+        coordination,
+        organs: OrganBinaries {
+            loop_launch: None,
+            classify: None,
+            spu: "/nonexistent/spu".into(),
+            gate: "/nonexistent/gate".into(),
+        },
+        parameters: OrganParameters::default(),
+        state: ChannelState::Entered(Box::new(run)),
+        composer: Some(weaver_trace::LoopIdentity::compiled("test")),
+    };
+    let records = |harness: &Harness| match &harness.state {
+        ChannelState::Entered(run) => {
+            run.recorder
+                .structure()
+                .expect("the serving record")
+                .by_kind(Kind::TurnPath)
+                .count()
+                + run
+                    .recorder
+                    .structure()
+                    .expect("the serving record")
+                    .by_kind(Kind::ConversationSet)
+                    .count()
+        }
+        _ => panic!("the position stays entered"),
+    };
+    let held = LifecycleDirective::HeldTurn {
+        answer: weaver_types::HoldAnswer::Release,
+        run: "r-held".into(),
+        turn: "7".into(),
+        uid: 1000,
+    };
+    let set = LifecycleDirective::SetConversation {
+        channel: 0,
+        conversation: Some("c-1".into()),
+        uid: 1000,
+    };
+    for (directive, expected) in [
+        (
+            held.clone(),
+            LifecycleRefusal::NotHeld {
+                run: "r-held".into(),
+                turn: "7".into(),
+            },
+        ),
+        (set.clone(), LifecycleRefusal::OutOfOrder),
+    ] {
+        let (harness_end, peer_end) = OrganChannel::pair().expect("pair");
+        harness
+            .dispatch_on(&harness_end, test_exchange(), directive, None, None)
+            .expect("dispatches");
+        match peer_end.into_channel().recv().expect("answer").payload {
+            weaver_types::Payload::Refusal(refusal) => assert_eq!(refusal, expected),
+            other => panic!("a refusal, got {other:?}"),
+        }
+    }
+    assert_eq!(records(&harness), 0, "nothing is authored");
+    harness.state = ChannelState::BeforeEnter;
+    for directive in [held, set] {
+        let (harness_end, peer_end) = OrganChannel::pair().expect("pair");
+        harness
+            .dispatch_on(&harness_end, test_exchange(), directive, None, None)
+            .expect("dispatches");
+        match peer_end.into_channel().recv().expect("answer").payload {
+            weaver_types::Payload::Refusal(refusal) => {
+                assert_eq!(refusal, LifecycleRefusal::OutOfOrder)
+            }
+            other => panic!("a refusal, got {other:?}"),
+        }
     }
 }
 

@@ -116,6 +116,37 @@ fn the_boxed_payloads_cross_as_the_payloads_do() {
     assert_eq!(state, back);
 }
 
+/// **The enter always carries `conversations`** (`weaver-types-Spec`
+/// section 4.2, `weaver-admin-harness-contract` section 3): `[]` where no
+/// channel has one, each line as admin keeps it, and an enter without the
+/// member refuses at the parse, as every member the enter always carries
+/// does. Perturbation: give the member a default, and the stripped enter
+/// parses.
+#[test]
+fn the_enter_always_carries_the_conversations() {
+    let mut payload = sample_enter_payload();
+    let json = serde_json::to_value(&payload).expect("serializes");
+    assert_eq!(json["conversations"], serde_json::json!([]));
+    payload.conversations = vec![weaver_types::conversation::ConversationLine {
+        channel: 2,
+        conversation: "c-1".into(),
+        uid: 1000,
+    }];
+    let json = serde_json::to_value(&payload).expect("serializes");
+    assert_eq!(
+        json["conversations"],
+        serde_json::json!([{"channel": 2, "conversation": "c-1", "uid": 1000}])
+    );
+    let mut stripped = json.clone();
+    stripped
+        .as_object_mut()
+        .expect("an object")
+        .remove("conversations");
+    assert!(serde_json::from_value::<weaver_types::EnterPayload>(stripped).is_err());
+    let back: weaver_types::EnterPayload = serde_json::from_value(json).expect("parses");
+    assert_eq!(back, payload);
+}
+
 /// An unknown payload kind refuses rather than defaulting, the same refusal
 /// posture the message model holds.
 #[test]
@@ -921,6 +952,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
         wires: None,
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     }
 }
 

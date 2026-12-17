@@ -4177,6 +4177,88 @@ fn restore_recovers_the_room_before_it_names() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// **`restore` empties every channel's conversation before it names**
+/// (`weaver-admin-Spec` section 4, a channel's conversation): the save
+/// point's routes come back, so no setting outlives them, and the act's
+/// final `admin.log` line names `conversations` emptied once; a name the
+/// manifest refuses keeps them. Perturbations: drop the emptying from
+/// `name_recovering`, and the file stands after the name; empty before the
+/// naming, and the refused name loses the settings.
+#[test]
+fn restore_empties_the_conversations_before_it_names() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("restore-empties");
+    let _ = conversations::take_emptied();
+    conversations::write(
+        config.territory_fd().unwrap(),
+        config.file_owner(),
+        &[weaver_types::conversation::ConversationLine {
+            channel: 1,
+            conversation: "c-1".into(),
+            uid: 1000,
+        }],
+    )
+    .unwrap();
+    let file = config.territory.join(conversations::FILE);
+    assert!(file.exists());
+    let mine = save_points::Owner {
+        uid: nix::unistd::getuid().as_raw(),
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    // A name the manifest refuses keeps every setting.
+    let refused = name_recovering(&config, &agent, &"ab".repeat(32), mine);
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(file.exists(), "a refused name keeps the settings");
+    assert!(!conversations::take_emptied());
+    let answered = name_recovering(&config, &agent, &report.save_point, mine);
+    assert!(answered.is_ok(), "{answered:?}");
+    assert!(!file.exists());
+    assert!(conversations::take_emptied());
+    assert!(!conversations::take_emptied(), "the note is taken once");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **A setting is kept first, and a 65th channel refuses naming `count`**
+/// (`weaver-admin-operator-contract` section 8.19, steps 3 and 4): the
+/// channel's line replaced in place, cleared by a null, and nothing written
+/// where the file holds sixty-four channels already.
+/// Perturbation: keep past the bound, and the 65th line is written.
+#[test]
+fn a_setting_is_kept_and_a_sixty_fifth_channel_refuses() {
+    let (config, _report, base) = territory_with_one_room_file("set-conversation");
+    let territory = config.territory_fd().unwrap();
+    let read = || conversations::read(territory, config.access_gid).unwrap();
+    conversations::keep(&config, 3, Some("c-3"), 1000).unwrap();
+    conversations::keep(&config, 3, Some("c-3b"), 1001).unwrap();
+    assert_eq!(
+        read(),
+        vec![weaver_types::conversation::ConversationLine {
+            channel: 3,
+            conversation: "c-3b".into(),
+            uid: 1001,
+        }]
+    );
+    conversations::keep(&config, 3, None, 1000).unwrap();
+    assert!(!config.territory.join(conversations::FILE).exists());
+    for channel in 1..=64 {
+        conversations::keep(&config, channel, Some("c"), 1000).unwrap();
+    }
+    let before = std::fs::read(config.territory.join(conversations::FILE)).unwrap();
+    assert_eq!(
+        conversations::keep(&config, 65, Some("c"), 1000),
+        Err(LifecycleRefusal::ConversationRefused {
+            cause: weaver_types::ConversationInput::Count
+        })
+    );
+    assert_eq!(
+        std::fs::read(config.territory.join(conversations::FILE)).unwrap(),
+        before
+    );
+    conversations::keep(&config, 64, Some("d"), 1000).unwrap();
+    assert_eq!(read().len(), 64);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// **A refused conclusion of `seed` says where its save point stands**
 /// (Spec section 4, step 7): published and the latest where the manifest
 /// holds its name, the room where it does not, and nothing claimed where the
@@ -5316,6 +5398,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let mut service = unread_config();
     // The territory's access group as judged, which no longer rides the
@@ -6364,6 +6447,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let mut diagnostic = inventory_with(weaver_types::EnterBinding::Diagnostic);
     assert_eq!(
@@ -6459,6 +6543,7 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     // The control: every ancestor closed, the folder holding no loop/.
     assert_eq!(
@@ -6552,6 +6637,7 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let refused = LifecycleRefusal::ConfigInvalid {
         field: Some(weaver_types::FieldName("loop".into())),
@@ -6697,6 +6783,7 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let agent = AgentName("alpha".into());
     assert_eq!(
@@ -6787,6 +6874,7 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let serving = || weaver_types::EnterBinding::Serving {
         gate_instruction: declaration("")
@@ -7323,6 +7411,7 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     prompt_seed::seeding_inventory(&mut inventory, Some(prompt), None);
     inventory

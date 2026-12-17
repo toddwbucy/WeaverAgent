@@ -1950,6 +1950,8 @@ fn dispatch(
             | LifecycleDirective::Enter { .. }
             | LifecycleDirective::Leave { .. }
             | LifecycleDirective::Stop { .. }
+            | LifecycleDirective::HeldTurn { .. }
+            | LifecycleDirective::SetConversation { .. }
             | LifecycleDirective::Observe
             | LifecycleDirective::Raise { .. }
             | LifecycleDirective::Lower

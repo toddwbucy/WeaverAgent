@@ -139,6 +139,11 @@ pub struct Inventory {
     /// enter names their sha256 and count in its `schema` member and hands
     /// them in a sealed memfd (`weaver-admin-harness-contract` section 3).
     pub schema_bytes: Option<Vec<u8>>,
+    /// **Every channel's current conversation**, per `weaver-admin-Spec`
+    /// section 4 (a channel's conversation): read from the territory's
+    /// `conversations` under a serving binding, judged by the floor, and
+    /// carried on the enter. Empty under every other binding.
+    pub conversations: Vec<weaver_types::conversation::ConversationLine>,
 }
 
 impl Inventory {
@@ -551,6 +556,7 @@ fn judge_config(
         shell: None,
         wires: None,
         schema_bytes: None,
+        conversations: Vec::new(),
         schema: None,
     })
 }
