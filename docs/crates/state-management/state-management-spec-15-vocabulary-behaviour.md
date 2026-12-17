@@ -272,7 +272,11 @@ it, and a person approves each row.
   `[a-z0-9-]{1,64}`, else refused naming the row, on the planning seat's acceptance of
   2026-12-16: whether it names a laid loop is the load's. A row whose `loop` names no
   laid loop refuses the load, naming the row. A `routes` table with no row refuses a
-  serving load, since its gate would admit no one.
+  serving load, since its gate would admit no one. **At most 16 rows are `group`
+  rows**, on the operator's ruling of 2026-12-17, at the laying and at load, the
+  seventeenth refused naming that row: a frame's `dialer_groups` then holds at most 16
+  gids, and the gate's line bound is the envelope's exact capacity with the member at
+  its widest (`weaver-gate-Spec` section 4). `uid` rows are not counted.
 - **One declared caller today.** Every Weaver Web turn arrives through gate-con's one
   uid, so every Weaver Web user gets the same loop. Routes per application need more
   than one caller per box, which is #70. This Spec names #70 as the dependency and does

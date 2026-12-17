@@ -73,6 +73,9 @@ pub enum TablesCheck {
     RouteLoopNotLaid,
     /// At load, `routes` holds no row, so the gate would admit no one.
     RoutesEmpty,
+    /// `routes` holds more than [`crate::GROUP_ROUTES_BOUND`] `group` rows,
+    /// named at the first past it.
+    GroupRoutes,
     /// The `verb` and `name` rows name more than one scheme digest.
     SchemeDigests,
     /// A noun maps to more than one kind.
@@ -273,6 +276,7 @@ fn approval(table: &'static str, index: usize, row: &TableRow) -> Result<(), Tab
 fn routes(under: &TablesUnderCheck<'_>, rows: &[TableRow]) -> Result<(), TablesRefused> {
     const T: &str = "routes";
     let mut positions = HashSet::new();
+    let mut groups = 0usize;
     for (index, row) in rows.iter().enumerate() {
         let position = row
             .get("position")
@@ -291,6 +295,12 @@ fn routes(under: &TablesUnderCheck<'_>, rows: &[TableRow]) -> Result<(), TablesR
             .and_then(Value::as_u64)
             .and_then(|caller| u32::try_from(caller).ok())
             .ok_or_else(|| spelling(T, index, "caller"))?;
+        if kind == "group" {
+            groups += 1;
+            if groups > crate::GROUP_ROUTES_BOUND {
+                return Err(refused(T, index, TablesCheck::GroupRoutes));
+            }
+        }
         let own = match kind {
             "uid" => caller == under.agent_uid,
             _ => under.agent_groups.contains(&caller),

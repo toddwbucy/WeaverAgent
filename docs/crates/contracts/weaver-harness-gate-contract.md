@@ -196,11 +196,13 @@ workflow's act of 2026-08-02. The gate relays the client's line inward as a
 2026-10-06 (#1), the dialer**: the frame's `dialer` member is the peer uid the gate read
 from the kernel at accept, the same credential its predicate judged, set on every
 inbound frame and absent on a response, so the harness judges nothing the gate did not
-read. **From the loop seam's version 6 the frame carries `dialer_groups` beside it**:
-the peer's groups that the access rule names, its primary gid from `SO_PEERCRED` among
-them beside the supplementary groups `SO_PEERGROUPS` reads at accept, each once, in
-ascending order, and absent on a response (`weaver-gate-Spec` section 3). The harness
-picks the turn's loop from the two, by the first route that matches
+read. **The frame carries `dialer_groups` beside it**: the peer's groups that the
+access rule names, its primary gid from `SO_PEERCRED` among them beside the
+supplementary groups `SO_PEERGROUPS` reads at accept, each once, in ascending order,
+and absent on a response (`weaver-gate-Spec` section 3). The harness reads the member
+from the loop seam's version 6, and a harness below it ignores the member. From
+version 6 the harness picks the turn's loop from the two, by the first route that
+matches
 (`state-management-spec-15` VB-ROUTE,
 `weaver-harness-loop-contract` section 2.5), and the gate stays opaque to the line.
 Every `system` line is refused, from every dialer, on the operator's ruling of

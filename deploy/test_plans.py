@@ -5350,7 +5350,7 @@ esac
                 self.assertNotIn("no gate at", result.stderr)
 
     def test_turn_measures_the_request_line_against_the_gates_bound(self):
-        # A request whose line would pass the gate's bound of 49,041 octets
+        # A request whose line would pass the gate's bound of 48,894 octets
         # refuses before dialing, naming its size (Codex on #92, round 3); a
         # line of exactly the bound reaches the dial, which finds no gate.
         # Perturbation: drop the measure and the oversize line reaches the
@@ -5360,13 +5360,13 @@ esac
         (root / "coordination-root").write_text(str(self.root / "nowhere") + "\n")
         turn = [sys.executable, str(self.repo / "deploy" / "turn.py"), "m1"]
         # {"text": "..."} takes 12 octets around the text.
-        result = subprocess.run(turn + ["x" * (49_041 - 12 + 1)], env=self.env, text=True,
+        result = subprocess.run(turn + ["x" * (48_894 - 12 + 1)], env=self.env, text=True,
                                 capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("the request line is 49042 octets, past the gate's bound of 49041 octets",
+        self.assertIn("the request line is 48895 octets, past the gate's bound of 48894 octets",
                       result.stderr)
         self.assertNotIn("no gate at", result.stderr)
-        result = subprocess.run(turn + ["x" * (49_041 - 12)], env=self.env, text=True,
+        result = subprocess.run(turn + ["x" * (48_894 - 12)], env=self.env, text=True,
                                 capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 1)
         self.assertNotIn("past the gate's bound", result.stderr)

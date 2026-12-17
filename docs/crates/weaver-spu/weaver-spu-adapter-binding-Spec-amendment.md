@@ -383,7 +383,8 @@ the declaration the only difference, read from the trace.
 - **The gate's line bound**, ruled by the operator on 2026-11-08 and moved
   outside this amendment. The R1 system prompt is 47,214 bytes, 48,454 octets
   as a gate line, and the gate refused a line over 32 KiB. The bound is now
-  the organ envelope's exact capacity, 49,041 octets (`weaver-gate-Spec`
+  the organ envelope's exact capacity, 48,894 octets since the operator's
+  ruling of 2026-12-17 that bounds `group` routes at 16 (`weaver-gate-Spec`
   section 4, with the gate-world contract). The prompt does not cross the
   gate: on the operator's ruling of 2026-12-02 it enters state through
   admin's `seed` verb (`weaver-admin-Spec`), and every `system` line is

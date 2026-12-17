@@ -1344,7 +1344,10 @@ that differs:
   the laying or a load naming the laid loops. It answers the first refusal, judging
   sections 1 and 2, then the `tools` rows of section 7, which the behaviour checks read,
   then sections 3 and 4, then `settings`: the table, the row by its place in the table's
-  rows (none for an empty `routes` at load), and the check (`TablesCheck`). **The
+  rows (none for an empty `routes` at load), and the check (`TablesCheck`).
+  `GROUP_ROUTES_BOUND`, 16, is the floor's, which the routes check counts `group` rows
+  against and the gate's line bound is derived from (`GroupRoutes`, naming the
+  seventeenth `group` row). **The
   `tools` digest is the caller's**, on the planning seat's acceptance of 2026-12-16: the
   caller hands its SHA-256 of a script's bytes, as lowercase hexadecimal, and the floor
   compares it with the row's `sha256`, so the floor's dependency set stays the four
@@ -1506,19 +1509,28 @@ inversion of 2026-08-05, which excludes the agent uid by the same reading. The
 operator surface was the second consumer until that date and retired with the
 service account it admitted to.
 
-**A peer's groups are its supplementary groups as the kernel reports them**, from the
-loop seam's version 6 (`state-management-spec-15` VB-ROUTE, on the planning seat's
-answer of 2026-12-16 that a `group` route matches by gid among the peer's groups):
+**A peer's groups are its supplementary groups as the kernel reports them**
+(`state-management-spec-15` VB-ROUTE, on the planning seat's answer of 2026-12-16 that
+a `group` route matches by gid among the peer's groups):
 `groups` is the primary `gid` that `SO_PEERCRED` reads together with the supplementary
 groups `SO_PEERGROUPS` reads on the accepted connection, each once, in ascending order,
 so it is never empty. `authorized` admits a peer where `allowed_gids` holds any of its
 `groups`. **The gate admits on exactly what a route can match**: the frame's
 `dialer_groups` is drawn from the same `groups` (below), so a daemon that drops its
 supplementary groups and runs under the primary group G is admitted on G and matches
-a `group` route of G. `TurnFrame` carries them as `dialer_groups` from the loop seam's
-version 6 (section 2, the frame below), on every inbound frame and never on a
-response. A peer the coordination seam judges carries its groups too, and its rule names
-no gid, so nothing there changes.
+a `group` route of G. `TurnFrame` carries them as `dialer_groups` (section 2, the
+frame below), on every inbound frame and never on a response; the harness reads the
+member from the loop seam's version 6, and a harness below it ignores the member. A
+peer the coordination seam judges carries its groups too, and its rule names no gid, so
+nothing there changes. **The declaration's rule names at most 16 gids**, on the
+operator's ruling of 2026-12-17 that a frame's `dialer_groups` holds at most 16
+(`GROUP_ROUTES_BOUND`) whatever the rule's source: `allowed-gids` past it refuses
+`BadValue` naming `gate-instruction.access-rule.allowed-gids` at the parse, the
+declaration's and the serving draft's alike, since the seed's preparation and the
+serving load read the rule through the second. The gate refuses to raise under a wider
+rule whatever built it (`weaver-gate-Spec` section 3). Whether the
+line stays when the rule is derived from `routes` is the code act's that swaps the
+source.
 
 **Denial wins over permission, and the ordering is the security property.**
 `authorized` returns false if the peer's uid is in `denied_uids`, whatever the

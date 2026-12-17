@@ -159,8 +159,8 @@ pub use config::{
     parse_serving_draft,
 };
 pub use identity::{
-    AccessRule, BoundaryFile, Cause, PeerIdentity, TraceControl, TraceHeader, TraceLine,
-    TraceRequest, authorized,
+    AccessRule, BoundaryFile, Cause, GROUP_ROUTES_BOUND, PeerIdentity, TraceControl, TraceHeader,
+    TraceLine, TraceRequest, authorized, dialer_groups,
 };
 pub use wire::absent_or_null;
 pub use wire::{

@@ -8738,6 +8738,7 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
             payload: weaver_types::Payload::Frame(weaver_types::TurnFrame {
                 octets: "not base64!".into(),
                 dialer: None,
+                dialer_groups: None,
             }),
         })
         .expect("frame sends");
@@ -8840,7 +8841,9 @@ fn the_request_parse_refuses_every_role() {
 /// **A `system` line from every dialer refuses, and the channel stands**,
 /// per `weaver-harness-Spec` section 6.1 on the operator's ruling of
 /// 2026-12-02: a frame carrying no dialer, a frame carrying another uid, and
-/// a frame carrying the operator's own uid, the enter's `operator`, each
+/// a frame carrying the operator's own uid, the enter's `operator`, and one
+/// carrying `dialer_groups` too, which this harness, below the loop seam's
+/// version 6, takes and answers as any other frame, each
 /// answer `refused` naming the role, no seat is granted, nothing is
 /// authored, and the next frame is served. Perturbation: admit the
 /// operator's `system` line again and the third case seats a prefix, the
@@ -8873,8 +8876,18 @@ fn a_system_line_from_every_dialer_refuses_and_the_channel_stands() {
     let mut verb_slot = None;
     for (ordinal, frame) in [
         (1, weaver_types::TurnFrame::carry(line)),
-        (2, weaver_types::TurnFrame::carry_from(line, 1001)),
-        (3, weaver_types::TurnFrame::carry_from(line, 1000)),
+        (
+            2,
+            weaver_types::TurnFrame::carry_from(line, 1001, Vec::new()),
+        ),
+        (
+            3,
+            weaver_types::TurnFrame::carry_from(line, 1000, Vec::new()),
+        ),
+        (
+            4,
+            weaver_types::TurnFrame::carry_from(line, 1000, vec![900, 1000, u32::MAX]),
+        ),
     ] {
         gate_peer
             .send(&OrganEnvelope {

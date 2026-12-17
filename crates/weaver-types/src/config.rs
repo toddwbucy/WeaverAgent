@@ -746,7 +746,32 @@ pub fn parse(source: &str) -> Result<AgentConfig, ConfigError> {
     check_trace_sink_surface(source, &config.trace_sink)?;
     check_declared_paths(&config)?;
     check_tool_set(&config)?;
+    check_gate_gids(&config)?;
     Ok(config)
+}
+
+/// **The gate's rule names at most 16 gids** (`weaver-types-Spec` section
+/// 3), on the operator's ruling of 2026-12-17 that a frame's `dialer_groups`
+/// holds at most [`crate::GROUP_ROUTES_BOUND`] whatever the rule's source:
+/// until the rule is derived from `routes`, the declaration's
+/// `allowed-gids` refuses `BadValue` naming
+/// `gate-instruction.access-rule.allowed-gids` past it, so no admitted line
+/// of the bound frames past the organ envelope. The list is never cut.
+#[cfg(feature = "config")]
+fn check_gate_gids(config: &AgentConfig) -> Result<(), ConfigError> {
+    let named = config
+        .gate_instruction
+        .as_ref()
+        .map_or(0, |gate| gate.access_rule.allowed_gids.len());
+    if named > crate::GROUP_ROUTES_BOUND {
+        return Err(ConfigError {
+            field: Some(FieldName(
+                "gate-instruction.access-rule.allowed-gids".to_string(),
+            )),
+            kind: ConfigErrorKind::BadValue,
+        });
+    }
+    Ok(())
 }
 
 /// **`tool-set` elects registered tools only** (#29, `weaver-types-Spec`

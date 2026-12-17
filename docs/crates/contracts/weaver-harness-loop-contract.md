@@ -563,10 +563,10 @@ turn's text, and an `end` whose reply carries text. A `write` ask, a `read` retu
 `query` ask and a `query` return never do: the bound on a written value, and the bounds
 on a query's `params` and its answer, keep each within one message (section 2.2). **A
 `pass` frame never does.** Its text is the decoded member of a gate line of at most
-49,041 bytes (`weaver-gate` `relay.rs`:51), and `serde_json` writes the shortest escape
+48,894 bytes (`weaver-gate` `relay.rs`:52), and `serde_json` writes the shortest escape
 for every character, so no text re-encodes longer than it arrived. Encoding the worst
 lines (text of `U+0001`, of `"`, of a four-byte character, and of ASCII, each at the
-largest length the line bound takes) gives `pass` frames of 49,079 to 49,083 bytes with
+largest length the line bound takes) gives `pass` frames of 48,933 to 48,936 bytes with
 the pass number at 2^64 - 1. The relay still sends any frame over 64 KiB as a series, so
 the rule has no exception.
 
