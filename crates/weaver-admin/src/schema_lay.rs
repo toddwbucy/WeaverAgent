@@ -351,11 +351,17 @@ pub(crate) fn lay(
     wrote: &mut Option<SchemaLogged>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     // Step 1: the input, before any lock.
-    let (frame_read, (version, origin)) =
-        loop_folder::read_schema_frame(input).map_err(|cause| LifecycleRefusal::SchemaRefused {
-            cause: schema_input(cause),
-            field: None,
-        })?;
+    let (
+        frame_read,
+        loop_folder::SchemaFrameSaid {
+            version,
+            origin,
+            routes_required,
+        },
+    ) = loop_folder::read_schema_frame(input).map_err(|cause| LifecycleRefusal::SchemaRefused {
+        cause: schema_input(cause),
+        field: None,
+    })?;
     let bytes = frame_read.bytes.len() as u64;
     let frame = StateSchema {
         sha256: frame_read.sha256.clone(),
@@ -388,11 +394,38 @@ pub(crate) fn lay(
         diag!("weaver-admin: lay-schema: a diagnostic binding stands no declared table");
         return Err(state_schema_invalid());
     }
-    if let Err(error) = weaver_types::parse_schema(&frame_read.bytes) {
-        diag!("weaver-admin: lay-schema: the schema grammar refuses the bytes: {error:?}");
+    let parsed = match weaver_types::parse_schema(&frame_read.bytes) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            diag!("weaver-admin: lay-schema: the schema grammar refuses the bytes: {error:?}");
+            return Err(LifecycleRefusal::SchemaRefused {
+                cause: SchemaInput::Grammar,
+                field: error.field,
+            });
+        }
+    };
+    // **A frame that asks for `routes` refuses a schema that declares none**
+    // (`state-management-spec-15` VB-ROUTE, `weaver-admin-operator-contract`
+    // section 8.16, the planning seat's answer of 2026-12-17): the service
+    // asks so on a version 9 connection, where the gate admits only by a
+    // route, so an agent laid without the table could admit no one. A frame
+    // that does not ask lays as version 8 does. The grammar reads either
+    // file, so the refusal is the laying's (`weaver-types-Spec` section 2.1).
+    if routes_required && !parsed.declares_routes() {
+        diag!("weaver-admin: lay-schema: the frame asks for routes and the schema declares none");
+        return Err(LifecycleRefusal::SchemaRefused {
+            cause: SchemaInput::Routes,
+            field: None,
+        });
+    }
+    if let Some(index) = query_hiding_origin(&parsed) {
+        diag!(
+            "weaver-admin: lay-schema: the named query {} reads a table a named append names and selects no origin column",
+            weaver_types::write_grammar::quoted(&parsed.query[index].name)
+        );
         return Err(LifecycleRefusal::SchemaRefused {
             cause: SchemaInput::Grammar,
-            field: error.field,
+            field: Some(FieldName(format!("query.{index}"))),
         });
     }
     // Step 4: what stands decides what is written.
@@ -461,6 +494,162 @@ pub(crate) fn lay(
         version: frame.version,
         origin: frame.origin,
         again: writes == Writes::Neither,
+    })
+}
+
+/// **A named query that reads a table some named append names selects that
+/// table's `origin`** (`state-management-spec-15` VB-APPEND,
+/// `weaver-admin-Spec` section 4): answers the place of the first query that
+/// does not. Admin links no engine and parses no SQL, so this is a reading of
+/// the statement's text: a table it names in a `FROM` list or after a
+/// `JOIN`, and no select list holding `origin`, `*` or `t.*`. The member's
+/// proof at open is the exact judgment and the backstop
+/// (`weaver-state-Spec` section 3), so where this reading admits a statement
+/// the member refuses, the first load refuses it.
+fn query_hiding_origin(schema: &weaver_types::SchemaFile) -> Option<usize> {
+    let appended: Vec<String> = schema
+        .append
+        .iter()
+        .map(|append| append.table.to_ascii_lowercase())
+        .collect();
+    if appended.is_empty() {
+        return None;
+    }
+    schema.query.iter().position(|query| {
+        let tokens = sql_tokens(&query.sql);
+        reads_any(&tokens, &appended) && !selects_origin(&tokens)
+    })
+}
+
+/// The statement's words, lowercased, with quoted identifiers unquoted,
+/// string literals and comments dropped, and the punctuation the reading
+/// needs kept as tokens of their own.
+fn sql_tokens(sql: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut chars = sql.chars().peekable();
+    while let Some(c) = chars.next() {
+        match c {
+            c if c.is_ascii_alphanumeric() || c == '_' => {
+                let mut word = c.to_ascii_lowercase().to_string();
+                while let Some(&next) = chars.peek() {
+                    if !(next.is_ascii_alphanumeric() || next == '_') {
+                        break;
+                    }
+                    word.push(next.to_ascii_lowercase());
+                    chars.next();
+                }
+                tokens.push(word);
+            }
+            '"' | '`' | '[' => {
+                let close = if c == '[' { ']' } else { c };
+                let word: String = chars.by_ref().take_while(|&next| next != close).collect();
+                tokens.push(word.to_ascii_lowercase());
+            }
+            '\'' => {
+                chars
+                    .by_ref()
+                    .take_while(|&next| next != '\'')
+                    .for_each(drop);
+            }
+            '-' if chars.peek() == Some(&'-') => {
+                chars
+                    .by_ref()
+                    .take_while(|&next| next != '\n')
+                    .for_each(drop);
+            }
+            '/' if chars.peek() == Some(&'*') => {
+                chars.next();
+                let mut previous = ' ';
+                for next in chars.by_ref() {
+                    if previous == '*' && next == '/' {
+                        break;
+                    }
+                    previous = next;
+                }
+            }
+            '(' | ')' | ',' | '*' | '.' => tokens.push(c.to_string()),
+            _ => {}
+        }
+    }
+    tokens
+}
+
+/// The words that end a `FROM` list.
+const FROM_ENDS: [&str; 21] = [
+    "where",
+    "group",
+    "order",
+    "limit",
+    "having",
+    "window",
+    "union",
+    "intersect",
+    "except",
+    "join",
+    "on",
+    "using",
+    "inner",
+    "left",
+    "right",
+    "cross",
+    "natural",
+    "full",
+    "outer",
+    ")",
+    "(",
+];
+
+/// Whether the statement names one of `tables` in a `FROM` list or after a
+/// `JOIN`.
+fn reads_any(tokens: &[String], tables: &[String]) -> bool {
+    let named = |token: &String| tables.contains(token);
+    tokens
+        .iter()
+        .enumerate()
+        .any(|(index, token)| match token.as_str() {
+            // The joined table is the next word, or the one after `schema.`.
+            "join" => {
+                let at = if tokens.get(index + 2).map(String::as_str) == Some(".") {
+                    index + 3
+                } else {
+                    index + 1
+                };
+                tokens.get(at).is_some_and(named)
+            }
+            "from" => tokens[index + 1..]
+                .iter()
+                .take_while(|next| !FROM_ENDS.contains(&next.as_str()))
+                .any(named),
+            _ => false,
+        })
+}
+
+/// Whether a select list holds `origin`, or a star standing as an item
+/// (`*`, `t.*`), which selects every column the origin among them.
+fn selects_origin(tokens: &[String]) -> bool {
+    tokens.iter().enumerate().any(|(start, token)| {
+        if token != "select" {
+            return false;
+        }
+        let mut depth = 0usize;
+        for (index, next) in tokens.iter().enumerate().skip(start + 1) {
+            match next.as_str() {
+                "(" => depth += 1,
+                ")" if depth == 0 => break,
+                ")" => depth -= 1,
+                "from" if depth == 0 => break,
+                "origin" => return true,
+                "*" if matches!(
+                    tokens[index - 1].as_str(),
+                    "select" | "," | "." | "distinct" | "all"
+                ) =>
+                {
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        false
     })
 }
 

@@ -2126,7 +2126,13 @@ version 10 answers an older connection's `install_prompt` and `seed_state`, whic
 - **The service writes the frame to the root program's standard input**: one line,
   exactly `{"length":N,"sha256":"<hex>","form":"schema","version":V,"origin":"<string>"}`,
   the ask's `length`, `sha256`, `version` and `origin` as the ask named them, then the
-  bytes, then the end of input.
+  bytes, then the end of input. **On a connection of version 9 the line ends
+  `,"routes":"required"}`** after `origin`, and nothing else differs, on the planning
+  seat's answer of 2026-12-17. Under it the root program refuses a schema that declares
+  no `routes`, `SchemaRefused` naming `routes`, the refusal being version 9's on the
+  operator's ruling of 2026-12-17. A line without it lays as version 8 does, so a
+  connection of version 8 and a root shell's `lay-schema` lay as they did, template 1
+  included. The member spelled any other way, or out of its place, is out of form.
 - **The root program writes the laid file and the declaration's key, or refuses**
   (`weaver-admin-Spec` section 4, the schema, laid). It judges the frame, the bytes'
   digest against the frame's `sha256` and the bytes against the schema grammar. Where
@@ -2144,7 +2150,13 @@ version 10 answers an older connection's `install_prompt` and `seed_state`, whic
   the edit left it, and **the same lay asked again completes it**, writing the key.
 - **The lay judges the file under the grammar and proves no named query**
   (`weaver-types-Spec` section 2.1). The root program links no engine, so a query is
-  proved only by the state member at its open (`weaver-state-Spec` section 3). A laid
+  proved only by the state member at its open (`weaver-state-Spec` section 3). It reads
+  one thing more of a query, its text: a named query that reads a table some named
+  append names, in a `FROM` list or after a `JOIN`, and whose select lists hold no
+  `origin`, `*` or `t.*`, refuses `SchemaRefused` naming `grammar` with `field`
+  `query.<n>`, the query's place (`state-management-spec-15` VB-APPEND,
+  `weaver-admin-Spec` section 4), and the member's proof stays the exact
+  judgment. A laid
   file whose query does not prove refuses the first serving `load` or `install_state`
   that stands the member, the member answering `restored` with
   `query-refused: <name>`, and a laid schema is never replaced. The remedy is a new
@@ -2166,7 +2178,9 @@ version 10 answers an older connection's `install_prompt` and `seed_state`, whic
   `ConfigInvalid` where the declaration does not parse, as the parse names it, or
   naming `state-schema` where its binding stands no declared table, `SchemaRefused`
   naming `frame`, `digest` or `encoding` for the input, the member the schema grammar
-  names for bytes it refuses, or `laid` where another schema is laid or named,
+  names for bytes it refuses, `query.<n>` beside `grammar` for a query that hides the
+  `origin` of a table taking appends, `routes` where the frame asks for `routes` and
+  the schema declares none, or `laid` where another schema is laid or named,
   `BoundaryUnverified` where a laid file does not judge or the declaration changed
   under the lay (above, which the same lay asked again completes), `AgentRunning` or
   `InvocationInFlight`.
@@ -2256,6 +2270,30 @@ version 10 answers an older connection's `install_prompt` and `seed_state`, whic
   out of these rules `PromptRefused` naming `entries`, whichever word runs it, so a
   `seed_state` meets the same rule. An entry whose key names no table lands as section
   8.14 states.
+- **The rows are then checked, before any lock**, on the planning seat's answer of
+  2026-12-17 (`weaver-admin-Spec` section 4). A row of a table some named append names
+  holds `origin` `operator`, which the producer writes and admin never writes in, and
+  one holding an `origin` empty or of any other value refuses. Then the nine tables'
+  rows the install carries pass the checks of `state-management-spec-15` sections 1
+  (VB-ROUTE), 2, 3, 4 and 7 and the `tools` digests, each table's rows across its parts
+  in order. Either refuses `TablesRefused`, flat, naming `check`, the table, the row's
+  place among that table's rows counted from 0 across its parts, where the check is of
+  a row, the check and, for a check of one column, the column:
+
+  ```json
+  {"kind":"tables_refused","cause":"check","table":"routes","row":2,"check":"spelling","column":"caller_kind"}
+  ```
+
+  The checks are `spelling`, `duplicate_key`, `approval`, `route_own_principal`,
+  `route_loop_not_laid`, `routes_empty`, `group_routes`, `scheme_digests`,
+  `noun_kinds`, `name_kind`, `pair_word`, `saves_without_state_append`, `action_fits`,
+  `action_resolves`, `script_side_effects`, `internal_reach`, `file_receiver`,
+  `save_key_is_table`, `chains_to`, `cycle`, `conditions`, `condition_names_no_row`,
+  `supervisory_append`, `gate_input_unsupervised`, `tool_reach`,
+  `tool_translates_internal`, `tool_digest`, `setting_name`, `setting_value` and
+  `origin`, the floor's (`weaver-types-Spec` section 2.1). `spelling`, `approval` and
+  `pair_word` name their column, and `origin` names `origin`. An install that carries
+  none of the nine is not checked by them.
 - **The rows cross the trace**: the `Seeding` run writes the entry as the turnless
   `state.write` it writes for any entry, and the member lands its rows in that table in
   the same transaction (`weaver-admin-Spec` section 4).

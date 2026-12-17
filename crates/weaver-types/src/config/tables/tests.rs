@@ -819,3 +819,80 @@ fn the_settings_checks() {
     );
     assert_eq!(SETTING_NAMES.len(), 6);
 }
+
+/// **Every check reaches an operator by its own name** (the wire's `check`,
+/// `weaver-admin-operator-contract` section 8.16): each name is the variant's
+/// in snake case, no two alike, and `column` names a column exactly for the
+/// checks of one column, `origin`'s being `origin`. Perturbation: give two
+/// checks one name, or drop a column check's column, and this fails.
+#[test]
+fn every_check_has_its_own_wire_name_and_its_column() {
+    use TablesCheck::*;
+    let every = [
+        Spelling { column: "c" },
+        DuplicateKey,
+        Approval {
+            column: "approved_at",
+        },
+        RouteOwnPrincipal,
+        RouteLoopNotLaid,
+        RoutesEmpty,
+        GroupRoutes,
+        SchemeDigests,
+        NounKinds,
+        NameKind,
+        PairWord { column: "word" },
+        SavesWithoutStateAppend,
+        ActionFits,
+        ActionResolves,
+        ScriptSideEffects,
+        InternalReach,
+        FileReceiver,
+        SaveKeyIsTable,
+        ChainsTo,
+        Cycle,
+        Conditions,
+        ConditionNamesNoRow,
+        SupervisoryAppend,
+        GateInputUnsupervised,
+        ToolReach,
+        ToolTranslatesInternal,
+        ToolDigest,
+        SettingName,
+        SettingValue,
+        Origin,
+    ];
+    let names: std::collections::BTreeSet<&str> =
+        every.iter().map(|check| check.wire_name()).collect();
+    assert_eq!(names.len(), every.len(), "no two checks share a name");
+    for check in every {
+        let name = check.wire_name();
+        let variant = format!("{check:?}");
+        let variant = variant.split([' ', '{']).next().unwrap();
+        let snake: String = variant
+            .chars()
+            .enumerate()
+            .flat_map(|(at, c)| {
+                let lower = c.to_ascii_lowercase();
+                if c.is_ascii_uppercase() && at > 0 {
+                    vec!['_', lower]
+                } else {
+                    vec![lower]
+                }
+            })
+            .collect();
+        assert_eq!(name, snake, "{variant}");
+    }
+    assert_eq!(Spelling { column: "c" }.column(), Some("c"));
+    assert_eq!(
+        Approval {
+            column: "approved_at"
+        }
+        .column(),
+        Some("approved_at")
+    );
+    assert_eq!(PairWord { column: "word" }.column(), Some("word"));
+    assert_eq!(Origin.column(), Some("origin"));
+    assert_eq!(ActionFits.column(), None);
+    assert_eq!(RoutesEmpty.column(), None);
+}

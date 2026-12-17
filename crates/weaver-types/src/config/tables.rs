@@ -57,8 +57,9 @@ pub struct TablesRefused {
     pub check: TablesCheck,
 }
 
-/// **Each check the rows can fail.** The wire names a refusal carries to an
-/// operator are admin's (`weaver-admin-operator-contract` section 8.16).
+/// **Each check the rows can fail.** A refusal carries its check to an
+/// operator by [`TablesCheck::wire_name`], and a check of one column by
+/// [`TablesCheck::column`] (`weaver-admin-operator-contract` section 8.16).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TablesCheck {
     /// A column's value is missing or outside its spellings.
@@ -125,6 +126,66 @@ pub enum TablesCheck {
     SettingName,
     /// A `settings` row's value is not a positive integer.
     SettingValue,
+    /// A row Install state lays into a table some named append names carries
+    /// an `origin` absent, empty or other than `operator`
+    /// (`state-management-spec-15` VB-APPEND, the planning seat's answer of
+    /// 2026-12-17). Judged by admin's reading of the rows, which never
+    /// rewrites them, beside these checks of the nine.
+    Origin,
+}
+
+impl TablesCheck {
+    /// **The check's name on the wire**: the variant's name in snake case,
+    /// as `TablesRefused`'s `check` carries it
+    /// (`weaver-admin-operator-contract` section 8.16). One match, so a new
+    /// check cannot reach an operator unnamed.
+    pub fn wire_name(self) -> &'static str {
+        match self {
+            TablesCheck::Spelling { .. } => "spelling",
+            TablesCheck::DuplicateKey => "duplicate_key",
+            TablesCheck::Approval { .. } => "approval",
+            TablesCheck::RouteOwnPrincipal => "route_own_principal",
+            TablesCheck::RouteLoopNotLaid => "route_loop_not_laid",
+            TablesCheck::RoutesEmpty => "routes_empty",
+            TablesCheck::GroupRoutes => "group_routes",
+            TablesCheck::SchemeDigests => "scheme_digests",
+            TablesCheck::NounKinds => "noun_kinds",
+            TablesCheck::NameKind => "name_kind",
+            TablesCheck::PairWord { .. } => "pair_word",
+            TablesCheck::SavesWithoutStateAppend => "saves_without_state_append",
+            TablesCheck::ActionFits => "action_fits",
+            TablesCheck::ActionResolves => "action_resolves",
+            TablesCheck::ScriptSideEffects => "script_side_effects",
+            TablesCheck::InternalReach => "internal_reach",
+            TablesCheck::FileReceiver => "file_receiver",
+            TablesCheck::SaveKeyIsTable => "save_key_is_table",
+            TablesCheck::ChainsTo => "chains_to",
+            TablesCheck::Cycle => "cycle",
+            TablesCheck::Conditions => "conditions",
+            TablesCheck::ConditionNamesNoRow => "condition_names_no_row",
+            TablesCheck::SupervisoryAppend => "supervisory_append",
+            TablesCheck::GateInputUnsupervised => "gate_input_unsupervised",
+            TablesCheck::ToolReach => "tool_reach",
+            TablesCheck::ToolTranslatesInternal => "tool_translates_internal",
+            TablesCheck::ToolDigest => "tool_digest",
+            TablesCheck::SettingName => "setting_name",
+            TablesCheck::SettingValue => "setting_value",
+            TablesCheck::Origin => "origin",
+        }
+    }
+
+    /// **The one column a check judges**, where it judges one: the column a
+    /// spelling, an approval or a pair's word names, and `origin` for the
+    /// origin check. `None` for a check of a row or a table.
+    pub fn column(self) -> Option<&'static str> {
+        match self {
+            TablesCheck::Spelling { column }
+            | TablesCheck::Approval { column }
+            | TablesCheck::PairWord { column } => Some(column),
+            TablesCheck::Origin => Some("origin"),
+            _ => None,
+        }
+    }
 }
 
 /// The three behaviour tables, in the Spec's order.

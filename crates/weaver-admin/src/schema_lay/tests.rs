@@ -803,3 +803,163 @@ fn each_install_word_names_its_own_line() {
     );
     assert_eq!(HolderVerb::LaySchema.spelled(), "lay-schema");
 }
+
+/// A schema whose `ledger` takes appends, then its named queries.
+fn ledger_with(queries: &[&str]) -> Vec<u8> {
+    let mut source = concat!(
+        "[[table]]\nname = \"ledger\"\nkey = \"id\"\n",
+        "[[table.column]]\nname = \"id\"\ntype = \"integer\"\nrequired = true\n",
+        "[[table.column]]\nname = \"origin\"\ntype = \"text\"\nrequired = true\n",
+        "[[table.column]]\nname = \"body\"\ntype = \"text\"\nrequired = true\n",
+        "[[table]]\nname = \"other\"\nkey = \"k\"\n",
+        "[[table.column]]\nname = \"k\"\ntype = \"text\"\nrequired = true\n",
+        "[[append]]\nname = \"note_it\"\ntable = \"ledger\"\n",
+        "binding = [{ column = \"origin\", input = \"origin\" }, { column = \"body\", input = \"received\" }]\n",
+    )
+    .to_string();
+    for (index, sql) in queries.iter().enumerate() {
+        source.push_str(&format!(
+            "[[query]]\nname = \"q{index}\"\nsql = {}\n",
+            toml::Value::String((*sql).into())
+        ));
+    }
+    source.into_bytes()
+}
+
+/// **A named query that reads a table some named append names selects its
+/// `origin`** (`state-management-spec-15` VB-APPEND, `weaver-admin-Spec`
+/// section 4): admin's reading of the statement's text finds the table in a
+/// `FROM` list or after a `JOIN`, and refuses where no select list holds
+/// `origin`, `*` or `t.*`. A table no append names, a string literal and a
+/// comment are not reads. Perturbations: read no `JOIN`, take `count(*)` for
+/// a star item, or read inside a literal, and its case answers wrong.
+#[test]
+fn a_query_reading_an_appended_table_selects_its_origin() {
+    let hides = |sql: &str| {
+        super::query_hiding_origin(
+            &weaver_types::parse_schema(&ledger_with(&[sql])).expect("the schema parses"),
+        )
+        .is_some()
+    };
+    for sql in [
+        "SELECT body FROM ledger",
+        "SELECT count(*) FROM ledger",
+        "SELECT o.k FROM other o JOIN ledger l ON l.body = o.k",
+        "SELECT o.k FROM other o LEFT JOIN main.ledger l ON 1",
+        "SELECT body FROM \"Ledger\"",
+        "SELECT body FROM other, ledger",
+        "SELECT k FROM other WHERE k IN (SELECT body FROM ledger)",
+    ] {
+        assert!(hides(sql), "refused: {sql}");
+    }
+    for sql in [
+        "SELECT origin, body FROM ledger",
+        "SELECT * FROM ledger",
+        "SELECT l.* FROM ledger l",
+        "SELECT DISTINCT * FROM ledger",
+        "SELECT body AS b, l.origin FROM ledger l",
+        "SELECT k FROM other",
+        "SELECT 'from ledger' AS t",
+        "-- FROM ledger\nSELECT k FROM other",
+        "/* JOIN ledger */ SELECT k FROM other",
+    ] {
+        assert!(!hides(sql), "admitted: {sql}");
+    }
+}
+
+/// **The lay refuses such a query as the grammar refuses a member**, naming
+/// the query's place, nothing written (the planning seat's answer of
+/// 2026-12-17: no new cause). The member's proof at open stays the backstop.
+/// Perturbation: drop the reading from the lay and the schema is laid.
+#[test]
+fn a_lay_refuses_a_query_hiding_the_origin_naming_it() {
+    let fx = Fixture::new("lay-origin-hidden", DECLARATION_TEXT);
+    let bytes = ledger_with(&["SELECT origin FROM ledger", "SELECT body FROM ledger"]);
+    assert_eq!(
+        fx.lay(&framed(&bytes, 1, "sv-1")).0,
+        Err(LifecycleRefusal::SchemaRefused {
+            cause: SchemaInput::Grammar,
+            field: Some(FieldName("query.1".into())),
+        })
+    );
+    assert_eq!(fx.read(SCHEMA_FILE), None);
+    let bytes = ledger_with(&["SELECT origin FROM ledger"]);
+    assert!(matches!(
+        fx.lay(&framed(&bytes, 1, "sv-1")).0,
+        Ok(LifecycleAnswer::SchemaLaid { again: false, .. })
+    ));
+}
+
+/// The frame of `bytes` with the version 9 member.
+fn framed_asking_routes(bytes: &[u8]) -> Vec<u8> {
+    let plain = framed(bytes, 1, "sv-1");
+    let end = plain.iter().position(|b| *b == b'\n').unwrap();
+    let line = std::str::from_utf8(&plain[..end]).unwrap();
+    let mut input = format!("{},\"routes\":\"required\"}}\n", &line[..line.len() - 1]).into_bytes();
+    input.extend_from_slice(bytes);
+    input
+}
+
+/// **A frame that asks for `routes` refuses a schema with none**
+/// (`weaver-admin-operator-contract` section 8.16, the planning seat's
+/// answer of 2026-12-17): `,"routes":"required"` ends the line the service
+/// writes on a version 9 connection, and under it a schema declaring no
+/// `routes` refuses `SchemaRefused` naming `routes`, nothing written. A frame
+/// without it lays template 1 as version 8 does, and a frame with it lays
+/// the nine tables. The member spelled any other way, or out of its place, is
+/// out of form. Perturbations: refuse with no regard to the member, and
+/// template 1 refuses under the plain frame; ignore the member, and template
+/// 1 is laid under it.
+#[test]
+fn a_frame_asking_for_routes_refuses_a_schema_with_none() {
+    let nine = include_bytes!("../../../weaver-types/tests/fixtures/schema-nine-tables.toml");
+    let fx = Fixture::new("lay-routes-asked", DECLARATION_TEXT);
+    assert_eq!(
+        fx.lay(&framed_asking_routes(TEMPLATE_1)).0,
+        Err(LifecycleRefusal::SchemaRefused {
+            cause: SchemaInput::Routes,
+            field: None,
+        })
+    );
+    assert_eq!(fx.read(SCHEMA_FILE), None);
+    assert!(matches!(
+        fx.lay(&framed(TEMPLATE_1, 1, "sv-1")).0,
+        Ok(LifecycleAnswer::SchemaLaid { again: false, .. })
+    ));
+    let fx = Fixture::new("lay-routes-given", DECLARATION_TEXT);
+    assert!(matches!(
+        fx.lay(&framed_asking_routes(nine)).0,
+        Ok(LifecycleAnswer::SchemaLaid { again: false, .. })
+    ));
+    let fx = Fixture::new("lay-routes-spelled", DECLARATION_TEXT);
+    let asked = framed_asking_routes(TEMPLATE_1);
+    let end = asked.iter().position(|b| *b == b'\n').unwrap();
+    let line = std::str::from_utf8(&asked[..end]).unwrap();
+    for (spelled, what) in [
+        (
+            line.replace("\"required\"", "\"optional\""),
+            "another value",
+        ),
+        (line.replace("\"required\"", "true"), "a boolean"),
+        (
+            line.replace(",\"routes\":\"required\"", ",\"routes\":\"required\" "),
+            "a space",
+        ),
+        (
+            line.replace(
+                "\"version\":1,\"origin\":\"sv-1\",\"routes\":\"required\"",
+                "\"version\":1,\"routes\":\"required\",\"origin\":\"sv-1\"",
+            ),
+            "out of its place",
+        ),
+    ] {
+        assert_eq!(
+            fx.lay(&with_line(&spelled)).0,
+            Err(LifecycleRefusal::SchemaRefused {
+                cause: SchemaInput::Frame,
+                field: None,
+            }),
+            "{what}"
+        );
+    }
+}

@@ -940,17 +940,21 @@ eight.
   schema file may declare (`weaver-types-Spec` section 2.1).
 - **Their columns are the same in every agent**, since the harness reads them to run a
   turn. A laid schema declares all eight vocabulary tables with the columns this Spec
-  names, or none of them, and **every laid schema declares `routes`**, since every
-  source is declared to a loop (VB-ROUTE). Admin's `lay-schema` refuses a schema that
-  declares some of the eight but not all, one of the nine with other columns, or no
-  `routes`. The member refuses at open a schema that declares some of the eight but not
+  names, or none of them, and **every schema laid from version 9 declares `routes`**,
+  since every source is declared to a loop (VB-ROUTE). Admin's `lay-schema` refuses a
+  schema that declares some of the eight but not all, or one of the nine with other
+  columns, and refuses one with no `routes` where its frame asks for them, which the
+  service's frame does on a connection of version 9 alone, on the operator's ruling of
+  2026-12-17 (`weaver-admin-Spec` section 4). A laying at version 8 stands as it
+  was. The member refuses at open a schema that declares some of the eight but not
   all, or one of the nine with other columns, as the backstop. **Whether a schema
   declares `routes` is not the member's to judge**: a `Seeding` run opens a schema laid
   before `routes`, so that agent's state can be read and carried into a new one. A
   serving load's backstop is the harness's: it refuses a `tables` answer with no
   `routes`, or with no row in it (`weaver-harness-state-contract` section 2). With none
-  of the eight, a loop's lookups find no row. A schema laid before `routes` lays no
-  serving agent, and is replaced by a new agent's (section 8.16 there).
+  of the eight, a loop's lookups find no row. A schema with no `routes` serves no turn
+  once D1 lands its serving inventory's refusal, and its agent is replaced by a new
+  one (section 8.16 there).
 - **Which columns are required.** A key column is required, and so is every column
   but these, which may be left without a value: `vocabulary`'s `forms`, `sense`,
   `kind`, `rule_id`, `disposition` and `scheme`; a behaviour table's `action`, `window`
@@ -1089,12 +1093,16 @@ deletes, no dropped tables. The cut stands for a loop's `write`.
 - **The origin is a column the harness binds.** The target table carries an `origin`
   column, and a named append that does not bind it is refused at open. The harness binds
   the origin of section 3, never the row's writer. The rows Install state lays into such
-  a table carry `operator`, which Install state binds, and a laying that leaves a row's
-  `origin` empty is refused.
+  a table carry `origin` `operator`, which Weaver Web writes and admin carries as sent,
+  and an install whose row holds an `origin` absent, empty or of any other value is
+  refused, on the planning seat's answer of 2026-12-17 (`weaver-admin-Spec` section
+  4).
 - **The origin comes back out.** A named query that reads a table taking appends selects
-  its `origin` column. Admin refuses a laying where one does not, before the member
-  opens, and the member refuses it at open as the backstop. This holds for the queries a
-  loop's `query` ask names as well (`weaver-harness-loop-contract` section 2.2).
+  its `origin` column. Admin refuses a laying where its reading of the statement's text
+  finds one that does not, before the member opens (`weaver-admin-Spec` section 4), and
+  the member refuses it at open as the exact judgment and the backstop. This holds for
+  the queries a loop's `query` ask names as well (`weaver-harness-loop-contract`
+  section 2.2).
   **The answer's mark is the member's, not the selected column's**: a compound
   `SELECT`, a join or an aggregate can put any text in a column named `origin`. So the
   member names, beside each answer of a query that reads a table taking appends, the
@@ -1143,11 +1151,11 @@ that act claims it.
 | VB-BUDGET | The budget's tests | A chain passes `hop_budget`, a turn passes any per-turn bound, or an action runs twice with the same arguments in a turn |
 | VB-SETTINGS | The laying's tests | A non-positive setting or a row naming no setting is laid, a missing setting does not take its default, or a positive value above the default is refused |
 | VB-SAVE | The save's tests | A save lands without its trace event first, changes an existing event, or a `save` key lands as a declared table's rows |
-| VB-APPEND | The append's and the open's tests | A named append that updates, deletes, drops or replaces proves at open, a rule's append binding the noun is laid, an install row with an empty `origin` is laid, a value over 61440 bytes reaches the trace, a named append carries a conflict clause, an append runs without its trace record first or without the harness's origin, a named append naming one of the nine tables of section 8 proves, a named query over a table taking appends proves without selecting `origin`, a refused append is not Failed, or such a query's answer holding the world's rows is marked other than `external`, a compound, a join or an aggregate over it included, or a table taking appends is laid keyed other than by the store |
+| VB-APPEND | The append's and the open's tests | A named append that updates, deletes, drops or replaces proves at open, a rule's append binding the noun is laid, an install row whose `origin` is not `operator` is laid, a value over 61440 bytes reaches the trace, a named append carries a conflict clause, an append runs without its trace record first or without the harness's origin, a named append naming one of the nine tables of section 8 proves, a named query over a table taking appends proves without selecting `origin`, a refused append is not Failed, or such a query's answer holding the world's rows is marked other than `external`, a compound, a join or an aggregate over it included, or a table taking appends is laid keyed other than by the store |
 | VB-ORIGIN | The harness's tests | A translation of the gate input marked `external`; a verbatim copy, whole or held, of the world's text marked `model`, `loop` or `tool`; a whole-value copy marked other than its source's mark; a derived item, or a copy, with no `derived_from`; a verbatim mix holding the world's text marked other than `external`; an external tool's output marked other than `external`; an internal tool's verbatim copy of a handed text marked other than that text's mark; an internal tool offered to the model; a `derived_from` naming a record the harness did not hand the process; a value matching two handed items marked other than the less trusted; a whole object or array handed and written back unchanged marked other than its source's mark; an external tool's untranslated answer, or a named query's untranslated answer marked `external`, looked up or selecting a `state_output` row, a translated one looked up on its raw text, or an internal tool's answer, or a named query's answer holding no outside text, left unlooked-up for its mark |
 | VB-TRIPWIRE | The tripwire's tests | A risky word whose STE verbs are all missing passes unheld, the tripwire reads the STE alone, a text read before any translation holding a risky word passes unheld, or a `held` record carries an STE the tripwire did not read |
 | VB-TOOLS | The load's and the gate's tests | A load stands a tool whose bytes do not digest, the gate runs bytes it did not digest, a turn opens a script on the drive, or a laying stands a `tools` row with no `placement`, an internal tool listing an outside reach, a script row naming an internal tool and listing one, or `translate_returns` set on an internal tool |
-| VB-TABLES | The laying's, the open's and the load's tests | A schema declaring some of the eight vocabulary tables but not all, or one with other columns or another column's `required` flag, is laid or opens; a schema declaring no `routes` is laid, or a serving load stands one or a `routes` with no row; a save point leaves one out; or a load, a restore's included, stands rows that fail a check of sections 1 (VB-ROUTE), 2, 3, 4 and 7; or an `install-tables` changes a row outside the nine tables, lands on a save point other than the next load's, publishes after a failed check, or lands a row before its `state.clear` |
+| VB-TABLES | The laying's, the open's and the load's tests | A schema declaring some of the eight vocabulary tables but not all, or one with other columns or another column's `required` flag, is laid or opens; a schema declaring no `routes` is laid under a frame asking for them, or a serving load stands one or a `routes` with no row; a save point leaves one out; or a load, a restore's included, stands rows that fail a check of sections 1 (VB-ROUTE), 2, 3, 4 and 7; or an `install-tables` changes a row outside the nine tables, lands on a save point other than the next load's, publishes after a failed check, or lands a row before its `state.clear` |
 | VB-TOOLS, returns | The match's tests | An external tool's return looked up on its raw text where its row translates returns, or sent through the adapter where it does not; a named query's answer marked `external` looked up on its raw text where its query translates returns, or sent through the adapter where it does not; a named query that does not state `translate_returns` translating its answer; a named query's answer holding no outside text sent through the adapter or left unlooked-up; an internal tool's output or a supervisory rule's answer sent through the adapter; a translated pass's first `match` record without `translation` or `translate_ns`, or another record carrying either; a pass that cannot translate, or reaches its token bound, ending other than NoMatch with no pair and `untranslated` |
 | VB-TIME | A measurement of one internal match | None: a measured figure, reported |
 
@@ -1201,7 +1209,9 @@ VB-ROUTE):
   first; `lay-schema` refusing a schema with no `routes` and a query over an appended
   table that selects no `origin`, and, through the floor's parse, a schema with the nine
   tables out of shape or an append naming one; `install-state` running the save-time
-  checks; several
+  checks; `lay-schema`'s `routes` refusal under a frame asking for them, version 9's,
+  and the serving inventory's moved to D1 (B4); `install-state` refusing its checks and
+  an append's table's `origin` as `TablesRefused` (B4); several
   named loops with their caps, read on standard input; and the runbooks named for D1.
 - `weaver-admin-harness-contract` section 3: the held turn's answer, the seventh
   exchange, with its state table; the stop, the unload and a fault writing a held

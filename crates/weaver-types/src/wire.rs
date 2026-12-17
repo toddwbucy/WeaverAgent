@@ -943,6 +943,24 @@ pub enum LifecycleRefusal {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         field: Option<crate::FieldName>,
     },
+    /// **An install's rows of the nine tables refused, nothing written**, per
+    /// `weaver-types-Spec` section 4.2 and `weaver-admin-operator-contract`
+    /// section 8.16: `cause` names which part failed, and beside `check` the
+    /// table, the row's place among that table's rows across its parts
+    /// (absent where the check judges the table whole), the check's wire name
+    /// and, for a check of one column, the column. Each is absent where it
+    /// does not apply.
+    TablesRefused {
+        cause: TablesInput,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        table: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        row: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        check: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        column: Option<String>,
+    },
     /// **A `restore` whose standard input names no save point**, or is out of
     /// its one-line shape.
     RestoreUnnamed,
@@ -1056,6 +1074,21 @@ pub enum SchemaInput {
     /// The file or the declaration's `[state-schema]` already holding other
     /// values than the frame's, both left as they stood.
     Laid,
+    /// The bytes declare no `routes` table (`state-management-spec-15`
+    /// VB-ROUTE), refused from the operator contract's version 9 on the
+    /// operator's ruling of 2026-12-17: an agent with no route admits no one.
+    Routes,
+}
+
+/// **Which part of an install's tables refused**, per `weaver-types-Spec`
+/// section 4.2: `Check` names a check of `state-management-spec-15` sections
+/// 1, 2, 3, 4 and 7 that a row of the nine tables fails, the table, the row
+/// and the check carried beside it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TablesInput {
+    /// A row, or a table's rows together, fails a check.
+    Check,
 }
 
 /// **Reads a member whose absence and whose `null` are two values**, per

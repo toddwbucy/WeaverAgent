@@ -12,7 +12,7 @@
 //! `weaver-admin-Spec-amendment`) is a different verb and is not reached from
 //! here (the planning seat's decision of 2026-12-04, #734).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use weaver_types::{AgentName, LifecycleAnswer, LifecycleRefusal, PromptInput};
 
@@ -119,7 +119,42 @@ pub(crate) fn judge_seeding(
     // **Then each entry naming a declared table, as its rows** (Spec section
     // 4, step 2), here so both judgments of the seed, before the invocation
     // lock and on the inventory taken under the run lock, make it.
-    judge_table_entries(judged, entries, word)
+    judge_table_entries(judged, entries, word, || crate::agent_principal(agent))
+}
+
+/// **The agent's own principal**, which no route may name
+/// (`state-management-spec-15` VB-ROUTE): its uid, and every group that uid
+/// holds, its primary gid included, as the gate counts a dialer's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AgentPrincipal {
+    pub uid: u32,
+    pub gids: Vec<u32>,
+}
+
+/// **A check of the tables refuses `TablesRefused`** naming the table, the
+/// row's place among that table's rows across its parts, the check and its
+/// column (`weaver-admin-operator-contract` section 8.16, on the planning
+/// seat's answer of 2026-12-17 that `install-state` refuses so).
+fn tables_refused(
+    word: InstallWord,
+    table: &str,
+    row: Option<usize>,
+    check: weaver_types::TablesCheck,
+) -> LifecycleRefusal {
+    diag!(
+        "weaver-admin: {}: the table {} fails the check {} at {}",
+        word.spelled(),
+        weaver_types::write_grammar::quoted(table),
+        check.wire_name(),
+        row.map_or("the table whole".to_string(), |row| format!("row {row}"))
+    );
+    LifecycleRefusal::TablesRefused {
+        cause: weaver_types::TablesInput::Check,
+        table: Some(table.to_string()),
+        row: row.map(|row| row as u64),
+        check: Some(check.wire_name().to_string()),
+        column: check.column().map(str::to_string),
+    }
 }
 
 /// **Each entry whose key names a table of the laid schema, or one of its
@@ -140,6 +175,7 @@ pub(crate) fn judge_table_entries(
     judged: &inventory::Inventory,
     entries: Option<&StateEntries>,
     word: InstallWord,
+    principal: impl FnOnce() -> Result<AgentPrincipal, LifecycleRefusal>,
 ) -> Result<(), LifecycleRefusal> {
     let (Some(schema), Some(entries)) = (judged.schema.as_ref(), entries) else {
         return Ok(());
@@ -188,7 +224,58 @@ pub(crate) fn judge_table_entries(
             ));
         }
     }
-    Ok(())
+    // **A row of a table some named append names carries `origin`
+    // `operator`** (`state-management-spec-15` VB-APPEND, the planning
+    // seat's answer of 2026-12-17): absent, empty or any other value
+    // refuses. The bytes are carried as sent, so admin never writes it in.
+    let operator = serde_json::Value::String("operator".into());
+    for table in &schema.table {
+        if !schema
+            .append
+            .iter()
+            .any(|append| append.table == table.name)
+        {
+            continue;
+        }
+        let Some(held) = met.get(table.name.as_str()) else {
+            continue;
+        };
+        if let Some(row) = held
+            .rows
+            .iter()
+            .position(|row| row.get("origin") != Some(&operator))
+        {
+            return Err(tables_refused(
+                word,
+                &table.name,
+                Some(row),
+                weaver_types::TablesCheck::Origin,
+            ));
+        }
+    }
+    // **The nine tables' rows pass the floor's checks** at the laying
+    // (`state-management-spec-15` sections 1, 2, 3, 4 and 7, and the
+    // `tools` digests), each table's rows across its parts in order, so a
+    // refusal's `row` counts across them. The agent's account is read only
+    // where an install carries one of them.
+    let rows: BTreeMap<String, Vec<weaver_types::TableRow>> = met
+        .iter()
+        .filter(|(name, _)| weaver_types::fixed_table(name).is_some())
+        .map(|(name, held)| (name.to_string(), held.rows.clone()))
+        .collect();
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let principal = principal()?;
+    let under = weaver_types::TablesUnderCheck {
+        schema,
+        rows: &rows,
+        agent_uid: principal.uid,
+        agent_groups: &principal.gids,
+        occasion: weaver_types::Occasion::Laying,
+    };
+    weaver_types::check_tables(&under, &|bytes| loop_folder::hex_digest(bytes))
+        .map_err(|refused| tables_refused(word, refused.table, refused.row, refused.check))
 }
 
 /// **One declared table, as its parts are met**: the number of its last part,
@@ -198,6 +285,8 @@ struct Met {
     last: u32,
     stated: Option<u64>,
     held: Vec<serde_json::Value>,
+    /// The table's rows, its parts' in order.
+    rows: Vec<weaver_types::TableRow>,
 }
 
 /// **One part of a declared table, judged against the parts before it**:
@@ -216,7 +305,12 @@ fn part_rows<'s>(
     let Some(declared) = schema.table.iter().find(|declared| declared.name == table) else {
         return Err(format!("{table:?} is no declared table"));
     };
-    let Met { last, stated, held } = met.entry(table).or_default();
+    let Met {
+        last,
+        stated,
+        held,
+        rows,
+    } = met.entry(table).or_default();
     if number != *last + 1 {
         return Err(format!(
             "it is part {number} of {table:?}, and part {} stands nowhere before it",
@@ -258,6 +352,13 @@ fn part_rows<'s>(
         ));
     }
     held.extend(keys);
+    // The rows judged above are an array of objects, so each reads as one.
+    let parsed: Vec<serde_json::Value> =
+        serde_json::from_str(spelled.rows).map_err(|_| "it does not read as JSON".to_string())?;
+    rows.extend(parsed.into_iter().filter_map(|row| match row {
+        serde_json::Value::Object(row) => Some(row),
+        _ => None,
+    }));
     *last = number;
     Ok(())
 }

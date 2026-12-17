@@ -1630,6 +1630,24 @@ fn take_inventory_from(
     inventory::take_inventory(agent, source, &boundary)
 }
 
+/// **The agent's own principal** for the routes' check
+/// (`state-management-spec-15` VB-ROUTE): its uid and every group its worker
+/// can hold, by the boundary's own reading ([`agent_gids`]), so a route
+/// naming any of them refuses. An account that does not resolve refuses
+/// `BoundaryUnverified`, as the boundary does.
+pub(crate) fn agent_principal(
+    agent: &AgentName,
+) -> Result<prompt_seed::AgentPrincipal, LifecycleRefusal> {
+    let user = nix::unistd::User::from_name(&inventory::identity_for(agent))
+        .ok()
+        .flatten()
+        .ok_or(LifecycleRefusal::BoundaryUnverified)?;
+    Ok(prompt_seed::AgentPrincipal {
+        uid: user.uid.as_raw(),
+        gids: agent_gids(&user),
+    })
+}
+
 /// Host facts shared by legacy and replacement authoring inventory.
 fn inventory_boundary(
     config: &ServiceConfig,

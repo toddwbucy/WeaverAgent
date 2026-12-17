@@ -1333,9 +1333,10 @@ that differs:
 - **The parse does not refuse a file that declares no `routes`.** Every laid schema
   declares it (`state-management-spec-15` VB-ROUTE), but a laid file is parsed at every
   inventory, and a file laid before `routes` must still read so that its agent can be
-  replaced as a new one. Admin's `lay-schema` and its serving inventory refuse such a
-  file, naming `routes` (`weaver-admin-Spec` section 4). The floor holds that judgement
-  too, so both read it alike: `SchemaFile::declares_routes`.
+  replaced as a new one. Admin's `lay-schema` refuses such a file where its frame asks
+  for `routes`, on a connection of version 9, and a serving inventory refuses it once
+  D1 lands, each naming `routes` (`weaver-admin-Spec` section 4). The floor holds that
+  judgement too, so both read it alike: `SchemaFile::declares_routes`.
 - **The values in their rows are the laying's checks**, not the parse's
   (`state-management-spec-15` sections 1, 2, 3, 4 and 7). The floor holds those checks
   as one pure module, so admin at the laying and the harness at load run the same ones
@@ -1344,7 +1345,13 @@ that differs:
   the laying or a load naming the laid loops. It answers the first refusal, judging
   sections 1 and 2, then the `tools` rows of section 7, which the behaviour checks read,
   then sections 3 and 4, then `settings`: the table, the row by its place in the table's
-  rows (none for an empty `routes` at load), and the check (`TablesCheck`).
+  rows (none for an empty `routes` at load), and the check (`TablesCheck`). A check
+  reaches an operator by its name, `TablesCheck::wire_name`, the variant's in snake
+  case (`route_own_principal`, `spelling`), and a check of one column names it by
+  `TablesCheck::column`: `spelling`, `approval` and `pair_word` theirs, and `origin`
+  its own. `origin` is admin's check beside the nine, of a row a named append's table
+  carries (`weaver-admin-Spec` section 4), which the floor names so that one list
+  holds every check an operator meets.
   `GROUP_ROUTES_BOUND`, 16, is the floor's, which the routes check counts `group` rows
   against and the gate's line bound is derived from (`GroupRoutes`, naming the
   seventeenth `group` row). **The
@@ -2368,6 +2375,16 @@ renamed).
   - `laid`: a schema already laid or already named, the file or the declaration's
     `[state-schema]` holding other values than the frame's, both left as they stood,
     since a changed schema is a new agent and no verb replaces a laid schema.
+  - `routes`: a schema that declares no `routes` under a frame that asks for them
+    (`weaver-admin-Spec` section 4), version 9's.
+- **`TablesRefused`** refuses an install's rows of the nine tables, or of a table a
+  named append names, nothing written (`weaver-admin-Spec` section 4). Its line is flat,
+  `cause` a unit name and every other member a sibling present only where it applies,
+  as in
+  `{"kind":"tables_refused","cause":"check","table":"routes","row":2,"check":"spelling","column":"caller_kind"}`.
+  `cause` `check` names the table, the row's place among that table's rows counted
+  across its parts where the check is of a row, the check by `TablesCheck::wire_name`
+  and, for a check of one column, the column (section 2.1).
 
   A declaration that does not parse is `ConfigInvalid` as the parse names it, one whose
   binding stands no declared table is `ConfigInvalid` naming `state-schema`, and a laid
