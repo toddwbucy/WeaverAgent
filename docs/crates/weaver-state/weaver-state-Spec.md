@@ -536,10 +536,10 @@ query that reads such a table and selects no such column refuses as a query that
 not prove. **That column is for the reader, and the mark is the member's** (section 4):
 a compound `SELECT`'s later arm, a join of the table to itself or an aggregate can put
 other text under a column whose origin is `origin`, so no answer's trust is read from
-it. **The proof records the tables taking appends that each query reads**, from the
-authorizer's `SQLITE_READ` actions as the statement prepares, which name every table the
-statement reads, in every arm, subquery and common table expression, a column named or
-not. A refused append refuses the opener whole, like a refused query: the member says
+it. **The proof records the tables taking appends or rules that each query reads**, from
+the authorizer's `SQLITE_READ` actions as the statement prepares, which name every table
+the statement reads, in every arm, subquery and common table expression, a column named
+or not. A refused append refuses the opener whole, like a refused query: the member says
 its name and fault on its standard error and answers `restored` with `append-refused:
 <name>` (section 4), so the load refuses before `load` is authored.
 
@@ -937,19 +937,21 @@ bound answers `rows` empty and `more` true. A statement stepped to its end answe
 `more` false. A value that refuses `value-type` refuses only where the member reached
 it, in a row it rendered or was rendering, so a row after the stop is never judged. The
 answer frame is `{"answer":{"query":V}}`, or `{"answer":{"query":V,"origin":O}}` for a
-query that reads a table taking appends, at most 65,322 octets with its newline, or
-`{"answer":{"query":{"refused":R}}}`. **`O` is the answer's mark**
+query that reads a table taking appends or rules, at most 65,322 octets with its
+newline, or `{"answer":{"query":{"refused":R}}}`. **`O` is the answer's mark**
 (`state-management-spec-15` VB-APPEND and section 3): the least trusted origin any row
-of the tables taking appends that the query reads has held since the member opened, in
-the order `external`, `tool`, `model`, `loop`, `runtime`, `operator`, a text none of
-them spells read as `external`. The member reads each such table's least trusted
-`origin` at open, from the rows the restore stood, and lowers it as it lands a row, and
-never raises it, so the mark is never more trusted than a row the query could have read.
-Where none of those tables has held a row, the answer carries no `origin`, since it
-holds none of their text. **A query that reads `part` is marked `external`** whatever
-else it reads, since a `part` row holds the text of a message, the world's included, and
-the store keeps no origin on it. The proof records the read as it records a read of a
-table taking appends.
+of the tables taking appends or rules that the query reads has held since the member
+opened, in the order `external`, `filter`, `tool`, `model`, `loop`, `runtime`,
+`operator`, a text none of them spells read as `external`. Every row of a rule's table
+is `filter` (`state-management-spec-16` TF-ROW), so a query that reads one that has held
+a row is marked `filter` or less trusted. The member reads each such table's least
+trusted `origin` at open, from the rows the restore stood, and lowers it as it lands a
+row, and never raises it, so the mark is never more trusted than a row the query could
+have read. Where none of those tables has held a row, the answer carries no `origin`,
+since it holds none of their text. **A query that reads `part` is marked `external`**
+whatever else it reads, since a `part` row holds the text of a message, the world's
+included, and the store keeps no origin on it. The proof records the read as it records
+a read of a table taking appends.
 
 **The time bound is `QUERY_TIME_BOUND`**, 500 milliseconds, a constant of this crate,
 counted from the moment the member reads the ask's frame, the statement's preparation
@@ -1010,7 +1012,7 @@ member reads them for the rules and drops them, so `event` and `field` hold what
 operator elected and recall serves no other member. The member binds each copied column
 from the pairs, the carried pairs or the envelope by the rule's path, under
 `state-management-spec-16` section 3's table of types, and the three filled columns
-from the envelope's `run` and `sequence` and the mark `external`. It inserts each rule's
+from the envelope's `run` and `sequence` and the mark `filter`. It inserts each rule's
 row inside its own nested save point of the landing, so a rule whose row is refused
 rolls back alone: the event row, its field rows and every other rule's row stand, and a
 refusal is no fault. A refusal is `type-mismatch`, `missing-member`, `row-too-large`

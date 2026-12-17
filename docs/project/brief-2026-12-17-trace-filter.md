@@ -43,8 +43,9 @@ exists. This act specifies one.
   agent, on every line the recorder accepts, beside its way to the record's sink. The
   loop never runs a rule.
 - **Each row names the event it came from**: its run and sequence, in two required
-  columns the member fills. The row's origin is `external`, the least trusted mark,
-  since the member does not judge where a record's text came from.
+  columns the member fills. The row's origin is `filter`, a mark of its own, on the
+  operator's ruling of 2026-12-17: the member does not judge where a record's text came
+  from, and a reader tells a copied row from gate input by the mark.
 - **A record shows what landed.** After each turn, and once in a leave, the harness asks
   the member for the rules' outcomes and authors one `state.filtered` record: each row
   that landed by its event and rule, each refusal with its reason, how far the member
@@ -60,14 +61,17 @@ exists. This act specifies one.
 
 ## The documents
 
-- `state-management-spec-16`, new: the whole design, its bounds, its state table, its
-  instruments and its open questions.
+- `state-management-spec-16`, new: the whole design, its bounds, its state table and
+  its instruments. The operator answered its three questions on 2026-12-17, and nothing
+  is left open.
 - The owning documents, each stating the part it governs:
-    - `weaver-types-Spec` section 2.1, the grammar and the kinds' spellings;
+  - `weaver-types-Spec` section 2.1, the grammar and the kinds' spellings;
   - `weaver-state-Spec` section 4, the landing and the `filtered` ask;
   - `weaver-harness-state-contract` section 2, the ask and its state table;
-    - `weaver-trace-Spec` sections 3, 5 and 11, `state.filtered` and `carried`, and
-      `weaver-trace-PRD` section 3.1, the charter's kind set;
+  - `weaver-trace-Spec` sections 3, 5 and 11, `state.filtered` and `carried`, and
+    `weaver-trace-PRD` section 3.1, the charter's kind set;
   - `weaver-harness-Spec` section 4, when the harness authors `state.filtered`;
-    - `weaver-admin-Spec` section 4, `carried` and Install state.
+  - `weaver-admin-Spec` section 4, `carried` and Install state;
+  - `state-management-spec-15` VB-ORIGIN, the mark `filter` and its place in the order
+    of trust.
 - The state-management README lists Spec 16.

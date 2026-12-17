@@ -1633,7 +1633,10 @@ port's `true` or `false`.
 ruling of 2026-12-14 that the harness sets the origin on every state row
 (`state-management-spec-15` VB-ORIGIN). The spellings are TRACE-ENVELOPE's six
 (`weaver-trace-Spec-amendment`): `operator`, `external`, `model`, `loop`, `tool` and
-`runtime`. Before the foundation cutover the envelope carries no origin, so the payload
+`runtime`. A seventh mark, `filter`, is a trace filter rule's row's alone
+(`state-management-spec-16` TF-ROW): the state member fills it on the rows a rule
+copies, and no record carries it, so the spellings a record carries stay these six.
+Before the foundation cutover the envelope carries no origin, so the payload
 carries it. Every `state.write` the harness authors from the act that builds
 `state-management-spec-15` on carries it. **A write's origin is what produced its
 content, by the lineage rule** of the operator's ruling of 2026-12-16

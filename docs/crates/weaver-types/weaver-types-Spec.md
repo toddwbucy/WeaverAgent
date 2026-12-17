@@ -1377,8 +1377,8 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   table an append names, naming `rule.<n>.table`. So a table takes rows from rules or
   from appends, never both. The table's key is one `integer` column. It carries three
   required `text` columns, `event_run`, `event_sequence` and `origin`, which the member
-  fills, and every other required column but the key has a copy, each failure naming
-  `rule.<n>.table`.
+  fills, `origin` with the mark `filter` (`state-management-spec-16` TF-ROW), and every
+  other required column but the key has a copy, each failure naming `rule.<n>.table`.
 - Each `copy` names a column of the table once, not the key and not one of the three
   the member fills, naming `rule.<n>.copy.<m>.column`. Its `path` is a payload path in
   the same grammar, or one of `envelope.session`, `envelope.run`, `envelope.turn`,

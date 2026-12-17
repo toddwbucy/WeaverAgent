@@ -205,18 +205,26 @@ rule copies:
 
 - `event_run`: the event's run, from the envelope;
 - `event_sequence`: the event's sequence, the decimal string the record carries;
-- `origin`: `external`.
+- `origin`: `filter`.
 
 The run and the sequence name one record of the agent's trace, so a reader joins a row
 to its event, and the agent page marks the event caught and shows the row.
 
-**A rule's row is marked `external` in this text, the least trusted mark**
-(`state-management-spec-15` VB-ORIGIN). A rule copies the record's text, and the member
-does not judge which process produced it: a `message.user` holds the world's words, and
-a `model.output` holds the model's. A named query that reads a rule's table selects its
-`origin` column, as one reading an append's table does, and its answer is marked
-`external` (`weaver-state-Spec` section 4). The mark is open with the operator (section
-11, question 1).
+**A rule's row is marked `filter`, a mark of its own**, on the operator's ruling of
+2026-12-17 (`state-management-spec-15` VB-ORIGIN). A rule copies the record's text, and
+the member does not judge which process produced it: a `message.user` holds the world's
+words, and a `model.output` holds the model's. So a reader tells a copied row from gate
+input by its mark: gate input is `external` or `operator`, and a row a rule copied is
+`filter`, whatever text it holds.
+
+- **In the order of trust, `filter` stands after `external` and before `tool`**, since
+  a copied row may hold the world's words. A mix holding any gate input is `external`,
+  and a mix of copied rows and the agent's own items is `filter`.
+- A named query that reads a rule's table selects its `origin` column, as one reading
+  an append's table does, and its answer is marked by that order (`weaver-state-Spec`
+  section 4).
+- **An answer marked `filter` follows its query's `translate_returns` switch** as one
+  marked `external` does (VB-TOOLS), since it may hold the world's words.
 
 **Only the rules write a rule's table.** No named append names it (TF-RULE), and admin's
 Install state refuses an entry for it, or a part of one, `PromptRefused` naming
@@ -226,6 +234,9 @@ Install state refuses an entry for it, or a part of one, `PromptRefused` naming
 ## 5. What records a rule's write
 
 **TF-RECORD. The member holds each rule's outcome until the harness has recorded it.**
+`state.filtered` names every row that landed and every refusal, with the gap and
+`through` for the bound, on the operator's approval of 2026-12-17, so the agent page's
+marks come from the trace alone.
 
 **The member's holding.** It numbers the outcomes of each run from 1, `n`, one per rule
 that matched a line, in landing order, and holds each:
@@ -377,8 +388,9 @@ and no action writes the schema.
 
 ## 8. Beside named appends and behaviour rows
 
-**TF-BESIDE. Proposed: rules sit beside named appends and behaviour rows, and replace
-neither.** The reasons:
+**TF-BESIDE. Rules sit beside named appends and behaviour rows, and replace neither**,
+on the operator's approval of 2026-12-17. A table takes rows from one or the other,
+never both. The reasons:
 
 1. **Different triggers.** A behaviour row fires on the model's stated intent, a verb
    and noun pair the lookup matches (`state-management-spec-15` section 5). A rule fires
@@ -388,7 +400,7 @@ neither.** The reasons:
    record's members verbatim.
 3. **Different provenance.** An append's row carries the origin the harness computed
    (VB-ORIGIN). A rule's row carries its event's run and sequence and the mark
-   `external`. One table takes rows from one of the two, so its rows' provenance is
+   `filter`. One table takes rows from one of the two, so its rows' provenance is
    uniform and a query reading it knows which.
 4. **Different owners of the moment.** An append is the agent's act inside a turn, with
    chains, budgets and a Failed outcome the match acts on (VB-MATCH). A rule is the
@@ -417,7 +429,7 @@ claims it.
 | TF-RULE | The parse's tests, a harness test pinning `TRACE_KINDS`, and the enter's tests | A rule naming a refused kind or a kind outside `TRACE_KINDS`, a payload path on `turn.path` or `match`, a dotted path on `message.system`, a table of the nine or an append's table, a copy naming the key, `event_run`, `event_sequence` or `origin`, a required column left uncopied, a ninth condition or a thirty-third rule, is parsed; `TRACE_KINDS` differs from the trace's kinds |
 | TF-CARRY | Admin's inventory tests and the tee's distill tests | A rule's path is missing from `carried`, `keys` changes by a rule, an election with `carried` past 8192 bytes is laid; a carried pair past 61,440 bytes crosses, the carried pairs of one frame pass 131,072 bytes, an elided path goes unnamed; a carried pair lands as a field row |
 | TF-RUN | The member's landing tests | A rule runs on a line of another kind or one its conditions reject; a refused row takes the event row or another rule's row with it; rows land out of sequence order; a string is taken for an integer column other than as decimal digits; a copy of an elided member lands |
-| TF-ROW | The member's and admin's tests | A row lands without `event_run`, `event_sequence` or the mark `external`; an Install state entry for a rule's table is installed |
+| TF-ROW | The member's and admin's tests | A row lands without `event_run`, `event_sequence` or the mark `filter`; a query reading a rule's table is answered without the mark `filter` or a less trusted one; an Install state entry for a rule's table is installed |
 | TF-RECORD | The harness's and the member's tests | An outcome is dropped before an ask acknowledges it, or recorded twice; an answer with another ordinal is recorded; an ask is answered before a distillate carried ahead of it; the 1025th outcome is held, or a gap's range is not named; `through` moves past a line not landed; a turn's outcomes are not recorded before the next frame is served; a missed answer authors nothing; a detached tee is not recorded, or an ask follows it |
 | TF-BOUND | The member's tests | A row past 61,440 bytes lands; a row past `RULE_TABLES_BOUND` lands, or the sum is not restored at open; a refusal stops the landing |
 | TF-RAM | The declared tables' rebuild instrument, in the act that lands it | A rebuild from a record with no loss lands other rule rows than the run did |
@@ -426,14 +438,10 @@ claims it.
 
 ## 11. Open questions for the operator
 
-Each is on the operator's list, and stays open in this text until he answers.
-
-1. Is every rule row marked `external`, as this text says, or does a rule's row take a
-   mark of its own, or a finer mark by its kind?
-2. Do rules sit beside named appends and behaviour rows, as TF-BESIDE proposes, or
-   replace named appends?
-3. Does `state.filtered` record every row that landed, as this text says, or only the
-   refusals? Every landing makes the agent page's marks possible from the trace alone.
+Nothing is left open. The operator answered this Spec's three questions on
+2026-12-17: a rule's row takes the mark `filter` (TF-ROW), rules sit beside named
+appends (TF-BESIDE), and `state.filtered` names every landed row and every refusal
+(TF-RECORD).
 
 ## 12. Owning-document changes
 
@@ -445,14 +453,18 @@ Written in the same pull request as this Spec:
   parse's tests.
 - `weaver-state-Spec` section 3, a rule proved at open and `RULE_TABLES_BOUND`; section
   4, the rules run at landing (TF-RUN, TF-ROW), carried pairs land as no field row, the
-  holding, the gap, `through` and the `filtered` ask (TF-RECORD).
+  holding, the gap, `through` and the `filtered` ask (TF-RECORD), and the order of trust
+  with `filter`, which marks a query that reads a rule's table.
 - `weaver-harness-state-contract` section 2: the `filtered` ask.
 - `weaver-trace-PRD` section 3.1: the charter's table and count catch up to thirty-six.
-- `weaver-trace-Spec` section 3: the `state.filtered` kind, and the world's text in
-  state through a rule; section 5, its turn rule; section 11, `carried`, its bound and
-  `elided` (TF-CARRY).
+- `weaver-trace-Spec` section 3: the `state.filtered` kind, the world's text in state
+  through a rule, and `filter` as a row's mark that no record carries; section 5, its
+  turn rule; section 11, `carried`, its bound and `elided` (TF-CARRY).
 - `weaver-harness-Spec` section 4: when the harness asks, what it records, and the tee's
   loss. Section 6.1: the enter's judgment of each rule's kind.
 - `weaver-admin-Spec` section 4: the inventory resolves `carried`, and Install state
   refuses a rule's table.
+- `state-management-spec-15` VB-ORIGIN: the mark `filter` in the lineage rule, its
+  place in the order of trust, and the `translate_returns` switch an answer marked
+  `filter` follows.
 - The state-management README lists this Spec.

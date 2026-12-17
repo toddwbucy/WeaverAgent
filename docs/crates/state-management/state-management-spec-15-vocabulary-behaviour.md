@@ -450,7 +450,10 @@ uses the trace's spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE).
    records is `runtime`. An external tool's result is `external` (below).
 3. **Only a verbatim copy keeps its source's mark.** A loop, an action or a script that
    stores the gate input's bytes as they are stores `external`, and a loop's own counter
-   is `loop`.
+   is `loop`. **A row a trace filter rule copies from a record is `filter`**, a mark of
+   its own, on the operator's ruling of 2026-12-17 (`state-management-spec-16` TF-ROW):
+   the member does not judge which process produced a record's text, so a reader tells
+   a copied row from gate input by its mark.
 4. **The trust step is the STE translation**: of the gate's input, and of an external
    tool's return or a named query's answer marked `external` where the operator elects
    it (below). A person's words reach the `gate_input` and `model_output` tables only
@@ -476,8 +479,9 @@ uses the trace's spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE).
      2026-12-16 at 16:38 UTC. A named query of the laid schema carries
      `translate_returns`, `false` where the query does not state it (VB-TOOLS). A query
      has no placement, so its switch is keyed on its answer's mark. An answer marked
-     `external` by the mix rule below, as one holding stored world text is, follows the
-     off rule or the on rule above, as its query's switch says. **An answer holding no
+     `external` or `filter` by the mix rule below, as one holding stored world text or
+     a rule's copied rows is, follows the off rule or the on rule above, as its query's
+     switch says. **An answer holding no
      outside text is looked up as it is**, whatever the switch. A gate input stored as
      its STE is the model's rendering, `model`, and is looked up as any answer.
    - **An internal tool's output** is looked up as any answer, whatever its mark: one
@@ -505,12 +509,13 @@ uses the trace's spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE).
   fact the runtime made from nothing it was handed.
 
 **Where an answer or a `sentences` window holds several stored items as they are, the
-least trusted part decides**, in the order `external`, then `tool`, then `model`, then
-`loop`, then `runtime`, then `operator`. So a verbatim mix that holds any of the world's
-text is `external`, and it names every part. A named query's answer is such a mix of the
-rows it read. A translation or a computation over a mix is the producing process's, and
-names every part. `loop` and `runtime` stand only for content those processes make
-themselves.
+least trusted part decides**, in the order `external`, then `filter`, then `tool`, then
+`model`, then `loop`, then `runtime`, then `operator`. So a verbatim mix that holds any
+of the world's text is `external`, and it names every part. `filter` stands next to
+`external` since a copied row may hold the world's words. A named query's answer is such
+a mix of the rows it read. A translation or a computation over a mix is the producing
+process's, and names every part. `loop` and `runtime` stand only for content those
+processes make themselves.
 
 **An action's save is built by the harness from items it holds**, so it knows each
 part's mark and source exactly, and no comparison is needed. **A loop's write and an
