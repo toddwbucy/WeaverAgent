@@ -1446,7 +1446,7 @@ fn a_seeding_enter_carries_its_prompt_and_no_instruction() {
     let mut seeding = sample_enter_payload();
     let instruction = seeding.spu_instruction.take();
     seeding.binding = weaver_types::EnterBinding::Seeding {
-        prompt: "You are Ada.".into(),
+        prompt: Some("You are Ada.".into()),
         entries: None,
     };
     let json = serde_json::to_value(&seeding).unwrap();
@@ -1485,7 +1485,7 @@ fn a_state_form_seeding_enter_names_its_entries() {
         let mut seeding = sample_enter_payload();
         seeding.spu_instruction = None;
         seeding.binding = weaver_types::EnterBinding::Seeding {
-            prompt: "You are Ada.".into(),
+            prompt: Some("You are Ada.".into()),
             entries: Some(weaver_types::SeedEntries {
                 sha256: digest.into(),
                 count,
@@ -1500,6 +1500,35 @@ fn a_state_form_seeding_enter_names_its_entries() {
         assert_eq!(back, seeding);
         assert!(seeding.well_formed());
     }
+}
+
+/// **A tables-form `Seeding` enter carries no prompt** (`weaver-types-Spec`
+/// section 4.2, `weaver-admin-harness-contract` section 3): the binding spells
+/// `{"kind":"seeding","entries":...}` with no `prompt` member, reads back as
+/// written, and is well formed with no instruction.
+///
+/// Perturbation: drop `skip_serializing_if` from `Seeding`'s `prompt`, and the
+/// binding gains `"prompt":null`.
+#[test]
+fn a_tables_form_seeding_enter_carries_no_prompt() {
+    let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let mut tables = sample_enter_payload();
+    tables.spu_instruction = None;
+    tables.binding = weaver_types::EnterBinding::Seeding {
+        prompt: None,
+        entries: Some(weaver_types::SeedEntries {
+            sha256: digest.into(),
+            count: 9,
+        }),
+    };
+    let json = serde_json::to_value(&tables).unwrap();
+    assert_eq!(
+        json["binding"],
+        serde_json::json!({"kind": "seeding", "entries": {"sha256": digest, "count": 9}})
+    );
+    let back: weaver_types::EnterPayload = serde_json::from_value(json).unwrap();
+    assert_eq!(back, tables);
+    assert!(tables.well_formed());
 }
 
 /// **An enter names the act records it hands by digest and count**
@@ -1753,6 +1782,74 @@ fn tables_refused_keeps_its_wire_shape() {
         (
             refusal("ledger", Some(1), "origin", Some("origin")),
             r#"{"kind":"tables_refused","cause":"check","table":"ledger","row":1,"check":"origin","column":"origin"}"#,
+        ),
+    ] {
+        let line = serde_json::to_string(&refused).unwrap();
+        assert_eq!(line, expected);
+        assert_eq!(
+            serde_json::from_str::<LifecycleRefusal>(&line).unwrap(),
+            refused
+        );
+    }
+}
+
+/// **`install-tables`' answer and refusals keep their wire shape**
+/// (`weaver-admin-operator-contract` section 8.18, and the planning seat's
+/// answer of 2026-12-17, q-mxrd3963): `TablesInstalled` names the sha256, the
+/// byte count and the save point; `NoSavePoint` is its kind alone; and
+/// `TablesRefused` names `frame`, `digest`, `encoding` or `entries` as its
+/// cause, `table` beside `entries` where the entry is one of the nine's and
+/// absent otherwise. Each line decodes back to itself.
+///
+/// Perturbation: rename a cause, and its line differs.
+#[test]
+fn install_tables_answer_and_refusals_keep_their_wire_shape() {
+    use weaver_types::{LifecycleAnswer, LifecycleRefusal, TablesInput};
+    let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let installed = LifecycleAnswer::TablesInstalled {
+        sha256: digest.into(),
+        bytes: 5120,
+        save_point: "n1.save-point".into(),
+    };
+    let line = serde_json::to_string(&installed).unwrap();
+    assert_eq!(
+        line,
+        format!(
+            r#"{{"kind":"tables_installed","sha256":"{digest}","bytes":5120,"save_point":"n1.save-point"}}"#
+        )
+    );
+    assert_eq!(
+        serde_json::from_str::<LifecycleAnswer>(&line).unwrap(),
+        installed
+    );
+    let refusal = |cause: TablesInput, table: Option<&str>| LifecycleRefusal::TablesRefused {
+        cause,
+        table: table.map(Into::into),
+        row: None,
+        check: None,
+        column: None,
+    };
+    for (refused, expected) in [
+        (LifecycleRefusal::NoSavePoint, r#"{"kind":"no_save_point"}"#),
+        (
+            refusal(TablesInput::Frame, None),
+            r#"{"kind":"tables_refused","cause":"frame"}"#,
+        ),
+        (
+            refusal(TablesInput::Digest, None),
+            r#"{"kind":"tables_refused","cause":"digest"}"#,
+        ),
+        (
+            refusal(TablesInput::Encoding, None),
+            r#"{"kind":"tables_refused","cause":"encoding"}"#,
+        ),
+        (
+            refusal(TablesInput::Entries, Some("tools")),
+            r#"{"kind":"tables_refused","cause":"entries","table":"tools"}"#,
+        ),
+        (
+            refusal(TablesInput::Entries, None),
+            r#"{"kind":"tables_refused","cause":"entries"}"#,
         ),
     ] {
         let line = serde_json::to_string(&refused).unwrap();

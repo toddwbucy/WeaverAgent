@@ -200,6 +200,22 @@ pub(crate) fn read_seed_frame(
     })
 }
 
+/// **`install-tables`' frame** (`weaver-admin-operator-contract` section
+/// 8.18), read as [`read_frame_judged`] reads one: its line exactly
+/// `{"length":N,"sha256":"<hex>","form":"tables"}`, `N` from 1 to the state
+/// form's frame bound.
+pub(crate) fn read_tables_frame(input: impl std::io::Read) -> Result<Frame, LoopInput> {
+    read_frame_judged(input, |line| {
+        frame_line_ending(
+            line,
+            weaver_types::write_grammar::SEED_FRAME_BOUND as u64,
+            br#"","form":"tables"}"#,
+        )
+        .map(|(n, h)| (n, h, ()))
+    })
+    .map(|(frame, ())| frame)
+}
+
 /// **`lay-schema`'s frame's line, read byte for byte**, per
 /// `weaver-admin-Spec` section 4, the schema, laid: exactly
 /// `{"length":N,"sha256":"<hex>","form":"schema","version":V,"origin":"<string>"}`,

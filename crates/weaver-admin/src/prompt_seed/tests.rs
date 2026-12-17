@@ -237,11 +237,11 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
         schema_bytes: None,
         schema: None,
     };
-    seeding_inventory(&mut inventory, "You are Ada.", None);
+    seeding_inventory(&mut inventory, Some("You are Ada."), None);
     assert_eq!(
         inventory.binding,
         weaver_types::EnterBinding::Seeding {
-            prompt: "You are Ada.".into(),
+            prompt: Some("You are Ada.".into()),
             entries: None,
         }
     );
@@ -793,7 +793,7 @@ fn principal() -> super::AgentPrincipal {
     }
 }
 
-fn schema_inventory() -> crate::inventory::Inventory {
+pub(crate) fn schema_inventory() -> crate::inventory::Inventory {
     crate::inventory::Inventory {
         config: weaver_types::parse(concat!(
             "session = \"s-1\"\n",

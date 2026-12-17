@@ -242,7 +242,10 @@ pub(crate) fn compose(
         }
         Ok(LifecycleAnswer::RestoreNamed { name, .. }) => (None, Some(name.clone())),
         Ok(LifecycleAnswer::PromptSeeded { save_point, .. })
-        | Ok(LifecycleAnswer::StateSeeded { save_point, .. }) => (None, Some(save_point.clone())),
+        | Ok(LifecycleAnswer::StateSeeded { save_point, .. })
+        | Ok(LifecycleAnswer::TablesInstalled { save_point, .. }) => {
+            (None, Some(save_point.clone()))
+        }
         _ => (None, None),
     };
     let record = AdminActRecord {

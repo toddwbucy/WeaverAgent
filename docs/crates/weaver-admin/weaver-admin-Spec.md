@@ -2139,7 +2139,9 @@ reads the frame of section 8.18 on standard input, as `install-state` reads its 
 **Before any lock** it judges the frame, reads the declaration and the laid schema,
 refusing `ConfigInvalid` naming `state-schema` where the schema declares no `routes`,
 judges the rows against the laid schema's nine tables by the floor
-(`weaver-types-Spec` section 2.1), and runs the floor's checks of
+(`weaver-types-Spec` section 2.1), each declared table of the nine standing and no key
+naming another, refusing `TablesRefused` naming `entries`, and `table` where the
+entry is one of the nine's, and runs the floor's checks of
 `state-management-spec-15` sections 1, 2, 3, 4 and 7 and the `tools` digests, refusing
 `TablesRefused` naming the table and the row. It then takes the locks as
 `install-state` does and, **under the run lock, judges the declaration and the laid
@@ -2149,8 +2151,12 @@ S0d, recovering S0d's save points first), finds the save point the next load wou
 refusing `NoSavePoint` where none stands, and stands the tables-form `Seeding` run
 naming it as the lineage
 (`weaver-admin-harness-contract` section 3). It publishes the run's save point as the
-latest, and the manifest line keeps the restored save point's `prompt`. A run whose
-check or read-back fails publishes nothing.
+latest, and the manifest line keeps the restored save point's `prompt`, a digest or
+`null`, a run's report naming another refusing `Malformed` with the save point
+published; where the restored line names none, recovered, the line holds what the run
+read of the restored state. A run whose check or read-back fails publishes nothing.
+The answer is `TablesInstalled`, and the `admin.log` line names the sha256, the byte
+count, the save point and the entries' digest and count.
 
 **What `lay-schema` and `install-state` refuse beside the file's grammar**, from
 `state-management-spec-15`:

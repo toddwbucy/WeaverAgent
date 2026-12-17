@@ -1844,7 +1844,7 @@ fn unload_meeting_a_pending_leave_refuses_out_of_order() {
 
 /// A stand-in invocation holding admin's lock as `verb`, another process
 /// taking it through the production writer, so its record names the verb.
-fn holding_as(config: &ServiceConfig, verb: &str) -> std::process::Child {
+pub(crate) fn holding_as(config: &ServiceConfig, verb: &str) -> std::process::Child {
     start::tests::holding_invocation(
         &config.run_directory(),
         &[("WEAVER_ADMIN_HOLDER_MODE", &format!("take:{verb}"))],
@@ -2916,7 +2916,7 @@ fn scratch_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
 
 /// A stand-in constituent: `sleep` holding the run lock's description at
 /// its fixed number, as a member or a worker does.
-fn stand_in_holder(config: &ServiceConfig) -> std::process::Child {
+pub(crate) fn stand_in_holder(config: &ServiceConfig) -> std::process::Child {
     use std::os::unix::process::CommandExt;
     let lock = start::take_run_lock(&config.run_directory())
         .unwrap()
@@ -4050,6 +4050,66 @@ fn territory_with_one_room_file(
         ..report()
     };
     (config, report, base)
+}
+
+/// **A tables install restores the latest save point, or refuses
+/// `NoSavePoint`** (`weaver-admin-operator-contract` section 8.18, steps 3 and
+/// 4): the room's file is published as a load publishes it, then selected,
+/// and the selected line's `prompt` is kept for the run's own line, here a
+/// recovered line's, which names none; a territory with no save point
+/// refuses `NoSavePoint` and keeps nothing.
+///
+/// Perturbations: select before publishing, and the first case refuses
+/// `NoSavePoint`; keep no prompt, and `restored_prompt` reads `None`.
+#[test]
+fn a_tables_install_restores_the_latest_or_refuses_no_save_point() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("tables-select");
+    let mut standing = Standing::default();
+    let selected = select_for_tables(&config, &agent, "install-tables", &mut standing)
+        .expect("the room's save point is published and selected");
+    assert_eq!(selected.line.digest, report.save_point);
+    assert_eq!(
+        standing.restored_prompt,
+        Some(save_points::LinePrompt::Absent),
+        "a recovered line names no prompt"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+    let (config, report, base) = territory_with_one_room_file("tables-none");
+    std::fs::remove_file(config.territory.join(save_points::ROOM).join(&report.name)).unwrap();
+    let mut standing = Standing::default();
+    assert_eq!(
+        select_for_tables(&config, &agent, "install-tables", &mut standing).err(),
+        Some(LifecycleRefusal::NoSavePoint)
+    );
+    assert_eq!(standing.restored_prompt, None);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **A tables install with save points still waiting in the room refuses
+/// before it selects** (`weaver-admin-operator-contract` section 8.18, step
+/// 3, as a load from S0d refuses): a room file the copy cannot publish
+/// defers, so the install refuses `BoundaryUnverified` and never reaches the
+/// selection, keeping no restored prompt. Perturbation: drop the deferral's
+/// gate from `select_for_tables`, and the install selects nothing and
+/// refuses `NoSavePoint`.
+#[test]
+fn a_tables_install_with_save_points_waiting_refuses() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("tables-deferred");
+    let room = config.territory.join(save_points::ROOM).join(&report.name);
+    let mut bytes = std::fs::read(&room).unwrap();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0xff;
+    std::fs::write(&room, &bytes).unwrap();
+    let mut standing = Standing::default();
+    assert_eq!(
+        select_for_tables(&config, &agent, "install-tables", &mut standing).err(),
+        Some(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert_eq!(standing.restored_prompt, None);
+    assert!(room.exists(), "the file stays for the operator");
+    let _ = std::fs::remove_dir_all(&base);
 }
 
 /// **`restore` reads its save point before any lock** (`weaver-admin-Spec`
@@ -6684,12 +6744,12 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         }),
         "no loop and no schema refuses naming loop"
     );
-    let seeded = judged_inventory(&config, &agent, fresh(), Some(("You are Ada.", None)))
+    let seeded = judged_inventory(&config, &agent, fresh(), Some((Some("You are Ada."), None)))
         .expect("seed's inventory passes with no loop laid");
     assert_eq!(
         seeded.binding,
         weaver_types::EnterBinding::Seeding {
-            prompt: "You are Ada.".into(),
+            prompt: Some("You are Ada.".into()),
             entries: None,
         }
     );
@@ -6761,7 +6821,7 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
         shell: None,
     };
     let seeding = || weaver_types::EnterBinding::Seeding {
-        prompt: "You are Ada.".into(),
+        prompt: Some("You are Ada.".into()),
         entries: None,
     };
     let state_schema = Some(LifecycleRefusal::ConfigInvalid {
@@ -7290,7 +7350,7 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
         schema_bytes: None,
         schema: None,
     };
-    prompt_seed::seeding_inventory(&mut inventory, prompt, None);
+    prompt_seed::seeding_inventory(&mut inventory, Some(prompt), None);
     inventory
 }
 
@@ -7376,7 +7436,7 @@ fn a_state_forms_enter_is_judged_at_its_widest_entries() {
         let mut inventory = seeding_over(session, "You are Ada.");
         prompt_seed::seeding_inventory(
             &mut inventory,
-            "You are Ada.",
+            Some("You are Ada."),
             Some(&weaver_types::SeedEntries {
                 sha256: "a".repeat(64),
                 count,

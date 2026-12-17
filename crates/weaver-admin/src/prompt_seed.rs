@@ -62,16 +62,17 @@ pub(crate) fn identity_fits(text: &str, session: &str, run: &str) -> bool {
 }
 
 /// **The inventory a `Seeding` run stands on** (Spec section 4, steps 2 and
-/// 5): the binding becomes `Seeding` with the prompt's text, and no loop, no
-/// shell and no lineage ride the enter. Every inventory carries the state
+/// 5): the binding becomes `Seeding` with the prompt's text, or none in the
+/// tables form, and no loop, no shell and no lineage ride the enter; the
+/// tables form's lineage is set once the save point is selected. Every inventory carries the state
 /// member that will hold the prompt, `none` having retired at the parse.
 pub(crate) fn seeding_inventory(
     inventory: &mut inventory::Inventory,
-    prompt: &str,
+    prompt: Option<&str>,
     entries: Option<&weaver_types::SeedEntries>,
 ) {
     inventory.binding = weaver_types::EnterBinding::Seeding {
-        prompt: prompt.to_string(),
+        prompt: prompt.map(str::to_string),
         entries: entries.cloned(),
     };
     inventory.wires = None;
@@ -177,18 +178,45 @@ pub(crate) fn judge_table_entries(
     word: InstallWord,
     principal: impl FnOnce() -> Result<AgentPrincipal, LifecycleRefusal>,
 ) -> Result<(), LifecycleRefusal> {
+    table_entries(judged, entries, word, principal).map_err(|fault| match fault {
+        EntriesFault::Entry { key, why } => {
+            diag!(
+                "weaver-admin: {}: the entry {} is not the rows of the table it names: {why}",
+                word.spelled(),
+                weaver_types::write_grammar::quoted(&key)
+            );
+            LifecycleRefusal::PromptRefused {
+                cause: PromptInput::Entries,
+            }
+        }
+        EntriesFault::Refused(refusal) => refusal,
+    })
+}
+
+/// **Why a table's entries did not judge**: an entry out of the rules for a
+/// table's rows and parts, named by its key and why, which each verb refuses
+/// in its own words, or a refusal already its own (a check's, the
+/// principal's).
+#[derive(Debug)]
+pub(crate) enum EntriesFault {
+    Entry { key: String, why: String },
+    Refused(LifecycleRefusal),
+}
+
+/// [`judge_table_entries`]' judgment, its entry faults left for the caller
+/// to word.
+pub(crate) fn table_entries(
+    judged: &inventory::Inventory,
+    entries: Option<&StateEntries>,
+    word: InstallWord,
+    principal: impl FnOnce() -> Result<AgentPrincipal, LifecycleRefusal>,
+) -> Result<(), EntriesFault> {
     let (Some(schema), Some(entries)) = (judged.schema.as_ref(), entries) else {
         return Ok(());
     };
-    let refuse = |key: &str, why: &str| {
-        diag!(
-            "weaver-admin: {}: the entry {} is not the rows of the table it names: {why}",
-            word.spelled(),
-            weaver_types::write_grammar::quoted(key)
-        );
-        LifecycleRefusal::PromptRefused {
-            cause: PromptInput::Entries,
-        }
+    let refuse = |key: &str, why: &str| EntriesFault::Entry {
+        key: key.to_string(),
+        why: why.to_string(),
     };
     let mut met: HashMap<&str, Met> = HashMap::new();
     for entry in &entries.entries {
@@ -245,12 +273,12 @@ pub(crate) fn judge_table_entries(
             .iter()
             .position(|row| row.get("origin") != Some(&operator))
         {
-            return Err(tables_refused(
+            return Err(EntriesFault::Refused(tables_refused(
                 word,
                 &table.name,
                 Some(row),
                 weaver_types::TablesCheck::Origin,
-            ));
+            )));
         }
     }
     // **The nine tables' rows pass the floor's checks** at the laying
@@ -266,7 +294,7 @@ pub(crate) fn judge_table_entries(
     if rows.is_empty() {
         return Ok(());
     }
-    let principal = principal()?;
+    let principal = principal().map_err(EntriesFault::Refused)?;
     let under = weaver_types::TablesUnderCheck {
         schema,
         rows: &rows,
@@ -274,8 +302,14 @@ pub(crate) fn judge_table_entries(
         agent_groups: &principal.gids,
         occasion: weaver_types::Occasion::Laying,
     };
-    weaver_types::check_tables(&under, &|bytes| loop_folder::hex_digest(bytes))
-        .map_err(|refused| tables_refused(word, refused.table, refused.row, refused.check))
+    weaver_types::check_tables(&under, &|bytes| loop_folder::hex_digest(bytes)).map_err(|refused| {
+        EntriesFault::Refused(tables_refused(
+            word,
+            refused.table,
+            refused.row,
+            refused.check,
+        ))
+    })
 }
 
 /// **One declared table, as its parts are met**: the number of its last part,
@@ -475,10 +509,13 @@ impl StateEntries {
 /// alias while the service speaks version 8 (`weaver-admin-Spec` section 4).
 /// The verb is one: the word names the line in the records, the lock's
 /// holder and the diagnostics, so each says which line ran.
+/// **`install-tables`** is the second verb that stands a `Seeding` run, in its
+/// tables form (`weaver-admin-operator-contract` section 8.18).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InstallWord {
     InstallState,
     Seed,
+    InstallTables,
 }
 
 impl InstallWord {
@@ -487,6 +524,7 @@ impl InstallWord {
         match self {
             InstallWord::InstallState => "install-state",
             InstallWord::Seed => "seed",
+            InstallWord::InstallTables => "install-tables",
         }
     }
 
@@ -495,6 +533,7 @@ impl InstallWord {
         match self {
             InstallWord::InstallState => crate::verb_table::HolderVerb::InstallState,
             InstallWord::Seed => crate::verb_table::HolderVerb::Seed,
+            InstallWord::InstallTables => crate::verb_table::HolderVerb::InstallTables,
         }
     }
 }
@@ -576,7 +615,7 @@ pub(crate) fn seed(
     // excepted, still before any lock. The identity cost needs the
     // declaration's session, so it is judged here, after the agent and before
     // the locks.
-    let judged = crate::take_inventory_seeding(config, agent, Some((&text, named)))?;
+    let judged = crate::take_inventory_seeding(config, agent, Some((Some(&text), named)))?;
     judge_seeding(config, agent, &judged, &text, entries.as_ref(), word)?;
     // Step 3: the invocation lock; the run lock and the recovery are the
     // load's, taken inside the start step below, which lays the copy (step
@@ -584,8 +623,8 @@ pub(crate) fn seed(
     let _invocation = crate::start::take_invocation_lock(&config.run_directory(), word.holder())?;
     let mut standing = Standing::default();
     let seeding = crate::Seeding {
-        frame: &copy,
-        text: &text,
+        frame: Some(&copy),
+        text: Some(&text),
         entries: entries.as_ref(),
         word,
     };
@@ -707,4 +746,4 @@ fn answer_of(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

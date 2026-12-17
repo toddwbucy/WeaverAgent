@@ -47,6 +47,11 @@ pub enum Request {
     /// `install-state`'s alias while the service speaks version 8: the same
     /// verb on its own fixed line.
     Seed(AgentName),
+    /// Install the nine tables alone from the frame on standard input, under
+    /// one tables-form `Seeding` run that restores the latest save point and
+    /// keeps the rest of the agent's state, per `weaver-admin-Spec` section 4,
+    /// the nine tables.
+    InstallTables(AgentName),
     /// Lay the agent's schema file from the frame on standard input and
     /// write the declaration's `[state-schema]`, per `weaver-admin-Spec`
     /// section 4, the schema, laid.
@@ -87,6 +92,7 @@ impl Request {
             Request::ReadLoop(_) => "read-loop",
             Request::InstallState(_) => "install-state",
             Request::Seed(_) => "seed",
+            Request::InstallTables(_) => "install-tables",
             Request::LaySchema(_) => "lay-schema",
             Request::ReadPrompt(_) => "read-prompt",
             Request::ListSavePoints(_) => "list-save-points",
@@ -111,6 +117,7 @@ impl Request {
             | Request::InstallLoop(agent)
             | Request::InstallState(agent)
             | Request::Seed(agent)
+            | Request::InstallTables(agent)
             | Request::LaySchema(agent)
             | Request::ReadLoop(agent)
             | Request::ReadPrompt(agent)
@@ -179,6 +186,7 @@ where
         "read-loop" => Ok(Request::ReadLoop(named(rest)?)),
         "install-state" => Ok(Request::InstallState(named(rest)?)),
         "seed" => Ok(Request::Seed(named(rest)?)),
+        "install-tables" => Ok(Request::InstallTables(named(rest)?)),
         "lay-schema" => Ok(Request::LaySchema(named(rest)?)),
         "read-prompt" => Ok(Request::ReadPrompt(named(rest)?)),
         "list-save-points" => Ok(Request::ListSavePoints(named(rest)?)),

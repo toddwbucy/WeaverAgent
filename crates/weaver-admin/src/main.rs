@@ -65,6 +65,7 @@ mod serving_observe;
 #[allow(dead_code)]
 mod serving_plan;
 mod stop_exchange;
+mod tables_install;
 // Complete replacement component, inactive until FOUNDATION-TRANSITION cutover.
 #[allow(dead_code)]
 mod seed;
@@ -535,6 +536,10 @@ fn dispatch_said(
             )
             .map(Said::from),
         ),
+        surface::Request::InstallTables(agent) => (
+            "install-tables",
+            tables_install::install(config, &agent, input, &mut entries_laid).map(Said::from),
+        ),
         surface::Request::LaySchema(_) => (
             "lay-schema",
             schema_lay::lay(config, input, &mut laid, &mut schema_wrote).map(Said::from),
@@ -687,6 +692,7 @@ fn dispatch_answer(
         surface::Request::InstallLoop(_)
         | surface::Request::InstallState(_)
         | surface::Request::Seed(_)
+        | surface::Request::InstallTables(_)
         | surface::Request::LaySchema(_)
         | surface::Request::Restore(_)
         | surface::Request::ReadLoop(_)
@@ -1395,6 +1401,13 @@ fn take_inventory_seeding(
     agent: &AgentName,
     seeding: Option<SeedingBinding<'_>>,
 ) -> Result<inventory::Inventory, LifecycleRefusal> {
+    #[cfg(test)]
+    if let Some(inventory) = TEST_INVENTORIES.with(|queued| {
+        let mut queued = queued.borrow_mut();
+        (!queued.is_empty()).then(|| queued.remove(0))
+    }) {
+        return Ok(inventory);
+    }
     judge_reader(&config.require_boundary()?.reader, agent)?;
     let inventory = room_inventory(config, agent)?;
     judged_inventory(config, agent, inventory, seeding)
@@ -1403,7 +1416,7 @@ fn take_inventory_seeding(
 /// **What a `Seeding` binding carries into the inventory**: the prompt's
 /// text, and under the state form the digest and count the enter names the
 /// entries' memfd by.
-type SeedingBinding<'a> = (&'a str, Option<&'a weaver_types::SeedEntries>);
+type SeedingBinding<'a> = (Option<&'a str>, Option<&'a weaver_types::SeedEntries>);
 
 /// **The inventory's last judgment, the loop's**: the reader and the room's
 /// inventory are judged before it, for every verb alike. Where the verb is
@@ -1641,6 +1654,10 @@ fn take_inventory_from(
 pub(crate) fn agent_principal(
     agent: &AgentName,
 ) -> Result<prompt_seed::AgentPrincipal, LifecycleRefusal> {
+    #[cfg(test)]
+    if let Some(principal) = TEST_PRINCIPAL.with(|principal| principal.borrow().clone()) {
+        return Ok(principal);
+    }
     let user = nix::unistd::User::from_name(&inventory::identity_for(agent))
         .ok()
         .flatten()
@@ -1834,6 +1851,24 @@ thread_local! {
     static TEST_WORKER_UID: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
 
+#[cfg(test)]
+thread_local! {
+    /// **Test-only: the inventories the next takes answer, in order**, in
+    /// place of reading the agent's root, so a test drives a verb past its
+    /// inventory on a scratch root, whose accounts the box does not hold.
+    /// Empty, every take reads the root.
+    pub(crate) static TEST_INVENTORIES: std::cell::RefCell<Vec<inventory::Inventory>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// **Test-only: the agent's principal**, answered in place of the
+    /// account lookup where set.
+    pub(crate) static TEST_PRINCIPAL: std::cell::RefCell<Option<prompt_seed::AgentPrincipal>> =
+        const { std::cell::RefCell::new(None) };
+    /// **Test-only: the load stands**, answering `Ok` at once where set, so
+    /// a test reads what a verb does once its run stood.
+    pub(crate) static TEST_LOAD_STANDS: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+}
+
 /// **The coordination socket dialed, its peer judged the agent's worker**
 /// (#98, #140; Spec section 7): the expected uid is the worker account's,
 /// resolved by name as the start step resolves it, and the listening process
@@ -1962,6 +1997,10 @@ struct Standing {
     /// The run this load made the agent's cgroup for, once made: the
     /// rollback always ends that cgroup, whatever the marker says (6.1).
     cgroup_run: Option<String>,
+    /// **The `prompt` of the save point a tables-form run restores**, as its
+    /// manifest line holds it, which the run's own line keeps
+    /// (`weaver-admin-operator-contract` section 8.18, step 6).
+    restored_prompt: Option<save_points::LinePrompt>,
 }
 
 /// **`load` keeps one promise**, per Spec section 3 and the operator's ruling
@@ -2010,6 +2049,10 @@ fn run_load(
     seeding: Option<&Seeding<'_>>,
     laid: &mut Option<(String, u64)>,
 ) -> Result<(), LifecycleRefusal> {
+    #[cfg(test)]
+    if TEST_LOAD_STANDS.with(std::cell::Cell::get) {
+        return Ok(());
+    }
     let verb = seeding.map_or("load", |seeding| seeding.word.spelled());
     let run_directory = config.run_directory();
     // **The marker is read before anything stands, and a marker that does
@@ -2046,15 +2089,21 @@ fn run_load(
     // lock** (#743, Spec section 4, step 2), before the room is touched or
     // the copy laid: a declaration saved larger since step 2 would carry the
     // enter past one envelope.
+    // The tables form's own judgment, the declaration's `routes`, the entries
+    // and the checks, again here (`weaver-admin-operator-contract` section
+    // 8.18, step 2).
     if let Some(seeding) = seeding {
-        prompt_seed::judge_seeding(
-            config,
-            agent,
-            &inventory,
-            seeding.text,
-            seeding.entries,
-            seeding.word,
-        )?;
+        match seeding.text {
+            Some(text) => prompt_seed::judge_seeding(
+                config,
+                agent,
+                &inventory,
+                text,
+                seeding.entries,
+                seeding.word,
+            )?,
+            None => tables_install::judge(agent, &inventory, seeding.entries)?,
+        }
     }
     // **The publication opens the validate step, under the run lock**, per
     // Spec sections 3 and 6: what an unclean stop left in the room is
@@ -2062,7 +2111,10 @@ fn run_load(
     // Refused here only where the manifest or the directory refuses, which
     // the selection below would refuse too; a room with nothing to publish
     // is no refusal.
-    let selected = if seeding.is_some() {
+    let tables = seeding.is_some_and(|seeding| seeding.text.is_none());
+    let selected = if tables {
+        Some(select_for_tables(config, agent, verb, standing)?)
+    } else if seeding.is_some() {
         // **A `Seeding` run restores nothing** (Spec section 4, step 5): the
         // room is recovered as the load recovers it, and a room left
         // unpublished refuses as at the load, so no recovered save point
@@ -2071,17 +2123,14 @@ fn run_load(
         load_may_select_as(config, verb, deferred)?;
         // **The copy is laid once the room is recovered** (step 4), under
         // both locks.
-        if let Some(seeding) = seeding {
+        if let Some(frame) = seeding.and_then(|seeding| seeding.frame) {
             prompts::lay_copy(
                 config.territory_fd()?,
                 config.file_owner(),
-                &seeding.frame.sha256,
-                &seeding.frame.bytes,
+                &frame.sha256,
+                &frame.bytes,
             )?;
-            *laid = Some((
-                seeding.frame.sha256.clone(),
-                seeding.frame.bytes.len() as u64,
-            ));
+            *laid = Some((frame.sha256.clone(), frame.bytes.len() as u64));
         }
         None
     } else {
@@ -2090,7 +2139,7 @@ fn run_load(
     if let Some(selected) = selected.as_ref() {
         record(
             config,
-            "load",
+            verb,
             &format!(
                 "restoring {} ordinal {} {}",
                 selected.line.name,
@@ -2376,8 +2425,10 @@ fn replace_handed(config: &ServiceConfig, handing: &acts::Handing) {
 /// form the entries the enter's memfd carries (Spec section 4, steps 4 and
 /// 5).
 struct Seeding<'a> {
-    frame: &'a loop_folder::Frame,
-    text: &'a str,
+    /// The prompt's copy and its text, or none in the tables form, which
+    /// enters no prompt and keeps the restored one.
+    frame: Option<&'a loop_folder::Frame>,
+    text: Option<&'a str>,
     entries: Option<&'a prompt_seed::StateEntries>,
     /// The line the install was asked by, which the records name.
     word: prompt_seed::InstallWord,
@@ -2587,6 +2638,30 @@ fn open_marker(
 /// selected, and only then is the save point selected, per Spec section 4:
 /// the latest the manifest names, judged through the descriptor the member
 /// will inherit.
+/// **The tables form restores the save point the next load would seat**
+/// (`weaver-admin-operator-contract` section 8.18, steps 3 and 4): the room
+/// published as the load publishes it, a deferral refusing as there, then the
+/// latest selected and its line's `prompt` kept in `standing` for the run's
+/// own line, and `NoSavePoint` where none stands, since the first laying of
+/// the tables is `install-state`'s.
+fn select_for_tables(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    verb: &'static str,
+    standing: &mut Standing,
+) -> Result<save_points::Selected, LifecycleRefusal> {
+    let (_, deferred) = publish_from_room_noting(config, agent, &[])?;
+    load_may_select_as(config, verb, deferred)?;
+    let Some(selected) = select_save_point(config)? else {
+        diag!(
+            "weaver-admin: {verb}: no save point stands to restore; the first laying of the tables is install-state's"
+        );
+        return Err(LifecycleRefusal::NoSavePoint);
+    };
+    standing.restored_prompt = Some(selected.line.prompt.clone());
+    Ok(selected)
+}
+
 fn publish_then_select(
     config: &ServiceConfig,
     agent: &AgentName,
@@ -2632,6 +2707,12 @@ fn load_may_select_as(
 fn select_save_point(
     config: &ServiceConfig,
 ) -> Result<Option<save_points::Selected>, LifecycleRefusal> {
+    // #118: a test-only hook, kept beside the production code it observes:
+    // the manifest's owner a test's publication wrote it as.
+    #[cfg(test)]
+    if let Some((_, owner)) = TEST_PUBLICATION.with(std::cell::Cell::get) {
+        return save_points::select(config.save_points_fd()?, config.file_owner(), owner);
+    }
     save_points::select(
         config.save_points_fd()?,
         config.file_owner(),

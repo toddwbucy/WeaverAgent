@@ -61,6 +61,9 @@ pub enum HolderVerb {
     /// `lay-schema`, which lays the schema file and writes the declaration's
     /// key under both locks (`weaver-admin-Spec` section 4, the schema, laid).
     LaySchema,
+    /// `install-tables`, which stands one tables-form `Seeding` run
+    /// (`weaver-admin-Spec` section 4, the nine tables).
+    InstallTables,
 }
 
 impl HolderVerb {
@@ -84,6 +87,7 @@ impl HolderVerb {
             HolderVerb::CheckModel => "check-model",
             HolderVerb::InstallState => "install-state",
             HolderVerb::LaySchema => "lay-schema",
+            HolderVerb::InstallTables => "install-tables",
         }
     }
 
@@ -109,6 +113,7 @@ impl HolderVerb {
             "check-model" => HolderVerb::CheckModel,
             "install-state" => HolderVerb::InstallState,
             "lay-schema" => HolderVerb::LaySchema,
+            "install-tables" => HolderVerb::InstallTables,
             _ => return None,
         };
         (verb.spelled() == spelled).then_some(verb)
@@ -246,7 +251,8 @@ pub fn class_of(seen: Seen) -> AdminView {
             | HolderVerb::PlanUpdate
             | HolderVerb::CheckModel
             | HolderVerb::InstallState
-            | HolderVerb::LaySchema,
+            | HolderVerb::LaySchema
+            | HolderVerb::InstallTables,
         ) => AdminView::HeldByOther,
         Seen::RunLockFree => AdminView::Down,
         Seen::RunLockHeld(WorkerSeen::Idle | WorkerSeen::Active) => AdminView::Serving,
