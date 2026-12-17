@@ -148,6 +148,10 @@ pub use config::{
     loop_name_admitted, origin_admitted, part_spelling, schema_version_admitted, sha256_admitted,
     table_name_admitted, table_part, vocabulary_tables,
 };
+pub use config::{
+    BEHAVIOUR_SIDES, Occasion, SETTING_NAMES, TableRow, TablesCheck, TablesRefused,
+    TablesUnderCheck, check_tables,
+};
 #[cfg(feature = "config")]
 pub use config::{
     DraftStateManagement, ServingDeclaration, ServingDraft, check_identity_roles,

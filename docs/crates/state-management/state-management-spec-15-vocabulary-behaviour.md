@@ -239,7 +239,7 @@ it, and a person approves each row.
 
 | Column | Type | Holds |
 | --- | --- | --- |
-| `position` | integer, key | The rule's place: rules are read in ascending order, and the first match wins |
+| `position` | integer, key | The rule's place, 0 or more on the planning seat's ruling of 2026-12-16, so it reads as the row places do: rules are read in ascending order, and the first match wins |
 | `caller_kind` | text | `uid` or `group` |
 | `caller` | integer | The uid, or the gid of the group |
 | `loop` | text | The name of the laid loop this source's turns run |
@@ -264,7 +264,8 @@ it, and a person approves each row.
   default route and no fallback.
 - **The checks on a `routes` row**, at the laying and at load, under the same rule as
   sections 2 to 7: two rows with one `position`, a `caller_kind` other than `uid` or
-  `group`, or a row without its approval in its one form (section 4), is refused. A row
+  `group`, a `caller` outside 0 to 4294967295, which no uid or gid holds, or a row
+  without its approval in its one form (section 4), is refused. A row
   naming the agent's own uid, or a group the agent's uid holds, is refused, since the
   agent never dials its own door (`weaver-gate-world-contract` section 1). **At the
   laying, `loop` is judged for its form alone**, a name under the loop grammar
@@ -369,7 +370,7 @@ pair.
 | `window` | integer | For `sentences`: how many sentences on each side of the intent; else `null` |
 | `saves` | text | `null`, or the key the output is saved under (section 9) |
 | `side_effects` | json | A list drawn from `state-append`, `external-read` and `external-write`; `[]` for none |
-| `chains_to` | json | The `state_output` pairs this row's answer is looked up against; `[]` for none |
+| `chains_to` | json | The `state_output` pairs this row's answer is looked up against, each an object of exactly `verb` and `noun_kind`, on the planning seat's acceptance of 2026-12-16; `[]` for none |
 
 - **The action kinds** are the design's actuators:
   - `named-query` reads state; its answer returns to the loop (VB-LOOP) and is
@@ -787,7 +788,7 @@ person's approval in Weaver Web, on the operator's ruling of 2026-12-14.
 | `side_effects` | json | As in section 3, set on every row |
 | `placement` | text | `internal` or `external`, where the operator places the tool (VB-ORIGIN); set on every row |
 | `translate_returns` | boolean | Whether the tool's return is put into STE before the lookup (VB-ORIGIN, rule 4); required, so every tool states it, on the planning seat's ruling of 2026-12-16 that what is processed is declared |
-| `timeout_ms` | integer | The script's own time bound |
+| `timeout_ms` | integer | The script's own time bound, in milliseconds, 1 or more |
 | `approved_by` | text | The person who approved it, 1 to 255 printable ASCII bytes |
 | `approved_at` | text | When, as `YYYY-MM-DDTHH:MM:SSZ` (RFC 3339 in UTC, whole seconds) |
 
@@ -976,6 +977,14 @@ eight.
   from what it read. It runs the checks of sections 1 (VB-ROUTE), 2, 3, 4 and 7 again on
   the rows it read, and digests every `tools` row (VB-TOOLS). A load whose tables fail a
   check is refused, naming the table and the row.
+- **Each value the checks read is judged in its spellings**, at the laying and at load,
+  and refused naming its column: `part`, `forms` on a noun kind (a list of text),
+  `action_kind` and `receives` among their kind's values, `window` a non-negative
+  integer for `sentences` and `null` otherwise, `side_effects` distinct members of its
+  three, `chains_to` and `conditions` in the shapes of sections 3 and 4, `caller_kind`,
+  `placement`, a route's `position` 0 or more, a `tools` row's `sha256` as 64 lowercase
+  hexadecimal digits, its `timeout_ms` 1 or more and its `translate_returns` a boolean.
+  `risky_words` (section 6) is not among the checked tables.
 - **The references between them are held by those checks.** The declared schema grammar
   takes references later, on the ruling of 2026-12-14 ("after Saturday"). This Spec does
   not need that change.
