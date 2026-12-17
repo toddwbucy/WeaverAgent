@@ -855,17 +855,18 @@ answers no later `snapshot` (section 3). **A row of a declared table is not foun
 table's name or of a part's key answers that entry's value as written, its rows whole,
 and a row's own key
 names no write. A loop finds a row by the named query ask (`weaver-harness-loop-contract`
-section 2.2, below). So until that ask lands, an existing agent recreated under
-template 1 has its entries installed as keyed entries, keys that name no table, which
-`read` finds as before, and once it lands they may be installed as rows of `entries`,
-found by the template's named query (`weaver-types-Spec` section 2.1). An existing
+section 2.2, below). So an existing agent recreated under template 1 has its entries
+installed as keyed entries, keys that name no table, which `read` finds as before, and
+they are rows of `entries`, found by the template's named query, only where the
+operator or Weaver Web installs them so (`weaver-types-Spec` section 2.1). An existing
 entry whose key is a declared table's name, `entries` under template 1, is judged as that
 table's rows, and admin refuses it `PromptRefused` naming `entries`, before any lock,
 where it is not those rows (`weaver-admin-Spec` section 4), a write of it that reached
 the member landing in the table or rolling back. So an agent holding such an entry is
-not carried under template 1 until the query ask lands, since a loop that reads that key
-by `read` would lose it. Choosing another template, or another key for the entry, is
-the operator's and Weaver Web's. A turnless write whose key names no table lands as
+not carried under template 1, since a loop that reads that key by `read` would lose it.
+Moving such an agent (another key for the entry, another template, or a loop changed to
+find the rows by a named query) is the operator's and Weaver Web's, and admin converts
+nothing. A turnless write whose key names no table lands as
 before, and a loop's `write`, which always carries a turn, never lands in a declared
 table, a cut the operator approved on 2026-12-11. An action row's append is apart from
 it (section 3).

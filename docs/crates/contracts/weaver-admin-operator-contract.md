@@ -2234,18 +2234,18 @@ version 10 answers an older connection's `install_prompt` and `seed_state`, whic
   named query ask (`weaver-harness-loop-contract` section 2.2, row 10). So under the one
   entries table of template 1, a table `entries` keyed by `key` with a required `json`
   column `value`, an existing agent recreated under it has its entries installed as
-  keyed entries, keys that name no table, which `read` finds, until the query ask lands,
-  and section 8.14's frame carries them. An existing entry whose key is a declared
+  keyed entries, keys that name no table, which `read` finds, and section 8.14's frame
+  carries them. An existing entry whose key is a declared
   table's name, `entries` under template 1, is judged as that table's rows, and one
   whose key is that name, a `.` and digits, `entries.2` for one, is judged as a part of
   them, by the rules above. The root program refuses either `PromptRefused` naming
   `entries`, before any lock, where it is not, so `entries.2` refuses where no `entries`
   stands before it.
-  So an agent holding such an entry is not carried under template 1 until the query ask
-  lands, since a loop that reads that key by `read` would lose it. Choosing another
-  template, or another key for the entry, is the operator's and Weaver Web's. Once that
-  ask lands the entries may cross as that table's rows, found by the template's named
-  query, and this is that frame:
+  So an agent holding such an entry is not carried under template 1, since a loop that
+  reads that key by `read` would lose it. Moving such an agent (another key for the
+  entry, another template, or a loop changed to find the rows by a named query) is the
+  operator's and Weaver Web's, and admin converts nothing. Where they move the entries
+  into that table's rows, found by the template's named query, this is the frame:
 
   ```json
   {"prompt":"You are a careful assistant.","entries":[{"key":"entries","value":[{"key":"approved-verbs","value":{"verbs":["add","check"]}},{"key":"rules","value":"Answer in one sentence."}]}]}
