@@ -334,7 +334,7 @@ impl Hook {
         // add a failure branch whose only reachable effect is to report the
         // listener dead when one connection hiccuped.
 
-        let peer = match peer_identity(&stream) {
+        let peer = match peer_identity(&stream, GROUPS_FIRST, NGROUPS_MAX) {
             Some(peer) => peer,
             None => {
                 // A credential that cannot be read is a peer that cannot be
@@ -398,11 +398,12 @@ const NGROUPS_MAX: usize = 65_536;
 /// the supplementary groups `SO_PEERGROUPS` reports, each once, in ascending
 /// order. A read of either that fails is `None`, and the caller refuses the
 /// peer, since a group the gate could not read must not admit or deny by guess.
-fn peer_identity(stream: &UnixStream) -> Option<PeerIdentity> {
+/// The two sizes pass through to [`peer_groups`].
+fn peer_identity(stream: &UnixStream, first: usize, cap: usize) -> Option<PeerIdentity> {
     let credential =
         nix::sys::socket::getsockopt(&stream.as_fd(), nix::sys::socket::sockopt::PeerCredentials)
             .ok()?;
-    let supplementary = peer_groups(stream, GROUPS_FIRST, NGROUPS_MAX)?;
+    let supplementary = peer_groups(stream, first, cap)?;
     let mut groups = std::collections::BTreeSet::from_iter(supplementary);
     groups.insert(credential.gid());
     Some(PeerIdentity {

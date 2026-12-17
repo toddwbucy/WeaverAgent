@@ -30,7 +30,7 @@ fn a_supplementary_group() -> Option<u32> {
 #[test]
 fn the_groups_are_the_primary_and_the_supplementary_ones() {
     let (near, _far) = UnixStream::pair().expect("pair");
-    let peer = peer_identity(&near).expect("the credential reads");
+    let peer = peer_identity(&near, GROUPS_FIRST, NGROUPS_MAX).expect("the credential reads");
     assert_eq!(peer.groups, held());
     assert!(
         peer.groups.contains(&peer.gid),
@@ -56,7 +56,7 @@ fn a_group_rule_admits_a_peer_holding_the_gid_as_a_supplementary_group() {
         return;
     };
     let (near, _far) = UnixStream::pair().expect("pair");
-    let peer = peer_identity(&near).expect("the credential reads");
+    let peer = peer_identity(&near, GROUPS_FIRST, NGROUPS_MAX).expect("the credential reads");
     let rule = |gid: u32| AccessRule {
         allowed_uids: BTreeSet::new(),
         allowed_gids: BTreeSet::from([gid]),
@@ -105,4 +105,22 @@ fn a_length_past_the_cap_is_a_failed_read() {
     }
     assert_eq!(peer_groups(&near, 1, whole.len() - 1), None);
     assert_eq!(peer_groups(&near, 1, whole.len()), Some(whole));
+}
+
+/// **A groups read that fails refuses the peer**: the credential reads, but
+/// with the groups past the cap the identity is `None`, which the accept
+/// refuses by closure, per `weaver-gate-Spec` section 3. Perturbation: take
+/// the credential with no groups where their read fails and this fails.
+#[test]
+fn a_failed_groups_read_gives_no_identity() {
+    let (near, _far) = UnixStream::pair().expect("pair");
+    let whole = peer_groups(&near, GROUPS_FIRST, NGROUPS_MAX).expect("the groups read");
+    if whole.len() < 2 {
+        eprintln!(
+            "SKIP a_failed_groups_read_gives_no_identity: fewer than two supplementary groups are held"
+        );
+        return;
+    }
+    assert!(peer_identity(&near, GROUPS_FIRST, NGROUPS_MAX).is_some());
+    assert_eq!(peer_identity(&near, 1, 1), None);
 }
