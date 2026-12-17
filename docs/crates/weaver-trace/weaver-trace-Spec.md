@@ -1779,14 +1779,17 @@ turned:
   and it stands before the run's `save_point` and `unload`.
 
 **Between a turn's `held` and the hold's end, the turn authors nothing of its own**,
-since nothing runs while it is held. Two run-level records may stand there: a `fault`
-the hold's `refused` then names by `causal_parent`, and the recorder's own pressure
-`fault`. The operator's stop is not a record of its own. The `refused` that names
-`stop` is its record, and admin's `admin.act` for it comes at the next load. So a reader
-finds every held turn's end as its next `turn.path`, or finds no end where the worker
-died. A reader of the trace alone then has the next run's `load`, whose `reset` names
-the died run as `prior_run` (above). A caller of the service has as well a `show` that
-answers `Unloaded` (`weaver-admin-operator-contract` section 8.17).
+since nothing runs while it is held. Three run-level records may stand there: a `fault`
+the hold's `refused` then names by `causal_parent`, the recorder's own pressure `fault`,
+and `conversation.set` where admin's `set-conversation` reaches the worker during the
+hold (`weaver-admin-harness-contract` section 3). That one is turnless and carries no
+turn, since a channel's setting is not the held turn's and holds from that channel's
+next `turn.started`. The operator's stop is not a record of its own. The `refused` that
+names `stop` is its record, and admin's `admin.act` for it comes at the next load. So a
+reader finds every held turn's end as its next `turn.path`, or finds no end where the
+worker died. A reader of the trace alone then has the next run's `load`, whose `reset`
+names the died run as `prior_run` (above). A caller of the service has as well a `show`
+that answers `Unloaded` (`weaver-admin-operator-contract` section 8.17).
 
 **`match` records one match, once, at its end, the thirty-second kind.** Its payload is
 `Match`. `state` says how the match ended: `no_match`, `failed`, `stopped` or `acted`.

@@ -17,6 +17,12 @@ previous serving contracts apply. Reason: marks, canonical messages and resident
 positions are different representations of the same placed work. [MARK-6, PLACE-5,
 FLOW-7]
 
+**Marks are parked until after January**, on the operator's approval of 2026-12-16 at
+20:22 UTC. The harness refuses every mark (`weaver-harness-Spec-amendment`
+HARNESS-MARKS), and the clauses below stand unbuilt until marks come back. Meanwhile an
+agent records a fact through a behaviour row's save (`state-management-spec-15`
+VB-SAVE). [MARK-1]
+
 The baseline is main 2eb5c5a2. The decoder already holds a hot resident sequence and
 implements Flush and Elide. Its family library renders and tokenizes. The harness has
 neither its tokenizer nor its buffer. Saved-buffer restoration remains deferred. This
@@ -404,7 +410,7 @@ change and is always derived afresh. [MARK-6, STORE-8, TAP-3, PLACE-5]
 **COVERAGE-JOURNAL.** Record each selected unit's MaterialRefs against its message
 interval. A completed assistant answer gets Text coverage from that emission's
 SourceBlockIds and exact decoded byte intervals. After a PairStarted receipt, attach
-request coverage to the originating call or recall binding already resident there. This
+request coverage to the originating call already resident there. This
 annotation changes no message, token or trace event. A result placement adds returned
 coverage. The pair coordinator and emission recorder supply these identities, never the
 model or a caller-selected role. [STORE-5, PAIR-1, MARK-6, FLOW-8]

@@ -79,19 +79,18 @@ section 0), so the harness files no statement in serving (HARNESS-LEDGER, the op
 ruling of 2026-11-02 on #437, Q3). A licensed mark statement also carries its copied
 mechanical context and matching effect. Context refers to held content, and cannot carry
 unclassified message text as another content feed. Pair filings carry the complete
-request or terminal record and its request-statement reference, without classification.
-A filing identity names the source, not a send attempt. The seed is outside this
-operating exchange. The store builds and enforces its fixed schema and the agent's laid
-schema (the operator's rulings of 2026-12-11) and confirms its supported filing schema
-when the channel opens. The harness carries the laid schema and supplies no table
-definitions of its own or the loop's. [STORE-2 through
-STORE-5, SEAM-1]
+request or terminal record and its request-statement reference where the pair names one,
+without classification. A filing identity names the source, not a send attempt. The seed
+is outside this operating exchange. The store builds and enforces its fixed schema and
+the agent's laid schema (the operator's rulings of 2026-12-11) and confirms its
+supported filing schema when the channel opens. The harness carries the laid schema and
+supplies no table definitions of its own or the loop's. [STORE-2 through STORE-5,
+SEAM-1]
 
-For a recall opening, the store must check the referenced held binding has exactly one
-noun, no condition and subject equality. Apply the same check at image adoption. No
-classifier recognizes a recall key, and Spec 02 RECALL-REFUSAL is retired with
-classifier repair (HARNESS-RECALL-REFUSAL). No Spec yet names what opens a recall pair
-in its place, which waits on a ruling. [READ-3, PAIR-1, PAIR-4, SEAM-2]
+No recall pair opens, on the planning seat's ruling of 2026-12-16 (Spec 02 RECALL), so
+the store checks no recall shape at filing or at image adoption. A pair's statement is
+optional (Spec 05 PAIR-IDENTITY), and the store checks one only where the pair names it.
+[READ-3, PAIR-1, PAIR-4, SEAM-2]
 
 The harness supplies mark effects only under the authority of its boundary or plan
 coordinator. No classifier exists, so begin_task refuses invalid_context and no mark
@@ -124,11 +123,8 @@ identity, once on success or a valid later refusal. A failed channel drops the r
 instead. The read's existing deadline includes release, and neither party can extend it
 by paging or cleanup. [SEAM-3, CLASS-8, COST-2]
 
-Reading held statements does not refile them. A conforming inward recall call has its
-own new send and return pair under READ-3 and PAIR-1. Its complete return may contain
-the held query result, but those nested statements retain their old identities and
-acquire no new statement bindings from that return. The recall provenance event and
-placed tool-result copy are not admission carriers. [STORE-2, STORE-8, READ-3, PAIR-3]
+Reading held statements does not refile them. The recall provenance event and a placed
+tool-result copy are not admission carriers. [STORE-2, STORE-8, PAIR-3]
 
 The harness sends each filing at most once on the standing channel. The store either
 commits its block, index entries, and associated metadata together and answers accepted,
