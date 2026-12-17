@@ -40,7 +40,7 @@ the agent, per section 6.
 shares with `weaver-trace` and the reason neither is an organ. It governs no
 domain and holds no duplex channel with the harness. It is reached by being
 linked and called, one caller and no other, and its output leaves by the sink
-admin opened for the binding.
+admin's start step hands the worker, as a serving record's does (section 6).
 
 **Which member the harness authors through is the binding kind's to settle, and
 nothing else's.** A serving binding composes `weaver-trace` and a diagnostic
@@ -238,10 +238,11 @@ earlier form of this section declared that seam here, when this crate was
 chartered as the consumer, and the ruling that moved it inside moved the seam
 with the party rather than leaving an inside crate holding an operator's door.
 
-**Custody is unchanged and needs no exception.** The trace path is declared
-material, so `weaver-analysis` reads the operator-held stream as an operator
-principal, over the operator's own storage, and preloads it through the door
-below. The trace parser belongs to that crate, outside the agent, on the same
+**Custody is unchanged and needs no exception.** Every run's record streams out
+of the agent to Weaver Web, which stores it, per `weaver-admin-operator-contract`
+section 8.5, so `weaver-analysis` reads the record the replay runs from out of
+Weaver Web's store and preloads it through the door below as an operator
+principal. The trace parser belongs to that crate, outside the agent, on the same
 ground the reading does. `weaver-state` never opens a trace file and
 `weaver-trace` keeps its write-only pin. Nothing inside the agent opens the
 record the replay runs from.
@@ -250,9 +251,9 @@ record the replay runs from.
 crate.** A
 diagnostic binding writes no trace, per `weaver-agent-PRD` section 6 as
 amended 2026-08-24, so `weaver-trace` has nothing to do in a replay at either
-end: it is not read, because a reader of a finished record is downstream of a
-file rather than a party to that crate, and it is not written, because a
-replay performs no cognition of its own to record. What a diagnostic run
+end: it is not read, because a reader of a finished record is downstream of
+Weaver Web's store rather than a party to that crate, and it is not written,
+because a replay performs no cognition of its own to record. What a diagnostic run
 produces instead is the **diagnostic-trace**, the record of the replay, named
 here for the first time and authored by the harness through this crate on
 section 1's terms. The graph block below carries the relation the charter
@@ -279,15 +280,15 @@ diagnostic-trace is what the replay returns, so the two stand in a parent
 relation rather than side by side. That is why they cannot be one type
 however alike they read. A single type would have a record and the record
 derived from it wearing one name, and the first question anyone asks of a
-file in hand, which of the two it is, would have no answer in the file. It
+record in hand, which of the two it is, would have no answer in the record. It
 would also make the derivation circular on its face, a shape defined in terms
 of a run over itself, when what happened is that one run was read and a
 second was performed against it.
 
 The making differs on the same author. Both records are authored event by
-event by the harness as the sole writer, inside the agent, into a sink admin
-opened for the binding. What differs is the run underneath: a serving record
-brackets a turn as it happens, and this one runs over turns read from a
+event by the harness as the sole writer, inside the agent, into the one sink
+admin's start step hands the worker. What differs is the run underneath: a
+serving record brackets a turn as it happens, and this one runs over turns read from a
 record rather than lived, carrying the residual readout dense enough
 to be the point of the run, though a serving load may elect it too, per apex
 section 8. Two provenances that far apart cannot share one mechanism without the
@@ -365,26 +366,23 @@ the binding's kind - the contract rather than apex step 6 cited here since
 2026-08-31, that step now describing the serving turn alone. On a serving
 binding the harness authors it through `weaver-trace`. On
 a diagnostic one it authors it through this crate, into the diagnostic-trace,
-beside the replayed run the same record carries. The rendering leaves by the
-sink admin opened for the binding, and `weaver-analysis` reads it from there.
-**Admin's custody of the sink is unchanged and this charter fixes no
-discriminant**, the shape being the operator's to declare and section 5 of
-`weaver-admin-Spec` opening by it without reading the kind. An earlier form of
-this paragraph called the diagnostic sink a socket, which this charter had no
-standing to decide and which would have carried a consequence it did not
-argue: admin's socket case has no creation flag, something of the operator's
-must already be listening, and a connection refused refuses the load, so
-naming the shape here would have made the consumer's readiness a precondition
-of the agent's load. What stands at the far end of a sink is the operator's
-arrangement, exactly as it is for a serving trace.
+beside the replayed run the same record carries. **A diagnostic sink is a
+sink.** The rendering leaves by the one sink admin's start step hands the
+worker for every run, the weaver-admin service's intake, per `weaver-admin-Spec`
+section 5, and the service's feed carries it to Weaver Web, which stores it,
+per `weaver-admin-operator-contract` section 8.5, exactly as it carries a
+serving record. `weaver-analysis` reads the diagnostic-trace from Weaver Web's
+store, never from the agent's machine. **Admin's custody of the sink is
+unchanged, and this charter fixes nothing about it**: the binding's kind is no
+input to the intake, and what Weaver Web keeps is Weaver Web's to decide.
 
 **Nothing here crosses the boundary outward.** The harness links a member of
 its own domain, which is the relation it already has with `weaver-trace` and
 `weaver-state`, and the one crate outside the agent reaches the record only
-after it has left by the sink. An earlier form of this section had the
-harness relaying to an outside assembler, which would have put an agent crate
-in reach of a consumer's shape, and the ruling of 2026-08-24 removed the
-question rather than answering it.
+from Weaver Web's store, after it has left by the sink. An earlier form of this
+section had the harness relaying to an outside assembler, which would have put
+an agent crate in reach of a consumer's shape, and the ruling of 2026-08-24
+removed the question rather than answering it.
 
 **The refusal rests on the binding's declaration, and its form is the door's
 absence.** State learns the kind at its standing, from the party that stands

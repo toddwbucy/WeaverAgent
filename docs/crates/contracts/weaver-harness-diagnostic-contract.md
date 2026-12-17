@@ -15,12 +15,16 @@
   and the only caller. Decides what a replay is, when a pass opens and closes,
   and what outcome the pass reached. Holds every handle.
 - **`weaver-diagnostic`, the recorder.** Assigns ordering, produces canonical
-  form, and hands the rendering to the sink admin opened for the binding.
+  form, and writes the rendering into the sink admin's start step gives the
+  worker for every run, the weaver-admin service's intake.
   Holds no policy and decides nothing about content.
 
-No third party writes. `weaver-analysis` reads what this seam produced after
-it has left by the sink, which is a reader's position downstream of a file
-rather than a party here, per `weaver-analysis-PRD` section 3.
+No third party writes. A diagnostic sink is a sink: the record leaves by the
+intake and the service's feed carries it to Weaver Web, which stores it, as it
+carries a serving record, per `weaver-admin-operator-contract` section 8.5.
+`weaver-analysis` reads what this seam produced from Weaver Web's store, which
+is a reader's position downstream of the record rather than a party here, per
+`weaver-analysis-PRD` section 3.
 
 **This seam is a library boundary.** It crosses no process line, so it is
 tagged `link` rather than `socket` and authenticates nothing: there is no
@@ -118,8 +122,8 @@ what happens when either fails.
 
 It does **not** govern the content of events, which is the harness's, nor the
 internal rendering mechanism, which is `weaver-diagnostic`'s, nor how any
-consumer reads a finished diagnostic-trace, which is downstream of the sink
-and no agreement of this seam's.
+consumer reads a finished diagnostic-trace from Weaver Web's store, which is
+downstream of the sink and no agreement of this seam's.
 
 **It governs one record and never the other.** A serving binding authors
 through `weaver-trace` under its own contract and reaches this seam at no
@@ -183,7 +187,7 @@ rendering in one place and the acknowledgment is the sequence.
   none. **The envelope's own session is the diagnostic run's**, not the
   replayed one, because a derived record
   that wore its source's name would answer the first question a reader asks
-  of a file with the wrong answer.
+  of a record with the wrong answer.
 - **Envelope completeness.** Every event carries the envelope whole, with the
   turn and the causal parent present exactly where the event has one and absent
   where it does not, neither ever filled to satisfy a shape.
@@ -215,7 +219,9 @@ refusal and the harness holds an unrecorded event, which is the harness's to
 answer with a fault under its own contracts rather than a condition this seam
 resolves.
 
-**A sink that will not take the write is terminal for the record.** The
+**A sink that will not take the write is terminal for the record**, as where
+the intake ends because the service that holds it stops or dies, per
+`weaver-admin-operator-contract` section 8.5.5. The
 recorder reports it once, named, and the harness authors no more into a
 record that cannot receive: a diagnostic run whose record died has lost the
 product it exists to make, and continuing would compute a replay nobody can
@@ -248,10 +254,11 @@ withdraw, replace or duplicate that earlier accepted event.
 - Neither party authors into the other record. A crate that submitted a
   diagnostic event to `weaver-trace`, or a serving event here, is outside
   both contracts and is a defect.
-- Neither party names the sink. Admin opens it by the discriminant the
-  declaration named and hands a handle down, per `weaver-admin-Spec`
-  section 5, and the recorder holds a handle and never a path, on the same
-  ground `weaver-harness-PRD` section 5 holds it for the serving record.
+- Neither party names the sink. Admin's start step connects to the
+  weaver-admin service's intake and hands the connected socket down, the
+  same for every run, per `weaver-admin-Spec` section 5, and the recorder
+  holds a handle and never a path, on the same ground `weaver-harness-PRD`
+  section 5 holds it for the serving record.
 
 ## 7. Change protocol
 
@@ -265,7 +272,8 @@ per `weaver-diagnostic-PRD` section 6, and this seam follows it.
 
 The seam is exercised by a replay that runs: a bracket opened, events
 admitted in order, an outcome named at the close, and the rendering read back
-off the sink in the canonical form `weaver-trace-Spec` section 2 fixes,
+off the far end of the sink the test hands the recorder, in the canonical form
+`weaver-trace-Spec` section 2 fixes,
 which section 4 of this document names as the recorder's owing. The refusal
 path is exercised by submitting an event whose payload does not match its kind
 and confirming the sink is untouched. The death path is exercised by ending a

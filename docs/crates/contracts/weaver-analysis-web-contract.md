@@ -347,10 +347,11 @@ list moves with this act
 **What the record does not hold is read from a deposit the caller names**, on the
 operator's ruling of 2026-09-09. The device model is the deposit's whole, and the code
 identity is the deposit's but for the organ binaries the record carries. **The deposit
-is named by the invocation and never inferred from the record's path**: this emitter's
-sink may be a pipe, per `weaver-analysis-Spec` section 5, and a record arriving on one
-has no filesystem sibling to look beside, so a rule that said beside the record would
-name nothing on exactly the shape the charter licenses.
+is named by the invocation and never inferred from the record's path**: this emitter
+reads a record from Weaver Web's store, and its input may be a stream, per
+`weaver-analysis-Spec` section 5, so a record has no filesystem sibling to look beside,
+and a rule that said beside the record would name nothing on exactly the input the
+charter licenses.
 
 **Where the caller names no deposit the device model is absent and the code identity
 carries only what the record held.** A run whose silicon nobody recorded is a real run

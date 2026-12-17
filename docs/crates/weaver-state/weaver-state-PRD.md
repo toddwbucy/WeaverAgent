@@ -456,10 +456,10 @@ does not hold the access group, so it can read no published copy and writes none
 one it restores reaches it as the descriptor below, never by a path. **A load
 restores through a descriptor**: admin, as root, opens the chosen save point in
 `save-points/`, the latest by admin's manifest, one
-named at a restore included, and hands the member the open descriptor at spawn, exactly as it opens the
-trace sink and hands it down, and for the same reasons. The member sees
-its own room and a descriptor and never a path into `save-points/`, and the agent never
-reaches either.
+named at a restore included, and hands the member the open descriptor at spawn, exactly
+as it connects the trace sink and hands it down, and for the same reasons. The member
+sees its own room and a descriptor and never a path into `save-points/`, and the agent
+never reaches either.
 
 **The store is reached through the seam, never as a file and never as a
 connection.** A save point opened from two processes would be a seam crossing a process

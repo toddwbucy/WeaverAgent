@@ -138,7 +138,7 @@ are `weaver-trace-Spec` section 3's and a divergence is a defect against it, per
 
 **The session is the diagnostic run's own and never the replayed one**, per the
 contract's section 3. A derived record that wore its source's name would answer the
-first question a reader asks of a file, which of the two it is, with the wrong
+first question a reader asks of a record, which of the two it is, with the wrong
 answer, and the charter's section 6 argues that identity at length. What names the
 replayed session is the opening event's payload, where a reader looks for provenance
 rather than inferring it from an envelope.
@@ -567,10 +567,10 @@ elections above and no others: the line is the same line, section 2, the envelop
 the same envelope, section 3.1, and a shared spelling means a shared shape, section
 3.3. Nothing else is promised.
 
-**What tells the two records apart is the opening kind, and it is in the file.**
+**What tells the two records apart is the opening kind, and it is in the record.**
 A diagnostic-trace opens every bracket with `replay.opened`, which no serving record
 carries, and a serving record opens with `load`, which this one does not. The
-charter's section 6 argues that a reader's first question of a file in hand is which
+charter's section 6 argues that a reader's first question of a record in hand is which
 of the two it holds and that a shape answering it nowhere would be a defect, so the
 answer sits in the first event of every bracket rather than in a member a reader has
 to hunt for.
@@ -619,6 +619,12 @@ Spec's section 9 item settles with it.
             wait: &mut dyn FnMut(BorrowedFd<'_>) -> std::io::Result<()>,
         ) -> Result<Sequence, Failure>;
     }
+
+**The sink is the one admin's start step hands the worker for every run**, the
+weaver-admin service's intake, per `weaver-admin-Spec` section 5: a diagnostic sink is
+a sink, and the service's feed carries this record to Weaver Web's store as it carries
+a serving one, per `weaver-admin-operator-contract` section 8.5. The recorder writes
+whole lines to it and reads nothing back.
 
 The managed form serves harness Spec section 6.2's interruption requirement
 without changing admission or acknowledgment. The harness supplies a nonblocking
@@ -718,14 +724,16 @@ Exhaustive, so a new case reaches every caller.
     }
 
 **A refusal has no effect on the sink and a write failure is terminal for the record**,
-per the contract's section 5. What the harness does with either is its own, and this
-crate reports rather than decides, which is the no-policy half of the charter's section
-1. **It grounds in apex section 5.3, where `weaver-trace-Spec` section 9 grounds the
-same claim, and on this document's own arithmetic rather than on that one's.** `Failure`
-carries two cases here against that record's four, so what exhaustiveness buys is that a
-third reaches every caller in the act that adds it. Section 5 of the contract names the
-two, and an interface that named its errors and then let a third arrive silently would
-have the hole that invariant forbids.
+per the contract's section 5. A write fails where the intake ends, as when the service
+that holds it stops or dies, per `weaver-admin-operator-contract` section 8.5.5. What
+the harness does with either is its own, and this crate reports rather than decides,
+which is the no-policy half of the charter's section 1. **It grounds in apex section
+5.3, where `weaver-trace-Spec` section 9 grounds the same claim, and on this document's
+own arithmetic rather than on that one's.** `Failure` carries two cases here against
+that record's four, so what exhaustiveness buys is that a third reaches every caller in
+the act that adds it. Section 5 of the contract names the two, and an interface that
+named its errors and then let a third arrive silently would have the hole that invariant
+forbids.
 
 ```graph
 node: diagnostic-failure-enum-exhaustive

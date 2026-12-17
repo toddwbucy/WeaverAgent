@@ -498,19 +498,18 @@ section 2). The connector's ceiling is the rule's lines, which it reads with `su
 adds `validate`, `load`, `unload`, `stop`, `save-point`, `restore` and `force-unload`. A
 compromised server or connector reaches no further than the lines the rules grant, at
 most the lifecycle of every agent on its box, which is the console's reach
-(weaver-admin-Spec section 2).
-**The person never reaches admin**: where the connector runs a verb, the cause the
-agent's record carries is the uid sudo reports, the connector's, and which person asked
-stays WeaverWeb's record. gate-con carries no person at all, the gate admitting it like
-any client, by its kernel-checked uid or group against the declaration's allow-list
-(`allowed-uids`, `allowed-gids`). For a file sink, admin-con reads the trace through the
-trace relay admin's start step stands beside it, which admits exactly the one reader the
-agent's `roles.toml` declares, the connector's user, rather than through any grant into
-the territory. **The agent's lifetime is its own, not its connector's**: admin's start
-step moves every constituent into the agent's own root-owned delegated scope, whoever
-invoked the load (`weaver-admin-Spec` section 6.1, #166), so stopping the connector
-leaves its agents running, and an agent stops by admin's `unload` or by stopping its
-scope (the operator contract section 2).
+(weaver-admin-Spec section 2). **The person never reaches admin**: where the connector
+runs a verb, the cause the agent's record carries is the uid sudo reports, the
+connector's, and which person asked stays WeaverWeb's record. gate-con carries no person
+at all, the gate admitting it like any client, by its kernel-checked uid or group
+against the declaration's allow-list (`allowed-uids`, `allowed-gids`). admin-con reads
+the trace from the weaver-admin service, which holds each agent's record until Weaver
+Web takes it (`weaver-admin-operator-contract` section 8.5), rather than through any
+grant into the territory. **The agent's lifetime is its own, not its connector's**:
+admin's start step moves every constituent into the agent's own root-owned delegated
+scope, whoever invoked the load (`weaver-admin-Spec` section 6.1, #166), so stopping the
+connector leaves its agents running, and an agent stops by admin's `unload` or by
+stopping its scope (the operator contract section 2).
 
 **The door contracts carry no principal, and the amendment once predicted here is
 withdrawn.** An earlier form of this section had each connector pass a verified
