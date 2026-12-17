@@ -600,7 +600,7 @@ pub fn origin_admitted(origin: &str) -> bool {
 }
 
 #[cfg(feature = "config")]
-pub use parse::parse_schema;
+pub use parse::{fixed_tables_refusal, parse_schema};
 
 #[cfg(feature = "config")]
 pub(super) use parse::check_state_schema;

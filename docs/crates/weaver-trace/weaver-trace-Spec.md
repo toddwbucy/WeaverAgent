@@ -272,7 +272,6 @@ pub struct TurnStarted {
     #[serde(rename = "loop", skip_serializing_if = "Option::is_none")]
     pub loop_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default, deserialize_with = "absent_or_null")]
     pub conversation: Option<Option<String>>,
 }
 
@@ -911,8 +910,10 @@ no source opened. **It stands on every `turn.started` the harness authors once t
 store's `turn` table stands**, so its presence is the marker: a `turn.started` without
 it was written before, and lands no `turn` row (`weaver-state-Spec` section 3).
 **Absent and `null` are two values**: the floor reads the member with a deserializer
-that keeps them apart (`absent_or_null`, absent reading `None` and `null` reading
-`Some(None)`), since serde's plain `Option` reads both as `None`. **These members are
+that keeps them apart (`absent_or_null`, `weaver-types-Spec` section 4.3, absent reading
+`None` and `null` reading `Some(None)`), since serde's plain `Option` reads both as
+`None`. It stands on a reader's type, since this crate's payloads derive no
+`Deserialize`. **These members are
 the record of a turn's channel, conversation and loop**, before the foundation cutover
 and after it, so a
 reader of the record, the store's landing and WeaverAnalysis's rebuild among them,
@@ -1594,7 +1595,8 @@ order, before the line takes a sequence. `state.append` carries `origin` and
 `derived_from` by the same rule. Whether a loop's write or a script's output is a copy
 or derived is judged by comparing bytes with what the harness handed the process
 (VB-ORIGIN). From that act on, the recorder refuses a `state.write` without `origin`
-before the line takes a sequence. `origin` is absent on every record written before that
+before the line takes a sequence, from the code child that makes the harness write it
+(`state-management-spec-15` section 11). `origin` is absent on every record written before that
 act, and the absence means only that the origin was not recorded. A reader that needs an
 origin for such a write takes the least trusted, `external`, as VB-ORIGIN takes the
 least trusted part. **Both cross the tee as the write's other members do**, as pairs of
@@ -1777,14 +1779,17 @@ turned:
   and it stands before the run's `save_point` and `unload`.
 
 **Between a turn's `held` and the hold's end, the turn authors nothing of its own**,
-since nothing runs while it is held. Two run-level records may stand there: a `fault`
-the hold's `refused` then names by `causal_parent`, and the recorder's own pressure
-`fault`. The operator's stop is not a record of its own. The `refused` that names
-`stop` is its record, and admin's `admin.act` for it comes at the next load. So a reader
-finds every held turn's end as its next `turn.path`, or finds no end where the worker
-died. A reader of the trace alone then has the next run's `load`, whose `reset` names
-the died run as `prior_run` (above). A caller of the service has as well a `show` that
-answers `Unloaded` (`weaver-admin-operator-contract` section 8.17).
+since nothing runs while it is held. Three run-level records may stand there: a `fault`
+the hold's `refused` then names by `causal_parent`, the recorder's own pressure `fault`,
+and `conversation.set` where admin's `set-conversation` reaches the worker during the
+hold (`weaver-admin-harness-contract` section 3). That one is turnless and carries no
+turn, since a channel's setting is not the held turn's and holds from that channel's
+next `turn.started`. The operator's stop is not a record of its own. The `refused` that
+names `stop` is its record, and admin's `admin.act` for it comes at the next load. So a
+reader finds every held turn's end as its next `turn.path`, or finds no end where the
+worker died. A reader of the trace alone then has the next run's `load`, whose `reset`
+names the died run as `prior_run` (above). A caller of the service has as well a `show`
+that answers `Unloaded` (`weaver-admin-operator-contract` section 8.17).
 
 **`match` records one match, once, at its end, the thirty-second kind.** Its payload is
 `Match`. `state` says how the match ended: `no_match`, `failed`, `stopped` or `acted`.
@@ -1799,7 +1804,8 @@ members:
   and for a `state_output` pass, `answer_of`, the sequence of the `acted` match whose
   answer the pass read. A `state_output` pass is always a chained one, so `answer_of`
   equals `parent`. It stands apart so a reader keys on the pass without reading the
-  chain, and the recorder refuses a `state_output` match where the two differ.
+  chain, and the recorder refuses a `state_output` match without `answer_of` or where
+  the two differ.
 - **The pass's text, once per pass:** `text`, on the pass's first `match` record and on
   no other. It is at most `STATE_WRITE_VALUE_BOUND`, 61440 bytes. The harness cuts a
   longer text at the last character boundary within the bound and writes the whole
@@ -1898,7 +1904,8 @@ the rebuild follows save points, so such an append is in no later holding. The s
 of `values` is at most `STATE_WRITE_VALUE_BOUND`, 61440
 bytes. The harness measures that spelling before it authors the record, and a longer one
 is a Failed match, `value_bound`, with no `state.append`. The recorder refuses one past
-it before the line takes a sequence, as a second wall. **It crosses the
+it before the line takes a sequence, as a second wall, and refuses `values` that are
+not one object the same way. **It crosses the
 tee whole under every election** (section 11), so the store's event rows hold it. The
 rebuild of a declared table from these records is written in `weaver-state-Spec` section
 3, the rebuild's own section, when it lands, and `weaver-harness-state-contract` section

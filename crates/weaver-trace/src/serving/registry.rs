@@ -61,6 +61,10 @@ vocabulary!(Kind {
     // The legacy record's thirtieth kind (the adapter scale amendment, SCL-4),
     // carried by name as `admin.act` is; no serving payload licenses it yet.
     ModelContext => "model.context",
+    // The legacy record's thirty-first to thirty-fifth kinds
+    // (`state-management-spec-15`), carried by name as `admin.act` is.
+    TurnPath => "turn.path", Match => "match", StateClear => "state.clear",
+    StateAppend => "state.append", ConversationSet => "conversation.set",
 });
 
 /// The finite selectable shape, not a decoder for event-specific metadata.
@@ -119,7 +123,12 @@ pub fn content_schema(kind: Kind) -> ContentSchema {
         | K::LoopAsk
         | K::StateWrite
         | K::AdminAct
-        | K::ModelContext => S::None,
+        | K::ModelContext
+        | K::TurnPath
+        | K::Match
+        | K::StateClear
+        | K::StateAppend
+        | K::ConversationSet => S::None,
     }
 }
 
@@ -151,7 +160,9 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::StepOutcome
         | K::StateMark
         | K::LoopAsk
-        | K::StateWrite => T::Required,
+        | K::StateWrite
+        | K::Match
+        | K::StateAppend => T::Required,
         K::Load
         | K::Unload
         | K::SessionClosed
@@ -162,6 +173,8 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::Score
         | K::SavePoint
         | K::AdminAct
+        | K::StateClear
+        | K::ConversationSet
         | K::InputOffered => T::Forbidden,
         K::MessageSystem
         | K::Fault
@@ -178,8 +191,11 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::StateStoreMeasurement
         | K::Ste100Result
         | K::ModelContext => T::Optional,
-        K::ToolCallCompleted | K::LoopInstruction | K::PlanEvent | K::StatePlanMeasurement => {
-            T::PayloadDependent
-        }
+        // `turn.path` is turned in every state but `answer_dropped`.
+        K::ToolCallCompleted
+        | K::LoopInstruction
+        | K::PlanEvent
+        | K::StatePlanMeasurement
+        | K::TurnPath => T::PayloadDependent,
     }
 }

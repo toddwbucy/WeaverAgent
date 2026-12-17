@@ -305,6 +305,7 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
         schema_refused: None,
+        append: None,
     };
     let finished = |dir: &std::path::Path| {
         std::fs::read_dir(dir)
@@ -364,6 +365,15 @@ impl weaver_state::Store for RefusingLand {
     fn is_table_part(&self, d: &weaver_state::Distillate) -> bool {
         self.0.is_table_part(d)
     }
+    fn append_named(&self, d: &weaver_state::Distillate) -> Option<bool> {
+        self.0.append_named(d)
+    }
+    fn tables(&self) -> Result<Option<String>, weaver_state::CustodyFault> {
+        self.0.tables()
+    }
+    fn mark(&self, query: &str) -> Option<&'static str> {
+        self.0.mark(query)
+    }
     fn retire_and_index(
         &mut self,
         s: &str,
@@ -419,6 +429,9 @@ impl weaver_state::Store for RefusingLand {
     fn schema(&self) -> Result<String, weaver_state::CustodyFault> {
         self.0.schema()
     }
+    fn schema_before_turn(&self) -> Result<String, weaver_state::CustodyFault> {
+        self.0.schema_before_turn()
+    }
     fn position(
         &self,
     ) -> Result<Option<weaver_state::save_point::Stamp>, weaver_state::CustodyFault> {
@@ -456,6 +469,7 @@ fn a_landing_the_schema_refuses_poisons_nothing() {
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
         schema_refused: None,
+        append: None,
     };
     let (mut ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
     let mut reader = LineReader::new(&mut ours);
@@ -507,6 +521,7 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
         schema_refused: None,
+        append: None,
     };
     answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect("before any failed landing the snapshot answers");
@@ -584,6 +599,7 @@ fn a_part_refused_at_landing_refuses_every_later_snapshot() {
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
         schema_refused: None,
+        append: None,
     };
     land_or_note(
         &mut custody,
@@ -649,6 +665,7 @@ fn a_snapshot_past_the_bound_answers_nothing_and_leaves_no_part() {
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
         schema_refused: None,
+        append: None,
     };
     let answered = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect("at the standing bound the snapshot answers");
@@ -696,6 +713,7 @@ fn a_snapshot_under_a_refused_schema_answers_nothing() {
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
         schema_refused: Some("query-refused: wipe".into()),
+        append: None,
     };
     let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect_err("under a refused schema the snapshot answers nothing");
@@ -748,6 +766,7 @@ fn a_snapshot_over_a_run_past_the_bound_answers_nothing() {
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
         schema_refused: None,
+        append: None,
     };
     let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect_err("a run past 128 bytes answers nothing");
@@ -989,6 +1008,7 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
         schema_refused: None,
+        append: None,
     };
     let read = |custody: &mut Custody<'_>, key: &str| {
         answer_frame(&Ask::Read { key: key.into() }, custody).expect("answers")
@@ -1053,4 +1073,111 @@ fn a_store_that_fails_under_the_laid_schema_is_no_refusal() {
         Err(LaidFault::Refused("schema-refused: t".into()))
     );
     assert_eq!(stood(None), Ok(()));
+}
+
+/// **An append's outcome is held for its ask and read once** (`weaver-state-Spec`
+/// section 4): the ask naming its run and sequence answers `landed`, a second
+/// ask answers `no-record`, an unknown append answers `unknown-append`, a row
+/// the table refuses `landing-refused`, and a newer `state.append` replaces an
+/// outcome left unread. The `tables` ask answers the nine's rows in its frame.
+#[cfg(feature = "sqlite")]
+#[test]
+fn an_appends_outcome_is_held_for_its_ask_and_read_once() {
+    use weaver_state::Store;
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "weaver-state-append-outcome-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+    let schema = weaver_types::parse_schema(
+        concat!(
+            include_str!("../../weaver-types/tests/fixtures/schema-nine-tables.toml"),
+            "\n[[table]]\nname = \"ledger\"\nkey = \"id\"\n",
+            "[[table.column]]\nname = \"id\"\ntype = \"integer\"\nrequired = true\n",
+            "[[table.column]]\nname = \"origin\"\ntype = \"text\"\nrequired = true\n",
+            "[[table.column]]\nname = \"body\"\ntype = \"text\"\nrequired = true\n",
+            "[[append]]\nname = \"note_it\"\ntable = \"ledger\"\n",
+            "binding = [{ column = \"origin\", input = \"origin\" }, { column = \"body\", input = \"received\" }]\n",
+        )
+        .as_bytes(),
+    )
+    .expect("parses");
+    store.stand_schema(&schema).expect("stands");
+    let mut custody = Custody {
+        store: &mut store,
+        room: &room,
+        session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
+        restored: weaver_state::Restored::Empty,
+        pending: None,
+        save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+        unlanded: None,
+        schema_refused: None,
+        append: None,
+    };
+    let append = |sequence: i64, name: &str, values: &str| weaver_state::Distillate {
+        session: "s-1".into(),
+        run: "r-1".into(),
+        turn: Some("t-1".into()),
+        kind: "state.append".into(),
+        sequence,
+        pairs: vec![
+            ("table".into(), "\"ledger\"".into()),
+            ("append".into(), format!("\"{name}\"")),
+            ("values".into(), values.into()),
+            ("origin".into(), "\"model\"".into()),
+        ],
+    };
+    let ask = |custody: &mut Custody<'_>, sequence: u64| {
+        answer_frame(
+            &Ask::Append {
+                run: "r-1".into(),
+                sequence,
+            },
+            custody,
+        )
+        .expect("answers")
+    };
+    let row = r#"{"origin":"model","body":"b"}"#;
+    land_or_note(&mut custody, &append(1, "note_it", row));
+    assert_eq!(
+        ask(&mut custody, 2),
+        r#"{"answer":{"append":{"refused":"no-record"}}}"#
+    );
+    assert_eq!(ask(&mut custody, 1), r#"{"answer":{"append":"landed"}}"#);
+    assert_eq!(
+        ask(&mut custody, 1),
+        r#"{"answer":{"append":{"refused":"no-record"}}}"#
+    );
+    land_or_note(&mut custody, &append(2, "unknown", row));
+    assert_eq!(
+        ask(&mut custody, 2),
+        r#"{"answer":{"append":{"refused":"unknown-append"}}}"#
+    );
+    land_or_note(&mut custody, &append(3, "note_it", r#"{"origin":"model"}"#));
+    land_or_note(&mut custody, &append(4, "note_it", row));
+    assert_eq!(
+        ask(&mut custody, 3),
+        r#"{"answer":{"append":{"refused":"no-record"}}}"#,
+        "a newer append replaced the unread outcome"
+    );
+    assert_eq!(ask(&mut custody, 4), r#"{"answer":{"append":"landed"}}"#);
+    land_or_note(&mut custody, &append(5, "note_it", r#"{"origin":"model"}"#));
+    assert_eq!(
+        ask(&mut custody, 5),
+        r#"{"answer":{"append":{"refused":"landing-refused"}}}"#
+    );
+    assert!(
+        custody.unlanded.is_none(),
+        "a refused append poisons no save point"
+    );
+    let tables = answer_frame(&Ask::Tables, &mut custody).expect("answers");
+    assert!(
+        tables.starts_with(r#"{"answer":{"tables":{"vocabulary":[],"#)
+            && tables.ends_with(r#""routes":[]}}}"#),
+        "{tables}"
+    );
 }

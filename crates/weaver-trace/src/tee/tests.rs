@@ -418,3 +418,174 @@ fn an_opener_that_times_out_shuts_the_channel_down() {
     }
     assert!((&kept).write(b"x").is_err(), "the clone met the end too");
 }
+
+/// An election that names no kind: nothing crosses by it.
+fn naming_nothing() -> Election {
+    Election {
+        all_kinds: false,
+        keys: Vec::new(),
+    }
+}
+
+/// A canonical line of `kind` with `payload`, turned where `turn` is given.
+fn line_of(kind: &str, turn: Option<&str>, payload: &str) -> String {
+    let turn = turn.map_or(String::new(), |t| format!(r#""turn":"{t}","#));
+    format!(
+        concat!(
+            r#"{{"session":"s","run":"r",{}"kind":"{}","sequence":"4","#,
+            r#""subsystem":"harness","wall_ms":1,"monotonic_ns":"2","payload":{}}}"#
+        ),
+        turn, kind, payload
+    )
+}
+
+/// The frame of `kind` with `pairs`, turned where `turn` is given.
+fn frame_of(kind: &str, turn: Option<&str>, pairs: &str) -> String {
+    let turn = turn.map_or(String::new(), |t| format!(r#""turn":"{t}","#));
+    format!(
+        r#"{{"envelope":{{"session":"s","run":"r",{turn}"kind":"{kind}","sequence":"4"}},"pairs":{pairs}}}{}"#,
+        "\n"
+    )
+}
+
+/// **A `state.clear`, a `state.append` and a `conversation.set` line distill
+/// whole under every election**, per `weaver-trace-Spec` section 11: one pair
+/// per top-level member, each its canonical JSON as it stands.
+///
+/// Perturbation: drop any of the three from the whole-distill arm and its line
+/// under the election naming nothing is not distilled.
+#[test]
+fn the_three_changes_of_state_distill_whole_under_every_election() {
+    let all = Election {
+        all_kinds: true,
+        keys: Vec::new(),
+    };
+    for (kind, turn, payload, pairs) in [
+        (
+            "state.clear",
+            None,
+            r#"{"tables":["routes"]}"#,
+            r#"{"tables":["routes"]}"#,
+        ),
+        (
+            "state.append",
+            Some("t-1"),
+            r#"{"table":"ledger","append":"note","values":{"b":1,"a":2},"origin":"external"}"#,
+            r#"{"append":"note","origin":"external","table":"ledger","values":{"b":1,"a":2}}"#,
+        ),
+        (
+            "conversation.set",
+            None,
+            r#"{"channel":2,"conversation":null,"uid":0}"#,
+            r#"{"channel":2,"conversation":null,"uid":0}"#,
+        ),
+    ] {
+        let line = line_of(kind, turn, payload);
+        for election in [&naming_nothing(), &all] {
+            assert_eq!(
+                distill(&line, election),
+                Some(frame_of(kind, turn, pairs)),
+                "{kind}"
+            );
+        }
+    }
+}
+
+/// **A `turn.started` line carries its `source`, `loop` and `conversation`
+/// under every election**, per section 11, `null` as it stands, and the
+/// election adds the paths it names; one that holds none of the three crosses
+/// by the election alone.
+///
+/// Perturbations: drop the three-member floor and the line under the election
+/// naming nothing is not distilled; let the floor admit a line holding none of
+/// them and the bare one crosses.
+#[test]
+fn a_turn_started_carries_its_keys_under_every_election() {
+    let keyed = line_of(
+        "turn.started",
+        Some("t-1"),
+        r#"{"request":"hi","source":{"dialer":5,"groups":[],"route":0},"loop":"gate","conversation":null}"#,
+    );
+    let keys = r#""conversation":null,"loop":"gate","source":{"dialer":5,"groups":[],"route":0}"#;
+    assert_eq!(
+        distill(&keyed, &naming_nothing()),
+        Some(frame_of(
+            "turn.started",
+            Some("t-1"),
+            &format!("{{{keys}}}")
+        ))
+    );
+    let naming_request = Election {
+        all_kinds: false,
+        keys: vec![ElectedKind {
+            kind: "turn.started".into(),
+            paths: vec!["request".into()],
+        }],
+    };
+    assert_eq!(
+        distill(&keyed, &naming_request),
+        Some(frame_of(
+            "turn.started",
+            Some("t-1"),
+            concat!(
+                r#"{"conversation":null,"loop":"gate","request":"hi","#,
+                r#""source":{"dialer":5,"groups":[],"route":0}}"#
+            )
+        ))
+    );
+    let bare = line_of("turn.started", Some("t-1"), r#"{"request":"hi"}"#);
+    assert_eq!(distill(&bare, &naming_nothing()), None);
+    assert_eq!(
+        distill(&bare, &Election::default()),
+        Some(frame_of("turn.started", Some("t-1"), "{}"))
+    );
+}
+
+/// **A `turn.path` and a `match` line cross by the election as their
+/// envelopes only**, per section 11: under `all_kinds` and under an election
+/// naming their paths they carry no pair, and under an election naming neither
+/// they do not cross, the turnless `answer_dropped` included.
+///
+/// Perturbation: drop the envelope-only rule and the election naming paths
+/// carries them.
+#[test]
+fn a_turn_path_and_a_match_cross_as_envelopes_only() {
+    let all = Election {
+        all_kinds: true,
+        keys: Vec::new(),
+    };
+    for (kind, turn, payload) in [
+        (
+            "turn.path",
+            Some("t-1"),
+            r#"{"state":"held","by":"hold","risky":[],"hold_ms":5,"deadline_ns":"7","deadline_wall_ms":6}"#,
+        ),
+        (
+            "turn.path",
+            None,
+            r#"{"state":"answer_dropped","of_turn":"t-1","of_sequence":"3"}"#,
+        ),
+        (
+            "match",
+            Some("t-1"),
+            r#"{"state":"no_match","side":"gate_input","at":0,"text":"hi","hop":0,"started_ns":"1"}"#,
+        ),
+    ] {
+        let line = line_of(kind, turn, payload);
+        let naming_paths = Election {
+            all_kinds: false,
+            keys: vec![ElectedKind {
+                kind: kind.into(),
+                paths: vec!["state".into(), "text".into(), "by".into()],
+            }],
+        };
+        for election in [&all, &naming_paths] {
+            assert_eq!(
+                distill(&line, election),
+                Some(frame_of(kind, turn, "{}")),
+                "{kind}"
+            );
+        }
+        assert_eq!(distill(&line, &naming_nothing()), None, "{kind}");
+    }
+}

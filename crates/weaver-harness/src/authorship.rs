@@ -345,6 +345,9 @@ impl Author {
                 value_sha256: None,
                 value_bytes: None,
                 written: written.cloned(),
+                translate_ns: None,
+                script_ns: None,
+                origin: None,
             },
             weaver_trace::LoopAsk {
                 ask: ask.to_owned(),
@@ -356,6 +359,9 @@ impl Author {
                 value_sha256: Some(value_sha256.clone()),
                 value_bytes: Some(value_bytes),
                 written: written.cloned(),
+                translate_ns: None,
+                script_ns: None,
+                origin: None,
             },
             weaver_trace::LoopAsk {
                 ask: ask.to_owned(),
@@ -367,6 +373,9 @@ impl Author {
                 value_sha256: Some(value_sha256),
                 value_bytes: Some(value_bytes),
                 written: written.cloned(),
+                translate_ns: None,
+                script_ns: None,
+                origin: None,
             },
         ];
         let mut chosen = None;

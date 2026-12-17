@@ -12,8 +12,8 @@
 use rusqlite::Connection;
 
 use crate::store::{
-    CustodyFault, Distillate, Election, HeldWrite, ImageFacts, ProvenQuery, RecalledEvent,
-    RunShape, SchemaRefusal, Store,
+    CustodyFault, Distillate, Election, HeldWrite, ImageFacts, ORIGINS, ProvenAppend, ProvenQuery,
+    RecalledEvent, RunShape, SchemaRefusal, Store, origin_rank,
 };
 
 mod laid;
@@ -31,11 +31,20 @@ pub struct Sqlite {
     /// The laid schema's named queries as proved at open, held for the
     /// `query` ask.
     proven: Vec<ProvenQuery>,
+    /// The laid schema's named appends as proved at open, which a
+    /// `state.append` runs (`weaver-state-Spec` section 4).
+    appends: Vec<ProvenAppend>,
+    /// **Each table taking appends' least trusted origin since the member
+    /// opened**, its place in [`ORIGINS`]: read at open from the rows the
+    /// restore stood, lowered as a row lands and never raised. A table that
+    /// has held no row is absent (`weaver-state-Spec` section 4).
+    marks: std::collections::BTreeMap<String, usize>,
 }
 
 impl Sqlite {
     /// Stand the store in memory with its schema, per the Spec: the event
-    /// and field tables, the typed landing's four, and the standing indexes.
+    /// and field tables, the typed landing's four, the `turn` table, and the
+    /// standing indexes.
     /// The election's own indexes arrive with [`Store::index_election`], read
     /// from the seam's opener, and a save point's holdings with
     /// [`Store::adopt`].
@@ -68,10 +77,15 @@ impl Sqlite {
         connection
             .execute_batch(TYPED_SCHEMA)
             .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))?;
+        connection
+            .execute_batch(TURN_TABLE)
+            .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))?;
         Ok(Sqlite {
             connection,
             declared: std::collections::BTreeMap::new(),
             proven: Vec::new(),
+            appends: Vec::new(),
+            marks: std::collections::BTreeMap::new(),
         })
     }
 }
@@ -103,6 +117,44 @@ impl Sqlite {
     pub fn proven(&self) -> &[ProvenQuery] {
         &self.proven
     }
+
+    /// The named appends the laid schema declared, as proved at open.
+    pub fn appends(&self) -> &[ProvenAppend] {
+        &self.appends
+    }
+
+    /// The proven append a `state.append` names by its `append` pair, read as
+    /// a JSON string.
+    fn named_append(&self, distillate: &Distillate) -> Option<&ProvenAppend> {
+        let (_, name) = distillate.pairs.iter().find(|(key, _)| key == "append")?;
+        let name: String = serde_json::from_str(name).ok()?;
+        self.appends.iter().find(|append| append.name == name)
+    }
+
+    /// **The tables a `state.clear` must name**, in the nine's order: those of
+    /// the nine the laid schema declares (`weaver-state-Spec` section 4).
+    fn clearable(&self) -> Vec<String> {
+        weaver_types::FIXED_TABLES
+            .iter()
+            .filter(|fixed| self.declared.contains_key(fixed.name))
+            .map(|fixed| fixed.name.to_string())
+            .collect()
+    }
+
+    /// Read every table taking appends' least trusted origin from its rows.
+    fn read_marks(&self) -> Result<std::collections::BTreeMap<String, usize>, rusqlite::Error> {
+        let tables = self.appends.iter().map(|a| a.table.clone()).collect();
+        laid::read_marks(&self.connection, &tables)
+    }
+}
+
+/// A pair's value read as JSON, or `None` where the pair is absent.
+fn pair<'a>(distillate: &'a Distillate, key: &str) -> Option<&'a str> {
+    distillate
+        .pairs
+        .iter()
+        .find(|(each, _)| each == key)
+        .map(|(_, value)| value.as_str())
 }
 
 impl Store for Sqlite {
@@ -116,7 +168,9 @@ impl Store for Sqlite {
         let scratch = Sqlite::stand().map_err(|e| SchemaRefusal::Store {
             fault: format!("the proof's scratch store does not stand: {e:?}"),
         })?;
+        laid::nine_tables(schema)?;
         let proven = laid::prove_queries(&scratch.connection, schema)?;
+        let appends = laid::prove_appends(&scratch.connection, schema)?;
         let transaction = self
             .connection
             .transaction()
@@ -133,6 +187,7 @@ impl Store for Sqlite {
             .map(|t| (t.name.clone(), t.clone()))
             .collect();
         self.proven = proven;
+        self.appends = appends;
         Ok(())
     }
 
@@ -151,6 +206,45 @@ impl Store for Sqlite {
         let rows_table = self
             .rows_table(distillate)
             .map(|(table, number)| (table.clone(), number));
+        // **A `state.clear` names exactly the nine the schema declares**, in
+        // their order, or it is refused and dropped whole, as a malformed
+        // distillate is (`weaver-state-Spec` section 4).
+        let clear = if distillate.kind == "state.clear" {
+            let named: Option<Vec<String>> =
+                pair(distillate, "tables").and_then(|tables| serde_json::from_str(tables).ok());
+            // A schema declaring none of the nine has nothing to clear, so
+            // its empty list is refused as any other is (section 4).
+            let clearable = self.clearable();
+            if clearable.is_empty() || named.as_ref() != Some(&clearable) {
+                return Err(CustodyFault::LandingRefused(
+                    "a state.clear naming other tables than the nine the schema declares".into(),
+                ));
+            }
+            named
+        } else {
+            None
+        };
+        // **A `state.append` runs its named append** in the same transaction
+        // as its event row (`weaver-state-Spec` section 4): one the laid
+        // schema declares, naming its own table, or nothing of it lands.
+        let append = if distillate.kind == "state.append" {
+            let Some(append) = self.named_append(distillate).cloned() else {
+                return Err(CustodyFault::LandingRefused(
+                    "a state.append naming no append of the laid schema".into(),
+                ));
+            };
+            let table: Option<String> =
+                pair(distillate, "table").and_then(|table| serde_json::from_str(table).ok());
+            if table.as_deref() != Some(append.table.as_str()) {
+                return Err(CustodyFault::LandingRefused(format!(
+                    "a state.append of {} naming another table than {}",
+                    append.name, append.table
+                )));
+            }
+            Some(append)
+        } else {
+            None
+        };
         let transaction = self.connection.transaction().map_err(landing_fault)?;
         // The two inserts ride cached statements: one prepare per schema
         // for the store's life rather than one per event, with the
@@ -187,10 +281,14 @@ impl Store for Sqlite {
             }
         }
         land_typed(&transaction, event_id, &typed).map_err(landing_fault)?;
+        if let Some(turn) = turn_row(distillate)? {
+            land_turn(&transaction, distillate, event_id, &turn).map_err(landing_fault)?;
+        }
         // **A `Seeding` run's rows land in their declared table in the same
         // transaction**, per `weaver-state-Spec` section 3: a turnless
         // `state.write` whose key names a declared table. A loop's write
         // carries its turn and never lands in one.
+        let mut laid_marks = None;
         if let Some((table, number)) = rows_table.as_ref() {
             let value = distillate
                 .pairs
@@ -204,8 +302,67 @@ impl Store for Sqlite {
                     laid::RowsFault::Engine(e) => landing_fault(e),
                 },
             )?;
+            // **An install's rows lower the mark of a table taking appends**
+            // as an append's row does (`weaver-state-Spec` section 4), read
+            // inside the transaction, so a read that fails lands nothing.
+            if self.appends.iter().any(|append| append.table == table.name) {
+                let tables = std::collections::BTreeSet::from([table.name.clone()]);
+                laid_marks = Some(laid::read_marks(&transaction, &tables).map_err(landing_fault)?);
+            }
         }
-        transaction.commit().map_err(landing_fault)
+        for table in clear.iter().flatten() {
+            transaction
+                .execute(&format!("DELETE FROM \"{table}\""), [])
+                .map_err(landing_fault)?;
+        }
+        let mut appended_origin = None;
+        if let Some(append) = &append {
+            let values = pair(distillate, "values").unwrap_or("null");
+            appended_origin =
+                laid::land_append(&transaction, append, values).map_err(|fault| match fault {
+                    laid::RowsFault::Shape(why) => CustodyFault::LandingRefused(why),
+                    laid::RowsFault::Engine(e) => landing_fault(e),
+                })?;
+        }
+        transaction.commit().map_err(landing_fault)?;
+        // **The mark is lowered as a row lands**, never raised.
+        let mut lowered: Vec<(String, usize)> = laid_marks.into_iter().flatten().collect();
+        if let Some(append) = &append {
+            let rank = origin_rank(appended_origin.as_deref().unwrap_or(""));
+            lowered.push((append.table.clone(), rank));
+        }
+        for (table, rank) in lowered {
+            self.marks
+                .entry(table)
+                .and_modify(|held| *held = (*held).min(rank))
+                .or_insert(rank);
+        }
+        Ok(())
+    }
+
+    fn append_named(&self, distillate: &Distillate) -> Option<bool> {
+        (distillate.kind == "state.append").then(|| self.named_append(distillate).is_some())
+    }
+
+    fn tables(&self) -> Result<Option<String>, CustodyFault> {
+        laid::tables_spelling(&self.connection, &self.declared)
+            .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))
+    }
+
+    fn mark(&self, query: &str) -> Option<&'static str> {
+        let query = self.proven.iter().find(|each| each.name == query)?;
+        // **A query that reads `part` is marked `external`** whatever else it
+        // reads, since a `part` row holds a message's text, the world's
+        // included, and the store keeps no origin on it (section 4).
+        if query.reads_part {
+            return Some(ORIGINS[0]);
+        }
+        query
+            .reads_appended
+            .iter()
+            .filter_map(|table| self.marks.get(table))
+            .min()
+            .map(|rank| ORIGINS[*rank])
     }
 
     fn is_table_part(&self, distillate: &Distillate) -> bool {
@@ -228,7 +385,7 @@ impl Store for Sqlite {
         // The field and typed rows go by their events' ids rather than by a
         // join, so the delete is bounded to this session and cannot reach a
         // row whose event belongs to another.
-        for table in ["field", "part", "message", "series", "measurement"] {
+        for table in ["field", "part", "message", "series", "measurement", "turn"] {
             transaction
                 .execute(
                     &format!(
@@ -563,6 +720,13 @@ impl Store for Sqlite {
             .deserialize_read_exact(rusqlite::MAIN_DB, image, image.len(), false)
             .map_err(|e| fault("deserialize", e))?;
         lift_size_limit(&scratch)?;
+        // **An image taken before the store's `turn` table stands it empty**
+        // (`weaver-state-Spec` section 4), on the scratch copy as every other
+        // derivation is; an image that holds it is left as it is. Its rows are
+        // never derived from the older events.
+        scratch
+            .execute_batch(TURN_TABLE)
+            .map_err(|e| fault("the turn table", e))?;
         drop_elected_indexes(&scratch)?;
         build_indexes(&scratch, election)?;
         let finished = scratch
@@ -575,12 +739,22 @@ impl Store for Sqlite {
             .map_err(|e| fault("swap", e))?;
         lift_size_limit(&self.connection)?;
         self.connection.flush_prepared_statement_cache();
+        // **The mark is read again from the rows the restore stood.**
+        self.marks = self
+            .read_marks()
+            .map_err(|e| fault("the appended tables' origins", e))?;
         Ok(())
     }
 
     /// The schema as text, per [`schema_of`].
     fn schema(&self) -> Result<String, CustodyFault> {
         schema_of(&self.connection)
+    }
+
+    /// The schema as text with the store's `turn` table left out, the
+    /// catalog this crate stood before it.
+    fn schema_before_turn(&self) -> Result<String, CustodyFault> {
+        Ok(without_turn(&schema_of(&self.connection)?))
     }
 
     /// The position the holdings cover, per [`position_of`].
@@ -621,6 +795,35 @@ fn schema_of(connection: &Connection) -> Result<String, CustodyFault> {
     }
     Ok(text)
 }
+
+/// **The catalog text with the store's `turn` table left out**: its entry in
+/// [`schema_of`]'s spelling, `table turn` and its statement, removed whole.
+/// A catalog without it is returned as it stands.
+fn without_turn(schema: &str) -> String {
+    let mut text = String::with_capacity(schema.len());
+    let mut lines = schema.split_inclusive('\n');
+    while let Some(line) = lines.next() {
+        if line == "table turn\n" {
+            // The statement follows its name: skip the lines up to the next
+            // entry's name. A statement's own lines never start with a type.
+            for next in lines.by_ref() {
+                if ENTRY_TYPES
+                    .iter()
+                    .any(|kind| next.starts_with(&format!("{kind} ")))
+                {
+                    text.push_str(next);
+                    break;
+                }
+            }
+            continue;
+        }
+        text.push_str(line);
+    }
+    text
+}
+
+/// The `type` values [`schema_of`] spells an entry's name line with.
+const ENTRY_TYPES: [&str; 4] = ["index", "table", "trigger", "view"];
 
 /// The position the holdings cover: the last landed event by the `id`
 /// column, custody's own order key, and the last turn its run carries by the
@@ -749,6 +952,104 @@ const TYPED_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS message (
      );
      CREATE INDEX IF NOT EXISTS part_event ON part (event_id, ordinal);
      CREATE INDEX IF NOT EXISTS series_event ON series (event_id, member, ordinal);";
+
+/// **The store's `turn` table**, one row per turn (`weaver-state-Spec`
+/// section 3, the operator's ruling of 2026-12-16 at 18:43 UTC): a store
+/// table no schema file declares, its keys `(run, turn)`, landed with each
+/// `turn.started` that carries `conversation`.
+const TURN_TABLE: &str = "CREATE TABLE IF NOT EXISTS turn (
+         run          TEXT NOT NULL,
+         turn         TEXT NOT NULL,
+         event_id     INTEGER NOT NULL REFERENCES event(id),
+         channel      INTEGER,
+         dialer       INTEGER,
+         conversation TEXT,
+         loop         TEXT,
+         PRIMARY KEY (run, turn)
+     );";
+
+/// A `turn` row's values, read from its `turn.started`'s pairs.
+#[derive(Debug, PartialEq)]
+struct TurnRow {
+    channel: Option<i64>,
+    dialer: Option<i64>,
+    conversation: Option<String>,
+    loop_name: Option<String>,
+}
+
+/// **The `turn` row a distillate lands**, or `None` (`weaver-state-Spec`
+/// section 3): only a `turn.started` that carries the `conversation` pair, its
+/// marker that the table stood when it was written, lands one. `channel` is
+/// `source.route`, `dialer` `source.dialer`, `conversation` the pair's string
+/// or null, `loop` the `loop` pair's string; each is null where its pair is
+/// absent, as on Loop 0's own turn. A pair that does not read as its shape
+/// refuses the distillate.
+fn turn_row(distillate: &Distillate) -> Result<Option<TurnRow>, CustodyFault> {
+    if distillate.kind != "turn.started" {
+        return Ok(None);
+    }
+    let Some(conversation) = pair(distillate, "conversation") else {
+        return Ok(None);
+    };
+    let refused = |what: &str| {
+        CustodyFault::LandingRefused(format!("a turn.started whose {what} does not read"))
+    };
+    let conversation: Option<String> =
+        serde_json::from_str(conversation).map_err(|_| refused("conversation"))?;
+    let loop_name: Option<String> = match pair(distillate, "loop") {
+        None => None,
+        Some(name) => Some(serde_json::from_str(name).map_err(|_| refused("loop"))?),
+    };
+    let (channel, dialer) = match pair(distillate, "source") {
+        None => (None, None),
+        Some(source) => {
+            let source: serde_json::Value =
+                serde_json::from_str(source).map_err(|_| refused("source"))?;
+            let route = source
+                .get("route")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|route| i64::try_from(route).ok())
+                .ok_or_else(|| refused("source.route"))?;
+            let dialer = source
+                .get("dialer")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|dialer| u32::try_from(dialer).ok())
+                .ok_or_else(|| refused("source.dialer"))?;
+            (Some(route), Some(i64::from(dialer)))
+        }
+    };
+    Ok(Some(TurnRow {
+        channel,
+        dialer,
+        conversation,
+        loop_name,
+    }))
+}
+
+/// Land a `turn` row inside the caller's transaction. A turn already holding
+/// its row, or a distillate with no turn, is refused by the table's keys.
+fn land_turn(
+    connection: &rusqlite::Connection,
+    distillate: &Distillate,
+    event_id: i64,
+    turn: &TurnRow,
+) -> rusqlite::Result<()> {
+    connection
+        .prepare_cached(
+            "INSERT INTO turn (run, turn, event_id, channel, dialer, conversation, loop)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )?
+        .execute(rusqlite::params![
+            distillate.run,
+            distillate.turn,
+            event_id,
+            turn.channel,
+            turn.dialer,
+            turn.conversation,
+            turn.loop_name
+        ])?;
+    Ok(())
+}
 
 /// **An adopted image grows as a first run's store does** (the operator's
 /// ruling of 2026-10-08 on #99, N2): a deserialized database is SQLite's

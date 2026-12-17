@@ -18,8 +18,9 @@ writes: `{"arm": "compiled" | "wires" | "negative", "agent": <name>, "loads": <n
 **The comparison** is over each event's canonical line parsed as JSON, event by event,
 after exactly the contract's three steps and no others:
 
-1. every envelope's `wall_ms` and `monotonic_ns` set aside, and every `admin.act` event
-   set aside whole, each load's count of them compared instead
+1. every envelope's `wall_ms` and `monotonic_ns` set aside, the ten timings `TIMINGS` and
+   `GUARDED_TIMINGS` name set aside by value and compared by presence, and every
+   `admin.act` event set aside whole, each load's count of them compared instead
 2. each load's `composer` checked against what its arm must hold, then set aside
 3. every distinct value of the minted identifiers (`RENAMED`) replaced by `id-<n>` in the
    order it first appears, one map for the arm.
@@ -54,10 +55,11 @@ USAGE = """usage:
 VERDICTS = {IDENTICAL: "identical", FAILS: "fails", CONTROL_DIFFERS: "control-differs",
             UNCLEAN: "unclean", UNREADABLE: "unreadable"}
 
-# Step 1: the clocks, which differ between any two runs, and the two elapsed times the
-# SPU renders into every `model.measurement` (`weaver-spu` `main.rs`, taken in
-# `decoder/session.rs`), elapsed times as the clocks are. These and no others: a timing
-# added later fails the comparison until the contract names it.
+# Step 1: the clocks, which differ between any two runs; the two elapsed times the SPU
+# renders into every `model.measurement` (`weaver-spu` `main.rs`, taken in
+# `decoder/session.rs`), elapsed times as the clocks are; and the eight the harness takes
+# into `match`, `turn.path` and `loop.ask`. These twelve and no others: a timing added
+# later fails the comparison until the contract names it.
 CLOCKS = ("wall_ms", "monotonic_ns")
 # Step 1 sets every `admin.act` event aside whole, envelope and payload: admin's acts
 # around a run, never the run's conduct, whose times, uids and inputs differ between any
@@ -65,7 +67,34 @@ CLOCKS = ("wall_ms", "monotonic_ns")
 # count of them after each load, since each takes a sequence ahead of the run's conduct.
 ADMIN_ACT = "admin.act"
 TIMINGS = {"model.measurement": (("payload", "timings", "prefill_ns"),
-                                 ("payload", "timings", "decode_ns"))}
+                                 ("payload", "timings", "decode_ns")),
+           # The clock readings and elapsed times the harness takes (version 6 of the
+           # loop contract, section 2.5, and `weaver-trace-Spec` section 3).
+           "match": (("payload", "started_ns"), ("payload", "script_ns"),
+                     ("payload", "translate_ns")),
+           "loop.ask": (("payload", "translate_ns"), ("payload", "script_ns"))}
+
+
+def _stopped_on_time(event):
+    payload = event.get("payload")
+    if not isinstance(payload, dict):
+        return False
+    bound = payload.get("bound")
+    return (payload.get("state") == "stopped" and isinstance(bound, dict)
+            and bound.get("name") == "turn_internal_ms")
+
+
+def _held(event):
+    payload = event.get("payload")
+    return isinstance(payload, dict) and payload.get("state") == "held"
+
+
+# The two set aside only where the event says so: a Stopped `match`'s bound value where
+# the bound is `turn_internal_ms`, an elapsed time, and a `held` `turn.path`'s two
+# deadlines, clock readings. Every other `bound.value` is a count and is compared.
+GUARDED_TIMINGS = {"match": ((_stopped_on_time, ("payload", "bound", "value")),),
+                   "turn.path": ((_held, ("payload", "deadline_ns")),
+                                 (_held, ("payload", "deadline_wall_ms")))}
 
 # Step 3: the minted identifiers, by kind, as paths from the event's top. `*` is any
 # element of a list. The envelope's are every event's. These and no others
@@ -220,6 +249,9 @@ def normalize(events, composer):
         event = {k: v for k, v in event.items() if k not in CLOCKS}
         for timing in TIMINGS.get(event["kind"], ()):
             event = _set_aside(event, timing)
+        for guard, timing in GUARDED_TIMINGS.get(event["kind"], ()):
+            if guard(event):
+                event = _set_aside(event, timing)
         if event["kind"] == "load":
             payload = event.get("payload")
             if not isinstance(payload, dict) or not same(payload.get("composer"), composer):

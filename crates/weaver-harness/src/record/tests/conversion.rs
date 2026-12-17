@@ -263,6 +263,9 @@ fn diagnostic_record_keeps_its_shapes_under_loop_v2() {
         Kind::TurnStarted,
         Some(t::Payload::TurnStarted(t::TurnStarted {
             request: "the request".into(),
+            source: None,
+            loop_name: None,
+            conversation: None,
         })),
     );
     let closed = legacy(
@@ -310,6 +313,9 @@ fn diagnostic_record_keeps_its_shapes_under_loop_v2() {
             value_sha256: None,
             value_bytes: None,
             written: None,
+            translate_ns: None,
+            script_ns: None,
+            origin: None,
         })),
     );
     assert!(matches!(
@@ -322,6 +328,8 @@ fn diagnostic_record_keeps_its_shapes_under_loop_v2() {
         Some(t::Payload::StateWrite(t::StateWrite {
             key: "k".into(),
             value: serde_json::value::RawValue::from_string("1".into()).unwrap(),
+            origin: None,
+            derived_from: Vec::new(),
         })),
     );
     assert!(matches!(

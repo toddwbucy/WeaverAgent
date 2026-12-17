@@ -175,10 +175,8 @@ admission and request/result vocabulary is retired with the election
 **HARNESS-STE100-CHARTER.** Retired with the STE100 port (HARNESS-CLASSIFY): the harness
 checks no content for conformance, repairs no model emission and certifies no template
 through a model. A loop puts text into STE where it asks a `translate`
-(`state-management-spec-15` VB-LOOP). The harness still calls the pure internal recall
-constructor under INTERNAL-RECALL, carrying that query through its already owned state
-seam, and links no other organ into the worker. [CLASS-2, CLASS-4, CLASS-9, READ-3,
-SEAM-2, SEAM-3]
+(`state-management-spec-15` VB-LOOP). The harness links no organ into the worker.
+[CLASS-2, CLASS-4, CLASS-9, SEAM-2, SEAM-3]
 
 **ADMIN-STE100-CHARTER.** Add to admin PRD sections 2 and 4.1: inventory holds the
 scheme under the existing custody rules, and carries its exact verified identity into
@@ -187,14 +185,9 @@ section 11). Admin validates the seed certificate's identity and representation.
 no conformance model and claims no semantic pass from a checksum. [CLASS-2, PERSIST-3,
 PERSIST-5, PROMPT-2]
 
-**INTERNAL-RECALL.** Replace internal PRD section 2's calculator-only cap for this act
-and add to sections 3 and 5: the framework's second member is a pure constructor of a
-noun-history query, required by READ-3. Its only input is the subject. It owns no store
-connection and computes no retrieval decision. The harness executes the already decided
-query and accounts for its result. The member has the direct pure calling surface. It is
-not an advertised tool schema, shell command, registry entry or self-initiated activity.
-This is the bounded framework addition authorized by the recall requirement. It grants
-no further member by analogy. [READ-1, READ-3, SEAM-3]
+**INTERNAL-RECALL.** Retired, with the [internal amendment][internal-amendment], on the
+planning seat's ruling of 2026-12-16 that no classifier opens a recall pair (READ-3).
+Internal PRD section 2's calculator-only cap stands. [READ-3, SEAM-3]
 
 ## 5. Composite state service and prompt continuity
 
@@ -251,7 +244,6 @@ serving contract remains applicable.
 | harness PRD 4 state row and 5 fault cases, harness Spec 3/6/7, admin Spec 3.0 | MemberDies serves-on and old closed fault cases. Missing snapshot-leg timeout/retry stands under R20-6 | HARNESS-HALT/CONTROL-FAILURE/HALT-ACCOUNT and ADMIN-FLOW-END |
 | apex 5.5 | One seam per service and universal defaults | Composite custody service above, explicitly declared elections |
 | spu PRD 6/new 16 and types PRD 2.3 | Optional scorer read as STE100 port | R10 retains scorer. SPU-STE100-CHARTER is retired, and TYPES-STE100-CHARTER keeps templates and seed-certificate validation |
-| internal PRD 2/3/5, internal Spec 1/2/5, harness PRD 2/4 and Spec 1/6 | Calculator-only cap and exact harness dependency set | INTERNAL-RECALL, INTERNAL-QUERY and HARNESS-RECALL add only the pure subject constructor |
 | types Spec 2/4/5, admin Spec 4/6/9 | Optional state, none, old Enter/LoadFacts, old layout | TYPES-CONFIG/ENTER/PERSIST and ADMIN-VALIDATION |
 | types Spec 2 paragraphs beginning The identity, [state-management], and The declaration carries no identity | Turnless system identity query, universal compiled defaults and #76 seeding turn | TYPES-CONFIG/ENTER/PERSIST, ADMIN-SEED and HARNESS-BOOT |
 | harness Spec 6.1, state Spec 2/3, state PRD 4, apex 2/9 | #76 turn, empty first load, declaration-selected restore, serving offline builder, silent boot seating and parked identity source | ADMIN-SEED, ADMIN-SELECTION and HARNESS-BOOT |
@@ -360,3 +352,4 @@ only, as named in the state amendment. [SCOPE-1, R8]
 
 [cutover]:
 state-management-foundation-Spec.md#1-applicability-and-the-serving-cutover
+[internal-amendment]: weaver-internal-Spec-amendment.md

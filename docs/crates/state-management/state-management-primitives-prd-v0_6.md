@@ -843,13 +843,15 @@ the trace. Place lays the selected history in the next argument. Reason: automat
 retrieval addresses the failure of a recorded fact not reaching a decision, while
 the operator controls its use and its share of the available context. [P1, H5.8]
 
-**READ-3.** The closed verb set includes a small number of recall verbs. Each is an
-internal tool call whose action is already decided. The model supplies only the
-subject, and the call runs the noun query and returns the actions on it. These verbs
-add reach and never replace the harness-driven floor when enabled. They do not become
-a correctness guarantee when the operator disables that floor. Reason: model-elected
-recall supplements automatic retrieval rather than making it depend on remembering
-to ask. [P1, H5.8]
+**READ-3.** A loop reaches recent history by its `recall` ask, and a noun's history
+only through a behaviour row whose action is a named query receiving the noun
+(`state-management-spec-15` section 3). The operator wires either. A verb is a recall
+verb where such a row on the `model_output` side answers it. Neither opens a tool-call
+pair or runs a fixed recall call, on the planning seat's ruling of 2026-12-16 after the
+classifier's retirement. Both add reach and never replace the harness-driven floor when
+enabled. They do not become a correctness guarantee when the operator disables that
+floor. Reason: recall that the loop or the model elects supplements automatic retrieval
+rather than making it depend on remembering to ask. [P1, H5.8]
 
 **READ-4.** Retrieval returns the ordered history, and selection and placement still
 obey the single C_tail and indivisible-return rules. Retrieval does not authorize
@@ -869,7 +871,6 @@ window has an exact address for reminder at the tail. [P1, V3:4]
 - What counts as a subject and a match, including normalization, compound subjects,
   and cases with no match. No semantic-nearness mechanism is elected here.
   [H7.2 item 7, H5.8]
-- The recall verbs and the read calls they invoke. [H7.2 items 3 and 5]
 - How the inbound subject and ordered history reach the serve-side sort under the
   shared label scheme when the floor is enabled, without model-elected recall becoming
   its guarantee. The mark-address query uses the existing read seam. [H5.5, P1, V3:4]
@@ -991,7 +992,7 @@ Teaching them does not transfer enforcement from the loop and harness to the mod
 | Duty to teach | Governing requirement and source |
 | --- | --- |
 | Answer in STE with the closed verb set, including tool requests, where its loop attaches the adapter | CLASS-1 through CLASS-3, H5.5 |
-| Use recall verbs to reach history | READ-3, P1 |
+| Use recall verbs to reach history, where the operator wires such a row | READ-3, P1 |
 | Flag material forward with a statement whose condition names a later stable step ID | PLAN-3, REV4 |
 | Keep to the locked plan, never edit it, and return to the user when work does not fit | PLAN-5, PLAN-6, REV4 |
 | Treat a step as closed only when mechanical review passes | PLAN-2, REV4 |
@@ -1474,7 +1475,7 @@ on the tee's copy. The following terms are central to this charter.
 | Buffer | The engine's intermediate computation, valid only as a prefix |
 | N | The position from which the next pass recomputes, never beyond valid prefix reuse |
 | Tool-call pair | The send and return of one communication, with an explicit lifecycle ending |
-| Recall verb | An internal tool call with a fixed recall action for which the model supplies the subject |
+| Recall verb | A verb that a `named-query` behaviour row the operator wires on the `model_output` side answers with the history of its noun |
 | Decoder C_tail | The deployment's single measured tail capacity for its model and hardware |
 | C_tail of the classifier | The temporal filing budget of the lookup and the saves its rows name, measured against the cut that would remove the material, with normal lag measured and waiting at a cut bounded under CLASS-8 |
 | Tee failure | Component or delivery failure that breaks the one admitted flow into the store and halts the agent |

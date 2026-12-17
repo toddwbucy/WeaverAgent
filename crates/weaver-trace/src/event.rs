@@ -82,7 +82,7 @@ pub struct RunRef(pub String);
 
 /// The turn's identity as the harness converts it, the join key carried and
 /// never invented.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TurnRef(pub String);
 
 /// The producing party, at the granularity a reader needs.
@@ -114,12 +114,12 @@ pub enum Subsystem {
     Tool,
 }
 
-/// The twenty-eight event kinds, exhaustive, matching the charter's section 3.1
+/// The thirty-five event kinds, exhaustive, matching the charter's section 3.1
 /// exactly. Every kind carries an explicit rename because no scheme produces
 /// the charter's dotted names, and the enum is exhaustive because the set is
 /// closed by ruling: an attribute that let a consumer absorb a further kind
 /// into a wildcard would defeat the closure the corpus keys on. **The count
-/// is pinned in `tests/kinds.rs`**, an array of twenty-eight checked against an
+/// is pinned in `tests/kinds.rs`**, an array of thirty-five checked against an
 /// exhaustive match over this enum, so a kind added here and answered in the
 /// crate's own matches stops at that file's match. An act that writes the new
 /// arm there too and leaves the array alone still passes, which is issue
@@ -245,6 +245,28 @@ pub enum Kind {
     /// inside that generation's turn.
     #[serde(rename = "model.context")]
     ModelContext,
+    /// One state of a turn's path, per `weaver-trace-Spec` section 3's
+    /// thirty-first kind (`state-management-spec-15` VB-LOOP): tagged by
+    /// `state`, turned save its `answer_dropped`, which is turnless.
+    #[serde(rename = "turn.path")]
+    TurnPath,
+    /// One match, recorded once at its end, per section 3's thirty-second kind
+    /// (VB-MATCH). Turned.
+    #[serde(rename = "match")]
+    Match,
+    /// The clearing of the nine tables before a tables-form install's rows
+    /// land, per section 3's thirty-third kind. Turnless, once, in a
+    /// tables-form `Seeding` run alone.
+    #[serde(rename = "state.clear")]
+    StateClear,
+    /// One row an action appended through a named append, per section 3's
+    /// thirty-fourth kind (VB-APPEND). Turned.
+    #[serde(rename = "state.append")]
+    StateAppend,
+    /// A channel's current conversation as the operator set it through
+    /// admin, per section 3's thirty-fifth kind. Turnless.
+    #[serde(rename = "conversation.set")]
+    ConversationSet,
 }
 
 /// **The bound on an `admin.act` payload**, 4096 bytes of its compact
@@ -284,7 +306,7 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// back, the working structure holding rendered lines, and the asymmetry is a
 /// compile property pinned at the crate root.
 ///
-/// The kind-to-payload mapping is total, twenty-eight kinds and twenty-three
+/// The kind-to-payload mapping is total, thirty-five kinds and thirty
 /// dispositions, the payload-free case counting as one of them.
 /// **`pairing_licensed` in `writer.rs` enforces the mapping and is the
 /// authority on it**, this comment naming only which variant of this enum
@@ -300,7 +322,10 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// `Refusal`, the four model kinds carry their four own variants, the
 /// classify pair carries its two, `recall` carries `Recall`, `score` carries
 /// `Score`, `save_point` carries `SavePoint`, `loop.ask` carries `LoopAsk`,
-/// `state.write` carries `StateWrite`, and the tool bracket's two carry
+/// `state.write` carries `StateWrite`, `admin.act` carries `AdminAct`,
+/// `model.context` carries `ModelContext`, the five kinds of
+/// `state-management-spec-15` carry `TurnPath`, `Match`, `StateClear`,
+/// `StateAppend` and `ConversationSet`, and the tool bracket's two carry
 /// `Deferred`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
@@ -406,14 +431,304 @@ pub enum Payload {
     /// One admin act's record, spliced: the floor's `AdminActRecord` as the
     /// harness rendered it, per `weaver-trace-Spec` section 3.
     AdminAct(Box<RawValue>),
+    /// One state of a turn's path, per `weaver-trace-Spec` section 3.
+    TurnPath(TurnPath),
+    /// One match at its end, per `weaver-trace-Spec` section 3.
+    Match(Match),
+    /// The tables a tables-form install cleared, per section 3.
+    StateClear(StateClear),
+    /// One row an action appended, per section 3.
+    StateAppend(StateAppend),
+    /// A channel's current conversation, per section 3.
+    ConversationSet(ConversationSet),
 }
 
 /// `turn.started`'s payload, per `weaver-trace-Spec` section 3: the text the
 /// turn was handed. A pass's is the text the harness received; loop 0's own
 /// turns carry their own user text, the wind-down its request.
+///
+/// **From the loop contract's version 6** it carries `source`, the verified
+/// dialer and the route that matched it, and `loop`, the laid loop the route
+/// names, both absent on Loop 0's own turn; and `conversation`, the channel's
+/// current conversation when the turn starts, `null` where none is set. Absent
+/// and `null` are two values of `conversation`: `None` renders it absent, and
+/// `Some(None)` renders `null`, and the floor reads it back the same way.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TurnStarted {
     pub request: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub source: Option<TurnSource>,
+    #[serde(rename = "loop", skip_serializing_if = "Option::is_none")]
+    pub loop_name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conversation: Option<Option<String>>,
+}
+
+/// **The verified dialer a turn came from**, and the route that matched it
+/// (`state-management-spec-15` VB-ROUTE): the dialer's uid, its groups as the
+/// gate read them, and the matched route's `position`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TurnSource {
+    pub dialer: u32,
+    pub groups: Vec<u32>,
+    pub route: u64,
+}
+
+/// **A channel's current conversation**, as the operator set it through admin
+/// (`weaver-trace-Spec` section 3, `conversation.set`): the channel, the
+/// `position` of the route it names, the name the operator gave or `null`
+/// where it was cleared, and the uid admin's act ran for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ConversationSet {
+    pub channel: u64,
+    pub conversation: Option<String>,
+    pub uid: u32,
+}
+
+/// **The origin of what a state record holds**, in the envelope amendment's six
+/// spellings, carried in the payload until the cutover (`weaver-trace-Spec`
+/// section 3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Origin {
+    Operator,
+    External,
+    Model,
+    Loop,
+    Tool,
+    Runtime,
+}
+
+/// **One source of a state record's content**: the record that carried it, by
+/// its run and its sequence, so a source in an earlier run is named the same
+/// way.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct SourceRef {
+    pub run: String,
+    pub sequence: Sequence,
+}
+
+/// **One state of a turn's path** (`state-management-spec-15` VB-LOOP,
+/// `weaver-trace-Spec` section 3), tagged by `state`. Each is turned but
+/// `answer_dropped`, which an unload writes when no turn stands.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum TurnPath {
+    Held {
+        by: HeldBy,
+        risky: Vec<RiskyHit>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        english: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        ste: Option<String>,
+        hold_ms: u64,
+        deadline_ns: MonotonicNs,
+        deadline_wall_ms: u64,
+    },
+    Released {
+        line: String,
+        uid: u32,
+    },
+    Refused {
+        cause: RefusedCause,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        line: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        uid: Option<u32>,
+    },
+    Untranslated {
+        tag: u64,
+    },
+    Withheld {
+        by: RowRef,
+    },
+    AnswerDropped {
+        of_turn: TurnRef,
+        of_sequence: Sequence,
+    },
+}
+
+/// One `risky_words` row that fired, by its key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RiskyHit {
+    pub word: String,
+    pub risky_verb: String,
+}
+
+/// What held a turn: a loop's `tripwire` ask that fired, or its `hold` ask.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeldBy {
+    Tripwire,
+    Hold,
+}
+
+/// Why a hold ended with no release.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RefusedCause {
+    Person,
+    HoldMs,
+    Unload,
+    Stop,
+    Fault,
+}
+
+/// **A behaviour row by its key, or a supervisory rule by its `id`.**
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(untagged)]
+pub enum RowRef {
+    Behaviour {
+        side: BehaviourSide,
+        verb: String,
+        noun_kind: String,
+    },
+    Rule {
+        id: String,
+    },
+}
+
+/// A pass's side.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Side {
+    GateInput,
+    ModelOutput,
+    StateOutput,
+    Supervisory,
+}
+
+/// **A behaviour row's side**: never `supervisory`, whose rules are named by
+/// `id`, so a [`RowRef`] cannot name a supervisory rule as a behaviour row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BehaviourSide {
+    GateInput,
+    ModelOutput,
+    StateOutput,
+}
+
+/// **One match, recorded once, at its end** (`state-management-spec-15`
+/// VB-MATCH, `weaver-trace-Spec` section 3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Match {
+    pub state: MatchEnd,
+    pub side: Side,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub answer_of: Option<Sequence>,
+    pub at: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text_bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pair: Option<Pair>,
+    pub hop: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub parent: Option<Sequence>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub row: Option<RowRef>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action_kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub action: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bound: Option<BoundHit>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cause: Option<FailedCause>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub translation: Option<Translation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub translate_ns: Option<u64>,
+    pub started_ns: MonotonicNs,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub script_ns: Option<u64>,
+}
+
+/// How a match ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MatchEnd {
+    NoMatch,
+    Failed,
+    Stopped,
+    Acted,
+}
+
+/// **An answer put through the adapter**: its STE, or that the adapter could
+/// not put it into STE.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Translation {
+    Ste(String),
+    Untranslated,
+}
+
+/// A matched pair: the verb, the noun as found, and its kind.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Pair {
+    pub verb: String,
+    pub noun: String,
+    pub noun_kind: String,
+}
+
+/// **A Stopped match's bound**: which, the value it would have passed, and for
+/// `repeat` the match that already ran the action.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct BoundHit {
+    pub name: String,
+    pub value: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub earlier: Option<Sequence>,
+}
+
+/// A Failed match's cause.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FailedCause {
+    Timeout,
+    Digest,
+    StatementBound,
+    SaveRefused,
+    AppendRefused,
+    AppendUnanswered,
+    ValueBound,
+    Unresolved,
+}
+
+/// **The nine tables cleared before a tables-form install's rows land**, in
+/// their order, or `routes` alone.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StateClear {
+    pub tables: Vec<String>,
+}
+
+/// **The nine, in their order**, the `tables` a `state.clear` names where the
+/// laid schema declares them all; `routes` alone where it declares none of the
+/// eight (`weaver-trace-Spec` sections 3 and 5).
+pub const CLEARED_TABLES: [&str; 9] = [
+    "vocabulary",
+    "gate_input",
+    "state_output",
+    "model_output",
+    "supervisory",
+    "risky_words",
+    "tools",
+    "settings",
+    "routes",
+];
+
+/// **One row an action appended through a named append**: the declared
+/// table, the append, the values it binds spliced as one object, the origin
+/// the harness bound and the records of its sources.
+#[derive(Debug, Clone, Serialize)]
+pub struct StateAppend {
+    pub table: String,
+    pub append: String,
+    pub values: Box<RawValue>,
+    pub origin: Origin,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub derived_from: Vec<SourceRef>,
 }
 
 /// `loop.ask`'s payload, per `weaver-trace-Spec` section 3. **Exactly one
@@ -444,6 +759,16 @@ pub struct LoopAsk {
     /// read's `loop.ask` alone, and whole in either form of the value.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub written: Option<Written>,
+    /// **The adapter decode's time** where a `translate` ask ran one, and a
+    /// script's own time where a tool ask ran one, in nanoseconds (the loop
+    /// contract's version 6); a replay sets both values aside.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub translate_ns: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub script_ns: Option<u64>,
+    /// The origin of the value the ask returned, where the ask names one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 
 /// **The write a found `read` answered**, as the state member named it: its
@@ -482,10 +807,18 @@ impl LoopAsk {
 /// order the loop sent them) and never re-rendered, so the record holds the
 /// bytes the loop wrote and the tee carries them on. It has no digest form:
 /// the recorder refuses a value past [`STATE_WRITE_VALUE_BOUND`] instead.
+///
+/// **It carries `origin` and `derived_from`** before the cutover
+/// (`weaver-trace-Spec` section 3): the origin the harness bound, and the
+/// records whose content the value holds, each absent where none stands.
 #[derive(Debug, Clone, Serialize)]
 pub struct StateWrite {
     pub key: String,
     pub value: Box<RawValue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub derived_from: Vec<SourceRef>,
 }
 
 /// How a turn closed. Internally tagged under the two floor Specs' shared
@@ -534,6 +867,10 @@ pub enum StopReason {
     /// `fault` of the case `loop_broken`; a refusal's follows none, which is
     /// what tells the two apart.
     Loop,
+    /// **A hold ended the pass without a release** (the loop contract's
+    /// version 6, section 2.5): the `turn.path` `refused` before the close
+    /// names its cause.
+    Held,
 }
 
 /// What a clean close's dialer received, per `weaver-trace-Spec` section 3:
