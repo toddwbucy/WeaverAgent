@@ -351,7 +351,14 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         | Kind::AdminAct
         // The diagnostic vocabulary holds no `model.context` until
         // `weaver-diagnostic-Spec` section 3.2 names one (SCL-4).
-        | Kind::ModelContext => {
+        | Kind::ModelContext
+        // Nor any of the five kinds of `state-management-spec-15` until
+        // that section names them (`weaver-trace-Spec` section 3).
+        | Kind::TurnPath
+        | Kind::Match
+        | Kind::StateClear
+        | Kind::StateAppend
+        | Kind::ConversationSet => {
             return Err(RecordFailure::OutsideDiagnosticVocabulary);
         }
     };
@@ -500,6 +507,12 @@ fn convert_shared(
         | K::ClassifyRequest
         | K::ClassifyOutput
         | K::ModelContext
+        // Nor the five kinds of `state-management-spec-15`.
+        | K::TurnPath
+        | K::Match
+        | K::StateClear
+        | K::StateAppend
+        | K::ConversationSet
         // Serving recall has no legacy RecallAccount payload variant.
         | K::Recall
         | K::ToolReturnRejected

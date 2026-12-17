@@ -1247,6 +1247,8 @@ impl<'a> Ports<'a> {
                     Some(Payload::StateWrite(weaver_trace::StateWrite {
                         key: key.to_owned(),
                         value: value.to_owned(),
+                        origin: None,
+                        derived_from: Vec::new(),
                     })),
                 )
                 .is_err()
@@ -1697,6 +1699,9 @@ impl<'a> Ports<'a> {
                 Some(&turn),
                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                     request: request.to_owned(),
+                    source: None,
+                    loop_name: None,
+                    conversation: None,
                 })),
             )
             .map_err(|_| TurnError::ChannelLost)?;

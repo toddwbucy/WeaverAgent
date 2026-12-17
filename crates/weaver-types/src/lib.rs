@@ -161,6 +161,7 @@ pub use identity::{
     AccessRule, BoundaryFile, Cause, PeerIdentity, TraceControl, TraceHeader, TraceLine,
     TraceRequest, authorized,
 };
+pub use wire::absent_or_null;
 pub use wire::{
     AgentName, AgentState, Branch, CallGrammar, Candidate, Composer, ContextOpened,
     DECODE_MESSAGE_BOUND, DIAGNOSTIC_CANCEL_BOUND_MS, ECHO_BOUND, EnterBinding, EnterPayload,

@@ -112,6 +112,9 @@ fn event(kind: Kind, turn: Option<&str>, payload: Option<Payload>) -> Event {
 fn started() -> Option<Payload> {
     Some(Payload::TurnStarted(weaver_trace::TurnStarted {
         request: "the request".into(),
+        source: None,
+        loop_name: None,
+        conversation: None,
     }))
 }
 
@@ -2237,6 +2240,9 @@ fn loop_ask(
         value_sha256: value_digest.then(|| "b".repeat(64)),
         value_bytes: value_digest.then_some(11),
         written: None,
+        translate_ns: None,
+        script_ns: None,
+        origin: None,
     })
 }
 
@@ -2394,6 +2400,8 @@ fn state_write(key: &str, value: &str) -> Payload {
     Payload::StateWrite(weaver_trace::StateWrite {
         key: key.into(),
         value: raw_payload(value).unwrap(),
+        origin: None,
+        derived_from: Vec::new(),
     })
 }
 

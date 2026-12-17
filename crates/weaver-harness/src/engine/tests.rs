@@ -6887,6 +6887,9 @@ fn a_recall_inside_a_pass_carries_its_turn() {
             Some(&turn),
             Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                 request: "r".into(),
+                source: None,
+                loop_name: None,
+                conversation: None,
             })),
         )
         .expect("the bracket opens");

@@ -1058,6 +1058,21 @@ pub enum SchemaInput {
     Laid,
 }
 
+/// **Reads a member whose absence and whose `null` are two values**, per
+/// `weaver-types-Spec` section 4.3 and `weaver-trace-Spec` section 3: on a
+/// member under `#[serde(default, deserialize_with = "absent_or_null")]`,
+/// absent reads `None` (the default), `null` reads `Some(None)` and a value
+/// reads `Some(Some(value))`. serde's plain `Option` reads absent and `null`
+/// alike, and `turn.started`'s `conversation` tells a turn written before the
+/// store's `turn` table (absent) from one whose channel has none set (`null`).
+pub fn absent_or_null<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    <Option<T> as serde::Deserialize>::deserialize(deserializer).map(Some)
+}
+
 /// **The prompt's bound, on the form the enter carries it in**, per
 /// `weaver-admin-operator-contract` section 8.12 and `weaver-admin-Spec`
 /// section 4 (#743): at most 32768 bytes of [`prompt_escaped_length`], so a

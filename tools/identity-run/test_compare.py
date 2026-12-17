@@ -613,6 +613,58 @@ class TheSteps(unittest.TestCase):
         self.assertEqual(set(events[0]["payload"]) - set(normal[0]["payload"]), {"composer"})
         self.assertEqual(events[0]["payload"]["composer"], {"binary": "worker"}, "the real record's composer")
 
+    def test_the_harness_timings_are_set_aside_by_value_and_compared_by_presence(self):
+        # Version 6 of the loop contract, section 6, step 1: a match's three, a Stopped
+        # match's `turn_internal_ms` bound value, a held turn.path's two deadlines and a
+        # loop.ask's two. Perturbations: drop any of them from TIMINGS or GUARDED_TIMINGS
+        # and the two runs below differ; drop a guard and a counted bound is set aside.
+        def made(t):
+            envelope = {"session": "s", "run": "r", "turn": "t-1", "subsystem": "harness",
+                        "wall_ms": t, "monotonic_ns": str(t)}
+            return [
+                dict(envelope, sequence="1", kind="loop.ask",
+                     payload={"ask": "translate", "tag": 1, "translate_ns": t, "script_ns": t + 1}),
+                dict(envelope, sequence="2", kind="match",
+                     payload={"state": "stopped", "side": "gate_input", "at": 0, "hop": 0,
+                              "bound": {"name": "turn_internal_ms", "value": t},
+                              "started_ns": str(t), "script_ns": t, "translate_ns": t}),
+                dict(envelope, sequence="3", kind="turn.path",
+                     payload={"state": "held", "by": "hold", "risky": [], "hold_ms": 5,
+                              "deadline_ns": str(t), "deadline_wall_ms": t}),
+            ]
+
+        def normal(events):
+            return compare.normalize(events, compare.COMPILED_COMPOSER)
+
+        self.assertIsNotNone(compare.first_difference(made(10), made(20)))
+        self.assertIsNone(compare.first_difference(normal(made(10)), normal(made(20))))
+
+        def drop_script(e):
+            del e[0]["payload"]["script_ns"]
+
+        def count_bound(e):
+            e[1]["payload"]["bound"]["name"] = "turn_actions"
+
+        def unhold(e):
+            e[2]["payload"]["state"] = "refused"
+
+        def other_hold(e):
+            e[2]["payload"]["hold_ms"] = 6
+
+        rows = {"a timing absent from one": (drop_script, "payload.script_ns"),
+                "a bound that counts": (count_bound, "payload.bound.value"),
+                "a deadline on a state not held": (unhold, "payload.deadline_ns"),
+                "the hold's setting": (other_hold, "payload.hold_ms")}
+        for row, (spoil, at) in rows.items():
+            with self.subTest(row=row):
+                a, b = made(10), made(20)
+                spoil(b)
+                if spoil is count_bound or spoil is unhold:
+                    spoil(a)
+                difference = compare.first_difference(normal(a), normal(b))
+                self.assertIsNotNone(difference, row)
+                self.assertTrue(difference["at"].startswith(at), difference)
+
     def test_the_real_records_two_measurements_differ_by_their_timings_alone(self):
         # Graded against the live shape: two loads of one agent, each one turn, whose
         # measurements differ in the two elapsed times and are equal once step 1 holds.

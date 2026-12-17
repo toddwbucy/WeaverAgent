@@ -272,7 +272,6 @@ pub struct TurnStarted {
     #[serde(rename = "loop", skip_serializing_if = "Option::is_none")]
     pub loop_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default, deserialize_with = "absent_or_null")]
     pub conversation: Option<Option<String>>,
 }
 
@@ -911,8 +910,10 @@ no source opened. **It stands on every `turn.started` the harness authors once t
 store's `turn` table stands**, so its presence is the marker: a `turn.started` without
 it was written before, and lands no `turn` row (`weaver-state-Spec` section 3).
 **Absent and `null` are two values**: the floor reads the member with a deserializer
-that keeps them apart (`absent_or_null`, absent reading `None` and `null` reading
-`Some(None)`), since serde's plain `Option` reads both as `None`. **These members are
+that keeps them apart (`absent_or_null`, `weaver-types-Spec` section 4.3, absent reading
+`None` and `null` reading `Some(None)`), since serde's plain `Option` reads both as
+`None`. It stands on a reader's type, since this crate's payloads derive no
+`Deserialize`. **These members are
 the record of a turn's channel, conversation and loop**, before the foundation cutover
 and after it, so a
 reader of the record, the store's landing and WeaverAnalysis's rebuild among them,

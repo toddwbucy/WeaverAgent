@@ -3089,6 +3089,8 @@ impl Harness {
                             weaver_trace::StateWrite {
                                 key: entry.key.clone(),
                                 value,
+                                origin: None,
+                                derived_from: Vec::new(),
                             },
                         )),
                     );

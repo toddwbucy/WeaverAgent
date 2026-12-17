@@ -309,6 +309,9 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
                 Some(&key),
                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                     request: "the request".into(),
+                    source: None,
+                    loop_name: None,
+                    conversation: None,
                 })),
             )
             .expect("turn started");
@@ -3109,6 +3112,9 @@ fn a_save_point_after_the_tee_was_lost_is_refused() {
                 Some(&key),
                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                     request: "the request".into(),
+                    source: None,
+                    loop_name: None,
+                    conversation: None,
                 })),
             )
             .expect("authored");
