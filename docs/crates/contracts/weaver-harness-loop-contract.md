@@ -391,8 +391,11 @@ SQL (`weaver-types-Spec` section 2.1).
   not of its declared type), `value-type` (a result value is a real number, a blob,
   text that is not valid UTF-8, or a `json` column's value that is not a written value
   in its own compact spelling, none of which the write grammar carries), `interrupted`
-  (the query ran past its time bound) and `bound` (the result's column names alone pass
-  the answer's bound). Otherwise it is
+  (the query ran past its time bound), `bound` (the result's column names alone pass
+  the answer's bound) and `engine` (the engine raised an error while the query ran: a
+  text given to `json()` that is not JSON, an integer overflow, a value grown past the
+  run's length limit; the member and the seam stand, on the planning seat's ruling of
+  2026-12-17). Otherwise it is
   `{"columns": [s, ...], "rows": [[v, ...], ...], "more": b}`. `columns` are the
   statement's result column names, in order, and a name may repeat. Each row holds one
   value per column, as the engine holds it: `null`, an integer, the value of a `json`
@@ -440,8 +443,11 @@ SQL (`weaver-types-Spec` section 2.1).
   section 4), counted from the moment the member reads the ask's frame, the statement's
   preparation included. The member's progress handler, called every 1000 virtual-machine
   steps, interrupts the statement once the bound has passed, and the member answers
-  `interrupted`, so a recursive query that does not end never holds the member. **The
-  bound does not cover three things.** The member lands the distillates standing ahead
+  `interrupted`, so a recursive query that does not end never holds the member. One
+  function call is one step, so a call growing a value is held by length instead: the
+  member holds `SQLITE_LIMIT_LENGTH` at 1 MiB for the run, and a call past it answers
+  `engine` at once (`weaver-state-Spec` section 4). **The bound does not cover three
+  things.** The member lands the distillates standing ahead
   of the ask before it reads the ask's frame, the exposure every small ask has, a
   `read`'s included, under the state seam's answer bound of two seconds
   (`weaver-harness-state-contract` section 2), and a query adds at most its

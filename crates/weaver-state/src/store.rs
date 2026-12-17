@@ -153,6 +153,14 @@ pub const QUERY_ANSWER_BOUND: usize = 65_280;
 /// `interrupted`.
 pub const QUERY_TIME_BOUND: std::time::Duration = std::time::Duration::from_millis(500);
 
+/// **The longest string or blob a `query` ask's run may make**, 1 MiB
+/// (`SQLITE_LIMIT_LENGTH` for the run alone, `weaver-state-Spec` section 4):
+/// one function call is one step of the engine, so the time bound cannot
+/// interrupt it, and a call growing a value past this fails at once and
+/// answers `engine`. A value a query returns is far inside it, the answer's
+/// bound being 65,280 bytes.
+pub const QUERY_LENGTH_BOUND: i32 = 1 << 20;
+
 /// **A `query` ask's answer value**: a refusal by its name, or the value
 /// `{"columns":[...],"rows":[...],"more":B}` spelled as a written value is
 /// (`weaver-state-Spec` section 4).
@@ -422,6 +430,9 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
                 run: frame.get("run")?.as_str()?.to_string(),
                 sequence: frame.get("sequence")?.as_u64()?,
             }),
+            // A backstop: `parse_query` reads the frame strictly, so a member
+            // named twice is no frame and only `ask`, `name` and `params`
+            // admit, which makes three; no frame reaches this guard failing.
             "query" if frame.len() == 3 => parse_query(raw),
             _ => None,
         };

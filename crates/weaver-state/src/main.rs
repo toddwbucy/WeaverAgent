@@ -946,7 +946,9 @@ fn answer_frame(
                 Some((_, _, outcome)) => outcome.answer(),
                 None => serde_json::json!({"refused": "no-record"}),
             };
-            Ok(serde_json::json!({"answer": {"append": answer}}).to_string())
+            Ok(one_line(
+                serde_json::json!({"answer": {"append": answer}}).to_string(),
+            ))
         }
         // **A named query's answer**, per `weaver-state-Spec` section 4:
         // answered against the holdings the stream carried before it, parking
@@ -954,10 +956,8 @@ fn answer_frame(
         // answered value carries the query's mark beside it, a refusal none.
         Ask::Query { name, params } => {
             let deadline = std::time::Instant::now() + weaver_state::QUERY_TIME_BOUND;
-            custody
-                .store
-                .query(name, params, deadline)
-                .map(|answer| match answer {
+            custody.store.query(name, params, deadline).map(|answer| {
+                one_line(match answer {
                     weaver_state::QueryAnswer::Refused(reason) => {
                         serde_json::json!({"answer": {"query": {"refused": reason}}}).to_string()
                     }
@@ -969,13 +969,26 @@ fn answer_frame(
                         None => format!("{{\"answer\":{{\"query\":{value}}}}}"),
                     },
                 })
+            })
         }
         // **The nine tables' rows**, or `bound` past the answer's bound.
-        Ask::Tables => custody.store.tables().map(|tables| match tables {
-            Some(value) => format!("{{\"answer\":{{\"tables\":{value}}}}}"),
-            None => serde_json::json!({"answer": {"tables": {"refused": "bound"}}}).to_string(),
+        Ask::Tables => custody.store.tables().map(|tables| {
+            one_line(match tables {
+                Some(value) => format!("{{\"answer\":{{\"tables\":{value}}}}}"),
+                None => serde_json::json!({"answer": {"tables": {"refused": "bound"}}}).to_string(),
+            })
         }),
     }
+}
+
+/// **An answer is one line**: the harness reads the seam by lines, so a frame
+/// that does not end in its line feed is never read, the wait runs out and
+/// the leg retires (`weaver-harness-state-contract` section 2). The shape,
+/// read and other renderers end their own frames; the `append`, `tables` and
+/// `query` arms end theirs here.
+fn one_line(mut frame: String) -> String {
+    frame.push('\n');
+    frame
 }
 
 /// **The parking law, one unit**, per `weaver-harness-state-contract`

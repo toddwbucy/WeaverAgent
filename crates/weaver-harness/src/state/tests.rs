@@ -1003,7 +1003,7 @@ fn a_snapshot_answered_past_the_small_bound_is_taken() {
 /// **The query answer is one of its three forms and nothing else** (the
 /// contract's ninth ask): the value kept as the raw JSON that crossed, its
 /// members in the member's order, the mark read beside it; a refusal by one
-/// of the five reasons and no mark; everything else malformed, a value past
+/// of the six reasons and no mark; everything else malformed, a value past
 /// `QUERY_ANSWER_BOUND` among it.
 ///
 /// Perturbations: parse the value through `serde_json::Value`, and its
@@ -1033,6 +1033,7 @@ fn the_query_answer_is_one_of_its_three_forms() {
         "value-type",
         "interrupted",
         "bound",
+        "engine",
     ] {
         let line = format!(r#"{{"answer":{{"query":{{"refused":"{reason}"}}}}}}"#);
         assert!(
@@ -1063,4 +1064,31 @@ fn the_query_answer_is_one_of_its_three_forms() {
     ] {
         assert!(parse_query_answer(malformed).is_none(), "{malformed}");
     }
+}
+
+/// **A full member frame reads**: the member's longest answer, a value at
+/// `QUERY_ANSWER_BOUND` with the mark `external`, is a 65,322-octet line, read
+/// here without its line feed as the seam's line wait hands it on, and a
+/// value one byte longer is malformed (`weaver-harness-state-contract`
+/// section 3). Perturbation: bound the value one byte short and the first
+/// assertion fails.
+#[test]
+fn a_full_member_frame_reads_and_one_byte_more_does_not() {
+    let (head, tail) = (r#"{"columns":["x"],"rows":[[""#, r#""]],"more":false}"#);
+    let frame = |value_bytes: usize| {
+        format!(
+            r#"{{"answer":{{"query":{head}{}{tail},"origin":"external"}}}}"#,
+            "c".repeat(value_bytes - head.len() - tail.len())
+        )
+    };
+    let full = frame(QUERY_ANSWER_BOUND);
+    assert_eq!(full.len() + 1, 65_322, "the line, its line feed included");
+    assert!(matches!(
+        parse_query_answer(&full),
+        Some(QueryAnswer::Answered {
+            origin: Some(weaver_trace::Origin::External),
+            ..
+        })
+    ));
+    assert!(parse_query_answer(&frame(QUERY_ANSWER_BOUND + 1)).is_none());
 }

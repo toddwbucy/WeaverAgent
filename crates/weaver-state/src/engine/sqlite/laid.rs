@@ -19,8 +19,8 @@ use weaver_types::{
 };
 
 use crate::store::{
-    ProvenAppend, ProvenQuery, QUERY_ANSWER_BOUND, QueryAnswer, SchemaRefusal, TABLES_ANSWER_BOUND,
-    origin_rank,
+    ProvenAppend, ProvenQuery, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND, QueryAnswer, SchemaRefusal,
+    TABLES_ANSWER_BOUND, origin_rank,
 };
 
 /// **The nine tables are checked at open**, per `weaver-state-Spec` section
@@ -153,15 +153,22 @@ pub(crate) fn stand_tables(
 /// session; `field`, `measurement` and `series` stay closed.
 pub(crate) const HISTORY_TABLES: [&str; 4] = ["turn", "event", "message", "part"];
 
+/// **The functions the live connection refuses**, so the proof refuses them
+/// too (`weaver-state-Spec` section 3): `load_extension`, which the store's
+/// connection never enables, so a query calling it would prove and then fail
+/// on every call.
+const REFUSED_FUNCTIONS: [&str; 1] = ["load_extension"];
+
 /// **The query authorizer's judgment of one action**, the one judgment the
 /// proof and the `query` ask's run prepare under (`weaver-state-Spec`
-/// sections 3 and 4): a `SELECT`, a function, a recursive common table
-/// expression, and a read of a declared table, of the history
-/// ([`HISTORY_TABLES`]), or of `json_each` and `json_tree`. Every other action
-/// is denied.
+/// sections 3 and 4): a `SELECT`, a function but those the live connection
+/// refuses ([`REFUSED_FUNCTIONS`]), a recursive common table expression, and
+/// a read of a declared table, of the history ([`HISTORY_TABLES`]), or of
+/// `json_each` and `json_tree`. Every other action is denied.
 fn query_admits(declared: &BTreeSet<String>, action: &AuthAction<'_>) -> bool {
     match action {
-        AuthAction::Select | AuthAction::Function { .. } | AuthAction::Recursive => true,
+        AuthAction::Function { function_name } => !REFUSED_FUNCTIONS.contains(function_name),
+        AuthAction::Select | AuthAction::Recursive => true,
         AuthAction::Read { table_name, .. } => {
             declared.contains(*table_name)
                 || HISTORY_TABLES.contains(table_name)
@@ -851,8 +858,31 @@ mod tests;
 /// run alone, and both are removed when the run ends, however it ends. Each
 /// parameter is bound by its `:name`. The answer adds a row only where the
 /// value spelled with `"more":false` stays inside [`QUERY_ANSWER_BOUND`].
-/// `Err` is the store's own fault.
+///
+/// **An error the engine raises while the query runs answers `engine`**, on
+/// the planning seat's ruling of 2026-12-17 (found in review): a malformed
+/// JSON text, an integer overflow, a value past [`QUERY_LENGTH_BOUND`], a
+/// function refused, so a loop's parameter never retires the seam. The
+/// progress handler's interruption answers `interrupted`, and `Err` is left
+/// for a store that failed ([`store_failed`]).
 pub(crate) fn run_query(
+    connection: &Connection,
+    declared: &BTreeSet<String>,
+    query: &ProvenQuery,
+    params: &[(String, Strict)],
+    deadline: std::time::Instant,
+) -> Result<QueryAnswer, rusqlite::Error> {
+    match run_query_steps(connection, declared, query, params, deadline) {
+        Err(e) if interrupted(&e) => Ok(QueryAnswer::Refused("interrupted")),
+        Err(e) if store_failed(&e) => Err(e),
+        Err(_) => Ok(QueryAnswer::Refused("engine")),
+        answered => answered,
+    }
+}
+
+/// The run itself: its refusals, its answer, or the engine's error, which
+/// [`run_query`] sorts.
+fn run_query_steps(
     connection: &Connection,
     declared: &BTreeSet<String>,
     query: &ProvenQuery,
@@ -892,7 +922,6 @@ pub(crate) fn run_query(
         let row = match rows.next() {
             Ok(Some(row)) => row,
             Ok(None) => break,
-            Err(e) if interrupted(&e) => return Ok(QueryAnswer::Refused("interrupted")),
             Err(e) => return Err(e),
         };
         let mut spelled = String::from("[");
@@ -950,6 +979,8 @@ fn judge_parameters(
     for (name, value) in params {
         let spelled = format!(":{name}");
         let at = query.parameters.iter().position(|each| *each == spelled)?;
+        // A backstop: the member reads the frame strictly, so `params` never
+        // names a member twice and no frame reaches this guard failing.
         if !seen.insert(at) {
             return None;
         }
@@ -999,12 +1030,15 @@ fn interrupted(error: &rusqlite::Error) -> bool {
     )
 }
 
-/// **The query's authorizer and progress handler, for its run alone**:
-/// registered on the live connection before the prepare and removed when the
-/// run ends, however it ends, so no other ask's statement meets either. The
-/// handler is called every 1000 virtual-machine steps and interrupts the
-/// statement once `deadline` has passed (`weaver-state-Spec` section 4).
-struct QueryHooks<'c>(&'c Connection);
+/// **The query's authorizer, progress handler and length limit, for its run
+/// alone**: registered on the live connection before the prepare and removed
+/// when the run ends, however it ends, so no other ask's statement meets any
+/// of them; a landing carries values past any query's bound. The handler is
+/// called every 1000 virtual-machine steps and interrupts the statement once
+/// `deadline` has passed, and `SQLITE_LIMIT_LENGTH` stands at
+/// [`QUERY_LENGTH_BOUND`] (`weaver-state-Spec` section 4). The limit the
+/// connection held is kept to restore.
+struct QueryHooks<'c>(&'c Connection, Option<i32>);
 
 impl<'c> QueryHooks<'c> {
     fn register(
@@ -1020,7 +1054,13 @@ impl<'c> QueryHooks<'c> {
             }
         }));
         connection.progress_handler(1000, Some(move || std::time::Instant::now() >= deadline));
-        QueryHooks(connection)
+        let held = connection
+            .set_limit(
+                rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH,
+                QUERY_LENGTH_BOUND,
+            )
+            .ok();
+        QueryHooks(connection, held)
     }
 }
 
@@ -1029,5 +1069,10 @@ impl Drop for QueryHooks<'_> {
         self.0
             .authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
         self.0.progress_handler(0, None::<fn() -> bool>);
+        if let Some(held) = self.1 {
+            let _ = self
+                .0
+                .set_limit(rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH, held);
+        }
     }
 }

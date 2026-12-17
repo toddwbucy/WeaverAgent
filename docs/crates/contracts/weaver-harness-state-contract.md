@@ -494,7 +494,11 @@ query the laid schema declares under that name, the statement it proved at open
 (`weaver-state-Spec` section 3), with the parameters bound by name, and answers
 `{"answer":{"query":{"columns":[...],"rows":[[...],...],"more":B}}}`, or
 `{"answer":{"query":{"refused":R}}}`, `R` one of `unknown-query`, `parameters`,
-`value-type`, `interrupted` and `bound`. These are two of the three forms the loop
+`value-type`, `interrupted`, `bound` and `engine`. `engine` answers an error the engine
+raised while the query ran (a text given to `json()` that is not JSON, an integer
+overflow, a value grown past the run's length limit), on the planning seat's ruling of
+2026-12-17, so a loop's parameter never retires the seam; a store that failed answers
+nothing, as on any ask. These are two of the three forms the loop
 receives, and the harness makes the third, `null`, from a missed answer
 (`weaver-harness-loop-contract` section 2.2, which states each form, the time bound and
 row order). **Declared tables carry no session**, so the query reads the agent's

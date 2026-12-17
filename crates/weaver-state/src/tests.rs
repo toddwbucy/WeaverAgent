@@ -1140,14 +1140,16 @@ fn an_appends_outcome_is_held_for_its_ask_and_read_once() {
         ],
     };
     let ask = |custody: &mut Custody<'_>, sequence: u64| {
-        answer_frame(
-            &Ask::Append {
-                run: "r-1".into(),
-                sequence,
-            },
-            custody,
+        one_line_of(
+            answer_frame(
+                &Ask::Append {
+                    run: "r-1".into(),
+                    sequence,
+                },
+                custody,
+            )
+            .expect("answers"),
         )
-        .expect("answers")
     };
     let row = r#"{"origin":"model","body":"b"}"#;
     land_or_note(&mut custody, &append(1, "note_it", row));
@@ -1182,12 +1184,27 @@ fn an_appends_outcome_is_held_for_its_ask_and_read_once() {
         custody.unlanded.is_none(),
         "a refused append poisons no save point"
     );
-    let tables = answer_frame(&Ask::Tables, &mut custody).expect("answers");
+    let tables = one_line_of(answer_frame(&Ask::Tables, &mut custody).expect("answers"));
     assert!(
         tables.starts_with(r#"{"answer":{"tables":{"vocabulary":[],"#)
             && tables.ends_with(r#""routes":[]}}}"#),
         "{tables}"
     );
+}
+
+/// **An answer frame is one line**: it ends in its line feed and holds no
+/// other, since the harness reads the seam by lines and a frame without its
+/// line feed is never read (`weaver-harness-state-contract` section 2). The
+/// frame's text before the line feed is answered for the assertions.
+/// Perturbation: end the `append`, `tables` or `query` arm without its line
+/// feed and the test using it fails here.
+#[cfg(feature = "sqlite")]
+fn one_line_of(frame: String) -> String {
+    let line = frame
+        .strip_suffix('\n')
+        .unwrap_or_else(|| panic!("the frame ends in its line feed: {frame:?}"));
+    assert!(!line.contains('\n'), "one line: {frame:?}");
+    line.to_string()
 }
 
 /// **A `query` answer carries its mark beside the value**, per
@@ -1235,14 +1252,16 @@ fn a_query_answer_carries_its_mark_beside_the_value() {
         append: None,
     };
     let ask = |custody: &mut Custody<'_>, name: &str| {
-        answer_frame(
-            &Ask::Query {
-                name: name.into(),
-                params: Vec::new(),
-            },
-            custody,
+        one_line_of(
+            answer_frame(
+                &Ask::Query {
+                    name: name.into(),
+                    params: Vec::new(),
+                },
+                custody,
+            )
+            .expect("answers"),
         )
-        .expect("answers")
     };
     assert_eq!(
         ask(&mut custody, "notes"),
@@ -1275,5 +1294,97 @@ fn a_query_answer_carries_its_mark_beside_the_value() {
     assert_eq!(
         ask(&mut custody, "notes"),
         r#"{"answer":{"query":{"columns":["origin","body"],"rows":[["model","b"]],"more":false},"origin":"model"}}"#
+    );
+}
+
+/// **An engine error answers `engine` on the seam, and the seam answers on**
+/// (`weaver-state-Spec` section 4, the planning seat's ruling of 2026-12-17,
+/// found in review): the member answers the refusal as one line, and the
+/// `read` ask after it is answered. **A full answer is a 65,322-octet line**:
+/// a value at `QUERY_ANSWER_BOUND`, the longest mark (`external`, a query
+/// reading `part`) and the line feed, inside the seam's answer bound.
+/// Perturbation: answer the engine's error as the store's fault and the
+/// first frame is silence.
+#[cfg(feature = "sqlite")]
+#[test]
+fn an_engine_refusal_answers_on_the_seam_and_a_full_answer_is_one_line() {
+    use weaver_state::Store;
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "weaver-state-query-engine-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+    let schema = weaver_types::parse_schema(
+        concat!(
+            "[[table]]\nname = \"notes\"\nkey = \"id\"\n",
+            "[[table.column]]\nname = \"id\"\ntype = \"integer\"\nrequired = true\n",
+            "[[query]]\nname = \"parsed\"\nsql = \"SELECT json(:t) AS v\"\n",
+            "parameters = [{ name = \"t\", type = \"text\" }]\n",
+            "[[query]]\nname = \"full\"\n",
+            "sql = \"SELECT replace(hex(zeroblob(:n)), '00', 'c') AS x ",
+            "WHERE (SELECT count(*) FROM part) >= 0\"\n",
+            "parameters = [{ name = \"n\", type = \"integer\" }]\n",
+        )
+        .as_bytes(),
+    )
+    .expect("parses");
+    store.stand_schema(&schema).expect("stands");
+    let mut custody = Custody {
+        store: &mut store,
+        room: &room,
+        session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
+        restored: weaver_state::Restored::Empty,
+        pending: None,
+        save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+        unlanded: None,
+        schema_refused: None,
+        append: None,
+    };
+    let query = |custody: &mut Custody<'_>, name: &str, params| {
+        answer_frame(
+            &Ask::Query {
+                name: name.into(),
+                params,
+            },
+            custody,
+        )
+        .expect("answers")
+    };
+    let text = |value: &str| {
+        vec![(
+            "t".to_string(),
+            weaver_types::write_grammar::Strict::Str(value.into()),
+        )]
+    };
+    assert_eq!(
+        query(&mut custody, "parsed", text("{")),
+        "{\"answer\":{\"query\":{\"refused\":\"engine\"}}}\n"
+    );
+    let read = answer_frame(&Ask::Read { key: "plan".into() }, &mut custody).expect("answers");
+    assert!(read.starts_with(r#"{"answer":{"read":"#), "{read}");
+    let (head, tail) = (r#"{"columns":["x"],"rows":[[""#, r#""]],"more":false}"#);
+    let n = weaver_state::QUERY_ANSWER_BOUND - head.len() - tail.len();
+    let full = query(
+        &mut custody,
+        "full",
+        vec![(
+            "n".to_string(),
+            weaver_types::write_grammar::Strict::Int(n as u64),
+        )],
+    );
+    assert_eq!(
+        full.len(),
+        65_322,
+        "a full member frame, its line feed included"
+    );
+    assert!(
+        full.starts_with(r#"{"answer":{"query":{"columns":["x"]"#)
+            && full.ends_with("\"more\":false},\"origin\":\"external\"}}\n"),
+        "{}",
+        &full[full.len() - 60..]
     );
 }

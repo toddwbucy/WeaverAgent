@@ -1009,6 +1009,7 @@ fn parse_query_answer(line: &str) -> Option<QueryAnswer> {
             "value-type",
             "interrupted",
             "bound",
+            "engine",
         ]
         .into_iter()
         .find(|each| each == reason)?;

@@ -8,7 +8,9 @@ use std::time::{Duration, Instant};
 use weaver_types::write_grammar::Strict;
 
 use super::*;
-use crate::store::{QUERY_ANSWER_BOUND, QUERY_TIME_BOUND, QueryAnswer};
+use crate::store::{
+    ProvenQuery, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND, QUERY_TIME_BOUND, QueryAnswer,
+};
 
 /// Template 1 as the floor's fixture holds it, with the laid queries the
 /// instruments add beside its `entry`.
@@ -459,5 +461,133 @@ parameters = [{ name = "first", type = "text" }, { name = "second", type = "text
     assert_eq!(
         answered(&store, "swapped", r#"{"first":"1","second":"2"}"#),
         r#"{"columns":["s","f"],"rows":[["2","1"]],"more":false}"#
+    );
+}
+
+/// **An error the engine raises while a query runs answers `engine`, and the
+/// store answers on** (`weaver-state-Spec` section 4, the planning seat's
+/// ruling of 2026-12-17, found in review): `json(:t)` over a text that is not
+/// JSON and `abs(:n)` at -2^63 each refuse `engine`, and the next query is
+/// answered. Perturbation: answer the engine's error as the store's fault and
+/// the first assertion fails.
+#[test]
+fn an_engine_error_while_a_query_runs_refuses_engine_and_the_store_answers_on() {
+    let mut store = template_1(
+        r#"
+[[query]]
+name = "parsed"
+sql = "SELECT json(:t) AS v"
+parameters = [{ name = "t", type = "text" }]
+
+[[query]]
+name = "absolute"
+sql = "SELECT abs(:n) AS v"
+parameters = [{ name = "n", type = "integer" }]
+"#,
+    );
+    entries(&mut store, &[("7", "1")]);
+    assert_eq!(
+        ask(&store, "parsed", r#"{"t":"{"}"#),
+        QueryAnswer::Refused("engine")
+    );
+    assert_eq!(
+        ask(&store, "absolute", r#"{"n":-9223372036854775808}"#),
+        QueryAnswer::Refused("engine")
+    );
+    assert_eq!(
+        answered(&store, "entry", r#"{"key":"7"}"#),
+        r#"{"columns":["value"],"rows":[[1]],"more":false}"#
+    );
+}
+
+/// **A call growing a value past the run's length limit fails at once**
+/// (`weaver-state-Spec` section 4): `SQLITE_LIMIT_LENGTH` stands at
+/// `QUERY_LENGTH_BOUND` for the run, so a probe asking for 200,000,000 bytes
+/// refuses `engine` well inside the time bound, which cannot interrupt one
+/// call, and the connection's own limit is back after. Perturbations: set no
+/// limit and the probe runs past the time bound; leave it set and the last
+/// assertion fails.
+#[test]
+fn a_call_past_the_length_limit_refuses_engine_at_once() {
+    let mut store = template_1(
+        r#"
+[[query]]
+name = "heavy"
+sql = "SELECT length(replace(hex(zeroblob(:n)), '00', 'ab')) AS v"
+parameters = [{ name = "n", type = "integer" }]
+"#,
+    );
+    entries(&mut store, &[("7", "1")]);
+    let limit = rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH;
+    let held = store.connection.limit(limit).expect("reads");
+    assert!(
+        held > QUERY_LENGTH_BOUND,
+        "the connection's own limit is wider"
+    );
+    let start = Instant::now();
+    assert_eq!(
+        ask(&store, "heavy", r#"{"n":200000000}"#),
+        QueryAnswer::Refused("engine")
+    );
+    assert!(start.elapsed() < QUERY_TIME_BOUND, "{:?}", start.elapsed());
+    assert_eq!(
+        answered(&store, "heavy", r#"{"n":1000}"#),
+        r#"{"columns":["v"],"rows":[[2000]],"more":false}"#
+    );
+    assert_eq!(store.connection.limit(limit).expect("reads"), held);
+}
+
+/// **A query calling a function the live connection refuses does not
+/// prove** (`weaver-state-Spec` section 3): `load_extension`, never enabled on
+/// the store's connection, would otherwise stand at open and fail on every
+/// call. Perturbation: admit every function at the proof and the schema
+/// stands.
+#[test]
+fn a_query_calling_a_refused_function_does_not_prove() {
+    let schema = weaver_types::parse_schema(
+        format!(
+            "{}\n[[query]]\nname = \"loads\"\nsql = \"SELECT load_extension('/x') AS v\"\n",
+            include_str!("../../../../../../weaver-types/tests/fixtures/schema-template-1.toml")
+        )
+        .as_bytes(),
+    )
+    .expect("the schema parses");
+    let mut store = Sqlite::stand().expect("stands");
+    let refused = store.stand_schema(&schema);
+    assert!(
+        matches!(&refused, Err(SchemaRefusal::Query { name, .. }) if name == "loads"),
+        "{refused:?}"
+    );
+}
+
+/// **The live authorizer holds a run to what the proof admits**
+/// (`weaver-state-Spec` section 4): a statement handed to the run that never
+/// proved, reading `field`, is refused at its prepare and answers `engine`,
+/// never a row of the closed table. Perturbation: allow every action in the
+/// run's authorizer and the run answers `field`'s rows.
+#[test]
+fn the_live_authorizer_holds_a_run_to_what_the_proof_admits() {
+    let mut store = template_1("");
+    entries(&mut store, &[("7", "1")]);
+    let unproven = ProvenQuery {
+        name: "unproven".into(),
+        sql: "SELECT count(*) AS n FROM field".into(),
+        parameters: Vec::new(),
+        types: Vec::new(),
+        json_columns: vec![false],
+        reads_appended: Vec::new(),
+        reads_part: false,
+    };
+    let declared = store.declared.keys().cloned().collect();
+    assert_eq!(
+        run_query(
+            &store.connection,
+            &declared,
+            &unproven,
+            &[],
+            Instant::now() + QUERY_TIME_BOUND
+        )
+        .expect("the store answers"),
+        QueryAnswer::Refused("engine")
     );
 }
