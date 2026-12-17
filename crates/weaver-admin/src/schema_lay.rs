@@ -43,11 +43,11 @@ fn state_schema_invalid() -> LifecycleRefusal {
 }
 
 /// The frame's causes as `lay-schema` names them.
-fn schema_input(cause: weaver_types::LoopInput) -> SchemaInput {
+fn schema_input(cause: crate::loop_folder::FrameFault) -> SchemaInput {
     match cause {
-        weaver_types::LoopInput::Frame => SchemaInput::Frame,
-        weaver_types::LoopInput::Digest => SchemaInput::Digest,
-        weaver_types::LoopInput::Encoding => SchemaInput::Encoding,
+        crate::loop_folder::FrameFault::Frame => SchemaInput::Frame,
+        crate::loop_folder::FrameFault::Digest => SchemaInput::Digest,
+        crate::loop_folder::FrameFault::Encoding => SchemaInput::Encoding,
     }
 }
 

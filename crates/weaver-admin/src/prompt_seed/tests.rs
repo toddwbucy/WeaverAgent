@@ -230,6 +230,12 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
         }),
         member_account: crate::inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        loops: vec![weaver_types::laid_loop::LaidLoop {
+            name: "default".into(),
+            file: "loop.py".into(),
+            sha256: "a".repeat(64),
+            max_decodes: 8,
+        }],
         wires: Some(weaver_types::WiresElection {
             file: "loop.py".into(),
             sha256: "a".repeat(64),
@@ -247,6 +253,7 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
         }
     );
     assert_eq!(inventory.wires, None);
+    assert!(inventory.loops.is_empty(), "a Seeding run carries no loop");
     assert!(inventory.shell.is_none());
     assert_eq!(inventory.lineage, None);
 }
@@ -812,6 +819,7 @@ pub(crate) fn schema_inventory() -> crate::inventory::Inventory {
         lineage: None,
         member_account: crate::inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,

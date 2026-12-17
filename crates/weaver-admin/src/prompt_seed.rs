@@ -76,6 +76,7 @@ pub(crate) fn seeding_inventory(
         entries: entries.cloned(),
     };
     inventory.wires = None;
+    inventory.loops = Vec::new();
     inventory.shell = None;
     inventory.lineage = None;
 }
@@ -539,11 +540,11 @@ impl InstallWord {
 }
 
 /// The frame's causes as `seed` names them.
-fn prompt_input(cause: weaver_types::LoopInput) -> PromptInput {
+fn prompt_input(cause: crate::loop_folder::FrameFault) -> PromptInput {
     match cause {
-        weaver_types::LoopInput::Frame => PromptInput::Frame,
-        weaver_types::LoopInput::Digest => PromptInput::Digest,
-        weaver_types::LoopInput::Encoding => PromptInput::Encoding,
+        crate::loop_folder::FrameFault::Frame => PromptInput::Frame,
+        crate::loop_folder::FrameFault::Digest => PromptInput::Digest,
+        crate::loop_folder::FrameFault::Encoding => PromptInput::Encoding,
     }
 }
 

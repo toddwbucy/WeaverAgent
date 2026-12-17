@@ -1,6 +1,41 @@
 use super::*;
 use std::os::unix::fs::PermissionsExt;
 
+/// **The loop every one-file row lays**: `default`, at the default cap, so
+/// the rows written for the one wire file read the named layout unchanged.
+const DEFAULT: &str = "default";
+const WIRE_FILE: &str = "default.py";
+const CAP_FILE: &str = "default.cap";
+const PARTIAL: &str = ".default.py.partial";
+
+fn named() -> Named {
+    Named {
+        name: DEFAULT.into(),
+        max_decodes: DECODES_DEFAULT,
+    }
+}
+
+fn judge(folder: &Path, owner: u32, group: u32) -> Result<Option<WiresElection>, String> {
+    judge_named(folder, owner, group, DEFAULT).map(|judged| judged.map(|judged| judged.election))
+}
+
+fn judge_reading(folder: &Path, owner: u32, group: u32) -> Result<Option<Judged>, String> {
+    judge_named(folder, owner, group, DEFAULT)
+}
+
+fn judge_reading_with(
+    folder: &Path,
+    owner: u32,
+    group: u32,
+    opened: impl FnMut(),
+) -> Result<Option<Judged>, String> {
+    judge_named_with(folder, owner, group, DEFAULT, opened)
+}
+
+fn read_frame(input: impl std::io::Read) -> Result<Frame, FrameFault> {
+    read_frame_within(input, WIRE_FILE_BOUND)
+}
+
 /// sha256 of `abc`, the standard's own test vector, so the digest admin
 /// carries is checked against a value this crate did not compute.
 const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
@@ -12,7 +47,7 @@ fn ids() -> (u32, u32) {
     )
 }
 
-/// The agent's folder `0755` holding `loop/` at `0750` and `wires.py` at
+/// The agent's folder `0755` holding `loop/` at `0750` and `default.py` at
 /// `0640` holding `content`, all the test's own and its group's.
 fn laid(tag: &str, content: &[u8]) -> crate::scratch::Scratch {
     let base = crate::scratch::Scratch(std::env::temp_dir().join(format!(
@@ -32,6 +67,9 @@ fn laid(tag: &str, content: &[u8]) -> crate::scratch::Scratch {
     let wire = folder.join(LOOP_FOLDER).join(WIRE_FILE);
     std::fs::write(&wire, content).expect("the wire file");
     std::fs::set_permissions(&wire, std::fs::Permissions::from_mode(0o640)).expect("wire");
+    let cap = folder.join(LOOP_FOLDER).join(CAP_FILE);
+    std::fs::write(&cap, b"8\n").expect("the cap file");
+    std::fs::set_permissions(&cap, std::fs::Permissions::from_mode(0o640)).expect("cap");
     base
 }
 
@@ -83,7 +121,7 @@ fn the_election_names_the_file_and_the_digest_of_its_bytes() {
         .expect("an election");
     assert_eq!(
         election.file,
-        folder.join("loop/wires.py").to_str().expect("utf-8")
+        folder.join("loop/default.py").to_str().expect("utf-8")
     );
     assert_eq!(election.sha256, ABC);
 }
@@ -100,7 +138,7 @@ fn a_change_is_read_at_the_next_judgment_alone() {
     let first = judge(&folder, owner, group)
         .expect("judged")
         .expect("an election");
-    std::fs::write(folder.join("loop/wires.py"), b"abd").expect("the change");
+    std::fs::write(folder.join("loop/default.py"), b"abd").expect("the change");
     let second = judge(&folder, owner, group)
         .expect("judged")
         .expect("an election");
@@ -157,17 +195,62 @@ fn each_piece_out_of_its_shape_refuses() {
             "is not mode 0750",
         ),
         (
-            "wires-absent",
+            "cap-absent",
             |f| {
-                std::fs::remove_file(f.join("loop/wires.py")).expect("remove");
+                std::fs::remove_file(f.join("loop/default.cap")).expect("remove");
             },
-            "does not stand in the loop folder",
+            "holds default.py with no default.cap",
+        ),
+        (
+            "cap-mode",
+            |f| {
+                std::fs::set_permissions(
+                    f.join("loop/default.cap"),
+                    std::fs::Permissions::from_mode(0o644),
+                )
+                .expect("mode");
+            },
+            "the cap file",
+        ),
+        (
+            "cap-link",
+            |f| {
+                std::fs::rename(f.join("loop/default.cap"), f.join("loop/real.txt")).expect("move");
+                std::os::unix::fs::symlink(f.join("loop/real.txt"), f.join("loop/default.cap"))
+                    .expect("link");
+            },
+            "is a link",
+        ),
+        (
+            "cap-zero",
+            |f| std::fs::write(f.join("loop/default.cap"), b"0\n").expect("cap"),
+            "holds no decode cap from 1 to 63",
+        ),
+        (
+            "cap-past",
+            |f| std::fs::write(f.join("loop/default.cap"), b"64\n").expect("cap"),
+            "holds no decode cap from 1 to 63",
+        ),
+        (
+            "cap-leading-zero",
+            |f| std::fs::write(f.join("loop/default.cap"), b"08\n").expect("cap"),
+            "holds no decode cap from 1 to 63",
+        ),
+        (
+            "cap-no-newline",
+            |f| std::fs::write(f.join("loop/default.cap"), b"8").expect("cap"),
+            "holds no decode cap from 1 to 63",
+        ),
+        (
+            "cap-bound",
+            |f| std::fs::write(f.join("loop/default.cap"), b"8\n\n\n").expect("cap"),
+            "holds more than 3 bytes",
         ),
         (
             "wires-link",
             |f| {
-                std::fs::rename(f.join("loop/wires.py"), f.join("loop/real.py")).expect("move");
-                std::os::unix::fs::symlink(f.join("loop/real.py"), f.join("loop/wires.py"))
+                std::fs::rename(f.join("loop/default.py"), f.join("loop/real.txt")).expect("move");
+                std::os::unix::fs::symlink(f.join("loop/real.txt"), f.join("loop/default.py"))
                     .expect("link");
             },
             "is a link",
@@ -175,10 +258,10 @@ fn each_piece_out_of_its_shape_refuses() {
         (
             "wires-directory",
             |f| {
-                std::fs::remove_file(f.join("loop/wires.py")).expect("remove");
-                std::fs::create_dir(f.join("loop/wires.py")).expect("dir");
+                std::fs::remove_file(f.join("loop/default.py")).expect("remove");
+                std::fs::create_dir(f.join("loop/default.py")).expect("dir");
                 std::fs::set_permissions(
-                    f.join("loop/wires.py"),
+                    f.join("loop/default.py"),
                     std::fs::Permissions::from_mode(0o640),
                 )
                 .expect("mode");
@@ -188,9 +271,9 @@ fn each_piece_out_of_its_shape_refuses() {
         (
             "wires-fifo",
             |f| {
-                std::fs::remove_file(f.join("loop/wires.py")).expect("remove");
+                std::fs::remove_file(f.join("loop/default.py")).expect("remove");
                 nix::unistd::mkfifo(
-                    &f.join("loop/wires.py"),
+                    &f.join("loop/default.py"),
                     nix::sys::stat::Mode::from_bits_truncate(0o640),
                 )
                 .expect("fifo");
@@ -201,7 +284,7 @@ fn each_piece_out_of_its_shape_refuses() {
             "wires-mode",
             |f| {
                 std::fs::set_permissions(
-                    f.join("loop/wires.py"),
+                    f.join("loop/default.py"),
                     std::fs::Permissions::from_mode(0o644),
                 )
                 .expect("mode");
@@ -212,12 +295,12 @@ fn each_piece_out_of_its_shape_refuses() {
             "wires-bound",
             |f| {
                 std::fs::write(
-                    f.join("loop/wires.py"),
+                    f.join("loop/default.py"),
                     vec![b'#'; WIRE_FILE_BOUND as usize + 1],
                 )
                 .expect("grow");
             },
-            "holds more than 256 KiB",
+            "holds more than 262144 bytes",
         ),
     ];
     for (tag, spoil, said) in rows {
@@ -277,7 +360,7 @@ fn a_wire_file_of_another_group_refuses() {
         return;
     };
     let base = laid("wire-group", b"abc");
-    let wire = base.join("a1/loop/wires.py");
+    let wire = base.join("a1/loop/default.py");
     nix::unistd::chown(&wire, None, Some(other)).expect("chgrp to another of this uid's groups");
     let refused = judge(&base.join("a1"), owner, group).expect_err("another group");
     assert!(
@@ -299,7 +382,7 @@ fn an_access_entry_on_any_piece_refuses() {
     for (row, piece, named) in [
         ("the agent's folder", "a1", "the agent's folder"),
         ("the loop folder", "a1/loop", "the loop folder"),
-        ("the wire file", "a1/loop/wires.py", "the wire file"),
+        ("the wire file", "a1/loop/default.py", "the wire file"),
     ] {
         let base = laid("acl", b"abc");
         let path = base.join(piece);
@@ -424,7 +507,7 @@ fn each_frame_out_of_its_form_refuses_frame() {
     for (case, input) in cases {
         assert_eq!(
             read_frame(&input[..]).map(|_| ()),
-            Err(LoopInput::Frame),
+            Err(FrameFault::Frame),
             "{case}"
         );
     }
@@ -439,12 +522,12 @@ fn a_digest_that_differs_or_text_that_is_not_text_refuses() {
     let other = hex_digest(b"abd");
     assert_eq!(
         read_frame(&framed(b"abc", &other)[..]).map(|_| ()),
-        Err(LoopInput::Digest)
+        Err(FrameFault::Digest)
     );
     for bytes in [&b"a\xffc"[..], &b"a\0c"[..]] {
         assert_eq!(
             read_frame(&framed(bytes, &hex_digest(bytes))[..]).map(|_| ()),
-            Err(LoopInput::Encoding),
+            Err(FrameFault::Encoding),
             "{bytes:?}"
         );
     }
@@ -476,7 +559,7 @@ fn an_install_lays_the_folder_and_the_file_in_their_shapes() {
     let (owner, group) = ids();
     let base = bare("install-shape");
     let folder = base.join("a1");
-    install(&folder, owner, group, &frame_of(b"abc")).expect("installed");
+    install(&folder, owner, group, &frame_of(b"abc"), &named()).expect("installed");
     let loop_path = folder.join(LOOP_FOLDER);
     let made = std::fs::metadata(&loop_path).expect("loop/");
     assert_eq!(
@@ -515,7 +598,7 @@ fn an_install_replaces_a_standing_file_by_a_rename() {
     let wire = folder.join(LOOP_FOLDER).join(WIRE_FILE);
     let held = std::fs::File::open(&wire).expect("the old file held open");
     let before = std::fs::metadata(&wire).expect("old").ino();
-    install(&folder, owner, group, &frame_of(b"new text")).expect("installed");
+    install(&folder, owner, group, &frame_of(b"new text"), &named()).expect("installed");
     assert_eq!(std::fs::read(&wire).expect("read"), b"new text");
     assert_ne!(
         std::fs::metadata(&wire).expect("new").ino(),
@@ -537,7 +620,7 @@ fn an_install_refuses_before_laying_where_a_folder_does_not_judge() {
     let (owner, group) = ids();
     let base = bare("install-refuse");
     let absent = base.join("absent");
-    let refused = install(&absent, owner, group, &frame_of(b"abc")).expect_err("refused");
+    let refused = install(&absent, owner, group, &frame_of(b"abc"), &named()).expect_err("refused");
     assert!(!refused.laid);
     assert!(!absent.exists(), "the agent's folder is never made");
 
@@ -548,7 +631,7 @@ fn an_install_refuses_before_laying_where_a_folder_does_not_judge() {
         std::fs::Permissions::from_mode(0o755),
     )
     .expect("open loop/");
-    let refused = install(&folder, owner, group, &frame_of(b"abc")).expect_err("refused");
+    let refused = install(&folder, owner, group, &frame_of(b"abc"), &named()).expect_err("refused");
     assert!(!refused.laid);
     assert!(refused.why.contains("0750"), "{}", refused.why);
     assert_eq!(
@@ -570,7 +653,7 @@ fn a_stale_temporary_file_is_removed_and_never_followed() {
     let target = base.join("target");
     std::fs::write(&target, b"untouched").expect("target");
     std::os::unix::fs::symlink(&target, folder.join(LOOP_FOLDER).join(PARTIAL)).expect("link");
-    install(&folder, owner, group, &frame_of(b"abc")).expect("installed");
+    install(&folder, owner, group, &frame_of(b"abc"), &named()).expect("installed");
     assert_eq!(std::fs::read(&target).expect("target"), b"untouched");
     assert_eq!(
         std::fs::read(folder.join(LOOP_FOLDER).join(WIRE_FILE)).expect("read"),
@@ -692,7 +775,7 @@ fn an_install_sets_the_time_it_laid() {
         .duration_since(std::time::UNIX_EPOCH)
         .expect("now")
         .as_secs() as i64;
-    install(&folder, owner, group, &frame_of(b"abc")).expect("installed");
+    install(&folder, owner, group, &frame_of(b"abc"), &named()).expect("installed");
     let judged = judge_reading(&folder, owner, group)
         .expect("judged")
         .expect("laid");
@@ -718,7 +801,9 @@ fn the_second_judge_refuses_with_the_file_laid() {
         owner,
         group,
         &frame_of(b"abc"),
+        &named(),
         |_| {},
+        || {},
         || {
             std::fs::set_permissions(&wire, std::fs::Permissions::from_mode(0o644))
                 .expect("disturb");
@@ -757,7 +842,7 @@ fn a_frame_takes_one_byte_past_its_count_and_no_more() {
         bytes: &input,
         taken: taken.clone(),
     };
-    assert_eq!(read_frame(reader).map(|_| ()), Err(LoopInput::Frame));
+    assert_eq!(read_frame(reader).map(|_| ()), Err(FrameFault::Frame));
     assert_eq!(taken.get(), whole + 1);
 }
 
@@ -792,7 +877,8 @@ fn a_loop_folder_the_install_made_is_removed_where_it_refuses() {
     if chowns {
         eprintln!("NOT RUN the owner row: this process may chown to group {foreign}");
     } else {
-        let refused = install(&folder, owner, foreign, &frame_of(b"abc")).expect_err("refused");
+        let refused =
+            install(&folder, owner, foreign, &frame_of(b"abc"), &named()).expect_err("refused");
         assert!(!refused.laid);
         assert!(refused.why.contains("owner"), "{}", refused.why);
         assert!(
@@ -810,10 +896,12 @@ fn a_loop_folder_the_install_made_is_removed_where_it_refuses() {
         owner,
         group,
         &frame_of(b"abc"),
+        &named(),
         |made| {
             std::fs::set_permissions(made, std::fs::Permissions::from_mode(0o700))
                 .expect("disturb");
         },
+        || {},
         || {},
     )
     .expect_err("refused");
@@ -884,7 +972,7 @@ fn an_input_not_ended_within_its_bound_refuses_frame() {
         let (answered, took) = rx
             .recv_timeout(std::time::Duration::from_secs(10))
             .unwrap_or_else(|_| panic!("{row}: the read waited past its bound"));
-        assert_eq!(answered, Err(LoopInput::Frame), "{row}");
+        assert_eq!(answered, Err(FrameFault::Frame), "{row}");
         assert!(
             took >= std::time::Duration::from_millis(300)
                 && took < std::time::Duration::from_secs(2),
@@ -892,4 +980,542 @@ fn an_input_not_ended_within_its_bound_refuses_frame() {
         );
         drop(write_end);
     }
+}
+
+/// A loop `name` laid by hand beside `default` in a `laid` folder: its wire
+/// file holding `text` and its cap file `cap`, both mode 0640.
+fn lay_by_hand(folder: &Path, name: &str, text: &[u8], cap: &[u8]) {
+    let loop_path = folder.join(LOOP_FOLDER);
+    for (file, bytes) in [(wire_file(name), text), (cap_file(name), cap)] {
+        std::fs::write(loop_path.join(&file), bytes).expect("laid by hand");
+        std::fs::set_permissions(
+            loop_path.join(&file),
+            std::fs::Permissions::from_mode(0o640),
+        )
+        .expect("mode");
+    }
+}
+
+/// **An install's line names the loop and may name its cap** (VB-LOOP at the
+/// laying, `weaver-admin-Spec` section 4, several loops, by name): the name
+/// under `[a-z0-9-]{1,64}` and the cap the decimal 1 to 63 with no leading
+/// zero, 8 where absent; a line of another shape is `frame`, then a name out
+/// of its grammar `name`, then a cap out of its range `cap`. Perturbation:
+/// admit a cap of 0 or 64, or an upper-case name, and its row is admitted.
+#[test]
+fn a_loop_frame_names_its_loop_and_its_cap() {
+    let read = |line: &str| {
+        let mut input = format!("{line}\n").into_bytes();
+        input.extend_from_slice(b"abc");
+        read_loop_frame(&input[..]).map(|(frame, named)| (frame.bytes, named))
+    };
+    let head = format!(r#"{{"length":3,"sha256":"{ABC}""#);
+    let named = |name: &str, max_decodes: u8| Named {
+        name: name.into(),
+        max_decodes,
+    };
+    assert_eq!(
+        read(&format!(r#"{head},"name":"triage"}}"#)),
+        Ok((b"abc".to_vec(), named("triage", 8)))
+    );
+    assert_eq!(
+        read(&format!(r#"{head},"name":"t-2","max_decodes":1}}"#)),
+        Ok((b"abc".to_vec(), named("t-2", 1)))
+    );
+    assert_eq!(
+        read(&format!(
+            r#"{head},"name":"{}","max_decodes":63}}"#,
+            "a".repeat(64)
+        )),
+        Ok((b"abc".to_vec(), named(&"a".repeat(64), 63)))
+    );
+    for (line, cause) in [
+        (format!("{head}}}"), LoopInput::Frame),
+        (
+            format!(r#"{head},"max_decodes":3,"name":"t"}}"#),
+            LoopInput::Frame,
+        ),
+        (
+            format!(r#"{head},"name":"t","max_decodes":}}"#),
+            LoopInput::Frame,
+        ),
+        (
+            format!(r#"{head},"name":"t","max_decodes":"3"}}"#),
+            LoopInput::Frame,
+        ),
+        (
+            format!(r#"{head},"name":"t","max_decodes":3,"x":1}}"#),
+            LoopInput::Frame,
+        ),
+        (format!(r#"{head}, "name":"t"}}"#), LoopInput::Frame),
+        (format!(r#"{head},"name":"Triage"}}"#), LoopInput::Name),
+        (format!(r#"{head},"name":""}}"#), LoopInput::Name),
+        (format!(r#"{head},"name":"wires"}}"#), LoopInput::Name),
+        (
+            format!(r#"{head},"name":"{}"}}"#, "a".repeat(65)),
+            LoopInput::Name,
+        ),
+        (
+            format!(r#"{head},"name":"t","max_decodes":0}}"#),
+            LoopInput::Cap,
+        ),
+        (
+            format!(r#"{head},"name":"t","max_decodes":64}}"#),
+            LoopInput::Cap,
+        ),
+        (
+            format!(r#"{head},"name":"t","max_decodes":08}}"#),
+            LoopInput::Cap,
+        ),
+        (
+            format!(r#"{head},"name":"t","max_decodes":99999999999999999999}}"#),
+            LoopInput::Cap,
+        ),
+        // A name out of its grammar outranks a cap out of its range.
+        (
+            format!(r#"{head},"name":"T","max_decodes":0}}"#),
+            LoopInput::Name,
+        ),
+    ] {
+        assert_eq!(read(&line).map(|_| ()), Err(cause), "{line}");
+    }
+    // The bytes are judged after the line, as every frame's are.
+    let mut input = format!(r#"{head},"name":"t"}}"#).into_bytes();
+    input.extend_from_slice(b"\nabd");
+    assert_eq!(
+        read_loop_frame(&input[..]).map(|_| ()),
+        Err(LoopInput::Digest)
+    );
+}
+
+/// **An install lays one named loop beside its cap and leaves every other
+/// laid loop as it stood** (Spec section 4): `triage` at cap 3 beside
+/// `default`, each file root's (the test's), grouped, mode 0640, the cap
+/// file `3` and a newline, and `default`'s two files untouched; the read
+/// answers each by name with its cap, and a name not laid answers none.
+/// Perturbation: lay the cap file with no newline, or replace another
+/// name's files, and this fails.
+#[test]
+fn an_install_lays_a_named_loop_beside_its_cap() {
+    let (owner, group) = ids();
+    let base = laid("install-named", b"abc");
+    let folder = base.join("a1");
+    let loop_path = folder.join(LOOP_FOLDER);
+    let before = std::fs::read(loop_path.join(WIRE_FILE)).expect("default");
+    install(
+        &folder,
+        owner,
+        group,
+        &frame_of(b"triage text"),
+        &Named {
+            name: "triage".into(),
+            max_decodes: 3,
+        },
+    )
+    .expect("installed");
+    for file in ["triage.py", "triage.cap"] {
+        let metadata = std::fs::metadata(loop_path.join(file)).expect(file);
+        assert_eq!(metadata.permissions().mode() & 0o7777, 0o640, "{file}");
+        assert_eq!(metadata.gid(), group, "{file}");
+    }
+    assert_eq!(std::fs::read(loop_path.join("triage.cap")).unwrap(), b"3\n");
+    assert_eq!(std::fs::read(loop_path.join(WIRE_FILE)).unwrap(), before);
+    assert_eq!(std::fs::read(loop_path.join(CAP_FILE)).unwrap(), b"8\n");
+    let triage = judge_named(&folder, owner, group, "triage")
+        .expect("judged")
+        .expect("laid");
+    assert_eq!((triage.name.as_str(), triage.max_decodes), ("triage", 3));
+    assert_eq!(triage.bytes, b"triage text");
+    assert_eq!(
+        triage.election.file,
+        loop_path.join("triage.py").to_str().unwrap()
+    );
+    let default = judge_reading(&folder, owner, group)
+        .expect("judged")
+        .expect("laid");
+    assert_eq!(default.max_decodes, 8);
+    assert!(
+        judge_named(&folder, owner, group, "absent")
+            .expect("judged")
+            .is_none()
+    );
+}
+
+/// **A ninth name is refused before a byte is laid, and a laid name is
+/// replaced alone** (Spec section 4, `LOOPS_LAID`): with eight laid, a ninth
+/// name refuses naming `count` and lays neither of its files, and an
+/// install of a laid name replaces its text and its cap. Perturbation: count
+/// the cap files, or admit the ninth, and this fails.
+#[test]
+fn a_ninth_name_is_refused_and_a_laid_name_replaced() {
+    let (owner, group) = ids();
+    let base = laid("install-ninth", b"abc");
+    let folder = base.join("a1");
+    for n in 1..LOOPS_LAID {
+        lay_by_hand(&folder, &format!("loop-{n}"), b"text", b"8\n");
+    }
+    // A stray cap, an install killed between its renames, is no loop.
+    lay_by_hand(&folder, "stray", b"x", b"8\n");
+    std::fs::remove_file(folder.join("loop/stray.py")).unwrap();
+    let ninth = Named {
+        name: "ninth".into(),
+        max_decodes: 8,
+    };
+    let refused = install(&folder, owner, group, &frame_of(b"abc"), &ninth).expect_err("ninth");
+    assert!(refused.count && !refused.laid, "{refused:?}");
+    assert!(!folder.join("loop/ninth.py").exists());
+    assert!(!folder.join("loop/ninth.cap").exists());
+    install(
+        &folder,
+        owner,
+        group,
+        &frame_of(b"new"),
+        &Named {
+            name: "loop-3".into(),
+            max_decodes: 12,
+        },
+    )
+    .expect("a laid name is replaced");
+    let replaced = judge_named(&folder, owner, group, "loop-3")
+        .expect("judged")
+        .expect("laid");
+    assert_eq!(
+        (replaced.bytes.as_slice(), replaced.max_decodes),
+        (&b"new"[..], 12)
+    );
+    // The stray's name lays over its cap once a slot is free.
+    std::fs::remove_file(folder.join("loop/loop-1.py")).unwrap();
+    std::fs::remove_file(folder.join("loop/loop-1.cap")).unwrap();
+    install(
+        &folder,
+        owner,
+        group,
+        &frame_of(b"abc"),
+        &Named {
+            name: "stray".into(),
+            max_decodes: 2,
+        },
+    )
+    .expect("the stray's name is laid");
+    assert_eq!(
+        std::fs::read(folder.join("loop/stray.cap")).unwrap(),
+        b"2\n"
+    );
+}
+
+/// **The laid loops are listed in name order, at most eight** (Spec section
+/// 4): every `<name>.py` under the grammar beside its cap, a stray cap and
+/// any other entry not read; a ninth laid by hand refuses, and so does
+/// `wires.py`, the retired layout's one wire file, by name, and a wire file
+/// with no cap. Perturbation: read the listing's own order, or drop the
+/// retired file's refusal, and this fails.
+#[test]
+fn the_laid_loops_are_listed_in_name_order() {
+    let (owner, group) = ids();
+    let base = laid("list", b"abc");
+    let folder = base.join("a1");
+    lay_by_hand(&folder, "zeta", b"z", b"1\n");
+    lay_by_hand(&folder, "alpha", b"a", b"63\n");
+    std::fs::write(folder.join("loop/README"), b"not a loop").unwrap();
+    std::fs::write(folder.join("loop/Upper.py"), b"not a loop").unwrap();
+    std::fs::write(folder.join("loop/orphan.cap"), b"8\n").unwrap();
+    let listed = judge_laid(&folder, owner, group)
+        .expect("judged")
+        .expect("a folder");
+    let names: Vec<(&str, u8)> = listed
+        .iter()
+        .map(|one| (one.name.as_str(), one.max_decodes))
+        .collect();
+    assert_eq!(names, vec![("alpha", 63), ("default", 8), ("zeta", 1)]);
+    for n in 0..6 {
+        lay_by_hand(&folder, &format!("more-{n}"), b"m", b"8\n");
+    }
+    let refused = judge_laid(&folder, owner, group).expect_err("nine");
+    assert!(refused.contains("holds more than 8 loops"), "{refused}");
+    assert!(
+        judge_reading(&folder, owner, group).is_err(),
+        "a read refuses as the load does"
+    );
+
+    let base = laid("retired", b"abc");
+    let folder = base.join("a1");
+    std::fs::write(folder.join("loop/wires.py"), b"old").unwrap();
+    std::fs::set_permissions(
+        folder.join("loop/wires.py"),
+        std::fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    let refused = judge_laid(&folder, owner, group).expect_err("retired");
+    assert!(
+        refused.contains("wires.py, the retired layout"),
+        "{refused}"
+    );
+    let refused = install(&folder, owner, group, &frame_of(b"abc"), &named()).expect_err("install");
+    assert!(
+        refused.why.contains("retired layout") && !refused.laid,
+        "{refused:?}"
+    );
+    // **Beside a cap of its own it still refuses** (the planning seat's
+    // review of 2026-12-17 on #834): `wires` is no loop's name, so a
+    // `wires.cap` laid by hand never makes the retired file a loop.
+    std::fs::write(folder.join("loop/wires.cap"), b"8\n").unwrap();
+    std::fs::set_permissions(
+        folder.join("loop/wires.cap"),
+        std::fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    let refused = judge_laid(&folder, owner, group).expect_err("retired beside a cap");
+    assert!(
+        refused.contains("wires.py, the retired layout"),
+        "{refused}"
+    );
+    // An empty loop/ holds no loop.
+    let base = bare("empty-loop");
+    let folder = base.join("a1");
+    std::fs::create_dir_all(folder.join(LOOP_FOLDER)).unwrap();
+    std::fs::set_permissions(
+        folder.join(LOOP_FOLDER),
+        std::fs::Permissions::from_mode(0o750),
+    )
+    .unwrap();
+    assert_eq!(
+        judge_laid(&folder, owner, group)
+            .expect("judged")
+            .map(|v| v.len()),
+        Some(0)
+    );
+}
+
+/// **A removal takes the named loop's wire file and cap, and nothing else**
+/// (`weaver-admin-Spec` section 4, `remove-loop`): it names the removed wire
+/// file's sha256 and byte count, leaves every other loop and a stray cap as
+/// they stand, answers none for a name not laid, removes the last loop and
+/// leaves `loop/` standing, and a folder the load would refuse removes
+/// nothing. Perturbations: leave the cap, and the cap reads back; skip the
+/// look at the laid names, which refuses the retired file, and `default` is
+/// removed beside it.
+#[test]
+fn a_removal_takes_the_named_loop_alone() {
+    let (owner, group) = ids();
+    let base = laid("remove", b"abc");
+    let folder = base.join("a1");
+    let loop_path = folder.join(LOOP_FOLDER);
+    lay_by_hand(&folder, "alpha", b"a", b"63\n");
+    std::fs::write(loop_path.join("orphan.cap"), b"8\n").unwrap();
+    std::fs::set_permissions(
+        loop_path.join("orphan.cap"),
+        std::fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    assert_eq!(
+        remove(&folder, owner, group, "alpha").expect("judged"),
+        Some((hex_digest(b"a"), 1))
+    );
+    assert!(!loop_path.join("alpha.py").exists());
+    assert!(!loop_path.join("alpha.cap").exists(), "the cap is removed");
+    let names: Vec<String> = judge_laid(&folder, owner, group)
+        .expect("judged")
+        .expect("a folder")
+        .into_iter()
+        .map(|one| one.name)
+        .collect();
+    assert_eq!(names, vec!["default".to_string()]);
+    assert_eq!(
+        remove(&folder, owner, group, "alpha").expect("judged"),
+        None
+    );
+    assert_eq!(
+        remove(&folder, owner, group, "orphan").expect("judged"),
+        None
+    );
+    assert!(
+        loop_path.join("orphan.cap").exists(),
+        "a stray cap is no loop"
+    );
+    // The last loop is removed, and `loop/` stands empty of loops.
+    assert_eq!(
+        remove(&folder, owner, group, "default").expect("judged"),
+        Some((ABC.to_string(), 3))
+    );
+    assert!(loop_path.is_dir());
+    assert_eq!(
+        judge_laid(&folder, owner, group)
+            .expect("judged")
+            .map(|v| v.len()),
+        Some(0)
+    );
+    // **A folder the load would refuse removes nothing**: the retired
+    // layout's file beside `default` refuses, and `default` still stands.
+    let base = laid("remove-retired", b"abc");
+    let folder = base.join("a1");
+    std::fs::write(folder.join("loop/wires.py"), b"old").unwrap();
+    std::fs::set_permissions(
+        folder.join("loop/wires.py"),
+        std::fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    let refused = remove(&folder, owner, group, "default").expect_err("retired");
+    assert!(refused.contains("retired layout"), "{refused}");
+    assert!(folder.join("loop/default.py").exists());
+    assert!(folder.join("loop/default.cap").exists());
+    // No `loop/` is no loop.
+    let base = bare("remove-bare");
+    assert_eq!(
+        remove(&base.join("a1"), owner, group, "default").expect("judged"),
+        None
+    );
+}
+
+/// **A laid loop out of its shape refuses its removal and keeps both
+/// files** (`weaver-admin-Spec` section 4, `remove-loop`, step 4, the
+/// planning seat's review of 2026-12-17, m2): a wire file with a second link,
+/// one writable by others, and one that is a symlink each refuse, and the
+/// wire file and its cap still stand. Perturbation: unlink where the loop's
+/// judge refuses, and each row's files are gone.
+#[test]
+fn a_loop_out_of_its_shape_refuses_its_removal() {
+    let (owner, group) = ids();
+    let base = laid("remove-shape", b"abc");
+    let folder = base.join("a1");
+    let loop_path = folder.join(LOOP_FOLDER);
+    type Spoil = fn(&Path, &Path);
+    let rows: [(&str, Spoil); 3] = [
+        ("a second link", |loop_path, base| {
+            std::fs::hard_link(loop_path.join("alpha.py"), base.join("alpha-link")).unwrap();
+        }),
+        ("writable by others", |loop_path, _| {
+            std::fs::set_permissions(
+                loop_path.join("alpha.py"),
+                std::fs::Permissions::from_mode(0o646),
+            )
+            .unwrap();
+        }),
+        ("a symlink", |loop_path, base| {
+            std::fs::write(base.join("alpha-elsewhere"), b"a").unwrap();
+            std::fs::remove_file(loop_path.join("alpha.py")).unwrap();
+            std::os::unix::fs::symlink(base.join("alpha-elsewhere"), loop_path.join("alpha.py"))
+                .unwrap();
+        }),
+    ];
+    for (row, spoil) in rows {
+        lay_by_hand(&folder, "alpha", b"a", b"8\n");
+        let _ = std::fs::remove_file(base.join("alpha-link"));
+        spoil(&loop_path, &base);
+        let refused = remove(&folder, owner, group, "alpha");
+        assert!(refused.is_err(), "{row}: {refused:?}");
+        assert!(
+            std::fs::symlink_metadata(loop_path.join("alpha.py")).is_ok(),
+            "{row}: the wire file stands"
+        );
+        assert!(
+            loop_path.join("alpha.cap").exists(),
+            "{row}: the cap stands"
+        );
+        std::fs::remove_file(loop_path.join("alpha.py")).unwrap();
+        std::fs::remove_file(loop_path.join("alpha.cap")).unwrap();
+    }
+}
+
+/// **A wire file that is not laid puts the cap back** (Spec section 4): an
+/// install whose wire file cannot be laid, once its cap is renamed, leaves a
+/// laid name's old cap and removes a new name's, and answers not laid.
+/// Perturbation: drop the put-back, and the old cap reads the new value.
+#[test]
+fn a_wire_file_not_laid_puts_the_cap_back() {
+    let (owner, group) = ids();
+    let base = laid("cap-back", b"abc");
+    let folder = base.join("a1");
+    let block = || {
+        // A directory where the wire file's temporary file goes, which the
+        // stale-file removal cannot take.
+        std::fs::create_dir(folder.join("loop").join(PARTIAL)).expect("block");
+    };
+    let refused = install_with(
+        &folder,
+        owner,
+        group,
+        &frame_of(b"new"),
+        &Named {
+            name: DEFAULT.into(),
+            max_decodes: 5,
+        },
+        |_| {},
+        block,
+        || {},
+    )
+    .expect_err("the wire file is not laid");
+    assert!(!refused.laid, "{refused:?}");
+    assert_eq!(
+        std::fs::read(folder.join("loop").join(CAP_FILE)).unwrap(),
+        b"8\n"
+    );
+    assert_eq!(
+        std::fs::read(folder.join("loop").join(WIRE_FILE)).unwrap(),
+        b"abc"
+    );
+    std::fs::remove_dir(folder.join("loop").join(PARTIAL)).unwrap();
+    let refused = install_with(
+        &folder,
+        owner,
+        group,
+        &frame_of(b"new"),
+        &Named {
+            name: "fresh".into(),
+            max_decodes: 5,
+        },
+        |_| {},
+        || std::fs::create_dir(folder.join("loop/.fresh.py.partial")).expect("block"),
+        || {},
+    )
+    .expect_err("the wire file is not laid");
+    assert!(!refused.laid, "{refused:?}");
+    assert!(
+        !folder.join("loop/fresh.cap").exists(),
+        "a new name's cap is removed"
+    );
+}
+
+/// **The install's read-back carries the cap it laid** (Spec section 4,
+/// install-loop step 4): a cap changed between the wire file's rename and
+/// the second judge refuses, the file laid, and so does the same disturbance
+/// left in place. Perturbation: compare the digest alone, and the install
+/// answers installed.
+#[test]
+fn an_install_whose_cap_reads_back_otherwise_refuses() {
+    let (owner, group) = ids();
+    let base = laid("cap-read-back", b"abc");
+    let folder = base.join("a1");
+    let refused = install_with(
+        &folder,
+        owner,
+        group,
+        &frame_of(b"new"),
+        &Named {
+            name: DEFAULT.into(),
+            max_decodes: 5,
+        },
+        |_| {},
+        || {},
+        || std::fs::write(folder.join("loop").join(CAP_FILE), b"6\n").expect("disturb"),
+    )
+    .expect_err("the cap read back is not the install's");
+    assert!(refused.laid, "{refused:?}");
+    assert!(
+        refused
+            .why
+            .contains("does not carry the install's digest and cap"),
+        "{}",
+        refused.why
+    );
+    install(
+        &folder,
+        owner,
+        group,
+        &frame_of(b"new"),
+        &Named {
+            name: DEFAULT.into(),
+            max_decodes: 6,
+        },
+    )
+    .expect("the same install undisturbed lays");
 }

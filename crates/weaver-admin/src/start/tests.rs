@@ -600,6 +600,7 @@ fn every_exclusive_verb_records_its_name() {
         HolderVerb::Stop,
         HolderVerb::Validate,
         HolderVerb::InstallLoop,
+        HolderVerb::RemoveLoop,
         HolderVerb::GateRequest,
         HolderVerb::GateAdopt,
         HolderVerb::Seed,
@@ -621,6 +622,7 @@ fn every_exclusive_verb_records_its_name() {
             | HolderVerb::Stop
             | HolderVerb::Validate
             | HolderVerb::InstallLoop
+            | HolderVerb::RemoveLoop
             | HolderVerb::GateRequest
             | HolderVerb::GateAdopt
             | HolderVerb::Seed

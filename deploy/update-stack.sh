@@ -1362,6 +1362,7 @@ else
   done
 fi
 printf '  --install ends, once verified, by writing the install tuple to %s\n' "$STACK/install-tuple"
+[ -z "$AGENTS" ] || printf '  --install moves each agent'"'"'s retired loop/wires.py, where it stands beside no loop/default.py, to loop/default.py beside a cap of 8 before its validate\n'
 [ "$INSTALL" -eq 1 ] || printf '  plan only: no rule is moved and no agent unloaded\n'
 
 # **Binaries current is not the same as the box being finished.** A run that
@@ -1423,6 +1424,93 @@ UNITS_TOUCHED=0
 SERVICE_RESTARTED=0
 RESTARTS=()
 REMOVED_UNITS=()
+# The agents whose retired loop/wires.py this run moved, each named before its
+# move, so a rollback puts each back for the admin it restores.
+LOOPS_MOVED=()
+
+# **An agent laid before several loops holds the retired loop/wires.py**
+# (the planning seat's call of 2026-12-17 on #834, weaver-admin-Spec section
+# 4): this build's admin refuses that folder at validate, at load and at every
+# loop line, so no connector can repair it, and the reconcile below would roll
+# the update back. move_retired_loop AGENT moves it, as root, before the
+# agent's validate: loop/default.cap holding 8 is written first, as an install
+# lays a cap (a temporary file, root:weaver-AGENT 0640, synced, renamed), then
+# wires.py is renamed to default.py, its owner, group and mode unchanged for
+# admin's judge to read, and the file and the folder are synced. A run killed
+# between the two leaves a stray cap, which is no loop, and the next run moves
+# again. Only where wires.py stands and default.py does not: where both stand
+# it refuses naming the agent and leaves both, and where wires.py does not
+# stand it does nothing. A loop/ that is a symlink, or stands and is not a
+# folder, refuses naming the agent before anything is looked at inside it. The
+# agent is named in LOOPS_MOVED before the move, and taken off again only on
+# an answer that says nothing moved, so a rollback puts back whatever may have
+# moved. **The root step's answer is its last line of standard output**: its
+# standard error, and anything sudo writes there ("unable to resolve host"),
+# goes to this script's standard error and never into the answer, and an
+# answer this script does not know keeps the agent listed, the put-back
+# renaming only where default.py stands and wires.py does not.
+move_retired_loop() {
+  local said answer
+  LOOPS_MOVED+=("$1")
+  said=$(sudo -n sh -c '
+    loop=$1 group=$2
+    present() { [ -e "$1" ] || [ -L "$1" ]; }
+    if [ -L "$loop" ]; then echo "refused: loop/ is a symlink"; exit 0; fi
+    if present "$loop" && [ ! -d "$loop" ]; then echo "refused: loop/ is not a folder"; exit 0; fi
+    present "$loop/wires.py" || { echo neither; exit 0; }
+    if present "$loop/default.py"; then echo both; exit 0; fi
+    if [ -L "$loop/wires.py" ] || [ ! -f "$loop/wires.py" ]; then echo "refused: loop/wires.py is not a file"; exit 0; fi
+    rm -f -- "$loop/.default.cap.partial" || exit 1
+    (umask 077 && printf "8\n" > "$loop/.default.cap.partial") || exit 1
+    chown "root:$group" -- "$loop/.default.cap.partial" || exit 1
+    chmod 0640 -- "$loop/.default.cap.partial" || exit 1
+    sync -- "$loop/.default.cap.partial" || exit 1
+    mv -T -- "$loop/.default.cap.partial" "$loop/default.cap" || exit 1
+    mv -T -- "$loop/wires.py" "$loop/default.py" || exit 1
+    sync -- "$loop/default.cap" "$loop/default.py" "$loop" || exit 1
+    echo moved
+  ' sh "$(dirname -- "$ADMIN_BASE")/$1/loop" "weaver-$1") \
+    || rollback "$1: its retired loop/wires.py was not moved to loop/default.py: the root step failed, and its error is above"
+  answer=${said##*$'\n'}
+  case $answer in
+    moved)
+      printf '  %-12s loop/wires.py moved to loop/default.py beside a cap of 8\n' "$1"
+      ;;
+    neither)
+      unset 'LOOPS_MOVED[-1]'
+      ;;
+    both)
+      unset 'LOOPS_MOVED[-1]'
+      rollback "$1 holds both loop/wires.py, the retired layout's one wire file, and loop/default.py: both are left as they stand, and which one stays is the operator's to choose (HowToDeployANewAgent.md section 4)"
+      ;;
+    refused:*)
+      unset 'LOOPS_MOVED[-1]'
+      rollback "$1: its retired loop/wires.py was not moved to loop/default.py: ${answer#refused: }"
+      ;;
+    *)
+      rollback "$1: its retired loop/wires.py may not have moved to loop/default.py: the root step answered \"$answer\""
+      ;;
+  esac
+}
+
+# **unmove_retired_loop AGENT puts back what move_retired_loop moved**, for
+# the admin a rollback restores, which reads wires.py alone: default.py goes
+# back to wires.py where wires.py does not stand, and the cap and any
+# temporary cap go, the folder synced. A move killed part way is put back
+# the same way. A loop/ that is a symlink or not a folder is left as it
+# stands.
+unmove_retired_loop() {
+  sudo -n sh -c '
+    loop=$1
+    present() { [ -e "$1" ] || [ -L "$1" ]; }
+    { [ -d "$loop" ] && [ ! -L "$loop" ]; } || exit 0
+    if present "$loop/default.py" && ! present "$loop/wires.py"; then
+      mv -T -- "$loop/default.py" "$loop/wires.py" || exit 1
+    fi
+    rm -f -- "$loop/default.cap" "$loop/.default.cap.partial" || exit 1
+    sync -- "$loop" || exit 1
+  ' sh "$(dirname -- "$ADMIN_BASE")/$1/loop"
+}
 
 # **A rollback restores only the binaries this run actually replaced.** A
 # death inside the install loop leaves later members never backed up and
@@ -1641,6 +1729,12 @@ restore() {
         || { printf '  FAILED to remove %s\n' "$STACK/gate-con-binary" >&2; failed=1; }
     fi
   fi
+  # **Each retired loop this run moved goes back** for the restored admin.
+  for agent in "${LOOPS_MOVED[@]}"; do
+    printf '  putting back %s loop/wires.py, which this run moved to loop/default.py\n' "$agent" >&2
+    unmove_retired_loop "$agent" \
+      || { printf '  FAILED to put back %s loop/wires.py\n' "$agent" >&2; failed=1; }
+  done
   if [ "$failed" -ne 0 ]; then
     printf '  RESTORE INCOMPLETE - inspect %s, %s and %s by hand\n' "$BIN_DIR" "$LIB_DIR" "$BACKUP" >&2
     printf '  and check with weaver-admin that no agent is still loaded\n' >&2
@@ -1686,7 +1780,7 @@ on_exit() {
   # a repair-only run installs nothing and may still write it, and restore's
   # binary branch stays guarded by INSTALL_DONE, so such a restore removes
   # the key and touches no binary.
-  if [ "$COMPLETED" -eq 0 ] && { [ "$INSTALL_DONE" -eq 1 ] || [ "$SHELL_KEY_WRITTEN" -eq 1 ] || [ "$GATE_KEY_WRITTEN" -eq 1 ]; }; then
+  if [ "$COMPLETED" -eq 0 ] && { [ "$INSTALL_DONE" -eq 1 ] || [ "$SHELL_KEY_WRITTEN" -eq 1 ] || [ "$GATE_KEY_WRITTEN" -eq 1 ] || [ ${#LOOPS_MOVED[@]} -gt 0 ]; }; then
     printf '\n  the run did not complete (exit %d)\n' "$rc" >&2
     restore
   fi
@@ -2014,6 +2108,7 @@ for agent in $AGENTS; do
     printf '  %-12s no declaration at %s\n' "$agent" "$decl"
     continue
   fi
+  move_retired_loop "$agent"
   verdict=$(validate "$agent")
   if [ "$verdict" = '{"kind":"validated"}' ]; then
     printf '  %-12s validated\n' "$agent"

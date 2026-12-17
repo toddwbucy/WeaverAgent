@@ -144,10 +144,11 @@
 # `list-save-points`, and the operator role adds `validate`, `load`,
 # `unload`, `stop`, `save-point`, `restore`, `force-unload`, `install-loop`,
 # `gate-request`, `gate-adopt`, `seed`, `check-model`, `lay-schema`,
-# `install-state`, `release-turn`, `refuse-turn`, `install-tables` and
-# `set-conversation`, the twenty-two lines `VERBS` below names, `seed`
-# staying as `install-state`'s alias until the service's version 10 (the
-# operator contract sections 2, 8.11, 8.12, 8.13 and 8.16 to 8.19). The
+# `install-state`, `release-turn`, `refuse-turn`, `install-tables`,
+# `set-conversation` and `remove-loop`, the twenty-three lines `VERBS` below
+# names, `seed` staying as `install-state`'s alias until the service's
+# version 10 (the operator contract sections 2, 8.9, 8.11, 8.12, 8.13 and
+# 8.16 to 8.19). The
 # rule is checked with
 # `visudo -cf` before any account is made and again before it is installed
 # (#577). A delegated invocation reads admin's default base, sudo stripping
@@ -386,7 +387,7 @@ if [ -n "$SPU_OVERRIDE" ]; then
   [[ "$SPU_OVERRIDE" =~ [[:cntrl:]] ]] && die "--spu carries a control character, which a key file cannot hold as one line"
 fi
 case "$CONNECTOR_ROLE" in
-  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points check-model lay-schema install-state release-turn refuse-turn install-tables set-conversation" ;;
+  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points check-model lay-schema install-state release-turn refuse-turn install-tables set-conversation remove-loop" ;;
   observer) VERBS="show read-loop read-prompt list-save-points" ;;
   *) die "--connector-role is operator or observer: '$CONNECTOR_ROLE'" ;;
 esac
@@ -1831,10 +1832,13 @@ fi
 # judgment runs last in admin's inventory (weaver-admin-Spec section 4), so
 # that answer says every judgment before it passed. The observer role holds
 # no `validate`, and its `read-loop` owes `no_loop`, the agent's folder judged
-# and no loop found.
+# and no loop found. **`read-loop` reads the loop's name on standard input**
+# (weaver-admin-Spec section 4, several loops, by name), so the probe hands
+# every verb `{"name":"default"}` through the drop's `--stdin`, which
+# `validate` never reads; the drop's input is /dev/null otherwise.
 probe_connector() {
   local said answer
-  said=$(as_account "$ADMIN_USER" sudo -n "$ADMIN_BINARY" "$1" "$NAME" 2>&1) || true
+  said=$(as_account --stdin <(printf '%s\n' '{"name":"default"}') "$ADMIN_USER" sudo -n "$ADMIN_BINARY" "$1" "$NAME" 2>&1) || true
   answer=$(printf '%s\n' "$said" | tail -n 1)
   printf '%s' "$answer"
   python3 -c '

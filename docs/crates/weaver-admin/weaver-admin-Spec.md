@@ -272,10 +272,12 @@ the declaration's `[state-schema]` beside it (section 4, the schema, laid), and,
 `state-management-spec-15` on the operator's rulings of 2026-12-16, `release-turn` and
 `refuse-turn`, which answer a held turn, and `install-tables`, which installs the nine
 tables alone (section 4, the held turn and the nine tables), and `set-conversation`,
-which sets a channel's current conversation (section 4, a channel's conversation), with
+which sets a channel's current conversation (section 4, a channel's conversation), and,
+on the operator's approval of 2026-12-17, `remove-loop`, which removes one laid loop
+(section 4, `remove-loop`), with
 the agent name as the one further argument, which every verb takes. `seed` is renamed
 `install-state` on the operator's ruling of 2026-12-11, the old word kept as its alias
-while the service speaks version 8 or 9 (section 4, the prompt
+while the service speaks version 8, 9 or 10 (section 4, the prompt
 and the save points).
 **The verbs are the application layer's primitives,
 and their orchestration is interior**, on the operator's ruling of 2026-10-03 on #72:
@@ -338,27 +340,28 @@ argument.
 grants `show`, `read-loop`, `read-prompt` and `list-save-points`, and an operator's adds
 `validate`, `load`, `unload`, `stop`, `save-point`, `restore`, `force-unload`,
 `install-loop`, `gate-request`, `gate-adopt`, `install-state`, its alias `seed`,
-`check-model`, `lay-schema`, `release-turn`, `refuse-turn`, `install-tables` and
-`set-conversation`, the operator's sudo rule granting the two answers of a held turn
-apart where it chooses (`weaver-admin-operator-contract` section 8.17). **Nothing
-is read from the caller**: no argument the caller chose, which the rule forbids, and
-nothing on standard input but `install-loop`'s, `gate-adopt`'s, `install-state`'s and
-`lay-schema`'s, which are the loop's text, the console's answer, the prompt's text or
-the agent's state, and the schema file's bytes in the frames section 4 states,
-`install-tables`' (the nine tables' rows), `release-turn`'s and `refuse-turn`'s (the
-held turn's run and turn), `set-conversation`'s (the channel and its conversation),
-`read-loop`'s from the operator contract's version 10 (the
-loop's name), and `restore`'s, the save point's name, each judged before a byte is laid
-or handed on, and never an argument or a path. **The cause is the uid sudo
-reports and nothing else**: where the invocation runs as root under sudo, this crate
-reads sudo's own `SUDO_UID`, parsed strictly as a decimal uid, a malformed value
-refusing `Malformed` and never falling back, and at a root shell where sudo set no
-`SUDO_UID` it takes uid 0, and it hands that uid to the harness as the `Cause` of a verb
-that changes the agent, per `weaver-types-Spec` section 3.1. Which person asked is
-WeaverWeb's record and never the agent's. **The rule carries no `SETENV` and no
-`env_keep`**, so sudo's environment reset leaves the invocation only what sudo itself
-sets, and the worker's environment is the start step's own, per section 6, never a
-caller's. **The command never crosses a wire**: WeaverWeb sends admin-con an abstract
+`check-model`, `lay-schema`, `release-turn`, `refuse-turn`, `install-tables`,
+`set-conversation` and `remove-loop`, the operator's sudo rule granting the two answers
+of a held turn apart where it chooses (`weaver-admin-operator-contract` section 8.17).
+**Nothing is read from the caller**: no argument the caller chose, which the rule
+forbids, and nothing on standard input but `install-loop`'s, `gate-adopt`'s,
+`install-state`'s and `lay-schema`'s, which are the loop's text, the console's answer,
+the prompt's text or the agent's state, and the schema file's bytes in the frames
+section 4 states, `install-tables`' (the nine tables' rows), `release-turn`'s and
+`refuse-turn`'s (the held turn's run and turn), `set-conversation`'s (the channel and
+its conversation), `read-loop`'s (the loop's name, or the list asked, one line of at
+most 128 bytes, `{"name":"<name>"}` or `{"list":{}}`), `remove-loop`'s (the loop's name,
+the same line, `{"name":"<name>"}` alone), and `restore`'s, the save point's name, each
+judged before a byte is laid or handed on, and never an argument or a path. **The cause
+is the uid sudo reports and nothing else**: where the invocation runs as root under
+sudo, this crate reads sudo's own `SUDO_UID`, parsed strictly as a decimal uid, a
+malformed value refusing `Malformed` and never falling back, and at a root shell where
+sudo set no `SUDO_UID` it takes uid 0, and it hands that uid to the harness as the
+`Cause` of a verb that changes the agent, per `weaver-types-Spec` section 3.1. Which
+person asked is WeaverWeb's record and never the agent's. **The rule carries no `SETENV`
+and no `env_keep`**, so sudo's environment reset leaves the invocation only what sudo
+itself sets, and the worker's environment is the start step's own, per section 6, never
+a caller's. **The command never crosses a wire**: WeaverWeb sends admin-con an abstract
 verb, admin-con asks the service for it on the service's socket, and the service runs
 the one fixed command line it names, so the wire between WeaverWeb and admin-con is
 WeaverWeb's, and the interface of the root program is the granted command lines and the
@@ -368,25 +371,23 @@ sudo rule grants, so the service reads the ceiling from the rule itself on the b
 `sudo -n -l` on each exact command line, and answers it to admin-con as the grants
 (`weaver-admin-operator-contract` section 8.3). This supersedes toddwbucy/WeaverTools#6
 point 5, on WeaverWeb's own proposal on toddwbucy/WeaverWeb#14. **What a compromised
-admin-con or weaver-admin account can do is start and stop every agent on its box,
-read each one's record, lay and read each one's loop, which the agent's next load
-runs under the loop runner's walls, and enroll each one's gate-con under an answer of
-its choosing**, which `gate-con adopt` accepts only where the answer's certificate is
-over the key the agent's root program made, and after which gate-con trusts the
-authority that answer names and relays the turns of the console it names to that agent's
-gate,
-the reach stated below, and the threat that matters, a model,
-binary, configuration, loop or state swapped and then loaded, is
-#71's to answer, independently of this mechanism, the declaration pin being required
-wherever the lifecycle is delegated. **Every verb is a command line, `show` included,
-and the running-agent verbs A3.2 granted**, so neither the service nor a connector
-speaks on the coordination channel: that channel sits in a directory only root enters
-and checks its peer at accept, per section 7, so only a root-run `weaver-admin` dials
-it. The service's one direct contact with the agent is the trace door, and the
-connector's is the service's socket. **The only lines granted without a password are
-the agent's fixed command lines**: the service runs `sudo -n`, so it can run those and
-nothing else, any wider sudo the operator holds still asks for a password, and no cached
-credential is within the service's reach.
+admin-con or weaver-admin account can do is start and stop every agent on its box, read
+each one's record, lay and read each one's loop, which the agent's next load runs under
+the loop runner's walls, and enroll each one's gate-con under an answer of its
+choosing**, which `gate-con adopt` accepts only where the answer's certificate is over
+the key the agent's root program made, and after which gate-con trusts the authority
+that answer names and relays the turns of the console it names to that agent's gate, the
+reach stated below, and the threat that matters, a model, binary, configuration, loop or
+state swapped and then loaded, is #71's to answer, independently of this mechanism, the
+declaration pin being required wherever the lifecycle is delegated. **Every verb is a
+command line, `show` included, and the running-agent verbs A3.2 granted**, so neither
+the service nor a connector speaks on the coordination channel: that channel sits in a
+directory only root enters and checks its peer at accept, per section 7, so only a
+root-run `weaver-admin` dials it. The service's one direct contact with the agent is the
+trace door, and the connector's is the service's socket. **The only lines granted
+without a password are the agent's fixed command lines**: the service runs `sudo -n`, so
+it can run those and nothing else, any wider sudo the operator holds still asks for a
+password, and no cached credential is within the service's reach.
 
 **The rule names the weaver-admin account, never the operator's account**, on the
 operator's ruling of 2026-10-03 on #50, the toddwbucy/WeaverTools#6 addendum standing,
@@ -402,7 +403,9 @@ fixed lines and nothing else, and since root owns the declaration, the laid sche
 kept prompts and the published save points and the access group only reads them, a
 compromised service
 can write none of them. What it can lay is an agent's loop, only through `install-loop`,
-which judges the text and the folder and records the digest, gate-con's config, only
+which judges the text and the folder and records the digest, and remove one only through
+`remove-loop`, which judges the folder and records the removed file's digest, gate-con's
+config, only
 through `gate-adopt`, which runs gate-con's own check of the answer and records the
 config's digest, a new prompt and the agent's state, only through `install-state`, which
 judges the text, records its digest and publishes a save point holding it, and the
@@ -623,7 +626,7 @@ publishes it as any run's (section 4).
 
 The live restore, a reload of state without a process restart, is A5's, with the decode seam's `Reopen`; A5 adds its row. Until then `restore` names the save point the next load restores only while the agent is down (S0, S0d, and S8b once the run lock is freed, from the last two after publishing the room's finished save points as recovered, section 4), and refuses `AgentRunning` while a run holds the run lock (S2, S3, S9, and S8b while it is held): the run's own leave, or the recovery that follows it, publishes under a later ordinal and would outrank the name, and nothing changes on a live agent (the Planner's ruling of 2026-12-02 on #715).
 
-**`install-loop` and `read-loop` change no state of this table.** `install-loop` takes the invocation lock, so by the lock rule it refuses `InvocationInFlight` wherever an invocation holds it. In every other state it lays the wire file (section 4) and the state stands: a running agent goes on with the loop its load read. `read-loop` takes no lock at all, so it reads beside any holder without waiting, and answers alike in every state. **`gate-request` and `gate-adopt` change no state of this table either**: each takes the invocation lock, so it refuses `InvocationInFlight` wherever an invocation holds it, and in every other state it makes gate-con's key or lays gate-con's config (section 4), neither of which the agent reads. **`read-prompt` and `list-save-points` change no
+**`install-loop` and `read-loop` change no state of this table.** `install-loop` takes the invocation lock, so by the lock rule it refuses `InvocationInFlight` wherever an invocation holds it. In every other state it lays the wire file (section 4) and the state stands: a running agent goes on with the loop its load read. `read-loop` takes no lock at all, so it reads beside any holder without waiting, and answers alike in every state. **`remove-loop` changes no state of this table either**: it takes the invocation lock, as `install-loop` does, so it refuses `InvocationInFlight` wherever an invocation holds it, and in every other state it removes the loop named (section 4) and the state stands: a running agent goes on with the loops its load read. **`gate-request` and `gate-adopt` change no state of this table either**: each takes the invocation lock, so it refuses `InvocationInFlight` wherever an invocation holds it, and in every other state it makes gate-con's key or lays gate-con's config (section 4), neither of which the agent reads. **`read-prompt` and `list-save-points` change no
 state and take no lock**, answering alike in every state. **`check-model` is answered only in S0 and S0d, as `install-state` is, and changes no state of this table**: it takes the invocation lock, so it refuses `InvocationInFlight` wherever an invocation holds it, and refuses `AgentRunning` wherever `install-state` refuses it, since its read of the whole base would otherwise hold the lock against an `unload` or a `force-unload` of a serving agent for minutes. In S0 and S0d it reads the declared base and answers, starting nothing and publishing nothing (section 4). **`lay-schema` is answered only in
 S0 and S0d, as `install-state` is, and changes no state of this table**: it takes the
 invocation lock and the run lock as `install-state` takes them, so it refuses
@@ -1825,84 +1828,163 @@ under a serving binding alone. **Every serving agent runs a Python loop**, on th
 operator's ruling of 2026-11-29, and **no default loop is laid** until a release decides
 one, on the operator's ruling of 2026-12-08: `deploy/create-agent.sh` lays the agent with
 no loop, and the operator installs its first through `install-loop`. So where the
-agent's folder or `loop/` does not stand, a serving binding refuses `ConfigInvalid`
-naming `loop`, and no run starts. Where it stands, every piece is judged on its descriptor, each opened without
-following a link, and a piece out of its shape refuses `BoundaryUnverified`, naming the
-piece and the check on standard error:
+agent's folder or `loop/` does not stand, or `loop/` holds no loop, a serving binding
+refuses `ConfigInvalid` naming `loop`, and no run starts.
+
+**Several loops, by name**, from the operator contract's version 10 (section 8.9 there),
+on the operator's rulings of 2026-12-16 that every source at the gate is declared to a
+predefined loop (`state-management-spec-15` VB-LOOP and VB-ROUTE). `loop/` holds up to
+`LOOPS_LAID` (8) loops. A loop is its wire file `loop/<name>.py` beside its cap file
+`loop/<name>.cap`, the name under the grammar `[a-z0-9-]{1,64}`, other than `wires`, and
+the cap file the decimal `max_decodes`, 1 to 63 with no leading zero, and a newline. A
+`<name>.cap` with no `<name>.py` is no loop and is not read, nor is any entry outside
+the grammar. A `<name>.py` with no `<name>.cap`, a ninth loop, and `wires.py`, the
+retired layout's one wire file, each refuse, the last naming it whatever stands beside
+it, since `wires` is no loop's name. `deploy/update-stack.sh` moves it, as root, before
+an agent's validate: `default.cap` holding 8 is laid first, as an install lays a cap,
+then `wires.py` is renamed `default.py`, and the folder is synced, only where
+`default.py` does not stand; where both stand, or `loop/` is a symlink or not a folder,
+the update refuses naming the agent and leaves the folder as it stands, and a rollback
+of the update puts back every move that may have happened. Every piece is judged on its
+descriptor, each opened without following a link, and a piece out of its shape refuses
+`BoundaryUnverified`, naming the piece and the check on standard error:
 
 | Piece | Shape |
 | --- | --- |
 | The agent's folder | a directory, root's, written by no group and no other, no access entry, and its ancestors judged as the territory's are |
 | `loop/` | a directory, `root:weaver-<name> 0750`, no access entry |
-| `loop/wires.py` | a regular file, `root:weaver-<name> 0640`, one link, no access entry, of 1 byte to 256 KiB |
+| `loop/<name>.py` | a regular file, `root:weaver-<name> 0640`, one link, no access entry, of 1 byte to 256 KiB |
+| `loop/<name>.cap` | a regular file, `root:weaver-<name> 0640`, one link, no access entry, of at most 3 bytes, the cap and a newline |
 
-The wire file is opened through the judged `loop/` descriptor and read once through its
-own, at most one byte past the bound, and the enter carries its path and the sha256 of
-the bytes read (`weaver-types-Spec` section 4). A `loop/` without a wire file refuses,
-never read as no loop. Nothing is cached between verbs, so a laid change takes effect at
-the next load alone. The grant file and the interpreter are not admin's: the launcher
-judges them (`weaver-harness-Spec` section 2.5). A diagnostic binding looks at nothing
-and carries no loop.
+Each wire file is opened through the judged `loop/` descriptor and read once through its
+own, at most one byte past the bound. The enter carries every laid loop in name order,
+each by its name, its wire file's path, the sha256 of the bytes read and its cap
+(`weaver-types-Spec` section 4, `loops`), and names one of them the composer, `wires`:
+the loop `default` where it is laid, else the first by name. The composer is one object
+as before, and the launcher per loop is act D's (`weaver-harness-Spec` section 2.5).
+Nothing is cached between verbs, so a laid change takes effect at the next load alone.
+The grant file and the interpreter are not admin's: the launcher judges them
+(`weaver-harness-Spec` section 2.5). A diagnostic binding looks at nothing and carries
+no loop. **A restore does not change the laid loops**: they stand in the agent's folder,
+not in state, so a save point restored runs with the loops laid at the next load.
 
-**`install-loop` lays the wire file**, on the operator's words of 2026-11-29: "the loop
+**`install-loop` lays one loop**, on the operator's words of 2026-11-29: "the loop
 goes in through the weaver-admin service". It takes the invocation lock, so it never
 lays beside a load reading the folder. It touches no running agent, which goes on with
-the file its load read.
+the files its load read.
 
 **Its standard input is the operator contract's frame** (section 8.9): one line of at
-most 4096 bytes with its newline, exactly `{"length":N,"sha256":"<hex>"}` and no other
-member, `N` an integer from 1 to 262144 and `<hex>` 64 lowercase hex characters. Then
-exactly `N` bytes, and the end of input. It reads its input straight from the
-descriptor, at most one byte past the line's bound and one past the count, and waits
-for the whole of it at most 30 seconds from its start. Then, in order:
+most 4096 bytes with its newline, exactly
+`{"length":N,"sha256":"<hex>","name":"<name>"}` and no other member, or that line ending
+`,"max_decodes":C}` after `name`, `N` an integer from 1 to 262144, `<hex>` 64 lowercase
+hex characters, `<name>` under the name grammar and `C` an integer from 1 to 63 with no
+leading zero, 8 where absent. The name and the cap travel on standard input, never as an
+argument, since the strict sudo rule takes none a caller chooses. Then exactly `N`
+bytes, and the end of input. It reads its input straight from the descriptor, at most
+one byte past the line's bound and one past the count, and waits for the whole of it at
+most 30 seconds from its start. Then, in order:
 
 1. **The input is judged.** Each of the following refuses `LoopRefused` naming its
    cause, and nothing is written:
    - `frame`: a line out of its shape, bytes short of `length` or past it, or an input
      not ended within the 30 seconds;
+   - `name`: a name outside the grammar;
+   - `cap`: a cap out of its range, or written with a leading zero;
    - `digest`: a digest that differs;
    - `encoding`: bytes that are not UTF-8, or that hold a NUL.
 2. **The agent's folder is judged** as the table above judges it. `install-loop` never
    makes it: `deploy/create-agent.sh` lays it, and where it does not stand the install
    refuses `BoundaryUnverified` naming it. `loop/` is made `root:weaver-<name> 0750`
-   where it does not stand, with no access entry, and judged where it does.
-3. **The file is written and replaced atomically.**
-   - The temporary file `loop/.wires.py.partial` is made with `O_EXCL` and set to
-     `root:weaver-<name> 0640` through its descriptor. A stale one, which a killed
-     install left, is removed first, under the lock.
-   - It is written and synced, and its modification time is set to the wall clock
-     through its descriptor. It is then renamed over `wires.py`, and the folder is
-     synced. So the file's modification time is the moment the install laid it.
-   - So a load or a read finds the old file or the new one, whole.
+   where it does not stand, with no access entry, and judged where it does. The names
+   laid are listed as the load lists them, and a ninth name, where 8 are laid and the
+   name is not among them, refuses `LoopRefused` naming `count`, nothing written. A
+   name already laid is replaced alone, and every other loop stands as it stood.
+3. **The two files are written and replaced atomically, the cap first.**
+   - Each is written to its temporary file, `loop/.<name>.cap.partial` and
+     `loop/.<name>.py.partial`, made with `O_EXCL` and set to `root:weaver-<name> 0640`
+     through its descriptor. A stale one, which a killed install left, is removed
+     first, under the lock.
+   - Each is written and synced, its modification time set to the wall clock through
+     its descriptor, and renamed over its file: the cap, then the wire file. So the
+     wire file's modification time is the moment the install laid it.
+   - Where the wire file is not laid, the name's old cap is put back, or a new name's
+     cap removed, so the name stands as it stood. An install killed between the two
+     renames leaves a new name a stray cap, which is no loop, and a laid name its new
+     cap beside its old text, which `read-loop` names; installing again lays both.
+   - The folder is then synced. So a load finds the old loop or the new one whole, or,
+     after a kill between the renames, a laid name's new cap beside its old text.
 4. **The folder is judged again by the load's own judge**, the same code, and the bytes
-   it read are compared with the digest. So an install a load would refuse is never
-   answered installed. A refusal here answers the judge's refusal, the file laid.
-5. **The outcome is recorded and answered.** From the rename on, every outcome's
-   `admin.log` line names the sha256 and the byte count laid, a refusal at step 4
-   included, so the log names what stands in place of the old file (section 8). The
-   answer is `LoopInstalled`, naming `sha256` and `bytes`.
+   it read and the cap are compared with the frame's. So an install a load would refuse
+   is never answered installed. A refusal here answers the judge's refusal, the file
+   laid.
+5. **The outcome is recorded and answered.** Every outcome's `admin.log` line names the
+   loop, and its cap, as `loop` and `max_decodes` where the input read, and from the
+   rename on the sha256 and the byte count laid, a refusal at step 4 included, so the
+   log names what stands in place of the old loop (section 8). The answer is
+   `LoopInstalled`, naming `sha256`, `bytes`, `name` and `max_decodes`.
 
 A refusal before the rename leaves the agent's folder as it stood: a `loop/` the install
 made is removed through the agent's folder's descriptor, so a folder left closed or empty
 never refuses a later install, load or read.
 
-**`read-loop` reads it back**, on the operator's words of 2026-11-29: "it needs to be in
-and out". It takes no lock, not even the brief shared hold `show` takes, so it never
+**`read-loop` reads one loop back, or lists them**, on the operator's words of
+2026-11-29: "it needs to be in and out". It reads one line on standard input within 30
+seconds, at most 128 bytes with its newline, exactly `{"name":"<name>"}` or
+`{"list":{}}`, the newline optional, else `LoopRefused` naming `input`, before it opens
+anything. It takes no lock, not even the brief shared hold `show` takes, so it never
 waits on a holder, and it writes nothing in the agent's folder. It judges the loop
-folder with the load's own judge, which opens only `wires.py` in it and reads at most
-one byte past 256 KiB. It answers on standard output:
+folder with the load's own judge, which reads a wire file at most one byte past 256
+KiB. Its `admin.log` line names the loop asked as `loop`. It answers on
+standard output:
 
-- **No loop:** where the agent's folder or `loop/` does not stand, `NoLoop`, alone, at
-  exit 0. The agent's folder is judged first, as the load judges it, so one out of its
-  shape refuses even where no `loop/` stands.
-- **A laid loop:** where the file stands and judges, at exit 0, `LoopLaid` on one line,
-  then exactly the bytes read, then nothing. `LoopLaid` names `sha256` and `bytes` of
-  those bytes, and `laid`, the file's modification time read from the judged descriptor,
-  in UTC (RFC 3339, to the second). The bytes are the answer, so where the write of the
-  line or the bytes fails, the program exits non-zero.
+- **No loop:** where the agent's folder or `loop/` does not stand, or no loop of the
+  name is laid, `NoLoop`, alone, at exit 0, and a list `LoopsListed` with no loop. The
+  agent's folder is judged first, as the load judges it, so one out of its shape refuses
+  even where no `loop/` stands.
+- **A laid loop:** where the loop stands and judges, at exit 0, `LoopLaid` on one line,
+  then exactly the wire file's bytes, then nothing. `LoopLaid` names `sha256` and
+  `bytes` of those bytes, `laid`, the wire file's modification time read from the
+  judged descriptor, in UTC (RFC 3339, to the second), `name` and `max_decodes`. The
+  bytes are the answer, so where the write of the line or the bytes fails, the program
+  exits non-zero.
+- **The list:** at exit 0, `LoopsListed`, every laid loop by `name`, `sha256`, `bytes`,
+  `laid` and `max_decodes`, in name order, with no bytes after it.
 - **A refusal:** where the judge refuses, that refusal at exit 1, so a reader is told
-  why a load would refuse. That covers a piece out of shape, a `loop/` with no wire file,
-  an empty file, a file of more than one link, and a file past the bound.
+  why a load would refuse. That covers a piece out of shape, a wire file with no cap, a
+  ninth loop, `wires.py`, an empty file, a file of more than one link, and a file past
+  the bound. A read by name lists the laid loops as the load does and judges the one
+  named; a list judges every one.
+
+**`remove-loop` removes one laid loop**, on the operator's approval of 2026-12-17.
+Without it, a mistyped name would hold one of the 8 places until the agent is made
+again. It is its own line rather than a form of `install-loop`'s frame, so each line's
+judge stays exact and an operator can grant installs without removals. Its steps:
+
+1. **Its line is read first**, before any lock or any look: `{"name":"<name>"}` alone,
+   the name under the grammar above and not `wires`, read as `read-loop`'s line is read,
+   at most 128 bytes within 30 seconds of its start. The list's line and any other
+   refuse `LoopRefused` naming `input`.
+2. **The invocation lock is taken**, as `install-loop` takes it, so a removal beside a
+   load, an install or another removal refuses `InvocationInFlight`.
+3. **The agent's folder is judged** as `read-loop` judges it, and where it or `loop/`
+   does not stand the answer is `NoLoop`. Then `loop/` and its laid names are judged as
+   the load judges them: a folder the load would refuse removes nothing and refuses
+   `BoundaryUnverified`, naming why on standard error.
+4. **The loop is looked for by its name.** A name not laid answers `NoLoop`, and a
+   stray cap with no wire file beside it is no loop and is left. A laid one is judged as
+   the load judges it, and a refusal there removes nothing.
+5. **Its wire file is unlinked, then its cap, and `loop/` is synced.** A kill between
+   the two leaves a stray cap, which is no loop. The answer is `LoopRemoved` naming the
+   loop, and the act's `admin.log` line names the removed wire file's `sha256` and
+   `bytes` and the loop as `loop`.
+
+**No running agent changes.** The load read its loops once, and the next load runs what
+is laid, as an install's change is taken. Removing the last loop is allowed, and a
+serving load then refuses as one with no loop laid does. **The removal does not look
+at the routes.** Admin cannot read the routes standing in state without a run, so a
+route naming a removed loop is refused at the next load, as one naming a loop never
+laid is. Weaver Web removes a loop only after it lays routes that no longer name it,
+and the list lets it check that.
 
 **The schema, laid.**
 
@@ -2065,24 +2147,6 @@ to fail when the inventory's look is dropped. A diagnostic load's inventory open
 whatever the kind, and the diagnostic inventory then refuses naming `state-schema`.
 
 **The prompt and the save points.**
-
-**Several loops, by name**, from the operator contract's version 10 (section 8.9 there,
-`weaver-harness-loop-contract` section 2.5). `loop/` holds up to `LOOPS_LAID` (8) wire
-files, each `loop/<name>.py` under the name grammar `[a-z0-9-]{1,64}`, each beside
-`loop/<name>.cap`, its decode cap, the decimal `max_decodes` from 1 to 63 and a newline,
-both judged as `loop/wires.py` is today. `install-loop` reads the name and the cap in
-its frame's line, `{"length":N,"sha256":"<hex>","name":"<name>","max_decodes":C}`,
-`max_decodes` absent for 8, never as an argument, since the strict sudo rule takes none
-a caller chooses. It lays the two files by the same temporary-file and rename steps,
-replacing that name's two alone, and refuses `LoopRefused` for a name outside the
-grammar, a cap out of range, or a ninth name. `read-loop` reads one line on standard
-input within 30 seconds, as `release-turn` reads its own, `{"name":"<name>"}`, at most
-128 bytes with its newline, else `LoopRefused` naming `input`, and reads back that
-loop, answering `NoLoop` where none of
-that name is laid. A serving load carries every laid loop on the enter
-(`weaver-harness-Spec` section 2.5). `loop/wires.py` retires in the code act that lays
-named loops, and an agent laid with it is recreated, as no old layout is carried
-forward.
 
 **The held turn: `release-turn` and `refuse-turn`**, on the operator's ruling of
 2026-12-16 at 02:54 UTC (`weaver-admin-operator-contract` section 8.17, whose state
@@ -2258,9 +2322,10 @@ cases.
 
 **`install-state` is `seed` renamed**, on the operator's ruling of 2026-12-11, "Seed is
 renamed Install state". The old word `seed` stays an alias of `install-state` while the
-service speaks version 8 or 9: the same verb, the same input and the same answers,
+service speaks version 8, 9 or 10: the same verb, the same input and the same answers,
 reached by its own fixed line, which an operator's rule grants beside
-`install-state`'s. The act that opens version 10 removes it (`weaver-admin-operator-contract` section 8.16). The
+`install-state`'s. The act that opens version 11 removes it
+(`weaver-admin-operator-contract` section 8.16). The
 binding `Seeding` and the answers `PromptSeeded` and `StateSeeded` keep their names in
 this act.
 
@@ -4879,32 +4944,36 @@ agent's own**, on the same ruling. A verb that changes the agent, a load, an unl
 stop that closes a turn, goes on the trace with its cause, the uid sudo reports, through
 the harness, per section 2. Boundary activity that changes nothing in the agent goes
 here: a refused verb, a read-only verb, `show` and `read-loop` among them, an
-`install-loop`, a `gate-request`, a `gate-adopt` and a `lay-schema`, a `stop` answered
-at rest, and the trace relay's connects, replacements, refusals and disconnects, never a
-line per streamed record. **Every act but the four reads whose record is queued also
-reaches the trace, timed, at a later load**, as the `admin.act` record this crate
-composes and the harness writes (below), so the boundary's acts stand on the agent's
-record as well as here. An act whose record could not be queued names `unqueued` on its
-line here and reaches no trace, and one whose failed append could not be undone names
-`unrestored` and may reach it (below). Each such line carries the wall time, the command
-line, the caller's uid, what was asked, the boundary file's digest in force, and the
-outcome. **An `install-loop`'s line also names the sha256 and the byte count it laid**,
-a `gate-adopt`'s the sha256 of the config it laid, and a `lay-schema`'s the sha256 and
-the byte count it laid or found laid, the frame's `version` and `origin`, and which of
-the file and the declaration's `[state-schema]` it wrote (section 4, the schema, laid).
-A loop's install changes nothing in a running agent, and the loop reaches the trace at
-the next load, as the `load` event's composer (`weaver-trace-Spec` section 3). **The
-boundary file's digest is absent where no boundary file was read**, a missing or malformed `roles.toml` among
-them, and the line says so rather than inventing a value. **A refusal before the agent's
-root is admitted has no `admin.log` to reach**: a malformed name or `NoSuchAgent` names
-no agent whose territory this crate may write, so that refusal goes to standard error
-alone, beside the answer object, and to no log. **The relay's lines carry a schema of
-their own**, on #73's second item: the wall time, `actor` naming the relay, the agent,
-the event (`connect`, `replaced`, `refused`, `disconnect`, `truncated`, `ended`), the
-peer's uid where a peer stood, the boundary digest and a detail, and none of an
-invocation's fields, no command line and no sudo cause existing in a process that
-outlived its load. **Every line of either writer is one `write` on a descriptor opened
-for appending**, so an invocation's line and the relay's never interleave.
+`install-loop`, a `remove-loop`, a `gate-request`, a `gate-adopt` and a `lay-schema`, a
+`stop` answered at rest, and the trace relay's connects, replacements, refusals and
+disconnects, never a line per streamed record. **Every act but the four reads whose
+record is queued also reaches the trace, timed, at a later load**, as the `admin.act`
+record this crate composes and the harness writes (below), so the boundary's acts stand
+on the agent's record as well as here. An act whose record could not be queued names
+`unqueued` on its line here and reaches no trace, and one whose failed append could not
+be undone names `unrestored` and may reach it (below). Each such line carries the wall
+time, the command line, the caller's uid, what was asked, the boundary file's digest in
+force, and the outcome. **An `install-loop`'s line also names the sha256 and the byte
+count it laid**, and the loop it named and its cap as `loop` and `max_decodes`, a
+`read-loop`'s the loop it was asked for as `loop`, a `remove-loop`'s the loop it was
+asked for as `loop` and, where it removed one, the removed wire file's sha256 and byte
+count, a `gate-adopt`'s the sha256 of the config it laid, and a `lay-schema`'s the
+sha256 and the byte count it laid or found laid, the frame's `version` and `origin`, and
+which of the file and the declaration's `[state-schema]` it wrote (section 4, the
+schema, laid). A loop's install changes nothing in a running agent, and the loop reaches
+the trace at the next load, as the `load` event's composer and its `loops`
+(`weaver-trace-Spec` section 3). **The boundary file's digest is absent where no
+boundary file was read**, a missing or malformed `roles.toml` among them, and the line
+says so rather than inventing a value. **A refusal before the agent's root is admitted
+has no `admin.log` to reach**: a malformed name or `NoSuchAgent` names no agent whose
+territory this crate may write, so that refusal goes to standard error alone, beside the
+answer object, and to no log. **The relay's lines carry a schema of their own**, on
+#73's second item: the wall time, `actor` naming the relay, the agent, the event
+(`connect`, `replaced`, `refused`, `disconnect`, `truncated`, `ended`), the peer's uid
+where a peer stood, the boundary digest and a detail, and none of an invocation's
+fields, no command line and no sudo cause existing in a process that outlived its load.
+**Every line of either writer is one `write` on a descriptor opened for appending**, so
+an invocation's line and the relay's never interleave.
 
 **What is logged is the charter's set.** Transitions directed and their outcomes,
 refusals issued, rollbacks with what each act undid or could not, and workers started

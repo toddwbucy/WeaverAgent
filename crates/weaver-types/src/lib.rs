@@ -72,6 +72,8 @@
 //!         LifecycleAnswer::State { .. } => "state",
 //!         LifecycleAnswer::LoopInstalled { .. } => "loop_installed",
 //!         LifecycleAnswer::LoopLaid { .. } => "loop_laid",
+//!         LifecycleAnswer::LoopsListed { .. } => "loops_listed",
+//!         LifecycleAnswer::LoopRemoved { .. } => "loop_removed",
 //!         LifecycleAnswer::NoLoop => "no_loop",
 //!         LifecycleAnswer::GateRequest { .. } => "gate_request",
 //!         LifecycleAnswer::GateAdopted { .. } => "gate_adopted",
@@ -140,6 +142,7 @@ pub mod admin_act;
 mod config;
 pub mod conversation;
 mod identity;
+pub mod laid_loop;
 pub mod state_flow;
 mod wire;
 pub mod write_grammar;

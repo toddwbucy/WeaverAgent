@@ -309,6 +309,7 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -484,6 +485,7 @@ fn a_refused_ask_reaches_the_record() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -628,6 +630,7 @@ fn the_elision_event_carries_the_span_the_loop_named() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -802,6 +805,7 @@ fn a_turn_authors_the_whole_bracket() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -1056,6 +1060,7 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -1337,6 +1342,7 @@ fn tool_rounds(scale: Option<f32>) {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -1608,6 +1614,7 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -1822,6 +1829,7 @@ fn each_field_intermediate_authors_its_event() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: Some(2),
                 surprisal: false,
@@ -2172,6 +2180,7 @@ fn dial_mid_stream_ending(
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -2706,6 +2715,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -4228,6 +4238,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -4494,6 +4505,7 @@ fn stop_dialed_mid_stream(latched: bool) {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -5006,6 +5018,7 @@ fn loaded_recorder() -> (crate::record::Record, Author) {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -5477,6 +5490,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -5749,6 +5763,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -5988,6 +6003,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,

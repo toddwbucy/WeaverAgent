@@ -215,6 +215,7 @@ fn seeding_enter(
 ) -> LifecycleDirective {
     LifecycleDirective::Enter {
         payload: Box::new(weaver_types::EnterPayload {
+            loops: Vec::new(),
             session: weaver_types::SessionId("s-seed".into()),
             run: weaver_types::RunId("r-seed".into()),
             spu_instruction: None,

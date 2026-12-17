@@ -2077,8 +2077,10 @@ pub enum LifecycleAnswer {
     Validated,
     State { state: AgentState, load: Option<Box<LoadFacts>>, constituents: Vec<u32> },
     InTransition,
-    LoopInstalled { sha256: String, bytes: u64 },
-    LoopLaid { sha256: String, bytes: u64, laid: String },
+    LoopInstalled { sha256: String, bytes: u64, name: String, max_decodes: u8 },
+    LoopLaid { sha256: String, bytes: u64, laid: String, name: String, max_decodes: u8 },
+    LoopsListed { loops: Vec<ListedLoop> },
+    LoopRemoved { name: String },
     NoLoop,
     GateRequest { request: String },
     GateAdopted { agent: String, agent_id: String, sha256: String },
@@ -2225,17 +2227,37 @@ the manifest. The three verbs mirror the command line as `SavePointVerb`, `Resto
 in and out (`weaver-admin-Spec` section 4, the loop folder, and
 `weaver-admin-operator-contract` section 8.9). The two command lines add no directive:
 neither reaches the worker, and admin answers each itself.
-- **`LoopInstalled`** answers an install: the sha256 and the byte count laid.
-- **`LoopLaid`** answers a read where a loop is laid. It names the sha256 and the byte
-  count of the bytes read, and `laid`, the file's modification time in UTC, RFC 3339 to
-  the second. It is the one answer followed by more than itself on standard output:
-  exactly `bytes` raw bytes after its line.
-- **`NoLoop`** answers a read where the agent's folder or `loop/` does not stand.
-- **`LoopRefused`** refuses an install's input before a byte is laid. `cause` names
-  which part failed:
+- **`LoopInstalled`** answers an install: the sha256 and the byte count laid, and the
+  loop's `name` and `max_decodes`.
+- **`LoopLaid`** answers a read where the loop asked for is laid. It names the sha256
+  and the byte count of the bytes read, `laid`, the wire file's modification time in
+  UTC, RFC 3339 to the second, and the loop's `name` and `max_decodes`. It is the one
+  answer followed by more than itself on standard output: exactly `bytes` raw bytes
+  after its line.
+- **`LoopsListed`** answers a read asking for the list, from the operator contract's
+  version 10: every laid loop as a `ListedLoop`, `{"name","sha256","bytes","laid",
+  "max_decodes"}` in that order and no other member, in name order, none where none is
+  laid.
+- **`LoopRemoved`** answers `remove-loop` where it removed the loop named: the loop's
+  `name`, on the operator's approval of 2026-12-17 (`weaver-admin-Spec` section 4,
+  `remove-loop`). The line adds no directive, and admin answers it itself.
+- **`NoLoop`** answers a read or a removal where the agent's folder or `loop/` does not
+  stand, or no loop of the name asked is laid.
+- **`LoopRefused`** refuses an install's input before a byte is laid, or a read's or a
+  removal's line before anything is opened. `cause` names which part failed:
   - `frame`: the line, or the count of the bytes;
   - `digest`: the bytes' sha256 against the line's;
-  - `encoding`: bytes that are not UTF-8, or that hold a NUL.
+  - `encoding`: bytes that are not UTF-8, or that hold a NUL;
+  - `input`: a read's line that is not `{"name":"<name>"}` or `{"list":{}}`, a
+    removal's that is not `{"name":"<name>"}`, or either past 128 bytes;
+  - `name`: a name outside the grammar `[a-z0-9-]{1,64}`, or `wires`;
+  - `cap`: a cap outside 1 to 63, or written with a leading zero;
+  - `count`: a ninth name, where 8 are laid.
+
+  The module `laid_loop` holds the grammar, the bounds (`LOOPS_LAID` 8, the name's 64
+  bytes, the cap's default 8 and its most 63, the read's line 128 bytes), the read's
+  line judged by `read_loop_line`, and the two shapes `ListedLoop` and `LaidLoop`, each
+  refusing an unknown member.
 
   A folder out of shape is `BoundaryUnverified`, as at a load.
 
@@ -2563,6 +2585,10 @@ pub enum LoopInput {
     Frame,
     Digest,
     Encoding,
+    Input,
+    Name,
+    Cap,
+    Count,
 }
 
 pub enum SchemaInput {
@@ -2620,6 +2646,7 @@ pub struct EnterPayload {
     pub wind_down_bound: Option<u64>,
     pub turn_context: TurnContext,
     pub wires: Option<WiresElection>,
+    pub loops: Vec<LaidLoop>,
     pub acts: Option<HandedActs>,
     pub schema: Option<CarriedSchema>,
     pub conversations: Vec<ConversationLine>,
@@ -2790,11 +2817,23 @@ runner's `hello` (`weaver-harness-loop-contract`). It is absent under a diagnost
 alone, never null: a serving binding with no loop folder is refused before the enter. An
 unknown member of it refuses. The interpreter and the grant are not in it: the launcher
 reads them from the grant file the stack laid (`weaver-harness-Spec` section 2.5).
-**From the loop seam's version 6, `loops` replaces `wires`** (`weaver-admin-Spec`
-section 4, several loops): an array of every laid loop, 1 to `LOOPS_LAID` (8), in name
-order, each `{"name","path","sha256","max_decodes"}`, the name under the grammar
-`[a-z0-9-]{1,64}` and `max_decodes` from 1 to 63, no name twice. It is absent under a
-diagnostic binding alone, as `wires` is, and an unknown member refuses.
+**`loops` rides the enter from the operator contract's version 10** (`weaver-admin-Spec`
+section 4, several loops, by name), beside `wires`: an array of every laid loop, 1 to
+`LOOPS_LAID` (8), in name order, each a `LaidLoop`,
+`{"name","file","sha256","max_decodes"}`, the name under the grammar `[a-z0-9-]{1,64}`
+other than `wires`, `file` the wire file's path as admin read it, as `wires` names it,
+`sha256` the lowercase hex sha256 of the bytes admin read, and `max_decodes` from 1 to
+63, no name twice. `wires` names the one the run composes with, the loop `default` where
+it is laid and the first by name otherwise. It is empty and absent on the wire under a
+`Seeding` or diagnostic binding, and an unknown member of a loop refuses. **The harness
+judges it at the enter** (`EnterPayload::well_formed`, by `laid_loop::loops_admitted`):
+more than 8, out of name order or a name twice, a name, cap or digest out of its shape,
+an empty `file`, or any loop under a `Seeding` or diagnostic binding refuses the enter
+`Malformed` before anything is taken. That a serving enter carries a loop at all is
+admin's to judge, as it judges `wires`. The route grammar's loop name
+(`config::loop_name_admitted`) and its bound are this module's own, so a route never
+names a loop no install can lay. **From the loop seam's version 6, `loops` replaces
+`wires`** (`weaver-harness-Spec` section 2.5), one launcher per laid loop.
 
 **`schema` rides the enter as of 2026-12-11**, on the operator's rulings of that day that
 the agent owns its schema and nothing on the agent's side changes it: the laid schema
@@ -2996,15 +3035,15 @@ two, `InTransition` where another invocation holds the invocation lock, per
 `weaver-admin-Spec` section 3; and `Observe` has two, `InTransition` while a leave is
 pending, during pending Diagnostic setup, or while a refused partial Diagnostic run
 is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. Of the answers no directive maps, `install-loop` answers
-`LoopInstalled`, `read-loop` `LoopLaid` where a loop is laid or `NoLoop` where none
-is, `gate-request` `GateRequest`, `gate-adopt` `GateAdopted`, `install-state`
-`PromptSeeded` or `StateSeeded`, and its alias `seed` the same, `lay-schema`
-`SchemaLaid`,
-`read-prompt` `PromptHeld`, `NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points`
-`SavePoints`, and `check-model` `ModelChecked`, per `weaver-admin-Spec`
-section 4. A before-load
-refusal retaining no run keeps `State` with `Unloaded`. Any directive may answer
-a `LifecycleRefusal` instead, which is the second half of what one answer per request
+`LoopInstalled`, `read-loop` `LoopLaid` where the loop asked for is laid, `NoLoop`
+where it is not, or `LoopsListed` where the list is asked, `remove-loop` `LoopRemoved`
+or `NoLoop`, `gate-request` `GateRequest`,
+`gate-adopt` `GateAdopted`, `install-state` `PromptSeeded` or `StateSeeded`, and its
+alias `seed` the same, `lay-schema` `SchemaLaid`, `read-prompt` `PromptHeld`,
+`NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points` `SavePoints`, and
+`check-model` `ModelChecked`, per `weaver-admin-Spec` section 4. A before-load refusal
+retaining no run keeps `State` with `Unloaded`. Any directive may answer a
+`LifecycleRefusal` instead, which is the second half of what one answer per request
 means. `Validated` exists because validation reports an outcome without transitioning
 anything, per `weaver-admin-PRD` section 4.3, and answering it with a state would report
 a transition that did not happen.

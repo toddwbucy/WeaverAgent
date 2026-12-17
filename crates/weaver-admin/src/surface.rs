@@ -39,6 +39,9 @@ pub enum Request {
     InstallLoop(AgentName),
     /// Read the agent's loop wire file back, taking no lock.
     ReadLoop(AgentName),
+    /// Remove one laid loop named on standard input, under the invocation
+    /// lock, per `weaver-admin-Spec` section 4, `remove-loop`.
+    RemoveLoop(AgentName),
     /// Enter the system prompt, or the prompt and the agent's named state,
     /// from the frame on standard input, under one `Seeding` run, per
     /// `weaver-admin-Spec` section 4: `seed` renamed on the operator's ruling
@@ -99,6 +102,7 @@ impl Request {
             Request::ForceUnload(_) => "force-unload",
             Request::InstallLoop(_) => "install-loop",
             Request::ReadLoop(_) => "read-loop",
+            Request::RemoveLoop(_) => "remove-loop",
             Request::InstallState(_) => "install-state",
             Request::Seed(_) => "seed",
             Request::InstallTables(_) => "install-tables",
@@ -135,6 +139,7 @@ impl Request {
             | Request::SetConversation(agent)
             | Request::LaySchema(agent)
             | Request::ReadLoop(agent)
+            | Request::RemoveLoop(agent)
             | Request::ReadPrompt(agent)
             | Request::ListSavePoints(agent)
             | Request::GateKey(agent)
@@ -199,6 +204,7 @@ where
         "force-unload" => Ok(Request::ForceUnload(named(rest)?)),
         "install-loop" => Ok(Request::InstallLoop(named(rest)?)),
         "read-loop" => Ok(Request::ReadLoop(named(rest)?)),
+        "remove-loop" => Ok(Request::RemoveLoop(named(rest)?)),
         "install-state" => Ok(Request::InstallState(named(rest)?)),
         "seed" => Ok(Request::Seed(named(rest)?)),
         "install-tables" => Ok(Request::InstallTables(named(rest)?)),

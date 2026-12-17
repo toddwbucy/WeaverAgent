@@ -470,8 +470,10 @@ fn dispatch_with_plan(
 }
 
 /// **One verb, dispatched and recorded**, with `input` the standard input
-/// only `install-loop`, `gate-adopt`, `seed` and `restore` read (Spec
-/// section 2).
+/// the lines that read it read (Spec section 2): `install-loop`,
+/// `read-loop`, `remove-loop`, `gate-adopt`, `install-state`, `seed`,
+/// `install-tables`, `lay-schema`, the held turn's two, `set-conversation`
+/// and `restore`.
 fn dispatch_said(
     config: &ServiceConfig,
     request: surface::Request,
@@ -571,7 +573,11 @@ fn dispatch_said(
             "gate-adopt",
             gate_adopt(config, input, &mut laid, &mut after).map(Said::from),
         ),
-        surface::Request::ReadLoop(agent) => ("read-loop", read_loop(config, &agent)),
+        surface::Request::ReadLoop(agent) => ("read-loop", read_loop(config, &agent, input)),
+        surface::Request::RemoveLoop(agent) => (
+            "remove-loop",
+            remove_loop(config, &agent, input, &mut laid).map(Said::from),
+        ),
         surface::Request::ReadPrompt(_) => ("read-prompt", read_prompt(config)),
         surface::Request::ListSavePoints(_) => {
             ("list-save-points", list_save_points(config).map(Said::from))
@@ -729,6 +735,7 @@ fn dispatch_answer(
         | surface::Request::LaySchema(_)
         | surface::Request::Restore(_)
         | surface::Request::ReadLoop(_)
+        | surface::Request::RemoveLoop(_)
         | surface::Request::ReadPrompt(_)
         | surface::Request::ListSavePoints(_)
         | surface::Request::GateKey(_)
@@ -767,27 +774,40 @@ fn loop_place(
     Ok((folder, group.gid.as_raw()))
 }
 
-/// **`install-loop`**, per Spec section 4: the frame on `input` judged
-/// first, then the invocation lock, then the install. From the replace on,
-/// `laid` names what stands, for the outcome's `admin.log` line.
+/// **`install-loop`**, per Spec section 4 (several loops, by name): the
+/// frame on `input` judged first, its line naming the loop and its cap, then
+/// the invocation lock, then the install of that one loop. From the wire
+/// file's replace on, `laid` names what stands, for the outcome's
+/// `admin.log` line, which names the loop and its cap.
 fn install_loop(
     config: &ServiceConfig,
     agent: &AgentName,
     input: impl std::io::Read,
     laid: &mut Option<(String, u64)>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
-    let frame =
-        loop_folder::read_frame(input).map_err(|cause| LifecycleRefusal::LoopRefused { cause })?;
+    let (frame, named) = loop_folder::read_loop_frame(input).map_err(|cause| {
+        diag!("weaver-admin: install-loop: the frame on standard input does not judge ({cause:?})");
+        LifecycleRefusal::LoopRefused { cause }
+    })?;
+    loop_folder::note_named(&named.name, Some(named.max_decodes));
     let _invocation =
         start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::InstallLoop)?;
     let (folder, group) = loop_place(config, agent)?;
     let bytes = frame.bytes.len() as u64;
-    match loop_folder::install(&folder, nix::unistd::geteuid().as_raw(), group, &frame) {
+    match loop_folder::install(
+        &folder,
+        nix::unistd::geteuid().as_raw(),
+        group,
+        &frame,
+        &named,
+    ) {
         Ok(()) => {
             *laid = Some((frame.sha256.clone(), bytes));
             Ok(LifecycleAnswer::LoopInstalled {
                 sha256: frame.sha256,
                 bytes,
+                name: named.name,
+                max_decodes: named.max_decodes,
             })
         }
         Err(refused) => {
@@ -795,7 +815,13 @@ fn install_loop(
             if refused.laid {
                 *laid = Some((frame.sha256, bytes));
             }
-            Err(LifecycleRefusal::BoundaryUnverified)
+            Err(if refused.count {
+                LifecycleRefusal::LoopRefused {
+                    cause: weaver_types::LoopInput::Count,
+                }
+            } else {
+                LifecycleRefusal::BoundaryUnverified
+            })
         }
     }
 }
@@ -855,12 +881,42 @@ fn gate_adopt_with(
     Ok(adopted.answer)
 }
 
-/// **`read-loop`**, per Spec section 4: no lock, the load's own judge, and
-/// the bytes it read after the answer's line.
-fn read_loop(config: &ServiceConfig, agent: &AgentName) -> Result<Said, LifecycleRefusal> {
-    // **The agent's folder is judged first, as the load judges it**, so a
-    // read tells why a load would refuse. Then an agent's folder or `loop/`
-    // that does not stand holds no loop, whatever the agent's group.
+/// **`read-loop`'s line**: read to its end within its bound, or
+/// `LoopRefused` naming `input`, said on standard error.
+fn read_loop_input(
+    verb: &str,
+    mut input: impl std::io::Read,
+) -> Result<weaver_types::laid_loop::LoopRead, LifecycleRefusal> {
+    let refused = |why: &str| {
+        diag!("weaver-admin: {verb}: the standard input names no loop: {why}");
+        LifecycleRefusal::LoopRefused {
+            cause: weaver_types::LoopInput::Input,
+        }
+    };
+    let mut bytes = Vec::new();
+    let mut chunk = [0u8; 256];
+    loop {
+        match input.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                bytes.extend_from_slice(&chunk[..n]);
+                if bytes.len() > weaver_types::laid_loop::READ_INPUT_BOUND {
+                    return Err(refused("it passes 128 bytes"));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(refused(&format!("it does not read ({e})"))),
+        }
+    }
+    weaver_types::laid_loop::read_loop_line(&bytes).map_err(refused)
+}
+
+/// **Whether the agent's `loop/` stands**, for `read-loop` and `remove-loop`
+/// (Spec section 4): the agent's folder judged first, as the load judges it,
+/// so a read or a removal tells why a load would refuse. Then an agent's
+/// folder or `loop/` that does not stand holds no loop, whatever the agent's
+/// group.
+fn loop_folder_stands(config: &ServiceConfig, agent: &AgentName) -> Result<bool, LifecycleRefusal> {
     let Some(folder) = loop_folder::agent_folder(&config.root, &agent.0) else {
         diag!(
             "weaver-admin: the agent's root {} has no folder two levels above it",
@@ -871,28 +927,119 @@ fn read_loop(config: &ServiceConfig, agent: &AgentName) -> Result<Said, Lifecycl
     if std::fs::symlink_metadata(&folder).is_ok() {
         judge_ancestors(&folder, &[nix::unistd::geteuid().as_raw(), 0])?;
     }
-    match loop_folder::loop_stands(&folder, nix::unistd::geteuid().as_raw()) {
-        Ok(true) => {}
-        Ok(false) => return Ok(Said::from(LifecycleAnswer::NoLoop)),
-        Err(why) => {
-            diag!("weaver-admin: {why}");
-            return Err(LifecycleRefusal::BoundaryUnverified);
-        }
+    loop_folder::loop_stands(&folder, nix::unistd::geteuid().as_raw()).map_err(|why| {
+        diag!("weaver-admin: {why}");
+        LifecycleRefusal::BoundaryUnverified
+    })
+}
+
+/// **`remove-loop`**, per Spec section 4 (several loops, by name): its one
+/// line, `{"name":"<name>"}` alone, read first as `read-loop`'s is, then
+/// the invocation lock, then the removal of that one loop. `NoLoop` where
+/// it is not laid; `LoopRemoved` naming it otherwise, with `laid` naming the
+/// removed wire file's sha256 and byte count for the act's `admin.log`
+/// line. Removing the last loop is allowed: a serving load then refuses, as
+/// one with no loop laid does.
+fn remove_loop(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    input: impl std::io::Read,
+    laid: &mut Option<(String, u64)>,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let weaver_types::laid_loop::LoopRead::Named(name) = read_loop_input("remove-loop", input)?
+    else {
+        diag!(
+            "weaver-admin: remove-loop: the standard input asks the list, and a removal names one loop"
+        );
+        return Err(LifecycleRefusal::LoopRefused {
+            cause: weaver_types::LoopInput::Input,
+        });
+    };
+    loop_folder::note_named(&name, None);
+    let _invocation =
+        start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::RemoveLoop)?;
+    if !loop_folder_stands(config, agent)? {
+        return Ok(LifecycleAnswer::NoLoop);
     }
     let (folder, group) = loop_place(config, agent)?;
-    match loop_folder::judge_reading(&folder, nix::unistd::geteuid().as_raw(), group) {
-        Ok(None) => Ok(Said::from(LifecycleAnswer::NoLoop)),
-        Ok(Some(judged)) => Ok(Said {
-            answer: LifecycleAnswer::LoopLaid {
-                sha256: judged.election.sha256.clone(),
-                bytes: judged.bytes.len() as u64,
-                laid: judged.laid(),
-            },
-            after: judged.bytes,
-        }),
+    remove_named(&folder, group, name, laid)
+}
+
+/// **The removal past the agent's group** (Spec section 4, `remove-loop`,
+/// steps 3 to 5): the loop named removed from `folder` under `group`, `laid`
+/// naming the removed wire file's sha256 and byte count for the act's
+/// `admin.log` line where one was removed.
+fn remove_named(
+    folder: &std::path::Path,
+    group: u32,
+    name: String,
+    laid: &mut Option<(String, u64)>,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    match loop_folder::remove(folder, nix::unistd::geteuid().as_raw(), group, &name) {
+        Ok(None) => Ok(LifecycleAnswer::NoLoop),
+        Ok(Some(removed)) => {
+            *laid = Some(removed);
+            Ok(LifecycleAnswer::LoopRemoved { name })
+        }
         Err(why) => {
             diag!("weaver-admin: {why}");
             Err(LifecycleRefusal::BoundaryUnverified)
+        }
+    }
+}
+
+/// **`read-loop`**, per Spec section 4 (several loops, by name): its one
+/// line read first, then no lock, the load's own judge, and the bytes of the
+/// loop named after the answer's line, or every laid loop listed with none.
+fn read_loop(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    input: impl std::io::Read,
+) -> Result<Said, LifecycleRefusal> {
+    let asked = read_loop_input("read-loop", input)?;
+    if let weaver_types::laid_loop::LoopRead::Named(name) = &asked {
+        loop_folder::note_named(name, None);
+    }
+    let none = || match asked {
+        weaver_types::laid_loop::LoopRead::Named(_) => LifecycleAnswer::NoLoop,
+        weaver_types::laid_loop::LoopRead::List => {
+            LifecycleAnswer::LoopsListed { loops: Vec::new() }
+        }
+    };
+    if !loop_folder_stands(config, agent)? {
+        return Ok(Said::from(none()));
+    }
+    let (folder, group) = loop_place(config, agent)?;
+    let owner = nix::unistd::geteuid().as_raw();
+    let refused = |why: String| {
+        diag!("weaver-admin: {why}");
+        LifecycleRefusal::BoundaryUnverified
+    };
+    match &asked {
+        weaver_types::laid_loop::LoopRead::Named(name) => {
+            match loop_folder::judge_named(&folder, owner, group, name).map_err(refused)? {
+                None => Ok(Said::from(none())),
+                Some(judged) => Ok(Said {
+                    answer: LifecycleAnswer::LoopLaid {
+                        sha256: judged.election.sha256.clone(),
+                        bytes: judged.bytes.len() as u64,
+                        laid: judged.laid(),
+                        name: judged.name.clone(),
+                        max_decodes: judged.max_decodes,
+                    },
+                    after: judged.bytes,
+                }),
+            }
+        }
+        weaver_types::laid_loop::LoopRead::List => {
+            let judged = loop_folder::judge_laid(&folder, owner, group).map_err(refused)?;
+            Ok(Said::from(LifecycleAnswer::LoopsListed {
+                loops: judged
+                    .unwrap_or_default()
+                    .iter()
+                    .map(loop_folder::Judged::listed)
+                    .collect(),
+            }))
         }
     }
 }
@@ -1507,14 +1654,17 @@ fn judge_laid_schema(
     Ok(())
 }
 
-/// **The loop admin finds standing, judged by `validate` and `load`**, per
-/// Spec section 4: under a serving binding the agent's own folder beside the
-/// config base is looked in for `loop/`, and where it stands in its shape
-/// the enter carries the wire file's path and digest. **Every serving agent
-/// runs a Python loop**, so where the folder or `loop/` does not stand the
-/// binding refuses `ConfigInvalid` naming `loop`, said on standard error, and
-/// no run starts. A piece out of its shape refuses `BoundaryUnverified`, said
-/// on standard error. A diagnostic binding looks at nothing and carries none.
+/// **The loops admin finds laid, judged by `validate` and `load`**, per Spec
+/// section 4 (several loops, by name): under a serving binding the agent's
+/// own folder beside the config base is looked in for `loop/`, and where it
+/// stands in its shape the enter carries every laid loop, by name with its
+/// path, digest and cap, and names in `wires` the one the run composes with
+/// until the loop's routing lands: `default` where it is laid, else the
+/// first by name. **Every serving agent runs a Python loop**, so where the
+/// folder or `loop/` does not stand, or it holds no loop, the binding refuses
+/// `ConfigInvalid` naming `loop`, said on standard error, and no run starts.
+/// A piece out of its shape refuses `BoundaryUnverified`, said on standard
+/// error. A diagnostic binding looks at nothing and carries none.
 fn judge_loop(
     config: &ServiceConfig,
     agent: &AgentName,
@@ -1548,12 +1698,18 @@ fn judge_loop(
             );
             LifecycleRefusal::BoundaryUnverified
         })?;
-    let judged = loop_folder::judge(&folder, nix::unistd::geteuid().as_raw(), group.gid.as_raw())
-        .map_err(|why| {
-        diag!("weaver-admin: {why}");
-        LifecycleRefusal::BoundaryUnverified
-    })?;
-    let Some(wires) = judged else {
+    let judged =
+        loop_folder::judge_laid(&folder, nix::unistd::geteuid().as_raw(), group.gid.as_raw())
+            .map_err(|why| {
+                diag!("weaver-admin: {why}");
+                LifecycleRefusal::BoundaryUnverified
+            })?
+            .unwrap_or_default();
+    let Some(composed) = judged
+        .iter()
+        .find(|one| one.name == weaver_types::laid_loop::DEFAULT_NAME)
+        .or_else(|| judged.first())
+    else {
         diag!(
             "weaver-admin: config invalid: no loop is laid in {}, and a serving agent runs one",
             folder.join("loop").display()
@@ -1562,7 +1718,8 @@ fn judge_loop(
             field: Some(weaver_types::FieldName("loop".into())),
         });
     };
-    inventory.wires = Some(wires);
+    inventory.wires = Some(composed.election.clone());
+    inventory.loops = judged.iter().map(loop_folder::Judged::laid_loop).collect();
     Ok(())
 }
 
@@ -3065,6 +3222,7 @@ fn enter_envelope(
                 // **The loop admin found standing** (Spec section 4), judged
                 // by the inventory above under a serving binding alone.
                 wires: inventory.wires.clone(),
+                loops: inventory.loops.clone(),
                 // **The laid schema rides every enter whose inventory judged
                 // one** (`weaver-admin-harness-contract` section 3): the
                 // bytes' sha256 and count as read, and the declaration's
@@ -4904,6 +5062,7 @@ fn record_laid_into(
         emptied: timed.is_some() && conversations::take_emptied(),
         held: timed.as_ref().and_then(|_| held_turn::take_noted()),
         setting: timed.as_ref().and_then(|_| conversations::take_setting()),
+        named: timed.as_ref().and_then(|_| loop_folder::take_named()),
         timed,
         queued,
     });

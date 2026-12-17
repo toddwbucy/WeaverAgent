@@ -11,7 +11,7 @@
 
 use weaver_types::write_grammar::{EntriesBreak, StateEntriesBreak};
 use weaver_types::{
-    AgentName, FIXED_TABLES, LifecycleAnswer, LifecycleRefusal, LoopInput, TablePart, TablesInput,
+    AgentName, FIXED_TABLES, LifecycleAnswer, LifecycleRefusal, TablePart, TablesInput,
 };
 
 use crate::prompt_seed::{EntriesFault, InstallWord, StateEntries};
@@ -20,7 +20,7 @@ use crate::{ServiceConfig, Standing, inventory, loop_folder, save_points};
 const WORD: InstallWord = InstallWord::InstallTables;
 
 /// `TablesRefused` naming `cause`, and `table` where the fault is one of the
-/// nine's (the planning seat's answer of 2026-12-17, q-mxrd3963).
+/// nine's (the planning seat's answer of 2026-12-17).
 fn refused(cause: TablesInput, table: Option<&str>) -> LifecycleRefusal {
     LifecycleRefusal::TablesRefused {
         cause,
@@ -83,9 +83,9 @@ pub(crate) fn install(
     // Step 1, before any lock: the frame, then its object's shape.
     let frame = loop_folder::read_tables_frame(input).map_err(|cause| {
         let cause = match cause {
-            LoopInput::Frame => TablesInput::Frame,
-            LoopInput::Digest => TablesInput::Digest,
-            LoopInput::Encoding => TablesInput::Encoding,
+            loop_folder::FrameFault::Frame => TablesInput::Frame,
+            loop_folder::FrameFault::Digest => TablesInput::Digest,
+            loop_folder::FrameFault::Encoding => TablesInput::Encoding,
         };
         diag!("weaver-admin: {verb}: the frame on standard input does not judge ({cause:?})");
         refused(cause, None)

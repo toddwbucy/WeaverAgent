@@ -2812,6 +2812,19 @@ impl Harness {
             None => compiled,
         };
         let elections = weaver_trace::Elections {
+            // **Every laid loop the enter carried**, in its order, which is
+            // name order (`weaver-trace-Spec` section 3); none under a
+            // diagnostic binding.
+            loops: payload
+                .loops
+                .iter()
+                .map(|laid| weaver_trace::LaidLoopIdentity {
+                    name: laid.name.clone(),
+                    file: laid.file.clone(),
+                    sha256: laid.sha256.clone(),
+                    max_decodes: laid.max_decodes,
+                })
+                .collect(),
             // **Two members are not elections and arrive by a third route**,
             // per Spec section 6.1: the member stands where its end arrived
             // on this enter, and the composer is what the binary handed

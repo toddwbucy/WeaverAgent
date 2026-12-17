@@ -65,6 +65,7 @@ fn event(kind: Kind, turn: Option<&str>, payload: Option<Payload>) -> Event {
 
 fn elections() -> Payload {
     Payload::Elections(Box::new(weaver_trace::Elections {
+        loops: Vec::new(),
         residual_readout: false,
         field: None,
         surprisal: false,

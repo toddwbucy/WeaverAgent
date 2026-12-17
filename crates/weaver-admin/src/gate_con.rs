@@ -800,9 +800,9 @@ pub(crate) fn request(keys: &Keys, who: &Enrollment) -> Result<LifecycleAnswer, 
 pub(crate) fn read_answer(input: impl std::io::Read) -> Result<Vec<u8>, LifecycleRefusal> {
     let frame = crate::loop_folder::read_frame_within(input, ANSWER_BOUND).map_err(|cause| {
         let cause = match cause {
-            weaver_types::LoopInput::Frame => GateCause::Frame,
-            weaver_types::LoopInput::Digest => GateCause::Digest,
-            weaver_types::LoopInput::Encoding => GateCause::Encoding,
+            crate::loop_folder::FrameFault::Frame => GateCause::Frame,
+            crate::loop_folder::FrameFault::Digest => GateCause::Digest,
+            crate::loop_folder::FrameFault::Encoding => GateCause::Encoding,
         };
         refused(cause, None, "")
     })?;
