@@ -194,16 +194,18 @@ sql = "SELECT a.value, b.value FROM entries a, entries b ORDER BY a.key, b.key"
 
 [[query]]
 name = "first_past"
-sql = "SELECT x AS a, x AS b FROM (SELECT {} AS x)"
-"#,
-        generated("40000", "x")
+sql = "SELECT key AS a, key AS b FROM entries WHERE length(key) = 40000"
+"#
     ));
     let long = format!("\"{}\"", "v".repeat(1000));
     let keys: Vec<String> = (0..10).map(|n| format!("k{n}")).collect();
-    let rows: Vec<(&str, &str)> = keys
+    // A `text` column of 40,000 bytes, which `first_past` selects twice.
+    let wide = "w".repeat(40_000);
+    let mut rows: Vec<(&str, &str)> = keys
         .iter()
         .map(|key| (key.as_str(), long.as_str()))
         .collect();
+    rows.push((wide.as_str(), "1"));
     entries(&mut store, &rows);
 
     let crossed = answered(&store, "crossed", "{}");

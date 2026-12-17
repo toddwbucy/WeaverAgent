@@ -2062,24 +2062,33 @@ fn a_halted_pass_answers_a_query_null_and_asks_nothing() {
 }
 
 /// **A query's time counts toward the pass's bound** (the contract's section
-/// 5), as the seat's other time does not: 600 ms in `query` against a 400 ms
-/// bound breaks the pass at its next wait, the `return`'s own send, so no
-/// `return` reaches the loop.
+/// 5, `weaver-harness-Spec` section 6), as the seat's other time does not: a
+/// seat holding each query 1.9 seconds, under the state seam's two-second
+/// answer bound, answers five queries inside the contract's 10 seconds, and
+/// the pass breaks on the sixth query's `return` send, the sum then past
+/// them, so no sixth `return` reaches the loop.
 ///
 /// Perturbation: leave the query's time out of the budget, as `seated`'s is;
-/// the return is then sent and this fails.
+/// the sixth return is then sent and this fails.
 #[test]
 fn a_querys_time_counts_toward_the_pass_bound() {
-    let (mut relay, far, lines) = made(quick());
+    let (mut relay, far, lines) = made(wide());
     let mut seat = stand();
-    seat.query_takes = Duration::from_millis(600);
-    let (result, after) = drive(&mut relay, &far, &mut seat, "x", |far| {
+    seat.query_takes = Duration::from_millis(1900);
+    let (result, returned) = drive(&mut relay, &far, &mut seat, "x", |far| {
         far.frame().expect("the pass");
-        far.ask(1, 0, "query", r#","name":"entry","params":{}"#);
-        far.frame()
+        let mut returned = 0;
+        for tag in 0..6 {
+            far.ask(1, tag, "query", r#","name":"entry","params":{}"#);
+            if far.frame().is_none() {
+                break;
+            }
+            returned += 1;
+        }
+        returned
     });
     assert!(lost(&result), "{result:?}");
-    assert_eq!(after, None, "no return reached the loop");
+    assert_eq!(returned, 5, "five returns, none for the sixth query");
     assert_eq!(
         lines.text(),
         format!("{PREFIX}the bound expired in a send\n")
