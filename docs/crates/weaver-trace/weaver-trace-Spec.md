@@ -499,7 +499,7 @@ pub struct Elections {
     pub lineage: Option<Lineage>,
     pub reset: Option<Reset>,
     pub stack: BTreeMap<String, String>,
-    pub boundary: String,
+    pub boundary: Option<String>,
     pub cause: Cause,
     pub library_path: Option<String>,
     pub turn_context: TurnContext,
@@ -823,7 +823,8 @@ construction validates, so the check has a mechanism rather than a promise.
 election and takes an argument.** An event renders as one flat object,
 `{"session":...,"run":0,"kind":"load","subsystem":"harness"}`, rather than nesting
 the envelope under a member of its own. The reason is the reader: this line is what
-an operator's tooling consumes, and every such consumer keys on `kind` first, so a
+Weaver Web and every reader after it consume, and every such consumer keys on `kind`
+first, so a
 nesting level between the line and its kind is a level every consumer pays on every
 event. Verified against serde 1.x that the flatten path preserves what section 2
 claims, one line with no interior newline, declaration order with `payload` last,
@@ -1273,20 +1274,24 @@ above, and a record older than this act lacks the members, which reads as those 
 being unrecoverable and never as a default. Neither is read from the deployment: the
 harness authors what the enter carried, as it authors the store's identity.
 
-**The `load` event declares its boundary and the cause of every change to the agent**,
-as of 2026-10-03, on the operator's rulings on #50 and #63, per the charter's section
-3.1. `boundary` is sha256 hex of the agent's boundary file, `roles.toml`, as admin read
-it at the inventory, copied from the enter. It is **marked boundary and never
-constitution**: it says who could read the run from outside, and it joins neither the
-declaration's digest nor the tuple, so granting a reader never makes the record another
-agent's. `cause` is who changed the agent, the uid sudo reports and nothing else, which
-person asked being WeaverWeb's record and never this one. It rides the `load` event, the
-`unload` event's `UnloadClose` where a leave asked, beside `forced_by` where a force
-joined another account's leave, the worker's own unwind after a fault carrying none,
-and a turn closed by the operator's stop or by the agent's unload, where `Stopped`
-carries it, the stop's cause or the leave's, and every other stop reason carries none. The harness authors all three from what
-admin handed it, admin never writing this record. A read or a refusal changes nothing in
-the agent and is admin's operations log's, never the trace's.
+**The `load` event declares the cause of every change to the agent**, as of 2026-10-03,
+on the operator's rulings on #50 and #63, per the charter's section 3.1. **`boundary`
+is no longer written.** It was sha256 hex of the agent's boundary file, `roles.toml`,
+which retired with the trace door on the operator's approval of 2026-12-17: the record's
+one reader on the agent's machine is the weaver-admin service, and no file of the
+agent's names it (`weaver-admin-operator-contract` section 8.5). The member stays in
+`Elections` as an `Option` skipped where absent, since a member is never retired
+(section 3's growth by addition), so a record older than the approval still reads. Its
+`boundary` is **marked boundary and never constitution** and joins neither the
+declaration's digest nor the tuple. `cause` is who changed the agent, the uid sudo
+reports and nothing else, which person asked being WeaverWeb's record and never this
+one. It rides the `load` event, the `unload` event's `UnloadClose` where a leave asked,
+beside `forced_by` where a force joined another account's leave, the worker's own unwind
+after a fault carrying none, and a turn closed by the operator's stop or by the agent's
+unload, where `Stopped` carries it, the stop's cause or the leave's, and every other
+stop reason carries none. The harness authors all three from what admin handed it, admin
+never writing this record. A read or a refusal changes nothing in the agent and is
+admin's operations log's, never the trace's.
 
 **The `load` event names its declaration by digest**, as of 2026-09-04 per issue #435,
 per the charter's section 3.1: `declaration` is sha256 hex of the declaration's bytes
@@ -1695,9 +1700,9 @@ admin saw it:
   never by value: `stdin` for a frame the verb read on standard input (an
   `install-loop`'s wire file, an `install-state`'s prompt or state form, a `lay-schema`'s
   schema file, a `gate-adopt`'s config, a `restore`'s name), `declaration` for
-  `agent.toml` as the inventory read it, and `boundary` for `roles.toml` where one was
-  read. Absent where the act read none of the
-  three. A further name is an amendment of this clause.
+  `agent.toml` as the inventory read it. Absent where the act read neither. A record
+  older than the operator's approval of 2026-12-17 may name `boundary`, the retired
+  boundary file `roles.toml`. A further name is an amendment of this clause.
 - `answer`, the lifecycle answer's `kind` where the act answered (`loaded`,
   `state_seeded`, ...), or `refused`, the lifecycle refusal's word where it refused,
   exactly one of the two.
@@ -2627,11 +2632,14 @@ from: weaver-trace
 to: trace-boundary-derived-not-stored
 ```
 
-**Whole events only.** The writer hands the sink one complete line plus its
-terminator per write and never a partial line, so a consumer's account truncates at
-an event boundary. Where the sink is a file opened append-only, the kernel's append
-semantics carry that, and where it is a pipe or a socket the writer's own framing
-does, a short write being retried to completion rather than reported as success.
+**Whole events only.** The sink is a connected socket into the weaver-admin service's
+intake (`weaver-admin-Spec` section 5). The writer hands it one complete line plus its
+terminator at a time and never a partial line, so a consumer's account truncates at an
+event boundary. The writer's own framing carries that, a short write being retried to
+completion rather than reported as success. The writer only writes the socket: the two
+flow lines the service sends the worker on it, `hold` and `go`, are the harness's
+(`weaver-admin-harness-contract` section 5, `weaver-harness-Spec` section 4), and this
+crate reads nothing from it.
 
 ```graph
 node: trace-whole-events-only
@@ -2688,9 +2696,13 @@ to: axiom-join-key-travels-with-the-work
 ```
 
 **A write that fails against a live process is named and surfaced, never
-swallowed**, per charter section 4.2. A tail lost to process death is the different
-failure the charter separates, and this crate reports the first and cannot report
-the second.
+swallowed**, per charter section 4.2. A service that stops or dies ends the run's sink,
+and the next write fails so (`weaver-harness-Spec` section 4). A tail lost to process
+death is the different failure the charter separates, and this crate reports the first
+and cannot report the second. **Past the sink, loss is the service's**: every line the
+worker has written and Weaver Web has not yet taken is lost where the service stops or
+dies or the machine loses power (`weaver-admin-operator-contract` section 8.5.5), and
+nothing in this crate can see or report it.
 
 ## 7. Open and drain
 
@@ -2717,10 +2729,10 @@ to: trace-no-path-taking-constructor
 **The receive site is `Recorder::receive`, declared in section 5, and it takes no
 flag argument.** It accepts an `OwnedFd` and nothing that could name a path.
 Close-on-exec is supplied by the harness at its own receive, per
-`weaver-admin-harness-contract` section 5, and append-only rides the open file
-description from admin's open. Neither flag is a type property of this crate, so
-neither is pinned here: what the pin reaches is the shape, one constructor
-returning a `Recorder` the rest of the crate cannot build another way.
+`weaver-admin-harness-contract` section 5. The sink is a connected socket, which has
+no seek to forbid, so no append-only flag is owed. The flag is not a type property of
+this crate, so it is not pinned here: what the pin reaches is the shape, one
+constructor returning a `Recorder` the rest of the crate cannot build another way.
 **That shape takes its pin in section 10, and the flag prohibition itself stays
 review's,** a call with the four declared arguments compiling being mechanical
 where the absence of every argument a flag could arrive as is not. The two are
@@ -3388,9 +3400,10 @@ to: trace-tee-no-turn-backpressure
   showing that cost material against the decode it precedes, which is the charter's
   staged entry condition read forward.
 - **The queue's high-water mark**, the depth at which pressure is reported rather
-  than the depth of the queue itself. Settled by a measurement against a real sink
-  at a real rate, which is the same measurement the back-pressure election of
-  `weaver-admin-operator-contract` section 3 waits on, and the two settle together.
+  than the depth of the queue itself. Settled by a measurement against the service's
+  intake at a real rate, which is the same measurement that sets the service's
+  `trace-buffer` default (`weaver-admin-operator-contract` section 8.5.2), and the two
+  settle together.
 - **The satellite types.** `Sequence`, `MonotonicNs`, `Subsystem`'s Rust
   spelling, `FieldName`, `WriteError`, `StopReason`, `OwnedFd`'s wrapper if
   one is taken, and from the trace act, `TemplateId`, `ModelId`,

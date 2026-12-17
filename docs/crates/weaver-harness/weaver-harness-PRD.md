@@ -61,8 +61,8 @@ interval in which worker code runs as anything else and the ordering has
 no subject. What survives, and what this paragraph is kept to say, is the reason the
 ordering never mattered. A descriptor passed over a Unix socket is a capability
 rather than a permission, the kernel runs no permission check at the receiving end,
-and possession is what custody of the sink rests on, so the worker appends to a file
-its own uid could not open. This is the sink's mechanism and not the coordination
+and possession is what custody of the sink rests on, so the worker writes into an
+intake its own uid could not open. This is the sink's mechanism and not the coordination
 channel's, which authenticates by credential since the inversion. A charter that
 says only that the
 harness runs as the agent leaves the mechanism protecting the trace unexplained,
@@ -406,10 +406,10 @@ The six sockets:
 
 **A fault the worker survives is a `fault` event, and the stream is its carrier.**
 The fault-carrier ruling of 2026-08-01 retired the alert exchange: with one
-outbound path carrying every event in order to the operator's sink, a second
+outbound path carrying every event in order to the record's sink, a second
 carrier for the same fact earned nothing. The harness authors the fault like every
-other event, no run blocks on anything downstream of the emission, and the
-operator's tooling keys on the fault fields and comes back by running a verb, per
+other event, no run blocks on anything downstream of the emission, and Weaver Web
+keys on the fault fields and comes back by running a verb, per
 `weaver-admin-operator-contract` section 6.
 
 The harness links `weaver-traits` and `weaver-types` as floor vocabulary, and links
@@ -592,47 +592,54 @@ only schema, and there is no second representation and no view this program take
 responsibility for: a consumer who wants rows, an index, or a front end builds one
 on the output, on the consumer's own compute.
 
-**Nothing on the turn path waits on the sink.** The harness reads its own trace from
-the working structure in RAM. Even a fast sink is too much latency to block a turn
-on, so the stream write runs off the hot path and a slow or failing sink never slows
-the interior read. The two are failure-isolated. Under pressure the stream side
+**The turn path waits on the sink only at the service's word.** The harness reads its
+own trace from the working structure in RAM. Even a fast sink is too much latency to
+block a turn on, so the stream write runs off the hot path and a failing sink never
+slows the interior read. The two are failure-isolated. Under pressure the stream side
 reports its growing queue rather than absorbing it, `weaver-trace-PRD` section 4.2
-leaves it no cadence to elect and no window to tune, and what may happen next is the
-marked election of `weaver-admin-operator-contract` section 3. It may never shed
+leaves it no cadence to elect and no window to tune, and what happens past the sink
+under a full buffer is the service's setting, which Weaver Web owns
+(`weaver-admin-operator-contract` sections 8.5.2 and 8.5.4). Under `hold`, the default,
+the service sends the worker `hold` and this crate takes no new turn until `go`, a turn
+already running finishing (`weaver-harness-Spec` section 4). It may never shed
 silently, because the trace is measurement data and a silently partial account
-renders a plausible and wrong story of the turn.
+renders a plausible and wrong story of the turn. A line the service holds and Weaver
+Web has not yet taken is lost where the service stops or dies or the machine loses
+power (`weaver-admin-operator-contract` section 8.5.5), as the writer's queue is lost
+at the worker's death.
 
-**Custody is structural, not policy.** The stream's sink is opened by
-`weaver-admin` under root, the role's principal, per
-`weaver-admin-operator-contract` section 3, and the record the stream accumulates
-lives on the operator's side of it. So the record is readable there with no
-harness involved, replay and audit are
-the operator's acts over the operator's storage, per `weaver-admin-PRD` sections 7
-and 8, and the agent that produced it holds nothing of its own.
+**Custody is structural, not policy.** The stream's sink is connected by
+`weaver-admin` under root, the role's principal, to the weaver-admin service's intake
+(`weaver-admin-Spec` section 5), and the record the stream accumulates lives past it:
+the service holds it in RAM until Weaver Web has stored it
+(`weaver-admin-operator-contract` section 8.5). So the record is readable there with
+no harness involved, replay and audit are acts over Weaver Web's store, per
+`weaver-admin-PRD` sections 7 and 8, and the agent that produced it holds nothing of
+its own.
 
-**The agent holds no route to the sink, twice over.** The first lock is the
-operator's provisioning, where the sink is a file: ownership, mode, and the
-directory's search bit deny the agent uid the path, verified by admin at load, so a
-tool the agent elects, the shell above all, cannot traverse to it. The kernel refuses
-the path lookup before anything else is consulted. The second is the descriptor
-discipline. **The harness never resolves a trace path.** The descriptor is opened by
-a `weaver-admin` principal and passed to the worker over the coordination socket
-using `SCM_RIGHTS`, so the harness receives a handle, never a path, and writes
-through it. The agent is never told the name and could not act on it if it were.
-Neither lock is redundant, because they answer different adversaries. The
-provisioning stops the agent's tool surface from reaching the sink. The descriptor
-discipline stops the harness from being the leak, since a component that never
-resolves a path holds no path to disclose and cannot be induced to open one. The
-write capability rides the descriptor rather than the mode, so custody takes
-nothing the agent needs for its own home directory and work.
+**The agent holds no route to the sink, twice over.** The first lock is the service's
+admission: it admits the intake from root's uid alone and sends the worker nothing on
+it but the two flow lines `hold` and `go`, so a tool the agent elects, the shell above
+all, can neither open an intake nor read the record back. The kernel's peer credential
+decides before anything else is consulted. The second is the descriptor discipline.
+**The harness never resolves a trace path.** The descriptor is connected by a
+`weaver-admin` principal and passed to the worker over the coordination socket using
+`SCM_RIGHTS`, so the harness receives a handle, never a path, and writes through it.
+The agent is never told the name and could not act on it if it were. Neither lock is
+redundant, because they answer different adversaries. The service's admission stops
+the agent's tool surface from reaching the record. The descriptor discipline stops the
+harness from being the leak, since a component that never resolves a path holds no
+path to disclose and cannot be induced to open one. The write capability rides the
+descriptor rather than a mode, so custody takes nothing the agent needs for its own
+home directory and work.
 
 **The trace descriptor is close-on-exec, and the crate is broken without it.**
 
 Without `O_CLOEXEC`, the trace descriptor would cross every later exec: the harness
 forks its organs, the gate among them, and the gate forks a shell per tool call
 (`weaver-gate-Spec` section 8), so a writable handle to the trace would reach the gate's
-image and from it every shell, and the agent would edit its own audit record through a
-descriptor requiring no path and passing no check.
+image and from it every shell, and the agent would write into its own audit record
+through a descriptor requiring no path and passing no check.
 
 The flag rides the descriptor and does not cross with a passed handle, so the
 receiving call is the only place it can be supplied and supplying it is this crate's

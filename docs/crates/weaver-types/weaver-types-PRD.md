@@ -160,8 +160,8 @@ enter, which is the integration the loop performs rather than a second reader of
 operator's declaration.
 
 **What the ruling leaves for the spec round, named rather than implied.** The
-un-freezable bound: knobs admin consumes on its side of the load, `trace-sink` above
-all, cannot be frozen into the worker binary without handing the agent the sink's name.
+un-freezable bound: knobs admin consumes on its side of the load cannot be frozen into
+the worker binary without handing the agent what admin alone should hold.
 The trace-kind parallel: builder event kinds as compile-time extensions, closed
 per-binary the way the config surface is declared per-binary. And the per-seam case:
 each organ contract owes the config-refusal case on its own `lifecycle-refusal` set,
@@ -402,9 +402,11 @@ carries it, its consumer being the tee the harness applies. The other three
 are read from the artifact
 rather than across a seam, which `weaver-admin-PRD` section 3 distinguishes in its own
 words, a field read out of a file and a definition drawn by a contract being answerable
-to different checks. `trace-sink` is consumed by admin at load, demanded into this
-section by `weaver-admin-operator-contract` and named by the builder-extension ruling as
-the un-freezable bound admin holds. `permission-mode` is retired by #29, the elected
+to different checks. `trace-sink` is retired on the operator's approval of 2026-12-17:
+the record's sink is the weaver-admin service's intake, which admin connects at every
+load and no declaration names (`weaver-admin-Spec` section 5), and a declaration that
+still names it refuses `ConfigInvalid` naming it (`weaver-types-Spec` section 2).
+`permission-mode` is retired by #29, the elected
 tool set and the shell's compiled command list being the permission. `tool-set` elects
 the registered tools, `sh` the one, judged at the parse (`weaver-types-Spec` section 2).
 
@@ -470,19 +472,19 @@ operator is not a node the graph carries. Both crates that touch the file declar
 rather than deferring it.
 
 Known fields, from the passes already done: the model binding, the tool set, the
-permission mode (retired by #29), the residual-readout election, the gate instruction, and the trace
-sink. Four joined after this sentence was written, the binding kind, the state
-election, the field election and the surprisal election, each named where this
-section argues it, so the set this section lists is ten today and this sentence is
-the six it stood at. The last three of those six arrived from the gate and
-operator-contract passes and from the trace pass rather than from this crate's own
-reasoning, which is the demand rule working as intended. The gate instruction names
-the seams the gate holds, two as of the egress ruling of 2026-08-07, and it travels
-the way the model binding does: the operator writes it, admin validates it, the
-harness carries it uninterpreted, and the gate resolves it, per `weaver-gate-PRD`
-section 10. The trace sink names where the stream lands, per
-`weaver-admin-operator-contract` section 3: the operator writes it, admin validates it
-and connects the stream to it at load, and no other crate reads it.
+permission mode (retired by #29), the residual-readout election, the gate instruction,
+and the trace sink (retired on 2026-12-17). Four joined after this sentence was written,
+the binding kind, the state election, the field election and the surprisal election,
+each named where this section argues it, so the set this section lists is ten today and
+this sentence is the six it stood at. The last three of those six arrived from the gate
+and operator-contract passes and from the trace pass rather than from this crate's own
+reasoning, which is the demand rule working as intended. The gate instruction names the
+seams the gate holds, two as of the egress ruling of 2026-08-07, and it travels the way
+the model binding does: the operator writes it, admin validates it, the harness carries
+it uninterpreted, and the gate resolves it, per `weaver-gate-PRD` section 10. The trace
+sink, which named where the stream lands, is retired: the stream goes to the
+weaver-admin service's intake at every load, and the service carries it to Weaver Web
+(`weaver-admin-operator-contract` section 8.5).
 
 Two of those fields are named in `weaver-harness-trace-contract`'s vocabulary clause,
 so the config file is already a declared dependency of a contract this crate is not
@@ -492,7 +494,7 @@ between other crates are written in.
 **The file's reader is a human writing it, and that is a requirement rather than a
 preference.** The operator hand-authors this declaration, often on a box under load and
 often while diagnosing why a load refused, and the fields it carries nest by nature: a
-binding with its settings, a set that is a list, elections, an instruction, a sink. So
+binding with its settings, a set that is a list, elections, an instruction. So
 the format this crate elects for it answers to a writer rather than to a parser, carries
 the declaration's nesting, and survives the comments an operator leaves for the next
 reader. **The parser's surface in the binary that runs as root is part of the
@@ -566,17 +568,6 @@ that left having been the one whose predicate a compromised group grant could wi
 the gate's agent-opened seam as a third, and what credential a registered tool presents
 on it is the tool-seam contract's, so this subsection states the shared rule and leaves
 the enumeration open rather than naming a consumer whose contract does not exist.
-**Admin's trace relay reads `peer-identity` from 2026-10-03**, on the operator's rulings
-on #50, and judges it against the one reader the agent's boundary file declares rather
-than by the shared allow-and-deny rule, so it draws the identity type and not the
-predicate, and `weaver-types-Spec` section 3.1 carries its request shape.
-
-**The trace door's stream is one vocabulary record, `trace-stream`**, defined here on
-the same rulings: the request a reader sends, the header the relay answers with, and the
-control lines it interleaves with the record's own lines, `TraceRequest`, `TraceHeader`,
-`TraceLine` and the `TraceControl` it wraps, of `weaver-types-Spec` section 3.1, are its
-satellites rather than four records, the way the token trio is carried, because no party
-draws one without the others. `weaver-admin-operator-contract` draws it.
 
 **Alongside the identity type, this crate carries the authorization predicate, and
 that is a deliberate exception to holding only data.** The rule that decides whether a
@@ -602,13 +593,6 @@ kind: vocabulary
 edge: defines
 from: weaver-types
 to: peer-identity
-
-node: trace-stream
-kind: vocabulary
-
-edge: defines
-from: weaver-types
-to: trace-stream
 
 edge: defines
 from: weaver-types

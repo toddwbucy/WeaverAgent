@@ -297,7 +297,10 @@ polls a capacity-wake descriptor while servicing its other work. No retained eve
 submitted again after Recorded. Fatal-report authoring uses its reserved entry and
 bounded shutdown. Exhausted trace delivery can prevent a report from reaching the sink
 and must not prevent the failure latch from stopping decisions. No extra durable outbox
-or guarantee of sink survival is introduced. [FLOW-4 through FLOW-6]
+or guarantee of sink survival is introduced. Past the sink a line is held in the
+weaver-admin service's RAM until Weaver Web takes it, and is lost where the service
+stops or dies or the machine loses power (`weaver-admin-operator-contract` section
+8.5.5). [FLOW-4 through FLOW-6]
 
 **TRACE-STOP.** `Tee::stop` is terminal and is public for the harness's serving record
 integration. Review, not a visibility claim, confines its use to that path. Later
@@ -490,8 +493,11 @@ The serving recorder has entry-count capacity, not a per-record byte ceiling.
 DECODE_MESSAGE_BOUND limits the complete incoming Opened JSON message to 8 MiB;
 it does not bound the larger state.placement line with its trace envelope. Qualify
 the actual final encoded line, including all JSON escaping and its LF, and the
-simultaneously retained evidence/line memory under Spec 09's tuple. Record limits
-of external trace readers separately. No new recorder byte limit is elected by
+simultaneously retained evidence/line memory under Spec 09's tuple. The weaver-admin
+service carries a line of at most 4,194,304 bytes without its newline and records a
+longer one as `malformed`, its bytes not carried (`weaver-admin-operator-contract`
+section 8.5.1), so a line qualified past that bound does not reach Weaver Web. Record
+limits of further trace readers separately. No new recorder byte limit is elected by
 this carrier. Encoding or sink errors keep their existing trace
 failure disposition. Current infallible allocations may terminate the process; no
 new allocation-failure recovery is elected. A failed submission grants no Recorded;
