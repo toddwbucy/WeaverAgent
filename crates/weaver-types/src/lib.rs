@@ -73,6 +73,7 @@
 //!         LifecycleAnswer::LoopInstalled { .. } => "loop_installed",
 //!         LifecycleAnswer::LoopLaid { .. } => "loop_laid",
 //!         LifecycleAnswer::LoopsListed { .. } => "loops_listed",
+//!         LifecycleAnswer::LoopRemoved { .. } => "loop_removed",
 //!         LifecycleAnswer::NoLoop => "no_loop",
 //!         LifecycleAnswer::GateRequest { .. } => "gate_request",
 //!         LifecycleAnswer::GateAdopted { .. } => "gate_adopted",

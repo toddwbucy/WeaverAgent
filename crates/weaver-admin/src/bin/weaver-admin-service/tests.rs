@@ -1909,6 +1909,25 @@ fn the_transcript_is_the_services_own() {
     r.ask("loops listed", &mut x, LOOPS_ASK);
     r.answer("loops listed", &mut x);
     r.answer("loops listed", &mut x);
+    fx.put("granted", "install-loop\nread-loop\nremove-loop\n");
+    fx.put(
+        "run-remove-loop",
+        "cat >/dev/null; printf '%s\\n' '{\"kind\":\"loop_removed\",\"name\":\"triage\"}'; exit 0\n",
+    );
+    r.ask("loop removed", &mut x, &remove_loop_ask("triage"));
+    r.answer("loop removed", &mut x);
+    r.answer("loop removed", &mut x);
+    fx.put(
+        "run-remove-loop",
+        "cat >/dev/null; printf '%s\\n' '{\"kind\":\"no_loop\"}'; exit 0\n",
+    );
+    r.ask(
+        "loop to remove not laid",
+        &mut x,
+        &remove_loop_ask("absent"),
+    );
+    r.answer("loop to remove not laid", &mut x);
+    r.answer("loop to remove not laid", &mut x);
     r.ask(
         "loop installed malformed",
         &mut x,
@@ -5246,6 +5265,79 @@ fn loop_v10_ask(name: &str) -> String {
 /// The `loops` ask of version 10.
 const LOOPS_ASK: &str = r#"{"loops":{"principal":{"kind":"server"}}}"#;
 
+/// A `remove_loop` ask of version 10 naming `name`.
+fn remove_loop_ask(name: &str) -> String {
+    format!(
+        r#"{{"remove_loop":{{"name":{},"principal":{{"kind":"server"}}}}}}"#,
+        js(name)
+    )
+}
+
+/// **Version 10's grants name twenty-three**: version 9's twenty-two, then
+/// `remove-loop` on its own fixed line, and version 9 still reads
+/// twenty-two. Perturbation: leave `remove-loop` out of the grants, and the
+/// list and the count are short; read it at version 9, and version 9's
+/// count is long.
+#[test]
+fn the_grants_of_version_10_name_remove_loop_after_the_twenty_two() {
+    let fx = fixture("grants-v10");
+    fx.put("granted", "show\nset-conversation\nremove-loop\n");
+    let mut c = fx.opened_v10();
+    c.send(r#"{"grants":{}}"#);
+    assert_eq!(
+        c.line(),
+        r#"{"grants":{"verbs":["show","set-conversation","remove-loop"]}}"#
+    );
+    let reads = fx.argv();
+    assert_eq!(reads.len(), 23, "version 10 reads twenty-three grants");
+    assert_eq!(reads[22], fx.read_line("remove-loop"));
+    let mut c = fx.opened_v9();
+    c.send(r#"{"grants":{}}"#);
+    assert_eq!(
+        c.line(),
+        r#"{"grants":{"verbs":["show","set-conversation"]}}"#
+    );
+    assert_eq!(fx.argv().len(), 23 + 22, "version 9 still reads twenty-two");
+}
+
+/// **A `remove_loop` runs `remove-loop` with the loop's one line** (section
+/// 8.9, version 10): exactly `{"name":"<name>"}` and a newline, the
+/// principal left out, under the line's own grant, `ran` carrying the root
+/// program's answer; ungranted it is `not_granted` naming the root line. It
+/// is a run machine A holds, never one beside the others. Perturbation: run
+/// it under `read-loop`'s grant, or hand it the list's line, and a row
+/// fails; list it among the runs beside, and the last row fails.
+#[test]
+fn a_remove_loop_feeds_its_name() {
+    let fx = fixture("remove-loop");
+    fx.put("granted", "remove-loop\n");
+    fx.put(
+        "run-remove-loop",
+        "cat >>\"$d/stdin\"\nprintf '%s\\n' '{\"kind\":\"loop_removed\",\"name\":\"triage\"}'\nexit 0\n",
+    );
+    let mut c = fx.opened_v10();
+    c.send(&remove_loop_ask("triage"));
+    assert!(c.value().get("started").is_some());
+    let ran = c.value();
+    assert_eq!(ran["ran"]["verb"], "remove-loop");
+    assert_eq!(ran["ran"]["answer"]["kind"], "loop_removed");
+    assert_eq!(ran["ran"]["answer"]["name"], "triage");
+    assert_eq!(
+        std::fs::read_to_string(fx.dir.join("stdin")).unwrap(),
+        "{\"name\":\"triage\"}\n"
+    );
+    fx.put("granted", "read-loop\n");
+    let mut c = fx.opened_v10();
+    c.send(&remove_loop_ask("triage"));
+    let refused = c.value();
+    assert_eq!(word(&refused), "not_granted");
+    assert_eq!(
+        refused["refused"]["detail"],
+        "the grant read of the root line remove-loop answers not granted"
+    );
+    assert!(!beside("remove-loop"), "a removal is held by machine A");
+}
+
 /// **A version 10 install hands the root program the loop's name and, where
 /// asked, its cap** (section 8.9): `{"length","sha256","name"}` with
 /// `max_decodes` after the name where the ask named one and absent where
@@ -5330,6 +5422,13 @@ fn a_version_10_loop_ask_of_another_shape_is_malformed() {
             r#"{"loop":{"principal":{"kind":"server"}}}"#.to_string(),
             name,
         ),
+        (remove_loop_ask("Triage"), name),
+        (remove_loop_ask(""), name),
+        (remove_loop_ask("wires"), name),
+        (
+            r#"{"remove_loop":{"principal":{"kind":"server"}}}"#.to_string(),
+            name,
+        ),
     ];
     for (row, detail) in rows {
         let mut c = fx.opened_v10();
@@ -5343,9 +5442,11 @@ fn a_version_10_loop_ask_of_another_shape_is_malformed() {
         assert!(c.closed(), "{row}");
     }
     assert_eq!(fx.argv(), Vec::<String>::new(), "nothing started");
-    let mut c = fx.opened_v9();
-    c.send(LOOPS_ASK);
-    assert_eq!(word(&c.value()), "ask_unknown");
+    for ask in [LOOPS_ASK.to_string(), remove_loop_ask("triage")] {
+        let mut c = fx.opened_v9();
+        c.send(&ask);
+        assert_eq!(word(&c.value()), "ask_unknown", "{ask}");
+    }
 }
 
 /// **A version 10 loop reads one loop by name and `loops` lists them**
@@ -5517,10 +5618,11 @@ fn the_loop_judge_holds_each_answer_to_its_ask() {
 /// **A version 10 loop ask naming a member twice is `ask_malformed` and
 /// closes** (section 8.2, the planning seat's review of 2026-12-17 on #834):
 /// an `install_loop` naming `name` or `max_decodes` twice, a `loop` naming
-/// `name` twice, and a `loops` naming `principal` twice are each refused
-/// before any grant is read, so `{"name":"evil","name":"triage"}` never
-/// reads `triage`. Each naming its members once is read for its grant.
-/// Perturbation: leave the three out of the look, and the rows are read for
+/// `name` twice, a `loops` naming `principal` twice and a `remove_loop`
+/// naming `name` twice are each refused before any grant is read, so
+/// `{"name":"evil","name":"triage"}` never reads `triage`. Each naming its
+/// members once is read for its grant.
+/// Perturbation: leave the four out of the look, and the rows are read for
 /// their grant.
 #[test]
 fn a_version_10_loop_ask_naming_a_member_twice_is_malformed() {
@@ -5535,6 +5637,7 @@ fn a_version_10_loop_ask_naming_a_member_twice_is_malformed() {
         ),
         format!(r#"{{"loop":{{"name":"evil","name":"triage",{principal}}}}}"#),
         format!(r#"{{"loops":{{{principal},{principal}}}}}"#),
+        format!(r#"{{"remove_loop":{{"name":"evil","name":"triage",{principal}}}}}"#),
     ] {
         let mut c = fx.opened_v10();
         c.send(&line);
@@ -5550,6 +5653,7 @@ fn a_version_10_loop_ask_naming_a_member_twice_is_malformed() {
     for line in [
         format!(r#"{{"loop":{{"name":"triage",{principal}}}}}"#),
         format!(r#"{{"loops":{{{principal}}}}}"#),
+        format!(r#"{{"remove_loop":{{"name":"triage",{principal}}}}}"#),
     ] {
         let mut c = fx.opened_v10();
         c.send(&line);

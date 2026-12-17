@@ -144,10 +144,11 @@
 # `list-save-points`, and the operator role adds `validate`, `load`,
 # `unload`, `stop`, `save-point`, `restore`, `force-unload`, `install-loop`,
 # `gate-request`, `gate-adopt`, `seed`, `check-model`, `lay-schema`,
-# `install-state`, `release-turn`, `refuse-turn`, `install-tables` and
-# `set-conversation`, the twenty-two lines `VERBS` below names, `seed`
-# staying as `install-state`'s alias until the service's version 10 (the
-# operator contract sections 2, 8.11, 8.12, 8.13 and 8.16 to 8.19). The
+# `install-state`, `release-turn`, `refuse-turn`, `install-tables`,
+# `set-conversation` and `remove-loop`, the twenty-three lines `VERBS` below
+# names, `seed` staying as `install-state`'s alias until the service's
+# version 10 (the operator contract sections 2, 8.9, 8.11, 8.12, 8.13 and
+# 8.16 to 8.19). The
 # rule is checked with
 # `visudo -cf` before any account is made and again before it is installed
 # (#577). A delegated invocation reads admin's default base, sudo stripping
@@ -386,7 +387,7 @@ if [ -n "$SPU_OVERRIDE" ]; then
   [[ "$SPU_OVERRIDE" =~ [[:cntrl:]] ]] && die "--spu carries a control character, which a key file cannot hold as one line"
 fi
 case "$CONNECTOR_ROLE" in
-  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points check-model lay-schema install-state release-turn refuse-turn install-tables set-conversation" ;;
+  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points check-model lay-schema install-state release-turn refuse-turn install-tables set-conversation remove-loop" ;;
   observer) VERBS="show read-loop read-prompt list-save-points" ;;
   *) die "--connector-role is operator or observer: '$CONNECTOR_ROLE'" ;;
 esac

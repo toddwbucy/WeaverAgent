@@ -1286,6 +1286,86 @@ fn the_laid_loops_are_listed_in_name_order() {
     );
 }
 
+/// **A removal takes the named loop's wire file and cap, and nothing else**
+/// (`weaver-admin-Spec` section 4, `remove-loop`): it names the removed wire
+/// file's sha256 and byte count, leaves every other loop and a stray cap as
+/// they stand, answers none for a name not laid, removes the last loop and
+/// leaves `loop/` standing, and a folder the load would refuse removes
+/// nothing. Perturbations: leave the cap, and the cap reads back; skip the
+/// look at the laid names, which refuses the retired file, and `default` is
+/// removed beside it.
+#[test]
+fn a_removal_takes_the_named_loop_alone() {
+    let (owner, group) = ids();
+    let base = laid("remove", b"abc");
+    let folder = base.join("a1");
+    let loop_path = folder.join(LOOP_FOLDER);
+    lay_by_hand(&folder, "alpha", b"a", b"63\n");
+    std::fs::write(loop_path.join("orphan.cap"), b"8\n").unwrap();
+    std::fs::set_permissions(
+        loop_path.join("orphan.cap"),
+        std::fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    assert_eq!(
+        remove(&folder, owner, group, "alpha").expect("judged"),
+        Some((hex_digest(b"a"), 1))
+    );
+    assert!(!loop_path.join("alpha.py").exists());
+    assert!(!loop_path.join("alpha.cap").exists(), "the cap is removed");
+    let names: Vec<String> = judge_laid(&folder, owner, group)
+        .expect("judged")
+        .expect("a folder")
+        .into_iter()
+        .map(|one| one.name)
+        .collect();
+    assert_eq!(names, vec!["default".to_string()]);
+    assert_eq!(
+        remove(&folder, owner, group, "alpha").expect("judged"),
+        None
+    );
+    assert_eq!(
+        remove(&folder, owner, group, "orphan").expect("judged"),
+        None
+    );
+    assert!(
+        loop_path.join("orphan.cap").exists(),
+        "a stray cap is no loop"
+    );
+    // The last loop is removed, and `loop/` stands empty of loops.
+    assert_eq!(
+        remove(&folder, owner, group, "default").expect("judged"),
+        Some((ABC.to_string(), 3))
+    );
+    assert!(loop_path.is_dir());
+    assert_eq!(
+        judge_laid(&folder, owner, group)
+            .expect("judged")
+            .map(|v| v.len()),
+        Some(0)
+    );
+    // **A folder the load would refuse removes nothing**: the retired
+    // layout's file beside `default` refuses, and `default` still stands.
+    let base = laid("remove-retired", b"abc");
+    let folder = base.join("a1");
+    std::fs::write(folder.join("loop/wires.py"), b"old").unwrap();
+    std::fs::set_permissions(
+        folder.join("loop/wires.py"),
+        std::fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    let refused = remove(&folder, owner, group, "default").expect_err("retired");
+    assert!(refused.contains("retired layout"), "{refused}");
+    assert!(folder.join("loop/default.py").exists());
+    assert!(folder.join("loop/default.cap").exists());
+    // No `loop/` is no loop.
+    let base = bare("remove-bare");
+    assert_eq!(
+        remove(&base.join("a1"), owner, group, "default").expect("judged"),
+        None
+    );
+}
+
 /// **A wire file that is not laid puts the cap back** (Spec section 4): an
 /// install whose wire file cannot be laid, once its cap is renamed, leaves a
 /// laid name's old cap and removes a new name's, and answers not laid.

@@ -191,5 +191,11 @@
 {"case":"loops listed","from":"connector","line":"{\"loops\":{\"principal\":{\"kind\":\"server\"}}}"}
 {"case":"loops listed","from":"service","line":"{\"started\":{\"run\":\"000000000000001b\"}}"}
 {"case":"loops listed","from":"service","line":"{\"loops\":[{\"name\":\"default\",\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"bytes\":41,\"laid\":\"2026-11-29T23:30:00Z\",\"max_decodes\":8},{\"name\":\"triage\",\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"bytes\":41,\"laid\":\"2026-11-29T23:30:00Z\",\"max_decodes\":3}]}"}
+{"case":"loop removed","from":"connector","line":"{\"remove_loop\":{\"name\":\"triage\",\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"loop removed","from":"service","line":"{\"started\":{\"run\":\"000000000000001c\"}}"}
+{"case":"loop removed","from":"service","line":"{\"ran\":{\"run\":\"000000000000001c\",\"verb\":\"remove-loop\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"loop_removed\",\"name\":\"triage\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"loop to remove not laid","from":"connector","line":"{\"remove_loop\":{\"name\":\"absent\",\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"loop to remove not laid","from":"service","line":"{\"started\":{\"run\":\"000000000000001d\"}}"}
+{"case":"loop to remove not laid","from":"service","line":"{\"ran\":{\"run\":\"000000000000001d\",\"verb\":\"remove-loop\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"no_loop\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"loop installed malformed","from":"connector","line":"{\"install_loop\":{\"length\":41,\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"name\":\"TRIAGE\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"loop installed malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the loop's name is not 1 to 64 bytes of a to z, 0 to 9 and -, other than wires\"}}"}

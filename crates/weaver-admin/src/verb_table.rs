@@ -42,6 +42,9 @@ pub enum HolderVerb {
     /// `install-loop`, which lays the agent's wire file under the lock
     /// (`weaver-admin-Spec` section 4).
     InstallLoop,
+    /// `remove-loop`, which removes one laid loop under the lock
+    /// (`weaver-admin-Spec` section 4).
+    RemoveLoop,
     /// `gate-request` and `gate-adopt`, which make gate-con's key and lay its
     /// config under the lock (`weaver-admin-Spec` section 4).
     GateRequest,
@@ -83,6 +86,7 @@ impl HolderVerb {
             HolderVerb::Stop => "stop",
             HolderVerb::Validate => "validate",
             HolderVerb::InstallLoop => "install-loop",
+            HolderVerb::RemoveLoop => "remove-loop",
             HolderVerb::GateRequest => "gate-request",
             HolderVerb::GateAdopt => "gate-adopt",
             HolderVerb::Seed => "seed",
@@ -110,6 +114,7 @@ impl HolderVerb {
             "stop" => HolderVerb::Stop,
             "validate" => HolderVerb::Validate,
             "install-loop" => HolderVerb::InstallLoop,
+            "remove-loop" => HolderVerb::RemoveLoop,
             "gate-request" => HolderVerb::GateRequest,
             "gate-adopt" => HolderVerb::GateAdopt,
             "seed" => HolderVerb::Seed,
@@ -250,6 +255,7 @@ pub fn class_of(seen: Seen) -> AdminView {
             | HolderVerb::Stop
             | HolderVerb::Validate
             | HolderVerb::InstallLoop
+            | HolderVerb::RemoveLoop
             | HolderVerb::GateRequest
             | HolderVerb::GateAdopt
             | HolderVerb::Seed

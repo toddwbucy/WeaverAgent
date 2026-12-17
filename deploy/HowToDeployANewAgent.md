@@ -435,6 +435,17 @@ line `{"name":"default"}` on standard input, or lists them all with `{"list":{}}
 printf '{"list":{}}\n' | sudo WEAVER_ADMIN_CONFIG=/etc/weaver/admin /opt/weaver/bin/weaver-admin read-loop <name>
 ```
 
+`remove-loop` removes one laid loop, its line `{"name":"<loop>"}` on standard input,
+under the invocation lock. It answers `{"kind":"loop_removed","name":...}`, or
+`{"kind":"no_loop"}` where no loop of that name is laid, and `admin.log` names the
+removed file's sha256. A loaded agent keeps the loops its load read until the next
+load. Removing the last loop is allowed, and a serving load then refuses as one with
+no loop laid does:
+
+```sh
+printf '{"name":"triage"}\n' | sudo WEAVER_ADMIN_CONFIG=/etc/weaver/admin /opt/weaver/bin/weaver-admin remove-loop <name>
+```
+
 An agent laid with the retired layout's one `loop/wires.py` is refused by name until
 `deploy/update-stack.sh --install` moves it: before each agent's validate it lays
 `loop/default.cap` holding 8 and renames `wires.py` to `default.py`, printing one line
@@ -722,7 +733,9 @@ version 8 its `install_prompt` answers `not_granted`, and it is recreated too. O
 before version 9 has no `release-turn`, `refuse-turn`, `install-tables` or
 `set-conversation` line, so on a connection of version 9 a `held_turn`, an
 `install_tables` or a `set_conversation` answers `not_granted`, and it is recreated too
-(`weaver-admin-operator-contract` sections 8.17 to 8.19). `deploy/prompt-trial.py` drives those four
+(`weaver-admin-operator-contract` sections 8.17 to 8.19). One made before version 10
+has no `remove-loop` line, so on a connection of version 10 a `remove_loop` answers
+`not_granted`, and it is recreated too (section 8.9). `deploy/prompt-trial.py` drives version 4's four
 asks against the standing service as the connector's account, then reads the next
 load's `seated` from the trace; its header gives both command lines.
 
@@ -824,14 +837,14 @@ for the box's weaver-admin account, which `weaver-admin-service` runs as:
 
 ```text
 Defaults:weaver-admin !pam_session
-weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt/weaver/bin/weaver-admin validate <name>, /opt/weaver/bin/weaver-admin load <name>, /opt/weaver/bin/weaver-admin unload <name>, /opt/weaver/bin/weaver-admin stop <name>, /opt/weaver/bin/weaver-admin save-point <name>, /opt/weaver/bin/weaver-admin restore <name>, /opt/weaver/bin/weaver-admin force-unload <name>, /opt/weaver/bin/weaver-admin read-loop <name>, /opt/weaver/bin/weaver-admin install-loop <name>, /opt/weaver/bin/weaver-admin gate-request <name>, /opt/weaver/bin/weaver-admin gate-adopt <name>, /opt/weaver/bin/weaver-admin seed <name>, /opt/weaver/bin/weaver-admin read-prompt <name>, /opt/weaver/bin/weaver-admin list-save-points <name>, /opt/weaver/bin/weaver-admin check-model <name>, /opt/weaver/bin/weaver-admin lay-schema <name>, /opt/weaver/bin/weaver-admin install-state <name>, /opt/weaver/bin/weaver-admin release-turn <name>, /opt/weaver/bin/weaver-admin refuse-turn <name>, /opt/weaver/bin/weaver-admin install-tables <name>, /opt/weaver/bin/weaver-admin set-conversation <name>
+weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt/weaver/bin/weaver-admin validate <name>, /opt/weaver/bin/weaver-admin load <name>, /opt/weaver/bin/weaver-admin unload <name>, /opt/weaver/bin/weaver-admin stop <name>, /opt/weaver/bin/weaver-admin save-point <name>, /opt/weaver/bin/weaver-admin restore <name>, /opt/weaver/bin/weaver-admin force-unload <name>, /opt/weaver/bin/weaver-admin read-loop <name>, /opt/weaver/bin/weaver-admin install-loop <name>, /opt/weaver/bin/weaver-admin gate-request <name>, /opt/weaver/bin/weaver-admin gate-adopt <name>, /opt/weaver/bin/weaver-admin seed <name>, /opt/weaver/bin/weaver-admin read-prompt <name>, /opt/weaver/bin/weaver-admin list-save-points <name>, /opt/weaver/bin/weaver-admin check-model <name>, /opt/weaver/bin/weaver-admin lay-schema <name>, /opt/weaver/bin/weaver-admin install-state <name>, /opt/weaver/bin/weaver-admin release-turn <name>, /opt/weaver/bin/weaver-admin refuse-turn <name>, /opt/weaver/bin/weaver-admin install-tables <name>, /opt/weaver/bin/weaver-admin set-conversation <name>, /opt/weaver/bin/weaver-admin remove-loop <name>
 ```
 
-That is the operator role's twenty-two lines, `seed` staying as `install-state`'s
+That is the operator role's twenty-three lines, `seed` staying as `install-state`'s
 alias until the service's version 10. The observer role's rule grants `show`,
 `read-loop`, `read-prompt` and `list-save-points` alone, and never `seed`,
 `install-state`, `lay-schema`, `check-model`, `release-turn`, `refuse-turn`,
-`install-tables` or `set-conversation`. Each grant is one fixed command
+`install-tables`, `set-conversation` or `remove-loop`. Each grant is one fixed command
 line, so the service can pass no argument of its own, and it runs them with `sudo -n`.
 **The `load` line stands as an operator's load does**: admin's start step moves it out
 of the service's unit into the agent's own scope (`weaver-admin-Spec` section 6.1), so

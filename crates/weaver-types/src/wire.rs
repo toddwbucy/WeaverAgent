@@ -647,8 +647,13 @@ pub enum LifecycleAnswer {
     LoopsListed {
         loops: Vec<crate::laid_loop::ListedLoop>,
     },
-    /// `read-loop`'s answer where the agent's folder or `loop/` does not
-    /// stand, or no loop of the name asked for is laid.
+    /// **`remove-loop`'s answer**: the name of the loop removed, its wire
+    /// file and its cap gone (`weaver-admin-Spec` section 4, `remove-loop`).
+    LoopRemoved {
+        name: String,
+    },
+    /// `read-loop`'s and `remove-loop`'s answer where the agent's folder or
+    /// `loop/` does not stand, or no loop of the name asked for is laid.
     NoLoop,
     /// **`gate-request`'s answer**, per `weaver-types-Spec` section 4.2: the
     /// PKCS #10 certificate request in PEM, as `gate-con request` printed it.

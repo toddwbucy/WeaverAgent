@@ -889,6 +889,48 @@ fn judge_named_with(
     judge_in(&held, &loop_path, name, owner, group, &mut opened)
 }
 
+/// **The removal**, per `weaver-admin-Spec` section 4, `remove-loop`, under
+/// the invocation lock its caller holds: the agent's folder and `loop/`
+/// opened and judged as the load judges them, the laid names listed as the
+/// load lists them, the named loop judged, then its wire file and its cap
+/// unlinked, the wire file first, so a removal killed between the two
+/// leaves a stray cap, which is no loop, and the folder synced. `Ok(None)`
+/// where either folder does not stand or the name is not laid; the removed
+/// wire file's sha256 and byte count otherwise, for the act's `admin.log`
+/// line.
+pub(crate) fn remove(
+    folder: &Path,
+    owner: u32,
+    group: u32,
+    name: &str,
+) -> Result<Option<(String, u64)>, String> {
+    let Some((held, loop_path)) = open_judged(folder, owner, group)? else {
+        return Ok(None);
+    };
+    if !laid_names(&held, &loop_path)?
+        .iter()
+        .any(|laid| laid == name)
+    {
+        return Ok(None);
+    }
+    let Some(judged) = judge_in(&held, &loop_path, name, owner, group, &mut || {})? else {
+        return Ok(None);
+    };
+    let said = |what: &str| format!("the loop folder {} {what}", loop_path.display());
+    for file in [wire_file(name), cap_file(name)] {
+        nix::unistd::unlinkat(
+            held.as_fd(),
+            file.as_str(),
+            nix::unistd::UnlinkatFlags::NoRemoveDir,
+        )
+        .map_err(|e| said(&format!("could not remove {file} ({e})")))?;
+    }
+    std::fs::File::from(held)
+        .sync_all()
+        .map_err(|e| said(&format!("does not sync after the removal ({e})")))?;
+    Ok(Some((judged.election.sha256, judged.bytes.len() as u64)))
+}
+
 /// The agent's folder and `loop/` opened and judged: `None` where either
 /// does not stand.
 fn open_judged(

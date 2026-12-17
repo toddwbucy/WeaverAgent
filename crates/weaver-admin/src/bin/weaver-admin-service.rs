@@ -38,9 +38,11 @@
 //! `routes`. Version 10 names the loop (section 8.9): `install_loop` carries
 //! the loop's `name` and `max_decodes` on the root program's frame line,
 //! `loop` reads one loop back by name, and `loops` lists every laid loop,
-//! both run as `read-loop` with their one line on standard input; its grants
-//! name the same twenty-two, and below it the unnamed `install_loop` and
-//! `loop` answer as for the loop `default`. It runs the
+//! both run as `read-loop` with their one line on standard input, and
+//! `remove_loop` removes one laid loop, run as `remove-loop` with its name's
+//! line on standard input; its grants name twenty-three, `remove-loop` after
+//! version 9's, and below it the unnamed `install_loop` and `loop` answer as
+//! for the loop `default`. It runs the
 //! root program `weaver-admin` only through sudo, one fixed line per verb or
 //! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
 //! files with the root program, the name rule and the random source, and
@@ -140,8 +142,15 @@ const CONTROL_LINES: [&str; 4] = [
 const CONTROL_ASKS: u64 = 9;
 
 /// The first version that names the loop (section 8.9): `install_loop` and
-/// `loop` carry `name`, and `loops` lists the laid loops.
+/// `loop` carry `name`, `loops` lists the laid loops, and `remove_loop`
+/// removes one.
 const NAMED_LOOPS: u64 = 10;
+
+/// **Version 10's one line** (section 8.9), named after version 9's four in
+/// a grants answer of a version 10 connection: `remove-loop`, which
+/// `remove_loop` runs, a verb's run of machine A (section 8.4), busy beside
+/// any run but a `show` or a read. It is no verb of the `verb` ask.
+const NAMED_LINES: [&str; 1] = ["remove-loop"];
 
 /// `read-loop`'s line for the list, the `loops` ask's.
 const LIST_LINE: &str = r#"{"list":{}}"#;
@@ -1211,7 +1220,8 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     // older asks keep the parse's reading at every version (#833).
     if ((version >= CONTROL_ASKS
         && matches!(tag, "held_turn" | "install_tables" | "set_conversation"))
-        || (version >= NAMED_LOOPS && matches!(tag, "install_loop" | "loop" | "loops")))
+        || (version >= NAMED_LOOPS
+            && matches!(tag, "install_loop" | "loop" | "loops" | "remove_loop")))
         && !members_once(line)
     {
         return Err(malformed("the line names a member twice"));
@@ -1431,6 +1441,19 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
             };
             Ok(Ask::Lined {
                 line: "read-loop",
+                said: object(&[("name", js(&name))]),
+                principal,
+            })
+        }
+        // **`remove_loop` removes one laid loop** (section 8.9, version 10),
+        // run as the line `remove-loop` with the loop's name on its standard
+        // input, under its own grant; a verb's run of machine A.
+        "remove_loop" if named_loops => {
+            let principal = judge_principal(body.get("principal"))
+                .ok_or_else(|| malformed("the principal is not of its shape"))?;
+            let name = judge_loop_name(body)?;
+            Ok(Ask::Lined {
+                line: "remove-loop",
                 said: object(&[("name", js(&name))]),
                 principal,
             })
@@ -2300,7 +2323,8 @@ impl Service {
     /// those, at version 5 `check-model` after those, at version 8
     /// `lay-schema` and `install-state` after it, and at version 9
     /// `release-turn`, `refuse-turn`, `install-tables` and `set-conversation`
-    /// after those, all by 10 seconds from the
+    /// after those, and at version 10 `remove-loop` after those, all by 10
+    /// seconds from the
     /// ask, or `grants_unread`, never a shorter list.
     fn grants(&self, agent: &str, version: u64, asked: Instant) -> String {
         let deadline = asked + self.timing.grant;
@@ -2319,6 +2343,11 @@ impl Service {
         } else {
             &[]
         };
+        let named_lines: &[&str] = if version >= NAMED_LOOPS {
+            &NAMED_LINES
+        } else {
+            &[]
+        };
         for verb in VERBS
             .iter()
             .chain(loop_lines)
@@ -2327,6 +2356,7 @@ impl Service {
             .chain(check_lines)
             .chain(schema_lines)
             .chain(control_lines)
+            .chain(named_lines)
         {
             match self.read_grant(agent, verb, deadline) {
                 Grant::Granted => granted.push(js(verb)),
@@ -2447,6 +2477,7 @@ impl Service {
                     || CHECK_LINES.contains(&verb)
                     || SCHEMA_LINES.contains(&verb)
                     || CONTROL_LINES.contains(&verb)
+                    || NAMED_LINES.contains(&verb)
                 {
                     format!("the grant read of the root line {verb} answers not granted")
                 } else {

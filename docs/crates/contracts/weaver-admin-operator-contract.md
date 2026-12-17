@@ -119,7 +119,9 @@ alias while the service speaks version 8, 9 or 10 (section 8.16), and an observe
 grants none of the three. Since the held turn's act, on the operator's ruling of
 2026-12-16, an operator's rule also grants `release-turn` and `refuse-turn` (section
 8.17), `install-tables` (section 8.18) and `set-conversation` (section 8.19), and an
-observer's none of the four. Nothing else crosses in: no argument the caller chooses, no
+observer's none of the four. Since the named loops' act, on the operator's approval of
+2026-12-17, an operator's rule also grants `remove-loop` (section 8.9), and an
+observer's does not. Nothing else crosses in: no argument the caller chooses, no
 standard input but `install-loop`'s, which carries the loop's text in section 8.9's
 frame, `gate-adopt`'s, which carries the console's answer in section 8.11's,
 `install-state`'s and its alias `seed`'s, which carry the prompt's text or the agent's
@@ -128,7 +130,8 @@ schema file's bytes in section 8.16's, `restore`'s, which carries the save point
 and `release-turn`'s and `refuse-turn`'s, which carry the held turn's run and turn in
 section 8.17's line, `install-tables`'s, which carries the nine tables in section 8.18's
 frame, `set-conversation`'s, which carries the channel and its conversation in section
-8.19's line, and no claim of who asked. **The cause the record carries is the uid sudo
+8.19's line, `remove-loop`'s, which carries the loop's name in section 8.9's line, and
+no claim of who asked. **The cause the record carries is the uid sudo
 reports**, and which person asked is WeaverWeb's record and never the agent's. **The
 rule opens no login session for these lines**, on the operator's confirmation of
 2026-10-03 on toddwbucy/WeaverWeb#15: sudo's `pam_session` is off for the rule's user
@@ -367,7 +370,10 @@ lock is taken before the state is read, so a line that meets a held lock refuses
 `InvocationInFlight` whatever the state behind it. `install-loop` takes the invocation
 lock as `validate` does, so it refuses `InvocationInFlight` wherever the table shows an
 invocation holding it, and lays the loop in every other state. A running agent goes on
-with the loop its load read, and the next load runs the one laid. `set-conversation`
+with the loop its load read, and the next load runs the one laid. `remove-loop` takes
+the invocation lock as `install-loop` does, refuses `InvocationInFlight` where it does,
+removes the loop named in every other state and changes no state of the table: a
+running agent goes on with the loops its load read. `set-conversation`
 takes the invocation lock as `install-loop` does, refuses `InvocationInFlight` where it
 does, keeps its setting in every other state and changes no state of the table
 (section 8.19). `gate-request` and
@@ -793,7 +799,7 @@ log connection `log_behind` and `ask_malformed` close it.
 | `relay_unreachable` | opening | the purpose is `trace`, and no relay of the agent stands to dial, or the service's dial of it fails (section 8.5) |
 | `full` | opening | the connection is past a bound of section 8.1. Sent before the opening line is read |
 | `ask_unknown` | control | the ask's member is not an ask of the version opened. The connection stands, so a newer connector reads it as "not here yet" |
-| `ask_malformed` | control, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), a `held_turn`, an `install_tables` or a `set_conversation` (version 9 or later), or an `install_loop`, a `loop` or a `loops` (version 10 or later), whose line names a member twice in any object, a principal of another shape, or any byte sent on a log connection |
+| `ask_malformed` | control, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), a `held_turn`, an `install_tables` or a `set_conversation` (version 9 or later), or an `install_loop`, a `loop`, a `loops` or a `remove_loop` (version 10 or later), whose line names a member twice in any object, a principal of another shape, or any byte sent on a log connection |
 | `ask_outstanding` | control | a line sent while an ask is outstanding |
 | `grants_unread` | control | the grants of the version opened are not all read within 10 seconds (section 8.3) |
 | `verb_unknown` | control | the verb is not one of the eight. The connection stands |
@@ -830,7 +836,9 @@ the opening named.
   asks run, `seed` staying among the sixteen as `install-state`'s alias. At version 9
   it is twenty-two: the eighteen, then `release-turn` and `refuse-turn`, the lines
   section 8.17's ask runs, then `install-tables`, the line section 8.18's ask runs, then
-  `set-conversation`, the line section 8.19's ask runs.
+  `set-conversation`, the line section 8.19's ask runs. At version 10 it is
+  twenty-three: the twenty-two, then `remove-loop`, the line section 8.9's
+  `remove_loop` runs.
 - **A read that does not answer is not a guess.** Where any of the reads does not
   answer (an exit other than 0 or 1, a read that does not start), or they are not all
   read within 10 seconds of the ask, the answer is `refused` `grants_unread`, never a
@@ -1157,7 +1165,7 @@ the M events.
 | K1 | Admitted, waiting for the opening line |
 | K2 | Control, no ask outstanding |
 | K3 | Control, a grants ask outstanding |
-| K4 | Control, a verb ask outstanding (a `verb`, section 8.9's `install_loop` or `loop`, section 8.11's `gate_request` or `gate_adopt`, section 8.12's `install_prompt`, `prompt`, `save_points` or `restore_named`, section 8.13's `check_model`, section 8.14's `seed_state`, section 8.16's `lay_schema` or `install_state`, section 8.17's `held_turn`, section 8.18's `install_tables`, or section 8.19's `set_conversation`), its grant being read, or its run admitted and sudo starting on its line |
+| K4 | Control, a verb ask outstanding (a `verb`, section 8.9's `install_loop`, `loop`, `loops` or `remove_loop`, section 8.11's `gate_request` or `gate_adopt`, section 8.12's `install_prompt`, `prompt`, `save_points` or `restore_named`, section 8.13's `check_model`, section 8.14's `seed_state`, section 8.16's `lay_schema` or `install_state`, section 8.17's `held_turn`, section 8.18's `install_tables`, or section 8.19's `set_conversation`), its grant being read, or its run admitted and sudo starting on its line |
 | K5 | Control, a verb ask outstanding, its run started |
 | K6 | Control, a run ask outstanding |
 | K7 | Trace, after `open`: the relay's wire |
@@ -1194,9 +1202,11 @@ the M events.
 | K2 | C: `install_tables` on a connection of version 9 or later, with a frame and a principal of their shapes | K10 |
 | K2 | C: `held_turn` on a connection of version 9 or later, with an `answer`, a `run`, a `turn` and a principal of their shapes | K4. The grant of `release-turn` or `refuse-turn`, by its `answer`, is read now |
 | K2 | C: `set_conversation` on a connection of version 9 or later, with a `channel`, a `conversation` and a principal of their shapes | K4. The grant of `set-conversation` is read now |
+| K2 | C: `loops` on a connection of version 10 or later, with a principal of its shape | K4. The grant of `read-loop` is read now |
+| K2 | C: `remove_loop` on a connection of version 10 or later, with a `name` and a principal of their shapes | K4. The grant of `remove-loop` is read now |
 | K2 | C: `run` | K6 |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
-| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, or a principal of another shape | K9, `refused` `ask_malformed` |
+| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask of version 9 or later that section 8.2 names whose line names a member twice, or a principal of another shape | K9, `refused` `ask_malformed` |
 | K2 | C: close | K9 |
 | K3 | V: the grants of the version opened read | K2, `grants` naming the granted lines |
 | K3 | V: a read fails, or 10 seconds pass | K2, `refused` `grants_unread` |
@@ -1420,7 +1430,7 @@ operator rules a kind of its own.
 
 **Not opened by version 2:** a reload verb, a removal of a loop, a list of the loop
 folder, a read of anything in it but the wire file, and any history of loops. Version
-10 opens the list of the laid loops alone.
+10 opens the list of the laid loops and the removal of one, on its own line.
 
 **Version 10 names the loop**, with the loop seam's version 6
 (`weaver-harness-loop-contract` section 2.5), on the operator's rulings of 2026-12-16
@@ -1469,14 +1479,36 @@ name, and each declares its own decode cap. Version 10 changes nothing else, and
   where none is laid. A list of more than 8, out of name order, of a loop with another
   member, or followed by bytes is a `fault`. It starts as `loop` does, beside any run.
   On a connection below version 10, `loops` is `ask_unknown`.
+- **`remove_loop` removes one laid loop**, on the operator's approval of 2026-12-17,
+  under the grant of its own line, `remove-loop`, the twenty-third:
+
+  ```json
+  {"remove_loop":{"name":"triage","principal":{"kind":"server"}}}
+  ```
+
+  `name` is required and judged as `loop`'s is, `wires` refused. The service writes
+  `{"name":"<name>"}` and a newline to the root program's standard input. It is a run
+  of machine A, so it is `busy` beside any run but a `show` or a read, then `started`,
+  then `ran` or `fault`, listed in `standing` and kept as `ended`, as a verb's run is
+  (section 8.4). The root program takes the invocation lock, removes the loop's wire
+  file and its cap, and answers `{"kind":"loop_removed","name":"<name>"}`, or `NoLoop`
+  where no loop of the name is laid; its `admin.log` line names the removed file's
+  sha256 (`weaver-admin-Spec` section 4, `remove-loop`). A loaded agent keeps the loops
+  its load read until the next load. Removing the last loop is allowed, and a serving
+  load then refuses as one with no loop laid does. The removal does not look at the
+  routes: a route naming a removed loop is refused at the next load, so Weaver Web
+  removes a loop only after it lays routes that no longer name it. On a connection
+  below version 10, `remove_loop` is `ask_unknown`. An agent made before version 10 has
+  no `remove-loop` line in its rule, so its `remove_loop` answers `not_granted`, and it
+  is recreated to gain it.
 - **The root program's answer to a read is the answer to its ask.** A list answered by
   a frame or `NoLoop`, a name answered by a list, and a frame naming another loop than
   the one asked are each a `fault`. The root program's `LoopLaid` header is exactly
   `{"kind":"loop_laid","sha256","bytes","laid","name","max_decodes"}`, a member past
   these a `fault`, and the service writes its `bytes` as the frame's `length`.
-- **A line naming a member twice is `ask_malformed`** for `install_loop`, `loop` and
-  `loops` at version 10, as for section 8.17 to 8.19's asks (section 8.2), so
-  `{"name":"evil","name":"triage"}` never reads `triage`.
+- **A line naming a member twice is `ask_malformed`** for `install_loop`, `loop`,
+  `loops` and `remove_loop` at version 10, as for section 8.17 to 8.19's asks (section
+  8.2), so `{"name":"evil","name":"triage"}` never reads `triage`.
 - **On a connection below version 10, `install_loop` and `loop` are the loop
   `default`'s**, on the planning seat's answer of 2026-12-17: the service writes
   `"name":"default"` and no cap, and the frame it sends carries neither `name` nor
@@ -1497,6 +1529,8 @@ name, and each declares its own decode cap. Version 10 changes nothing else, and
   and its `open`, an `install_loop` naming `triage` answered `started` then a `ran`
   carrying `LoopInstalled`, a `loop` of `triage` answered `started` then its frame, a
   `loop` of a name not laid answered `none`, a `loops` answered `started` then the list,
+  a `remove_loop` of `triage` answered `started` then a `ran` carrying `LoopRemoved`, a
+  `remove_loop` of a name not laid answered `started` then a `ran` carrying `NoLoop`,
   and an `install_loop` whose `name` is out of its grammar refused `ask_malformed`. The
   opening refused `version_unknown` moves from version 10 to version 11.
 
@@ -1582,12 +1616,15 @@ of the connector account's, and can:
   `next_turn` or `next_load`, or refusal, recording the channel and the conversation it
   carried, and refuses it `not_granted` or `busy`, and one whose `conversation` holds a
   space `ask_malformed` (section 8.19).
-- at version 10, answer the twenty-two grants. It answers an `install_loop` naming a
+- at version 10, answer the twenty-three grants. It answers an `install_loop` naming a
   loop and a cap with `started` and a configured `LoopInstalled` or refusal, recording
   the name, the cap and the bytes it took, and refuses one whose `name` is out of its
   grammar `ask_malformed`. It answers a `loop` naming a loop with a configured frame
   naming it, `none`, a refusal or a `fault`, and a `loops` with a configured list, a
-  refusal or a `fault`, each read under `read-loop`'s grant (section 8.9).
+  refusal or a `fault`, each read under `read-loop`'s grant. It answers a `remove_loop`
+  with `started` and a configured `LoopRemoved`, `NoLoop` or refusal, recording the
+  name it carried, refuses it `not_granted` or `busy`, and one whose `name` is out of
+  its grammar `ask_malformed` (section 8.9).
 
 It reaches no agent and no privileged program.
 

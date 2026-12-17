@@ -2080,6 +2080,7 @@ pub enum LifecycleAnswer {
     LoopInstalled { sha256: String, bytes: u64, name: String, max_decodes: u8 },
     LoopLaid { sha256: String, bytes: u64, laid: String, name: String, max_decodes: u8 },
     LoopsListed { loops: Vec<ListedLoop> },
+    LoopRemoved { name: String },
     NoLoop,
     GateRequest { request: String },
     GateAdopted { agent: String, agent_id: String, sha256: String },
@@ -2237,15 +2238,18 @@ neither reaches the worker, and admin answers each itself.
   version 10: every laid loop as a `ListedLoop`, `{"name","sha256","bytes","laid",
   "max_decodes"}` in that order and no other member, in name order, none where none is
   laid.
-- **`NoLoop`** answers a read where the agent's folder or `loop/` does not stand, or no
-  loop of the name asked is laid.
-- **`LoopRefused`** refuses an install's input before a byte is laid, or a read's line
-  before anything is opened. `cause` names which part failed:
+- **`LoopRemoved`** answers `remove-loop` where it removed the loop named: the loop's
+  `name`, on the operator's approval of 2026-12-17 (`weaver-admin-Spec` section 4,
+  `remove-loop`). The line adds no directive, and admin answers it itself.
+- **`NoLoop`** answers a read or a removal where the agent's folder or `loop/` does not
+  stand, or no loop of the name asked is laid.
+- **`LoopRefused`** refuses an install's input before a byte is laid, or a read's or a
+  removal's line before anything is opened. `cause` names which part failed:
   - `frame`: the line, or the count of the bytes;
   - `digest`: the bytes' sha256 against the line's;
   - `encoding`: bytes that are not UTF-8, or that hold a NUL;
-  - `input`: a read's line that is not `{"name":"<name>"}` or `{"list":{}}`, or past
-    128 bytes;
+  - `input`: a read's line that is not `{"name":"<name>"}` or `{"list":{}}`, a
+    removal's that is not `{"name":"<name>"}`, or either past 128 bytes;
   - `name`: a name outside the grammar `[a-z0-9-]{1,64}`, or `wires`;
   - `cap`: a cap outside 1 to 63, or written with a leading zero;
   - `count`: a ninth name, where 8 are laid.
@@ -3032,7 +3036,8 @@ two, `InTransition` where another invocation holds the invocation lock, per
 pending, during pending Diagnostic setup, or while a refused partial Diagnostic run
 is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. Of the answers no directive maps, `install-loop` answers
 `LoopInstalled`, `read-loop` `LoopLaid` where the loop asked for is laid, `NoLoop`
-where it is not, or `LoopsListed` where the list is asked, `gate-request` `GateRequest`,
+where it is not, or `LoopsListed` where the list is asked, `remove-loop` `LoopRemoved`
+or `NoLoop`, `gate-request` `GateRequest`,
 `gate-adopt` `GateAdopted`, `install-state` `PromptSeeded` or `StateSeeded`, and its
 alias `seed` the same, `lay-schema` `SchemaLaid`, `read-prompt` `PromptHeld`,
 `NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points` `SavePoints`, and

@@ -7385,6 +7385,76 @@ fn a_list_where_no_loop_is_laid_is_empty() {
     assert_eq!(read_loop(&config, &AgentName("alpha".into()), list), empty);
 }
 
+/// **`remove-loop` takes the invocation lock** (Spec section 4,
+/// `remove-loop`): beside another command holding it, the removal refuses
+/// `InvocationInFlight` and names nothing removed. Perturbation: remove
+/// without the lock, and this answers `NoLoop`.
+#[test]
+fn a_removal_refuses_beside_another_command() {
+    let (config, _base) = loop_config("remove-lock");
+    let holder = holding_as(&config, "load");
+    let mut laid = None;
+    let answered = remove_loop(&config, &AgentName("alpha".into()), DEFAULT_READ, &mut laid);
+    end(holder);
+    assert_eq!(answered, Err(LifecycleRefusal::InvocationInFlight));
+    assert_eq!(laid, None);
+}
+
+/// **A removal's line is judged before its lock** (Spec section 4,
+/// `remove-loop`): a line that is not exactly `{"name":"<name>"}`, the list's
+/// line, the reserved name `wires` and a line past 128 bytes each refuse
+/// `LoopRefused` naming `input` even beside a holder. Perturbation: take the
+/// lock first, and each answers `InvocationInFlight`; admit the list's line,
+/// and its row answers otherwise.
+#[test]
+fn a_removals_line_is_judged_before_its_lock() {
+    let (config, _base) = loop_config("remove-input");
+    let holder = holding_as(&config, "load");
+    let long = format!("{{\"name\":\"{}\"}}\n", "a".repeat(130));
+    for line in [
+        &b""[..],
+        b"{\"list\":{}}\n",
+        b"{\"name\":\"wires\"}\n",
+        b"{\"name\":\"Default\"}\n",
+        b"{\"name\":\"default\",\"max_decodes\":8}\n",
+        long.as_bytes(),
+    ] {
+        let mut laid = None;
+        assert_eq!(
+            remove_loop(&config, &AgentName("alpha".into()), line, &mut laid),
+            Err(LifecycleRefusal::LoopRefused {
+                cause: weaver_types::LoopInput::Input,
+            }),
+            "{:?}",
+            String::from_utf8_lossy(line)
+        );
+        assert_eq!(laid, None);
+    }
+    end(holder);
+}
+
+/// **A removal where `loop/` does not stand answers `NoLoop`** (Spec section
+/// 4, `remove-loop`), before the agent's group is resolved, as a read does:
+/// the agent's folder absent, then standing with no `loop/`, and no group of
+/// the agent's name exists. Perturbation: resolve the group first, and this
+/// refuses `BoundaryUnverified`.
+#[test]
+fn a_removal_answers_no_loop_where_the_loop_folder_does_not_stand() {
+    let (config, base) = loop_config("remove-no-loop");
+    let mut laid = None;
+    let agent = AgentName("alpha".into());
+    assert_eq!(
+        remove_loop(&config, &agent, DEFAULT_READ, &mut laid),
+        Ok(LifecycleAnswer::NoLoop)
+    );
+    std::fs::create_dir_all(base.join("alpha")).unwrap();
+    assert_eq!(
+        remove_loop(&config, &agent, DEFAULT_READ, &mut laid),
+        Ok(LifecycleAnswer::NoLoop)
+    );
+    assert_eq!(laid, None);
+}
+
 /// **The binary's input takes one byte past the frame from the descriptor,
 /// and no more** (Spec section 4, step 1): a frame followed by more bytes, on
 /// a pipe read through `input_of`, the binary's own construction, is

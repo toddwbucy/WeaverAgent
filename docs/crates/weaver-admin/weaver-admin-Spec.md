@@ -272,7 +272,9 @@ the declaration's `[state-schema]` beside it (section 4, the schema, laid), and,
 `state-management-spec-15` on the operator's rulings of 2026-12-16, `release-turn` and
 `refuse-turn`, which answer a held turn, and `install-tables`, which installs the nine
 tables alone (section 4, the held turn and the nine tables), and `set-conversation`,
-which sets a channel's current conversation (section 4, a channel's conversation), with
+which sets a channel's current conversation (section 4, a channel's conversation), and,
+on the operator's approval of 2026-12-17, `remove-loop`, which removes one laid loop
+(section 4, `remove-loop`), with
 the agent name as the one further argument, which every verb takes. `seed` is renamed
 `install-state` on the operator's ruling of 2026-12-11, the old word kept as its alias
 while the service speaks version 8, 9 or 10 (section 4, the prompt
@@ -338,17 +340,18 @@ argument.
 grants `show`, `read-loop`, `read-prompt` and `list-save-points`, and an operator's adds
 `validate`, `load`, `unload`, `stop`, `save-point`, `restore`, `force-unload`,
 `install-loop`, `gate-request`, `gate-adopt`, `install-state`, its alias `seed`,
-`check-model`, `lay-schema`, `release-turn`, `refuse-turn`, `install-tables` and
-`set-conversation`, the operator's sudo rule granting the two answers of a held turn
-apart where it chooses (`weaver-admin-operator-contract` section 8.17). **Nothing
-is read from the caller**: no argument the caller chose, which the rule forbids, and
-nothing on standard input but `install-loop`'s, `gate-adopt`'s, `install-state`'s and
-`lay-schema`'s, which are the loop's text, the console's answer, the prompt's text or
-the agent's state, and the schema file's bytes in the frames section 4 states,
-`install-tables`' (the nine tables' rows), `release-turn`'s and `refuse-turn`'s (the
-held turn's run and turn), `set-conversation`'s (the channel and its conversation),
-`read-loop`'s (the loop's name, or the list asked, one line of at most 128 bytes,
-`{"name":"<name>"}` or `{"list":{}}`), and `restore`'s, the save point's name, each
+`check-model`, `lay-schema`, `release-turn`, `refuse-turn`, `install-tables`,
+`set-conversation` and `remove-loop`, the operator's sudo rule granting the two answers
+of a held turn apart where it chooses (`weaver-admin-operator-contract` section 8.17).
+**Nothing is read from the caller**: no argument the caller chose, which the rule
+forbids, and nothing on standard input but `install-loop`'s, `gate-adopt`'s,
+`install-state`'s and `lay-schema`'s, which are the loop's text, the console's answer,
+the prompt's text or the agent's state, and the schema file's bytes in the frames
+section 4 states, `install-tables`' (the nine tables' rows), `release-turn`'s and
+`refuse-turn`'s (the held turn's run and turn), `set-conversation`'s (the channel and
+its conversation), `read-loop`'s (the loop's name, or the list asked, one line of at
+most 128 bytes, `{"name":"<name>"}` or `{"list":{}}`), `remove-loop`'s (the loop's name,
+the same line, `{"name":"<name>"}` alone), and `restore`'s, the save point's name, each
 judged before a byte is laid or handed on, and never an argument or a path. **The cause
 is the uid sudo reports and nothing else**: where the invocation runs as root under
 sudo, this crate reads sudo's own `SUDO_UID`, parsed strictly as a decimal uid, a
@@ -368,25 +371,23 @@ sudo rule grants, so the service reads the ceiling from the rule itself on the b
 `sudo -n -l` on each exact command line, and answers it to admin-con as the grants
 (`weaver-admin-operator-contract` section 8.3). This supersedes toddwbucy/WeaverTools#6
 point 5, on WeaverWeb's own proposal on toddwbucy/WeaverWeb#14. **What a compromised
-admin-con or weaver-admin account can do is start and stop every agent on its box,
-read each one's record, lay and read each one's loop, which the agent's next load
-runs under the loop runner's walls, and enroll each one's gate-con under an answer of
-its choosing**, which `gate-con adopt` accepts only where the answer's certificate is
-over the key the agent's root program made, and after which gate-con trusts the
-authority that answer names and relays the turns of the console it names to that agent's
-gate,
-the reach stated below, and the threat that matters, a model,
-binary, configuration, loop or state swapped and then loaded, is
-#71's to answer, independently of this mechanism, the declaration pin being required
-wherever the lifecycle is delegated. **Every verb is a command line, `show` included,
-and the running-agent verbs A3.2 granted**, so neither the service nor a connector
-speaks on the coordination channel: that channel sits in a directory only root enters
-and checks its peer at accept, per section 7, so only a root-run `weaver-admin` dials
-it. The service's one direct contact with the agent is the trace door, and the
-connector's is the service's socket. **The only lines granted without a password are
-the agent's fixed command lines**: the service runs `sudo -n`, so it can run those and
-nothing else, any wider sudo the operator holds still asks for a password, and no cached
-credential is within the service's reach.
+admin-con or weaver-admin account can do is start and stop every agent on its box, read
+each one's record, lay and read each one's loop, which the agent's next load runs under
+the loop runner's walls, and enroll each one's gate-con under an answer of its
+choosing**, which `gate-con adopt` accepts only where the answer's certificate is over
+the key the agent's root program made, and after which gate-con trusts the authority
+that answer names and relays the turns of the console it names to that agent's gate, the
+reach stated below, and the threat that matters, a model, binary, configuration, loop or
+state swapped and then loaded, is #71's to answer, independently of this mechanism, the
+declaration pin being required wherever the lifecycle is delegated. **Every verb is a
+command line, `show` included, and the running-agent verbs A3.2 granted**, so neither
+the service nor a connector speaks on the coordination channel: that channel sits in a
+directory only root enters and checks its peer at accept, per section 7, so only a
+root-run `weaver-admin` dials it. The service's one direct contact with the agent is the
+trace door, and the connector's is the service's socket. **The only lines granted
+without a password are the agent's fixed command lines**: the service runs `sudo -n`, so
+it can run those and nothing else, any wider sudo the operator holds still asks for a
+password, and no cached credential is within the service's reach.
 
 **The rule names the weaver-admin account, never the operator's account**, on the
 operator's ruling of 2026-10-03 on #50, the toddwbucy/WeaverTools#6 addendum standing,
@@ -402,7 +403,9 @@ fixed lines and nothing else, and since root owns the declaration, the laid sche
 kept prompts and the published save points and the access group only reads them, a
 compromised service
 can write none of them. What it can lay is an agent's loop, only through `install-loop`,
-which judges the text and the folder and records the digest, gate-con's config, only
+which judges the text and the folder and records the digest, and remove one only through
+`remove-loop`, which judges the folder and records the removed file's digest, gate-con's
+config, only
 through `gate-adopt`, which runs gate-con's own check of the answer and records the
 config's digest, a new prompt and the agent's state, only through `install-state`, which
 judges the text, records its digest and publishes a save point holding it, and the
@@ -623,7 +626,7 @@ publishes it as any run's (section 4).
 
 The live restore, a reload of state without a process restart, is A5's, with the decode seam's `Reopen`; A5 adds its row. Until then `restore` names the save point the next load restores only while the agent is down (S0, S0d, and S8b once the run lock is freed, from the last two after publishing the room's finished save points as recovered, section 4), and refuses `AgentRunning` while a run holds the run lock (S2, S3, S9, and S8b while it is held): the run's own leave, or the recovery that follows it, publishes under a later ordinal and would outrank the name, and nothing changes on a live agent (the Planner's ruling of 2026-12-02 on #715).
 
-**`install-loop` and `read-loop` change no state of this table.** `install-loop` takes the invocation lock, so by the lock rule it refuses `InvocationInFlight` wherever an invocation holds it. In every other state it lays the wire file (section 4) and the state stands: a running agent goes on with the loop its load read. `read-loop` takes no lock at all, so it reads beside any holder without waiting, and answers alike in every state. **`gate-request` and `gate-adopt` change no state of this table either**: each takes the invocation lock, so it refuses `InvocationInFlight` wherever an invocation holds it, and in every other state it makes gate-con's key or lays gate-con's config (section 4), neither of which the agent reads. **`read-prompt` and `list-save-points` change no
+**`install-loop` and `read-loop` change no state of this table.** `install-loop` takes the invocation lock, so by the lock rule it refuses `InvocationInFlight` wherever an invocation holds it. In every other state it lays the wire file (section 4) and the state stands: a running agent goes on with the loop its load read. `read-loop` takes no lock at all, so it reads beside any holder without waiting, and answers alike in every state. **`remove-loop` changes no state of this table either**: it takes the invocation lock, as `install-loop` does, so it refuses `InvocationInFlight` wherever an invocation holds it, and in every other state it removes the loop named (section 4) and the state stands: a running agent goes on with the loops its load read. **`gate-request` and `gate-adopt` change no state of this table either**: each takes the invocation lock, so it refuses `InvocationInFlight` wherever an invocation holds it, and in every other state it makes gate-con's key or lays gate-con's config (section 4), neither of which the agent reads. **`read-prompt` and `list-save-points` change no
 state and take no lock**, answering alike in every state. **`check-model` is answered only in S0 and S0d, as `install-state` is, and changes no state of this table**: it takes the invocation lock, so it refuses `InvocationInFlight` wherever an invocation holds it, and refuses `AgentRunning` wherever `install-state` refuses it, since its read of the whole base would otherwise hold the lock against an `unload` or a `force-unload` of a serving agent for minutes. In S0 and S0d it reads the declared base and answers, starting nothing and publishing nothing (section 4). **`lay-schema` is answered only in
 S0 and S0d, as `install-state` is, and changes no state of this table**: it takes the
 invocation lock and the run lock as `install-state` takes them, so it refuses
@@ -1951,7 +1954,36 @@ standard output:
   the bound. A read by name lists the laid loops as the load does and judges the one
   named; a list judges every one.
 
-**No verb removes a loop** yet: its removal waits on the operator's ruling.
+**`remove-loop` removes one laid loop**, on the operator's approval of 2026-12-17.
+Without it, a mistyped name would hold one of the 8 places until the agent is made
+again. It is its own line rather than a form of `install-loop`'s frame, so each line's
+judge stays exact and an operator can grant installs without removals. Its steps:
+
+1. **Its line is read first**, before any lock or any look: `{"name":"<name>"}` alone,
+   the name under the grammar above and not `wires`, read as `read-loop`'s line is read,
+   at most 128 bytes within 30 seconds of its start. The list's line and any other
+   refuse `LoopRefused` naming `input`.
+2. **The invocation lock is taken**, as `install-loop` takes it, so a removal beside a
+   load, an install or another removal refuses `InvocationInFlight`.
+3. **The agent's folder is judged** as `read-loop` judges it, and where it or `loop/`
+   does not stand the answer is `NoLoop`. Then `loop/` and its laid names are judged as
+   the load judges them: a folder the load would refuse removes nothing and refuses
+   `BoundaryUnverified`, naming why on standard error.
+4. **The loop is looked for by its name.** A name not laid answers `NoLoop`, and a
+   stray cap with no wire file beside it is no loop and is left. A laid one is judged as
+   the load judges it, and a refusal there removes nothing.
+5. **Its wire file is unlinked, then its cap, and `loop/` is synced.** A kill between
+   the two leaves a stray cap, which is no loop. The answer is `LoopRemoved` naming the
+   loop, and the act's `admin.log` line names the removed wire file's `sha256` and
+   `bytes` and the loop as `loop`.
+
+**No running agent changes.** The load read its loops once, and the next load runs what
+is laid, as an install's change is taken. Removing the last loop is allowed, and a
+serving load then refuses as one with no loop laid does. **The removal does not look
+at the routes.** Admin cannot read the routes standing in state without a run, so a
+route naming a removed loop is refused at the next load, as one naming a loop never
+laid is. Weaver Web removes a loop only after it lays routes that no longer name it,
+and the list lets it check that.
 
 **The schema, laid.**
 
@@ -4911,31 +4943,33 @@ agent's own**, on the same ruling. A verb that changes the agent, a load, an unl
 stop that closes a turn, goes on the trace with its cause, the uid sudo reports, through
 the harness, per section 2. Boundary activity that changes nothing in the agent goes
 here: a refused verb, a read-only verb, `show` and `read-loop` among them, an
-`install-loop`, a `gate-request`, a `gate-adopt` and a `lay-schema`, a `stop` answered
-at rest, and the trace relay's connects, replacements, refusals and disconnects, never a
-line per streamed record. **Every act but the four reads whose record is queued also
-reaches the trace, timed, at a later load**, as the `admin.act` record this crate
-composes and the harness writes (below), so the boundary's acts stand on the agent's
-record as well as here. An act whose record could not be queued names `unqueued` on its
-line here and reaches no trace, and one whose failed append could not be undone names
-`unrestored` and may reach it (below). Each such line carries the wall time, the command
-line, the caller's uid, what was asked, the boundary file's digest in force, and the
-outcome. **An `install-loop`'s line also names the sha256 and the byte count it laid**,
-and the loop it named and its cap as `loop` and `max_decodes`, a `read-loop`'s the loop
-it was asked for as `loop`, a `gate-adopt`'s the sha256 of the config it laid, and a
-`lay-schema`'s the sha256 and the byte count it laid or found laid, the frame's
-`version` and `origin`, and which of the file and the declaration's `[state-schema]` it
-wrote (section 4, the schema, laid). A loop's install changes nothing in a running
-agent, and the loop reaches the trace at the next load, as the `load` event's composer
-and its `loops` (`weaver-trace-Spec` section 3). **The boundary file's digest is absent
-where no boundary file was read**, a missing or malformed `roles.toml` among them, and
-the line says so rather than inventing a value. **A refusal before the agent's root is
-admitted has no `admin.log` to reach**: a malformed name or `NoSuchAgent` names no agent
-whose territory this crate may write, so that refusal goes to standard error alone,
-beside the answer object, and to no log. **The relay's lines carry a schema of their
-own**, on #73's second item: the wall time, `actor` naming the relay, the agent, the
-event (`connect`, `replaced`, `refused`, `disconnect`, `truncated`, `ended`), the peer's
-uid where a peer stood, the boundary digest and a detail, and none of an invocation's
+`install-loop`, a `remove-loop`, a `gate-request`, a `gate-adopt` and a `lay-schema`, a
+`stop` answered at rest, and the trace relay's connects, replacements, refusals and
+disconnects, never a line per streamed record. **Every act but the four reads whose
+record is queued also reaches the trace, timed, at a later load**, as the `admin.act`
+record this crate composes and the harness writes (below), so the boundary's acts stand
+on the agent's record as well as here. An act whose record could not be queued names
+`unqueued` on its line here and reaches no trace, and one whose failed append could not
+be undone names `unrestored` and may reach it (below). Each such line carries the wall
+time, the command line, the caller's uid, what was asked, the boundary file's digest in
+force, and the outcome. **An `install-loop`'s line also names the sha256 and the byte
+count it laid**, and the loop it named and its cap as `loop` and `max_decodes`, a
+`read-loop`'s the loop it was asked for as `loop`, a `remove-loop`'s the loop it was
+asked for as `loop` and, where it removed one, the removed wire file's sha256 and byte
+count, a `gate-adopt`'s the sha256 of the config it laid, and a `lay-schema`'s the
+sha256 and the byte count it laid or found laid, the frame's `version` and `origin`, and
+which of the file and the declaration's `[state-schema]` it wrote (section 4, the
+schema, laid). A loop's install changes nothing in a running agent, and the loop reaches
+the trace at the next load, as the `load` event's composer and its `loops`
+(`weaver-trace-Spec` section 3). **The boundary file's digest is absent where no
+boundary file was read**, a missing or malformed `roles.toml` among them, and the line
+says so rather than inventing a value. **A refusal before the agent's root is admitted
+has no `admin.log` to reach**: a malformed name or `NoSuchAgent` names no agent whose
+territory this crate may write, so that refusal goes to standard error alone, beside the
+answer object, and to no log. **The relay's lines carry a schema of their own**, on
+#73's second item: the wall time, `actor` naming the relay, the agent, the event
+(`connect`, `replaced`, `refused`, `disconnect`, `truncated`, `ended`), the peer's uid
+where a peer stood, the boundary digest and a detail, and none of an invocation's
 fields, no command line and no sudo cause existing in a process that outlived its load.
 **Every line of either writer is one `write` on a descriptor opened for appending**, so
 an invocation's line and the relay's never interleave.
