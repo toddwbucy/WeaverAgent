@@ -804,7 +804,7 @@ fn drain_harness_lines(
 }
 
 /// One ask's answer frame against the holdings as they stand, the one
-/// site the eight asks and the acknowledgement are answered from, so a parked ask answers at the
+/// site every ask and the acknowledgement are answered from, so a parked ask answers at the
 /// seal through the same path an immediate one does. An `Err` is silence:
 /// custody never invents an answer shape for a fault, and the harness's
 /// bound converts the silence into the missing answer.
@@ -947,6 +947,28 @@ fn answer_frame(
                 None => serde_json::json!({"refused": "no-record"}),
             };
             Ok(serde_json::json!({"answer": {"append": answer}}).to_string())
+        }
+        // **A named query's answer**, per `weaver-state-Spec` section 4:
+        // answered against the holdings the stream carried before it, parking
+        // never, its clock started at the member's read of the ask. An
+        // answered value carries the query's mark beside it, a refusal none.
+        Ask::Query { name, params } => {
+            let deadline = std::time::Instant::now() + weaver_state::QUERY_TIME_BOUND;
+            custody
+                .store
+                .query(name, params, deadline)
+                .map(|answer| match answer {
+                    weaver_state::QueryAnswer::Refused(reason) => {
+                        serde_json::json!({"answer": {"query": {"refused": reason}}}).to_string()
+                    }
+                    weaver_state::QueryAnswer::Answered(value) => match custody.store.mark(name) {
+                        Some(origin) => format!(
+                            "{{\"answer\":{{\"query\":{value},\"origin\":{}}}}}",
+                            serde_json::json!(origin)
+                        ),
+                        None => format!("{{\"answer\":{{\"query\":{value}}}}}"),
+                    },
+                })
         }
         // **The nine tables' rows**, or `bound` past the answer's bound.
         Ask::Tables => custody.store.tables().map(|tables| match tables {

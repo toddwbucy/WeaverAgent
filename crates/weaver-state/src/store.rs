@@ -76,12 +76,14 @@ pub enum CustodyFault {
 /// tables taking appends it reads**, from the authorizer's `SQLITE_READ`
 /// actions as it prepared, which name the answer's mark (section 4), and
 /// whether it reads the store's `part`, which marks the answer `external`.
-/// Held for the ask, which B10 brings.
+/// `types` holds each parameter's declared type, in the order of
+/// `parameters`. Held for the `query` ask.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProvenQuery {
     pub name: String,
     pub sql: String,
     pub parameters: Vec<String>,
+    pub types: Vec<weaver_types::ParameterType>,
     pub json_columns: Vec<bool>,
     pub reads_appended: Vec<String>,
     pub reads_part: bool,
@@ -138,6 +140,29 @@ pub fn origin_rank(origin: &str) -> usize {
 /// bound of the one frame the nine are laid in (`weaver-state-Spec` section
 /// 4).
 pub const TABLES_ANSWER_BOUND: usize = 262_144;
+
+/// **The `query` answer's bound**, 65280 bytes of its value's spelling
+/// (`weaver-state-Spec` section 4, `weaver-harness-loop-contract` section
+/// 2.2): a row past it is left to `more`, and column names past it refuse
+/// `bound`.
+pub const QUERY_ANSWER_BOUND: usize = 65_280;
+
+/// **The `query` ask's time bound**, 500 milliseconds from the member's read
+/// of the ask's frame, the statement's preparation included
+/// (`weaver-state-Spec` section 4): a run past it is interrupted and answers
+/// `interrupted`.
+pub const QUERY_TIME_BOUND: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// **A `query` ask's answer value**: a refusal by its name, or the value
+/// `{"columns":[...],"rows":[...],"more":B}` spelled as a written value is
+/// (`weaver-state-Spec` section 4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QueryAnswer {
+    /// `unknown-query`, `parameters`, `value-type`, `interrupted` or `bound`.
+    Refused(&'static str),
+    /// The value's spelling, at most [`QUERY_ANSWER_BOUND`] bytes.
+    Answered(String),
+}
 
 /// **Why the laid schema did not stand**: a table the engine refused, or a
 /// named query that did not prove, with the query's name. The member says
@@ -207,6 +232,18 @@ pub trait Store {
     /// it reads neither or none of those tables has held a row
     /// (`weaver-state-Spec` section 4). Held for the `query` ask.
     fn mark(&self, query: &str) -> Option<&'static str>;
+    /// **Run a named query**, per `weaver-state-Spec` section 4: the
+    /// statement the proof stood, prepared again on the live store under the
+    /// same authorizer, its parameters judged against the declared ones and
+    /// bound by name, its run interrupted once `deadline` has passed, and its
+    /// answer bounded at [`QUERY_ANSWER_BOUND`]. `Err` is a store that failed,
+    /// which answers nothing.
+    fn query(
+        &self,
+        name: &str,
+        params: &[(String, weaver_types::write_grammar::Strict)],
+        deadline: std::time::Instant,
+    ) -> Result<QueryAnswer, CustodyFault>;
     /// Retire the session's prior holdings and stand the election's indexes,
     /// in one transaction, per the preload door's contract.
     fn retire_and_index(&mut self, session: &str, election: &Election) -> Result<(), CustodyFault>;
@@ -290,8 +327,8 @@ pub struct RunShape {
     pub kinds: Vec<(String, i64)>,
 }
 
-/// An ask as the seam's closed vocabulary spells it: eight names, per the
-/// contract's section 2, and a frame carrying any other ask name is
+/// An ask as the seam's closed vocabulary spells it, per the contract's
+/// section 2, and a frame carrying any other ask name is
 /// malformed and answers nothing. **The live `restore` ask is retired** (the
 /// operator's ruling of 2026-10-08 on #99): a restore is a reload of state,
 /// made only at a load through the descriptor admin hands, so its frame is
@@ -339,6 +376,14 @@ pub enum Ask {
     /// **The nine tables' rows**, per the contract's `tables` ask of
     /// 2026-12-16: `{"ask":"tables"}`, carrying nothing else.
     Tables,
+    /// **A named query's run**, per the contract's ninth ask of 2026-12-12:
+    /// `{"ask":"query","name":N,"params":{...}}`, the name a string and
+    /// `params` an object, its members kept in order as the strict reading
+    /// holds them, judged against the declared parameters when it runs.
+    Query {
+        name: String,
+        params: Vec<(String, weaver_types::write_grammar::Strict)>,
+    },
 }
 
 /// Parse a seam frame as an ask, or nothing where it is not one. **An ask
@@ -351,6 +396,7 @@ pub enum Ask {
 /// contract's silence rule, which matters most for `snapshot`, the one ask
 /// with a filesystem side effect: presence of its name is not an ask.
 pub fn parse_ask(frame: &str) -> Option<Ask> {
+    let raw = frame;
     let value: serde_json::Value = serde_json::from_str(frame).ok()?;
     if let Some(acknowledge) = value.get("acknowledge") {
         // `{"acknowledge":{"snapshot":{"ask":N,"digest":"..."}}}` and nothing else.
@@ -376,6 +422,7 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
                 run: frame.get("run")?.as_str()?.to_string(),
                 sequence: frame.get("sequence")?.as_u64()?,
             }),
+            "query" if frame.len() == 3 => parse_query(raw),
             _ => None,
         };
     }
@@ -423,6 +470,30 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
         }
         _ => None,
     }
+}
+
+/// **The `query` ask's frame read strictly**, so `params` keeps its members
+/// as written and a member named twice is no ask, as the relay never sends
+/// one: `name` a string and `params` an object, and nothing else.
+fn parse_query(frame: &str) -> Option<Ask> {
+    use weaver_types::write_grammar::{Strict, parse_strict};
+    let Strict::Object(members) = parse_strict(frame.as_bytes()).ok()? else {
+        return None;
+    };
+    let mut name = None;
+    let mut params = None;
+    for (member, value) in members {
+        match (member.as_str(), value) {
+            ("ask", _) => {}
+            ("name", Strict::Str(text)) => name = Some(text),
+            ("params", Strict::Object(held)) => params = Some(held),
+            _ => return None,
+        }
+    }
+    Some(Ask::Query {
+        name: name?,
+        params: params?,
+    })
 }
 
 /// The bound on a `read` ask's key, 255 bytes, per the contract's eighth ask:

@@ -374,6 +374,14 @@ impl weaver_state::Store for RefusingLand {
     fn mark(&self, query: &str) -> Option<&'static str> {
         self.0.mark(query)
     }
+    fn query(
+        &self,
+        name: &str,
+        params: &[(String, weaver_types::write_grammar::Strict)],
+        deadline: std::time::Instant,
+    ) -> Result<weaver_state::QueryAnswer, weaver_state::CustodyFault> {
+        self.0.query(name, params, deadline)
+    }
     fn retire_and_index(
         &mut self,
         s: &str,
@@ -1179,5 +1187,93 @@ fn an_appends_outcome_is_held_for_its_ask_and_read_once() {
         tables.starts_with(r#"{"answer":{"tables":{"vocabulary":[],"#)
             && tables.ends_with(r#""routes":[]}}}"#),
         "{tables}"
+    );
+}
+
+/// **A `query` answer carries its mark beside the value**, per
+/// `weaver-state-Spec` section 4: no `origin` while no row of the table
+/// taking appends has landed, the least trusted origin once one has, none on
+/// a refusal, and `external` for a query that reads `part`. Perturbation:
+/// drop the origin from the frame.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_query_answer_carries_its_mark_beside_the_value() {
+    use weaver_state::Store;
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "weaver-state-query-mark-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+    let schema = weaver_types::parse_schema(
+        concat!(
+            "[[table]]\nname = \"ledger\"\nkey = \"id\"\n",
+            "[[table.column]]\nname = \"id\"\ntype = \"integer\"\nrequired = true\n",
+            "[[table.column]]\nname = \"origin\"\ntype = \"text\"\nrequired = true\n",
+            "[[table.column]]\nname = \"body\"\ntype = \"text\"\nrequired = true\n",
+            "[[append]]\nname = \"note_it\"\ntable = \"ledger\"\n",
+            "binding = [{ column = \"origin\", input = \"origin\" }, { column = \"body\", input = \"received\" }]\n",
+            "[[query]]\nname = \"notes\"\nsql = \"SELECT origin, body FROM ledger ORDER BY id\"\n",
+            "[[query]]\nname = \"spoken\"\nsql = \"SELECT count(*) FROM part\"\n",
+        )
+        .as_bytes(),
+    )
+    .expect("parses");
+    store.stand_schema(&schema).expect("stands");
+    let mut custody = Custody {
+        store: &mut store,
+        room: &room,
+        session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
+        restored: weaver_state::Restored::Empty,
+        pending: None,
+        save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+        unlanded: None,
+        schema_refused: None,
+        append: None,
+    };
+    let ask = |custody: &mut Custody<'_>, name: &str| {
+        answer_frame(
+            &Ask::Query {
+                name: name.into(),
+                params: Vec::new(),
+            },
+            custody,
+        )
+        .expect("answers")
+    };
+    assert_eq!(
+        ask(&mut custody, "notes"),
+        r#"{"answer":{"query":{"columns":["origin","body"],"rows":[],"more":false}}}"#
+    );
+    assert_eq!(
+        ask(&mut custody, "spoken"),
+        r#"{"answer":{"query":{"columns":["count(*)"],"rows":[[0]],"more":false},"origin":"external"}}"#
+    );
+    assert_eq!(
+        ask(&mut custody, "nothing"),
+        r#"{"answer":{"query":{"refused":"unknown-query"}}}"#
+    );
+    land_or_note(
+        &mut custody,
+        &weaver_state::Distillate {
+            session: "s-1".into(),
+            run: "r-1".into(),
+            turn: Some("t-1".into()),
+            kind: "state.append".into(),
+            sequence: 1,
+            pairs: vec![
+                ("table".into(), "\"ledger\"".into()),
+                ("append".into(), "\"note_it\"".into()),
+                ("values".into(), r#"{"origin":"model","body":"b"}"#.into()),
+                ("origin".into(), "\"model\"".into()),
+            ],
+        },
+    );
+    assert_eq!(
+        ask(&mut custody, "notes"),
+        r#"{"answer":{"query":{"columns":["origin","body"],"rows":[["model","b"]],"more":false},"origin":"model"}}"#
     );
 }

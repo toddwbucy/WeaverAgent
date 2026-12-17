@@ -262,6 +262,25 @@ sql = "SELECT e.session, t.turn, t.conversation FROM turn t JOIN event e ON e.id
         .collect::<Result<_, _>>()
         .unwrap();
     assert_eq!(sessions, ["new", "new", "new", "old", "old", "old"]);
+    // **Through the `query` ask**, which binds no session (section 4).
+    let answer = store
+        .query(
+            "history",
+            &[],
+            std::time::Instant::now() + crate::store::QUERY_TIME_BOUND,
+        )
+        .expect("answers");
+    let crate::store::QueryAnswer::Answered(answer) = answer else {
+        panic!("refused: {answer:?}");
+    };
+    let value: serde_json::Value = serde_json::from_str(&answer).expect("parses");
+    let asked: Vec<&str> = value["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| row[0].as_str().expect("a session"))
+        .collect();
+    assert_eq!(asked, ["new", "new", "new", "old", "old", "old"]);
 
     let runs = |events: Vec<crate::store::RecalledEvent>| -> BTreeSet<String> {
         events.into_iter().map(|event| event.run).collect()

@@ -365,6 +365,20 @@ impl Store for Sqlite {
             .map(|rank| ORIGINS[*rank])
     }
 
+    fn query(
+        &self,
+        name: &str,
+        params: &[(String, weaver_types::write_grammar::Strict)],
+        deadline: std::time::Instant,
+    ) -> Result<crate::store::QueryAnswer, CustodyFault> {
+        let Some(query) = self.proven.iter().find(|each| each.name == name) else {
+            return Ok(crate::store::QueryAnswer::Refused("unknown-query"));
+        };
+        let declared = self.declared.keys().cloned().collect();
+        laid::run_query(&self.connection, &declared, query, params, deadline)
+            .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))
+    }
+
     fn is_table_part(&self, distillate: &Distillate) -> bool {
         self.rows_table(distillate).is_some()
     }

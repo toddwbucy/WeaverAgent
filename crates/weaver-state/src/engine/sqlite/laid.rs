@@ -12,11 +12,16 @@ use std::sync::{Arc, Mutex};
 use rusqlite::Connection;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use serde_json::value::RawValue;
+use weaver_types::write_grammar::{Strict, parse_strict, quoted, written};
 use weaver_types::{
-    AppendInput, ColumnType, DeclaredTable, NamedAppend, NamedQuery, SchemaFile, TableKey,
+    AppendInput, ColumnType, DeclaredTable, NamedAppend, NamedQuery, ParameterType, SchemaFile,
+    TableKey,
 };
 
-use crate::store::{ProvenAppend, ProvenQuery, SchemaRefusal, TABLES_ANSWER_BOUND, origin_rank};
+use crate::store::{
+    ProvenAppend, ProvenQuery, QUERY_ANSWER_BOUND, QueryAnswer, SchemaRefusal, TABLES_ANSWER_BOUND,
+    origin_rank,
+};
 
 /// **The nine tables are checked at open**, per `weaver-state-Spec` section
 /// 3, as the backstop to admin's `lay-schema`: the floor's check run again on
@@ -156,6 +161,25 @@ pub(crate) fn stand_tables(
 /// session; `field`, `measurement` and `series` stay closed.
 pub(crate) const HISTORY_TABLES: [&str; 4] = ["turn", "event", "message", "part"];
 
+/// **The query authorizer's judgment of one action**, the one judgment the
+/// proof and the `query` ask's run prepare under (`weaver-state-Spec`
+/// sections 3 and 4): a `SELECT`, a function, a recursive common table
+/// expression, and a read of a declared table, of the history
+/// ([`HISTORY_TABLES`]), or of `json_each` and `json_tree`. Every other action
+/// is denied.
+fn query_admits(declared: &BTreeSet<String>, action: &AuthAction<'_>) -> bool {
+    match action {
+        AuthAction::Select | AuthAction::Function { .. } | AuthAction::Recursive => true,
+        AuthAction::Read { table_name, .. } => {
+            declared.contains(*table_name)
+                || HISTORY_TABLES.contains(table_name)
+                || *table_name == "json_each"
+                || *table_name == "json_tree"
+        }
+        _ => false,
+    }
+}
+
 pub(crate) fn prove_queries(
     scratch: &Connection,
     schema: &SchemaFile,
@@ -174,24 +198,18 @@ pub(crate) fn prove_queries(
     let hook_read = Arc::clone(&read);
     let hook_declared = declared.clone();
     scratch.authorizer(Some(move |context: AuthContext<'_>| {
-        let allowed = match context.action {
-            AuthAction::Select | AuthAction::Function { .. } | AuthAction::Recursive => true,
-            AuthAction::Read { table_name, .. } => {
-                let declared = hook_declared.contains(table_name);
-                // **A named query alone reads the store's history across every
-                // session**, on the operator's ruling of 2026-12-16 at 18:43
-                // UTC: `turn`, `event`, `message` and `part`, and no other
-                // store table (`weaver-state-Spec` section 3).
-                let history = HISTORY_TABLES.contains(&table_name);
-                if (declared || history)
-                    && let Ok(mut held) = hook_read.lock()
-                {
-                    held.insert(table_name.to_string());
-                }
-                declared || history || table_name == "json_each" || table_name == "json_tree"
-            }
-            _ => false,
-        };
+        let allowed = query_admits(&hook_declared, &context.action);
+        // **A named query alone reads the store's history across every
+        // session**, on the operator's ruling of 2026-12-16 at 18:43 UTC:
+        // `turn`, `event`, `message` and `part`, and no other store table
+        // (`weaver-state-Spec` section 3). The tables read are recorded for
+        // the mark.
+        if let AuthAction::Read { table_name, .. } = context.action
+            && (hook_declared.contains(table_name) || HISTORY_TABLES.contains(&table_name))
+            && let Ok(mut held) = hook_read.lock()
+        {
+            held.insert(table_name.to_string());
+        }
         if allowed {
             Authorization::Allow
         } else {
@@ -603,11 +621,12 @@ fn judge_statement(
     if statement.is_explain() != 0 {
         return Err("it is an EXPLAIN".into());
     }
-    let declared: BTreeSet<String> = query
+    let typed: BTreeMap<String, ParameterType> = query
         .parameters
         .iter()
-        .map(|parameter| format!(":{}", parameter.name))
+        .map(|parameter| (format!(":{}", parameter.name), parameter.parameter_type))
         .collect();
+    let declared: BTreeSet<String> = typed.keys().cloned().collect();
     let mut named = BTreeSet::new();
     for index in 1..=statement.parameter_count() {
         match statement.parameter_name(index) {
@@ -645,7 +664,8 @@ fn judge_statement(
     Ok(ProvenQuery {
         name: query.name.clone(),
         sql: query.sql.clone(),
-        parameters: declared.into_iter().collect(),
+        parameters: typed.keys().cloned().collect(),
+        types: typed.values().copied().collect(),
         json_columns,
         reads_appended: Vec::new(),
         reads_part: false,
@@ -821,3 +841,193 @@ fn bound(
 
 #[cfg(test)]
 mod tests;
+
+/// **The `query` ask's run on the live store**, per `weaver-state-Spec`
+/// section 4. The parameters are judged against the declared ones first: the
+/// same names, each once, a `text` one a string, an `integer` one an integer
+/// from -2^63 to 2^63 - 1, a `boolean` one `true` or `false`, else
+/// `parameters`. The statement the proof stood is prepared again from its
+/// text under [`query_admits`], with the progress handler registered for this
+/// run alone, and both are removed when the run ends, however it ends. Each
+/// parameter is bound by its `:name`. The answer adds a row only where the
+/// value spelled with `"more":false` stays inside [`QUERY_ANSWER_BOUND`].
+/// `Err` is the store's own fault.
+pub(crate) fn run_query(
+    connection: &Connection,
+    declared: &BTreeSet<String>,
+    query: &ProvenQuery,
+    params: &[(String, Strict)],
+    deadline: std::time::Instant,
+) -> Result<QueryAnswer, rusqlite::Error> {
+    let Some(bindings) = judge_parameters(query, params) else {
+        return Ok(QueryAnswer::Refused("parameters"));
+    };
+    let hooks = QueryHooks::register(connection, declared.clone(), deadline);
+    let mut statement = hooks.0.prepare(&query.sql)?;
+    let columns: Vec<String> = statement
+        .column_names()
+        .iter()
+        .map(|name| quoted(name))
+        .collect();
+    let mut out = format!("{{\"columns\":[{}],\"rows\":[", columns.join(","));
+    // **The column names count inside the bound**: where the answer with no
+    // row would pass it, the statement is stepped not at all.
+    if out.len() + TAIL_DONE.len() > QUERY_ANSWER_BOUND {
+        return Ok(QueryAnswer::Refused("bound"));
+    }
+    for (name, binding) in &bindings {
+        let Some(index) = statement.parameter_index(name)? else {
+            return Ok(QueryAnswer::Refused("parameters"));
+        };
+        match binding {
+            Binding::Text(text) => statement.raw_bind_parameter(index, text.as_str())?,
+            Binding::Integer(number) => statement.raw_bind_parameter(index, number)?,
+        }
+    }
+    let width = statement.column_count();
+    let mut rows = statement.raw_query();
+    let mut first = true;
+    let mut more = false;
+    loop {
+        let row = match rows.next() {
+            Ok(Some(row)) => row,
+            Ok(None) => break,
+            Err(e) if interrupted(&e) => return Ok(QueryAnswer::Refused("interrupted")),
+            Err(e) => return Err(e),
+        };
+        let mut spelled = String::from("[");
+        for index in 0..width {
+            if index > 0 {
+                spelled.push(',');
+            }
+            let marked = query.json_columns.get(index).copied().unwrap_or(false);
+            match spell_value(row.get_ref(index)?, marked) {
+                Some(value) => spelled.push_str(&value),
+                None => return Ok(QueryAnswer::Refused("value-type")),
+            }
+        }
+        spelled.push(']');
+        let added = usize::from(!first) + spelled.len();
+        if out.len() + added + TAIL_DONE.len() > QUERY_ANSWER_BOUND {
+            more = true;
+            break;
+        }
+        if !first {
+            out.push(',');
+        }
+        out.push_str(&spelled);
+        first = false;
+    }
+    drop(rows);
+    out.push_str(if more { TAIL_MORE } else { TAIL_DONE });
+    Ok(QueryAnswer::Answered(out))
+}
+
+/// The end of a `query` answer stepped to its statement's end.
+const TAIL_DONE: &str = "],\"more\":false}";
+/// The end of a `query` answer stopped before a row that would pass the bound.
+const TAIL_MORE: &str = "],\"more\":true}";
+
+/// A parameter's value as it binds: a `boolean` binds as 1 or 0, as a
+/// `boolean` column holds it.
+enum Binding {
+    Text(String),
+    Integer(i64),
+}
+
+/// **The parameters judged against the declared ones**: exactly the same
+/// names, each once, each value of its declared type. `None` refuses
+/// `parameters`. Answers each `:name` with its binding.
+fn judge_parameters(
+    query: &ProvenQuery,
+    params: &[(String, Strict)],
+) -> Option<Vec<(String, Binding)>> {
+    if params.len() != query.parameters.len() {
+        return None;
+    }
+    let mut seen = BTreeSet::new();
+    let mut bindings = Vec::with_capacity(params.len());
+    for (name, value) in params {
+        let spelled = format!(":{name}");
+        let at = query.parameters.iter().position(|each| *each == spelled)?;
+        if !seen.insert(at) {
+            return None;
+        }
+        let binding = match (query.types.get(at)?, value) {
+            (ParameterType::Text, Strict::Str(text)) => Binding::Text(text.clone()),
+            (ParameterType::Integer, Strict::Int(number)) => {
+                Binding::Integer(i64::try_from(*number).ok()?)
+            }
+            (ParameterType::Integer, Strict::Neg(number)) => Binding::Integer(*number),
+            (ParameterType::Boolean, Strict::Bool(flag)) => Binding::Integer(i64::from(*flag)),
+            _ => return None,
+        };
+        bindings.push((spelled, binding));
+    }
+    Some(bindings)
+}
+
+/// **One result value spelled**, per `weaver-state-Spec` section 4: a null as
+/// `null`, an integer as a JSON integer, a marked `json` column's text spliced
+/// raw where it is a written value whose text is its own compact spelling,
+/// and every other text as a JSON string. `None` refuses `value-type`: a real
+/// number, a blob, a text that is not valid UTF-8, or a marked value that is
+/// not a written value in its own spelling.
+fn spell_value(value: rusqlite::types::ValueRef<'_>, marked: bool) -> Option<String> {
+    use rusqlite::types::ValueRef;
+    match value {
+        ValueRef::Null => Some("null".to_string()),
+        ValueRef::Integer(number) => Some(number.to_string()),
+        ValueRef::Real(_) | ValueRef::Blob(_) => None,
+        ValueRef::Text(bytes) => {
+            let text = std::str::from_utf8(bytes).ok()?;
+            if !marked {
+                return Some(quoted(text));
+            }
+            let value = parse_strict(bytes).ok()?;
+            (written(&value).ok()? == text).then(|| text.to_string())
+        }
+    }
+}
+
+/// Whether the engine's error is the progress handler's interruption.
+fn interrupted(error: &rusqlite::Error) -> bool {
+    matches!(
+        error,
+        rusqlite::Error::SqliteFailure(failure, _)
+            if failure.code == rusqlite::ErrorCode::OperationInterrupted
+    )
+}
+
+/// **The query's authorizer and progress handler, for its run alone**:
+/// registered on the live connection before the prepare and removed when the
+/// run ends, however it ends, so no other ask's statement meets either. The
+/// handler is called every 1000 virtual-machine steps and interrupts the
+/// statement once `deadline` has passed (`weaver-state-Spec` section 4).
+struct QueryHooks<'c>(&'c Connection);
+
+impl<'c> QueryHooks<'c> {
+    fn register(
+        connection: &'c Connection,
+        declared: BTreeSet<String>,
+        deadline: std::time::Instant,
+    ) -> Self {
+        connection.authorizer(Some(move |context: AuthContext<'_>| {
+            if query_admits(&declared, &context.action) {
+                Authorization::Allow
+            } else {
+                Authorization::Deny
+            }
+        }));
+        connection.progress_handler(1000, Some(move || std::time::Instant::now() >= deadline));
+        QueryHooks(connection)
+    }
+}
+
+impl Drop for QueryHooks<'_> {
+    fn drop(&mut self) {
+        self.0
+            .authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
+        self.0.progress_handler(0, None::<fn() -> bool>);
+    }
+}
