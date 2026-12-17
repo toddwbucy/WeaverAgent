@@ -857,7 +857,8 @@ fn idle_controls_require_a_known_answer_and_valid_cause() {
         let mut state = HookState::BeforeRaise;
         assert!(matches!(
             dispatch_at(&mut state, &envelope, std::time::Instant::now()),
-            Dispatched::Answer(Payload::Refusal(LifecycleRefusal::OutOfOrder))
+            Dispatched::Answer(ref payload)
+                if **payload == Payload::Refusal(LifecycleRefusal::OutOfOrder)
         ));
         envelope.exchange.ordinal = 7;
         envelope.position = Position::Open;

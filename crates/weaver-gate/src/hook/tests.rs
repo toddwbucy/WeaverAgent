@@ -1,0 +1,108 @@
+use std::collections::BTreeSet;
+
+use super::*;
+
+/// The groups this process holds, as the kernel reports them for a socket it
+/// opens: the effective gid and the supplementary list, each once, ascending.
+fn held() -> Vec<u32> {
+    let mut groups: BTreeSet<u32> = nix::unistd::getgroups()
+        .expect("getgroups")
+        .into_iter()
+        .map(|group| group.as_raw())
+        .collect();
+    groups.insert(nix::unistd::getegid().as_raw());
+    groups.into_iter().collect()
+}
+
+/// A group this process holds that is not its primary one, or `None` where it
+/// holds none, in which case a test that needs one says so and stops.
+fn a_supplementary_group() -> Option<u32> {
+    let primary = nix::unistd::getegid().as_raw();
+    held().into_iter().find(|group| *group != primary)
+}
+
+/// **The groups are the kernel's: the primary gid and every supplementary
+/// group, each once, ascending**, per `weaver-gate-Spec` section 3. The pair's
+/// far end is this process, so what the read reports is what this process
+/// holds. Perturbation: build `groups` from the primary gid alone, skipping
+/// `SO_PEERGROUPS`, and this fails wherever the process holds a supplementary
+/// group.
+#[test]
+fn the_groups_are_the_primary_and_the_supplementary_ones() {
+    let (near, _far) = UnixStream::pair().expect("pair");
+    let peer = peer_identity(&near).expect("the credential reads");
+    assert_eq!(peer.groups, held());
+    assert!(
+        peer.groups.contains(&peer.gid),
+        "the primary gid is among them"
+    );
+    if a_supplementary_group().is_none() {
+        eprintln!(
+            "SKIP the_groups_are_the_primary_and_the_supplementary_ones: no supplementary group is held, so the read is not told apart from the primary gid"
+        );
+    }
+}
+
+/// **A group rule admits a peer holding the gid as a supplementary group**,
+/// and refuses one that holds no gid the rule names, per `weaver-gate-Spec`
+/// section 3 and `weaver-types-Spec` section 3. Perturbation: read no
+/// supplementary group at accept and the first assertion fails.
+#[test]
+fn a_group_rule_admits_a_peer_holding_the_gid_as_a_supplementary_group() {
+    let Some(group) = a_supplementary_group() else {
+        eprintln!(
+            "SKIP a_group_rule_admits_a_peer_holding_the_gid_as_a_supplementary_group: no supplementary group is held"
+        );
+        return;
+    };
+    let (near, _far) = UnixStream::pair().expect("pair");
+    let peer = peer_identity(&near).expect("the credential reads");
+    let rule = |gid: u32| AccessRule {
+        allowed_uids: BTreeSet::new(),
+        allowed_gids: BTreeSet::from([gid]),
+        denied_uids: BTreeSet::new(),
+    };
+    assert!(authorized(&peer, &rule(group)), "admitted on group {group}");
+    let unheld = (1..u32::MAX)
+        .find(|gid| !peer.groups.contains(gid))
+        .expect("a gid not held");
+    assert!(
+        !authorized(&peer, &rule(unheld)),
+        "refused on group {unheld}"
+    );
+}
+
+/// **A buffer too small is read once more at the length the kernel names**,
+/// per `weaver-gate-Spec` section 3: a first buffer of one group answers
+/// `ERANGE` where the peer holds two or more, and the retry reads them all.
+/// Perturbation: drop the retry and the short read answers `None`.
+#[test]
+fn a_buffer_too_small_is_read_once_more_at_the_length_needed() {
+    let (near, _far) = UnixStream::pair().expect("pair");
+    let whole = peer_groups(&near, GROUPS_FIRST, NGROUPS_MAX).expect("the groups read");
+    if whole.len() < 2 {
+        eprintln!(
+            "SKIP a_buffer_too_small_is_read_once_more_at_the_length_needed: fewer than two supplementary groups are held, so a buffer of one does not overflow"
+        );
+        return;
+    }
+    assert_eq!(peer_groups(&near, 1, NGROUPS_MAX), Some(whole));
+}
+
+/// **A length past the cap is a failed read**, per `weaver-gate-Spec`
+/// section 3, so a peer holding more groups than the cap is refused rather
+/// than judged on part of them. Perturbation: drop the cap's comparison and
+/// the read answers the whole list.
+#[test]
+fn a_length_past_the_cap_is_a_failed_read() {
+    let (near, _far) = UnixStream::pair().expect("pair");
+    let whole = peer_groups(&near, GROUPS_FIRST, NGROUPS_MAX).expect("the groups read");
+    if whole.len() < 2 {
+        eprintln!(
+            "SKIP a_length_past_the_cap_is_a_failed_read: fewer than two supplementary groups are held"
+        );
+        return;
+    }
+    assert_eq!(peer_groups(&near, 1, whole.len() - 1), None);
+    assert_eq!(peer_groups(&near, 1, whole.len()), Some(whole));
+}

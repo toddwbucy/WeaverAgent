@@ -304,8 +304,9 @@ impl Hook {
     /// `weaver-gate-world-contract` section 5 specifies end to end, and it is
     /// the half this act implements.
     ///
-    /// The peer's credential is read with `SO_PEERCRED` and the identity is
-    /// judged by the floor's one predicate. A peer that fails is refused by
+    /// The peer's credential is read with `SO_PEERCRED`, its groups with
+    /// `SO_PEERGROUPS`, and the identity is judged by the floor's one
+    /// predicate. A peer that fails is refused by
     /// closure with nothing written to it: an admitted-looking answer to a
     /// refused peer is a conversation the boundary already declined.
     ///
@@ -381,17 +382,74 @@ pub enum AcceptOutcome {
     Unusable { detail: String },
 }
 
+/// The first buffer the groups are read into, in groups, per `weaver-gate-Spec`
+/// section 3.
+const GROUPS_FIRST: usize = 64;
+
+/// The most groups the retry reads, the kernel's `NGROUPS_MAX`, per
+/// `weaver-gate-Spec` section 3.
+const NGROUPS_MAX: usize = 65_536;
+
 /// Read the connecting peer's own credential from the kernel.
 ///
 /// The identity is the kernel's and the peer never asserts it, which is why the
-/// floor derives no `Deserialize` for it.
+/// floor derives no `Deserialize` for it. **The groups are read beside the
+/// credential**, from the loop seam's version 6: the primary gid together with
+/// the supplementary groups `SO_PEERGROUPS` reports, each once, in ascending
+/// order. A read of either that fails is `None`, and the caller refuses the
+/// peer, since a group the gate could not read must not admit or deny by guess.
 fn peer_identity(stream: &UnixStream) -> Option<PeerIdentity> {
     let credential =
         nix::sys::socket::getsockopt(&stream.as_fd(), nix::sys::socket::sockopt::PeerCredentials)
             .ok()?;
+    let supplementary = peer_groups(stream, GROUPS_FIRST, NGROUPS_MAX)?;
+    let mut groups = std::collections::BTreeSet::from_iter(supplementary);
+    groups.insert(credential.gid());
     Some(PeerIdentity {
         uid: credential.uid(),
         gid: credential.gid(),
         pid: credential.pid(),
+        groups: groups.into_iter().collect(),
     })
 }
+
+/// The peer's supplementary groups, read with `SO_PEERGROUPS` into a buffer of
+/// `first` groups, and where the kernel answers `ERANGE` with the length it
+/// needs, once more into a buffer of that length if it is at most `cap`
+/// groups. A second `ERANGE`, a length past `cap` and any other error are
+/// `None`. The two sizes are parameters so a test can force the retry and the
+/// cap; the accept passes `GROUPS_FIRST` and `NGROUPS_MAX`.
+fn peer_groups(stream: &UnixStream, first: usize, cap: usize) -> Option<Vec<u32>> {
+    use nix::libc;
+    use std::os::fd::AsRawFd;
+    const WIDTH: usize = std::mem::size_of::<libc::gid_t>();
+    let mut buffer: Vec<libc::gid_t> = vec![0; first];
+    for attempt in 0..2 {
+        let mut length = libc::socklen_t::try_from(buffer.len() * WIDTH).ok()?;
+        // SAFETY: the descriptor is the open stream's, the pointer and the
+        // length name `buffer`'s own storage, and the kernel writes at most
+        // `length` bytes into it and the length it wrote back.
+        let answer = unsafe {
+            libc::getsockopt(
+                stream.as_raw_fd(),
+                libc::SOL_SOCKET,
+                libc::SO_PEERGROUPS,
+                buffer.as_mut_ptr().cast(),
+                &mut length,
+            )
+        };
+        let length = usize::try_from(length).ok()? / WIDTH;
+        if answer == 0 {
+            buffer.truncate(length);
+            return Some(buffer);
+        }
+        if attempt > 0 || nix::errno::Errno::last() != nix::errno::Errno::ERANGE || length > cap {
+            return None;
+        }
+        buffer = vec![0; length];
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests;

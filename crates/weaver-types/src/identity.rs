@@ -14,7 +14,8 @@ use std::collections::BTreeSet;
 
 use serde::{Deserialize, Serialize};
 
-/// What the kernel reports about a connecting peer, via `SO_PEERCRED`.
+/// What the kernel reports about a connecting peer, via `SO_PEERCRED` and
+/// `SO_PEERGROUPS`.
 ///
 /// Derives `Serialize` and deliberately not `Deserialize`: the kernel supplies
 /// it and the peer never asserts it, and a derived `Deserialize` is the
@@ -28,11 +29,19 @@ use serde::{Deserialize, Serialize};
 /// reports it, so dropping it would be lying by omission, and it is unsound as
 /// an authorization input because a pid is reused. It exists for the record and
 /// for a diagnostic, and the predicate ignores it.
+///
+/// `groups` is the primary `gid` together with the supplementary groups
+/// `SO_PEERGROUPS` reads on the accepted connection, each once, in ascending
+/// order, so it is never empty (`weaver-types-Spec` section 3, from the loop
+/// seam's version 6). The predicate matches a group grant against it, so a
+/// peer is admitted on a group it holds whether that group is its primary one
+/// or not.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct PeerIdentity {
     pub uid: u32,
     pub gid: u32,
     pub pid: i32,
+    pub groups: Vec<u32>,
 }
 
 /// The rule a peer is judged against, one shared shape rather than one each
@@ -64,11 +73,18 @@ pub struct AccessRule {
 /// peer in `denied_uids` is refused whatever the allow sets say, so a broad
 /// group grant cannot readmit the one principal the boundary exists to keep
 /// out.
+///
+/// A group grant admits a peer that holds the group among its `groups`, its
+/// primary group or a supplementary one, per `weaver-types-Spec` section 3.
 pub fn authorized(peer: &PeerIdentity, against: &AccessRule) -> bool {
     if against.denied_uids.contains(&peer.uid) {
         return false;
     }
-    against.allowed_uids.contains(&peer.uid) || against.allowed_gids.contains(&peer.gid)
+    against.allowed_uids.contains(&peer.uid)
+        || peer
+            .groups
+            .iter()
+            .any(|group| against.allowed_gids.contains(group))
 }
 
 /// The agent's `roles.toml`, per `weaver-types-Spec` section 3.1: the one

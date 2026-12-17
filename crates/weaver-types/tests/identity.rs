@@ -29,6 +29,7 @@ fn denial_precedes_permission() {
         uid: 1701,
         gid: 900,
         pid: 4242,
+        groups: vec![900],
     };
     let boundary = rule(&[], &[900], &[1701]);
     assert!(!authorized(&agent, &boundary));
@@ -37,8 +38,51 @@ fn denial_precedes_permission() {
         uid: 1000,
         gid: 900,
         pid: 5555,
+        groups: vec![900],
     };
     assert!(authorized(&front_end, &boundary));
+}
+
+/// **A group grant admits a peer holding the group as a supplementary group**,
+/// per `weaver-types-Spec` section 3 (from the loop seam's version 6): a peer
+/// whose primary group the rule does not name is admitted on another group it
+/// holds, and a peer holding no named group is refused. Perturbation: match
+/// the grant against `gid` alone and the first assertion fails.
+#[test]
+fn a_group_grant_admits_a_supplementary_group() {
+    let boundary = rule(&[], &[900], &[]);
+    let member = PeerIdentity {
+        uid: 1000,
+        gid: 1000,
+        pid: 1,
+        groups: vec![10, 900, 1000],
+    };
+    assert!(
+        authorized(&member, &boundary),
+        "900 is held, not as primary"
+    );
+    let outsider = PeerIdentity {
+        uid: 1001,
+        gid: 1001,
+        pid: 1,
+        groups: vec![10, 1001],
+    };
+    assert!(!authorized(&outsider, &boundary), "no named group is held");
+}
+
+/// **Denial wins over a supplementary group too**: the agent's uid holding a
+/// granted group as a supplementary one is refused. Perturbation: test the
+/// grants before the denial and this fails.
+#[test]
+fn denial_precedes_a_supplementary_group() {
+    let boundary = rule(&[], &[900], &[1701]);
+    let agent = PeerIdentity {
+        uid: 1701,
+        gid: 1701,
+        pid: 1,
+        groups: vec![900, 1701],
+    };
+    assert!(!authorized(&agent, &boundary));
 }
 
 /// Admission is by uid or by group, and a peer in neither is refused.
@@ -49,7 +93,8 @@ fn unlisted_peer_is_refused() {
         &PeerIdentity {
             uid: 1000,
             gid: 1,
-            pid: 1
+            pid: 1,
+            groups: vec![1],
         },
         &boundary
     ));
@@ -57,7 +102,8 @@ fn unlisted_peer_is_refused() {
         &PeerIdentity {
             uid: 1001,
             gid: 1,
-            pid: 1
+            pid: 1,
+            groups: vec![1],
         },
         &boundary
     ));
@@ -73,11 +119,13 @@ fn pid_is_never_the_basis_of_a_decision() {
         uid: 1000,
         gid: 1,
         pid: 10,
+        groups: vec![1],
     };
     let second = PeerIdentity {
         uid: 1000,
         gid: 1,
         pid: 20,
+        groups: vec![1],
     };
     assert_eq!(
         authorized(&first, &boundary),

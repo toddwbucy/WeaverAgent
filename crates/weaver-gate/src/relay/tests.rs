@@ -13,6 +13,7 @@ fn served_pair() -> (Served, UnixStream) {
             uid: 12345,
             gid: 12345,
             pid: 1,
+            groups: vec![12345],
         },
     })
     .expect("admit");
@@ -116,6 +117,7 @@ fn a_response_written_but_unread_is_named_lost_at_the_settle_instant() {
             uid: 12345,
             gid: 12345,
             pid: 1,
+            groups: vec![12345],
         },
     })
     .expect("admit");
