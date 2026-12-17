@@ -2178,7 +2178,10 @@ check or read-back fails publishes nothing.
   column, as in
   `{"kind":"tables_refused","cause":"check","table":"routes","row":2,"check":"spelling","column":"caller_kind"}`,
   on the planning seat's answer of 2026-12-17 (`weaver-admin-operator-contract`
-  section 8.16). It refuses a supervisory rule whose named append binds `noun`, or binds
+  section 8.16). The checks, and the `origin` rule below, run whatever version the
+  connection that asked speaks, and the `routes` refusal alone is version 9's, so no
+  lower connection lays rows unchecked (the planning seat's answer of 2026-12-17). It
+  refuses a supervisory rule whose named append binds `noun`, or binds
   `received` where the rule's `receives` is not `turn`, since a rule has no single
   matched noun and receives no text but the turn (`state-management-spec-15`
   VB-APPEND and section 4). The routes' check of the agent's own principal reads the

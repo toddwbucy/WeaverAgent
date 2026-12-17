@@ -2293,7 +2293,12 @@ version 10 answers an older connection's `install_prompt` and `seed_state`, whic
   `tool_translates_internal`, `tool_digest`, `setting_name`, `setting_value` and
   `origin`, the floor's (`weaver-types-Spec` section 2.1). `spelling`, `approval` and
   `pair_word` name their column, and `origin` names `origin`. An install that carries
-  none of the nine is not checked by them.
+  none of the nine is not checked by them. **These checks run at every connection
+  version**, on the planning seat's answer of 2026-12-17: any connection whose
+  `install_state` or `seed_state` carries rows of the nine or of an append-named table
+  can be answered `tables_refused`, a connection of version 8 or below included.
+  Gating them on a version would let a lower connection lay rows unchecked, a route
+  naming the agent's own principal among them.
 - **The rows cross the trace**: the `Seeding` run writes the entry as the turnless
   `state.write` it writes for any entry, and the member lands its rows in that table in
   the same transaction (`weaver-admin-Spec` section 4).
