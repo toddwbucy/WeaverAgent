@@ -1440,18 +1440,26 @@ LOOPS_MOVED=()
 # between the two leaves a stray cap, which is no loop, and the next run moves
 # again. Only where wires.py stands and default.py does not: where both stand
 # it refuses naming the agent and leaves both, and where wires.py does not
-# stand it does nothing. The agent is named in LOOPS_MOVED before the move, and
-# taken off again where nothing was moved, so a rollback puts back exactly what
-# moved.
+# stand it does nothing. A loop/ that is a symlink, or stands and is not a
+# folder, refuses naming the agent before anything is looked at inside it. The
+# agent is named in LOOPS_MOVED before the move, and taken off again only on
+# an answer that says nothing moved, so a rollback puts back whatever may have
+# moved. **The root step's answer is its last line of standard output**: its
+# standard error, and anything sudo writes there ("unable to resolve host"),
+# goes to this script's standard error and never into the answer, and an
+# answer this script does not know keeps the agent listed, the put-back
+# renaming only where default.py stands and wires.py does not.
 move_retired_loop() {
-  local said
+  local said answer
   LOOPS_MOVED+=("$1")
   said=$(sudo -n sh -c '
     loop=$1 group=$2
     present() { [ -e "$1" ] || [ -L "$1" ]; }
+    if [ -L "$loop" ]; then echo "refused: loop/ is a symlink"; exit 0; fi
+    if present "$loop" && [ ! -d "$loop" ]; then echo "refused: loop/ is not a folder"; exit 0; fi
     present "$loop/wires.py" || { echo neither; exit 0; }
     if present "$loop/default.py"; then echo both; exit 0; fi
-    if [ -L "$loop/wires.py" ] || [ ! -f "$loop/wires.py" ]; then echo "not a file"; exit 0; fi
+    if [ -L "$loop/wires.py" ] || [ ! -f "$loop/wires.py" ]; then echo "refused: loop/wires.py is not a file"; exit 0; fi
     rm -f -- "$loop/.default.cap.partial" || exit 1
     (umask 077 && printf "8\n" > "$loop/.default.cap.partial") || exit 1
     chown "root:$group" -- "$loop/.default.cap.partial" || exit 1
@@ -1461,9 +1469,10 @@ move_retired_loop() {
     mv -T -- "$loop/wires.py" "$loop/default.py" || exit 1
     sync -- "$loop/default.cap" "$loop/default.py" "$loop" || exit 1
     echo moved
-  ' sh "$(dirname -- "$ADMIN_BASE")/$1/loop" "weaver-$1" 2>&1) \
-    || rollback "$1: its retired loop/wires.py was not moved to loop/default.py: $said"
-  case $said in
+  ' sh "$(dirname -- "$ADMIN_BASE")/$1/loop" "weaver-$1") \
+    || rollback "$1: its retired loop/wires.py was not moved to loop/default.py: the root step failed, and its error is above"
+  answer=${said##*$'\n'}
+  case $answer in
     moved)
       printf '  %-12s loop/wires.py moved to loop/default.py beside a cap of 8\n' "$1"
       ;;
@@ -1474,9 +1483,12 @@ move_retired_loop() {
       unset 'LOOPS_MOVED[-1]'
       rollback "$1 holds both loop/wires.py, the retired layout's one wire file, and loop/default.py: both are left as they stand, and which one stays is the operator's to choose (HowToDeployANewAgent.md section 4)"
       ;;
-    *)
+    refused:*)
       unset 'LOOPS_MOVED[-1]'
-      rollback "$1: its retired loop/wires.py was not moved to loop/default.py: $said"
+      rollback "$1: its retired loop/wires.py was not moved to loop/default.py: ${answer#refused: }"
+      ;;
+    *)
+      rollback "$1: its retired loop/wires.py may not have moved to loop/default.py: the root step answered \"$answer\""
       ;;
   esac
 }
@@ -1485,11 +1497,13 @@ move_retired_loop() {
 # the admin a rollback restores, which reads wires.py alone: default.py goes
 # back to wires.py where wires.py does not stand, and the cap and any
 # temporary cap go, the folder synced. A move killed part way is put back
-# the same way.
+# the same way. A loop/ that is a symlink or not a folder is left as it
+# stands.
 unmove_retired_loop() {
   sudo -n sh -c '
     loop=$1
     present() { [ -e "$1" ] || [ -L "$1" ]; }
+    { [ -d "$loop" ] && [ ! -L "$loop" ]; } || exit 0
     if present "$loop/default.py" && ! present "$loop/wires.py"; then
       mv -T -- "$loop/default.py" "$loop/wires.py" || exit 1
     fi

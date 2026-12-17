@@ -18693,14 +18693,24 @@ class RetiredLoopMoveTests(unittest.TestCase):
         self.dir = Path(self.tmp.name)
         self.bin = self.dir / "bin"
         self.bin.mkdir()
-        # The stand-in sudo runs the root step as this user; the stand-in
-        # chown records what the step would hand root's chown.
+        # The stand-in sudo runs the root step as this user, writing sudo's
+        # own complaint to standard error before and after the step where
+        # STAND_IN_NOISE is set, and a
+        # line after the step's where STAND_IN_AFTER is; the stand-in chown
+        # records what the step would hand root's chown, and fails where
+        # STAND_IN_CHOWN_FAILS is set.
         sudo = self.bin / "sudo"
-        sudo.write_text('#!/bin/sh\n[ "$1" = -n ] && shift\nexec "$@"\n')
+        sudo.write_text('#!/bin/sh\n[ "$1" = -n ] && shift\n'
+                        '[ -n "${STAND_IN_NOISE-}" ] && echo "sudo: unable to resolve host box: Name or service not known" >&2\n'
+                        '"$@"; rc=$?\n'
+                        '[ -n "${STAND_IN_NOISE-}" ] && echo "sudo: unable to resolve host box: Name or service not known" >&2\n'
+                        '[ -n "${STAND_IN_AFTER-}" ] && printf "%s\\n" "$STAND_IN_AFTER"\n'
+                        'exit $rc\n')
         sudo.chmod(0o755)
         self.chowned = self.dir / "chowned"
         chown = self.bin / "chown"
-        chown.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {shlex.quote(str(self.chowned))}\n')
+        chown.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {shlex.quote(str(self.chowned))}\n'
+                         '[ -z "${STAND_IN_CHOWN_FAILS-}" ]\n')
         chown.chmod(0o755)
         self.loop = self.dir / "a1" / "loop"
         self.loop.mkdir(parents=True)
@@ -18708,13 +18718,18 @@ class RetiredLoopMoveTests(unittest.TestCase):
         self.functions = (shell_function(update, "move_retired_loop")
                           + shell_function(update, "unmove_retired_loop"))
 
-    def run_move(self, then=""):
+    def run_move(self, then="", restoring=False, **stand_in):
+        # A restoring rollback puts back every agent listed, as restore()
+        # does, before it exits.
+        put_back = ('for a in "${LOOPS_MOVED[@]}"; do unmove_retired_loop "$a"; done; '
+                    if restoring else "")
         program = (f"set -euo pipefail\nADMIN_BASE={shlex.quote(str(self.dir / 'admin'))}\n"
                    "LOOPS_MOVED=()\n"
-                   "rollback() { printf 'ROLLBACK %s moved=%s\\n' \"$1\" \"${#LOOPS_MOVED[@]}\"; exit 3; }\n"
+                   "rollback() { printf 'ROLLBACK %s moved=%s\\n' \"$1\" \"${#LOOPS_MOVED[@]}\"; "
+                   + put_back + "exit 3; }\n"
                    + self.functions + "move_retired_loop a1\n"
                    + "printf 'moved=%s\\n' \"${LOOPS_MOVED[*]-}\"\n" + then)
-        env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}"}
+        env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", **stand_in}
         env.pop("BASH_ENV", None)
         return subprocess.run(["bash", "-c", program], env=env, text=True,
                               capture_output=True, timeout=20)
@@ -18773,6 +18788,97 @@ class RetiredLoopMoveTests(unittest.TestCase):
         self.assertIn("ROLLBACK a1: its retired loop/wires.py was not moved", ran.stdout)
         self.assertIn("moved=0", ran.stdout)
         self.assertFalse((self.loop / "default.py").exists())
+
+    def test_sudos_own_stderr_line_still_records_the_move(self):
+        # (The planning seat's review of 2026-12-17, m1.) sudo's complaint on
+        # standard error stays out of the answer, so the move is named and a
+        # later rollback puts it back. Perturbation: fold standard error into
+        # the answer again, and the move is refused and left unnamed.
+        self.lay("wires.py", "the wire file\n")
+        ran = self.run_move(then='rollback "a later step failed"\n', restoring=True,
+                            STAND_IN_NOISE="1")
+        self.assertEqual(ran.returncode, 3, ran.stdout + ran.stderr)
+        self.assertIn("loop/wires.py moved to loop/default.py beside a cap of 8\n", ran.stdout)
+        self.assertIn("moved=a1\n", ran.stdout)
+        self.assertIn("ROLLBACK a later step failed moved=1\n", ran.stdout)
+        self.assertIn("unable to resolve host", ran.stderr)
+        self.assertEqual(sorted(p.name for p in self.loop.iterdir()), ["wires.py"])
+        self.assertEqual((self.loop / "wires.py").read_text(), "the wire file\n")
+
+    def test_an_answer_not_known_keeps_the_agent_listed_for_the_put_back(self):
+        # The step moved, then something wrote a last line this script does
+        # not know: the agent stays listed and the rollback puts the move
+        # back. Perturbation: take the agent off in that branch, and
+        # default.py and its cap stay with no wires.py.
+        self.lay("wires.py", "the wire file\n")
+        ran = self.run_move(restoring=True, STAND_IN_AFTER="something else")
+        self.assertEqual(ran.returncode, 3, ran.stdout + ran.stderr)
+        self.assertIn('may not have moved to loop/default.py: the root step answered "something else" moved=1',
+                      ran.stdout)
+        self.assertEqual(sorted(p.name for p in self.loop.iterdir()), ["wires.py"])
+
+    def test_a_failure_inside_the_root_step_leaves_nothing_half_moved(self):
+        # chown exits 1 after the partial cap is written: the step exits 1,
+        # the agent is still listed, and the put-back removes the partial and
+        # leaves wires.py where it stood. Perturbation: drop the partial from
+        # the put-back's removal, and it is left.
+        self.lay("wires.py", "the wire file\n")
+        ran = self.run_move(restoring=True, STAND_IN_CHOWN_FAILS="1")
+        self.assertEqual(ran.returncode, 3, ran.stdout + ran.stderr)
+        self.assertIn("ROLLBACK a1: its retired loop/wires.py was not moved to loop/default.py: "
+                      "the root step failed, and its error is above moved=1", ran.stdout)
+        self.assertEqual(sorted(p.name for p in self.loop.iterdir()), ["wires.py"])
+        self.assertEqual((self.loop / "wires.py").read_text(), "the wire file\n")
+
+    def test_a_loop_folder_that_is_no_folder_refuses_naming_the_agent(self):
+        # (The nit of the same review.) A loop/ that is a symlink is refused
+        # before anything inside it is looked at, and one that is a file is
+        # refused too; nothing is named for the put-back, and the folder the
+        # symlink names is left as it stands. Perturbation: drop either look,
+        # and its row moves through the symlink or answers neither.
+        real = self.dir / "real-loop"
+        real.mkdir()
+        (real / "wires.py").write_text("the wire file\n")
+        shutil.rmtree(self.loop)
+        self.loop.symlink_to(real)
+        ran = self.run_move()
+        self.assertEqual(ran.returncode, 3, ran.stdout + ran.stderr)
+        self.assertIn("ROLLBACK a1: its retired loop/wires.py was not moved to loop/default.py: "
+                      "loop/ is a symlink moved=0", ran.stdout)
+        self.assertEqual(sorted(p.name for p in real.iterdir()), ["wires.py"])
+        self.loop.unlink()
+        self.loop.write_text("not a folder\n")
+        ran = self.run_move()
+        self.assertEqual(ran.returncode, 3, ran.stdout + ran.stderr)
+        self.assertIn("loop/ is not a folder moved=0", ran.stdout)
+
+    def test_the_put_back_renames_only_where_wires_py_is_absent(self):
+        # Where wires.py stands beside default.py, the put-back leaves both
+        # and removes the cap and a partial cap; on a symlinked loop/ it
+        # changes nothing. Perturbations: drop the wires-absent look, and
+        # default.py is renamed over wires.py; drop the folder's look, and
+        # the symlinked folder's files go.
+        self.lay("wires.py", "old\n")
+        self.lay("default.py", "new\n")
+        self.lay("default.cap", "8\n")
+        self.lay(".default.cap.partial", "8\n")
+        program = (f"set -euo pipefail\nADMIN_BASE={shlex.quote(str(self.dir / 'admin'))}\n"
+                   + self.functions + "unmove_retired_loop a1\n")
+        env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}"}
+        env.pop("BASH_ENV", None)
+        put = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+        self.assertEqual(put.returncode, 0, put.stderr)
+        self.assertEqual(sorted(p.name for p in self.loop.iterdir()), ["default.py", "wires.py"])
+        self.assertEqual([(self.loop / n).read_text() for n in ("wires.py", "default.py")], ["old\n", "new\n"])
+        real = self.dir / "real-loop"
+        real.mkdir()
+        for name in ("default.py", "default.cap"):
+            (real / name).write_text("kept\n")
+        shutil.rmtree(self.loop)
+        self.loop.symlink_to(real)
+        put = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+        self.assertEqual(put.returncode, 0, put.stderr)
+        self.assertEqual(sorted(p.name for p in real.iterdir()), ["default.cap", "default.py"])
 
     def test_a_rollback_puts_the_move_back(self):
         # Perturbation: leave the cap in the put-back, and the folder holds it.

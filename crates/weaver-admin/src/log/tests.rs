@@ -113,6 +113,39 @@ fn a_loop_line_names_its_loop() {
     assert!(lines[2].get("loop").is_none(), "{:?}", lines[2]);
 }
 
+/// **A removal's line names the loop and the removed file's digest** (Spec
+/// section 8): `"loop"` with no cap, and the removed wire file's `"sha256"`
+/// and `"bytes"`. Perturbation: leave `laid` out of the rendering, and this
+/// fails.
+#[test]
+fn a_removals_line_names_the_loop_and_the_removed_digest() {
+    let folder = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-log-removed-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&*folder).unwrap();
+    let path = folder.join("admin.log");
+    let mut log = OperationsLog::open(&path, None).unwrap();
+    let mut removed = act(
+        "remove-loop",
+        "{\"kind\":\"loop_removed\",\"name\":\"triage\"}",
+        None,
+    );
+    removed.named = Some(("triage".into(), None));
+    removed.laid = Some(("cd".repeat(32), 45));
+    log.record(&removed).unwrap();
+    let line: serde_json::Value =
+        serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
+    assert_eq!(line["verb"], "remove-loop");
+    assert_eq!(line["loop"], "triage");
+    assert!(line.get("max_decodes").is_none(), "{line:?}");
+    assert_eq!(
+        (&line["sha256"], &line["bytes"]),
+        (&"cd".repeat(32).into(), &45.into())
+    );
+}
+
 /// **A state-form `seed`'s line names the entries' count and digest**, per
 /// Spec section 4, step 7, beside the prompt's sha256 and byte count, count
 /// then sha256. Perturbation: leave `entries` out of the rendering and this

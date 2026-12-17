@@ -7455,6 +7455,64 @@ fn a_removal_answers_no_loop_where_the_loop_folder_does_not_stand() {
     assert_eq!(laid, None);
 }
 
+/// **A removal names what it removed for its `admin.log` line** (Spec
+/// section 4, `remove-loop`, step 5, and section 8): past the agent's group,
+/// `laid` names the removed wire file's sha256 and byte count, and a name not
+/// laid leaves it empty; the line read notes the loop's name, with no cap,
+/// for the final line. The log's rendering of both is
+/// `a_removals_line_names_the_loop_and_the_removed_digest`; the dispatch's
+/// handoff of `laid` to the final line, shared with `install-loop`, is read.
+/// Perturbations: drop `*laid = Some(removed)`, or `note_named`, and a line
+/// below fails.
+#[test]
+fn a_removal_names_what_it_removed_for_its_log_line() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (config, base) = loop_config("remove-named");
+    let folder = base.join("alpha");
+    let loop_path = folder.join("loop");
+    std::fs::create_dir_all(&loop_path).unwrap();
+    for (dir, mode) in [(&*base, 0o755), (&folder, 0o755), (&loop_path, 0o750)] {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+    for (file, bytes) in [("default.py", &b"abc"[..]), ("default.cap", b"8\n")] {
+        std::fs::write(loop_path.join(file), bytes).unwrap();
+        std::fs::set_permissions(loop_path.join(file), std::fs::Permissions::from_mode(0o640))
+            .unwrap();
+    }
+    let group = nix::unistd::getegid().as_raw();
+    let mut laid = None;
+    assert_eq!(
+        remove_named(&folder, group, "default".into(), &mut laid),
+        Ok(LifecycleAnswer::LoopRemoved {
+            name: "default".into()
+        })
+    );
+    assert_eq!(
+        laid,
+        Some((crate::loop_folder::hex_digest(b"abc"), 3)),
+        "the removed file's digest and byte count"
+    );
+    let mut laid = None;
+    assert_eq!(
+        remove_named(&folder, group, "default".into(), &mut laid),
+        Ok(LifecycleAnswer::NoLoop)
+    );
+    assert_eq!(laid, None);
+    // The name is noted once the line reads, whatever follows: here the
+    // agent's group does not resolve past the lock.
+    let _ = crate::loop_folder::take_named();
+    let _ = remove_loop(
+        &config,
+        &AgentName("alpha".into()),
+        &b"{\"name\":\"triage\"}\n"[..],
+        &mut laid,
+    );
+    assert_eq!(
+        crate::loop_folder::take_named(),
+        Some(("triage".to_string(), None))
+    );
+}
+
 /// **The binary's input takes one byte past the frame from the descriptor,
 /// and no more** (Spec section 4, step 1): a frame followed by more bytes, on
 /// a pipe read through `input_of`, the binary's own construction, is

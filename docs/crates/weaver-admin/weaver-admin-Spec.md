@@ -1843,10 +1843,11 @@ retired layout's one wire file, each refuse, the last naming it whatever stands 
 it, since `wires` is no loop's name. `deploy/update-stack.sh` moves it, as root, before
 an agent's validate: `default.cap` holding 8 is laid first, as an install lays a cap,
 then `wires.py` is renamed `default.py`, and the folder is synced, only where
-`default.py` does not stand; where both stand the update refuses naming the agent and
-leaves both, and a rollback of the update puts the move back. Every piece is judged on
-its descriptor, each opened without following a link, and a piece out of its shape
-refuses `BoundaryUnverified`, naming the piece and the check on standard error:
+`default.py` does not stand; where both stand, or `loop/` is a symlink or not a folder,
+the update refuses naming the agent and leaves the folder as it stands, and a rollback
+of the update puts back every move that may have happened. Every piece is judged on its
+descriptor, each opened without following a link, and a piece out of its shape refuses
+`BoundaryUnverified`, naming the piece and the check on standard error:
 
 | Piece | Shape |
 | --- | --- |

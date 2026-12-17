@@ -962,7 +962,20 @@ fn remove_loop(
         return Ok(LifecycleAnswer::NoLoop);
     }
     let (folder, group) = loop_place(config, agent)?;
-    match loop_folder::remove(&folder, nix::unistd::geteuid().as_raw(), group, &name) {
+    remove_named(&folder, group, name, laid)
+}
+
+/// **The removal past the agent's group** (Spec section 4, `remove-loop`,
+/// steps 3 to 5): the loop named removed from `folder` under `group`, `laid`
+/// naming the removed wire file's sha256 and byte count for the act's
+/// `admin.log` line where one was removed.
+fn remove_named(
+    folder: &std::path::Path,
+    group: u32,
+    name: String,
+    laid: &mut Option<(String, u64)>,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    match loop_folder::remove(folder, nix::unistd::geteuid().as_raw(), group, &name) {
         Ok(None) => Ok(LifecycleAnswer::NoLoop),
         Ok(Some(removed)) => {
             *laid = Some(removed);

@@ -1366,6 +1366,56 @@ fn a_removal_takes_the_named_loop_alone() {
     );
 }
 
+/// **A laid loop out of its shape refuses its removal and keeps both
+/// files** (`weaver-admin-Spec` section 4, `remove-loop`, step 4, the
+/// planning seat's review of 2026-12-17, m2): a wire file with a second link,
+/// one writable by others, and one that is a symlink each refuse, and the
+/// wire file and its cap still stand. Perturbation: unlink where the loop's
+/// judge refuses, and each row's files are gone.
+#[test]
+fn a_loop_out_of_its_shape_refuses_its_removal() {
+    let (owner, group) = ids();
+    let base = laid("remove-shape", b"abc");
+    let folder = base.join("a1");
+    let loop_path = folder.join(LOOP_FOLDER);
+    type Spoil = fn(&Path, &Path);
+    let rows: [(&str, Spoil); 3] = [
+        ("a second link", |loop_path, base| {
+            std::fs::hard_link(loop_path.join("alpha.py"), base.join("alpha-link")).unwrap();
+        }),
+        ("writable by others", |loop_path, _| {
+            std::fs::set_permissions(
+                loop_path.join("alpha.py"),
+                std::fs::Permissions::from_mode(0o646),
+            )
+            .unwrap();
+        }),
+        ("a symlink", |loop_path, base| {
+            std::fs::write(base.join("alpha-elsewhere"), b"a").unwrap();
+            std::fs::remove_file(loop_path.join("alpha.py")).unwrap();
+            std::os::unix::fs::symlink(base.join("alpha-elsewhere"), loop_path.join("alpha.py"))
+                .unwrap();
+        }),
+    ];
+    for (row, spoil) in rows {
+        lay_by_hand(&folder, "alpha", b"a", b"8\n");
+        let _ = std::fs::remove_file(base.join("alpha-link"));
+        spoil(&loop_path, &base);
+        let refused = remove(&folder, owner, group, "alpha");
+        assert!(refused.is_err(), "{row}: {refused:?}");
+        assert!(
+            std::fs::symlink_metadata(loop_path.join("alpha.py")).is_ok(),
+            "{row}: the wire file stands"
+        );
+        assert!(
+            loop_path.join("alpha.cap").exists(),
+            "{row}: the cap stands"
+        );
+        std::fs::remove_file(loop_path.join("alpha.py")).unwrap();
+        std::fs::remove_file(loop_path.join("alpha.cap")).unwrap();
+    }
+}
+
 /// **A wire file that is not laid puts the cap back** (Spec section 4): an
 /// install whose wire file cannot be laid, once its cap is renamed, leaves a
 /// laid name's old cap and removes a new name's, and answers not laid.

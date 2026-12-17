@@ -451,8 +451,10 @@ An agent laid with the retired layout's one `loop/wires.py` is refused by name u
 `loop/default.cap` holding 8 and renames `wires.py` to `default.py`, printing one line
 per agent moved. Where `default.py` already stands beside it, the update refuses naming
 the agent and leaves both: remove the one that should not stay, as root, and run the
-update again. The loop library's `loop-runner/library/context-keeping.py` is
-one wire file to start from. Seeding the prompt (below) needs no loop.
+update again. Where `loop/` is a symlink or not a folder, it refuses naming the agent
+too, and a rollback puts back every move the update may have made. The loop library's
+`loop-runner/library/context-keeping.py` is one wire file to start from. Seeding the
+prompt (below) needs no loop.
 
 **Then, the model's check** (`weaver-admin-Spec` section 4, the model's check at
 pairing). With the agent down, `check-model` reads the declared base as root beneath the
