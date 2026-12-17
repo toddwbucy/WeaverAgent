@@ -2131,7 +2131,9 @@ the next load's, published at the leave or recovered later whatever the act answ
 and `restore` in the step that names the save point the next load seats, once the name
 is made the latest, since a restore brings back the save point's routes
 (`state-management-spec-15` section 8). A refusal before that point keeps every
-setting, and a file that will not go refuses `BoundaryUnverified`. Each may number the
+setting, and a file that will not go refuses `BoundaryUnverified`. A file removed
+whose territory then fails to sync refuses the same, and the act's line still names
+it emptied, since the settings are gone. Each may number the
 channels otherwise, so the operator sets each channel again. Each of those acts'
 `admin.log` lines names `conversations` emptied, and the next serving run's record
 opens with no `conversation.set`. Its own `admin.log` line names the channel, the

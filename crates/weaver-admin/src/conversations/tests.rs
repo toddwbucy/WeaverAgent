@@ -118,7 +118,19 @@ fn a_file_out_of_custody_or_grammar_refuses() {
             field: Some(weaver_types::FieldName(FILE.into()))
         })
     );
-    let long = "x".repeat(FILE_BOUND as usize + 1);
+    // A file one byte past the bound, every line well formed: the read stops
+    // past the bound and the grammar refuses a 65th line.
+    let mut long: String = (0..64)
+        .map(|channel| {
+            format!(
+                "{{\"channel\":{},\"conversation\":\"{}\",\"uid\":4000000000}}\n",
+                9_007_199_254_740_927_u64 + channel,
+                "c".repeat(64)
+            )
+        })
+        .collect();
+    assert_eq!(long.len() as u64, FILE_BOUND, "64 lines at their longest");
+    long.push_str("{\"channel\":9007199254740991,\"conversation\":\"d\",\"uid\":1}\n");
     std::fs::write(territory.file(), long).unwrap();
     assert_eq!(
         read(territory.fd(), gid),

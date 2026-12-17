@@ -56,13 +56,15 @@ type Close = Option<fn(&mut OrganEnvelope)>;
 /// **The seventh exchange carries the answer back as section 8.17 says**:
 /// `TurnReleased` or `TurnRefused` naming the asked run and turn; `NotHeld`
 /// from `NotHeld` and from `OutOfOrder`, naming the asked run and turn; an
-/// answer naming another turn, the other answer's kind, another exchange or
-/// any other close refuses `Malformed`; no close within the bound is
-/// `Unanswered`.
+/// answer naming another run or another turn, the other answer's kind
+/// whichever was asked, another exchange or any other close refuses
+/// `Malformed`; no close within the bound is `Unanswered`.
 ///
 /// Perturbations: drop the run-and-turn comparison, and the answer naming
-/// another turn passes; carry `OutOfOrder` through, and the leave-pending
-/// case answers `OutOfOrder`.
+/// another turn passes; compare the turn alone, and the answer naming
+/// another run passes; drop the asked answer's comparison, and the release
+/// answering a refuse passes; carry `OutOfOrder` through, and the
+/// leave-pending case answers `OutOfOrder`.
 #[test]
 fn the_held_turns_answer_is_carried_back_or_refused() {
     let released = || LifecycleAnswer::TurnReleased {
@@ -140,6 +142,28 @@ fn the_held_turns_answer_is_carried_back_or_refused() {
             Some(|e| {
                 e.payload = Payload::Answer(LifecycleAnswer::TurnRefused {
                     run: "r-1".into(),
+                    turn: "7".into(),
+                })
+            }),
+            Err(LifecycleRefusal::Malformed),
+        ),
+        (
+            "the other answer, a refuse asked",
+            HoldAnswer::Refuse,
+            Some(|e| {
+                e.payload = Payload::Answer(LifecycleAnswer::TurnReleased {
+                    run: "r-1".into(),
+                    turn: "7".into(),
+                })
+            }),
+            Err(LifecycleRefusal::Malformed),
+        ),
+        (
+            "another run",
+            HoldAnswer::Release,
+            Some(|e| {
+                e.payload = Payload::Answer(LifecycleAnswer::TurnReleased {
+                    run: "r-2".into(),
                     turn: "7".into(),
                 })
             }),

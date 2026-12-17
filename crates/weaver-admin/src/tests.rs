@@ -7510,6 +7510,58 @@ fn a_prompt_at_the_escaped_bound_fits_one_enter() {
     assert!(size >= sent, "the widest {size} against a sent {sent}");
 }
 
+/// The first `conversations` member anywhere in `value`.
+fn find_conversations(value: &serde_json::Value) -> Option<serde_json::Value> {
+    match value {
+        serde_json::Value::Object(members) => members
+            .get("conversations")
+            .cloned()
+            .or_else(|| members.values().find_map(find_conversations)),
+        serde_json::Value::Array(items) => items.iter().find_map(find_conversations),
+        _ => None,
+    }
+}
+
+/// **The enter carries every channel's conversation the inventory read**
+/// (`weaver-admin-Spec` section 4, a channel's conversation): the lines in
+/// their order as the enter's `conversations`, and none as an empty array.
+/// Perturbation: render no line, and the two lines go missing.
+#[test]
+fn the_enter_carries_the_conversations_the_inventory_read() {
+    let config = installed_config();
+    let agent = AgentName("alpha".into());
+    let run = channel::mint_run_reference(&agent.0).expect("a run reference");
+    let rendered = |conversations: Vec<weaver_types::conversation::ConversationLine>| {
+        let mut inventory = seeding_over("fixture-session", "You are Ada.");
+        inventory.conversations = conversations;
+        let sent = enter_envelope(&config, &inventory, 1, &run, None, Default::default(), None)
+            .expect("the enter builds");
+        let sent = serde_json::to_value(&sent).expect("renders");
+        let found = find_conversations(&sent);
+        found.expect("the enter carries conversations")
+    };
+    let lines = vec![
+        weaver_types::conversation::ConversationLine {
+            channel: 0,
+            conversation: "planning".into(),
+            uid: 1000,
+        },
+        weaver_types::conversation::ConversationLine {
+            channel: 3,
+            conversation: "review".into(),
+            uid: 1001,
+        },
+    ];
+    assert_eq!(
+        rendered(lines),
+        serde_json::json!([
+            {"channel": 0, "conversation": "planning", "uid": 1000},
+            {"channel": 3, "conversation": "review", "uid": 1001},
+        ])
+    );
+    assert_eq!(rendered(Vec::new()), serde_json::json!([]));
+}
+
 /// **Under the state form the enter is judged with its `entries` member at
 /// its widest** (`weaver-admin-Spec` section 4, step 2): a 64-hex digest and
 /// a count of 32, whatever the seed's own count, so a seed of no entries and

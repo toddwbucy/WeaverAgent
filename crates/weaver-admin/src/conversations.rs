@@ -63,12 +63,11 @@ pub(crate) fn read(
     else {
         return Ok(Vec::new());
     };
-    let judged = if bytes.len() as u64 > FILE_BOUND {
-        Err("the file passes its bound")
-    } else {
-        weaver_types::conversation::judge_file(&bytes)
-    };
-    judged.map_err(|why| {
+    // **The read stops one byte past the bound, and the grammar refuses what
+    // it read**: 64 lines of at most 128 bytes each are the bound, so a file
+    // past it holds a 65th line or a line past its longest, and no further
+    // length check could answer otherwise.
+    weaver_types::conversation::judge_file(&bytes).map_err(|why| {
         diag!("weaver-admin: the territory's {FILE} does not judge: {why}");
         LifecycleRefusal::ConfigInvalid {
             field: Some(weaver_types::FieldName(FILE.into())),
@@ -79,8 +78,9 @@ pub(crate) fn read(
 /// **The lines kept, by a temporary and a rename** (`weaver-admin-Spec`
 /// section 4): the temporary written root's, grouped to the access group,
 /// mode `0640` and synced, renamed over the file, and the territory synced.
-/// No line left removes the file. A failure refuses `BoundaryUnverified`
-/// before the rename, nothing changed.
+/// No line left removes the file. A failure refuses `BoundaryUnverified`:
+/// before the rename, nothing changed; after it, said on standard error with
+/// the file replaced.
 pub(crate) fn write(
     territory: BorrowedFd<'_>,
     owner: (u32, u32),
@@ -91,7 +91,7 @@ pub(crate) fn write(
         LifecycleRefusal::BoundaryUnverified
     };
     if lines.is_empty() {
-        return remove(territory).map_err(refuse);
+        return remove(territory).map_err(|(_, why)| refuse(why));
     }
     let bytes = weaver_types::conversation::spell_file(lines);
     crate::schema_lay::write_partial(territory, PARTIAL, owner, &bytes).map_err(refuse)?;
@@ -99,17 +99,26 @@ pub(crate) fn write(
         let _ = crate::schema_lay::remove_stale(territory, PARTIAL);
         return Err(refuse(format!("{PARTIAL} is not renamed: {e}")));
     }
-    nix::unistd::fsync(territory).map_err(|e| refuse(format!("the territory is not synced: {e}")))
+    nix::unistd::fsync(territory).map_err(|e| {
+        refuse(format!(
+            "{FILE} is replaced, and the territory is not synced: {e}"
+        ))
+    })
 }
 
-/// The file removed, and the territory synced where it stood.
-fn remove(territory: BorrowedFd<'_>) -> Result<(), String> {
+/// The file removed, and the territory synced where it stood. A failure
+/// carries whether the file is gone: `true` where the unlink happened and
+/// only the sync failed, so the caller never says nothing changed.
+fn remove(territory: BorrowedFd<'_>) -> Result<(), (bool, String)> {
     match nix::unistd::unlinkat(territory, FILE, nix::unistd::UnlinkatFlags::NoRemoveDir) {
-        Ok(()) => {
-            nix::unistd::fsync(territory).map_err(|e| format!("the territory is not synced: {e}"))
-        }
+        Ok(()) => nix::unistd::fsync(territory).map_err(|e| {
+            (
+                true,
+                format!("{FILE} is removed, and the territory is not synced: {e}"),
+            )
+        }),
         Err(nix::errno::Errno::ENOENT) => Ok(()),
-        Err(e) => Err(format!("{FILE} is not removed: {e}")),
+        Err(e) => Err((false, format!("{FILE} is not removed: {e}"))),
     }
 }
 
@@ -118,10 +127,16 @@ fn remove(territory: BorrowedFd<'_>) -> Result<(), String> {
 /// directly before their `Seeding` run stands, and `restore` once its name
 /// is the next load's, each under its locks. A file that will not go refuses
 /// `BoundaryUnverified`. The act's `admin.log` line names it once emptied,
-/// the file standing or not.
+/// the file standing or not, and also where the file went and only the
+/// territory's sync failed, so a refused act never hides settings it removed.
 pub(crate) fn empty(config: &ServiceConfig) -> Result<(), LifecycleRefusal> {
-    remove(config.territory_fd()?).map_err(|why| {
-        diag!("weaver-admin: {FILE}: {why}; the act changes nothing");
+    remove(config.territory_fd()?).map_err(|(gone, why)| {
+        if gone {
+            EMPTIED.with(|emptied| emptied.set(true));
+            diag!("weaver-admin: {FILE}: {why}; every channel's conversation is emptied");
+        } else {
+            diag!("weaver-admin: {FILE}: {why}; the act changes nothing");
+        }
         LifecycleRefusal::BoundaryUnverified
     })?;
     EMPTIED.with(|emptied| emptied.set(true));

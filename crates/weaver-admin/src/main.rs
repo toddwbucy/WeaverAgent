@@ -2913,10 +2913,11 @@ fn name_recovering(
     // section 4, a channel's conversation), once the name is the next
     // load's: a restore brings back the save point's routes, and a name
     // refused keeps every setting. A file that will not go refuses, said on
-    // standard error with the name already made the latest.
+    // standard error with the name already made the latest; the emptying's
+    // own line says whether the file went.
     conversations::empty(config).inspect_err(|_| {
         diag!(
-            "weaver-admin: restore: {} is named for the next load, but the channels' conversations still stand; set or clear each channel again",
+            "weaver-admin: restore: {} is named for the next load, and the channels' conversations are not emptied as the line above says; set or clear each channel again",
             line.name
         );
     })?;
