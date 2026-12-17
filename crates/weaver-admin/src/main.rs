@@ -1418,6 +1418,13 @@ fn take_inventory_seeding(
     agent: &AgentName,
     seeding: Option<SeedingBinding<'_>>,
 ) -> Result<inventory::Inventory, LifecycleRefusal> {
+    #[cfg(test)]
+    if let Some(inventory) = TEST_INVENTORIES.with(|queued| {
+        let mut queued = queued.borrow_mut();
+        (!queued.is_empty()).then(|| queued.remove(0))
+    }) {
+        return Ok(inventory);
+    }
     judge_reader(&config.require_boundary()?.reader, agent)?;
     let inventory = room_inventory(config, agent)?;
     judged_inventory(config, agent, inventory, seeding)
@@ -1674,6 +1681,10 @@ fn take_inventory_from(
 pub(crate) fn agent_principal(
     agent: &AgentName,
 ) -> Result<prompt_seed::AgentPrincipal, LifecycleRefusal> {
+    #[cfg(test)]
+    if let Some(principal) = TEST_PRINCIPAL.with(|principal| principal.borrow().clone()) {
+        return Ok(principal);
+    }
     let user = nix::unistd::User::from_name(&inventory::identity_for(agent))
         .ok()
         .flatten()
@@ -1863,6 +1874,24 @@ enum Observation {
 // worker uid a test's dial expects where no account resolves, set to a uid
 // the suite's stand-in listener is not, to stand a wrong peer.
 #[cfg(test)]
+#[cfg(test)]
+thread_local! {
+    /// **Test-only: the inventories the next takes answer, in order**, in
+    /// place of reading the agent's root, so a test drives a verb past its
+    /// inventory on a scratch root, whose accounts the box does not hold.
+    /// Empty, every take reads the root.
+    pub(crate) static TEST_INVENTORIES: std::cell::RefCell<Vec<inventory::Inventory>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// **Test-only: the agent's principal**, answered in place of the
+    /// account lookup where set.
+    pub(crate) static TEST_PRINCIPAL: std::cell::RefCell<Option<prompt_seed::AgentPrincipal>> =
+        const { std::cell::RefCell::new(None) };
+    /// **Test-only: the load stands**, answering `Ok` at once where set, so
+    /// a test reads what a verb does once its run stood.
+    pub(crate) static TEST_LOAD_STANDS: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+}
+
 thread_local! {
     static TEST_WORKER_UID: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
@@ -2047,6 +2076,10 @@ fn run_load(
     seeding: Option<&Seeding<'_>>,
     laid: &mut Option<(String, u64)>,
 ) -> Result<(), LifecycleRefusal> {
+    #[cfg(test)]
+    if TEST_LOAD_STANDS.with(std::cell::Cell::get) {
+        return Ok(());
+    }
     let verb = seeding.map_or("load", |seeding| seeding.word.spelled());
     let run_directory = config.run_directory();
     // **The marker is read before anything stands, and a marker that does

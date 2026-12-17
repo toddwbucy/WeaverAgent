@@ -291,8 +291,9 @@ the save point the next serving load would seat, which the member restores as a 
 load's does (`restored` answering it). **It carries no prompt**: the restored prompt
 stays. Its entries memfd holds the nine tables' rows as entries, one per table the laid
 schema declares, keyed by the table's name, as Install state carries a table, and the
-enter names their `sha256` and `count` as a state form's does, with `form` set to
-`tables`. After `load` the harness authors one turnless `state.clear` naming the tables
+enter names their `sha256` and `count` as a state form's does: `SeedEntries` has no
+`form` member, and the binding is told from the state form by carrying no prompt and
+naming a lineage. After `load` the harness authors one turnless `state.clear` naming the tables
 the laid schema declares among the nine, in their order (`weaver-trace-Spec` section
 3), then writes each table as a turnless `state.write` and reads it back before the
 next, as a state form's entries are written. **The read-back accepts only this run's

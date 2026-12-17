@@ -459,3 +459,207 @@ fn tables_installed_names_a_save_point_holding_the_tables() {
         "a recovered source admits the prompt the run read"
     );
 }
+
+/// The nine tables' names in the floor's order.
+fn nine_names() -> Vec<&'static str> {
+    weaver_types::FIXED_TABLES
+        .iter()
+        .map(|fixed| fixed.name)
+        .collect()
+}
+
+/// A tables frame whose object holds `entries` exactly as written.
+fn object_frame(entries: &str) -> Vec<u8> {
+    let object = format!(r#"{{"entries":{entries}}}"#);
+    framed(object.as_bytes(), &sha(object.as_bytes()))
+}
+
+/// A tables frame of the nine named in `names`, each an empty array.
+fn empty_tables_frame(names: &[&str]) -> Vec<u8> {
+    let entries: Vec<String> = names
+        .iter()
+        .map(|name| format!(r#"{{"key":"{name}","value":[]}}"#))
+        .collect();
+    object_frame(&format!("[{}]", entries.join(",")))
+}
+
+/// Queues `inventories` for the next inventory takes, and the agent's
+/// principal where `principal` holds, on this test's thread.
+fn queue(inventories: Vec<crate::inventory::Inventory>, with_principal: bool) {
+    crate::TEST_INVENTORIES.with(|queued| *queued.borrow_mut() = inventories);
+    crate::TEST_PRINCIPAL
+        .with(|held| *held.borrow_mut() = with_principal.then(|| principal().unwrap()));
+}
+
+/// The run directory's names, none where it does not stand.
+fn run_directory_names(config: &crate::ServiceConfig) -> Vec<std::ffi::OsString> {
+    std::fs::read_dir(config.run_directory())
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|e| e.file_name())
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// **An entry the grammar refuses names the table its key names**
+/// (section 8.18, step 1): a key named twice, an entry out of its shape or
+/// one that does not read strictly refuse `TablesRefused` naming `entries`
+/// and, where the key is one of the nine's or a part of one, that table;
+/// a key naming none of them names no table. Perturbation: name no table
+/// for a grammar break, and the doubled `routes` reads none.
+#[test]
+fn an_entry_the_grammar_refuses_names_its_table() {
+    let (config, _base) = log_config("tables-grammar-table");
+    let agent = AgentName("alpha".into());
+    for (entries, table) in [
+        (
+            r#"[{"key":"routes","value":[]},{"key":"routes","value":[]}]"#,
+            Some("routes"),
+        ),
+        (r#"[{"key":"tools.2","value":[],"more":1}]"#, Some("tools")),
+        (
+            r#"[{"key":"settings","value":[]},{"key":"settings.2"}]"#,
+            Some("settings"),
+        ),
+        (
+            r#"[{"key":"other","value":1},{"key":"other","value":1}]"#,
+            None,
+        ),
+        (r#"[{"value":[],"key":"routes"}]"#, Some("routes")),
+    ] {
+        queue(vec![inventory_over(Some(nine()))], false);
+        let mut laid = None;
+        assert_eq!(
+            install(&config, &agent, &object_frame(entries)[..], &mut laid).map(|_| ()),
+            refused(TablesInput::Entries, table),
+            "{entries}"
+        );
+    }
+    queue(Vec::new(), false);
+}
+
+/// **The tables are judged before any lock** (section 8.18, step 1): a
+/// frame that judges, whose entries lack a declared table of the nine,
+/// refuses naming that table with no lock file made, so a refused install
+/// takes no lock. Perturbation: drop the judgment before the invocation
+/// lock, and `admin.lock` is made before the refusal.
+#[test]
+fn install_tables_judges_its_tables_before_any_lock() {
+    let (config, _base) = log_config("tables-pre-lock");
+    let agent = AgentName("alpha".into());
+    let before = run_directory_names(&config);
+    let eight: Vec<&str> = nine_names()
+        .into_iter()
+        .filter(|name| *name != "tools")
+        .collect();
+    queue(vec![inventory_over(Some(nine()))], true);
+    let mut laid = None;
+    assert_eq!(
+        install(&config, &agent, &empty_tables_frame(&eight)[..], &mut laid).map(|_| ()),
+        refused(TablesInput::Entries, Some("tools"))
+    );
+    assert_eq!(laid, None);
+    assert_eq!(before, run_directory_names(&config), "no lock file is made");
+    queue(Vec::new(), false);
+}
+
+/// **The tables are judged again under the run lock** (section 8.18, step
+/// 2): an install whose first judgment passes, and whose inventory under
+/// the run lock reads a schema that no longer declares `routes`, refuses
+/// `ConfigInvalid` naming `state-schema` before the room is touched.
+/// Perturbation: drop the judgment under the run lock, and the install goes
+/// on to the selection.
+#[test]
+fn install_tables_judges_its_tables_again_under_the_run_lock() {
+    let (config, _base) = log_config("tables-under-lock");
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    let agent = AgentName("alpha".into());
+    let mut saved_since = nine();
+    saved_since.table.retain(|table| table.name != "routes");
+    queue(
+        vec![
+            inventory_over(Some(nine())),
+            inventory_over(Some(saved_since)),
+        ],
+        true,
+    );
+    let mut laid = None;
+    assert_eq!(
+        install(
+            &config,
+            &agent,
+            &empty_tables_frame(&nine_names())[..],
+            &mut laid
+        ),
+        Err(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("state-schema".into()))
+        })
+    );
+    assert_eq!(laid, None);
+    queue(Vec::new(), false);
+}
+
+/// **`install-tables` refuses `InvocationInFlight` and `AgentRunning`**
+/// (section 8.18, step 2, as `install-state` refuses them): with the
+/// invocation lock held by another verb it refuses the first, and with a run
+/// holding the run lock the second, each after its tables judged.
+/// Perturbations: take no invocation lock, and the first case goes on to the
+/// run lock; go on past a held run lock, and the second goes on to the
+/// inventory.
+#[test]
+fn install_tables_refuses_beside_another_invocation_or_a_run() {
+    let (config, _base) = log_config("tables-locks");
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    let agent = AgentName("alpha".into());
+    let frame = empty_tables_frame(&nine_names());
+    queue(vec![inventory_over(Some(nine()))], true);
+    let held = crate::tests::holding_as(&config, "load");
+    let mut laid = None;
+    let answered = install(&config, &agent, &frame[..], &mut laid);
+    let mut held = held;
+    let _ = held.kill();
+    let _ = held.wait();
+    assert_eq!(answered, Err(LifecycleRefusal::InvocationInFlight));
+    queue(vec![inventory_over(Some(nine()))], true);
+    let mut holder = crate::tests::stand_in_holder(&config);
+    let answered = install(&config, &agent, &frame[..], &mut laid);
+    let _ = holder.kill();
+    let _ = holder.wait();
+    assert_eq!(answered, Err(LifecycleRefusal::AgentRunning));
+    assert_eq!(laid, None);
+    queue(Vec::new(), false);
+}
+
+/// **`install-tables` names its entries for `admin.log` once its run stood,
+/// and only then** (section 8.18, step 4): where the load stands, the
+/// entries' digest and count are noted for the final line, whatever the
+/// leave then answers; where it refuses, as beside a run, none are (the
+/// case above). Perturbations: note none, and this case reads none; note
+/// them before the load, and the case beside a run reads them.
+#[test]
+fn install_tables_names_its_entries_once_its_run_stood() {
+    let (config, _base) = log_config("tables-entries-laid");
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    let agent = AgentName("alpha".into());
+    let names = nine_names();
+    let frame = empty_tables_frame(&names);
+    queue(vec![inventory_over(Some(nine()))], true);
+    crate::TEST_LOAD_STANDS.with(|stands| stands.set(true));
+    let mut laid = None;
+    let answered = install(&config, &agent, &frame[..], &mut laid);
+    crate::TEST_LOAD_STANDS.with(|stands| stands.set(false));
+    queue(Vec::new(), false);
+    assert!(
+        answered.is_err(),
+        "no worker answers the leave: {answered:?}"
+    );
+    let pairs: Vec<(&str, &str)> = names.iter().map(|name| (*name, "[]")).collect();
+    assert_eq!(
+        laid,
+        Some(entries(&pairs).named),
+        "the canonical form's digest"
+    );
+    assert_eq!(laid.map(|named| named.count), Some(9));
+}

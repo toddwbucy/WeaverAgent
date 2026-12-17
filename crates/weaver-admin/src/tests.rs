@@ -1844,7 +1844,7 @@ fn unload_meeting_a_pending_leave_refuses_out_of_order() {
 
 /// A stand-in invocation holding admin's lock as `verb`, another process
 /// taking it through the production writer, so its record names the verb.
-fn holding_as(config: &ServiceConfig, verb: &str) -> std::process::Child {
+pub(crate) fn holding_as(config: &ServiceConfig, verb: &str) -> std::process::Child {
     start::tests::holding_invocation(
         &config.run_directory(),
         &[("WEAVER_ADMIN_HOLDER_MODE", &format!("take:{verb}"))],
@@ -2916,7 +2916,7 @@ fn scratch_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
 
 /// A stand-in constituent: `sleep` holding the run lock's description at
 /// its fixed number, as a member or a worker does.
-fn stand_in_holder(config: &ServiceConfig) -> std::process::Child {
+pub(crate) fn stand_in_holder(config: &ServiceConfig) -> std::process::Child {
     use std::os::unix::process::CommandExt;
     let lock = start::take_run_lock(&config.run_directory())
         .unwrap()
@@ -4083,6 +4083,32 @@ fn a_tables_install_restores_the_latest_or_refuses_no_save_point() {
         Some(LifecycleRefusal::NoSavePoint)
     );
     assert_eq!(standing.restored_prompt, None);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **A tables install with save points still waiting in the room refuses
+/// before it selects** (`weaver-admin-operator-contract` section 8.18, step
+/// 3, as a load from S0d refuses): a room file the copy cannot publish
+/// defers, so the install refuses `BoundaryUnverified` and never reaches the
+/// selection, keeping no restored prompt. Perturbation: drop the deferral's
+/// gate from `select_for_tables`, and the install selects nothing and
+/// refuses `NoSavePoint`.
+#[test]
+fn a_tables_install_with_save_points_waiting_refuses() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("tables-deferred");
+    let room = config.territory.join(save_points::ROOM).join(&report.name);
+    let mut bytes = std::fs::read(&room).unwrap();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0xff;
+    std::fs::write(&room, &bytes).unwrap();
+    let mut standing = Standing::default();
+    assert_eq!(
+        select_for_tables(&config, &agent, "install-tables", &mut standing).err(),
+        Some(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert_eq!(standing.restored_prompt, None);
+    assert!(room.exists(), "the file stays for the operator");
     let _ = std::fs::remove_dir_all(&base);
 }
 
