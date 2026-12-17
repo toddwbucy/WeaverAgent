@@ -2546,24 +2546,39 @@ impl Harness {
                 };
                 // **A tables-form run clears the tables its entries name**
                 // (`weaver-harness-Spec` section 6.1): the nine, or `routes`
-                // alone, as admin judged them against the laid schema, each
-                // once. Any other set refuses before `load`, since the
-                // recorder admits no other clear.
+                // alone, as admin judged them against the laid schema, a
+                // table's parts (`tools`, `tools.2`) naming their table. Any
+                // other set refuses before `load`, since the recorder admits
+                // no other clear.
                 let judged = judged.and_then(|entries| {
                     if !tables_form {
                         return Ok((entries, Vec::new()));
                     }
-                    let mut keys: Vec<&str> = entries.iter().map(|e| e.key.as_str()).collect();
-                    keys.sort_unstable();
+                    let mut tables = Vec::with_capacity(entries.len());
+                    for entry in &entries {
+                        match weaver_types::table_part(&entry.key, |name| {
+                            weaver_trace::CLEARED_TABLES.contains(&name)
+                        }) {
+                            weaver_types::TablePart::Part { table, .. } => tables.push(table),
+                            _ => {
+                                return Err(format!(
+                                    "a tables-form run's entry {:?} is no part of the nine",
+                                    entry.key
+                                ));
+                            }
+                        }
+                    }
+                    tables.sort_unstable();
+                    tables.dedup();
                     let mut nine = weaver_trace::CLEARED_TABLES.to_vec();
                     nine.sort_unstable();
-                    let cleared: &[&str] = if keys == nine {
+                    let cleared: &[&str] = if tables == nine {
                         &weaver_trace::CLEARED_TABLES
-                    } else if keys == ["routes"] {
+                    } else if tables == ["routes"] {
                         &["routes"]
                     } else {
                         return Err(format!(
-                            "a tables-form run's entries name {keys:?}, not the nine or routes alone"
+                            "a tables-form run's entries name {tables:?}, not the nine or routes alone"
                         ));
                     };
                     Ok((entries, cleared.iter().map(|t| t.to_string()).collect()))

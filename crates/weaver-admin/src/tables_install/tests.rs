@@ -201,7 +201,8 @@ fn entries(pairs: &[(&str, &str)]) -> StateEntries {
 /// **The tables' judgment** (section 8.18, step 1, and the planning seat's
 /// answer of 2026-12-17, q-mxrd3963): no schema, or one not declaring
 /// `routes`, refuses `ConfigInvalid` naming `state-schema`; every declared
-/// table of the nine standing, each an empty array, passes, as `routes` alone
+/// table of the nine standing, each an empty array, passes, as a table crossing
+/// as two parts does and as `routes` alone
 /// does under a schema declaring only it of the nine; a declared table of the
 /// nine missing, one of the nine the schema does not declare, a part out of
 /// the rules and rows out of the rules refuse `TablesRefused` naming
@@ -248,6 +249,18 @@ fn the_tables_are_judged_as_the_nine_the_schema_declares() {
         "a schema not declaring routes"
     );
     assert_eq!(judge_with(&full, Some(&with(&[], "")), principal), Ok(()));
+    assert_eq!(
+        judge_with(
+            &full,
+            Some(&with(
+                &[("tools", r#"{"parts":2,"rows":[]}"#), ("tools.2", "[]")],
+                "tools"
+            )),
+            principal
+        ),
+        Ok(()),
+        "a table crossing as two parts"
+    );
     let alone = inventory_over(Some(routes_and_plain()));
     assert_eq!(
         judge_with(&alone, Some(&entries(&[("routes", "[]")])), principal),

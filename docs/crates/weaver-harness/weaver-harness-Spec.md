@@ -3546,20 +3546,22 @@ otherwise does.
 8.18). Its enter names the lineage the member restores and carries no prompt, so no
 `message.system` is authored and the restored prompt stays. An enter of this form naming
 no lineage or no entries refuses `Malformed` before `load`, and so does one whose
-entries' keys are other than the nine, each once, or `routes` alone: admin judged them
-against the laid schema, which this crate does not parse, and the recorder admits no
-other clear. **After `load` it asks `identity` once**, under the serving ask's bound,
-and holds the digest of each message the answer carries as the run's prompt, recording
-no `recall` since it seats nothing, so its `Left` names the prompt the restored save
-point holds; a missed ask refuses the enter after `load` `DescriptorsUnusable`. Then,
-before the first write, this crate authors one turnless `state.clear` naming the nine in
-their order where the entries are the nine, or `routes` alone where they are `routes`
-alone, which are the tables the laid schema declares among the nine. Its recorder admits
-it under this form alone (`weaver-trace-Spec` section 5). Then each table is written as
-an entry, as above. **The read-back accepts only this run's own write**: `written` must
-name this run and that `state.write`'s sequence, so a restored event of the same key and
-value never satisfies it. A read naming another write refuses the enter after `load` as
-any read that answers otherwise does.
+entries' keys name tables other than the nine or `routes` alone, a key being a table's
+name or one of its parts (`tools.2`, by the floor's `table_part`) and any other key
+refusing: admin judged them against the laid schema, which this crate does not parse,
+and the recorder admits no other clear. **After `load` it asks `identity` once**, under
+the serving ask's bound, and holds the digest of each message the answer carries as the
+run's prompt, recording no `recall` since it seats nothing, so its `Left` names the
+prompt the restored save point holds; a missed ask refuses the enter after `load`
+`DescriptorsUnusable`. Then, before the first write, this crate authors one turnless
+`state.clear` naming the nine in their order where the entries name the nine, or
+`routes` alone where they name `routes` alone, which are the tables the laid schema
+declares among the nine. Its recorder admits it under this form alone
+(`weaver-trace-Spec` section 5). Then each table is written as an entry, as above. **The
+read-back accepts only this run's own write**: `written` must name this run and that
+`state.write`'s sequence, so a restored event of the same key and value never satisfies
+it. A read naming another write refuses the enter after `load` as any read that answers
+otherwise does.
 
 Invariants: no `state.write` is authored before the memfd judges, and at most one stands
 unread at the member at any time; `Ready` follows the last entry's read and never comes

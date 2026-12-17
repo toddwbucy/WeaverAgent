@@ -60,11 +60,13 @@ fn install(payload: weaver_types::EnterPayload, form: &str, read_back: ReadBack)
 /// then one turnless `state.write` per table, each read back before the
 /// next; no `message.system` is authored, and the `Left` names the restored
 /// prompt's sha256 and the entries. Where the entries are `routes` alone,
-/// the clear names `routes` alone.
+/// the clear names `routes` alone; where a table crosses as parts (`tools`
+/// and `tools.2`), the parts name their table and the clear names the nine.
 ///
 /// Perturbations: author no clear, and the kinds differ; admit the run's
 /// writes under `Admitted`, and the clear is refused after `load`; leave
-/// `held_prompt` empty, and the report's prompt is `null`.
+/// `held_prompt` empty, and the report's prompt is `null`; judge the keys
+/// rather than the tables they name, and the split table refuses.
 #[test]
 fn a_tables_form_run_restores_clears_writes_and_keeps_the_prompt() {
     let form = canonical(NINE);
@@ -124,11 +126,28 @@ fn a_tables_form_run_restores_clears_writes_and_keeps_the_prompt() {
         alone.events[1]["payload"]["tables"],
         serde_json::json!(["routes"])
     );
+
+    let mut parts: Vec<(&str, &str)> = NINE.to_vec();
+    parts.insert(7, ("tools.2", "[]"));
+    let parts = canonical(&parts);
+    let split = install(tables_payload(&parts, 10), &parts, ReadBack::Restoring);
+    assert_eq!(split.refusal, None, "{:?}", split.member);
+    assert_eq!(
+        split.events[1]["payload"]["tables"],
+        serde_json::json!(weaver_trace::CLEARED_TABLES),
+        "a table's parts name their table"
+    );
+    let written: Vec<&str> = split.events[2..12]
+        .iter()
+        .map(|event| event["payload"]["key"].as_str().unwrap())
+        .collect();
+    assert_eq!(written[6..8], ["tools", "tools.2"]);
 }
 
 /// **A tables-form enter is judged before `load`** (T0): one naming no
 /// lineage, one naming no entries, entries naming eight of the nine, the nine
-/// and another key, or a key of none of them, and a member whose `restored`
+/// and another key, a key of none of them, or a part no number admits
+/// (`tools.1`), and a member whose `restored`
 /// names no save point where the enter names one, each refuse with nothing
 /// on the record.
 ///
@@ -142,6 +161,9 @@ fn a_tables_form_enter_is_judged_before_load() {
     more.push(("plan", "1"));
     let more = canonical(&more);
     let other = canonical(&[("plan", "1")]);
+    let mut misnumbered: Vec<(&str, &str)> = NINE.to_vec();
+    misnumbered.insert(7, ("tools.1", "[]"));
+    let misnumbered = canonical(&misnumbered);
     let mut no_lineage = tables_payload(&form, 9);
     no_lineage.restore = None;
     let mut no_entries = tables_payload(&form, 9);
@@ -182,6 +204,13 @@ fn a_tables_form_enter_is_judged_before_load() {
             "none of the nine",
             tables_payload(&other, 1),
             other,
+            ReadBack::Restoring,
+            LifecycleRefusal::Malformed,
+        ),
+        (
+            "a part numbered 1",
+            tables_payload(&misnumbered, 10),
+            misnumbered,
             ReadBack::Restoring,
             LifecycleRefusal::Malformed,
         ),
