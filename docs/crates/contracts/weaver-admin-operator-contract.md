@@ -705,17 +705,17 @@ the reason.
   service starts. It is owned by the weaver-admin account, grouped to the admin
   connector's own group, `weaver-admincon`, which holds no member but the connector's
   account, and is mode `0660`. A process outside the group cannot connect.
-- **The peer is judged at accept**, by its uid from `SO_PEERCRED`. The one uid admitted
-  is the connector account's, `weaver-admincon`. Every other uid is refused, root's
-  included, since the operator at a root shell runs the root program directly. A refused
-  peer reads no byte, its connection is closed, and the service's own log names the uid.
+- **The peer is judged at accept**, by its uid from `SO_PEERCRED`. Two uids are
+  admitted. The connector account's, `weaver-admincon`, opens `control`, `trace` and
+  `log`. Root's opens `intake` alone, the purpose by which the root program's start step
+  hands a run's record to the service (section 8.5, `weaver-admin-Spec` section 5); the
+  operator at a root shell runs the root program directly and opens nothing here. Each
+  uid's opening of another's purpose is refused `purpose_unknown`. Every other uid is
+  refused. A refused peer reads no byte, its connection is closed, and the service's
+  own log names the uid.
 - **Connections are bounded per agent and in all.** For each agent, at most one log
-  connection stands: the newest replaces the older when it opens, and the service closes
-  the older. The relay reads for one trace connection of the agent at a time, and the
-  relay's rule ends the older (section 8.5): it replaces its reader once it admits a
-  newer request, and the service then closes the older splice. A newer trace
-  connection's opening closes nothing, and it stands beside the older until the relay
-  admits or refuses its request, within the relay's 5 seconds. At most 8 control
+  connection and one trace connection stand: the newest of each replaces the older when
+  it opens, and the service closes the older (section 8.5). At most 8 control
   connections stand for each agent. The service holds at most 1024 connections in all,
   those still awaiting their opening line included. A control connection past 8 for its
   agent, or any connection past 1024, is answered `refused` `full` and closed.
@@ -757,10 +757,14 @@ newline, within 10 seconds of the connect:
   version 4 adds section 8.12's four to version 3's, version 5 adds section 8.13's one
   to version 4's, version 6 adds section 8.14's one to version 5's, version 7 adds
   section 8.15's two members of the final lines to version 6's, version 8 adds
-  section 8.16's two asks to version 7's, and version 9 adds the asks of sections
-  8.17, 8.18 and 8.19 to version 8's.
+  section 8.16's two asks to version 7's, version 9 adds the asks of sections
+  8.17, 8.18 and 8.19 to version 8's, version 10 names the loop and adds section 8.9's
+  `loops` and `remove_loop` to version 9's, and version 11 replaces the trace
+  connection with section 8.5's feed and adds its `trace_full` ask to version 10's. At
+  versions 1 to 10 a `trace` opening is refused `relay_unreachable` (section 8.5).
 - `purpose` is one of a closed list, `control`, `trace` and `log`, which only an
-  amendment of this contract extends.
+  amendment of this contract extends. The service's own `intake` is not on it: root's
+  alone, it is the root program's (section 8.1).
 - `agent` is the agent's name, judged by the root program's own name rule
   (`weaver-admin-Spec` section 4): non-empty ASCII letters, digits, `-` and `_`, with
   the reserved suffixes and names refused. The name `admin` joins the names refused in
@@ -769,12 +773,9 @@ newline, within 10 seconds of the connect:
 
 **The service answers it with one line**, before any purpose's exchange begins, at
 most 4096 bytes with its newline and within 10 seconds of the opening line's arrival.
-That time holds the log's judging of section 8.6 and the relay's dial of section 8.5.
-Each is cut off 8 seconds after the opening line, and one not done by then is refused
-`log_unread` or `relay_unreachable`, so the refusal itself arrives within the 10
-seconds. A trace's `open` follows its dial's connect within 1 second (section 8.5), so a
-dial that connects by the 8 seconds is answered, `open` or `relay_unreachable`, within 9
-seconds of the opening line. Either
+That time holds the log's judging of section 8.6, which is cut off 8 seconds after the
+opening line, and one not done by then is refused `log_unread`, so the refusal itself
+arrives within the 10 seconds. Either
 `{"open":{"version":1,"instance":"<16 hex>"}}`, and the purpose's exchange follows, or
 one `refused` line and the close. `instance` is drawn by the service at each start of
 its own and names that start (section 8.4):
@@ -796,10 +797,10 @@ log connection `log_behind` and `ask_malformed` close it.
 | `purpose_unknown` | opening | the purpose is not on the list of the version named. The answer names `purposes` |
 | `name_refused` | opening | the name fails the root program's rule |
 | `log_unread` | opening | the purpose is `log`, and the agent's `admin.log` cannot be opened or judged, or the bytes just before its length cannot be read (section 8.6) |
-| `relay_unreachable` | opening | the purpose is `trace`, and no relay of the agent stands to dial, or the service's dial of it fails (section 8.5) |
+| `relay_unreachable` | opening | the purpose is `trace` at a version from 1 to 10, whose relay is retired (section 8.5) |
 | `full` | opening | the connection is past a bound of section 8.1. Sent before the opening line is read |
 | `ask_unknown` | control | the ask's member is not an ask of the version opened. The connection stands, so a newer connector reads it as "not here yet" |
-| `ask_malformed` | control, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), a `held_turn`, an `install_tables` or a `set_conversation` (version 9 or later), or an `install_loop`, a `loop`, a `loops` or a `remove_loop` (version 10 or later), whose line names a member twice in any object, a principal of another shape, or any byte sent on a log connection |
+| `ask_malformed` | control, trace, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), a `held_turn`, an `install_tables` or a `set_conversation` (version 9 or later), or an `install_loop`, a `loop`, a `loops` or a `remove_loop` (version 10 or later), whose line names a member twice in any object, a principal of another shape, any byte sent on a log connection, or a line on a trace connection that is not a `from` or a `taken` of section 8.5.3's shapes, a `from` above the next line's number, or a `taken` above the highest line sent |
 | `ask_outstanding` | control | a line sent while an ask is outstanding |
 | `grants_unread` | control | the grants of the version opened are not all read within 10 seconds (section 8.3) |
 | `verb_unknown` | control | the verb is not one of the eight. The connection stands |
@@ -1001,53 +1002,200 @@ going on. An unknown ask is refused `ask_unknown` and the connection stands. A l
 4096 bytes, or one that does not parse, is refused `ask_malformed` and closes it. A
 connection with no ask outstanding may stand idle without limit.
 
-### 8.5 The trace
+### 8.5 The trace (version 11)
 
-On a trace connection, after `open`, the bytes each way are the relay's wire of
-`weaver-types-Spec` section 3.1, unchanged: the connector's one `TraceRequest`, then the
-relay's header, the trace's own lines byte for byte, its heartbeats while idle, and
-`truncated` before the end. **The service is the relay's one declared reader in act
-one**: the boundary file's `trace-reader` names the weaver-admin account, and the relay
-judges the service's uid as it judges any reader's.
+**On the operator's approval of 2026-12-17, the trace streams to Weaver Web, its one
+customer, and is no file on the agent's machine.** The service is the trace's custodian:
+it holds each agent's trace in RAM, numbers and chains its lines, and keeps each line
+until the connector reports that Weaver Web has stored it. Weaver Web decides what is
+kept. The agent has no switch that turns its trace off, no sink that discards it and no
+retention setting. **The connector dials the service, and the appliance dials Weaver
+Web**: Weaver Web never calls in. How the connector carries the lines to Weaver Web is
+the connector's. This section states what the service sends and what it reads.
 
-- **The service dials the agent's relay before it answers the opening line**, and sends
-  `open` only once that dial has connected, **within 1 second of the connect**. A
-  service that cannot send it in that second closes the dialed connection and refuses
-  the opening `relay_unreachable`. **After `open` the service holds no byte**: it
-  forwards each way as the bytes arrive, until either side closes, and closes the
-  other.
-- **Where no relay stands to dial** (a pipe or socket sink, or a relay that has died), or
-  the dial fails, the opening is refused `relay_unreachable` in place of `open`. The
-  connector reads it as a closed door, as it reads a failed dial of the relay today.
-- **After `open`, a clean close before any header byte has three causes**: the relay's
-  refusal of the position the request named, a relay that died after the service's
-  dial connected, or a request that reached the relay after its window, from a
-  connector that read `open` late or was slow to send. The three close alike.
-- **The connector may confirm.** Before it acts on such a close, it may open the trace
-  once more with the same position. The relay judges each request on its own. A second
-  close before any header byte at that position is read as the relay's refusal of it.
-  The reading is stronger than the first, since a cause other than the refusal would
-  have to fall at both openings, but it is not proof. Where it is wrong it costs one
-  mark or one alert, as the first reading does, and the next request in time is judged
-  on its own. `relay_unreachable` at that opening is the closed door. This is permitted,
-  not required. A connector that does not confirm reads the close as the relay's refusal
-  of the position, as it does today. Where the cause was one of the other two, the wrong
-  reading costs the same, and no more: a relay that died refuses the next opening
-  `relay_unreachable`, and the next request in time is judged on its own. That is a
-  known limit.
-- The newest connection replaces the old at the relay, as section 2 states, so the
-  service closes the older splice when the relay ends it, and not at the newer
-  connection's opening. The relay replaces its reader
-  only once a newer request is admitted, so the service's dial alone ends no splice that
-  stands, and a connector that closes during the dial ends only the dialed connection.
-- The request's bound is the relay's: 4096 bytes with its newline, within 5 seconds of
-  the relay's accept. The relay accepts no earlier than the service's dial connects, and
-  `open` leaves within 1 second of that connect, so at least 4 seconds of the relay's
-  window remain once `open` is sent. **The connector sends its whole request within 1
-  second of reading `open`.** Nothing bounds the time from the service's send of `open`
-  to the connector's read of it, so a connector that reads `open` late, or sends
-  slowly, can reach the relay after its window. The relay then closes before any
-  header byte, the third cause above.
+**Versions 1 to 10 read the trace from a relay, which is retired.** At those versions a
+`trace` opening is refused `relay_unreachable`, which a connector of those versions
+reads as a closed door. This is the one exception to section 8.2's rule that an older
+version's exchanges never change, besides the one section 8.8 names. Version 11 is this
+section.
+
+#### 8.5.1 The feed
+
+**Each agent has one feed for the life of the service's instance.** The feed is a
+sequence of lines numbered from 1, each one JSON object on one line, chained to the line
+before it by sha256. The feed begins at the agent's first run after the service starts
+and spans every run of the agent until the service stops. A new `instance` (section 8.2)
+begins a new feed at 1.
+
+**Every line of the feed has the same three members, in this order:**
+
+```json
+{"n":17,"prev":"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08","event":{...}}
+```
+
+- `n`: the line's number, an integer from 1. Each line's is one more than the line
+  before it's, with no number skipped.
+- `prev`: the sha256 of the line before it, 64 lowercase hex digits. **A line's hash is
+  the sha256 of its bytes as sent, without its newline.** Line 1's `prev` is 64 zeros.
+- one body member, which names what the line is. The bodies are listed below, and a
+  version of this contract adds a body only by amendment. A catcher that meets a body it
+  does not know keeps the line and its place in the chain.
+
+**The bytes are the record.** The service writes each line once, with no whitespace
+between members, and sends the same bytes every time it sends that line. A catcher
+checks the chain by hashing the bytes it received, never a line it parsed and wrote
+again. A break in the numbers or the chain is a line lost or changed after the service
+sent it.
+
+**The bodies:**
+
+| Body | Written | Value |
+| --- | --- | --- |
+| `feed` | as line 1 alone | `{"agent":"a1","instance":"<16 hex>"}`: the agent and the service's instance |
+| `run` | where admin's start step opens a run's intake (`weaver-admin-Spec` section 5) | `{"started":"2026-12-17T20:00:00Z","on_full":"hold","buffer":67108864}`: the wall time to the second, the full-buffer setting in force, and the buffer's size in bytes |
+| `event` | for each line the worker writes | the worker's line itself, one JSON object, byte for byte: the record's event in its canonical form (`weaver-trace-Spec` section 2) |
+| `malformed` | for a line the worker writes that is not one JSON object, or that is past 4,194,304 bytes | `{"bytes":5000000,"sha256":"<64 hex>"}`: the line's length and its sha256, without its newline. Its bytes are not carried |
+| `gap` | where lines were dropped under `mark_gap`, once room returns and before the next line kept | `{"lines":3,"bytes":12345}`: how many of the worker's lines were dropped, and their bytes without their newlines |
+| `on_full` | where the full-buffer setting changes (section 8.5.4) | `"hold"` or `"mark_gap"`: the setting in force from this line on |
+| `end` | where a run's intake ends | `{"reason":"closed"}` where the worker's end closed, `{"reason":"broken"}` where a read of it failed, or `{"reason":"stopping"}` where the service stops with the run's intake open |
+
+**A run's lines lie between its `run` and its `end`**, the worker's own record of the
+run among them in its order, opening with the run's `load` event (`weaver-trace-Spec`
+section 1). A `gap` or an `on_full` may fall inside a run or between runs. One run's
+`end` comes before the next run's `run`, since a run's intake opens only while no other
+run of the agent stands.
+
+**The chain's hash at a run's end is the hash of the run's `end` line.** It joins the
+hashes Weaver Web records at each unload, on the operator's ruling of 2026-12-12. A run
+whose `end` never arrived ended with the service's instance, and section 8.5.5 says what
+that loses.
+
+#### 8.5.2 The buffer
+
+**The service holds each agent's untaken lines in a fixed buffer in RAM**, counted as
+the bytes of the lines held with their newlines. A line is held from the moment it is
+numbered until the connector reports it taken (section 8.5.3). The buffer's size is the
+service's own configuration, `trace-buffer` (`weaver-admin-Spec` section 9), the same
+for every agent, at least 16 MiB and at most 1 GiB, **64 MiB where it is not set**. The
+default is unmeasured, and the measured run sets it. The reasoning behind it is:
+
+- A turn's record is the lines one turn authors. The largest line the recorder writes
+  today is a `loop.ask` of 1 MiB, and an ordinary line is under 1 KiB.
+- 64 MiB holds the largest line 64 times, and hundreds of ordinary turns. At a person's
+  pace that is many minutes of Weaver Web away before the agent holds.
+- Eight agents' buffers full at once are 512 MiB of RAM, which an appliance that holds a
+  model has to spare.
+
+**Hold is the default.** When the bytes held pass the buffer's size less 8 MiB, the
+service sends the worker `hold` on its intake (`weaver-admin-harness-contract` section
+5), and the worker takes no new turn until it reads `go`. The service sends `go` when
+the bytes held fall to half the buffer's size. The 8 MiB are left for the turn already
+running. **Where even they fill, the service stops reading the worker**, so the worker's
+writes wait in the kernel and in the recorder's queue, and the turn waits with them.
+Nothing is lost while the service stands.
+
+**`mark_gap` is the other setting.** The service never sends `hold`. Where a line of the
+worker's does not fit, the service reads it whole and drops it, counting it. When room
+returns, the next line it keeps is preceded by one `gap` line naming the count. The
+agent never waits.
+
+#### 8.5.3 The exchange
+
+**A trace connection opens as every connection does** (section 8.2), at version 11 or
+later, naming the agent. The service answers `open` at once: no relay is dialed. **One
+trace connection stands for each agent**: the newest replaces the older when it opens,
+and the service closes the older.
+
+**The connector sends `from` first**, within 10 seconds of `open`, naming the first line
+it wants:
+
+```json
+{"from":{"n":1}}
+```
+
+The service sends the feed's lines from that number, those it holds first and then each
+new line as it is numbered. **Where the number is below the oldest line held**, the
+lines below were all taken already, and the service sends one `gone` line first and
+the lines from the oldest it holds:
+
+```json
+{"gone":{"oldest":4096}}
+```
+
+Where the number is above the next line's, the line is malformed. **A `from` may be sent
+again at any time** to ask again for lines still held. The service finishes the line it
+is writing and goes on from the number named.
+
+**The connector reports what Weaver Web has stored**, as often as it likes:
+
+```json
+{"taken":{"n":17}}
+```
+
+It means Weaver Web holds every line through 17 and the service may let them go. The
+service frees them at once. A `taken` is the agent's, not the connection's: a later
+connection finds them gone. **Taking is the catcher's to report**, so a line is taken
+only when Weaver Web holds it, and never when it was only sent. A `taken` below the last
+`taken` is ignored. One above the highest line sent on this connection is malformed.
+
+**While nothing is sent for 5 seconds, the service sends `idle`**, naming the number the
+next line will take:
+
+```json
+{"idle":{"next":18}}
+```
+
+A connector that reads `idle` with `next` one past the last line it holds is caught up.
+An agent with no feed yet reads `idle` with `next` 1.
+
+**Every line the service sends is written whole.** One not taken whole by the connector
+within 10 seconds of its first byte closes the connection. The feed is not touched:
+every line stays held until it is taken.
+
+**A line from the connector** is at most 4096 bytes with its newline. One that is not a
+`from` or a `taken` of these shapes, names a member twice, or is malformed as above, is
+refused `ask_malformed`, and the connection is closed.
+
+#### 8.5.4 The full-buffer setting
+
+**Weaver Web owns the setting for each agent, and the agent only obeys it.** The
+connector sets it, or reads it, on a control connection of version 11 or later:
+
+```json
+{"trace_full":{"on_full":"mark_gap"}}
+```
+
+The service answers `{"trace_full":{"on_full":"mark_gap"}}`, naming the setting now in
+force. An ask with no `on_full`, `{"trace_full":{}}`, reads the setting and changes
+nothing. A change writes one `on_full` line into the agent's feed and takes effect from
+the next line the worker writes. A change from `hold` to `mark_gap` sends the worker
+`go` where it is held. **The setting is held in the service's RAM**: it is `hold` for
+every agent when the service starts, so a connector sends it again whenever it reads a
+new `instance`. The ask runs no root line, and no grant names it.
+
+#### 8.5.5 What is lost
+
+**With no trace on disk, a line not yet taken lives in RAM alone.** These lose it:
+
+- **The worker dies** (a crash, a kill): the lines still in the recorder's queue are
+  lost, as they always were (`weaver-trace-PRD` section 4.2). Lines the worker already
+  wrote reach the service, since the kernel keeps them for the reader. The run's `end`
+  says `closed`, and the missing `unload` event says the run did not end cleanly.
+- **The service stops or dies** (a crash, a restart, an update): every line of every
+  agent not yet taken is lost, and so are the lines the worker had written that the
+  service had not read. A run standing loses its sink: its next record fails, and its
+  service ends (`weaver-harness-Spec` section 4). The connector reads a new
+  `instance`, whose feeds begin again at 1. Weaver Web knows the old instance's lines
+  after its last `taken` are lost.
+- **The machine loses power, or its kernel or virtual machine stops**: everything above,
+  for every agent.
+- **`mark_gap` while Weaver Web is away**: the lines dropped, each counted by a `gap`
+  line.
+
+Under `hold`, at most one buffer's bytes per agent, plus the recorder's queue and the
+kernel's socket buffer, are lost at any one of these events. **This is a real limit of a
+trace with no disk**, and it is the operator's choice. Weaver Web shortens it by taking
+lines promptly.
 
 ### 8.6 The log
 
@@ -1114,12 +1262,11 @@ service:
 | --- | --- | --- |
 | Control connections standing for one agent | 8 | `refused` `full`, closed |
 | Log connections standing for one agent | 1 | the newest replaces the older when it opens, which is closed |
-| Trace connections the relay reads for, for one agent | 1 | the relay replaces its reader once it admits a newer request, and the service closes the older splice. A newer opening alone closes nothing |
+| Trace connections standing for one agent | 1 | the newest replaces the older when it opens, which is closed |
 | Connections standing at the service | 1024 | `refused` `full`, closed |
 | The opening line | 4096 bytes with its newline | `refused` `opening_malformed`, closed |
 | The opening's arrival | 10 seconds from the connect | `refused` `opening_late`, closed |
-| The service's answer to the opening | 4096 bytes with its newline, within 10 seconds of the opening line, the log's judging and the relay's dial included | a judging or dial not done 8 seconds after the opening line is `refused` `log_unread` or `relay_unreachable`. A connector bounding its read here reads past it as a fault |
-| A trace's `open` | 1 second from the service's dial's connect | the dialed connection closed, `refused` `relay_unreachable` |
+| The service's answer to the opening | 4096 bytes with its newline, within 10 seconds of the opening line, the log's judging included | a judging not done 8 seconds after the opening line is `refused` `log_unread`. A connector bounding its read here reads past it as a fault |
 | A connector's line on a control connection | 4096 bytes with its newline | `refused` `ask_malformed`, closed |
 | Asks outstanding on a connection | 1 | `refused` `ask_outstanding`, closed |
 | The grants of the version opened read | 10 seconds from the ask | `refused` `grants_unread` |
@@ -1130,7 +1277,12 @@ service:
 | A line the service sends on a control connection | 256 KiB: a 64 KiB object, 16 KiB of standard error at most 96 KiB escaped, and the members | a connector bounding its read here reads past it as a fault |
 | A run's length | none at the service. The root program's own bounds hold: 900 seconds on a load's start by default (section 3) | the connector's own bound, then `run` |
 | Runs remembered per agent | those standing, and the last ended, until the service restarts | `ended` is `null`, under a new `instance` |
-| The trace request | 4096 bytes within 5 seconds of the relay's accept, the relay's (`weaver-types-Spec` section 3.1), at least 4 seconds of them after `open`. The connector sends it within 1 second of reading `open`, and the service holds no byte of it, forwarding each way as the bytes arrive | the relay's close before the header, one of section 8.5's three causes |
+| A trace connection's `from` | 10 seconds from `open` | `refused` `ask_malformed`, closed |
+| A connector's line on a trace connection | 4096 bytes with its newline | `refused` `ask_malformed`, closed |
+| A line of the feed (section 8.5.1) | the worker's line at most 4,194,304 bytes without its newline, with the three members around it | a longer line is recorded `malformed`, its bytes not carried |
+| A line the service sends on a trace connection | written whole within 10 seconds of its first byte | the connection closed. The feed keeps every line held |
+| `idle` on a trace connection | after 5 seconds with nothing sent | none |
+| An agent's buffer of untaken lines | `trace-buffer`, 64 MiB where it is not set, at least 16 MiB and at most 1 GiB (section 8.5.2) | `hold`: the worker takes no new turn, and past the last 8 MiB the service stops reading it. `mark_gap`: the line dropped, and a `gap` line once room returns |
 | A log line carried | 8 KiB | the `oversized` marker |
 | A log line's delay | 1 second from its append, where the connector takes what is queued ahead of the line within that second | none: the service's promise, which a connector that reads more slowly than lines queue does not receive |
 | A log connection's unsent bytes | 1 MiB | closed, `refused` `log_behind` sent first where the connection takes it |
@@ -1168,20 +1320,20 @@ the M events.
 | K4 | Control, a verb ask outstanding (a `verb`, section 8.9's `install_loop`, `loop`, `loops` or `remove_loop`, section 8.11's `gate_request` or `gate_adopt`, section 8.12's `install_prompt`, `prompt`, `save_points` or `restore_named`, section 8.13's `check_model`, section 8.14's `seed_state`, section 8.16's `lay_schema` or `install_state`, section 8.17's `held_turn`, section 8.18's `install_tables`, or section 8.19's `set_conversation`), its grant being read, or its run admitted and sudo starting on its line |
 | K5 | Control, a verb ask outstanding, its run started |
 | K6 | Control, a run ask outstanding |
-| K7 | Trace, after `open`: the relay's wire |
+| K7 | Trace, after `open` (version 11 or later): waiting for `from` |
+| K11 | Trace, sending the feed from the number named (section 8.5.3) |
 | K8 | Log, after `open`: lines as appended |
 | K9 | Closed |
 | K10 | Control, an `install_loop` line (version 2 or later), a `gate_adopt` line (version 3 or later), an `install_prompt` line (version 4 or later), a `seed_state` line (version 6 or later), a `lay_schema` or `install_state` line (version 8 or later), or an `install_tables` line (version 9 or later) judged, its bytes arriving |
 
 | State | Event | Next, and what is sent |
 | --- | --- | --- |
-| K0 | V: the peer's uid is the connector's | K1 |
+| K0 | V: the peer's uid is the connector's, or root's | K1. Root's opens `intake` alone (section 8.1), which is the root program's and not this table's |
 | K0 | V: any other uid | K9, nothing sent, the service's log names the uid |
 | K0 | V: a bound of section 8.1 is met | K9, `refused` `full` |
 | K1 | C: a control or log opening line that judges | K2 or K8 by its purpose, `open` sent |
-| K1 | C: a trace opening line that judges, and the service's dial of the agent's relay connects | K7, `open` sent within 1 second of the connect |
-| K1 | C: a trace opening line that judges, where no relay stands, the service's dial of it fails, or `open` cannot be sent within 1 second of the connect | K9, `refused` `relay_unreachable`, a dialed connection closed |
-| K1 | C: close, while the service dials the relay | K9. The dialed connection is closed, before it sends the relay any byte |
+| K1 | C: a trace opening line that judges, at version 11 or later | K7, `open` sent. An older trace connection of the agent is closed |
+| K1 | C: a trace opening line at a version from 1 to 10 | K9, `refused` `relay_unreachable` |
 | K1 | C: an unknown version or purpose, a refused name, or an unread log | K9, `refused` with its word |
 | K1 | C: a line past 4096 bytes, one that does not parse, or a version that is not a positive integer | K9, `refused` `opening_malformed` |
 | K1 | V: a newer trace or log connection of the agent opens | no change. Neither rule of section 8.1 reaches a connection whose opening line is not yet judged |
@@ -1230,9 +1382,16 @@ the M events.
 | K10 | C: close | K9. Nothing starts |
 | K2 to K6 | C: a line while an ask is outstanding | K9, `refused` `ask_outstanding`. A run machine A admitted goes on. In K10 every byte up to the frame's `length` is the frame's, and none is a line |
 | K1 to K6, K10 | V: a send not written whole within 10 seconds (section 8.7) | K9, closed. A run machine A admitted goes on |
-| K7 | the relay: a close before any header byte | K9, the connector's side closed. Its cause is the relay's refusal of the position, a relay that died, or a request that reached the relay after its window, which close alike. The connector reads it as the refusal, or may first open once more at the same position (section 8.5) |
-| K7 | C closes, or the relay closes after a header byte | K9, the other side closed |
-| K7 | the relay: it admits a newer trace request of the agent and ends this connection | K9, the connector's side closed. A newer trace connection's opening alone closes nothing |
+| K7 | C: a `from` naming a number no higher than the next line's | K11. A number below the oldest line held sends `gone` first, then the lines from the oldest held |
+| K7 | V: 10 seconds pass from `open` with no `from` | K9, `refused` `ask_malformed` |
+| K7, K11 | C: a line that is not a `from` or a `taken` of section 8.5.3's shapes, a `from` above the next line's number, or a `taken` above the highest line sent | K9, `refused` `ask_malformed` |
+| K11 | V: a line of the feed numbered, or held and not yet sent | K11, the line sent whole, in number order |
+| K11 | V: 5 seconds pass with nothing sent | K11, `idle` naming the next number |
+| K11 | C: a `from` | K11. The line being written finishes, then the lines from the number named, `gone` first where it is below the oldest held |
+| K11 | C: a `taken` | K11. The lines through its number are freed for the agent, a number below the last `taken` ignored |
+| K7, K11 | V: a newer trace connection of the agent opens | K9, closed |
+| K7, K11 | V: a send not written whole within 10 seconds | K9, closed. The feed keeps every line held |
+| K7, K11 | C: close | K9. The feed keeps every line held |
 | K8 | V: a line appended | K8, `log` with `line` or `text`, or the `oversized` marker past 8 KiB |
 | K8 | V: the file truncated or replaced | K8, the `discontinuity` marker, the file read from its start |
 | K8 | C: any byte | K9, `refused` `ask_malformed` |
@@ -1301,15 +1460,11 @@ connector names a save point with version 4's `restore_named`.
   which starts beside any run, and the `force-unload` beside an `unload` of A2.
 - **S6.** Every ask gets exactly one final line, or the connection closes. A verb's
   `started` comes before its final line.
-- **S7.** After `open` on a trace connection, the bytes each way are the relay's,
-  unchanged, and the service holds none of them. `open` is sent only once the relay's
-  dial has connected, and within 1 second of the connect. A close there before any
-  header byte is the relay's refusal of the position, a relay that died after the dial
-  connected, or a request that reached the relay after its window. The three close
-  alike. The connector reads the close as the refusal, or may first open once more at
-  the same position, where a second such close is read as the refusal and
-  `relay_unreachable` is the closed door. A reading that is wrong costs one mark or one
-  alert, after a confirmation as before one, and the next request is judged on its own.
+- **S7.** On a trace connection the feed's lines are sent in number order, each whole,
+  with the bytes it was numbered with. A line is freed only by a `taken` naming it or a
+  later line, never by a send, a close or a newer connection. Every line of the feed
+  between the last `taken` and the newest line numbered is held, so a `from` at any of
+  them sends it again.
 - **S8.** A refusal of the service's own is a `refused` line, never inside the root
   program's object and never an exit code. A refusal of the root program's is inside its
   object, at exit 1, carried untouched.
@@ -1560,24 +1715,25 @@ of the connector account's, and can:
   its start, or ended, or, where its scripted start failed, neither.
 - forget its runs as a restart does, drawing a new `instance`, while a run it scripted
   goes on.
-- append lines to a trace file before and after it takes its state, and record each
-  verb it ran with its principal.
-- on a trace connection, refuse the opening `relay_unreachable` as where no relay
-  stands, and after `open` do what a relay does: verify the position by its digest,
-  refuse by closing before the header, name `length`, send heartbeats while idle, send
-  `truncated` then end, and end the older connection only once it admits a newer
-  request, as the relay does. It can also close before the header as a relay that died
-  after the dial does, and then refuse the next opening `relay_unreachable`, or close
-  before the header as a relay whose window passed, and then admit the same position at
-  the next opening.
+- append lines to an agent's feed (section 8.5.1) before and after it takes its state,
+  and record each verb it ran with its principal.
+- on a trace connection at version 10 or below, refuse the opening `relay_unreachable`.
+  At version 11, answer `open`, read `from`, and send a scripted feed from the number
+  named: its lines with their numbers and chain, each body of section 8.5.1, a line
+  whose chain is broken or whose number is skipped where the test asks, `gone` for a
+  number below the oldest it holds, and `idle` while nothing is sent. It frees the lines
+  each `taken` names, refuses a malformed line `ask_malformed` and closes, lets the
+  newest trace connection replace the older, and records every `from` and `taken` it
+  read.
 - on a log connection, send scripted lines with their flag, markers, and `log_behind`,
   let the newest log connection replace the older when it opens, and close.
 - speak version 1 alone, refusing a later opening `version_unknown`, or version 2, 3, 4,
-  5, 6, 7, 8, 9 or 10, refusing an opening above the version it is set to. At version 2
-  it answers the ten grants, and at version 2 or later an `install_loop` with `started`
-  and a configured object, recording the bytes it took. It answers a `loop` with a
-  configured frame, `none`, a refusal or a `fault`. It refuses either `not_granted` or
-  `busy`, and refuses an `install_loop` whose bytes run late `ask_malformed`.
+  5, 6, 7, 8, 9, 10 or 11, refusing an opening above the version it is set to. At
+  version 2 it answers the ten grants, and at version 2 or later an `install_loop` with
+  `started` and a configured object, recording the bytes it took. It answers a `loop`
+  with a configured frame, `none`, a refusal or a `fault`. It refuses either
+  `not_granted` or `busy`, and refuses an `install_loop` whose bytes run late
+  `ask_malformed`.
 - at version 3, answer the twelve grants. It answers a `gate_request` with
   `started` and a configured `GateRequest` or refusal, and a `gate_adopt` with `started`
   and a configured `GateAdopted` or refusal, recording the bytes it took. It refuses
@@ -1625,6 +1781,10 @@ of the connector account's, and can:
   with `started` and a configured `LoopRemoved`, `NoLoop` or refusal, recording the
   name it carried, refuses it `not_granted` or `busy`, and one whose `name` is out of
   its grammar `ask_malformed` (section 8.9).
+- at version 11, answer the twenty-three grants, and a `trace_full` with the setting it
+  holds, recording each change and writing its `on_full` line into the feed (section
+  8.5.4). It forgets the setting as a restart does, answering `hold` under a new
+  `instance`.
 
 It reaches no agent and no privileged program.
 
