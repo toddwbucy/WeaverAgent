@@ -191,11 +191,12 @@ fn append_refusal(change: impl FnOnce(&mut SchemaFile)) -> String {
 
 /// **The member's backstop to the parse refuses an append** naming one of the
 /// nine or no declared table, binding the key, keyed by no one `integer`
-/// column, or leaving `origin` unbound to the input `origin`; each refuses the
+/// column, leaving `origin` unbound to the input `origin`, or binding one
+/// column twice (found in review, N5); each refuses the
 /// open whole as `append-refused`, for its own reason.
 #[test]
 fn an_append_out_of_the_rules_refuses_the_open() {
-    let cases: [(Change, &str); 6] = [
+    let cases: [(Change, &str); 7] = [
         (
             |s| s.append[0].table = "routes".into(),
             "is one of the nine",
@@ -226,6 +227,13 @@ fn an_append_out_of_the_rules_refuses_the_open() {
                 ledger.key = TableKey::One("body".into());
             },
             "key is not one integer column",
+        ),
+        (
+            |s| {
+                let body = s.append[0].binding[1].clone();
+                s.append[0].binding.push(body);
+            },
+            "binds body twice",
         ),
     ];
     for (change, why) in cases {
@@ -346,8 +354,9 @@ fn a_query_reading_an_appended_table_selects_its_origin() {
 
 /// **The mark is the least trusted origin a table taking appends has held
 /// since the member opened**: none before a row, lowered as rows land, never
-/// raised, read again from the rows a restore stands, and none for a query
-/// that reads no such table.
+/// raised, read again from the rows a restore stands, the least trusted of them
+/// (a restore holding `tool` then `operator` reads `tool`, found in review,
+/// M2), and none for a query that reads no such table.
 #[test]
 fn the_mark_is_the_least_trusted_origin_held_since_open() {
     let mut store = ledger_store(MARKED);
@@ -369,6 +378,7 @@ fn the_mark_is_the_least_trusted_origin_held_since_open() {
 
     let mut fresh = ledger_store(MARKED);
     fresh.land(&noted(1, "tool")).expect("lands");
+    fresh.land(&noted(2, "operator")).expect("lands");
     let image = fresh.image().expect("images");
     let mut restored = ledger_store(MARKED);
     restored
@@ -377,8 +387,62 @@ fn the_mark_is_the_least_trusted_origin_held_since_open() {
     assert_eq!(
         restored.mark("notes"),
         Some("tool"),
-        "read from the restored rows"
+        "read from the restored rows, the least trusted of the two"
     );
+}
+
+/// **An install's rows lower the mark of a table taking appends** as an
+/// append's row does (`weaver-state-Spec` section 4, found in review, M1): a
+/// `Seeding` run's rows of `ledger` with origin `tool` set the mark to `tool`,
+/// and a later append of `operator` does not raise it.
+///
+/// Perturbation: drop the read of the laid rows' origins and the mark stays
+/// `None` after the install.
+#[test]
+fn an_installs_rows_lower_the_mark() {
+    let mut store = ledger_store(MARKED);
+    assert_eq!(store.mark("notes"), None);
+    store
+        .land(&install_write(
+            "r",
+            1,
+            "ledger",
+            r#"[{"id":1,"origin":"tool","body":"laid"}]"#,
+        ))
+        .expect("lands");
+    assert_eq!(count(&store, "ledger"), 1);
+    assert_eq!(store.mark("notes"), Some("tool"));
+    store.land(&noted(2, "operator")).expect("lands");
+    assert_eq!(store.mark("notes"), Some("tool"), "never raised");
+}
+
+/// **An append's `values` naming one member twice is out of shape** (found in
+/// review, N3): serde's map would keep the last, so `origin` named `external`
+/// then `operator` would land `operator`. A comma, a brace or an escaped quote
+/// inside a string counts no member.
+///
+/// Perturbation: drop the count and the doubled `origin` lands.
+#[test]
+fn an_appends_values_name_each_member_once() {
+    let mut store = ledger_store(MARKED);
+    landing_refused(store.land(&append(
+        1,
+        "note_it",
+        "ledger",
+        r#"{"origin":"external","origin":"operator","body":"b"}"#,
+    )));
+    assert_eq!(count(&store, "ledger"), 0);
+    store
+        .land(&append(
+            1,
+            "note_it",
+            "ledger",
+            r#"{ "origin" : "model" , "body" : "a,\"b\",{c}[d]\\" }"#,
+        ))
+        .expect("a string holding commas, braces and escapes lands");
+    assert_eq!(count(&store, "ledger"), 1);
+    assert_eq!(members_written("{}"), 0);
+    assert_eq!(members_written(r#"{"a":[1,{"b":2,"c":3}],"d":"e,f"}"#), 2);
 }
 
 fn clear(sequence: i64, tables: &str) -> Distillate {
@@ -395,6 +459,17 @@ fn clear(sequence: i64, tables: &str) -> Distillate {
 const NINE_NAMES: &str = r#"["vocabulary","gate_input","state_output","model_output","supervisory","risky_words","tools","settings","routes"]"#;
 
 const ROUTE: &str = r#"[{"position":2,"caller_kind":"uid","caller":1001,"loop":"main","approved_by":"op","approved_at":"2026-12-16T00:00:00Z"},{"position":1,"caller_kind":"group","caller":50,"loop":"main","approved_by":"op","approved_at":"2026-12-16T00:00:00Z"}]"#;
+
+/// **A schema declaring none of the nine has nothing to clear** (found in
+/// review, N4): its empty list is refused, and no event row lands.
+///
+/// Perturbation: drop the empty check and the empty clear lands.
+#[test]
+fn a_state_clear_on_a_schema_without_the_nine_is_refused() {
+    let mut store = stood("");
+    landing_refused(store.land(&clear(1, "[]")));
+    assert_eq!(events(&store, "state.clear"), 0);
+}
 
 /// **`state.clear` deletes the nine in one transaction with its event row**,
 /// naming exactly the nine the schema declares in their order, or `routes`

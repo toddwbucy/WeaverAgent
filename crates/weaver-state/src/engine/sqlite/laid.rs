@@ -348,6 +348,10 @@ fn append_statement(schema: &SchemaFile, append: &NamedAppend) -> Result<String,
             table.name
         ));
     }
+    let mut bound = BTreeSet::new();
+    if let Some(twice) = append.binding.iter().find(|b| !bound.insert(&b.column)) {
+        return Err(format!("it binds {} twice", twice.column));
+    }
     let columns: Vec<String> = append
         .binding
         .iter()
@@ -378,8 +382,12 @@ pub(crate) fn land_append(
     append: &ProvenAppend,
     values: &str,
 ) -> Result<Option<String>, RowsFault> {
-    let values: BTreeMap<String, serde_json::Value> = serde_json::from_str(values)
+    let text = values;
+    let values: BTreeMap<String, serde_json::Value> = serde_json::from_str(text)
         .map_err(|e| RowsFault::Shape(format!("its values are not one object: {e}")))?;
+    if members_written(text) != values.len() {
+        return Err(RowsFault::Shape("its values name one member twice".into()));
+    }
     if let Some(extra) = values.keys().find(|key| !append.columns.contains(key)) {
         return Err(RowsFault::Shape(format!(
             "its values name {extra}, which {} binds no input to",
@@ -401,9 +409,15 @@ pub(crate) fn land_append(
     let mut statement = transaction
         .prepare_cached(&append.sql)
         .map_err(RowsFault::Engine)?;
-    for (index, value) in bound.into_iter().enumerate() {
+    // Each value is bound by its column's name, so no order is assumed
+    // between the statement and the bindings.
+    for (column, value) in append.columns.iter().zip(bound) {
+        let index = statement
+            .parameter_index(&format!(":{column}"))
+            .map_err(RowsFault::Engine)?
+            .ok_or_else(|| RowsFault::Shape(format!("{} binds no {column}", append.name)))?;
         statement
-            .raw_bind_parameter(index + 1, value)
+            .raw_bind_parameter(index, value)
             .map_err(RowsFault::Engine)?;
     }
     statement.raw_execute().map_err(RowsFault::Engine)?;
@@ -411,6 +425,37 @@ pub(crate) fn land_append(
         .get("origin")
         .and_then(|origin| origin.as_str())
         .map(str::to_string))
+}
+
+/// **The count of an object's top-level members as written**, on text that
+/// already parsed as one object: serde's map keeps the last of a member named
+/// twice, so a count above the map's length is a member named twice. Commas
+/// outside every string and at the object's own depth separate its members.
+fn members_written(object: &str) -> usize {
+    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
+    let (mut commas, mut any) = (0usize, false);
+    for c in object.chars() {
+        if in_string {
+            match (escaped, c) {
+                (true, _) => escaped = false,
+                (false, '\\') => escaped = true,
+                (false, '"') => in_string = false,
+                _ => {}
+            }
+            continue;
+        }
+        match c {
+            '"' => {
+                in_string = true;
+                any |= depth == 1;
+            }
+            '{' | '[' => depth += 1,
+            '}' | ']' => depth = depth.saturating_sub(1),
+            ',' if depth == 1 => commas += 1,
+            _ => {}
+        }
+    }
+    if any { commas + 1 } else { 0 }
 }
 
 /// **Each table taking appends' least trusted origin**, read from the rows it
