@@ -465,28 +465,30 @@ pub struct StateAppend {
 }
 
 pub struct StateFiltered {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub through: Option<Sequence>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub landed: Vec<RuleLanded>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub refused: Vec<RuleRefused>,
-    #[serde(skip_serializing_if = "is_zero")]
-    pub more_landed: u64,
-    #[serde(skip_serializing_if = "is_zero")]
-    pub more_refused: u64,
+    pub outcomes: Vec<RuleOutcome>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gap: Option<RuleGap>,
     #[serde(skip_serializing_if = "is_false")]
     pub unanswered: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tee_lost_at: Option<Sequence>,
 }
 
-pub struct RuleLanded {
+pub struct RuleOutcome {
+    pub n: u64,
     pub sequence: Sequence,
     pub rule: String,
-    pub row: i64,
+    #[serde(flatten)]
+    pub result: RuleResult,
 }
 
-pub struct RuleRefused {
-    pub sequence: Sequence,
-    pub rule: String,
-    pub refused: RuleRefusal,
+#[serde(rename_all = "snake_case")]
+pub enum RuleResult {
+    Row(i64),
+    Refused(RuleRefusal),
 }
 
 #[serde(rename_all = "kebab-case")]
@@ -494,7 +496,17 @@ pub enum RuleRefusal {
     TypeMismatch,
     MissingMember,
     RowTooLarge,
+    TablesFull,
     LandingRefused,
+}
+
+pub struct RuleGap {
+    pub from_n: u64,
+    pub through_n: u64,
+    pub from_sequence: Sequence,
+    pub through_sequence: Sequence,
+    pub landed: u64,
+    pub refused: u64,
 }
 
 pub struct ModelOutput {
@@ -618,6 +630,7 @@ pub enum GrantSurface {
 pub struct Election {
     pub all_kinds: bool,
     pub keys: Vec<ElectedKind>,
+    pub carried: Vec<ElectedKind>,
 }
 
 pub struct ElectedKind {
@@ -1916,7 +1929,9 @@ under `all_kinds` true it crosses, and under `all_kinds` false it crosses only w
 `answer_dropped` included. No election carries a member of their payloads, paths named
 for the kind included. A payload holds the world's text (a `held` record's English) and
 facts of the run with no origin, and state takes the world's text only through an
-action's save or append, under VB-ORIGIN. Weaver Web and WeaverAnalysis read these
+action's save or append, under VB-ORIGIN, or through an operator's rule marked
+`external`, which may name no payload path of these two kinds
+(`state-management-spec-16` TF-RULE). Weaver Web and WeaverAnalysis read these
 records from the trace, not from state.
 
 **`state.clear` records the clearing of the tables of `state-management-spec-15` section
@@ -1959,20 +1974,32 @@ rebuild of a declared table from these records is written in `weaver-state-Spec`
 3, the rebuild's own section, when it lands, and `weaver-harness-state-contract` section
 2 cites it then.
 
-**`state.filtered` records what the operator's rules landed, the thirty-sixth kind**, on
-the operator's approval of 2026-12-17 (`state-management-spec-16` TF-RECORD). Its
-payload is `StateFiltered`: `landed`, each row a rule landed, by the event's `sequence`,
-the `rule`'s name and the `row`'s key; `refused`, each row a rule did not land, by the
-same and the reason; `more_landed` and `more_refused`, the outcomes the member counted
-past the 1024 it holds; and `unanswered`, true where the member did not answer. It is
-the harness's, `subsystem` `harness`, a state record as `state.write` is, and in no
-diagnostic vocabulary. **The harness authors it after the member answers the `filtered`
-ask** (`weaver-harness-state-contract` section 2): after each serving turn's close and
-once in a leave, and never where the answer is empty. It is turnless (section 5), since
-a turn's bracket closes before it, and each entry names its event by sequence. Every
-event it names precedes it in the record. Its spelling is at most 1024 entries of a
-sequence, a rule name of at most 63 bytes and a key or a reason, far inside the line
-bound. A rule never names it, so no rule records its own outcomes.
+**`state.filtered` records what the operator's rules landed, the thirty-sixth kind**,
+on the operator's approval of 2026-12-17 (`state-management-spec-16` TF-RECORD). Its
+payload is `StateFiltered`:
+
+- `through`, the highest sequence the state member had landed when it answered;
+- `outcomes`, each rule's outcome on one event, by its number `n`, the event's
+  `sequence` and the `rule`'s name, with the `row`'s key or the reason it was
+  `refused`;
+- `gap`, where the member could hold no more outcomes between asks: the numbers and
+  sequences of the first and last it did not hold, and how many landed and were refused;
+- `unanswered`, true where the member did not answer inside two seconds or the seam was
+  dead;
+- `tee_lost_at`, the first sequence the tee did not carry, once the tee has detached.
+
+It is the harness's, `subsystem` `harness`, a state record as `state.write` is, and in
+no diagnostic vocabulary. **The harness authors it after the member answers the
+`filtered` ask** (`weaver-harness-state-contract` section 2), after each serving turn's
+close and once in a leave, carrying only outcomes it has not recorded before, and never
+where nothing is new. It is turnless (section 5), since a turn's bracket closes before
+it, and each entry names its event by sequence. Every event it names precedes it in the
+record. Its spelling is at most 1024 outcomes and one gap, far inside the line bound. A
+rule never names it, so no rule records its own outcomes. A reader marks each event of
+a kind some rule names from these records: an outcome names what each rule did, a gap
+names events whose outcomes were not held, a sequence at or below `through` with
+neither matched no rule, and a sequence above the last `through` or at `tee_lost_at` or
+past it was seen by no rule.
 
 **`conversation.set` records a channel's current conversation, the thirty-fifth
 kind**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC: only the
@@ -3241,6 +3268,7 @@ in.**
     pub struct Election {
         pub all_kinds: bool,
         pub keys: Vec<ElectedKind>,
+        pub carried: Vec<ElectedKind>,
     }
 
     pub struct ElectedKind {
@@ -3260,14 +3288,20 @@ canonical form spells it beside the payload key paths elected for it, each path 
 from the payload root. An entry with no paths is a meaningful election, presence itself
 being state. `Default` is the charter's default election, `all_kinds` true and `keys`
 empty: the envelope of every kind and nothing more, and the meaning of a schema file
-with no `[election]`. **The election admin resolves holds what the operator's rules
-read** (`state-management-spec-16` TF-CARRY): each rule's kind, with every payload path
-its conditions and copies name, added to the file's election at the inventory, so the
-tee carries each line a rule needs with the members it reads, and still only selects.
-The rules run in the member, never here. The authority split of section 3 governs these
-fields, the declared shape being `weaver-types-Spec` section 2's and the term's meaning
-the contract's, and what this section owns is their spelling here, snake_case, because
-this type is the opener's wire form and the custodian parses it by these names.
+with no `[election]`. **`carried` holds what the operator's rules read**
+(`state-management-spec-16` TF-CARRY): each rule's kind with every payload path its
+conditions and copies name, resolved by admin beside `keys`, which it leaves as the
+operator elected. A line of a carried kind crosses with its carried paths' pairs in the
+frame's own `carried` member, beside `pairs`, under a bound this crate holds: no carried
+pair whose raw spelling passes 61,440 bytes, and none whose addition would take the
+frame's carried pairs past `CARRY_FRAME_BOUND`, 131,072 bytes, each path left out for
+size named in the frame's `elided`. A path `keys` already names crosses in `pairs`
+alone. So the rules add at most 131,072 bytes to any frame, under the socket's send
+buffer, and no rule can be what detaches the tee. The tee measures sizes and selects,
+and the rules run in the member, never here. The authority split of section 3 governs
+these fields, the declared shape being `weaver-types-Spec` section 2's and the term's
+meaning the contract's, and what this section owns is their spelling here, snake_case,
+because this type is the opener's wire form and the custodian parses it by these names.
 
 **`opener` renders the seam's first frame.** One function, over the session, the
 election and, where the enter carried one, the laid schema, its bytes and their sha256
@@ -3286,12 +3320,13 @@ function takes the line and the election and returns the distillate frame or `No
 `None` means the election did not match, the event costing nothing and the trace
 remaining complete regardless, because the tee reads the stream and never thins it. The
 frame is the contract's distillate shape, the envelope whole and the elected pairs
-beside it. **A turnless `message.system` line distills whole under every election**, per
-charter section 11: `distill` matches it before the election is consulted and carries
-one pair per top-level payload member, the value that member's canonical JSON, so the
-seated prefix reaches the store as the record rendered it whatever the operator elected,
-and the election's paths for the kind add nothing to it. A line this crate rendered
-always parses, so a parse failure here is unreachable in custody and answered by not
+beside it, with, for a carried kind, the `carried` pairs and any `elided` paths (below).
+**A turnless `message.system` line distills whole under every election**, per charter
+section 11: `distill` matches it before the election is consulted and carries one pair
+per top-level payload member, the value that member's canonical JSON, so the seated
+prefix reaches the store as the record rendered it whatever the operator elected, and
+the election's paths for the kind add nothing to it. A line this crate rendered always
+parses, so a parse failure here is unreachable in custody and answered by not
 distilling, the guard standing against a caller outside custody rather than a case
 inside it. **A `message.restored` line distills whole too**, as of 2026-09-26 (#697): it
 is the conversation a branch's run opened under, and a restore from that branch rebuilds
@@ -3307,29 +3342,28 @@ removed. **A `state.clear` line and a `state.append` line distill whole too**, b
 same match before the election and one pair per top-level payload member (section 3):
 the clear's `tables`, and the append's `table`, `append`, `values`, `origin` and, where
 it stands, `derived_from`. Each is a change of state, and the store's event rows must
-hold it whatever the operator elected, as they hold a write. **A `conversation.set`
-line distills whole too**, by the same match, `channel`, `conversation` and `uid`.
-**A `turn.started` line carries its `source`, `loop` and `conversation` under every
-election**, on the planning seat's note of 2026-12-16 that the store lands a turn's
-keys whatever the operator elected: `distill` adds the three as pairs before the
-election is consulted, wherever they stand, and the election adds any other pair it
-names, so the store's `turn` table and a rebuild of it never depend on the election
-(`weaver-state-Spec` section 3). **A `turn.path` line and a
-`match` line cross by the election as their envelopes only** (section 3): the election
-decides whether the envelope crosses, as for every kind, and no election carries a
-member of their payloads. The instrument is perturbation: a run whose election names
-`all_kinds` true distills each with no pair, watched to fail when the rule is removed.
-**A `save_point` line never crosses**, whatever the election, per section 3 and the
-charter's section 3: `distill` refuses the kind before the election is consulted,
-`all_kinds` and an election naming it included. **An `admin.act` line never crosses
-either**, by the same refusal and per section 3: it is admin's record of the agent,
-which the agent's loop must never read back through a holding. **A
-`model.unrecovered_call` line takes the election like every turned kind**, its envelope
-crossing under the default and its payload's paths where an election names them, no rule
-of its own standing here, per section 3, and the fragment reaches state in the
-conversation's view too, as the `UnrecoveredCall` block of the turn's
-`message.assistant`, wherever the election carries that kind's content. Two properties
-of the read carry assertions.
+hold it whatever the operator elected, as they hold a write. **A `conversation.set` line
+distills whole too**, by the same match, `channel`, `conversation` and `uid`. **A
+`turn.started` line carries its `source`, `loop` and `conversation` under every
+election**, on the planning seat's note of 2026-12-16 that the store lands a turn's keys
+whatever the operator elected: `distill` adds the three as pairs before the election is
+consulted, wherever they stand, and the election adds any other pair it names, so the
+store's `turn` table and a rebuild of it never depend on the election
+(`weaver-state-Spec` section 3). **A `turn.path` line and a `match` line cross by the
+election as their envelopes only** (section 3): the election decides whether the
+envelope crosses, as for every kind, and no election carries a member of their payloads.
+The instrument is perturbation: a run whose election names `all_kinds` true distills
+each with no pair, watched to fail when the rule is removed. **A `save_point` line never
+crosses**, whatever the election, per section 3 and the charter's section 3: `distill`
+refuses the kind before the election is consulted, `all_kinds` and an election naming it
+included. **An `admin.act` line never crosses either**, by the same refusal and per
+section 3: it is admin's record of the agent, which the agent's loop must never read
+back through a holding. **A `model.unrecovered_call` line takes the election like every
+turned kind**, its envelope crossing under the default and its payload's paths where an
+election names them, no rule of its own standing here, per section 3, and the fragment
+reaches state in the conversation's view too, as the `UnrecoveredCall` block of the
+turn's `message.assistant`, wherever the election carries that kind's content. Two
+properties of the read carry assertions.
 
 **The envelope is not electable, and no election can produce an unattributable
 row.** Every distilled event carries session, run, turn, kind, and sequence as

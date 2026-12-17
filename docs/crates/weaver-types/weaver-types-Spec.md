@@ -243,6 +243,8 @@ pub enum StoreEngine {
 pub struct StateElection {
     pub all_kinds: bool,
     pub keys: Vec<ElectedKindConfig>,
+    #[serde(default)]
+    pub carried: Vec<ElectedKindConfig>,
 }
 
 pub struct ElectedKindConfig {
@@ -1066,6 +1068,12 @@ grammar is, and returns the whole file or a typed error, as `parse` does:
 ```rust
 pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError>
 
+pub const TRACE_KINDS: [&str; 36];
+
+impl SchemaFile {
+    pub fn carried(&self) -> Vec<ElectedKindConfig>;
+}
+
 pub struct SchemaFile {
     pub about: Option<String>,
     #[serde(default)]
@@ -1340,15 +1348,31 @@ state member runs every rule as it lands each line, so the loop never runs one
 (`weaver-state-Spec` section 4). It is no free SQL: the member builds the one `INSERT`
 from the copies, as it does an append's. The parse judges, each refusal `BadValue`:
 
-- `kind` is not `save_point`, `admin.act`, `state.write`, `state.append`, `state.clear`
-  or `state.filtered`, naming `rule.<n>.kind` (`state-management-spec-16` TF-RULE and
-  TF-WRITE). The floor links no trace crate, so whether the kind is in the trace's
-  vocabulary is the harness's judgment at the enter (`weaver-harness-Spec` section
+- `kind` is one of `TRACE_KINDS` and none of `save_point`, `admin.act`, `state.write`,
+  `state.append`, `state.clear` and `state.filtered`, naming `rule.<n>.kind`
+  (`state-management-spec-16` TF-RULE and TF-WRITE). **`TRACE_KINDS` is the trace's
+  vocabulary as the floor holds it**, the thirty-six spellings of `weaver-trace-Spec`
+  section 3: `load`, `unload`, `session.closed`, `turn.started`, `turn.closed`,
+  `flush`, `elision`, `refusal`, `message.system`, `message.user`,
+  `message.assistant`, `message.tool_result`, `tool.call.started`,
+  `tool.call.completed`, `fault`, `model.request`, `model.output`, `model.field`,
+  `model.measurement`, `model.context`, `classify.request`, `classify.output`,
+  `recall`, `message.restored`, `score`, `save_point`, `model.unrecovered_call`,
+  `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
+  `state.append`, `conversation.set` and `state.filtered`. Weaver Web checks a rule
+  against this list before it lays one. The floor links no trace crate, so a test in
+  `weaver-harness`, which links both, pins the list to the trace's kinds, and the
+  harness judges each rule's kind again at the enter (`weaver-harness-Spec` section
   6.1).
 - `match` holds at most 8 conditions (`RULE_MATCH_BOUND`), naming `rule.<n>.match`.
   Each `path` is the election's dotted path grammar (section 2), not empty and with no
   empty segment, naming `rule.<n>.match.<m>.path`, and `equals` a string, an integer or
   a boolean.
+- **A payload path only where the tee can carry it**, naming the path: a rule on
+  `turn.path` or `match` names no payload path, in a condition or a copy, since no
+  election carries their payloads (`weaver-trace-Spec` section 3), and a rule on
+  `message.system` names no dotted payload path, since a turnless `message.system`
+  crosses as top-level pairs (`weaver-trace-Spec` section 11).
 - `table` names a declared table of the file, none of the nine tables below, and no
   table an append names, naming `rule.<n>.table`. So a table takes rows from rules or
   from appends, never both. The table's key is one `integer` column. It carries three
@@ -1359,16 +1383,20 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   the member fills, naming `rule.<n>.copy.<m>.column`. Its `path` is a payload path in
   the same grammar, or one of `envelope.session`, `envelope.run`, `envelope.turn`,
   `envelope.kind` and `envelope.sequence`, naming `rule.<n>.copy.<m>.path`.
-- **The election widened by the rules stays within `SCHEMA_ELECTION_BOUND`**, naming
-  `rule`: the file's election with each rule's kind and every payload path its
-  conditions and copies name added, as admin resolves it (`weaver-admin-Spec` section
-  4, `state-management-spec-16` TF-CARRY). The floor's `StateElection::widened` is
-  that one resolution, so admin and the parse never compute two widenings.
+- **The election with `carried` stays within `SCHEMA_ELECTION_BOUND`**, naming `rule`.
+  `SchemaFile::carried` resolves `carried` from the rules: for each kind a rule names,
+  one entry with every payload path its rules' conditions and copies name, in the
+  order the rules first name them. `StateElection`'s `carried` member holds it, empty
+  where the file lays no rule. The file's `[election]` never names `carried`, and one
+  that does refuses `UnknownField`. Admin resolves it at the inventory by that one
+  function (`weaver-admin-Spec` section 4, `state-management-spec-16` TF-CARRY), and
+  `keys` is unchanged by it, so the operator's election means what it meant.
 
-How a copied value meets its column's type, and what a refused row records, is the
-member's (`state-management-spec-16` TF-RUN and TF-RECORD). A named query that reads a
-rule's table selects its `origin` column under the same proof and admin reading as one
-that reads an append's table, above.
+`SCHEMA_RULE_BOUND`, `RULE_MATCH_BOUND` and `TRACE_KINDS` are this crate's constants,
+beside `SCHEMA_APPEND_BOUND`. How a copied value meets its column's type, and what a
+refused row records, is the member's (`state-management-spec-16` TF-RUN and TF-RECORD).
+A named query that reads a rule's table selects its `origin` column under the same proof
+and admin reading as one that reads an append's table, above.
 
 **The nine tables have one shape in every agent**, on the operator's rulings of
 2026-12-16 that they are ordinary declared tables the harness reads at load
@@ -4116,11 +4144,13 @@ check is removed from the parse.
 
 **A rule's tests are the parse's too** (`state-management-spec-16` TF-RULE), in the code
 act that lands the rule: 32 rules and 8 conditions parse and one past each refuses; each
-refused kind, a table of the nine, an append's table, a key that is not one `integer`
-column, a missing `event_run`, `event_sequence` or `origin`, a copy naming any of those
-or the key, a required column left uncopied, a column copied twice, an empty path or
-segment, and a widened election past 8192 bytes each refuse naming its place. Watched to
-fail when each check is removed from the parse.
+refused kind, a kind outside `TRACE_KINDS`, a payload path on `turn.path` or `match`, a
+dotted path on `message.system`, an `[election]` naming `carried`, a table of the nine,
+an append's table, a key that is not one `integer` column, a missing `event_run`,
+`event_sequence` or `origin`, a copy naming any of those or the key, a required column
+left uncopied, a column copied twice, an empty path or segment, and an election with
+`carried` past 8192 bytes each refuse naming its place. Watched to fail when each check is removed
+from the parse.
 
 **Enforced by a perturbation-verified test at the parse.** Section 2's rule
 that every identity message carries `role: system` is a `BadValue` naming

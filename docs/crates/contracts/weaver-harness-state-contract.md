@@ -563,20 +563,26 @@ unread drops that one, so it holds at most one under every election.
 **The `filtered` ask answers what the operator's rules landed**, added with
 `state-management-spec-16` on the operator's approval of 2026-12-17 (goal g18). Every
 distillate runs the laid schema's rules after its event row lands, in the same
-transaction, and the member holds each matched rule's outcome by run
-(`weaver-state-Spec` section 4). The harness asks `{"ask":"filtered","run":R}` and the
-member answers
-`{"answer":{"filtered":{"landed":[...],"refused":[...],"more_landed":L,"more_refused":F}}}`,
-each landed entry `{"sequence":S,"rule":N,"row":K}` and each refused entry
-`{"sequence":S,"rule":N,"refused":R}`, then drops what it answered. At most 1024 entries
-stand (`FILTER_OUTCOME_BOUND`), and an answer at its widest stays inside the mebibyte of
-section 3. **The harness asks after each serving turn and once in a leave**, and authors
-one `state.filtered` record of what came back (`weaver-harness-Spec` section 4,
+transaction, and the member numbers and holds each matched rule's outcome until an ask
+acknowledges it (`weaver-state-Spec` section 4). A distillate of a kind a rule names
+also holds the election's `carried` pairs and any `elided` paths (`weaver-trace-Spec`
+section 11), which the member reads for the rules and lands as no field row. The harness
+asks `{"ask":"filtered","run":R,"ordinal":K,"acknowledged":A}`, `K` its ask ordinal in
+the run from 1 and `A` the highest outcome number it has recorded, 0 for none. The
+member drops what `A` acknowledges and answers
+`{"answer":{"filtered":{"ordinal":K,"through":S,"outcomes":[...],"gap":{...}}}}`:
+`through` the highest sequence it has landed, each outcome
+`{"n":N,"sequence":S,"rule":R,"row":K}` or `{"n":N,"sequence":S,"rule":R,"refused":C}`,
+and the gap, where one stands, naming the outcomes past `FILTER_OUTCOME_BOUND`, 1024
+held between asks, by their numbers and sequences. An answer at its widest stays inside
+the mebibyte of section 3. **The harness asks after each serving turn and once in a
+leave**, while the tee stands, drops an answer whose ordinal is not its ask's, and
+authors one `state.filtered` of what is new in it (`weaver-harness-Spec` section 4,
 `weaver-trace-Spec` section 3). It awaits the answer inside two seconds, as it awaits
-`query`. A missed answer is recorded as `unanswered`, and the member keeps what it held,
-so the next answer carries it. No turn waits on a rule: the rules run as the member
-lands the line, and the ask runs between turns. The state table of one ask is
-`state-management-spec-16` TF-RECORD's.
+`query`, and the next frame waits that long at most. A missed answer is recorded as
+`unanswered`, and nothing is dropped, so the next answer carries it. No turn waits on a
+rule: the rules run as the member lands the line, and the ask runs between turns. The
+state table of one ask is `state-management-spec-16` TF-RECORD's.
 
 **The `tables` ask returns the nine tables' rows for the harness's load**, added with
 `state-management-spec-15` (VB-TABLES): "The harness reads them once, at load, across
