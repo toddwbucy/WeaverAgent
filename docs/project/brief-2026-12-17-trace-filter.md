@@ -62,7 +62,8 @@ exists. This act specifies one.
   - `weaver-types-Spec` section 2.1, the grammar;
   - `weaver-state-Spec` section 4, the landing and the `filtered` ask;
   - `weaver-harness-state-contract` section 2, the ask and its state table;
-  - `weaver-trace-Spec` sections 3 and 11, `state.filtered` and the widened election;
+  - `weaver-trace-Spec` sections 3 and 11, `state.filtered` and the widened election,
+    and `weaver-trace-PRD` section 3.1, the charter's kind set;
   - `weaver-harness-Spec` section 4, when the harness authors `state.filtered`;
   - `weaver-admin-Spec` section 4, the election admin resolves.
 - The state-management README lists Spec 16.

@@ -349,6 +349,7 @@ Written in the same pull request as this Spec:
 - `weaver-state-Spec` section 4: the rules run at landing (TF-RUN, TF-ROW), the holding
   and the `filtered` ask (TF-RECORD).
 - `weaver-harness-state-contract` section 2: the `filtered` ask and its state table.
+- `weaver-trace-PRD` section 3.1: the charter's table and count catch up to thirty-six.
 - `weaver-trace-Spec` section 3: the `state.filtered` kind. Section 11: the election
   admin widens by the rules (TF-CARRY).
 - `weaver-harness-Spec` section 4: when the harness asks and authors `state.filtered`.
