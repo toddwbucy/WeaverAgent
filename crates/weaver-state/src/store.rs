@@ -74,8 +74,9 @@ pub enum CustodyFault {
 /// the column is a declared table's `json` column read as it is, whose values
 /// the `query` ask splices raw (`weaver-state-Spec` section 4), and **the
 /// tables taking appends it reads**, from the authorizer's `SQLITE_READ`
-/// actions as it prepared, which name the answer's mark (section 4). Held for
-/// the ask, which C3 brings.
+/// actions as it prepared, which name the answer's mark (section 4), and
+/// whether it reads the store's `part`, which marks the answer `external`.
+/// Held for the ask, which B10 brings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProvenQuery {
     pub name: String,
@@ -83,6 +84,7 @@ pub struct ProvenQuery {
     pub parameters: Vec<String>,
     pub json_columns: Vec<bool>,
     pub reads_appended: Vec<String>,
+    pub reads_part: bool,
 }
 
 /// **A named append the member proved at open**, per `weaver-state-Spec`
@@ -201,7 +203,8 @@ pub trait Store {
     fn tables(&self) -> Result<Option<String>, CustodyFault>;
     /// **A proven query's mark**, the least trusted origin any row of the
     /// tables taking appends that it reads has held since the member opened,
-    /// or `None` where it reads none of them or none has held a row
+    /// `external` for a query that reads the store's `part`, or `None` where
+    /// it reads neither or none of those tables has held a row
     /// (`weaver-state-Spec` section 4). Held for the `query` ask.
     fn mark(&self, query: &str) -> Option<&'static str>;
     /// Retire the session's prior holdings and stand the election's indexes,
@@ -251,6 +254,12 @@ pub trait Store {
     /// `judge_image` has passed, which the caller runs first; the commit
     /// does not judge it again.
     fn adopt(&mut self, image: &[u8], election: &Election) -> Result<(), CustodyFault>;
+    /// **The standing schema as this crate stood it before the store's `turn`
+    /// table**: [`Store::schema`] with that table left out, the catalog a save
+    /// point taken before the table stamped (`weaver-state-Spec` section 4).
+    /// A load judges such a save point against its stamp as taken, and the
+    /// adoption stands the table empty.
+    fn schema_before_turn(&self) -> Result<String, CustodyFault>;
     /// The schema the holdings stand under, as text: every table, declared
     /// table, standing index, elected index, trigger and view, on the
     /// operator's ruling of 2026-12-11 that the tee's filter is part of the

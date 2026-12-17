@@ -43,7 +43,8 @@ pub struct Sqlite {
 
 impl Sqlite {
     /// Stand the store in memory with its schema, per the Spec: the event
-    /// and field tables, the typed landing's four, and the standing indexes.
+    /// and field tables, the typed landing's four, the `turn` table, and the
+    /// standing indexes.
     /// The election's own indexes arrive with [`Store::index_election`], read
     /// from the seam's opener, and a save point's holdings with
     /// [`Store::adopt`].
@@ -75,6 +76,9 @@ impl Sqlite {
             .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))?;
         connection
             .execute_batch(TYPED_SCHEMA)
+            .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))?;
+        connection
+            .execute_batch(TURN_TABLE)
             .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))?;
         Ok(Sqlite {
             connection,
@@ -277,6 +281,9 @@ impl Store for Sqlite {
             }
         }
         land_typed(&transaction, event_id, &typed).map_err(landing_fault)?;
+        if let Some(turn) = turn_row(distillate)? {
+            land_turn(&transaction, distillate, event_id, &turn).map_err(landing_fault)?;
+        }
         // **A `Seeding` run's rows land in their declared table in the same
         // transaction**, per `weaver-state-Spec` section 3: a turnless
         // `state.write` whose key names a declared table. A loop's write
@@ -344,6 +351,12 @@ impl Store for Sqlite {
 
     fn mark(&self, query: &str) -> Option<&'static str> {
         let query = self.proven.iter().find(|each| each.name == query)?;
+        // **A query that reads `part` is marked `external`** whatever else it
+        // reads, since a `part` row holds a message's text, the world's
+        // included, and the store keeps no origin on it (section 4).
+        if query.reads_part {
+            return Some(ORIGINS[0]);
+        }
         query
             .reads_appended
             .iter()
@@ -372,7 +385,7 @@ impl Store for Sqlite {
         // The field and typed rows go by their events' ids rather than by a
         // join, so the delete is bounded to this session and cannot reach a
         // row whose event belongs to another.
-        for table in ["field", "part", "message", "series", "measurement"] {
+        for table in ["field", "part", "message", "series", "measurement", "turn"] {
             transaction
                 .execute(
                     &format!(
@@ -707,6 +720,13 @@ impl Store for Sqlite {
             .deserialize_read_exact(rusqlite::MAIN_DB, image, image.len(), false)
             .map_err(|e| fault("deserialize", e))?;
         lift_size_limit(&scratch)?;
+        // **An image taken before the store's `turn` table stands it empty**
+        // (`weaver-state-Spec` section 4), on the scratch copy as every other
+        // derivation is; an image that holds it is left as it is. Its rows are
+        // never derived from the older events.
+        scratch
+            .execute_batch(TURN_TABLE)
+            .map_err(|e| fault("the turn table", e))?;
         drop_elected_indexes(&scratch)?;
         build_indexes(&scratch, election)?;
         let finished = scratch
@@ -729,6 +749,12 @@ impl Store for Sqlite {
     /// The schema as text, per [`schema_of`].
     fn schema(&self) -> Result<String, CustodyFault> {
         schema_of(&self.connection)
+    }
+
+    /// The schema as text with the store's `turn` table left out, the
+    /// catalog this crate stood before it.
+    fn schema_before_turn(&self) -> Result<String, CustodyFault> {
+        Ok(without_turn(&schema_of(&self.connection)?))
     }
 
     /// The position the holdings cover, per [`position_of`].
@@ -769,6 +795,35 @@ fn schema_of(connection: &Connection) -> Result<String, CustodyFault> {
     }
     Ok(text)
 }
+
+/// **The catalog text with the store's `turn` table left out**: its entry in
+/// [`schema_of`]'s spelling, `table turn` and its statement, removed whole.
+/// A catalog without it is returned as it stands.
+fn without_turn(schema: &str) -> String {
+    let mut text = String::with_capacity(schema.len());
+    let mut lines = schema.split_inclusive('\n');
+    while let Some(line) = lines.next() {
+        if line == "table turn\n" {
+            // The statement follows its name: skip the lines up to the next
+            // entry's name. A statement's own lines never start with a type.
+            for next in lines.by_ref() {
+                if ENTRY_TYPES
+                    .iter()
+                    .any(|kind| next.starts_with(&format!("{kind} ")))
+                {
+                    text.push_str(next);
+                    break;
+                }
+            }
+            continue;
+        }
+        text.push_str(line);
+    }
+    text
+}
+
+/// The `type` values [`schema_of`] spells an entry's name line with.
+const ENTRY_TYPES: [&str; 4] = ["index", "table", "trigger", "view"];
 
 /// The position the holdings cover: the last landed event by the `id`
 /// column, custody's own order key, and the last turn its run carries by the
@@ -897,6 +952,109 @@ const TYPED_SCHEMA: &str = "CREATE TABLE IF NOT EXISTS message (
      );
      CREATE INDEX IF NOT EXISTS part_event ON part (event_id, ordinal);
      CREATE INDEX IF NOT EXISTS series_event ON series (event_id, member, ordinal);";
+
+/// **The store's `turn` table**, one row per turn (`weaver-state-Spec`
+/// section 3, the operator's ruling of 2026-12-16 at 18:43 UTC): a store
+/// table no schema file declares, its keys `(run, turn)`, landed with each
+/// `turn.started` that carries `conversation`.
+const TURN_TABLE: &str = "CREATE TABLE IF NOT EXISTS turn (
+         run          TEXT NOT NULL,
+         turn         TEXT NOT NULL,
+         event_id     INTEGER NOT NULL REFERENCES event(id),
+         channel      INTEGER,
+         dialer       INTEGER,
+         conversation TEXT,
+         loop         TEXT,
+         PRIMARY KEY (run, turn)
+     );";
+
+/// A `turn` row's values, read from its `turn.started`'s pairs.
+#[derive(Debug, PartialEq)]
+struct TurnRow {
+    channel: Option<i64>,
+    dialer: Option<i64>,
+    conversation: Option<String>,
+    loop_name: Option<String>,
+}
+
+/// **The `turn` row a distillate lands**, or `None` (`weaver-state-Spec`
+/// section 3): only a `turn.started` that carries the `conversation` pair, its
+/// marker that the table stood when it was written, lands one. `channel` is
+/// `source.route`, `dialer` `source.dialer`, `conversation` the pair's string
+/// or null, `loop` the `loop` pair's string; each is null where its pair is
+/// absent, as on Loop 0's own turn. `source` and `loop` stand together or
+/// not at all, since only Loop 0's own turn has neither. A pair that does not
+/// read as its shape, or one of the two without the other, refuses the
+/// distillate.
+fn turn_row(distillate: &Distillate) -> Result<Option<TurnRow>, CustodyFault> {
+    if distillate.kind != "turn.started" {
+        return Ok(None);
+    }
+    let Some(conversation) = pair(distillate, "conversation") else {
+        return Ok(None);
+    };
+    let refused = |what: &str| {
+        CustodyFault::LandingRefused(format!("a turn.started whose {what} does not read"))
+    };
+    let conversation: Option<String> =
+        serde_json::from_str(conversation).map_err(|_| refused("conversation"))?;
+    if pair(distillate, "loop").is_some() != pair(distillate, "source").is_some() {
+        return Err(refused("source and loop together"));
+    }
+    let loop_name: Option<String> = match pair(distillate, "loop") {
+        None => None,
+        Some(name) => Some(serde_json::from_str::<String>(name).map_err(|_| refused("loop"))?),
+    };
+    let (channel, dialer) = match pair(distillate, "source") {
+        None => (None, None),
+        Some(source) => {
+            let source: serde_json::Value =
+                serde_json::from_str(source).map_err(|_| refused("source"))?;
+            let route = source
+                .get("route")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|route| i64::try_from(route).ok())
+                .ok_or_else(|| refused("source.route"))?;
+            let dialer = source
+                .get("dialer")
+                .and_then(serde_json::Value::as_u64)
+                .and_then(|dialer| u32::try_from(dialer).ok())
+                .ok_or_else(|| refused("source.dialer"))?;
+            (Some(route), Some(i64::from(dialer)))
+        }
+    };
+    Ok(Some(TurnRow {
+        channel,
+        dialer,
+        conversation,
+        loop_name,
+    }))
+}
+
+/// Land a `turn` row inside the caller's transaction. A turn already holding
+/// its row, or a distillate with no turn, is refused by the table's keys.
+fn land_turn(
+    connection: &rusqlite::Connection,
+    distillate: &Distillate,
+    event_id: i64,
+    turn: &TurnRow,
+) -> rusqlite::Result<()> {
+    connection
+        .prepare_cached(
+            "INSERT INTO turn (run, turn, event_id, channel, dialer, conversation, loop)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+        )?
+        .execute(rusqlite::params![
+            distillate.run,
+            distillate.turn,
+            event_id,
+            turn.channel,
+            turn.dialer,
+            turn.conversation,
+            turn.loop_name
+        ])?;
+    Ok(())
+}
 
 /// **An adopted image grows as a first run's store does** (the operator's
 /// ruling of 2026-10-08 on #99, N2): a deserialized database is SQLite's

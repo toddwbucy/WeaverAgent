@@ -429,6 +429,9 @@ impl weaver_state::Store for RefusingLand {
     fn schema(&self) -> Result<String, weaver_state::CustodyFault> {
         self.0.schema()
     }
+    fn schema_before_turn(&self) -> Result<String, weaver_state::CustodyFault> {
+        self.0.schema_before_turn()
+    }
     fn position(
         &self,
     ) -> Result<Option<weaver_state::save_point::Stamp>, weaver_state::CustodyFault> {

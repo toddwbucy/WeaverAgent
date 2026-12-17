@@ -286,9 +286,12 @@ before the table stood (`weaver-trace-Spec` section 3), so the record's own mark
 decides, and no row is ever derived from an older event.
 So every history row reaches its turn's channel and conversation through `(run, turn)`,
 and a turnless event has neither. **The row rebuilds from the record alone**, from its
-`turn.started` by the same marker, so a rebuild stands what a restore holds, a save
+`turn.started` by the same marker: its keys `run` and `turn` and its values `channel`,
+`dialer`, `conversation` and `loop`, so a rebuild stands what a restore holds, a save
 point taken before the table included: its turns' records carry no `conversation`, and
-it restores with an empty `turn` (section 4). **The save point carries `turn`**, on the
+it restores with an empty `turn` (section 4). `event_id` is not rebuilt: it is the
+store's own row number of the event, which turns on the election and on earlier
+retirements. **The save point carries `turn`**, on the
 operator's ruling of 2026-12-16 at 18:43 UTC, since a save point is the whole database
 serialized. **The current conversation of
 each channel is not a store row**: it is admin's setting, kept in the territory, and on
@@ -1265,7 +1268,20 @@ the `preload_door` suite beside the room's own unit tests.
   `WHERE session` predicate from any standing read, which returns an earlier
   session's runs to a shape answer and an earlier session's rows to a recall. The
   claim is now each ask's definition rather than the store's boundary, per section
-  4, and it moves with the asks when an act moves them.
+  4, and it moves with the asks when an act moves them. A named query reads past it,
+  watched by a laid query joining `turn` and `event` that answers two sessions' rows
+  while `shape`, `recall`, `replay` and `identity` answer the running session's alone.
+- The `turn` table lands, rebuilds and adopts as section 3 states, watched by a
+  record of three `turn.started` events carrying `conversation` landing three rows, one
+  without it landing none, a `source` that does not read refusing the distillate whole,
+  the same record landed afresh and restored from a save point standing equal rows, and
+  an image whose catalog lacks `turn` adopting it empty, judged against its stamp as
+  taken. The perturbations land a row for every `turn.started`, skip standing the table
+  in the adoption, and compare the stamp with the standing catalog alone. The proof
+  admits a read of `turn`, `event`, `message` and `part` and refuses one of `field`,
+  `measurement` and `series`, and a query that reads `part` is marked `external`,
+  watched by leaving a table out of the admitted four, admitting every store table, and
+  dropping the mark's `part` branch.
 - The `read` ask answers the newest write under its key, watched by ordering the rows
   by ascending `id`, which answers the oldest of two writes, and by dropping the key
   predicate, which answers another key's value. Its `written` names the chosen row,
