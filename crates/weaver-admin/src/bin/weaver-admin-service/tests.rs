@@ -408,7 +408,7 @@ fn the_opening_refusals_carry_their_words() {
         ),
         (long, "opening_malformed"),
         (
-            r#"{"weaver_admin":{"version":9,"purpose":"control","agent":"a1"}}"#.into(),
+            r#"{"weaver_admin":{"version":10,"purpose":"control","agent":"a1"}}"#.into(),
             "version_unknown",
         ),
         (
@@ -429,7 +429,7 @@ fn the_opening_refusals_carry_their_words() {
             "version_unknown" => {
                 assert_eq!(
                     value["refused"]["versions"],
-                    serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8])
+                    serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9])
                 )
             }
             "purpose_unknown" => {
@@ -1434,7 +1434,7 @@ fn the_transcript_is_the_services_own() {
     for (case, line) in [
         (
             "opening refused: version",
-            r#"{"weaver_admin":{"version":9,"purpose":"control","agent":"a1"}}"#.to_string(),
+            r#"{"weaver_admin":{"version":10,"purpose":"control","agent":"a1"}}"#.to_string(),
         ),
         (
             "opening refused: purpose",
@@ -1754,6 +1754,96 @@ fn the_transcript_is_the_services_own() {
         r#"{"lay_schema":{"principal":{"kind":"server"}}}"#,
     );
     r.answer("lay schema at version 7", &mut w);
+    // Version 9's three control asks, after version 8's (sections 8.17 to
+    // 8.19): the opening and the grants, a held turn released and the same
+    // turn then not held, the tables installed and refused for a row, a
+    // conversation kept for the next load, and the two asks of another
+    // shape, each closing its own connection.
+    fx.put(
+        "granted",
+        "release-turn\nrefuse-turn\ninstall-tables\nset-conversation\n",
+    );
+    // **The agent's eight control places are freed first** (section 8.7):
+    // the connections done with are closed, and the service has seen each
+    // close before the next opening.
+    drop((m, q, y, t, u, w));
+    let freed = Instant::now() + Duration::from_secs(10);
+    while fx.service.with_agent("a1", |a| a.control) > 2 {
+        assert!(
+            Instant::now() < freed,
+            "the closed connections free their places"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let mut n = fx.client();
+    r.ask("control at version 9", &mut n, &opening_v9("control"));
+    r.answer("control at version 9", &mut n);
+    r.ask("grants at version 9", &mut n, r#"{"grants":{}}"#);
+    r.answer("grants at version 9", &mut n);
+    for (case, script) in [
+        (
+            "held turn released",
+            r#"cat >/dev/null; printf '%s\n' '{"kind":"turn_released","run":"r-1","turn":"7"}'; exit 0"#,
+        ),
+        (
+            "held turn not held",
+            r#"cat >/dev/null; printf '%s\n' '{"kind":"not_held","run":"r-1","turn":"7"}'; exit 1"#,
+        ),
+    ] {
+        fx.put("run-release-turn", &format!("{script}\n"));
+        r.ask(case, &mut n, &held_turn_ask("release", "r-1", "7"));
+        r.answer(case, &mut n);
+        r.answer(case, &mut n);
+    }
+    for (case, script) in [
+        (
+            "tables installed",
+            format!(
+                "cat >/dev/null; printf '%s\\n' '{}'; exit 0",
+                tables_installed_answer()
+            ),
+        ),
+        (
+            "tables refused: a row",
+            r#"cat >/dev/null; printf '%s\n' '{"kind":"tables_refused","cause":"check","table":"routes","row":0,"check":"route_own_principal"}'; exit 1"#
+                .to_string(),
+        ),
+    ] {
+        fx.put("run-install-tables", &format!("{script}\n"));
+        r.ask(case, &mut n, &install_tables_ask(TABLES));
+        let _ = n.stream.write_all(TABLES);
+        r.answer(case, &mut n);
+        r.answer(case, &mut n);
+    }
+    fx.put(
+        "run-set-conversation",
+        "cat >/dev/null; printf '%s\\n' '{\"kind\":\"conversation_kept\",\"channel\":0,\"conversation\":\"c-2026-12-16-a\",\"at\":\"next_load\"}'; exit 0\n",
+    );
+    r.ask(
+        "conversation kept",
+        &mut n,
+        &set_conversation_ask(0.into(), "c-2026-12-16-a".into()),
+    );
+    r.answer("conversation kept", &mut n);
+    r.answer("conversation kept", &mut n);
+    let mut o = fx.client();
+    r.ask("held turn malformed", &mut o, &opening_v9("control"));
+    r.answer("held turn malformed", &mut o);
+    r.ask(
+        "held turn malformed",
+        &mut o,
+        &held_turn_ask("release", "r-1", "7").replace(r#""turn":"7""#, r#""turn":7"#),
+    );
+    r.answer("held turn malformed", &mut o);
+    let mut p9 = fx.client();
+    r.ask("conversation malformed", &mut p9, &opening_v9("control"));
+    r.answer("conversation malformed", &mut p9);
+    r.ask(
+        "conversation malformed",
+        &mut p9,
+        &set_conversation_ask(0.into(), "c 1".into()),
+    );
+    r.answer("conversation malformed", &mut p9);
     let mut text = r.lines.join("\n");
     text.push('\n');
     if std::env::var("WEAVER_ADMIN_SERVICE_TRANSCRIPT").as_deref() == Ok("write") {
@@ -4547,4 +4637,480 @@ fn install_state_and_the_prompt_run_install_state_at_version_8() {
     let argv = fx.argv();
     assert!(argv.contains(&fx.run_line("install-state")));
     assert!(argv.contains(&fx.run_line("seed")));
+}
+
+// ---------------------------------------------------------------------------
+// Version 9: the held turn, the nine tables and a channel's conversation
+// ---------------------------------------------------------------------------
+
+fn opening_v9(purpose: &str) -> String {
+    format!(r#"{{"weaver_admin":{{"version":9,"purpose":"{purpose}","agent":"a1"}}}}"#)
+}
+
+impl Fixture {
+    /// A control connection opened at version 9, its `open` read.
+    fn opened_v9(&self) -> Client {
+        let mut client = self.client();
+        client.send(&opening_v9("control"));
+        assert_eq!(
+            client.line(),
+            format!(r#"{{"open":{{"version":9,"instance":"{INSTANCE}"}}}}"#),
+            "a version 9 opening is answered open at version 9"
+        );
+        client
+    }
+}
+
+/// The `held_turn` ask as the contract writes it (section 8.17).
+fn held_turn_ask(answer: &str, run: &str, turn: &str) -> String {
+    format!(
+        r#"{{"held_turn":{{"answer":{},"run":{},"turn":{},"principal":{{"kind":"person","person_id":"pe-0123456789abcdef"}}}}}}"#,
+        js(answer),
+        js(run),
+        js(turn)
+    )
+}
+
+/// The `set_conversation` ask as the contract writes it (section 8.19).
+fn set_conversation_ask(channel: Value, conversation: Value) -> String {
+    format!(
+        r#"{{"set_conversation":{{"channel":{channel},"conversation":{conversation},"principal":{{"kind":"person","person_id":"pe-0123456789abcdef"}}}}}}"#
+    )
+}
+
+/// A tables frame's bytes: one member, `entries` (section 8.18).
+const TABLES: &[u8] = br#"{"entries":{"routes":[{"position":0,"caller_kind":"uid","caller":4000,"loop":"ste-default","approved_by":"pe-1","approved_at":"2026-12-17T00:00:00Z"}]}}"#;
+
+/// The `install_tables` ask for `bytes`, as the contract writes it.
+fn install_tables_ask(bytes: &[u8]) -> String {
+    format!(
+        r#"{{"install_tables":{{"length":{},"sha256":"{}","principal":{{"kind":"person","person_id":"pe-0123456789abcdef"}}}}}}"#,
+        bytes.len(),
+        sha(bytes)
+    )
+}
+
+/// The root program's `TablesInstalled` for [`TABLES`], section 8.18.
+fn tables_installed_answer() -> String {
+    format!(
+        r#"{{"kind":"tables_installed","sha256":"{}","bytes":{},"save_point":"0004-20261217T000000Z.save-point"}}"#,
+        sha(TABLES),
+        TABLES.len()
+    )
+}
+
+/// **Version 9's grants name twenty-two**: version 8's eighteen, then
+/// `release-turn`, `refuse-turn`, `install-tables` and `set-conversation`,
+/// each read on its own fixed line, and version 8 still reads eighteen.
+/// Perturbation: leave the four out of the grants, and the list and the
+/// count are short.
+#[test]
+fn the_grants_of_version_9_name_the_four_lines_after_the_eighteen() {
+    let fx = fixture("grants-v9");
+    fx.put(
+        "granted",
+        "show\ninstall-state\nrelease-turn\ninstall-tables\nset-conversation\n",
+    );
+    let mut c = fx.opened_v9();
+    c.send(r#"{"grants":{}}"#);
+    assert_eq!(
+        c.line(),
+        r#"{"grants":{"verbs":["show","install-state","release-turn","install-tables","set-conversation"]}}"#
+    );
+    let reads = fx.argv();
+    assert_eq!(reads.len(), 22, "version 9 reads twenty-two grants");
+    assert_eq!(
+        reads[18..],
+        [
+            fx.read_line("release-turn"),
+            fx.read_line("refuse-turn"),
+            fx.read_line("install-tables"),
+            fx.read_line("set-conversation"),
+        ]
+    );
+    let mut c = fx.opened_v8();
+    c.send(r#"{"grants":{}}"#);
+    assert_eq!(c.line(), r#"{"grants":{"verbs":["show","install-state"]}}"#);
+    assert_eq!(fx.argv().len(), 22 + 18, "version 8 still reads eighteen");
+}
+
+/// **The three control asks are version 9's alone**: below it each is
+/// `ask_unknown`, and an `install_tables` naming a length `ask_malformed`,
+/// closing; at version 9 a length outside the seven framed asks names
+/// `install_tables` among them. Perturbation: judge them at version 8, and
+/// a grant is read.
+#[test]
+fn the_control_asks_are_version_9_s_alone() {
+    let fx = fixture("asks-v9");
+    fx.put(
+        "granted",
+        "release-turn\nrefuse-turn\ninstall-tables\nset-conversation\n",
+    );
+    for ask in [
+        held_turn_ask("release", "r-1", "7"),
+        r#"{"install_tables":{"principal":{"kind":"server"}}}"#.to_string(),
+        set_conversation_ask(0.into(), "c-1".into()),
+    ] {
+        let mut c = fx.opened_v8();
+        c.send(&ask);
+        assert_eq!(word(&c.value()), "ask_unknown", "{ask}");
+    }
+    let mut c = fx.opened_v8();
+    c.send(&install_tables_ask(TABLES));
+    let refused = c.value();
+    assert_eq!(word(&refused), "ask_malformed");
+    assert_eq!(
+        refused["refused"]["detail"],
+        "an ask naming length is an install_loop, a gate_adopt, an install_prompt, a seed_state, an install_state or a lay_schema alone"
+    );
+    assert!(c.closed());
+    let mut c = fx.opened_v9();
+    c.send(r#"{"held_turn":{"length":1,"principal":{"kind":"server"}}}"#);
+    let refused = c.value();
+    assert_eq!(
+        refused["refused"]["detail"],
+        "an ask naming length is an install_loop, a gate_adopt, an install_prompt, a seed_state, an install_state, a lay_schema or an install_tables alone"
+    );
+    assert!(c.closed());
+    assert!(fx.argv().is_empty(), "nothing is read or run");
+}
+
+/// **A `held_turn` runs the line of its answer with the held turn's one
+/// line** (section 8.17): `release` on `release-turn`, `refuse` on
+/// `refuse-turn`, the standard input exactly `{"run":"<run>","turn":"<turn>"}`
+/// and a newline, the principal left out, and the root program's object
+/// carried back as `ran`. Perturbation: run both answers on one line, and
+/// the refusal's argv differs.
+#[test]
+fn a_held_turn_runs_the_line_of_its_answer() {
+    let fx = fixture("held-turn");
+    fx.put("granted", "release-turn\nrefuse-turn\n");
+    fx.put(
+        "run-release-turn",
+        "cat >\"$d/stdin\"\nprintf '%s\\n' '{\"kind\":\"turn_released\",\"run\":\"r \\\"1\\\"\",\"turn\":\"7\"}'\nexit 0\n",
+    );
+    fx.put(
+        "run-refuse-turn",
+        "cat >\"$d/stdin-refuse\"\nprintf '%s\\n' '{\"kind\":\"not_held\",\"run\":\"r-1\",\"turn\":\"7\"}'\nexit 1\n",
+    );
+    let mut c = fx.opened_v9();
+    c.send(&held_turn_ask("release", r#"r "1""#, "7"));
+    assert!(c.value().get("started").is_some());
+    let ran = c.value();
+    assert_eq!(ran["ran"]["verb"], "release-turn");
+    assert_eq!(ran["ran"]["exit_code"], 0);
+    assert_eq!(ran["ran"]["answer"]["kind"], "turn_released");
+    assert_eq!(
+        std::fs::read_to_string(fx.dir.join("stdin")).unwrap(),
+        "{\"run\":\"r \\\"1\\\"\",\"turn\":\"7\"}\n"
+    );
+    c.send(&held_turn_ask("refuse", "r-1", "7"));
+    assert!(c.value().get("started").is_some());
+    let ran = c.value();
+    assert_eq!(ran["ran"]["verb"], "refuse-turn");
+    assert_eq!(ran["ran"]["exit_code"], 1);
+    assert_eq!(ran["ran"]["answer"]["kind"], "not_held");
+    assert_eq!(
+        std::fs::read_to_string(fx.dir.join("stdin-refuse")).unwrap(),
+        "{\"run\":\"r-1\",\"turn\":\"7\"}\n"
+    );
+    assert_eq!(
+        fx.argv(),
+        [
+            fx.read_line("release-turn"),
+            fx.run_line("release-turn"),
+            fx.read_line("refuse-turn"),
+            fx.run_line("refuse-turn"),
+        ]
+    );
+}
+
+/// **A `held_turn` of another shape is `ask_malformed` and closes**
+/// (section 8.17): an answer that is neither `release` nor `refuse`, a
+/// `turn` that is not a string, a `run` empty, past 256 bytes or holding a
+/// control character, and a principal of another shape. A `run` of 256
+/// bytes is taken. Perturbation: drop the bound, and the 257-byte run is
+/// read for its grant.
+#[test]
+fn a_held_turn_of_another_shape_is_malformed() {
+    let fx = fixture("held-turn-shape");
+    fx.put("granted", "");
+    let ask = |answer: Value, run: Value, turn: Value| {
+        serde_json::json!({"held_turn": {
+            "answer": answer, "run": run, "turn": turn,
+            "principal": {"kind": "server"},
+        }})
+        .to_string()
+    };
+    for (line, detail) in [
+        (
+            ask("maybe".into(), "r-1".into(), "7".into()),
+            "the answer is not release or refuse",
+        ),
+        (
+            ask("release".into(), "r-1".into(), 7.into()),
+            "the turn is not a string of 1 to 256 bytes without a control character",
+        ),
+        (
+            ask("release".into(), "".into(), "7".into()),
+            "the run is not a string of 1 to 256 bytes without a control character",
+        ),
+        (
+            ask("release".into(), "r".repeat(257).into(), "7".into()),
+            "the run is not a string of 1 to 256 bytes without a control character",
+        ),
+        (
+            ask("refuse".into(), "r-1".into(), "7\u{7}".into()),
+            "the turn is not a string of 1 to 256 bytes without a control character",
+        ),
+        (
+            r#"{"held_turn":{"answer":"release","run":"r-1","turn":"7"}}"#.to_string(),
+            "the principal is not of its shape",
+        ),
+    ] {
+        let mut c = fx.opened_v9();
+        c.send(&line);
+        let refused = c.value();
+        assert_eq!(word(&refused), "ask_malformed", "{line:.80}");
+        assert_eq!(refused["refused"]["detail"], detail, "{line:.80}");
+        assert!(c.closed(), "{line:.80}");
+    }
+    assert!(fx.argv().is_empty(), "nothing is read or run");
+    let mut c = fx.opened_v9();
+    c.send(&ask("release".into(), "r".repeat(256).into(), "7".into()));
+    assert_eq!(word(&c.value()), "not_granted");
+    assert_eq!(fx.argv(), [fx.read_line("release-turn")]);
+}
+
+/// **A `held_turn` is one of machine A's runs** (section 8.17, a verb ask in
+/// everything): while another run stands it is `busy`, naming that run.
+/// Perturbation: let it run beside, as `read-prompt` does, and it starts.
+#[test]
+fn a_held_turn_is_busy_beside_another_run() {
+    let fx = fixture("held-turn-busy");
+    fx.put("granted", "release-turn\nunload\n");
+    fx.put("run-unload", WAIT_FOR_RELEASE);
+    let mut u = fx.opened("control");
+    u.send(&verb_ask("unload"));
+    assert_eq!(u.line(), r#"{"started":{"run":"0000000000000001"}}"#);
+    let mut c = fx.opened_v9();
+    c.send(&held_turn_ask("release", "r-1", "7"));
+    let refused = c.value();
+    assert_eq!(word(&refused), "busy");
+    assert_eq!(refused["refused"]["run"], "0000000000000001");
+    fx.put("release", "");
+    let _ = u.line();
+}
+
+/// **An `install_tables`'s bytes reach `install-tables` under the tables
+/// form's line** (section 8.18): the standard input is exactly
+/// `{"length":N,"sha256":"<hex>","form":"tables"}`, a newline, the bytes
+/// untouched, then its end, and its `TablesInstalled` comes back as `ran`.
+/// A length past 262144 is `ask_malformed`. Perturbation: hand it the state
+/// form's line, and the standard input differs.
+#[test]
+fn an_install_tables_hands_install_tables_the_tables_line() {
+    let fx = fixture("install-tables");
+    fx.put("granted", "install-tables\n");
+    fx.put(
+        "run-install-tables",
+        &format!(
+            "cat >\"$d/stdin\"\nprintf '%s\\n' '{}'\nexit 0\n",
+            tables_installed_answer()
+        ),
+    );
+    let mut c = fx.opened_v9();
+    c.stream
+        .write_all(format!("{}\n", install_tables_ask(TABLES)).as_bytes())
+        .unwrap();
+    c.stream.write_all(TABLES).unwrap();
+    assert!(c.value().get("started").is_some());
+    let ran = c.value();
+    assert_eq!(ran["ran"]["verb"], "install-tables");
+    assert_eq!(ran["ran"]["answer"]["kind"], "tables_installed");
+    let mut want = format!(
+        "{{\"length\":{},\"sha256\":\"{}\",\"form\":\"tables\"}}\n",
+        TABLES.len(),
+        sha(TABLES)
+    )
+    .into_bytes();
+    want.extend_from_slice(TABLES);
+    assert_eq!(std::fs::read(fx.dir.join("stdin")).unwrap(), want);
+    assert_eq!(
+        fx.argv(),
+        [
+            fx.read_line("install-tables"),
+            fx.run_line("install-tables")
+        ]
+    );
+    let mut c = fx.opened_v9();
+    c.send(&format!(
+        r#"{{"install_tables":{{"length":262145,"sha256":"{}","principal":{{"kind":"server"}}}}}}"#,
+        sha(TABLES)
+    ));
+    let refused = c.value();
+    assert_eq!(
+        refused["refused"]["detail"],
+        "the frame's length is not an integer from 1 to 262144"
+    );
+    assert!(c.closed());
+}
+
+/// **A `lay_schema` at version 9 asks that the schema declare `routes`**
+/// (section 8.16): its line ends `,"routes":"required"}`, and at version 8
+/// it does not. Perturbation: add the member at every version, and version
+/// 8's line differs.
+#[test]
+fn a_lay_schema_at_version_9_requires_routes() {
+    let fx = fixture("lay-schema-v9");
+    fx.put("granted", "lay-schema\n");
+    fx.put("run-lay-schema", "cat >>\"$d/stdin\"\nexit 1\n");
+    for c in [fx.opened_v9(), fx.opened_v8()] {
+        let mut c = c;
+        send_lay_schema(&mut c, SCHEMA);
+        assert!(c.value().get("started").is_some());
+        let _ = c.value();
+    }
+    let stdin = std::fs::read(fx.dir.join("stdin")).unwrap();
+    let head = |version_9: bool| {
+        let mut line = format!(
+            "{{\"length\":{},\"sha256\":\"{}\",\"form\":\"schema\",\"version\":3,\"origin\":\"sv-0123456789abcdef\"",
+            SCHEMA.len(),
+            sha(SCHEMA)
+        );
+        if version_9 {
+            line.push_str(",\"routes\":\"required\"");
+        }
+        line.push_str("}\n");
+        line.into_bytes()
+    };
+    let mut want = head(true);
+    want.extend_from_slice(SCHEMA);
+    want.extend(head(false));
+    want.extend_from_slice(SCHEMA);
+    assert_eq!(stdin, want);
+}
+
+/// **A `set_conversation` runs `set-conversation` with the setting's one
+/// line** (section 8.19): exactly `{"channel":P,"conversation":"<c>"}`, or
+/// `null` for a cleared channel, and a newline, the principal left out.
+/// Perturbation: write the conversation unquoted, and the line differs.
+#[test]
+fn a_set_conversation_feeds_its_setting() {
+    let fx = fixture("set-conversation");
+    fx.put("granted", "set-conversation\n");
+    fx.put(
+        "run-set-conversation",
+        "cat >>\"$d/stdin\"\nprintf '%s\\n' '{\"kind\":\"conversation_kept\",\"channel\":0,\"conversation\":\"c-1\",\"at\":\"next_load\"}'\nexit 0\n",
+    );
+    let mut c = fx.opened_v9();
+    c.send(&set_conversation_ask(0.into(), "c-2026-12-16-a".into()));
+    assert!(c.value().get("started").is_some());
+    let ran = c.value();
+    assert_eq!(ran["ran"]["verb"], "set-conversation");
+    assert_eq!(ran["ran"]["answer"]["at"], "next_load");
+    c.send(&set_conversation_ask(
+        9_007_199_254_740_991u64.into(),
+        Value::Null,
+    ));
+    assert!(c.value().get("started").is_some());
+    let _ = c.value();
+    assert_eq!(
+        std::fs::read_to_string(fx.dir.join("stdin")).unwrap(),
+        "{\"channel\":0,\"conversation\":\"c-2026-12-16-a\"}\n\
+         {\"channel\":9007199254740991,\"conversation\":null}\n"
+    );
+}
+
+/// **A `set_conversation` of another shape is `ask_malformed` and closes**
+/// (section 8.19): a channel negative, past 2^53 - 1, fractional or absent,
+/// and a conversation holding a space, past 64 bytes, empty, a number or
+/// absent. Perturbation: admit any string, and the spaced one is read for
+/// its grant.
+#[test]
+fn a_set_conversation_of_another_shape_is_malformed() {
+    let fx = fixture("set-conversation-shape");
+    fx.put("granted", "");
+    let channel = "the channel is not an integer from 0 to 9007199254740991";
+    let conversation =
+        "the conversation is not null or 1 to 64 bytes of ASCII letters, digits, ., _ and -";
+    for (line, detail) in [
+        (set_conversation_ask((-1).into(), "c".into()), channel),
+        (
+            set_conversation_ask(9_007_199_254_740_992u64.into(), "c".into()),
+            channel,
+        ),
+        (set_conversation_ask(1.5.into(), "c".into()), channel),
+        (
+            r#"{"set_conversation":{"conversation":"c","principal":{"kind":"server"}}}"#
+                .to_string(),
+            channel,
+        ),
+        (set_conversation_ask(0.into(), "a b".into()), conversation),
+        (
+            set_conversation_ask(0.into(), "c".repeat(65).into()),
+            conversation,
+        ),
+        (set_conversation_ask(0.into(), "".into()), conversation),
+        (set_conversation_ask(0.into(), 7.into()), conversation),
+        (
+            r#"{"set_conversation":{"channel":0,"principal":{"kind":"server"}}}"#.to_string(),
+            conversation,
+        ),
+    ] {
+        let mut c = fx.opened_v9();
+        c.send(&line);
+        let refused = c.value();
+        assert_eq!(word(&refused), "ask_malformed", "{line:.80}");
+        assert_eq!(refused["refused"]["detail"], detail, "{line:.80}");
+        assert!(c.closed(), "{line:.80}");
+    }
+    assert!(fx.argv().is_empty(), "nothing is read or run");
+}
+
+/// **An ask of version 9 naming a member twice is `ask_malformed` and
+/// closes** (section 8.2, the planning seat's note of 2026-12-17): a
+/// `held_turn` naming `answer` twice, one spelled with an escape, a
+/// `set_conversation` naming `channel` twice, an `install_tables` naming
+/// `length` twice, and a principal naming `kind` twice, each refused before
+/// any grant is read, so `{"answer":"refuse","answer":"release"}` never runs
+/// `release-turn`. The same asks naming each member once are read for their
+/// grant. Perturbation: drop the look, and the first row runs the second
+/// `answer`'s line.
+#[test]
+fn a_version_9_ask_naming_a_member_twice_is_malformed() {
+    let fx = fixture("ask-twice");
+    fx.put("granted", "");
+    let principal = r#""principal":{"kind":"server"}"#;
+    for line in [
+        format!(r#"{{"held_turn":{{"answer":"refuse","answer":"release","run":"r-1","turn":"7",{principal}}}}}"#),
+        format!(r#"{{"held_turn":{{"answer":"refuse","\u0061nswer":"release","run":"r-1","turn":"7",{principal}}}}}"#),
+        format!(r#"{{"set_conversation":{{"channel":1,"channel":2,"conversation":"c-1",{principal}}}}}"#),
+        format!(
+            r#"{{"install_tables":{{"length":3,"length":4,"sha256":"{}",{principal}}}}}"#,
+            "a".repeat(64)
+        ),
+        r#"{"held_turn":{"answer":"refuse","run":"r-1","turn":"7","principal":{"kind":"server","kind":"server"}}}"#.to_string(),
+    ] {
+        let mut c = fx.opened_v9();
+        c.send(&line);
+        let refused = c.value();
+        assert_eq!(word(&refused), "ask_malformed", "{line:.90}");
+        assert_eq!(
+            refused["refused"]["detail"], "the line names a member twice",
+            "{line:.90}"
+        );
+        assert!(c.closed(), "{line:.90}");
+    }
+    assert!(fx.argv().is_empty(), "nothing is read or run");
+    // Each member once, a string holding a quote, a brace and a comma
+    // among them: read for its grant.
+    for line in [
+        format!(r#"{{"held_turn":{{"answer":"refuse","run":"r-\",{{1","turn":"7",{principal}}}}}"#),
+        format!(r#"{{"set_conversation":{{"channel":1,"conversation":"c-1",{principal}}}}}"#),
+    ] {
+        let mut c = fx.opened_v9();
+        c.send(&line);
+        assert_eq!(word(&c.value()), "not_granted", "{line:.90}");
+    }
 }

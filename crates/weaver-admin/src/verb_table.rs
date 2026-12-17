@@ -64,6 +64,10 @@ pub enum HolderVerb {
     /// `install-tables`, which stands one tables-form `Seeding` run
     /// (`weaver-admin-Spec` section 4, the nine tables).
     InstallTables,
+    /// `set-conversation`, which keeps a channel's conversation under the
+    /// invocation lock alone (`weaver-admin-Spec` section 4, a channel's
+    /// conversation). `release-turn` and `refuse-turn` take no lock.
+    SetConversation,
 }
 
 impl HolderVerb {
@@ -88,6 +92,7 @@ impl HolderVerb {
             HolderVerb::InstallState => "install-state",
             HolderVerb::LaySchema => "lay-schema",
             HolderVerb::InstallTables => "install-tables",
+            HolderVerb::SetConversation => "set-conversation",
         }
     }
 
@@ -114,6 +119,7 @@ impl HolderVerb {
             "install-state" => HolderVerb::InstallState,
             "lay-schema" => HolderVerb::LaySchema,
             "install-tables" => HolderVerb::InstallTables,
+            "set-conversation" => HolderVerb::SetConversation,
             _ => return None,
         };
         (verb.spelled() == spelled).then_some(verb)
@@ -252,7 +258,8 @@ pub fn class_of(seen: Seen) -> AdminView {
             | HolderVerb::CheckModel
             | HolderVerb::InstallState
             | HolderVerb::LaySchema
-            | HolderVerb::InstallTables,
+            | HolderVerb::InstallTables
+            | HolderVerb::SetConversation,
         ) => AdminView::HeldByOther,
         Seen::RunLockFree => AdminView::Down,
         Seen::RunLockHeld(WorkerSeen::Idle | WorkerSeen::Active) => AdminView::Serving,

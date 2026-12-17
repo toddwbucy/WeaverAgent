@@ -389,6 +389,7 @@ fn refused_enter_leaves_the_state_at_before_enter() {
                 wires: Some(wires()),
                 schema: None,
                 acts: None,
+                conversations: Vec::new(),
             }),
         },
     );
@@ -681,6 +682,7 @@ fn serving_enter(session: &str, bounds: (Option<u64>, Option<u64>)) -> Lifecycle
             wires: Some(wires()),
             schema: None,
             acts: None,
+            conversations: Vec::new(),
         }),
     }
 }

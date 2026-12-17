@@ -308,6 +308,24 @@ pub enum LifecycleDirective {
     Stop {
         cause: crate::Cause,
     },
+    /// **Answer the held turn** (`weaver-admin-harness-contract` section 3,
+    /// the seventh exchange): `release-turn`'s or `refuse-turn`'s answer, the
+    /// run and the turn as the `held` record's envelope names them, and the
+    /// uid sudo reports. The person's principal never crosses.
+    HeldTurn {
+        answer: HoldAnswer,
+        run: String,
+        turn: String,
+        uid: u32,
+    },
+    /// **Set a channel's conversation** (`weaver-admin-harness-contract`
+    /// section 3, the eighth exchange): the route's `position`, the
+    /// conversation or `None` to clear it, and the uid sudo reports.
+    SetConversation {
+        channel: u64,
+        conversation: Option<String>,
+        uid: u32,
+    },
     /// **Observe the run**, per `weaver-admin-harness-contract` section 3 as
     /// of 2026-09-04: admin asks what stands and carries nothing, and the
     /// harness answers `State` from whichever position it holds, the load's
@@ -658,6 +676,35 @@ pub enum LifecycleAnswer {
         bytes: u64,
         save_point: String,
     },
+    /// **A held turn released**, the harness's answer to [`LifecycleDirective::HeldTurn`]
+    /// naming `release` once it has recorded `turn.path` `released`, and
+    /// `release-turn`'s (`weaver-admin-operator-contract` section 8.17): the
+    /// run and the turn, as the `held` record's envelope names them.
+    TurnReleased {
+        run: String,
+        turn: String,
+    },
+    /// **A held turn refused by a person**, as [`LifecycleAnswer::TurnReleased`]
+    /// for `refuse`, once `turn.path` `refused` naming `person` is recorded.
+    TurnRefused {
+        run: String,
+        turn: String,
+    },
+    /// **The harness took a channel's conversation**
+    /// (`weaver-admin-harness-contract` section 3, set a channel's
+    /// conversation): it holds the change from that channel's next
+    /// `turn.started` and has recorded `conversation.set`.
+    ConversationTaken {
+        channel: u64,
+    },
+    /// **`set-conversation`'s answer** (`weaver-admin-operator-contract`
+    /// section 8.19): the channel, its conversation, `null` where cleared, and
+    /// from when it holds, the setting kept in either case.
+    ConversationKept {
+        channel: u64,
+        conversation: Option<String>,
+        at: ConversationAt,
+    },
     /// **`read-prompt`'s answer where the manifest's latest line holds a
     /// prompt whose copy is kept**: followed on standard output by exactly
     /// `bytes` raw bytes after its line, as `LoopLaid` is.
@@ -977,6 +1024,27 @@ pub enum LifecycleRefusal {
     /// the first laying of the tables is `install-state`'s
     /// (`weaver-admin-operator-contract` section 8.18).
     NoSavePoint,
+    /// **No turn of that identity is held** (`weaver-admin-operator-contract`
+    /// section 8.17): the harness's answer where its run holds none by that
+    /// run and turn, and `release-turn`'s and `refuse-turn`'s for that answer
+    /// and for every `OutOfOrder`. The hold ended already, was never there,
+    /// or its run is not the one standing.
+    NotHeld {
+        run: String,
+        turn: String,
+    },
+    /// **`release-turn`'s or `refuse-turn`'s standard input out of its one
+    /// line**, `cause` naming what failed. Only a root shell meets it: the
+    /// service writes the line from an ask it judged.
+    HoldAnswerRefused {
+        cause: HoldInput,
+    },
+    /// **`set-conversation` refused** (`weaver-admin-operator-contract` section
+    /// 8.19): its standard input out of its one line, or a 65th channel with a
+    /// conversation. Nothing is kept.
+    ConversationRefused {
+        cause: ConversationInput,
+    },
     /// **Gate-con's config already stands**, per `weaver-types-Spec` section
     /// 4.2: a second enrollment is not opened.
     GateEnrolled,
@@ -1114,6 +1182,52 @@ pub enum TablesInput {
     /// missing, or a key that names none of them; `table` names the table
     /// where it is one of the nine.
     Entries,
+}
+
+/// **Which part of a held turn's answer failed**
+/// (`weaver-admin-Spec` section 4, the held turn).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HoldInput {
+    /// The input empty, past its bound, unread within 30 seconds, or not one
+    /// line of `{"run":"<run>","turn":"<turn>"}`.
+    Input,
+    /// The run empty, past 256 bytes, or holding a control character.
+    Run,
+    /// The turn empty, past 256 bytes, or holding a control character.
+    Turn,
+}
+
+/// **Which part of `set-conversation` failed** (`weaver-admin-Spec` section 4,
+/// a channel's conversation).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationInput {
+    /// The input out of its one line, the channel out of range, or the
+    /// conversation out of its grammar.
+    Input,
+    /// The setting would give a 65th channel a conversation.
+    Count,
+}
+
+/// **From when a kept conversation holds** (`weaver-admin-operator-contract`
+/// section 8.19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationAt {
+    /// The serving worker took it: from that channel's next turn.
+    NextTurn,
+    /// No serving worker took it: from the next serving load at the latest.
+    NextLoad,
+}
+
+/// **The answer a person gave a held turn** (`weaver-admin-operator-contract`
+/// section 8.17), the root line of its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HoldAnswer {
+    Release,
+    Refuse,
 }
 
 /// **Reads a member whose absence and whose `null` are two values**, per
@@ -1399,6 +1513,13 @@ pub struct EnterPayload {
     /// that hands none keeps its earlier bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acts: Option<HandedActs>,
+    /// **Every channel's current conversation as admin keeps it**
+    /// (`weaver-admin-harness-contract` section 3, `weaver-admin-Spec` section
+    /// 4, a channel's conversation): in `channel` order, at most
+    /// [`CONVERSATIONS_HELD`](crate::conversation::CONVERSATIONS_HELD), `[]`
+    /// where none is set. Required on the wire with no default, as every
+    /// member the enter always carries is.
+    pub conversations: Vec<crate::conversation::ConversationLine>,
 }
 
 /// **The laid schema an enter carries** (`weaver-types-Spec` section 4.2): the

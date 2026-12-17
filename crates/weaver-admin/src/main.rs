@@ -42,7 +42,9 @@ mod agent_cgroup;
 mod channel;
 mod conclusion;
 mod containment;
+mod conversations;
 mod gate_con;
+mod held_turn;
 mod inventory;
 mod log;
 mod loop_folder;
@@ -427,6 +429,14 @@ fn run_arguments(arguments: Vec<String>, foundation: bool) -> Result<Said, Lifec
     )
 }
 
+/// **Whether an act's answer concludes an install's `Seeding` run** (Spec
+/// section 4, a channel's conversation): `install-state`, its alias `seed`
+/// and `install-tables`, answered. A refusal concludes nothing, and no other
+/// verb stands a `Seeding` run that empties the settings.
+fn concludes_an_install(verb: &str, answered: bool) -> bool {
+    answered && matches!(verb, "install-state" | "seed" | "install-tables")
+}
+
 /// **The verb's input, read straight from `fd`**, standard input's
 /// descriptor in the binary, never through `std::io::stdin()`'s own buffer:
 /// so the install takes at most one byte past its frame from the
@@ -536,6 +546,18 @@ fn dispatch_said(
             )
             .map(Said::from),
         ),
+        surface::Request::ReleaseTurn(_) => (
+            "release-turn",
+            held_turn::answer(config, weaver_types::HoldAnswer::Release, input).map(Said::from),
+        ),
+        surface::Request::RefuseTurn(_) => (
+            "refuse-turn",
+            held_turn::answer(config, weaver_types::HoldAnswer::Refuse, input).map(Said::from),
+        ),
+        surface::Request::SetConversation(_) => (
+            "set-conversation",
+            conversations::set(config, input).map(Said::from),
+        ),
         surface::Request::InstallTables(agent) => (
             "install-tables",
             tables_install::install(config, &agent, input, &mut entries_laid).map(Said::from),
@@ -562,6 +584,14 @@ fn dispatch_said(
             (verb, outcome.map(Said::from))
         }
     };
+    // **An install that answered settles its record** (Spec section 4, a
+    // channel's conversation): its `Seeding` run's save point is published
+    // and the run has left, so nothing it took can still become a later
+    // load's. A refused install leaves the record to be judged at the next
+    // `set-conversation` or settled by the next serving load.
+    if concludes_an_install(verb, outcome.is_ok()) {
+        conversations::settle(config);
+    }
     let answered = outcome
         .as_ref()
         .map(|said| said.answer.clone())
@@ -693,6 +723,9 @@ fn dispatch_answer(
         | surface::Request::InstallState(_)
         | surface::Request::Seed(_)
         | surface::Request::InstallTables(_)
+        | surface::Request::ReleaseTurn(_)
+        | surface::Request::RefuseTurn(_)
+        | surface::Request::SetConversation(_)
         | surface::Request::LaySchema(_)
         | surface::Request::Restore(_)
         | surface::Request::ReadLoop(_)
@@ -1436,6 +1469,16 @@ fn judged_inventory(
     }
     judge_loop(config, agent, &mut inventory)?;
     judge_laid_schema(config, &mut inventory)?;
+    // **A serving load hands every channel's conversation on the enter**
+    // (Spec section 4, a channel's conversation), read under the run lock
+    // where the load takes it: a file that does not judge refuses
+    // `ConfigInvalid` naming `conversations`.
+    if matches!(
+        inventory.binding,
+        weaver_types::EnterBinding::Serving { .. }
+    ) {
+        inventory.conversations = conversations::read(config.territory_fd()?, config.access_gid)?;
+    }
     Ok(inventory)
 }
 
@@ -2134,7 +2177,13 @@ fn run_load(
         }
         None
     } else {
-        publish_then_select(config, agent)?
+        let selected = publish_then_select(config, agent)?;
+        // **A serving load settles an install's record** (Spec section 4, a
+        // channel's conversation): the room is published whole and this
+        // load holds the run lock, so nothing an earlier `Seeding` run took
+        // can still become a later load's.
+        conversations::settle(config);
+        selected
     };
     if let Some(selected) = selected.as_ref() {
         record(
@@ -2174,6 +2223,16 @@ fn run_load(
     }
     let worker_log = start::open_log(&config.worker_log(), Some(config.file_owner()))
         .map_err(|_| LifecycleRefusal::BoundaryUnverified)?;
+    // **An install's `Seeding` run empties the channels' conversations
+    // directly before it stands** (Spec section 4, a channel's conversation),
+    // every judgment and the selection passed: from here a save point the
+    // run takes may become the next load's, published at its leave or
+    // recovered later whatever the act answers, and its routes may number
+    // the channels otherwise. A file that will not go refuses with no run
+    // stood. A refusal before this point keeps every setting.
+    if seeding.is_some() {
+        conversations::mark_then_empty(config, verb)?;
+    }
     // **The run is minted before the agent's cgroup is made**, per Spec
     // section 7 and 6.1: the record names the run its load made it for, and
     // is written before the first constituent fork. The reference is this
@@ -2872,6 +2931,18 @@ fn name_recovering(
     load_may_select_as(config, "restore", deferred)?;
     let line =
         save_points::name_at_restore(config.save_points_fd()?, config.file_owner(), named, owner)?;
+    // **The channels' conversations are emptied in the naming step** (Spec
+    // section 4, a channel's conversation), once the name is the next
+    // load's: a restore brings back the save point's routes, and a name
+    // refused keeps every setting. A file that will not go refuses, said on
+    // standard error with the name already made the latest; the emptying's
+    // own line says whether the file went.
+    conversations::empty(config).inspect_err(|_| {
+        diag!(
+            "weaver-admin: restore: {} is named for the next load, and the channels' conversations are not emptied as the line above says; set or clear each channel again",
+            line.name
+        );
+    })?;
     Ok(LifecycleAnswer::RestoreNamed {
         save_point: line.digest,
         name: line.name,
@@ -3001,6 +3072,7 @@ fn enter_envelope(
                 // diagnostic inventory judges none, so its enter names none.
                 schema: enter_schema(inventory),
                 acts,
+                conversations: inventory.conversations.clone(),
             }),
         }),
     })
@@ -4827,6 +4899,11 @@ fn record_laid_into(
         entries,
         after: after.clone(),
         schema,
+        // The final line alone takes the act's note, so an intermediate line
+        // leaves it for the final one.
+        emptied: timed.is_some() && conversations::take_emptied(),
+        held: timed.as_ref().and_then(|_| held_turn::take_noted()),
+        setting: timed.as_ref().and_then(|_| conversations::take_setting()),
         timed,
         queued,
     });

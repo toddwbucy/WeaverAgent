@@ -95,8 +95,8 @@
 #
 # **The system prompt is state and not a field** (operator's ruling of
 # 2026-10-06): the declaration carries no identity, and the prompt enters
-# state through admin's `install-state` verb alone (`seed` its alias while
-# the service speaks version 8), read on its standard input while the agent
+# state through admin's `install-state` verb alone (`seed` its alias until
+# the service's version 10), read on its standard input while the agent
 # is unloaded (the operator's rulings of 2026-12-02 and 2026-12-11,
 # weaver-admin-Spec section 4); the gate refuses every `system` line. This
 # script writes the draft, `system-prompt.md` beside the declaration, which
@@ -143,10 +143,12 @@
 # observer role grants `show`, `read-loop`, `read-prompt` and
 # `list-save-points`, and the operator role adds `validate`, `load`,
 # `unload`, `stop`, `save-point`, `restore`, `force-unload`, `install-loop`,
-# `gate-request`, `gate-adopt`, `seed`, `check-model`, `lay-schema` and
-# `install-state`, the eighteen lines `VERBS` below names, `seed` staying as
-# `install-state`'s alias while the service speaks version 8 (the operator
-# contract sections 2, 8.11, 8.12, 8.13 and 8.16). The rule is checked with
+# `gate-request`, `gate-adopt`, `seed`, `check-model`, `lay-schema`,
+# `install-state`, `release-turn`, `refuse-turn`, `install-tables` and
+# `set-conversation`, the twenty-two lines `VERBS` below names, `seed`
+# staying as `install-state`'s alias until the service's version 10 (the
+# operator contract sections 2, 8.11, 8.12, 8.13 and 8.16 to 8.19). The
+# rule is checked with
 # `visudo -cf` before any account is made and again before it is installed
 # (#577). A delegated invocation reads admin's default base, sudo stripping
 # WEAVER_ADMIN_CONFIG, so the rule drives an agent only under
@@ -384,7 +386,7 @@ if [ -n "$SPU_OVERRIDE" ]; then
   [[ "$SPU_OVERRIDE" =~ [[:cntrl:]] ]] && die "--spu carries a control character, which a key file cannot hold as one line"
 fi
 case "$CONNECTOR_ROLE" in
-  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points check-model lay-schema install-state" ;;
+  operator) VERBS="show validate load unload stop save-point restore force-unload read-loop install-loop gate-request gate-adopt seed read-prompt list-save-points check-model lay-schema install-state release-turn refuse-turn install-tables set-conversation" ;;
   observer) VERBS="show read-loop read-prompt list-save-points" ;;
   *) die "--connector-role is operator or observer: '$CONNECTOR_ROLE'" ;;
 esac

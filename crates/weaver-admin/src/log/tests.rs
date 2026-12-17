@@ -15,6 +15,9 @@ fn act(verb: &'static str, outcome: &str, spu: Option<&str>) -> Act {
         entries: None,
         after: Vec::new(),
         schema: None,
+        emptied: false,
+        held: None,
+        setting: None,
     }
 }
 
@@ -104,6 +107,70 @@ fn a_state_seed_line_names_the_entries() {
     let line: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
     assert_eq!(line["sha256"], "ab".repeat(32));
     assert_eq!(line["bytes"], 12);
+}
+
+/// **An act that emptied `conversations` names it on its line**, per
+/// `weaver-admin-Spec` section 4 (a channel's conversation), spelled
+/// `"conversations":"emptied"`, and a line that did not empty it carries no
+/// such member. Perturbation: leave `emptied` out of the rendering and this
+/// fails.
+#[test]
+fn an_emptying_line_names_the_conversations_emptied() {
+    let folder = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-log-emptied-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&*folder).unwrap();
+    let path = folder.join("admin.log");
+    let mut log = OperationsLog::open(&path, None).unwrap();
+    let mut restored = act("restore", "{\"kind\":\"restore_named\"}", None);
+    restored.emptied = true;
+    log.record(&restored).unwrap();
+    log.record(&act("show", "{\"kind\":\"state\"}", None))
+        .unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    let lines: Vec<serde_json::Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(lines[0]["conversations"], "emptied", "{text}");
+    assert!(lines[1].get("conversations").is_none(), "{text}");
+}
+
+/// **A held turn's answer and a setting name what they acted on**
+/// (`weaver-admin-operator-contract` sections 8.17 and 8.19, the record):
+/// the run and the turn as JSON strings, the channel and the conversation, a
+/// cleared one `null`. Perturbation: leave either out of the rendering and
+/// this fails.
+#[test]
+fn a_held_answer_and_a_setting_name_what_they_acted_on() {
+    let folder = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-log-held-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&*folder).unwrap();
+    let path = folder.join("admin.log");
+    let mut log = OperationsLog::open(&path, None).unwrap();
+    let mut released = act("release-turn", "{\"kind\":\"not_held\"}", None);
+    released.held = Some(("r-1".into(), "7".into()));
+    log.record(&released).unwrap();
+    let mut set = act("set-conversation", "{\"kind\":\"conversation_kept\"}", None);
+    set.setting = Some((3, None));
+    log.record(&set).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    let lines: Vec<serde_json::Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(
+        (&lines[0]["run"], &lines[0]["turn"]),
+        (&"r-1".into(), &"7".into())
+    );
+    assert_eq!(lines[1]["channel"], 3, "{text}");
+    assert!(lines[1]["conversation"].is_null(), "{text}");
+    assert!(lines[1].get("run").is_none(), "{text}");
 }
 
 /// **A `gate-adopt`'s line names what failed after its commit**, per Spec

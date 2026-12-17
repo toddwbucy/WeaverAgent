@@ -1,5 +1,5 @@
-{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":9,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 8\",\"versions\":[1,2,3,4,5,6,7,8]}}"}
+{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":10,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 9\",\"versions\":[1,2,3,4,5,6,7,8,9]}}"}
 {"case":"opening refused: purpose","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"pairing\",\"agent\":\"a1\"}}"}
 {"case":"opening refused: purpose","from":"service","line":"{\"refused\":{\"word\":\"purpose_unknown\",\"detail\":\"the purpose is not one of version 1's\",\"purposes\":[\"control\",\"trace\",\"log\"]}}"}
 {"case":"opening refused: name","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"admin\"}}"}
@@ -150,3 +150,30 @@
 {"case":"lay schema at version 7","from":"service","line":"{\"open\":{\"version\":7,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"lay schema at version 7","from":"connector","line":"{\"lay_schema\":{\"principal\":{\"kind\":\"server\"}}}"}
 {"case":"lay schema at version 7","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 7's\"}}"}
+{"case":"control at version 9","from":"connector","line":"{\"weaver_admin\":{\"version\":9,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"control at version 9","from":"service","line":"{\"open\":{\"version\":9,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"grants at version 9","from":"connector","line":"{\"grants\":{}}"}
+{"case":"grants at version 9","from":"service","line":"{\"grants\":{\"verbs\":[\"release-turn\",\"refuse-turn\",\"install-tables\",\"set-conversation\"]}}"}
+{"case":"held turn released","from":"connector","line":"{\"held_turn\":{\"answer\":\"release\",\"run\":\"r-1\",\"turn\":\"7\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"held turn released","from":"service","line":"{\"started\":{\"run\":\"0000000000000013\"}}"}
+{"case":"held turn released","from":"service","line":"{\"ran\":{\"run\":\"0000000000000013\",\"verb\":\"release-turn\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"turn_released\",\"run\":\"r-1\",\"turn\":\"7\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"held turn not held","from":"connector","line":"{\"held_turn\":{\"answer\":\"release\",\"run\":\"r-1\",\"turn\":\"7\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"held turn not held","from":"service","line":"{\"started\":{\"run\":\"0000000000000014\"}}"}
+{"case":"held turn not held","from":"service","line":"{\"ran\":{\"run\":\"0000000000000014\",\"verb\":\"release-turn\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"not_held\",\"run\":\"r-1\",\"turn\":\"7\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"tables installed","from":"connector","line":"{\"install_tables\":{\"length\":152,\"sha256\":\"bd6adb553466d71b84462ee7f10a41b54c0f5970488b240963042784a7414e5f\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"tables installed","from":"service","line":"{\"started\":{\"run\":\"0000000000000015\"}}"}
+{"case":"tables installed","from":"service","line":"{\"ran\":{\"run\":\"0000000000000015\",\"verb\":\"install-tables\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"tables_installed\",\"sha256\":\"bd6adb553466d71b84462ee7f10a41b54c0f5970488b240963042784a7414e5f\",\"bytes\":152,\"save_point\":\"0004-20261217T000000Z.save-point\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"tables refused: a row","from":"connector","line":"{\"install_tables\":{\"length\":152,\"sha256\":\"bd6adb553466d71b84462ee7f10a41b54c0f5970488b240963042784a7414e5f\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"tables refused: a row","from":"service","line":"{\"started\":{\"run\":\"0000000000000016\"}}"}
+{"case":"tables refused: a row","from":"service","line":"{\"ran\":{\"run\":\"0000000000000016\",\"verb\":\"install-tables\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"tables_refused\",\"cause\":\"check\",\"table\":\"routes\",\"row\":0,\"check\":\"route_own_principal\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"conversation kept","from":"connector","line":"{\"set_conversation\":{\"channel\":0,\"conversation\":\"c-2026-12-16-a\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"conversation kept","from":"service","line":"{\"started\":{\"run\":\"0000000000000017\"}}"}
+{"case":"conversation kept","from":"service","line":"{\"ran\":{\"run\":\"0000000000000017\",\"verb\":\"set-conversation\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"conversation_kept\",\"channel\":0,\"conversation\":\"c-2026-12-16-a\",\"at\":\"next_load\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"held turn malformed","from":"connector","line":"{\"weaver_admin\":{\"version\":9,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"held turn malformed","from":"service","line":"{\"open\":{\"version\":9,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"held turn malformed","from":"connector","line":"{\"held_turn\":{\"answer\":\"release\",\"run\":\"r-1\",\"turn\":7,\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"held turn malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the turn is not a string of 1 to 256 bytes without a control character\"}}"}
+{"case":"conversation malformed","from":"connector","line":"{\"weaver_admin\":{\"version\":9,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"conversation malformed","from":"service","line":"{\"open\":{\"version\":9,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"conversation malformed","from":"connector","line":"{\"set_conversation\":{\"channel\":0,\"conversation\":\"c 1\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"conversation malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the conversation is not null or 1 to 64 bytes of ASCII letters, digits, ., _ and -\"}}"}

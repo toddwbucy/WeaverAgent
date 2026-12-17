@@ -4203,6 +4203,277 @@ fn restore_recovers_the_room_before_it_names() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// **`restore` empties every channel's conversation before it names**
+/// (`weaver-admin-Spec` section 4, a channel's conversation): the save
+/// point's routes come back, so no setting outlives them, and the act's
+/// final `admin.log` line names `conversations` emptied once; a name the
+/// manifest refuses keeps them. Perturbations: drop the emptying from
+/// `name_recovering`, and the file stands after the name; empty before the
+/// naming, and the refused name loses the settings.
+#[test]
+fn restore_empties_the_conversations_before_it_names() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("restore-empties");
+    let _ = conversations::take_emptied();
+    conversations::write(
+        config.territory_fd().unwrap(),
+        config.file_owner(),
+        &[weaver_types::conversation::ConversationLine {
+            channel: 1,
+            conversation: "c-1".into(),
+            uid: 1000,
+        }],
+    )
+    .unwrap();
+    let file = config.territory.join(conversations::FILE);
+    assert!(file.exists());
+    let mine = save_points::Owner {
+        uid: nix::unistd::getuid().as_raw(),
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    // A name the manifest refuses keeps every setting.
+    let refused = name_recovering(&config, &agent, &"ab".repeat(32), mine);
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(file.exists(), "a refused name keeps the settings");
+    assert!(!conversations::take_emptied());
+    let answered = name_recovering(&config, &agent, &report.save_point, mine);
+    assert!(answered.is_ok(), "{answered:?}");
+    assert!(!file.exists());
+    assert!(conversations::take_emptied());
+    assert!(!conversations::take_emptied(), "the note is taken once");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **A setting is kept first, and a 65th channel refuses naming `count`**
+/// (`weaver-admin-operator-contract` section 8.19, steps 3 and 4): the
+/// channel's line replaced in place, cleared by a null, and nothing written
+/// where the file holds sixty-four channels already.
+/// Perturbation: keep past the bound, and the 65th line is written.
+#[test]
+fn a_setting_is_kept_and_a_sixty_fifth_channel_refuses() {
+    let (config, _report, base) = territory_with_one_room_file("set-conversation");
+    let territory = config.territory_fd().unwrap();
+    let read = || conversations::read(territory, config.access_gid).unwrap();
+    conversations::keep(&config, 3, Some("c-3"), 1000).unwrap();
+    conversations::keep(&config, 3, Some("c-3b"), 1001).unwrap();
+    assert_eq!(
+        read(),
+        vec![weaver_types::conversation::ConversationLine {
+            channel: 3,
+            conversation: "c-3b".into(),
+            uid: 1001,
+        }]
+    );
+    conversations::keep(&config, 3, None, 1000).unwrap();
+    assert!(!config.territory.join(conversations::FILE).exists());
+    for channel in 1..=64 {
+        conversations::keep(&config, channel, Some("c"), 1000).unwrap();
+    }
+    let before = std::fs::read(config.territory.join(conversations::FILE)).unwrap();
+    assert_eq!(
+        conversations::keep(&config, 65, Some("c"), 1000),
+        Err(LifecycleRefusal::ConversationRefused {
+            cause: weaver_types::ConversationInput::Count
+        })
+    );
+    assert_eq!(
+        std::fs::read(config.territory.join(conversations::FILE)).unwrap(),
+        before
+    );
+    conversations::keep(&config, 64, Some("d"), 1000).unwrap();
+    assert_eq!(read().len(), 64);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **An install's `Seeding` run that has not concluded refuses a setting**
+/// (`weaver-admin-operator-contract` section 8.19, the planning seat's answer
+/// of 2026-12-17): where `seeding.pending` stands and a run holds the run
+/// lock, or the room holds a save point not yet published,
+/// `set-conversation` refuses `InvocationInFlight`, keeping nothing and the
+/// record standing; with the lock free and the room drained the record is
+/// stale, removed, and the setting kept; and with no record a run holding
+/// the lock beside a waiting room file is a serving run's, the setting kept.
+/// `mark_pending` writes the record and `settle` removes it, an absent one
+/// included.
+///
+/// Perturbations: drop the run lock's look, and the orphan case keeps the
+/// setting; drop the room's look, and the waiting case keeps it; refuse
+/// without the record, and the serving case refuses; leave a stale record
+/// standing, and it is still there after the setting.
+#[test]
+fn an_unconcluded_install_refuses_a_setting() {
+    let (config, report, base) = territory_with_one_room_file("set-pending");
+    let room_file = config.territory.join(save_points::ROOM).join(&report.name);
+    let record = config.territory.join(conversations::PENDING);
+    let file = config.territory.join(conversations::FILE);
+    let line = &b"{\"channel\":2,\"conversation\":\"c-2\"}\n"[..];
+    let set = || {
+        let answered = conversations::set(&config, line);
+        let _ = conversations::take_setting();
+        answered
+    };
+    let refused = Err(LifecycleRefusal::InvocationInFlight);
+
+    // No record: a run holding the lock beside a waiting room file is a
+    // serving run's, and the setting is kept.
+    let mut holder = stand_in_holder(&config);
+    let serving = set();
+    let _ = holder.kill();
+    let _ = holder.wait();
+    assert!(serving.is_ok(), "no record, no refusal: {serving:?}");
+    std::fs::remove_file(&file).unwrap();
+
+    conversations::mark_pending(&config, "install-tables").unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&record).unwrap(),
+        "install-tables\n"
+    );
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let metadata = std::fs::symlink_metadata(&record).unwrap();
+        assert_eq!(
+            (metadata.mode() & 0o7777, metadata.gid()),
+            (0o640, config.access_gid),
+            "written as conversations is"
+        );
+    }
+    assert!(
+        !config.territory.join("seeding.pending.partial").exists(),
+        "no temporary is left"
+    );
+    // The room holds the run's save point, not yet published.
+    assert_eq!(set(), refused, "a save point waits in the room");
+    assert!(!file.exists(), "nothing kept");
+    assert!(record.exists());
+    // **A reboot keeps the record** (the planning seat's note of
+    // 2026-12-17): the run directory, a tmpfs, comes back empty, and the
+    // record read from the territory still refuses while the save point
+    // waits.
+    std::fs::remove_dir_all(config.run_directory()).unwrap();
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    assert_eq!(
+        set(),
+        refused,
+        "after a reboot, a save point waits in the room"
+    );
+    assert!(!file.exists(), "nothing kept");
+    assert!(record.exists());
+    // The orphan stands, the room drained.
+    std::fs::remove_file(&room_file).unwrap();
+    let mut holder = stand_in_holder(&config);
+    let orphan = set();
+    let _ = holder.kill();
+    let _ = holder.wait();
+    assert_eq!(orphan, refused, "the run lock is held");
+    assert!(!file.exists(), "nothing kept");
+    assert!(record.exists());
+    // Concluded: the lock free and the room drained.
+    assert_eq!(
+        set(),
+        Ok(LifecycleAnswer::ConversationKept {
+            channel: 2,
+            conversation: Some("c-2".into()),
+            at: weaver_types::ConversationAt::NextLoad,
+        })
+    );
+    assert!(!record.exists(), "the stale record is removed");
+    assert!(file.exists(), "the setting is kept");
+
+    conversations::mark_pending(&config, "install-state").unwrap();
+    conversations::settle(&config);
+    assert!(!record.exists());
+    conversations::settle(&config);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **An install's `Seeding` run writes its record before it empties the
+/// settings** (Spec section 4, a channel's conversation): the record stands
+/// and every setting is gone, noted for `admin.log`; where the record will
+/// not write, here a directory standing at its temporary's name, the act
+/// refuses `BoundaryUnverified` and every setting stands. Perturbations:
+/// drop the record, and none stands after the emptying; drop the emptying,
+/// and the setting stands; empty first, and the refused case loses it.
+#[test]
+fn a_seeding_run_writes_its_record_before_it_empties() {
+    let (config, _report, base) = territory_with_one_room_file("mark-then-empty");
+    let record = config.territory.join(conversations::PENDING);
+    let file = config.territory.join(conversations::FILE);
+    let _ = conversations::take_emptied();
+    conversations::keep(&config, 1, Some("c-1"), 1000).unwrap();
+    std::fs::create_dir(config.territory.join("seeding.pending.partial")).unwrap();
+    assert_eq!(
+        conversations::mark_then_empty(&config, "install-tables"),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert!(file.exists(), "a record not written empties nothing");
+    assert!(!record.exists());
+    assert!(!conversations::take_emptied());
+    std::fs::remove_dir(config.territory.join("seeding.pending.partial")).unwrap();
+    conversations::mark_then_empty(&config, "install-tables").unwrap();
+    assert!(record.exists(), "the record stands");
+    assert!(!file.exists(), "every setting is emptied");
+    assert!(conversations::take_emptied());
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **Only an install's answer settles its record** (Spec section 4, a
+/// channel's conversation): `install-state`, `seed` and `install-tables`
+/// answered, and no refusal and no other verb. Perturbation: settle on a
+/// refusal, or never, and a row fails.
+#[test]
+fn only_an_installs_answer_settles_its_record() {
+    for verb in ["install-state", "seed", "install-tables"] {
+        assert!(concludes_an_install(verb, true), "{verb}");
+        assert!(!concludes_an_install(verb, false), "{verb}");
+    }
+    for verb in [
+        "load",
+        "restore",
+        "set-conversation",
+        "lay-schema",
+        "unload",
+    ] {
+        assert!(!concludes_an_install(verb, true), "{verb}");
+    }
+}
+
+/// **A peer that is not the worker is treated as no worker**
+/// (`weaver-admin-operator-contract` section 8.19, the planning seat's answer
+/// of 2026-12-17): with a run standing and a stranger at the coordination
+/// socket, `set-conversation` keeps the setting and answers `next_load`,
+/// never refusing after the setting is kept and never taking the stranger's
+/// word. Perturbation: refuse `BoundaryUnverified` for the wrong peer, and
+/// the kept setting answers a refusal.
+#[test]
+fn a_setting_beside_a_stranger_at_the_socket_is_kept_for_the_next_load() {
+    let (config, _report, base) = territory_with_one_room_file("set-stranger");
+    let mut holder = stand_in_holder(&config);
+    let _listener = silent_worker(&config);
+    TEST_WORKER_UID.with(|uid| uid.set(Some(nix::unistd::getuid().as_raw().wrapping_add(1))));
+    let answered = conversations::set(&config, &b"{\"channel\":4,\"conversation\":\"c-4\"}\n"[..]);
+    TEST_WORKER_UID.with(|uid| uid.set(None));
+    let _ = holder.kill();
+    let _ = holder.wait();
+    let _ = conversations::take_setting();
+    assert_eq!(
+        answered,
+        Ok(LifecycleAnswer::ConversationKept {
+            channel: 4,
+            conversation: Some("c-4".into()),
+            at: weaver_types::ConversationAt::NextLoad,
+        })
+    );
+    assert_eq!(
+        conversations::read(config.territory_fd().unwrap(), config.access_gid).unwrap(),
+        vec![weaver_types::conversation::ConversationLine {
+            channel: 4,
+            conversation: "c-4".into(),
+            uid: invocation_cause().uid,
+        }]
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// **A refused conclusion of `seed` says where its save point stands**
 /// (Spec section 4, step 7): published and the latest where the manifest
 /// holds its name, the room where it does not, and nothing claimed where the
@@ -5342,6 +5613,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let mut service = unread_config();
     // The territory's access group as judged, which no longer rides the
@@ -6390,6 +6662,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let mut diagnostic = inventory_with(weaver_types::EnterBinding::Diagnostic);
     assert_eq!(
@@ -6485,6 +6758,7 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     // The control: every ancestor closed, the folder holding no loop/.
     assert_eq!(
@@ -6578,6 +6852,7 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let refused = LifecycleRefusal::ConfigInvalid {
         field: Some(weaver_types::FieldName("loop".into())),
@@ -6723,6 +6998,7 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let agent = AgentName("alpha".into());
     assert_eq!(
@@ -6760,6 +7036,34 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         Some(seeded.election()),
         schema.election.clone(),
         "the election is the laid schema's"
+    );
+    // **A serving load hands every channel's conversation on the enter**
+    // (Spec section 4, a channel's conversation): with a loop laid, the
+    // serving inventory carries the territory's file, and a seeding one
+    // carries none. Perturbation: read the file under no binding, and the
+    // serving inventory carries none.
+    let laid = base.join("alpha/loop");
+    std::fs::create_dir(&laid).unwrap();
+    std::fs::set_permissions(&laid, std::fs::Permissions::from_mode(0o750)).unwrap();
+    std::fs::write(laid.join("wires.py"), b"abc").unwrap();
+    std::fs::set_permissions(
+        laid.join("wires.py"),
+        std::fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    let kept = vec![weaver_types::conversation::ConversationLine {
+        channel: 2,
+        conversation: "c-2".into(),
+        uid: 1000,
+    }];
+    conversations::write(config.territory_fd().unwrap(), config.file_owner(), &kept).unwrap();
+    let serving = judged_inventory(&config, &agent, fresh(), None).expect("a serving inventory");
+    assert_eq!(serving.conversations, kept, "the serving load carries them");
+    let seeded = judged_inventory(&config, &agent, fresh(), Some((Some("You are Ada."), None)))
+        .expect("seed's inventory");
+    assert!(
+        seeded.conversations.is_empty(),
+        "a Seeding run carries none"
     );
 }
 
@@ -6813,6 +7117,7 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let serving = || weaver_types::EnterBinding::Serving {
         gate_instruction: declaration("")
@@ -7349,6 +7654,7 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     prompt_seed::seeding_inventory(&mut inventory, Some(prompt), None);
     inventory
@@ -7419,6 +7725,58 @@ fn a_prompt_at_the_escaped_bound_fits_one_enter() {
     .expect("the enter builds");
     let sent = serde_json::to_vec(&sent).expect("renders").len();
     assert!(size >= sent, "the widest {size} against a sent {sent}");
+}
+
+/// The first `conversations` member anywhere in `value`.
+fn find_conversations(value: &serde_json::Value) -> Option<serde_json::Value> {
+    match value {
+        serde_json::Value::Object(members) => members
+            .get("conversations")
+            .cloned()
+            .or_else(|| members.values().find_map(find_conversations)),
+        serde_json::Value::Array(items) => items.iter().find_map(find_conversations),
+        _ => None,
+    }
+}
+
+/// **The enter carries every channel's conversation the inventory read**
+/// (`weaver-admin-Spec` section 4, a channel's conversation): the lines in
+/// their order as the enter's `conversations`, and none as an empty array.
+/// Perturbation: render no line, and the two lines go missing.
+#[test]
+fn the_enter_carries_the_conversations_the_inventory_read() {
+    let config = installed_config();
+    let agent = AgentName("alpha".into());
+    let run = channel::mint_run_reference(&agent.0).expect("a run reference");
+    let rendered = |conversations: Vec<weaver_types::conversation::ConversationLine>| {
+        let mut inventory = seeding_over("fixture-session", "You are Ada.");
+        inventory.conversations = conversations;
+        let sent = enter_envelope(&config, &inventory, 1, &run, None, Default::default(), None)
+            .expect("the enter builds");
+        let sent = serde_json::to_value(&sent).expect("renders");
+        let found = find_conversations(&sent);
+        found.expect("the enter carries conversations")
+    };
+    let lines = vec![
+        weaver_types::conversation::ConversationLine {
+            channel: 0,
+            conversation: "planning".into(),
+            uid: 1000,
+        },
+        weaver_types::conversation::ConversationLine {
+            channel: 3,
+            conversation: "review".into(),
+            uid: 1001,
+        },
+    ];
+    assert_eq!(
+        rendered(lines),
+        serde_json::json!([
+            {"channel": 0, "conversation": "planning", "uid": 1000},
+            {"channel": 3, "conversation": "review", "uid": 1001},
+        ])
+    );
+    assert_eq!(rendered(Vec::new()), serde_json::json!([]));
 }
 
 /// **Under the state form the enter is judged with its `entries` member at

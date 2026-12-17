@@ -563,6 +563,7 @@ section 3 states where that obligation lands now.
 | Marker (`run.marker` in the config root) | this crate | `Open{run}`: a run started and has not closed; `Closed{run}`: it closed with its state kept; `Forced{run}`: it ended without its leave save point |
 | Manifest and published save points (`save-points/` in the territory) | this crate, under the invocation lock | what is loadable, and the latest |
 | Conversations (`conversations` in the territory) | this crate, under the invocation lock | each channel's current conversation, the operator's setting |
+| Install record (`seeding.pending` in the territory) | this crate, under the invocation lock | an install's `Seeding` run emptied the settings and has not been seen to conclude (section 4, a channel's conversation) |
 | Room (`state/` in the territory) | the member | parts and finished save points not yet published |
 | Trace | the harness authors it; this crate never reads it | what happened |
 | Harness channel state | the harness | `BeforeEnter`; `Entered` (at rest, turn in flight, or leave pending); `Left` |
@@ -2118,20 +2119,39 @@ it dials the coordination socket with the exchange of that name
 the uid, and waits at most 10 seconds. It answers `ConversationKept` naming the channel,
 the conversation and `at`: `next_turn` where the harness took it, and `next_load` where
 no serving worker stands, where none answers in time, or where the harness answers
-`OutOfOrder`, the setting held in every case. **It survives an unload**: the file is
-the operator's setting, not state, and a serving load reads it under the run lock and
-hands each line on the enter as `conversations`. Its 64 lines bound that member at 8209
-bytes as the enter spells it, `"conversations":` and the array with each line at its
-longest, 127 bytes, and the enter's complete-envelope check stands as before. A file
-that fails the floor's judgment refuses the load `ConfigInvalid` naming
-`conversations`. **Every act that may change the routes empties it**: `install-state`
-and `install-tables`, in the step that publishes the run's save point, and `restore`,
-in the step that names the save point the next load seats, since a restore brings back
-the save point's routes (`state-management-spec-15` section 8). Each may number the
-channels otherwise, so the operator sets each channel again. Each of those acts'
-`admin.log` lines names `conversations` emptied, and the next serving run's record
-opens with no `conversation.set`. Its own `admin.log` line names the channel, the
-conversation, `at` and the uid.
+`OutOfOrder`, the setting held in every case. A listener at the socket that is not the
+agent's worker is treated as no worker: `next_load`, said on standard error, and it is
+told nothing (`weaver-admin-operator-contract` section 8.19). **An install that did not
+conclude holds every setting back**: directly before the emptying, an install's
+`Seeding` run writes `seeding.pending` in the territory, beside `conversations` and
+written as it is, root's, grouped to the access group, mode `0640`, by a temporary and
+a rename with the territory synced. So it survives a reboot as the room's save point
+does, where the run directory, on a tmpfs, does not. The install removes it once it
+answers, and a serving load removes it once it has published the room under the run
+lock, each syncing the territory. Where it stands, `set-conversation`, under the
+invocation lock, refuses `InvocationInFlight` while a run holds the run lock or the room
+holds a finished save point not yet published, saying so on standard error and keeping
+nothing; with the lock free and the room drained the record is stale, removed, and the
+setting goes on. A removal missed costs one refusal, never a setting kept past the
+routes it named. **It survives an unload**: the file is the operator's setting, not
+state, and a serving load reads it under the run lock and hands each line on the enter
+as `conversations`. Its 64 lines bound that member at 8209 bytes as the enter spells it,
+`"conversations":` and the array with each line at its longest, 127 bytes, and the
+enter's complete-envelope check stands as before. A file that fails the floor's judgment
+refuses the load `ConfigInvalid` naming `conversations`. **Every act that may change the
+routes empties it**: `install-state` and `install-tables` directly before their
+`Seeding` run stands, once every judgment and the selection have passed, since from then
+a save point the run takes may become the next load's, published at the leave or
+recovered later whatever the act answers; and `restore` in the step that names the save
+point the next load seats, once the name is made the latest, since a restore brings back
+the save point's routes (`state-management-spec-15` section 8). A refusal before that
+point keeps every setting, and a file that will not go refuses `BoundaryUnverified`. A
+file removed whose territory then fails to sync refuses the same, and the act's line
+still names it emptied, since the settings are gone. Each may number the channels
+otherwise, so the operator sets each channel again. Each of those acts' `admin.log`
+lines names `conversations` emptied, and the next serving run's record opens with no
+`conversation.set`. Its own `admin.log` line names the channel, the conversation, `at`
+and the uid.
 
 **The nine tables: `install-tables`**, on the operator's ruling of 2026-12-16 at 03:49
 UTC (`weaver-admin-operator-contract` section 8.18, whose order is the authority). It

@@ -2045,6 +2045,8 @@ pub enum LifecycleDirective {
     JoinLeave { cause: Cause },
     SavePoint { cause: Cause },
     Stop { cause: Cause },
+    HeldTurn { answer: HoldAnswer, run: String, turn: String, uid: u32 },
+    SetConversation { channel: u64, conversation: Option<String>, uid: u32 },
     Observe,
     Admit { instruction: SpuInstruction },
     Release,
@@ -2090,6 +2092,20 @@ pub enum LifecycleAnswer {
     ModelChecked { file_type: FileType, files: u64, artifact: String },
     SchemaLaid { sha256: String, bytes: u64, version: u64, origin: String, again: bool },
     TablesInstalled { sha256: String, bytes: u64, save_point: String },
+    TurnReleased { run: String, turn: String },
+    TurnRefused { run: String, turn: String },
+    ConversationTaken { channel: u64 },
+    ConversationKept { channel: u64, conversation: Option<String>, at: ConversationAt },
+}
+
+pub enum HoldAnswer {
+    Release,
+    Refuse,
+}
+
+pub enum ConversationAt {
+    NextTurn,
+    NextLoad,
 }
 
 pub struct SavePointLine {
@@ -2399,6 +2415,36 @@ renamed).
 - **`NoSavePoint`** refuses `install-tables` where no save point stands to restore,
   since the first laying of the tables is `install-state`'s.
 
+**The version 9 act (2026-12-17) adds two directives, four answers, three refusals and
+one member**, for the held turn and a channel's conversation (`weaver-admin-Spec`
+section 4, `weaver-admin-operator-contract` sections 8.17 and 8.19, and
+`weaver-admin-harness-contract` section 3), on the operator's rulings of 2026-12-16.
+Each enum spells its cases in snake case, and every struct refuses an unknown member.
+- **`HeldTurn`** is admin's seventh exchange, opened by `release-turn` or `refuse-turn`:
+  `answer`, `release` or `refuse` by the line's name, the held turn's `run` and `turn`
+  as the `turn.path` `held` record's envelope names them, and `uid`, the uid sudo
+  reports. **`TurnReleased`** and **`TurnRefused`** answer it, naming the run and the
+  turn, and are the lines' answers. **`NotHeld`** refuses it where the running worker
+  holds no turn by that identity, naming the asked run and turn, and admin answers it
+  for every `OutOfOrder` too. **`HoldAnswerRefused`** refuses a line's standard input
+  before anything is dialed: `cause` `input` for a line out of its shape, `run` or
+  `turn` for a value empty, past 256 bytes or holding a control character.
+- **`SetConversation`** is the eighth exchange, opened by `set-conversation` once the
+  setting is kept: the `channel`, the route's `position` from 0 to 2^53 - 1, the
+  `conversation`, 1 to 64 bytes of ASCII letters, digits, `.`, `_` and `-`, or `null`
+  to clear it, and `uid`. **`ConversationTaken`** answers it, naming the channel.
+  **`ConversationKept`** is the line's answer: the channel, the conversation and `at`,
+  `next_turn` where the worker took it and `next_load` otherwise.
+  **`ConversationRefused`** refuses the line: `cause` `input` for a standard input out
+  of its shape, `count` for a 65th channel.
+- **`conversations`** on the enter is every channel's current conversation as admin
+  keeps it, in `channel` order, at most 64 lines, `[]` where none is set. Each
+  **`ConversationLine`** carries the `channel`, the `conversation` and the `uid` that
+  set it. It is required on the wire with no default, as every member the enter always
+  carries is, and the floor's `conversation` module holds its grammar, the file's and
+  the two lines' readers, and the bound: each line at most 127 bytes as the enter spells
+  it, the member at most 8209.
+
   A declaration that does not parse is `ConfigInvalid` as the parse names it, one whose
   binding stands no declared table is `ConfigInvalid` naming `state-schema`, and a laid
   file that does not judge is `BoundaryUnverified`, as at a load.
@@ -2484,6 +2530,20 @@ pub enum LifecycleRefusal {
         column: Option<String>,
     },
     NoSavePoint,
+    NotHeld { run: String, turn: String },
+    HoldAnswerRefused { cause: HoldInput },
+    ConversationRefused { cause: ConversationInput },
+}
+
+pub enum HoldInput {
+    Input,
+    Run,
+    Turn,
+}
+
+pub enum ConversationInput {
+    Input,
+    Count,
 }
 
 pub enum ModelCheck {
@@ -2562,6 +2622,13 @@ pub struct EnterPayload {
     pub wires: Option<WiresElection>,
     pub acts: Option<HandedActs>,
     pub schema: Option<CarriedSchema>,
+    pub conversations: Vec<ConversationLine>,
+}
+
+pub struct ConversationLine {
+    pub channel: u64,
+    pub conversation: String,
+    pub uid: u32,
 }
 
 pub struct CarriedSchema {
