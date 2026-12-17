@@ -58,7 +58,7 @@ sys.stderr.write(json.dumps(r) + "\n")
 sys.stderr.flush()
 digest = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
 s = socket.socket(fileno=3)
-s.send(json.dumps({"kind": "hello", "version": "weaver-loop/4", "wires_sha256": digest},
+s.send(json.dumps({"kind": "hello", "version": "weaver-loop/5", "wires_sha256": digest},
                   separators=(",", ":")).encode())
 while s.recv(65536):
     pass
@@ -71,7 +71,7 @@ import json, socket, sys, time
 sys.stderr.write(json.dumps({"loop": "start", "reason": "the stuck probe"}) + "\n")
 sys.stderr.flush()
 s = socket.socket(fileno=3)
-s.send(json.dumps({"kind": "hello", "version": "weaver-loop/4", "wires_sha256": "0" * 64},
+s.send(json.dumps({"kind": "hello", "version": "weaver-loop/5", "wires_sha256": "0" * 64},
                   separators=(",", ":")).encode())
 time.sleep(3600)
 "#;
@@ -82,7 +82,7 @@ const DEAF: &str = r#"
 import hashlib, json, socket, sys, time
 digest = hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest()
 s = socket.socket(fileno=3)
-s.send(json.dumps({"kind": "hello", "version": "weaver-loop/4", "wires_sha256": digest},
+s.send(json.dumps({"kind": "hello", "version": "weaver-loop/5", "wires_sha256": digest},
                   separators=(",", ":")).encode())
 time.sleep(3600)
 "#;
@@ -372,6 +372,13 @@ impl Seat for Recording {
     fn read(&mut self, _key: &str) -> Option<weaver_harness::ReadAnswer> {
         None
     }
+    fn query(
+        &mut self,
+        _name: &str,
+        _params: &serde_json::value::RawValue,
+    ) -> Option<weaver_harness::QueryAnswer> {
+        None
+    }
     fn record_ask(
         &mut self,
         _ask: &str,
@@ -379,6 +386,7 @@ impl Seat for Recording {
         _arguments: &serde_json::value::RawValue,
         _value: &serde_json::value::RawValue,
         _written: Option<&weaver_trace::Written>,
+        _origin: Option<weaver_trace::Origin>,
     ) -> bool {
         true
     }

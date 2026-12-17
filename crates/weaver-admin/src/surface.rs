@@ -39,6 +39,9 @@ pub enum Request {
     InstallLoop(AgentName),
     /// Read the agent's loop wire file back, taking no lock.
     ReadLoop(AgentName),
+    /// Remove one laid loop named on standard input, under the invocation
+    /// lock, per `weaver-admin-Spec` section 4, `remove-loop`.
+    RemoveLoop(AgentName),
     /// Enter the system prompt, or the prompt and the agent's named state,
     /// from the frame on standard input, under one `Seeding` run, per
     /// `weaver-admin-Spec` section 4: `seed` renamed on the operator's ruling
@@ -47,6 +50,20 @@ pub enum Request {
     /// `install-state`'s alias while the service speaks version 8: the same
     /// verb on its own fixed line.
     Seed(AgentName),
+    /// Install the nine tables alone from the frame on standard input, under
+    /// one tables-form `Seeding` run that restores the latest save point and
+    /// keeps the rest of the agent's state, per `weaver-admin-Spec` section 4,
+    /// the nine tables.
+    InstallTables(AgentName),
+    /// Release a held turn named on standard input, per `weaver-admin-Spec`
+    /// section 4, the held turn: no lock, the seventh exchange.
+    ReleaseTurn(AgentName),
+    /// Refuse a held turn named on standard input, as [`Request::ReleaseTurn`].
+    RefuseTurn(AgentName),
+    /// Keep a channel's conversation named on standard input and tell a
+    /// serving worker, per `weaver-admin-Spec` section 4, a channel's
+    /// conversation.
+    SetConversation(AgentName),
     /// Lay the agent's schema file from the frame on standard input and
     /// write the declaration's `[state-schema]`, per `weaver-admin-Spec`
     /// section 4, the schema, laid.
@@ -85,8 +102,13 @@ impl Request {
             Request::ForceUnload(_) => "force-unload",
             Request::InstallLoop(_) => "install-loop",
             Request::ReadLoop(_) => "read-loop",
+            Request::RemoveLoop(_) => "remove-loop",
             Request::InstallState(_) => "install-state",
             Request::Seed(_) => "seed",
+            Request::InstallTables(_) => "install-tables",
+            Request::ReleaseTurn(_) => "release-turn",
+            Request::RefuseTurn(_) => "refuse-turn",
+            Request::SetConversation(_) => "set-conversation",
             Request::LaySchema(_) => "lay-schema",
             Request::ReadPrompt(_) => "read-prompt",
             Request::ListSavePoints(_) => "list-save-points",
@@ -111,8 +133,13 @@ impl Request {
             | Request::InstallLoop(agent)
             | Request::InstallState(agent)
             | Request::Seed(agent)
+            | Request::InstallTables(agent)
+            | Request::ReleaseTurn(agent)
+            | Request::RefuseTurn(agent)
+            | Request::SetConversation(agent)
             | Request::LaySchema(agent)
             | Request::ReadLoop(agent)
+            | Request::RemoveLoop(agent)
             | Request::ReadPrompt(agent)
             | Request::ListSavePoints(agent)
             | Request::GateKey(agent)
@@ -177,8 +204,13 @@ where
         "force-unload" => Ok(Request::ForceUnload(named(rest)?)),
         "install-loop" => Ok(Request::InstallLoop(named(rest)?)),
         "read-loop" => Ok(Request::ReadLoop(named(rest)?)),
+        "remove-loop" => Ok(Request::RemoveLoop(named(rest)?)),
         "install-state" => Ok(Request::InstallState(named(rest)?)),
         "seed" => Ok(Request::Seed(named(rest)?)),
+        "install-tables" => Ok(Request::InstallTables(named(rest)?)),
+        "release-turn" => Ok(Request::ReleaseTurn(named(rest)?)),
+        "refuse-turn" => Ok(Request::RefuseTurn(named(rest)?)),
+        "set-conversation" => Ok(Request::SetConversation(named(rest)?)),
         "lay-schema" => Ok(Request::LaySchema(named(rest)?)),
         "read-prompt" => Ok(Request::ReadPrompt(named(rest)?)),
         "list-save-points" => Ok(Request::ListSavePoints(named(rest)?)),

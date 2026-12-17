@@ -308,6 +308,24 @@ pub enum LifecycleDirective {
     Stop {
         cause: crate::Cause,
     },
+    /// **Answer the held turn** (`weaver-admin-harness-contract` section 3,
+    /// the seventh exchange): `release-turn`'s or `refuse-turn`'s answer, the
+    /// run and the turn as the `held` record's envelope names them, and the
+    /// uid sudo reports. The person's principal never crosses.
+    HeldTurn {
+        answer: HoldAnswer,
+        run: String,
+        turn: String,
+        uid: u32,
+    },
+    /// **Set a channel's conversation** (`weaver-admin-harness-contract`
+    /// section 3, the eighth exchange): the route's `position`, the
+    /// conversation or `None` to clear it, and the uid sudo reports.
+    SetConversation {
+        channel: u64,
+        conversation: Option<String>,
+        uid: u32,
+    },
     /// **Observe the run**, per `weaver-admin-harness-contract` section 3 as
     /// of 2026-09-04: admin asks what stands and carries nothing, and the
     /// harness answers `State` from whichever position it holds, the load's
@@ -603,21 +621,39 @@ pub enum LifecycleAnswer {
         constituents: Vec<u32>,
     },
     /// **`install-loop`'s answer**, per `weaver-types-Spec` section 4.2: the
-    /// sha256 and the byte count of the wire file laid.
+    /// sha256 and the byte count of the wire file laid, the loop's name and
+    /// the decode cap laid beside it (`weaver-admin-Spec` section 4, several
+    /// loops, by name).
     LoopInstalled {
         sha256: String,
         bytes: u64,
+        name: String,
+        max_decodes: u8,
     },
-    /// **`read-loop`'s answer where a loop is laid**: the sha256 and the byte
-    /// count of the bytes read, and `laid`, the file's modification time in
-    /// UTC, RFC 3339 to the second. The one answer followed on standard
-    /// output by more than itself: exactly `bytes` raw bytes after its line.
+    /// **`read-loop`'s answer where the loop asked for is laid**: the sha256
+    /// and the byte count of the bytes read, `laid`, the file's modification
+    /// time in UTC, RFC 3339 to the second, and the loop's name and decode
+    /// cap. The one answer followed on standard output by more than itself:
+    /// exactly `bytes` raw bytes after its line.
     LoopLaid {
         sha256: String,
         bytes: u64,
         laid: String,
+        name: String,
+        max_decodes: u8,
     },
-    /// `read-loop`'s answer where the agent's folder or `loop/` does not stand.
+    /// **`read-loop`'s answer to the list**: every laid loop in name order,
+    /// no bytes, `[]` where none is laid.
+    LoopsListed {
+        loops: Vec<crate::laid_loop::ListedLoop>,
+    },
+    /// **`remove-loop`'s answer**: the name of the loop removed, its wire
+    /// file and its cap gone (`weaver-admin-Spec` section 4, `remove-loop`).
+    LoopRemoved {
+        name: String,
+    },
+    /// `read-loop`'s and `remove-loop`'s answer where the agent's folder or
+    /// `loop/` does not stand, or no loop of the name asked for is laid.
     NoLoop,
     /// **`gate-request`'s answer**, per `weaver-types-Spec` section 4.2: the
     /// PKCS #10 certificate request in PEM, as `gate-con request` printed it.
@@ -649,6 +685,43 @@ pub enum LifecycleAnswer {
         bytes: u64,
         save_point: String,
         entries: Vec<SeededEntry>,
+    },
+    /// **`install-tables`' answer**, per `weaver-admin-operator-contract`
+    /// section 8.18: the frame's sha256 and byte count, and the save point its
+    /// tables-form `Seeding` run published, which the next load seats.
+    TablesInstalled {
+        sha256: String,
+        bytes: u64,
+        save_point: String,
+    },
+    /// **A held turn released**, the harness's answer to [`LifecycleDirective::HeldTurn`]
+    /// naming `release` once it has recorded `turn.path` `released`, and
+    /// `release-turn`'s (`weaver-admin-operator-contract` section 8.17): the
+    /// run and the turn, as the `held` record's envelope names them.
+    TurnReleased {
+        run: String,
+        turn: String,
+    },
+    /// **A held turn refused by a person**, as [`LifecycleAnswer::TurnReleased`]
+    /// for `refuse`, once `turn.path` `refused` naming `person` is recorded.
+    TurnRefused {
+        run: String,
+        turn: String,
+    },
+    /// **The harness took a channel's conversation**
+    /// (`weaver-admin-harness-contract` section 3, set a channel's
+    /// conversation): it holds the change from that channel's next
+    /// `turn.started` and has recorded `conversation.set`.
+    ConversationTaken {
+        channel: u64,
+    },
+    /// **`set-conversation`'s answer** (`weaver-admin-operator-contract`
+    /// section 8.19): the channel, its conversation, `null` where cleared, and
+    /// from when it holds, the setting kept in either case.
+    ConversationKept {
+        channel: u64,
+        conversation: Option<String>,
+        at: ConversationAt,
     },
     /// **`read-prompt`'s answer where the manifest's latest line holds a
     /// prompt whose copy is kept**: followed on standard output by exactly
@@ -943,9 +1016,53 @@ pub enum LifecycleRefusal {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         field: Option<crate::FieldName>,
     },
+    /// **An install's rows of the nine tables refused, nothing written**, per
+    /// `weaver-types-Spec` section 4.2 and `weaver-admin-operator-contract`
+    /// section 8.16: `cause` names which part failed, and beside `check` the
+    /// table, the row's place among that table's rows across its parts
+    /// (absent where the check judges the table whole), the check's wire name
+    /// and, for a check of one column, the column. Each is absent where it
+    /// does not apply.
+    TablesRefused {
+        cause: TablesInput,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        table: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        row: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        check: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        column: Option<String>,
+    },
     /// **A `restore` whose standard input names no save point**, or is out of
     /// its one-line shape.
     RestoreUnnamed,
+    /// **No save point stands to restore**: `install-tables` keeps the rest
+    /// of the agent's state, so it needs a save point to keep it from, and
+    /// the first laying of the tables is `install-state`'s
+    /// (`weaver-admin-operator-contract` section 8.18).
+    NoSavePoint,
+    /// **No turn of that identity is held** (`weaver-admin-operator-contract`
+    /// section 8.17): the harness's answer where its run holds none by that
+    /// run and turn, and `release-turn`'s and `refuse-turn`'s for that answer
+    /// and for every `OutOfOrder`. The hold ended already, was never there,
+    /// or its run is not the one standing.
+    NotHeld {
+        run: String,
+        turn: String,
+    },
+    /// **`release-turn`'s or `refuse-turn`'s standard input out of its one
+    /// line**, `cause` naming what failed. Only a root shell meets it: the
+    /// service writes the line from an ask it judged.
+    HoldAnswerRefused {
+        cause: HoldInput,
+    },
+    /// **`set-conversation` refused** (`weaver-admin-operator-contract` section
+    /// 8.19): its standard input out of its one line, or a 65th channel with a
+    /// conversation. Nothing is kept.
+    ConversationRefused {
+        cause: ConversationInput,
+    },
     /// **Gate-con's config already stands**, per `weaver-types-Spec` section
     /// 4.2: a second enrollment is not opened.
     GateEnrolled,
@@ -1034,6 +1151,14 @@ pub enum LoopInput {
     Digest,
     /// Bytes that are not UTF-8, or that hold a NUL.
     Encoding,
+    /// `read-loop`'s line, out of its form or past its bound.
+    Input,
+    /// A loop's name outside `[a-z0-9-]{1,64}`.
+    Name,
+    /// A decode cap outside 1 to 63.
+    Cap,
+    /// A name not laid where `LOOPS_LAID` loops already are.
+    Count,
 }
 
 /// **What in a lay of the schema failed**, per `weaver-types-Spec` section
@@ -1056,6 +1181,94 @@ pub enum SchemaInput {
     /// The file or the declaration's `[state-schema]` already holding other
     /// values than the frame's, both left as they stood.
     Laid,
+    /// The bytes declare no `routes` table (`state-management-spec-15`
+    /// VB-ROUTE), refused from the operator contract's version 9 on the
+    /// operator's ruling of 2026-12-17: an agent with no route admits no one.
+    Routes,
+}
+
+/// **Which part of an install's tables refused**, per `weaver-types-Spec`
+/// section 4.2: `Check` names a check of `state-management-spec-15` sections
+/// 1, 2, 3, 4 and 7 that a row of the nine tables fails, the table, the row
+/// and the check carried beside it. The other four are `install-tables`'
+/// input (`weaver-admin-operator-contract` section 8.18).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TablesInput {
+    /// A row, or a table's rows together, fails a check.
+    Check,
+    /// The frame's line out of its one form, or its bytes short or long.
+    Frame,
+    /// The bytes' digest is not the frame's `sha256`.
+    Digest,
+    /// The bytes are not UTF-8, or hold a NUL.
+    Encoding,
+    /// The object is not exactly one `entries`, or an entry is out of the
+    /// rules for a table's rows and parts, a declared table of the nine
+    /// missing, or a key that names none of them; `table` names the table
+    /// where it is one of the nine.
+    Entries,
+}
+
+/// **Which part of a held turn's answer failed**
+/// (`weaver-admin-Spec` section 4, the held turn).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HoldInput {
+    /// The input empty, past its bound, unread within 30 seconds, or not one
+    /// line of `{"run":"<run>","turn":"<turn>"}`.
+    Input,
+    /// The run empty, past 256 bytes, or holding a control character.
+    Run,
+    /// The turn empty, past 256 bytes, or holding a control character.
+    Turn,
+}
+
+/// **Which part of `set-conversation` failed** (`weaver-admin-Spec` section 4,
+/// a channel's conversation).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationInput {
+    /// The input out of its one line, the channel out of range, or the
+    /// conversation out of its grammar.
+    Input,
+    /// The setting would give a 65th channel a conversation.
+    Count,
+}
+
+/// **From when a kept conversation holds** (`weaver-admin-operator-contract`
+/// section 8.19).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationAt {
+    /// The serving worker took it: from that channel's next turn.
+    NextTurn,
+    /// No serving worker took it: from the next serving load at the latest.
+    NextLoad,
+}
+
+/// **The answer a person gave a held turn** (`weaver-admin-operator-contract`
+/// section 8.17), the root line of its name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HoldAnswer {
+    Release,
+    Refuse,
+}
+
+/// **Reads a member whose absence and whose `null` are two values**, per
+/// `weaver-types-Spec` section 4.3 and `weaver-trace-Spec` section 3: on a
+/// member under `#[serde(default, deserialize_with = "absent_or_null")]`,
+/// absent reads `None` (the default), `null` reads `Some(None)` and a value
+/// reads `Some(Some(value))`. serde's plain `Option` reads absent and `null`
+/// alike, and `turn.started`'s `conversation` tells a turn written before the
+/// store's `turn` table (absent) from one whose channel has none set (`null`).
+pub fn absent_or_null<'de, D, T>(deserializer: D) -> Result<Option<Option<T>>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: serde::Deserialize<'de>,
+{
+    <Option<T> as serde::Deserialize>::deserialize(deserializer).map(Some)
 }
 
 /// **The prompt's bound, on the form the enter carries it in**, per
@@ -1308,6 +1521,14 @@ pub struct EnterPayload {
     /// launcher reads them from the grant file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wires: Option<WiresElection>,
+    /// **Every loop admin found laid**, in name order, at most
+    /// [`LOOPS_LAID`](crate::laid_loop::LOOPS_LAID) (`weaver-harness-Spec`
+    /// section 2.5, `weaver-admin-Spec` section 4, several loops, by name):
+    /// `wires` names the one of them the run composes with until the loop's
+    /// routing lands, `default` where it is laid and the first by name
+    /// otherwise. Empty, and absent on the wire, under a diagnostic binding.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loops: Vec<crate::laid_loop::LaidLoop>,
     /// **The laid schema the enter carries** (`weaver-types-Spec` section 4.2,
     /// on the operator's rulings of 2026-12-11): the sha256 and byte count of
     /// the bytes admin read from the laid file and judged against the
@@ -1326,6 +1547,13 @@ pub struct EnterPayload {
     /// that hands none keeps its earlier bytes.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acts: Option<HandedActs>,
+    /// **Every channel's current conversation as admin keeps it**
+    /// (`weaver-admin-harness-contract` section 3, `weaver-admin-Spec` section
+    /// 4, a channel's conversation): in `channel` order, at most
+    /// [`CONVERSATIONS_HELD`](crate::conversation::CONVERSATIONS_HELD), `[]`
+    /// where none is set. Required on the wire with no default, as every
+    /// member the enter always carries is.
+    pub conversations: Vec<crate::conversation::ConversationLine>,
 }
 
 /// **The laid schema an enter carries** (`weaver-types-Spec` section 4.2): the
@@ -1356,7 +1584,7 @@ pub struct HandedActs {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct WiresElection {
-    /// The wire file's path as admin read it, `/etc/weaver/<agent>/loop/wires.py`.
+    /// The wire file's path as admin read it, `/etc/weaver/<agent>/loop/<name>.py`.
     pub file: String,
     /// The sha256 hex of the bytes admin read, lowercase.
     pub sha256: String,
@@ -1445,9 +1673,14 @@ pub enum EnterBinding {
     /// state form it names its entries** (the operator's ruling of
     /// 2026-12-10): the digest and count of the sealed memfd the enter carries
     /// as its third descriptor, absent under the prompt form, so a prompt-form
-    /// enter keeps its earlier bytes.
+    /// enter keeps its earlier bytes. **The tables form carries no prompt**
+    /// (`install-tables`, the operator's ruling of 2026-12-16): `prompt` is
+    /// absent, `entries` names the nine tables' rows, and the payload's
+    /// `restore` names the lineage the run restores, so the restored prompt
+    /// stays. A prompt-form or state-form enter's bytes are as they were.
     Seeding {
-        prompt: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prompt: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         entries: Option<SeedEntries>,
     },
@@ -1456,9 +1689,14 @@ pub enum EnterBinding {
 impl EnterPayload {
     /// **The SPU instruction agrees with the binding** (`weaver-types-Spec`
     /// section 4.2): absent under `Seeding`, present under `Serving` and
+    /// `Diagnostic`. **The laid loops are of their shape and ride a serving
+    /// enter alone** (section 4, the enter's `loops`): judged by
+    /// [`crate::laid_loop::loops_admitted`], and none under `Seeding` or
     /// `Diagnostic`.
     pub fn well_formed(&self) -> bool {
         matches!(self.binding, EnterBinding::Seeding { .. }) == self.spu_instruction.is_none()
+            && crate::laid_loop::loops_admitted(&self.loops)
+            && (self.loops.is_empty() || matches!(self.binding, EnterBinding::Serving { .. }))
     }
 }
 
@@ -1601,6 +1839,13 @@ pub struct TurnFrame {
     /// 2026-10-06, which the harness carries and judges no line by.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dialer: Option<u32>,
+    /// The dialer's groups that the gate's access rule names, its primary
+    /// gid among them, each once and ascending, on every inbound frame and
+    /// absent on a response, per `weaver-harness-gate-contract` section 2:
+    /// the facts the harness picks the turn's route by, the same the gate
+    /// admitted on. Bounded by the rule's gids, whatever the peer holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dialer_groups: Option<Vec<u32>>,
 }
 
 impl TurnFrame {
@@ -1610,14 +1855,18 @@ impl TurnFrame {
         TurnFrame {
             octets: encode_base64(octets),
             dialer: None,
+            dialer_groups: None,
         }
     }
 
-    /// Carries a client's line inward with the dialer the gate read.
-    pub fn carry_from(octets: &[u8], dialer: u32) -> TurnFrame {
+    /// Carries a client's line inward with the dialer the gate read and the
+    /// dialer's groups its rule names ([`crate::dialer_groups`]), empty where
+    /// the rule names none of them.
+    pub fn carry_from(octets: &[u8], dialer: u32, dialer_groups: Vec<u32>) -> TurnFrame {
         TurnFrame {
             octets: encode_base64(octets),
             dialer: Some(dialer),
+            dialer_groups: Some(dialer_groups),
         }
     }
 

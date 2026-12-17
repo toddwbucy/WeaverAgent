@@ -15,6 +15,10 @@ fn act(verb: &'static str, outcome: &str, spu: Option<&str>) -> Act {
         entries: None,
         after: Vec::new(),
         schema: None,
+        emptied: false,
+        held: None,
+        setting: None,
+        named: None,
     }
 }
 
@@ -72,6 +76,76 @@ fn an_install_line_names_what_was_laid() {
     assert!(line.get("entries").is_none(), "{line:?}");
 }
 
+/// **An install's and a read's lines name the loop, and an install's its
+/// cap** (Spec section 4, several loops, by name): `"loop"` and
+/// `"max_decodes"` where named, a read's line carrying no cap, and neither
+/// where the input did not read. Perturbation: leave `named` out of the
+/// rendering, and this fails.
+#[test]
+fn a_loop_line_names_its_loop() {
+    let folder = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-log-named-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&*folder).unwrap();
+    let path = folder.join("admin.log");
+    let mut log = OperationsLog::open(&path, None).unwrap();
+    let mut installed = act("install-loop", "{\"kind\":\"loop_installed\"}", None);
+    installed.named = Some(("triage".into(), Some(3)));
+    log.record(&installed).unwrap();
+    let mut read = act("read-loop", "{\"kind\":\"no_loop\"}", None);
+    read.named = Some(("triage".into(), None));
+    log.record(&read).unwrap();
+    log.record(&act("read-loop", "{\"kind\":\"loop_refused\"}", None))
+        .unwrap();
+    let lines: Vec<serde_json::Value> = std::fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(
+        (&lines[0]["loop"], &lines[0]["max_decodes"]),
+        (&"triage".into(), &3.into())
+    );
+    assert_eq!(lines[1]["loop"], "triage");
+    assert!(lines[1].get("max_decodes").is_none(), "{:?}", lines[1]);
+    assert!(lines[2].get("loop").is_none(), "{:?}", lines[2]);
+}
+
+/// **A removal's line names the loop and the removed file's digest** (Spec
+/// section 8): `"loop"` with no cap, and the removed wire file's `"sha256"`
+/// and `"bytes"`. Perturbation: leave `laid` out of the rendering, and this
+/// fails.
+#[test]
+fn a_removals_line_names_the_loop_and_the_removed_digest() {
+    let folder = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-log-removed-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&*folder).unwrap();
+    let path = folder.join("admin.log");
+    let mut log = OperationsLog::open(&path, None).unwrap();
+    let mut removed = act(
+        "remove-loop",
+        "{\"kind\":\"loop_removed\",\"name\":\"triage\"}",
+        None,
+    );
+    removed.named = Some(("triage".into(), None));
+    removed.laid = Some(("cd".repeat(32), 45));
+    log.record(&removed).unwrap();
+    let line: serde_json::Value =
+        serde_json::from_str(std::fs::read_to_string(&path).unwrap().trim()).unwrap();
+    assert_eq!(line["verb"], "remove-loop");
+    assert_eq!(line["loop"], "triage");
+    assert!(line.get("max_decodes").is_none(), "{line:?}");
+    assert_eq!(
+        (&line["sha256"], &line["bytes"]),
+        (&"cd".repeat(32).into(), &45.into())
+    );
+}
+
 /// **A state-form `seed`'s line names the entries' count and digest**, per
 /// Spec section 4, step 7, beside the prompt's sha256 and byte count, count
 /// then sha256. Perturbation: leave `entries` out of the rendering and this
@@ -104,6 +178,74 @@ fn a_state_seed_line_names_the_entries() {
     let line: serde_json::Value = serde_json::from_str(text.trim()).unwrap();
     assert_eq!(line["sha256"], "ab".repeat(32));
     assert_eq!(line["bytes"], 12);
+}
+
+/// **An act that emptied `conversations` names it on its line**, per
+/// `weaver-admin-Spec` section 4 (a channel's conversation), spelled
+/// `"conversations":"emptied"`, and a line that did not empty it carries no
+/// such member. Perturbation: leave `emptied` out of the rendering and this
+/// fails.
+#[test]
+fn an_emptying_line_names_the_conversations_emptied() {
+    let folder = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-log-emptied-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&*folder).unwrap();
+    let path = folder.join("admin.log");
+    let mut log = OperationsLog::open(&path, None).unwrap();
+    let mut restored = act("restore", "{\"kind\":\"restore_named\"}", None);
+    restored.emptied = true;
+    log.record(&restored).unwrap();
+    log.record(&act("show", "{\"kind\":\"state\"}", None))
+        .unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    let lines: Vec<serde_json::Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(lines[0]["conversations"], "emptied", "{text}");
+    assert!(lines[1].get("conversations").is_none(), "{text}");
+}
+
+/// **A held turn's answer and a setting name what they acted on**
+/// (`weaver-admin-operator-contract` sections 8.17 and 8.19, the record):
+/// the run and the turn as JSON strings, the channel and the conversation, a
+/// cleared one `null`. Perturbation: leave either out of the rendering and
+/// this fails.
+#[test]
+fn a_held_answer_and_a_setting_name_what_they_acted_on() {
+    let folder = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-log-held-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&*folder).unwrap();
+    let path = folder.join("admin.log");
+    let mut log = OperationsLog::open(&path, None).unwrap();
+    let mut released = act("release-turn", "{\"kind\":\"not_held\"}", None);
+    released.held = Some(("r-1".into(), "7".into()));
+    log.record(&released).unwrap();
+    let mut set = act("set-conversation", "{\"kind\":\"conversation_kept\"}", None);
+    set.setting = Some((3, None));
+    log.record(&set).unwrap();
+    let text = std::fs::read_to_string(&path).unwrap();
+    let lines: Vec<serde_json::Value> = text
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(
+        (&lines[0]["run"], &lines[0]["turn"]),
+        (&"r-1".into(), &"7".into())
+    );
+    assert_eq!(lines[1]["channel"], 3, "{text}");
+    assert_eq!(
+        lines[1].get("conversation"),
+        Some(&serde_json::Value::Null),
+        "a clear spells its null: {text}"
+    );
+    assert!(lines[1].get("run").is_none(), "{text}");
 }
 
 /// **A `gate-adopt`'s line names what failed after its commit**, per Spec

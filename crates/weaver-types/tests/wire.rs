@@ -116,6 +116,37 @@ fn the_boxed_payloads_cross_as_the_payloads_do() {
     assert_eq!(state, back);
 }
 
+/// **The enter always carries `conversations`** (`weaver-types-Spec`
+/// section 4.2, `weaver-admin-harness-contract` section 3): `[]` where no
+/// channel has one, each line as admin keeps it, and an enter without the
+/// member refuses at the parse, as every member the enter always carries
+/// does. Perturbation: give the member a default, and the stripped enter
+/// parses.
+#[test]
+fn the_enter_always_carries_the_conversations() {
+    let mut payload = sample_enter_payload();
+    let json = serde_json::to_value(&payload).expect("serializes");
+    assert_eq!(json["conversations"], serde_json::json!([]));
+    payload.conversations = vec![weaver_types::conversation::ConversationLine {
+        channel: 2,
+        conversation: "c-1".into(),
+        uid: 1000,
+    }];
+    let json = serde_json::to_value(&payload).expect("serializes");
+    assert_eq!(
+        json["conversations"],
+        serde_json::json!([{"channel": 2, "conversation": "c-1", "uid": 1000}])
+    );
+    let mut stripped = json.clone();
+    stripped
+        .as_object_mut()
+        .expect("an object")
+        .remove("conversations");
+    assert!(serde_json::from_value::<weaver_types::EnterPayload>(stripped).is_err());
+    let back: weaver_types::EnterPayload = serde_json::from_value(json).expect("parses");
+    assert_eq!(back, payload);
+}
+
 /// An unknown payload kind refuses rather than defaulting, the same refusal
 /// posture the message model holds.
 #[test]
@@ -403,12 +434,14 @@ fn the_decode_refuses_the_noncanonical_forms() {
         let frame = weaver_types::TurnFrame {
             octets: bad.to_string(),
             dialer: None,
+            dialer_groups: None,
         };
         assert!(frame.octets().is_none(), "{bad:?} decoded as canonical");
     }
     let canonical = weaver_types::TurnFrame {
         octets: "QUI=".to_string(),
         dialer: None,
+        dialer_groups: None,
     };
     assert_eq!(canonical.octets().expect("canonical"), b"AB");
 }
@@ -487,17 +520,31 @@ fn a_refusal_reason_quotes_client_content_within_the_echo_bound() {
     assert!(marker.starts_with("256 of "), "{marker}");
 }
 
-/// **The dialer rides an inbound frame and is absent from a response**, per
-/// `weaver-harness-gate-contract` section 2 on the ruling of 2026-10-06: a
-/// frame carried from a dialer serializes the member, a frame carried with
-/// none omits it, and a line without the member reads as none, so a gate
-/// built before the member still parses. Perturbation: drop the serde
-/// default and the member-less line refuses.
+/// **The dialer and its groups ride an inbound frame and are absent from a
+/// response**, per `weaver-harness-gate-contract` section 2 on the rulings of
+/// 2026-10-06 and 2026-12-17: a frame carried from a
+/// dialer serializes both members, its groups as an array even where empty, a
+/// frame carried with none omits both, and a line without them reads as none,
+/// so a gate built before a member still parses. Perturbation: drop the serde
+/// default and the member-less line refuses; skip an empty group list and the
+/// second line differs.
 #[test]
 fn the_dialer_rides_inbound_frames_only() {
-    let inbound = weaver_types::TurnFrame::carry_from(b"AB", 1000);
+    let inbound = weaver_types::TurnFrame::carry_from(b"AB", 1000, vec![5, 900]);
     let bytes = serde_json::to_string(&inbound).expect("serializes");
-    assert_eq!(bytes, r#"{"octets":"QUI=","dialer":1000}"#);
+    assert_eq!(
+        bytes,
+        r#"{"octets":"QUI=","dialer":1000,"dialer_groups":[5,900]}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&weaver_types::TurnFrame::carry_from(
+            b"AB",
+            1000,
+            Vec::new()
+        ))
+        .expect("serializes"),
+        r#"{"octets":"QUI=","dialer":1000,"dialer_groups":[]}"#
+    );
     let back: weaver_types::TurnFrame = serde_json::from_str(&bytes).expect("returns");
     assert_eq!(back, inbound);
     let response = weaver_types::TurnFrame::carry(b"AB");
@@ -508,6 +555,33 @@ fn the_dialer_rides_inbound_frames_only() {
     let bare: weaver_types::TurnFrame =
         serde_json::from_str(r#"{"octets":"QUI="}"#).expect("a member-less line reads");
     assert_eq!(bare.dialer, None);
+    assert_eq!(bare.dialer_groups, None);
+}
+
+/// **A frame carrying `dialer_groups` reads in a party built before the
+/// member** (`weaver-harness-gate-contract` section 2: a harness below the
+/// loop seam's version 6 ignores it): the frame as the floor declared it
+/// before the member, a mirror here, reads the gate's frame with its octets
+/// and dialer, because the frame denies no unknown member. Perturbation: give
+/// the mirror `deny_unknown_fields`, as the frame would need to refuse the
+/// member, and this fails.
+#[test]
+fn a_frame_carrying_groups_reads_where_the_member_is_unknown() {
+    #[derive(serde::Deserialize)]
+    struct BeforeGroups {
+        octets: String,
+        #[serde(default)]
+        dialer: Option<u32>,
+    }
+    let carried = serde_json::to_string(&weaver_types::TurnFrame::carry_from(
+        b"AB",
+        1000,
+        vec![900, 1000],
+    ))
+    .expect("serializes");
+    let read: BeforeGroups = serde_json::from_str(&carried).expect("reads");
+    assert_eq!(read.octets, "QUI=");
+    assert_eq!(read.dialer, Some(1000));
 }
 
 /// The label trio round-trips through bytes, per `weaver-types-Spec` section
@@ -829,6 +903,7 @@ fn the_lifecycle_vocabulary_round_trips() {
 /// One enter payload, the shape every enter test starts from.
 fn sample_enter_payload() -> weaver_types::EnterPayload {
     weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: weaver_types::SessionId("s-1".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -878,6 +953,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
         wires: None,
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     }
 }
 
@@ -1403,7 +1479,7 @@ fn a_seeding_enter_carries_its_prompt_and_no_instruction() {
     let mut seeding = sample_enter_payload();
     let instruction = seeding.spu_instruction.take();
     seeding.binding = weaver_types::EnterBinding::Seeding {
-        prompt: "You are Ada.".into(),
+        prompt: Some("You are Ada.".into()),
         entries: None,
     };
     let json = serde_json::to_value(&seeding).unwrap();
@@ -1428,6 +1504,43 @@ fn a_seeding_enter_carries_its_prompt_and_no_instruction() {
     assert!(!bare.well_formed(), "Serving without an instruction");
 }
 
+/// **The laid loops ride a serving enter alone, of their shape**
+/// (`weaver-types-Spec` section 4, the enter's `loops`): a serving enter
+/// carrying two in name order is well formed, and one carrying them out of
+/// order, or a `Seeding` or diagnostic enter carrying any, is not, so the
+/// harness refuses it `Malformed` before anything is taken. Perturbation: let
+/// `well_formed` read no loop, and every row but the first is admitted.
+#[test]
+fn the_laid_loops_ride_a_serving_enter_alone() {
+    let laid = |name: &str| weaver_types::laid_loop::LaidLoop {
+        name: name.into(),
+        file: format!("/etc/weaver/a1/loop/{name}.py"),
+        sha256: "ab".repeat(32),
+        max_decodes: 8,
+    };
+    let mut serving = sample_enter_payload();
+    serving.loops = vec![laid("default"), laid("triage")];
+    assert!(serving.well_formed(), "a serving enter carrying two");
+    let mut reversed = serving.clone();
+    reversed.loops.reverse();
+    assert!(!reversed.well_formed(), "out of name order");
+    let mut seeding = serving.clone();
+    seeding.spu_instruction = None;
+    seeding.binding = weaver_types::EnterBinding::Seeding {
+        prompt: Some("You are Ada.".into()),
+        entries: None,
+    };
+    assert!(!seeding.well_formed(), "a Seeding enter carrying loops");
+    seeding.loops.clear();
+    assert!(seeding.well_formed(), "a Seeding enter carrying none");
+    let mut diagnostic = serving.clone();
+    diagnostic.binding = weaver_types::EnterBinding::Diagnostic;
+    assert!(
+        !diagnostic.well_formed(),
+        "a diagnostic enter carrying loops"
+    );
+}
+
 /// **A state-form seed's enter names its entries by digest and count**
 /// (`weaver-types-Spec` section 4, the widened seed): the member reads back as
 /// written, a count of zero still crosses, and the prompt-form enter above
@@ -1442,7 +1555,7 @@ fn a_state_form_seeding_enter_names_its_entries() {
         let mut seeding = sample_enter_payload();
         seeding.spu_instruction = None;
         seeding.binding = weaver_types::EnterBinding::Seeding {
-            prompt: "You are Ada.".into(),
+            prompt: Some("You are Ada.".into()),
             entries: Some(weaver_types::SeedEntries {
                 sha256: digest.into(),
                 count,
@@ -1457,6 +1570,35 @@ fn a_state_form_seeding_enter_names_its_entries() {
         assert_eq!(back, seeding);
         assert!(seeding.well_formed());
     }
+}
+
+/// **A tables-form `Seeding` enter carries no prompt** (`weaver-types-Spec`
+/// section 4.2, `weaver-admin-harness-contract` section 3): the binding spells
+/// `{"kind":"seeding","entries":...}` with no `prompt` member, reads back as
+/// written, and is well formed with no instruction.
+///
+/// Perturbation: drop `skip_serializing_if` from `Seeding`'s `prompt`, and the
+/// binding gains `"prompt":null`.
+#[test]
+fn a_tables_form_seeding_enter_carries_no_prompt() {
+    let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let mut tables = sample_enter_payload();
+    tables.spu_instruction = None;
+    tables.binding = weaver_types::EnterBinding::Seeding {
+        prompt: None,
+        entries: Some(weaver_types::SeedEntries {
+            sha256: digest.into(),
+            count: 9,
+        }),
+    };
+    let json = serde_json::to_value(&tables).unwrap();
+    assert_eq!(
+        json["binding"],
+        serde_json::json!({"kind": "seeding", "entries": {"sha256": digest, "count": 9}})
+    );
+    let back: weaver_types::EnterPayload = serde_json::from_value(json).unwrap();
+    assert_eq!(back, tables);
+    assert!(tables.well_formed());
 }
 
 /// **An enter names the act records it hands by digest and count**
@@ -1641,6 +1783,11 @@ fn lay_schema_answers_keep_their_wire_shapes() {
             None,
             r#"{"kind":"schema_refused","cause":"grammar"}"#,
         ),
+        (
+            SchemaInput::Routes,
+            None,
+            r#"{"kind":"schema_refused","cause":"routes"}"#,
+        ),
     ];
     for (cause, field, expected) in refusals {
         let refusal = LifecycleRefusal::SchemaRefused { cause, field };
@@ -1669,4 +1816,117 @@ fn a_turn_line_naming_a_scale_refuses() {
         );
     }
     assert!(weaver_types::TurnRequest::parse(br#"{"text":"hi"}"#).is_ok());
+}
+
+/// **`install-state`'s refusal of the nine tables' rows keeps its wire
+/// shape** (`weaver-admin-operator-contract` section 8.16, the planning
+/// seat's answer of 2026-12-17): flat, `cause` `check`, then `table`, `row`,
+/// `check` and `column`, each absent where it does not apply, and each line
+/// decodes back to itself. Perturbation: drop `skip_serializing_if` from any
+/// member and a line gains a `null`.
+#[test]
+fn tables_refused_keeps_its_wire_shape() {
+    use weaver_types::{LifecycleRefusal, TablesInput};
+    let refusal = |table: &str, row: Option<u64>, check: &str, column: Option<&str>| {
+        LifecycleRefusal::TablesRefused {
+            cause: TablesInput::Check,
+            table: Some(table.into()),
+            row,
+            check: Some(check.into()),
+            column: column.map(Into::into),
+        }
+    };
+    for (refused, expected) in [
+        (
+            refusal("gate_input", Some(0), "action_fits", None),
+            r#"{"kind":"tables_refused","cause":"check","table":"gate_input","row":0,"check":"action_fits"}"#,
+        ),
+        (
+            refusal("routes", Some(2), "spelling", Some("caller_kind")),
+            r#"{"kind":"tables_refused","cause":"check","table":"routes","row":2,"check":"spelling","column":"caller_kind"}"#,
+        ),
+        (
+            refusal("routes", None, "routes_empty", None),
+            r#"{"kind":"tables_refused","cause":"check","table":"routes","check":"routes_empty"}"#,
+        ),
+        (
+            refusal("ledger", Some(1), "origin", Some("origin")),
+            r#"{"kind":"tables_refused","cause":"check","table":"ledger","row":1,"check":"origin","column":"origin"}"#,
+        ),
+    ] {
+        let line = serde_json::to_string(&refused).unwrap();
+        assert_eq!(line, expected);
+        assert_eq!(
+            serde_json::from_str::<LifecycleRefusal>(&line).unwrap(),
+            refused
+        );
+    }
+}
+
+/// **`install-tables`' answer and refusals keep their wire shape**
+/// (`weaver-admin-operator-contract` section 8.18, and the planning seat's
+/// answer of 2026-12-17): `TablesInstalled` names the sha256, the
+/// byte count and the save point; `NoSavePoint` is its kind alone; and
+/// `TablesRefused` names `frame`, `digest`, `encoding` or `entries` as its
+/// cause, `table` beside `entries` where the entry is one of the nine's and
+/// absent otherwise. Each line decodes back to itself.
+///
+/// Perturbation: rename a cause, and its line differs.
+#[test]
+fn install_tables_answer_and_refusals_keep_their_wire_shape() {
+    use weaver_types::{LifecycleAnswer, LifecycleRefusal, TablesInput};
+    let digest = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    let installed = LifecycleAnswer::TablesInstalled {
+        sha256: digest.into(),
+        bytes: 5120,
+        save_point: "n1.save-point".into(),
+    };
+    let line = serde_json::to_string(&installed).unwrap();
+    assert_eq!(
+        line,
+        format!(
+            r#"{{"kind":"tables_installed","sha256":"{digest}","bytes":5120,"save_point":"n1.save-point"}}"#
+        )
+    );
+    assert_eq!(
+        serde_json::from_str::<LifecycleAnswer>(&line).unwrap(),
+        installed
+    );
+    let refusal = |cause: TablesInput, table: Option<&str>| LifecycleRefusal::TablesRefused {
+        cause,
+        table: table.map(Into::into),
+        row: None,
+        check: None,
+        column: None,
+    };
+    for (refused, expected) in [
+        (LifecycleRefusal::NoSavePoint, r#"{"kind":"no_save_point"}"#),
+        (
+            refusal(TablesInput::Frame, None),
+            r#"{"kind":"tables_refused","cause":"frame"}"#,
+        ),
+        (
+            refusal(TablesInput::Digest, None),
+            r#"{"kind":"tables_refused","cause":"digest"}"#,
+        ),
+        (
+            refusal(TablesInput::Encoding, None),
+            r#"{"kind":"tables_refused","cause":"encoding"}"#,
+        ),
+        (
+            refusal(TablesInput::Entries, Some("tools")),
+            r#"{"kind":"tables_refused","cause":"entries","table":"tools"}"#,
+        ),
+        (
+            refusal(TablesInput::Entries, None),
+            r#"{"kind":"tables_refused","cause":"entries"}"#,
+        ),
+    ] {
+        let line = serde_json::to_string(&refused).unwrap();
+        assert_eq!(line, expected);
+        assert_eq!(
+            serde_json::from_str::<LifecycleRefusal>(&line).unwrap(),
+            refused
+        );
+    }
 }

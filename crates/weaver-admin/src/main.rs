@@ -42,7 +42,9 @@ mod agent_cgroup;
 mod channel;
 mod conclusion;
 mod containment;
+mod conversations;
 mod gate_con;
+mod held_turn;
 mod inventory;
 mod log;
 mod loop_folder;
@@ -65,6 +67,7 @@ mod serving_observe;
 #[allow(dead_code)]
 mod serving_plan;
 mod stop_exchange;
+mod tables_install;
 // Complete replacement component, inactive until FOUNDATION-TRANSITION cutover.
 #[allow(dead_code)]
 mod seed;
@@ -459,8 +462,10 @@ fn dispatch_with_plan(
 }
 
 /// **One verb, dispatched and recorded**, with `input` the standard input
-/// only `install-loop`, `gate-adopt`, `seed` and `restore` read (Spec
-/// section 2).
+/// the lines that read it read (Spec section 2): `install-loop`,
+/// `read-loop`, `remove-loop`, `gate-adopt`, `install-state`, `seed`,
+/// `install-tables`, `lay-schema`, the held turn's two, `set-conversation`
+/// and `restore`.
 fn dispatch_said(
     config: &ServiceConfig,
     request: surface::Request,
@@ -535,6 +540,22 @@ fn dispatch_said(
             )
             .map(Said::from),
         ),
+        surface::Request::ReleaseTurn(_) => (
+            "release-turn",
+            held_turn::answer(config, weaver_types::HoldAnswer::Release, input).map(Said::from),
+        ),
+        surface::Request::RefuseTurn(_) => (
+            "refuse-turn",
+            held_turn::answer(config, weaver_types::HoldAnswer::Refuse, input).map(Said::from),
+        ),
+        surface::Request::SetConversation(_) => (
+            "set-conversation",
+            conversations::set(config, input).map(Said::from),
+        ),
+        surface::Request::InstallTables(agent) => (
+            "install-tables",
+            tables_install::install(config, &agent, input, &mut entries_laid).map(Said::from),
+        ),
         surface::Request::LaySchema(_) => (
             "lay-schema",
             schema_lay::lay(config, input, &mut laid, &mut schema_wrote).map(Said::from),
@@ -544,7 +565,11 @@ fn dispatch_said(
             "gate-adopt",
             gate_adopt(config, input, &mut laid, &mut after).map(Said::from),
         ),
-        surface::Request::ReadLoop(agent) => ("read-loop", read_loop(config, &agent)),
+        surface::Request::ReadLoop(agent) => ("read-loop", read_loop(config, &agent, input)),
+        surface::Request::RemoveLoop(agent) => (
+            "remove-loop",
+            remove_loop(config, &agent, input, &mut laid).map(Said::from),
+        ),
         surface::Request::ReadPrompt(_) => ("read-prompt", read_prompt(config)),
         surface::Request::ListSavePoints(_) => {
             ("list-save-points", list_save_points(config).map(Said::from))
@@ -687,9 +712,14 @@ fn dispatch_answer(
         surface::Request::InstallLoop(_)
         | surface::Request::InstallState(_)
         | surface::Request::Seed(_)
+        | surface::Request::InstallTables(_)
+        | surface::Request::ReleaseTurn(_)
+        | surface::Request::RefuseTurn(_)
+        | surface::Request::SetConversation(_)
         | surface::Request::LaySchema(_)
         | surface::Request::Restore(_)
         | surface::Request::ReadLoop(_)
+        | surface::Request::RemoveLoop(_)
         | surface::Request::ReadPrompt(_)
         | surface::Request::ListSavePoints(_)
         | surface::Request::GateKey(_)
@@ -728,27 +758,40 @@ fn loop_place(
     Ok((folder, group.gid.as_raw()))
 }
 
-/// **`install-loop`**, per Spec section 4: the frame on `input` judged
-/// first, then the invocation lock, then the install. From the replace on,
-/// `laid` names what stands, for the outcome's `admin.log` line.
+/// **`install-loop`**, per Spec section 4 (several loops, by name): the
+/// frame on `input` judged first, its line naming the loop and its cap, then
+/// the invocation lock, then the install of that one loop. From the wire
+/// file's replace on, `laid` names what stands, for the outcome's
+/// `admin.log` line, which names the loop and its cap.
 fn install_loop(
     config: &ServiceConfig,
     agent: &AgentName,
     input: impl std::io::Read,
     laid: &mut Option<(String, u64)>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
-    let frame =
-        loop_folder::read_frame(input).map_err(|cause| LifecycleRefusal::LoopRefused { cause })?;
+    let (frame, named) = loop_folder::read_loop_frame(input).map_err(|cause| {
+        diag!("weaver-admin: install-loop: the frame on standard input does not judge ({cause:?})");
+        LifecycleRefusal::LoopRefused { cause }
+    })?;
+    loop_folder::note_named(&named.name, Some(named.max_decodes));
     let _invocation =
         start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::InstallLoop)?;
     let (folder, group) = loop_place(config, agent)?;
     let bytes = frame.bytes.len() as u64;
-    match loop_folder::install(&folder, nix::unistd::geteuid().as_raw(), group, &frame) {
+    match loop_folder::install(
+        &folder,
+        nix::unistd::geteuid().as_raw(),
+        group,
+        &frame,
+        &named,
+    ) {
         Ok(()) => {
             *laid = Some((frame.sha256.clone(), bytes));
             Ok(LifecycleAnswer::LoopInstalled {
                 sha256: frame.sha256,
                 bytes,
+                name: named.name,
+                max_decodes: named.max_decodes,
             })
         }
         Err(refused) => {
@@ -756,7 +799,13 @@ fn install_loop(
             if refused.laid {
                 *laid = Some((frame.sha256, bytes));
             }
-            Err(LifecycleRefusal::BoundaryUnverified)
+            Err(if refused.count {
+                LifecycleRefusal::LoopRefused {
+                    cause: weaver_types::LoopInput::Count,
+                }
+            } else {
+                LifecycleRefusal::BoundaryUnverified
+            })
         }
     }
 }
@@ -816,12 +865,42 @@ fn gate_adopt_with(
     Ok(adopted.answer)
 }
 
-/// **`read-loop`**, per Spec section 4: no lock, the load's own judge, and
-/// the bytes it read after the answer's line.
-fn read_loop(config: &ServiceConfig, agent: &AgentName) -> Result<Said, LifecycleRefusal> {
-    // **The agent's folder is judged first, as the load judges it**, so a
-    // read tells why a load would refuse. Then an agent's folder or `loop/`
-    // that does not stand holds no loop, whatever the agent's group.
+/// **`read-loop`'s line**: read to its end within its bound, or
+/// `LoopRefused` naming `input`, said on standard error.
+fn read_loop_input(
+    verb: &str,
+    mut input: impl std::io::Read,
+) -> Result<weaver_types::laid_loop::LoopRead, LifecycleRefusal> {
+    let refused = |why: &str| {
+        diag!("weaver-admin: {verb}: the standard input names no loop: {why}");
+        LifecycleRefusal::LoopRefused {
+            cause: weaver_types::LoopInput::Input,
+        }
+    };
+    let mut bytes = Vec::new();
+    let mut chunk = [0u8; 256];
+    loop {
+        match input.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                bytes.extend_from_slice(&chunk[..n]);
+                if bytes.len() > weaver_types::laid_loop::READ_INPUT_BOUND {
+                    return Err(refused("it passes 128 bytes"));
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(refused(&format!("it does not read ({e})"))),
+        }
+    }
+    weaver_types::laid_loop::read_loop_line(&bytes).map_err(refused)
+}
+
+/// **Whether the agent's `loop/` stands**, for `read-loop` and `remove-loop`
+/// (Spec section 4): the agent's folder judged first, as the load judges it,
+/// so a read or a removal tells why a load would refuse. Then an agent's
+/// folder or `loop/` that does not stand holds no loop, whatever the agent's
+/// group.
+fn loop_folder_stands(config: &ServiceConfig, agent: &AgentName) -> Result<bool, LifecycleRefusal> {
     let Some(folder) = loop_folder::agent_folder(&config.root, &agent.0) else {
         diag!(
             "weaver-admin: the agent's root {} has no folder two levels above it",
@@ -832,28 +911,119 @@ fn read_loop(config: &ServiceConfig, agent: &AgentName) -> Result<Said, Lifecycl
     if std::fs::symlink_metadata(&folder).is_ok() {
         judge_ancestors(&folder, &[nix::unistd::geteuid().as_raw(), 0])?;
     }
-    match loop_folder::loop_stands(&folder, nix::unistd::geteuid().as_raw()) {
-        Ok(true) => {}
-        Ok(false) => return Ok(Said::from(LifecycleAnswer::NoLoop)),
-        Err(why) => {
-            diag!("weaver-admin: {why}");
-            return Err(LifecycleRefusal::BoundaryUnverified);
-        }
+    loop_folder::loop_stands(&folder, nix::unistd::geteuid().as_raw()).map_err(|why| {
+        diag!("weaver-admin: {why}");
+        LifecycleRefusal::BoundaryUnverified
+    })
+}
+
+/// **`remove-loop`**, per Spec section 4 (several loops, by name): its one
+/// line, `{"name":"<name>"}` alone, read first as `read-loop`'s is, then
+/// the invocation lock, then the removal of that one loop. `NoLoop` where
+/// it is not laid; `LoopRemoved` naming it otherwise, with `laid` naming the
+/// removed wire file's sha256 and byte count for the act's `admin.log`
+/// line. Removing the last loop is allowed: a serving load then refuses, as
+/// one with no loop laid does.
+fn remove_loop(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    input: impl std::io::Read,
+    laid: &mut Option<(String, u64)>,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let weaver_types::laid_loop::LoopRead::Named(name) = read_loop_input("remove-loop", input)?
+    else {
+        diag!(
+            "weaver-admin: remove-loop: the standard input asks the list, and a removal names one loop"
+        );
+        return Err(LifecycleRefusal::LoopRefused {
+            cause: weaver_types::LoopInput::Input,
+        });
+    };
+    loop_folder::note_named(&name, None);
+    let _invocation =
+        start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::RemoveLoop)?;
+    if !loop_folder_stands(config, agent)? {
+        return Ok(LifecycleAnswer::NoLoop);
     }
     let (folder, group) = loop_place(config, agent)?;
-    match loop_folder::judge_reading(&folder, nix::unistd::geteuid().as_raw(), group) {
-        Ok(None) => Ok(Said::from(LifecycleAnswer::NoLoop)),
-        Ok(Some(judged)) => Ok(Said {
-            answer: LifecycleAnswer::LoopLaid {
-                sha256: judged.election.sha256.clone(),
-                bytes: judged.bytes.len() as u64,
-                laid: judged.laid(),
-            },
-            after: judged.bytes,
-        }),
+    remove_named(&folder, group, name, laid)
+}
+
+/// **The removal past the agent's group** (Spec section 4, `remove-loop`,
+/// steps 3 to 5): the loop named removed from `folder` under `group`, `laid`
+/// naming the removed wire file's sha256 and byte count for the act's
+/// `admin.log` line where one was removed.
+fn remove_named(
+    folder: &std::path::Path,
+    group: u32,
+    name: String,
+    laid: &mut Option<(String, u64)>,
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    match loop_folder::remove(folder, nix::unistd::geteuid().as_raw(), group, &name) {
+        Ok(None) => Ok(LifecycleAnswer::NoLoop),
+        Ok(Some(removed)) => {
+            *laid = Some(removed);
+            Ok(LifecycleAnswer::LoopRemoved { name })
+        }
         Err(why) => {
             diag!("weaver-admin: {why}");
             Err(LifecycleRefusal::BoundaryUnverified)
+        }
+    }
+}
+
+/// **`read-loop`**, per Spec section 4 (several loops, by name): its one
+/// line read first, then no lock, the load's own judge, and the bytes of the
+/// loop named after the answer's line, or every laid loop listed with none.
+fn read_loop(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    input: impl std::io::Read,
+) -> Result<Said, LifecycleRefusal> {
+    let asked = read_loop_input("read-loop", input)?;
+    if let weaver_types::laid_loop::LoopRead::Named(name) = &asked {
+        loop_folder::note_named(name, None);
+    }
+    let none = || match asked {
+        weaver_types::laid_loop::LoopRead::Named(_) => LifecycleAnswer::NoLoop,
+        weaver_types::laid_loop::LoopRead::List => {
+            LifecycleAnswer::LoopsListed { loops: Vec::new() }
+        }
+    };
+    if !loop_folder_stands(config, agent)? {
+        return Ok(Said::from(none()));
+    }
+    let (folder, group) = loop_place(config, agent)?;
+    let owner = nix::unistd::geteuid().as_raw();
+    let refused = |why: String| {
+        diag!("weaver-admin: {why}");
+        LifecycleRefusal::BoundaryUnverified
+    };
+    match &asked {
+        weaver_types::laid_loop::LoopRead::Named(name) => {
+            match loop_folder::judge_named(&folder, owner, group, name).map_err(refused)? {
+                None => Ok(Said::from(none())),
+                Some(judged) => Ok(Said {
+                    answer: LifecycleAnswer::LoopLaid {
+                        sha256: judged.election.sha256.clone(),
+                        bytes: judged.bytes.len() as u64,
+                        laid: judged.laid(),
+                        name: judged.name.clone(),
+                        max_decodes: judged.max_decodes,
+                    },
+                    after: judged.bytes,
+                }),
+            }
+        }
+        weaver_types::laid_loop::LoopRead::List => {
+            let judged = loop_folder::judge_laid(&folder, owner, group).map_err(refused)?;
+            Ok(Said::from(LifecycleAnswer::LoopsListed {
+                loops: judged
+                    .unwrap_or_default()
+                    .iter()
+                    .map(loop_folder::Judged::listed)
+                    .collect(),
+            }))
         }
     }
 }
@@ -1395,6 +1565,13 @@ fn take_inventory_seeding(
     agent: &AgentName,
     seeding: Option<SeedingBinding<'_>>,
 ) -> Result<inventory::Inventory, LifecycleRefusal> {
+    #[cfg(test)]
+    if let Some(inventory) = TEST_INVENTORIES.with(|queued| {
+        let mut queued = queued.borrow_mut();
+        (!queued.is_empty()).then(|| queued.remove(0))
+    }) {
+        return Ok(inventory);
+    }
     judge_reader(&config.require_boundary()?.reader, agent)?;
     let inventory = room_inventory(config, agent)?;
     judged_inventory(config, agent, inventory, seeding)
@@ -1403,7 +1580,7 @@ fn take_inventory_seeding(
 /// **What a `Seeding` binding carries into the inventory**: the prompt's
 /// text, and under the state form the digest and count the enter names the
 /// entries' memfd by.
-type SeedingBinding<'a> = (&'a str, Option<&'a weaver_types::SeedEntries>);
+type SeedingBinding<'a> = (Option<&'a str>, Option<&'a weaver_types::SeedEntries>);
 
 /// **The inventory's last judgment, the loop's**: the reader and the room's
 /// inventory are judged before it, for every verb alike. Where the verb is
@@ -1423,6 +1600,16 @@ fn judged_inventory(
     }
     judge_loop(config, agent, &mut inventory)?;
     judge_laid_schema(config, &mut inventory)?;
+    // **A serving load hands every channel's conversation on the enter**
+    // (Spec section 4, a channel's conversation), read under the run lock
+    // where the load takes it: a file that does not judge refuses
+    // `ConfigInvalid` naming `conversations`.
+    if matches!(
+        inventory.binding,
+        weaver_types::EnterBinding::Serving { .. }
+    ) {
+        inventory.conversations = conversations::read(config.territory_fd()?, config.access_gid)?;
+    }
     Ok(inventory)
 }
 
@@ -1451,14 +1638,17 @@ fn judge_laid_schema(
     Ok(())
 }
 
-/// **The loop admin finds standing, judged by `validate` and `load`**, per
-/// Spec section 4: under a serving binding the agent's own folder beside the
-/// config base is looked in for `loop/`, and where it stands in its shape
-/// the enter carries the wire file's path and digest. **Every serving agent
-/// runs a Python loop**, so where the folder or `loop/` does not stand the
-/// binding refuses `ConfigInvalid` naming `loop`, said on standard error, and
-/// no run starts. A piece out of its shape refuses `BoundaryUnverified`, said
-/// on standard error. A diagnostic binding looks at nothing and carries none.
+/// **The loops admin finds laid, judged by `validate` and `load`**, per Spec
+/// section 4 (several loops, by name): under a serving binding the agent's
+/// own folder beside the config base is looked in for `loop/`, and where it
+/// stands in its shape the enter carries every laid loop, by name with its
+/// path, digest and cap, and names in `wires` the one the run composes with
+/// until the loop's routing lands: `default` where it is laid, else the
+/// first by name. **Every serving agent runs a Python loop**, so where the
+/// folder or `loop/` does not stand, or it holds no loop, the binding refuses
+/// `ConfigInvalid` naming `loop`, said on standard error, and no run starts.
+/// A piece out of its shape refuses `BoundaryUnverified`, said on standard
+/// error. A diagnostic binding looks at nothing and carries none.
 fn judge_loop(
     config: &ServiceConfig,
     agent: &AgentName,
@@ -1492,12 +1682,18 @@ fn judge_loop(
             );
             LifecycleRefusal::BoundaryUnverified
         })?;
-    let judged = loop_folder::judge(&folder, nix::unistd::geteuid().as_raw(), group.gid.as_raw())
-        .map_err(|why| {
-        diag!("weaver-admin: {why}");
-        LifecycleRefusal::BoundaryUnverified
-    })?;
-    let Some(wires) = judged else {
+    let judged =
+        loop_folder::judge_laid(&folder, nix::unistd::geteuid().as_raw(), group.gid.as_raw())
+            .map_err(|why| {
+                diag!("weaver-admin: {why}");
+                LifecycleRefusal::BoundaryUnverified
+            })?
+            .unwrap_or_default();
+    let Some(composed) = judged
+        .iter()
+        .find(|one| one.name == weaver_types::laid_loop::DEFAULT_NAME)
+        .or_else(|| judged.first())
+    else {
         diag!(
             "weaver-admin: config invalid: no loop is laid in {}, and a serving agent runs one",
             folder.join("loop").display()
@@ -1506,7 +1702,8 @@ fn judge_loop(
             field: Some(weaver_types::FieldName("loop".into())),
         });
     };
-    inventory.wires = Some(wires);
+    inventory.wires = Some(composed.election.clone());
+    inventory.loops = judged.iter().map(loop_folder::Judged::laid_loop).collect();
     Ok(())
 }
 
@@ -1628,6 +1825,57 @@ fn take_inventory_from(
 ) -> Result<inventory::Inventory, LifecycleRefusal> {
     let boundary = inventory_boundary(config, agent)?;
     inventory::take_inventory(agent, source, &boundary)
+}
+
+/// **The agent's own principal** for the routes' check
+/// (`state-management-spec-15` VB-ROUTE): its uid and every group its worker
+/// can hold, from the sources [`agent_gids`] reads, so a route naming any of
+/// them refuses. An account that does not resolve refuses
+/// `BoundaryUnverified`, as the boundary does, and so does a group lookup
+/// that fails: [`agent_gids`] drops a failed source, the narrower set that
+/// refuses more in the denial walk, but a narrower set here admits a route
+/// naming a group the lookup missed ([`principal_gids`]).
+pub(crate) fn agent_principal(
+    agent: &AgentName,
+) -> Result<prompt_seed::AgentPrincipal, LifecycleRefusal> {
+    #[cfg(test)]
+    if let Some(principal) = TEST_PRINCIPAL.with(|principal| principal.borrow().clone()) {
+        return Ok(principal);
+    }
+    let user = nix::unistd::User::from_name(&inventory::identity_for(agent))
+        .ok()
+        .flatten()
+        .ok_or(LifecycleRefusal::BoundaryUnverified)?;
+    let named = nix::unistd::Group::from_name(&user.name)
+        .map(|group| group.map(|group| group.gid.as_raw()))
+        .map_err(drop);
+    let supplementary = std::ffi::CString::new(user.name.as_str())
+        .map_err(drop)
+        .and_then(|name| nix::unistd::getgrouplist(&name, user.gid).map_err(drop))
+        .map(|groups| groups.into_iter().map(|gid| gid.as_raw()).collect());
+    let gids = principal_gids(user.gid.as_raw(), named, supplementary).ok_or_else(|| {
+        diag!(
+            "weaver-admin: the agent's groups did not read whole, so the routes' check of its own principal cannot be judged"
+        );
+        LifecycleRefusal::BoundaryUnverified
+    })?;
+    Ok(prompt_seed::AgentPrincipal {
+        uid: user.uid.as_raw(),
+        gids,
+    })
+}
+
+/// **The agent's groups for the routes' check, or none where a source
+/// failed**: the three sources [`agent_gids`] joins, but a failed lookup
+/// answers no set rather than a narrower one, since the check refuses a route
+/// only by a group it holds. A group named for the identity that does not
+/// exist is no failure.
+fn principal_gids(
+    primary: u32,
+    named: Result<Option<u32>, ()>,
+    supplementary: Result<Vec<u32>, ()>,
+) -> Option<Vec<u32>> {
+    Some(merge_gids(primary, named.ok()?, &supplementary.ok()?))
 }
 
 /// Host facts shared by legacy and replacement authoring inventory.
@@ -1787,6 +2035,24 @@ thread_local! {
     static TEST_WORKER_UID: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
 
+#[cfg(test)]
+thread_local! {
+    /// **Test-only: the inventories the next takes answer, in order**, in
+    /// place of reading the agent's root, so a test drives a verb past its
+    /// inventory on a scratch root, whose accounts the box does not hold.
+    /// Empty, every take reads the root.
+    pub(crate) static TEST_INVENTORIES: std::cell::RefCell<Vec<inventory::Inventory>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+    /// **Test-only: the agent's principal**, answered in place of the
+    /// account lookup where set.
+    pub(crate) static TEST_PRINCIPAL: std::cell::RefCell<Option<prompt_seed::AgentPrincipal>> =
+        const { std::cell::RefCell::new(None) };
+    /// **Test-only: the load stands**, answering `Ok` at once where set, so
+    /// a test reads what a verb does once its run stood.
+    pub(crate) static TEST_LOAD_STANDS: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
+}
+
 /// **The coordination socket dialed, its peer judged the agent's worker**
 /// (#98, #140; Spec section 7): the expected uid is the worker account's,
 /// resolved by name as the start step resolves it, and the listening process
@@ -1915,6 +2181,10 @@ struct Standing {
     /// The run this load made the agent's cgroup for, once made: the
     /// rollback always ends that cgroup, whatever the marker says (6.1).
     cgroup_run: Option<String>,
+    /// **The `prompt` of the save point a tables-form run restores**, as its
+    /// manifest line holds it, which the run's own line keeps
+    /// (`weaver-admin-operator-contract` section 8.18, step 6).
+    restored_prompt: Option<save_points::LinePrompt>,
 }
 
 /// **`load` keeps one promise**, per Spec section 3 and the operator's ruling
@@ -1963,6 +2233,10 @@ fn run_load(
     seeding: Option<&Seeding<'_>>,
     laid: &mut Option<(String, u64)>,
 ) -> Result<(), LifecycleRefusal> {
+    #[cfg(test)]
+    if TEST_LOAD_STANDS.with(std::cell::Cell::get) {
+        return Ok(());
+    }
     let verb = seeding.map_or("load", |seeding| seeding.word.spelled());
     let run_directory = config.run_directory();
     // **The marker is read before anything stands, and a marker that does
@@ -1999,15 +2273,21 @@ fn run_load(
     // lock** (#743, Spec section 4, step 2), before the room is touched or
     // the copy laid: a declaration saved larger since step 2 would carry the
     // enter past one envelope.
+    // The tables form's own judgment, the declaration's `routes`, the entries
+    // and the checks, again here (`weaver-admin-operator-contract` section
+    // 8.18, step 2).
     if let Some(seeding) = seeding {
-        prompt_seed::judge_seeding(
-            config,
-            agent,
-            &inventory,
-            seeding.text,
-            seeding.entries,
-            seeding.word,
-        )?;
+        match seeding.text {
+            Some(text) => prompt_seed::judge_seeding(
+                config,
+                agent,
+                &inventory,
+                text,
+                seeding.entries,
+                seeding.word,
+            )?,
+            None => tables_install::judge(agent, &inventory, seeding.entries)?,
+        }
     }
     // **The publication opens the validate step, under the run lock**, per
     // Spec sections 3 and 6: what an unclean stop left in the room is
@@ -2015,7 +2295,10 @@ fn run_load(
     // Refused here only where the manifest or the directory refuses, which
     // the selection below would refuse too; a room with nothing to publish
     // is no refusal.
-    let selected = if seeding.is_some() {
+    let tables = seeding.is_some_and(|seeding| seeding.text.is_none());
+    let selected = if tables {
+        Some(select_for_tables(config, agent, verb, standing)?)
+    } else if seeding.is_some() {
         // **A `Seeding` run restores nothing** (Spec section 4, step 5): the
         // room is recovered as the load recovers it, and a room left
         // unpublished refuses as at the load, so no recovered save point
@@ -2024,26 +2307,29 @@ fn run_load(
         load_may_select_as(config, verb, deferred)?;
         // **The copy is laid once the room is recovered** (step 4), under
         // both locks.
-        if let Some(seeding) = seeding {
+        if let Some(frame) = seeding.and_then(|seeding| seeding.frame) {
             prompts::lay_copy(
                 config.territory_fd()?,
                 config.file_owner(),
-                &seeding.frame.sha256,
-                &seeding.frame.bytes,
+                &frame.sha256,
+                &frame.bytes,
             )?;
-            *laid = Some((
-                seeding.frame.sha256.clone(),
-                seeding.frame.bytes.len() as u64,
-            ));
+            *laid = Some((frame.sha256.clone(), frame.bytes.len() as u64));
         }
         None
     } else {
-        publish_then_select(config, agent)?
+        let selected = publish_then_select(config, agent)?;
+        // **A serving load settles an install's record** (Spec section 4, a
+        // channel's conversation): the room is published whole and this
+        // load holds the run lock, so nothing an earlier `Seeding` run took
+        // can still become a later load's.
+        conversations::settle(config);
+        selected
     };
     if let Some(selected) = selected.as_ref() {
         record(
             config,
-            "load",
+            verb,
             &format!(
                 "restoring {} ordinal {} {}",
                 selected.line.name,
@@ -2078,6 +2364,16 @@ fn run_load(
     }
     let worker_log = start::open_log(&config.worker_log(), Some(config.file_owner()))
         .map_err(|_| LifecycleRefusal::BoundaryUnverified)?;
+    // **An install's `Seeding` run empties the channels' conversations
+    // directly before it stands** (Spec section 4, a channel's conversation),
+    // every judgment and the selection passed: from here a save point the
+    // run takes may become the next load's, published at its leave or
+    // recovered later whatever the act answers, and its routes may number
+    // the channels otherwise. A file that will not go refuses with no run
+    // stood. A refusal before this point keeps every setting.
+    if seeding.is_some() {
+        conversations::mark_then_empty(config, verb)?;
+    }
     // **The run is minted before the agent's cgroup is made**, per Spec
     // section 7 and 6.1: the record names the run its load made it for, and
     // is written before the first constituent fork. The reference is this
@@ -2329,8 +2625,10 @@ fn replace_handed(config: &ServiceConfig, handing: &acts::Handing) {
 /// form the entries the enter's memfd carries (Spec section 4, steps 4 and
 /// 5).
 struct Seeding<'a> {
-    frame: &'a loop_folder::Frame,
-    text: &'a str,
+    /// The prompt's copy and its text, or none in the tables form, which
+    /// enters no prompt and keeps the restored one.
+    frame: Option<&'a loop_folder::Frame>,
+    text: Option<&'a str>,
     entries: Option<&'a prompt_seed::StateEntries>,
     /// The line the install was asked by, which the records name.
     word: prompt_seed::InstallWord,
@@ -2540,6 +2838,30 @@ fn open_marker(
 /// selected, and only then is the save point selected, per Spec section 4:
 /// the latest the manifest names, judged through the descriptor the member
 /// will inherit.
+/// **The tables form restores the save point the next load would seat**
+/// (`weaver-admin-operator-contract` section 8.18, steps 3 and 4): the room
+/// published as the load publishes it, a deferral refusing as there, then the
+/// latest selected and its line's `prompt` kept in `standing` for the run's
+/// own line, and `NoSavePoint` where none stands, since the first laying of
+/// the tables is `install-state`'s.
+fn select_for_tables(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    verb: &'static str,
+    standing: &mut Standing,
+) -> Result<save_points::Selected, LifecycleRefusal> {
+    let (_, deferred) = publish_from_room_noting(config, agent, &[])?;
+    load_may_select_as(config, verb, deferred)?;
+    let Some(selected) = select_save_point(config)? else {
+        diag!(
+            "weaver-admin: {verb}: no save point stands to restore; the first laying of the tables is install-state's"
+        );
+        return Err(LifecycleRefusal::NoSavePoint);
+    };
+    standing.restored_prompt = Some(selected.line.prompt.clone());
+    Ok(selected)
+}
+
 fn publish_then_select(
     config: &ServiceConfig,
     agent: &AgentName,
@@ -2585,6 +2907,12 @@ fn load_may_select_as(
 fn select_save_point(
     config: &ServiceConfig,
 ) -> Result<Option<save_points::Selected>, LifecycleRefusal> {
+    // #118: a test-only hook, kept beside the production code it observes:
+    // the manifest's owner a test's publication wrote it as.
+    #[cfg(test)]
+    if let Some((_, owner)) = TEST_PUBLICATION.with(std::cell::Cell::get) {
+        return save_points::select(config.save_points_fd()?, config.file_owner(), owner);
+    }
     save_points::select(
         config.save_points_fd()?,
         config.file_owner(),
@@ -2744,6 +3072,18 @@ fn name_recovering(
     load_may_select_as(config, "restore", deferred)?;
     let line =
         save_points::name_at_restore(config.save_points_fd()?, config.file_owner(), named, owner)?;
+    // **The channels' conversations are emptied in the naming step** (Spec
+    // section 4, a channel's conversation), once the name is the next
+    // load's: a restore brings back the save point's routes, and a name
+    // refused keeps every setting. A file that will not go refuses, said on
+    // standard error with the name already made the latest; the emptying's
+    // own line says whether the file went.
+    conversations::empty(config).inspect_err(|_| {
+        diag!(
+            "weaver-admin: restore: {} is named for the next load, and the channels' conversations are not emptied as the line above says; set or clear each channel again",
+            line.name
+        );
+    })?;
     Ok(LifecycleAnswer::RestoreNamed {
         save_point: line.digest,
         name: line.name,
@@ -2866,6 +3206,7 @@ fn enter_envelope(
                 // **The loop admin found standing** (Spec section 4), judged
                 // by the inventory above under a serving binding alone.
                 wires: inventory.wires.clone(),
+                loops: inventory.loops.clone(),
                 // **The laid schema rides every enter whose inventory judged
                 // one** (`weaver-admin-harness-contract` section 3): the
                 // bytes' sha256 and count as read, and the declaration's
@@ -2873,6 +3214,7 @@ fn enter_envelope(
                 // diagnostic inventory judges none, so its enter names none.
                 schema: enter_schema(inventory),
                 acts,
+                conversations: inventory.conversations.clone(),
             }),
         }),
     })
@@ -4699,6 +5041,12 @@ fn record_laid_into(
         entries,
         after: after.clone(),
         schema,
+        // The final line alone takes the act's note, so an intermediate line
+        // leaves it for the final one.
+        emptied: timed.is_some() && conversations::take_emptied(),
+        held: timed.as_ref().and_then(|_| held_turn::take_noted()),
+        setting: timed.as_ref().and_then(|_| conversations::take_setting()),
+        named: timed.as_ref().and_then(|_| loop_folder::take_named()),
         timed,
         queued,
     });

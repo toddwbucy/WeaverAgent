@@ -508,7 +508,7 @@ fn a_failing_line_is_logged_unhandled_and_dropped() {
     );
     assert!(log_lines(&config).is_empty());
     let seeding = weaver_types::EnterBinding::Seeding {
-        prompt: "You are Ada.".into(),
+        prompt: Some("You are Ada.".into()),
         entries: None,
     };
     let handing = crate::hand_queue(&config, &seeding).expect("a handing");
@@ -540,11 +540,12 @@ fn a_failing_line_is_logged_unhandled_and_dropped() {
 /// **The record names what the act read, its outcome, its run and its save
 /// point** (`weaver-trace-Spec` section 3): `stdin`, `declaration` and
 /// `boundary` in that order; a `Left`'s save point and the run it was taken
-/// in; a noted run over an answer's; and a record past 4096 bytes, or one
+/// in; an install's save point; a noted run over an answer's; and a record past 4096 bytes, or one
 /// whose clock did not read, is not composed.
 ///
 /// Perturbations, each watched to fail: prefer the answer's run and the
-/// noted one is lost; drop the bound and the long record's refusal names
+/// noted one is lost; leave `TablesInstalled` out of the save point's arm
+/// and the install's record names none; drop the bound and the long record's refusal names
 /// its judgment instead; read a failed monotonic clock as zero and the
 /// unstarted record composes.
 #[test]
@@ -605,6 +606,28 @@ fn the_record_names_its_inputs_outcome_run_and_save_point() {
     assert_eq!(
         composed.save_point.as_deref(),
         Some("20261211T000000Z-ab.save-point")
+    );
+    // **An install names the save point it published**, `install-tables`'s
+    // as `install-state`'s (`weaver-admin-operator-contract` section 8.18).
+    let installed = Ok(weaver_types::LifecycleAnswer::TablesInstalled {
+        sha256: "00".repeat(32),
+        bytes: 12,
+        save_point: "20261217T000000Z-cd.save-point".into(),
+    });
+    let tables = compose(
+        "install-tables",
+        "weaver-admin install-tables alpha".into(),
+        0,
+        &start,
+        &end,
+        None,
+        None,
+        &installed,
+    )
+    .expect("composes");
+    assert_eq!(
+        tables.save_point.as_deref(),
+        Some("20261217T000000Z-cd.save-point")
     );
     note_run("run-noted");
     let noted = compose("unload", "c".into(), 0, &start, &end, None, None, &left).unwrap();

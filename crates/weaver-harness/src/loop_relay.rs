@@ -38,10 +38,18 @@ use crate::channel::{reassemble_if_series, send_segmented};
 use crate::engine::{Decoded, LoopWait, PassEnd, StepSampling, TurnError, TurnOutcome};
 use crate::failure::ChannelFault;
 use crate::seat::{Seat, wait_alone};
-use crate::state::{ReadAnswer, Recalled, SessionShape};
+use crate::state::{QueryAnswer, ReadAnswer, Recalled, SessionShape};
 
 /// The `hello`'s `version`, the contract's section 2.1.
-pub const LOOP_VERSION: &str = "weaver-loop/4";
+pub const LOOP_VERSION: &str = "weaver-loop/5";
+
+/// **A query's `params` bound**, 4096 bytes of its spelling as a written
+/// value's, `QUERY_PARAMS_BOUND` (the contract's section 2.2), so a `query`
+/// ask never needs a series.
+pub const QUERY_PARAMS_BOUND: usize = 4096;
+
+/// The longest query name, in bytes (the contract's section 2.2).
+const QUERY_NAME_BYTES: usize = 64;
 
 /// The longest adapter name a decode may carry, in bytes (the contract's
 /// section 2.2).
@@ -244,6 +252,8 @@ impl<W: Write> LoopRelay<W> {
                     };
                     // A found read's `written`, for its `loop.ask` alone.
                     let mut written: Option<weaver_trace::Written> = None;
+                    // A query's mark, for its `loop.ask` alone.
+                    let mut origin: Option<weaver_trace::Origin> = None;
                     let (name, arguments, value): (&str, Box<RawValue>, Box<RawValue>) = match ask {
                         Ask::End(reply) => {
                             return match reply {
@@ -354,6 +364,42 @@ impl<W: Write> LoopRelay<W> {
                             };
                             ("read", arguments, value)
                         }
+                        // **A query carries the member's value as it served
+                        // it** (row 10), spliced, never parsed, into the
+                        // `loop.ask` and the `return` alike, its mark on the
+                        // `loop.ask` alone. A halted pass's query asks the
+                        // member nothing and returns `null` (section 3.2).
+                        // **Its time counts toward the pass's bound**, from
+                        // the call to its return, whatever it returned
+                        // (section 5).
+                        Ask::Query { name, params } => {
+                            let arguments = spelled(format!(
+                                r#"{{"name":{},"params":{}}}"#,
+                                quoted(&name),
+                                params.get()
+                            ));
+                            let value = if seat.halted() {
+                                spelled("null".to_string())
+                            } else {
+                                let since = Instant::now();
+                                let answer = seat.query(&name, &params);
+                                budget.spend(since);
+                                match answer {
+                                    None => spelled("null".to_string()),
+                                    Some(QueryAnswer::Refused(reason)) => {
+                                        spelled(format!(r#"{{"refused":{}}}"#, quoted(reason)))
+                                    }
+                                    Some(QueryAnswer::Answered {
+                                        value,
+                                        origin: marked,
+                                    }) => {
+                                        origin = marked;
+                                        value
+                                    }
+                                }
+                            };
+                            ("query", arguments, value)
+                        }
                         Ask::Decode {
                             delta,
                             sampling,
@@ -380,7 +426,7 @@ impl<W: Write> LoopRelay<W> {
                     // One `loop.ask` per answered ask, after the port's own
                     // events and before the `return` (the contract's 2.2).
                     // A value the record did not take never reaches the loop.
-                    if !seat.record_ask(name, tag, &arguments, &value, written.as_ref()) {
+                    if !seat.record_ask(name, tag, &arguments, &value, written.as_ref(), origin) {
                         return Ok(None);
                     }
                     // The `return`'s members in the order `serde_json` writes
@@ -791,6 +837,12 @@ enum Ask {
     Read {
         key: String,
     },
+    /// A query's name, and its `params` spelled as a written value is (the
+    /// contract's row 10).
+    Query {
+        name: String,
+        params: Box<RawValue>,
+    },
     End(Reply),
 }
 
@@ -859,6 +911,7 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
                 "decode" => &["delta", "sampling", "adapter", "scale"],
                 "write" => &["key", "value"],
                 "read" => &["key"],
+                "query" => &["name", "params"],
                 "end" => &["reply"],
                 _ => return Err(Break::NotListed(name)),
             };
@@ -885,6 +938,10 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
                 },
                 "read" => Ask::Read {
                     key: key(frame.get("key"))?,
+                },
+                "query" => Ask::Query {
+                    name: query_name(frame.get("name"))?,
+                    params: query_params(frame.get("params"))?,
                 },
                 _ => Ask::Decode {
                     delta: delta(frame.get("delta"))?,
@@ -1019,6 +1076,39 @@ fn key(value: &Strict) -> Result<String, Break> {
     write_grammar::key(value)
         .map(str::to_string)
         .ok_or(Break::KeyForm)
+}
+
+/// **A query's name**: a string of 1 to 64 bytes (the contract's section
+/// 2.2). Whether the schema declares it is the member's to judge.
+fn query_name(value: &Strict) -> Result<String, Break> {
+    match value {
+        Strict::Str(name) if (1..=QUERY_NAME_BYTES).contains(&name.len()) => Ok(name.clone()),
+        _ => Err(Break::QueryName),
+    }
+}
+
+/// **A query's `params`, checked and spelled** (the contract's section 2.2):
+/// an object whose members are strings, integers from -2^63 to 2^63 - 1, or
+/// `true` or `false`, spelled as a written value is, in at most
+/// [`QUERY_PARAMS_BOUND`] bytes. Whether they are the query's declared ones
+/// is the member's to judge.
+fn query_params(value: &Strict) -> Result<Box<RawValue>, Break> {
+    let Strict::Object(members) = value else {
+        return Err(Break::QueryParams);
+    };
+    let shaped = members.iter().all(|(_, member)| match member {
+        Strict::Str(_) | Strict::Bool(_) | Strict::Neg(_) => true,
+        Strict::Int(number) => i64::try_from(*number).is_ok(),
+        _ => false,
+    });
+    if !shaped {
+        return Err(Break::QueryParams);
+    }
+    let spelling = write_grammar::written(value).map_err(|_| Break::QueryParams)?;
+    if spelling.len() > QUERY_PARAMS_BOUND {
+        return Err(Break::QueryParamsBound);
+    }
+    Ok(spelled(spelling))
 }
 
 /// **A written value, checked and spelled** (the contract's section 2.2), by
@@ -1179,6 +1269,9 @@ enum Break {
     ReplyForm,
     ReplyNamesNoGeneration(u64),
     KeyForm,
+    QueryName,
+    QueryParams,
+    QueryParamsBound,
     WrittenNull,
     WrittenNumber,
     WrittenDepth,
@@ -1248,6 +1341,13 @@ impl fmt::Display for Break {
                 f.write_str("a reply that is not null, exactly a text string, or exactly a decode")
             }
             Break::KeyForm => f.write_str("a key that is not a string of 1 to 255 bytes"),
+            Break::QueryName => f.write_str("a query name that is not a string of 1 to 64 bytes"),
+            Break::QueryParams => f.write_str(
+                "query params that are not an object of strings, integers from -2^63 to 2^63 - 1, true or false",
+            ),
+            Break::QueryParamsBound => {
+                f.write_str("query params whose spelling is past 4,096 bytes")
+            }
             Break::WrittenNull => f.write_str("a written value that is null as a whole"),
             Break::WrittenNumber => f.write_str(
                 "a written value holding a number with a fraction or an exponent, -0, or an integer outside -2^63 to 2^64 - 1",

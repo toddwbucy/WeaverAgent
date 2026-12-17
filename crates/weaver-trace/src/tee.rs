@@ -189,10 +189,16 @@ pub fn distill(line: &str, election: &Election) -> Option<String> {
     // **A `state.write` line does too**, as of the loop contract's version 3
     // (`weaver-trace-Spec` section 11): it is a value a loop put into state,
     // and reaching the store is its whole point, so its `key` and `value`
-    // cross whatever the operator elected.
+    // cross whatever the operator elected. **So do `state.clear`,
+    // `state.append` and `conversation.set`** (`weaver-trace-Spec` section
+    // 11): each is a change of state, which the store's event rows must hold
+    // whatever the operator elected.
     if (event.kind == "message.system" && event.turn.is_none())
         || event.kind == "message.restored"
         || event.kind == "state.write"
+        || event.kind == "state.clear"
+        || event.kind == "state.append"
+        || event.kind == "conversation.set"
     {
         if let Some(payload) = event.payload {
             let members: BTreeMap<std::borrow::Cow<'_, str>, &RawValue> =
@@ -200,11 +206,31 @@ pub fn distill(line: &str, election: &Election) -> Option<String> {
             pairs = members;
         }
     } else {
+        // **A `turn.started` carries its `source`, `loop` and `conversation`
+        // under every election** (section 11): the three cross as pairs before
+        // the election is consulted, wherever they stand, so the store's
+        // `turn` table never depends on the election. One that holds none of
+        // them crosses by the election alone, as before.
+        let mut keyed = false;
+        if event.kind == "turn.started"
+            && let Some(payload) = event.payload
+        {
+            for member in ["source", "loop", "conversation"] {
+                if let Some(value) = value_at(payload, member) {
+                    pairs.insert(std::borrow::Cow::Borrowed(member), value);
+                    keyed = true;
+                }
+            }
+        }
         let elected = election.keys.iter().find(|entry| entry.kind == event.kind);
-        if !election.all_kinds && elected.is_none() {
+        if !election.all_kinds && elected.is_none() && !keyed {
             return None;
         }
-        if let (Some(entry), Some(payload)) = (elected, event.payload) {
+        // **`turn.path` and `match` cross as their envelopes only** (section
+        // 11): no election carries a member of their payloads, paths named
+        // for the kind included.
+        let envelope_only = event.kind == "turn.path" || event.kind == "match";
+        if let (Some(entry), Some(payload), false) = (elected, event.payload, envelope_only) {
             for path in &entry.paths {
                 if let Some(value) = value_at(payload, path) {
                     pairs.insert(std::borrow::Cow::Borrowed(path.as_str()), value);

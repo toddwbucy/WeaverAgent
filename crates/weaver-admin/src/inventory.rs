@@ -126,6 +126,9 @@ pub struct Inventory {
     /// `weaver-admin-Spec` section 4: filled by `validate`'s and `load`'s
     /// inventory under a serving binding, carried on the enter.
     pub wires: Option<weaver_types::WiresElection>,
+    /// **Every loop admin found laid**, in name order (Spec section 4,
+    /// several loops, by name): filled beside `wires`, carried on the enter.
+    pub loops: Vec<weaver_types::laid_loop::LaidLoop>,
     /// The laid schema's parse as the inventory judged it, per
     /// `weaver-admin-Spec` section 4 (the inventory): filled under a serving
     /// or `Seeding` binding, its judgment the inventory's last, and `None`
@@ -139,6 +142,11 @@ pub struct Inventory {
     /// enter names their sha256 and count in its `schema` member and hands
     /// them in a sealed memfd (`weaver-admin-harness-contract` section 3).
     pub schema_bytes: Option<Vec<u8>>,
+    /// **Every channel's current conversation**, per `weaver-admin-Spec`
+    /// section 4 (a channel's conversation): read from the territory's
+    /// `conversations` under a serving binding, judged by the floor, and
+    /// carried on the enter. Empty under every other binding.
+    pub conversations: Vec<weaver_types::conversation::ConversationLine>,
 }
 
 impl Inventory {
@@ -550,7 +558,9 @@ fn judge_config(
         member_account,
         shell: None,
         wires: None,
+        loops: Vec::new(),
         schema_bytes: None,
+        conversations: Vec::new(),
         schema: None,
     })
 }

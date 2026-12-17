@@ -1247,6 +1247,8 @@ impl<'a> Ports<'a> {
                     Some(Payload::StateWrite(weaver_trace::StateWrite {
                         key: key.to_owned(),
                         value: value.to_owned(),
+                        origin: None,
+                        derived_from: Vec::new(),
                     })),
                 )
                 .is_err()
@@ -1282,6 +1284,30 @@ impl<'a> Ports<'a> {
             return None;
         }
         self.state.as_mut()?.ask_read(key)
+    }
+
+    /// **The query port**, per `weaver-harness-Spec` section 6 and
+    /// `weaver-harness-loop-contract` section 2.2's row 10: the state
+    /// contract's `query` ask, a named query of the laid schema, its value
+    /// carried as the raw JSON the member served and its mark beside it.
+    /// `None` where the leg is down, the answer malformed or late, the tee
+    /// lost, or no pass is open, as for the read port. **It authors no event
+    /// of its own**: the relay's `loop.ask` carries the answer whole. A
+    /// halted pass's query asks nothing, which the relay holds.
+    pub fn query(
+        &mut self,
+        name: &str,
+        params: &serde_json::value::RawValue,
+    ) -> Option<crate::state::QueryAnswer> {
+        self.pass.as_ref()?;
+        if self
+            .recorder
+            .serving()
+            .is_some_and(weaver_trace::Recorder::tee_lost)
+        {
+            return None;
+        }
+        self.state.as_mut()?.ask_query(name, params)
     }
 
     /// The classify port, per `weaver-harness-Spec` section 6: content in,
@@ -1586,13 +1612,37 @@ impl<'a> Ports<'a> {
         value: &serde_json::value::RawValue,
         written: Option<&weaver_trace::Written>,
     ) -> bool {
+        self.record_ask_marked(ask, tag, arguments, value, written, None)
+    }
+
+    /// [`Ports::record_ask`] with the answer's mark, `origin`, where the ask
+    /// names one: a query's, as the member answered it (`weaver-trace-Spec`
+    /// section 3).
+    pub fn record_ask_marked(
+        &mut self,
+        ask: &str,
+        tag: u64,
+        arguments: &serde_json::value::RawValue,
+        value: &serde_json::value::RawValue,
+        written: Option<&weaver_trace::Written>,
+        origin: Option<weaver_trace::Origin>,
+    ) -> bool {
         let Some(turn) = self.pass.as_ref().map(|pass| pass.turn.clone()) else {
             return false;
         };
         if self.recorder.failed()
             || self
                 .author
-                .author_loop_ask(self.recorder, &turn, ask, tag, arguments, value, written)
+                .author_loop_ask(
+                    self.recorder,
+                    &turn,
+                    ask,
+                    tag,
+                    arguments,
+                    value,
+                    written,
+                    origin,
+                )
                 .is_err()
         {
             self.halt_lost();
@@ -1697,6 +1747,9 @@ impl<'a> Ports<'a> {
                 Some(&turn),
                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                     request: request.to_owned(),
+                    source: None,
+                    loop_name: None,
+                    conversation: None,
                 })),
             )
             .map_err(|_| TurnError::ChannelLost)?;

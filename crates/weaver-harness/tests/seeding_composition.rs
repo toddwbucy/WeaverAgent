@@ -215,11 +215,12 @@ fn seeding_enter(
 ) -> LifecycleDirective {
     LifecycleDirective::Enter {
         payload: Box::new(weaver_types::EnterPayload {
+            loops: Vec::new(),
             session: weaver_types::SessionId("s-seed".into()),
             run: weaver_types::RunId("r-seed".into()),
             spu_instruction: None,
             binding: weaver_types::EnterBinding::Seeding {
-                prompt: prompt.into(),
+                prompt: Some(prompt.into()),
                 entries,
             },
             state_store: weaver_types::StateStore::default(),
@@ -238,6 +239,7 @@ fn seeding_enter(
             wires: None,
             schema: None,
             acts: None,
+            conversations: Vec::new(),
         }),
     }
 }

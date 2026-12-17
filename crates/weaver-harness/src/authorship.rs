@@ -306,7 +306,8 @@ impl Author {
     /// over: the relay renders its own values with `serde_json`, and a
     /// written value reaches here only after the relay has checked it against
     /// the contract's fixed spelling. **`written` is a found read's alone**
-    /// (`weaver-trace-Spec` section 3) and stands whole in every form; the
+    /// (`weaver-trace-Spec` section 3) and stands whole in every form, as
+    /// does `origin`, a query's mark where the member answered one; the
     /// payload's members arrive in the order the event spells them, so a
     /// bundle would only rename the list.
     #[allow(clippy::too_many_arguments)]
@@ -319,6 +320,7 @@ impl Author {
         arguments: &serde_json::value::RawValue,
         value: &serde_json::value::RawValue,
         written: Option<&weaver_trace::Written>,
+        origin: Option<weaver_trace::Origin>,
     ) -> Result<Sequence, RecordFailure> {
         let arguments = arguments.get();
         let value = value.get();
@@ -345,6 +347,9 @@ impl Author {
                 value_sha256: None,
                 value_bytes: None,
                 written: written.cloned(),
+                translate_ns: None,
+                script_ns: None,
+                origin,
             },
             weaver_trace::LoopAsk {
                 ask: ask.to_owned(),
@@ -356,6 +361,9 @@ impl Author {
                 value_sha256: Some(value_sha256.clone()),
                 value_bytes: Some(value_bytes),
                 written: written.cloned(),
+                translate_ns: None,
+                script_ns: None,
+                origin,
             },
             weaver_trace::LoopAsk {
                 ask: ask.to_owned(),
@@ -367,6 +375,9 @@ impl Author {
                 value_sha256: Some(value_sha256),
                 value_bytes: Some(value_bytes),
                 written: written.cloned(),
+                translate_ns: None,
+                script_ns: None,
+                origin,
             },
         ];
         let mut chosen = None;

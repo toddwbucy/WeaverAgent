@@ -19,6 +19,9 @@ use weaver_types::{SessionId, TurnKey};
 fn started() -> Option<Payload> {
     Some(Payload::TurnStarted(weaver_trace::TurnStarted {
         request: "the request".into(),
+        source: None,
+        loop_name: None,
+        conversation: None,
     }))
 }
 
@@ -78,6 +81,7 @@ fn unlicensed_message_is_refused_before_submit() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -230,6 +234,7 @@ fn timestamps_are_stamped_at_authoring() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -302,6 +307,7 @@ fn assembly_sees_only_message_kinds() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -423,6 +429,7 @@ fn assembly_is_deterministic() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -507,6 +514,7 @@ fn prompt_part_order_is_fixed() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -576,6 +584,7 @@ fn fault_payload_is_carried_unchanged() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -642,6 +651,7 @@ fn undecodable_message_records_are_counted() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -725,6 +735,7 @@ fn an_undecodable_record_refuses_the_seat_and_authors_a_fault() {
                 Subsystem::Harness,
                 None,
                 Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                    loops: Vec::new(),
                     residual_readout: false,
                     field: None,
                     surprisal: false,

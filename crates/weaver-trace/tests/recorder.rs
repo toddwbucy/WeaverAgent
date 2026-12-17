@@ -112,11 +112,15 @@ fn event(kind: Kind, turn: Option<&str>, payload: Option<Payload>) -> Event {
 fn started() -> Option<Payload> {
     Some(Payload::TurnStarted(weaver_trace::TurnStarted {
         request: "the request".into(),
+        source: None,
+        loop_name: None,
+        conversation: None,
     }))
 }
 
 fn elections() -> Payload {
     Payload::Elections(Box::new(weaver_trace::Elections {
+        loops: Vec::new(),
         residual_readout: false,
         field: None,
         surprisal: false,
@@ -1402,6 +1406,7 @@ fn the_load_carries_the_tee_election() {
         Kind::Load,
         None,
         Some(Payload::Elections(Box::new(weaver_trace::Elections {
+            loops: Vec::new(),
             residual_readout: false,
             field: None,
             surprisal: false,
@@ -1461,6 +1466,7 @@ fn a_declined_surprisal_election_is_written_down() {
         Kind::Load,
         None,
         Some(Payload::Elections(Box::new(weaver_trace::Elections {
+            loops: Vec::new(),
             residual_readout: false,
             field: None,
             surprisal: true,
@@ -1962,6 +1968,7 @@ fn a_submission_past_the_mark_still_answers_ok() {
 #[test]
 fn the_load_names_its_loop_and_its_member() {
     let rendered = serde_json::to_value(weaver_trace::Elections {
+        loops: Vec::new(),
         residual_readout: false,
         field: None,
         surprisal: false,
@@ -2013,6 +2020,7 @@ fn the_load_names_its_loop_and_its_member() {
         "no file and no digest, not empty ones"
     );
     let absent = serde_json::to_value(weaver_trace::Elections {
+        loops: Vec::new(),
         residual_readout: false,
         field: None,
         surprisal: false,
@@ -2035,6 +2043,66 @@ fn the_load_names_its_loop_and_its_member() {
         absent["state_member"],
         serde_json::json!(false),
         "false is written, not omitted"
+    );
+    assert!(
+        absent.get("loops").is_none(),
+        "no loop laid, as on every diagnostic run, writes no member"
+    );
+}
+
+/// **The `load` event names every laid loop**, per `weaver-trace-Spec`
+/// section 3 (several loops, by name): `loops` after `composer`, each loop
+/// by name, wire file, digest and decode cap in that order, in the order
+/// carried. Perturbation: skip the member, or reorder a loop's members, and
+/// this fails.
+#[test]
+fn the_load_names_every_laid_loop() {
+    let rendered = serde_json::to_string(&weaver_trace::Elections {
+        loops: vec![
+            weaver_trace::LaidLoopIdentity {
+                name: "default".into(),
+                file: "/etc/weaver/a1/loop/default.py".into(),
+                sha256: "ab".repeat(32),
+                max_decodes: 8,
+            },
+            weaver_trace::LaidLoopIdentity {
+                name: "triage".into(),
+                file: "/etc/weaver/a1/loop/triage.py".into(),
+                sha256: "cd".repeat(32),
+                max_decodes: 3,
+            },
+        ],
+        residual_readout: false,
+        field: None,
+        surprisal: false,
+        tee: None,
+        state_member: true,
+        declaration: Default::default(),
+        lineage: None,
+        reset: None,
+        stack: Default::default(),
+        boundary: String::new(),
+        cause: weaver_trace::Cause { uid: 0 },
+        library_path: None,
+        state_store: Default::default(),
+        composer: weaver_trace::LoopIdentity::file(
+            "pyworker",
+            std::path::Path::new("/etc/weaver/a1/loop/default.py"),
+            Some("ab".repeat(32)),
+        ),
+        schema: None,
+        turn_context: weaver_trace::TurnContext::Continuous,
+    })
+    .expect("renders");
+    let loops = format!(
+        r#""loops":[{{"name":"default","file":"/etc/weaver/a1/loop/default.py","sha256":"{}","max_decodes":8}},{{"name":"triage","file":"/etc/weaver/a1/loop/triage.py","sha256":"{}","max_decodes":3}}]"#,
+        "ab".repeat(32),
+        "cd".repeat(32)
+    );
+    let at = rendered.find(&loops).expect("the loops member, whole");
+    assert!(
+        rendered.find(r#""composer":"#).expect("composer") < at,
+        "loops follows composer: {rendered}"
     );
 }
 
@@ -2237,6 +2305,9 @@ fn loop_ask(
         value_sha256: value_digest.then(|| "b".repeat(64)),
         value_bytes: value_digest.then_some(11),
         written: None,
+        translate_ns: None,
+        script_ns: None,
+        origin: None,
     })
 }
 
@@ -2394,6 +2465,8 @@ fn state_write(key: &str, value: &str) -> Payload {
     Payload::StateWrite(weaver_trace::StateWrite {
         key: key.into(),
         value: raw_payload(value).unwrap(),
+        origin: None,
+        derived_from: Vec::new(),
     })
 }
 

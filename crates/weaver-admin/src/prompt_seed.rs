@@ -12,7 +12,7 @@
 //! `weaver-admin-Spec-amendment`) is a different verb and is not reached from
 //! here (the planning seat's decision of 2026-12-04, #734).
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
 use weaver_types::{AgentName, LifecycleAnswer, LifecycleRefusal, PromptInput};
 
@@ -62,19 +62,21 @@ pub(crate) fn identity_fits(text: &str, session: &str, run: &str) -> bool {
 }
 
 /// **The inventory a `Seeding` run stands on** (Spec section 4, steps 2 and
-/// 5): the binding becomes `Seeding` with the prompt's text, and no loop, no
-/// shell and no lineage ride the enter. Every inventory carries the state
+/// 5): the binding becomes `Seeding` with the prompt's text, or none in the
+/// tables form, and no loop, no shell and no lineage ride the enter; the
+/// tables form's lineage is set once the save point is selected. Every inventory carries the state
 /// member that will hold the prompt, `none` having retired at the parse.
 pub(crate) fn seeding_inventory(
     inventory: &mut inventory::Inventory,
-    prompt: &str,
+    prompt: Option<&str>,
     entries: Option<&weaver_types::SeedEntries>,
 ) {
     inventory.binding = weaver_types::EnterBinding::Seeding {
-        prompt: prompt.to_string(),
+        prompt: prompt.map(str::to_string),
         entries: entries.cloned(),
     };
     inventory.wires = None;
+    inventory.loops = Vec::new();
     inventory.shell = None;
     inventory.lineage = None;
 }
@@ -119,7 +121,42 @@ pub(crate) fn judge_seeding(
     // **Then each entry naming a declared table, as its rows** (Spec section
     // 4, step 2), here so both judgments of the seed, before the invocation
     // lock and on the inventory taken under the run lock, make it.
-    judge_table_entries(judged, entries, word)
+    judge_table_entries(judged, entries, word, || crate::agent_principal(agent))
+}
+
+/// **The agent's own principal**, which no route may name
+/// (`state-management-spec-15` VB-ROUTE): its uid, and every group that uid
+/// holds, its primary gid included, as the gate counts a dialer's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct AgentPrincipal {
+    pub uid: u32,
+    pub gids: Vec<u32>,
+}
+
+/// **A check of the tables refuses `TablesRefused`** naming the table, the
+/// row's place among that table's rows across its parts, the check and its
+/// column (`weaver-admin-operator-contract` section 8.16, on the planning
+/// seat's answer of 2026-12-17 that `install-state` refuses so).
+fn tables_refused(
+    word: InstallWord,
+    table: &str,
+    row: Option<usize>,
+    check: weaver_types::TablesCheck,
+) -> LifecycleRefusal {
+    diag!(
+        "weaver-admin: {}: the table {} fails the check {} at {}",
+        word.spelled(),
+        weaver_types::write_grammar::quoted(table),
+        check.wire_name(),
+        row.map_or("the table whole".to_string(), |row| format!("row {row}"))
+    );
+    LifecycleRefusal::TablesRefused {
+        cause: weaver_types::TablesInput::Check,
+        table: Some(table.to_string()),
+        row: row.map(|row| row as u64),
+        check: Some(check.wire_name().to_string()),
+        column: check.column().map(str::to_string),
+    }
 }
 
 /// **Each entry whose key names a table of the laid schema, or one of its
@@ -140,19 +177,47 @@ pub(crate) fn judge_table_entries(
     judged: &inventory::Inventory,
     entries: Option<&StateEntries>,
     word: InstallWord,
+    principal: impl FnOnce() -> Result<AgentPrincipal, LifecycleRefusal>,
 ) -> Result<(), LifecycleRefusal> {
+    table_entries(judged, entries, word, principal).map_err(|fault| match fault {
+        EntriesFault::Entry { key, why } => {
+            diag!(
+                "weaver-admin: {}: the entry {} is not the rows of the table it names: {why}",
+                word.spelled(),
+                weaver_types::write_grammar::quoted(&key)
+            );
+            LifecycleRefusal::PromptRefused {
+                cause: PromptInput::Entries,
+            }
+        }
+        EntriesFault::Refused(refusal) => refusal,
+    })
+}
+
+/// **Why a table's entries did not judge**: an entry out of the rules for a
+/// table's rows and parts, named by its key and why, which each verb refuses
+/// in its own words, or a refusal already its own (a check's, the
+/// principal's).
+#[derive(Debug)]
+pub(crate) enum EntriesFault {
+    Entry { key: String, why: String },
+    Refused(LifecycleRefusal),
+}
+
+/// [`judge_table_entries`]' judgment, its entry faults left for the caller
+/// to word.
+pub(crate) fn table_entries(
+    judged: &inventory::Inventory,
+    entries: Option<&StateEntries>,
+    word: InstallWord,
+    principal: impl FnOnce() -> Result<AgentPrincipal, LifecycleRefusal>,
+) -> Result<(), EntriesFault> {
     let (Some(schema), Some(entries)) = (judged.schema.as_ref(), entries) else {
         return Ok(());
     };
-    let refuse = |key: &str, why: &str| {
-        diag!(
-            "weaver-admin: {}: the entry {} is not the rows of the table it names: {why}",
-            word.spelled(),
-            weaver_types::write_grammar::quoted(key)
-        );
-        LifecycleRefusal::PromptRefused {
-            cause: PromptInput::Entries,
-        }
+    let refuse = |key: &str, why: &str| EntriesFault::Entry {
+        key: key.to_string(),
+        why: why.to_string(),
     };
     let mut met: HashMap<&str, Met> = HashMap::new();
     for entry in &entries.entries {
@@ -188,7 +253,64 @@ pub(crate) fn judge_table_entries(
             ));
         }
     }
-    Ok(())
+    // **A row of a table some named append names carries `origin`
+    // `operator`** (`state-management-spec-15` VB-APPEND, the planning
+    // seat's answer of 2026-12-17): absent, empty or any other value
+    // refuses. The bytes are carried as sent, so admin never writes it in.
+    let operator = serde_json::Value::String("operator".into());
+    for table in &schema.table {
+        if !schema
+            .append
+            .iter()
+            .any(|append| append.table == table.name)
+        {
+            continue;
+        }
+        let Some(held) = met.get(table.name.as_str()) else {
+            continue;
+        };
+        if let Some(row) = held
+            .rows
+            .iter()
+            .position(|row| row.get("origin") != Some(&operator))
+        {
+            return Err(EntriesFault::Refused(tables_refused(
+                word,
+                &table.name,
+                Some(row),
+                weaver_types::TablesCheck::Origin,
+            )));
+        }
+    }
+    // **The nine tables' rows pass the floor's checks** at the laying
+    // (`state-management-spec-15` sections 1, 2, 3, 4 and 7, and the
+    // `tools` digests), each table's rows across its parts in order, so a
+    // refusal's `row` counts across them. The agent's account is read only
+    // where an install carries one of them.
+    let rows: BTreeMap<String, Vec<weaver_types::TableRow>> = met
+        .iter()
+        .filter(|(name, _)| weaver_types::fixed_table(name).is_some())
+        .map(|(name, held)| (name.to_string(), held.rows.clone()))
+        .collect();
+    if rows.is_empty() {
+        return Ok(());
+    }
+    let principal = principal().map_err(EntriesFault::Refused)?;
+    let under = weaver_types::TablesUnderCheck {
+        schema,
+        rows: &rows,
+        agent_uid: principal.uid,
+        agent_groups: &principal.gids,
+        occasion: weaver_types::Occasion::Laying,
+    };
+    weaver_types::check_tables(&under, &|bytes| loop_folder::hex_digest(bytes)).map_err(|refused| {
+        EntriesFault::Refused(tables_refused(
+            word,
+            refused.table,
+            refused.row,
+            refused.check,
+        ))
+    })
 }
 
 /// **One declared table, as its parts are met**: the number of its last part,
@@ -198,6 +320,8 @@ struct Met {
     last: u32,
     stated: Option<u64>,
     held: Vec<serde_json::Value>,
+    /// The table's rows, its parts' in order.
+    rows: Vec<weaver_types::TableRow>,
 }
 
 /// **One part of a declared table, judged against the parts before it**:
@@ -216,7 +340,12 @@ fn part_rows<'s>(
     let Some(declared) = schema.table.iter().find(|declared| declared.name == table) else {
         return Err(format!("{table:?} is no declared table"));
     };
-    let Met { last, stated, held } = met.entry(table).or_default();
+    let Met {
+        last,
+        stated,
+        held,
+        rows,
+    } = met.entry(table).or_default();
     if number != *last + 1 {
         return Err(format!(
             "it is part {number} of {table:?}, and part {} stands nowhere before it",
@@ -258,6 +387,13 @@ fn part_rows<'s>(
         ));
     }
     held.extend(keys);
+    // The rows judged above are an array of objects, so each reads as one.
+    let parsed: Vec<serde_json::Value> =
+        serde_json::from_str(spelled.rows).map_err(|_| "it does not read as JSON".to_string())?;
+    rows.extend(parsed.into_iter().filter_map(|row| match row {
+        serde_json::Value::Object(row) => Some(row),
+        _ => None,
+    }));
     *last = number;
     Ok(())
 }
@@ -269,8 +405,9 @@ fn part_rows<'s>(
 /// column among them by the schema grammar, present and not `null`; a value present is of its column's type,
 /// an `integer` within the engine's range, -2^63 to 2^63 - 1, a `boolean`
 /// `true` or `false`, a `text` a string and a `json` any value; a column not
-/// required may be absent or `null`; no two rows hold the same key value.
-/// Answers the rows' key values, in the rows' order.
+/// required may be absent or `null`; no two rows hold the same key value, a
+/// key of two columns being its two values together. Answers the rows' key
+/// values, in the rows' order.
 pub(crate) fn table_rows(
     table: &weaver_types::DeclaredTable,
     spelling: &str,
@@ -281,7 +418,7 @@ pub(crate) fn table_rows(
     let serde_json::Value::Array(rows) = value else {
         return Err("it is not an array of rows".into());
     };
-    let mut keys: Vec<&serde_json::Value> = Vec::with_capacity(rows.len());
+    let mut keys: Vec<serde_json::Value> = Vec::with_capacity(rows.len());
     for (index, row) in rows.iter().enumerate() {
         let serde_json::Value::Object(row) = row else {
             return Err(format!("row {index} is not an object"));
@@ -315,13 +452,20 @@ pub(crate) fn table_rows(
                 ));
             }
         }
-        let key = &row[&table.key];
+        // A key of two columns is its two values together, in the order the
+        // file names them.
+        let key = match &table.key {
+            weaver_types::TableKey::One(column) => row[column].clone(),
+            weaver_types::TableKey::Two([a, b]) => {
+                serde_json::Value::Array(vec![row[a].clone(), row[b].clone()])
+            }
+        };
         if keys.contains(&key) {
             return Err(format!("row {index} repeats a key value"));
         }
         keys.push(key);
     }
-    Ok(keys.into_iter().cloned().collect())
+    Ok(keys)
 }
 
 /// **A state-form seed's entries, judged** (Spec section 4, step 1): the
@@ -366,10 +510,13 @@ impl StateEntries {
 /// alias while the service speaks version 8 (`weaver-admin-Spec` section 4).
 /// The verb is one: the word names the line in the records, the lock's
 /// holder and the diagnostics, so each says which line ran.
+/// **`install-tables`** is the second verb that stands a `Seeding` run, in its
+/// tables form (`weaver-admin-operator-contract` section 8.18).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum InstallWord {
     InstallState,
     Seed,
+    InstallTables,
 }
 
 impl InstallWord {
@@ -378,6 +525,7 @@ impl InstallWord {
         match self {
             InstallWord::InstallState => "install-state",
             InstallWord::Seed => "seed",
+            InstallWord::InstallTables => "install-tables",
         }
     }
 
@@ -386,16 +534,17 @@ impl InstallWord {
         match self {
             InstallWord::InstallState => crate::verb_table::HolderVerb::InstallState,
             InstallWord::Seed => crate::verb_table::HolderVerb::Seed,
+            InstallWord::InstallTables => crate::verb_table::HolderVerb::InstallTables,
         }
     }
 }
 
 /// The frame's causes as `seed` names them.
-fn prompt_input(cause: weaver_types::LoopInput) -> PromptInput {
+fn prompt_input(cause: crate::loop_folder::FrameFault) -> PromptInput {
     match cause {
-        weaver_types::LoopInput::Frame => PromptInput::Frame,
-        weaver_types::LoopInput::Digest => PromptInput::Digest,
-        weaver_types::LoopInput::Encoding => PromptInput::Encoding,
+        crate::loop_folder::FrameFault::Frame => PromptInput::Frame,
+        crate::loop_folder::FrameFault::Digest => PromptInput::Digest,
+        crate::loop_folder::FrameFault::Encoding => PromptInput::Encoding,
     }
 }
 
@@ -467,7 +616,7 @@ pub(crate) fn seed(
     // excepted, still before any lock. The identity cost needs the
     // declaration's session, so it is judged here, after the agent and before
     // the locks.
-    let judged = crate::take_inventory_seeding(config, agent, Some((&text, named)))?;
+    let judged = crate::take_inventory_seeding(config, agent, Some((Some(&text), named)))?;
     judge_seeding(config, agent, &judged, &text, entries.as_ref(), word)?;
     // Step 3: the invocation lock; the run lock and the recovery are the
     // load's, taken inside the start step below, which lays the copy (step
@@ -475,8 +624,8 @@ pub(crate) fn seed(
     let _invocation = crate::start::take_invocation_lock(&config.run_directory(), word.holder())?;
     let mut standing = Standing::default();
     let seeding = crate::Seeding {
-        frame: &copy,
-        text: &text,
+        frame: Some(&copy),
+        text: Some(&text),
         entries: entries.as_ref(),
         word,
     };
@@ -494,13 +643,17 @@ pub(crate) fn seed(
     // Steps 6 and 7: this invocation's copy of the run lock let go, the
     // clean leave, published, and the answer.
     let report = crate::leave_letting_go(config, standing, crate::UNLOAD_BOUNDS, word)?;
-    answer_of(
+    // The record settles here, the invocation lock still held.
+    crate::conversations::settle_answered(
         config,
-        word,
-        save_points::ROOT,
-        &copy,
-        entries.as_ref(),
-        report,
+        answer_of(
+            config,
+            word,
+            save_points::ROOT,
+            &copy,
+            entries.as_ref(),
+            report,
+        ),
     )
 }
 
@@ -598,4 +751,4 @@ fn answer_of(
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

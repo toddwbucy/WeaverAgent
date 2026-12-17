@@ -338,6 +338,13 @@ impl Seat for Recording {
     fn read(&mut self, _key: &str) -> Option<weaver_harness::ReadAnswer> {
         None
     }
+    fn query(
+        &mut self,
+        _name: &str,
+        _params: &serde_json::value::RawValue,
+    ) -> Option<weaver_harness::QueryAnswer> {
+        None
+    }
     fn record_ask(
         &mut self,
         _ask: &str,
@@ -345,6 +352,7 @@ impl Seat for Recording {
         _arguments: &serde_json::value::RawValue,
         _value: &serde_json::value::RawValue,
         _written: Option<&weaver_trace::Written>,
+        _origin: Option<weaver_trace::Origin>,
     ) -> bool {
         true
     }

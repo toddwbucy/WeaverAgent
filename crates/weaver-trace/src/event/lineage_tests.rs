@@ -6,6 +6,7 @@ fn elections(lineage: Option<Box<Lineage>>) -> Elections {
     let mut stack = std::collections::BTreeMap::new();
     stack.insert("weaver-harness".to_string(), "ab12".to_string());
     Elections {
+        loops: Vec::new(),
         residual_readout: false,
         field: None,
         surprisal: false,

@@ -548,6 +548,28 @@ fn civil(seconds: i64) -> (i64, i64, i64, i64, i64, i64) {
 /// so is anything else. **Lowercase only** (the #99 area 1 review, K2): an
 /// uppercase name passed the scan and failed at every copy, a deferral no
 /// later load could drain.
+/// **Whether the room holds a finished save point not yet published**: one
+/// name of the finished form, its body unjudged, so a caller that only
+/// refuses on it never trusts a file the publication would refuse. A
+/// published file leaves the room, and an absent room holds none.
+pub(crate) fn room_holds_finished(territory: BorrowedFd<'_>) -> Result<bool, LifecycleRefusal> {
+    let Some(room) = open_room(territory)? else {
+        return Ok(false);
+    };
+    let unread = |e: nix::errno::Errno| {
+        diag!("weaver-admin: the territory's room does not list ({e})");
+        LifecycleRefusal::BoundaryUnverified
+    };
+    let mut dir = nix::dir::Dir::from_fd(room).map_err(unread)?;
+    for entry in dir.iter() {
+        let entry = entry.map_err(unread)?;
+        if entry.file_name().to_str().is_ok_and(is_finished_name) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 pub fn is_finished_name(name: &str) -> bool {
     name.strip_suffix(SUFFIX).is_some_and(|digest| {
         digest.len() == 64

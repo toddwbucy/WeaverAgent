@@ -3031,7 +3031,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertTrue(any(c[:12] == look_as("weaver-m1", "-x", "")[:12] for c in calls))
         self.assert_rule(["show", "validate", "load", "unload", "stop", "save-point", "restore", "force-unload",
                           "read-loop", "install-loop", "gate-request", "gate-adopt", "seed", "read-prompt",
-                          "list-save-points", "check-model", "lay-schema", "install-state"])
+                          "list-save-points", "check-model", "lay-schema", "install-state",
+                          "release-turn", "refuse-turn", "install-tables", "set-conversation",
+                          "remove-loop"])
         # **No loop is installed, and the closing lines say so** (the
         # operator's ruling of 2026-12-08): the first loop is built in Weaver
         # Web, and validate follows it, since validate refuses an agent with
@@ -3280,13 +3282,15 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_the_connector_role_chooses_the_rules_lines(self):
         # weaver-admin-Spec section 2: the observer's rule grants `show`,
         # `read-loop`, `read-prompt` and `list-save-points`, the operator's
-        # adds the fourteen that change the agent, lay its loop or its
-        # schema, enroll its gate-con, install its state or check its model
-        # as root, each a fixed line (the operator contract sections 2, 8.11,
-        # 8.12, 8.13 and 8.16, eighteen in all). An observer is never granted
-        # `seed`, `install-state`, `lay-schema` or `check-model`.
+        # adds the nineteen that change the agent, lay or remove its loop or
+        # its schema, enroll its gate-con, install its state or its tables,
+        # check its model, answer a held turn or set a channel's conversation
+        # as root, each a fixed line (the operator contract sections 2, 8.9,
+        # 8.11, 8.12, 8.13 and 8.16 to 8.19, twenty-three in all). An
+        # observer is never granted `seed`, `install-state`, `lay-schema`,
+        # `check-model`, `remove-loop` or any of version 9's four.
         # Perturbation: ignore --connector-role and the observer gets all
-        # eighteen.
+        # twenty-three.
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         result = self.create("--connector-role", "observer", "--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -3295,6 +3299,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertNotIn(" check-model m1", self.rule.read_text())
         self.assertNotIn(" install-state m1", self.rule.read_text())
         self.assertNotIn(" lay-schema m1", self.rule.read_text())
+        for line in ("release-turn", "refuse-turn", "install-tables", "set-conversation", "remove-loop"):
+            self.assertNotIn(f" {line} m1", self.rule.read_text())
         self.assertNotIn(" load m1", self.rule.read_text())
         self.assertNotIn(" install-loop m1", self.rule.read_text())
         self.assertNotIn(" gate-request m1", self.rule.read_text())
@@ -5350,7 +5356,7 @@ esac
                 self.assertNotIn("no gate at", result.stderr)
 
     def test_turn_measures_the_request_line_against_the_gates_bound(self):
-        # A request whose line would pass the gate's bound of 49,041 octets
+        # A request whose line would pass the gate's bound of 48,894 octets
         # refuses before dialing, naming its size (Codex on #92, round 3); a
         # line of exactly the bound reaches the dial, which finds no gate.
         # Perturbation: drop the measure and the oversize line reaches the
@@ -5360,13 +5366,13 @@ esac
         (root / "coordination-root").write_text(str(self.root / "nowhere") + "\n")
         turn = [sys.executable, str(self.repo / "deploy" / "turn.py"), "m1"]
         # {"text": "..."} takes 12 octets around the text.
-        result = subprocess.run(turn + ["x" * (49_041 - 12 + 1)], env=self.env, text=True,
+        result = subprocess.run(turn + ["x" * (48_894 - 12 + 1)], env=self.env, text=True,
                                 capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 1)
-        self.assertIn("the request line is 49042 octets, past the gate's bound of 49041 octets",
+        self.assertIn("the request line is 48895 octets, past the gate's bound of 48894 octets",
                       result.stderr)
         self.assertNotIn("no gate at", result.stderr)
-        result = subprocess.run(turn + ["x" * (49_041 - 12)], env=self.env, text=True,
+        result = subprocess.run(turn + ["x" * (48_894 - 12)], env=self.env, text=True,
                                 capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 1)
         self.assertNotIn("past the gate's bound", result.stderr)
@@ -7005,7 +7011,7 @@ esac
                 key = stack / "gate-con-binary"
                 self.assertEqual(key.read_text() if key.exists() else None, after, ran.stderr)
         # A run that wrote only the key still restores (the exit trap's guard).
-        self.assertIn('[ "$GATE_KEY_WRITTEN" -eq 1 ]; }; then', text)
+        self.assertIn('|| [ "$GATE_KEY_WRITTEN" -eq 1 ] || [ ${#LOOPS_MOVED[@]} -gt 0 ]; }; then', text)
 
     def test_a_rollback_removes_the_shell_key_its_run_wrote(self):
         """**A rolled-back run leaves no stack record naming a busybox the
@@ -18674,6 +18680,246 @@ class PurgeRecordTests(unittest.TestCase):
                 self.assertIn("root holds no record of a purge in progress", ran.stderr)
 
 
+class RetiredLoopMoveTests(unittest.TestCase):
+    """**update-stack.sh moves an agent's retired loop/wires.py** (the planning
+    seat's call of 2026-12-17 on #834, weaver-admin-Spec section 4): before
+    its validate, as root, to loop/default.py beside a cap of 8 laid as an
+    install lays one, only where wires.py stands and default.py does not; a
+    rollback puts it back for the admin it restores."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory(prefix="weaver-retired-loop-")
+        self.addCleanup(self.tmp.cleanup)
+        self.dir = Path(self.tmp.name)
+        self.bin = self.dir / "bin"
+        self.bin.mkdir()
+        # The stand-in sudo runs the root step as this user, writing sudo's
+        # own complaint to standard error before and after the step where
+        # STAND_IN_NOISE is set, and a
+        # line after the move step's where STAND_IN_AFTER is (the move takes
+        # the group as a sixth argument, the read-only look five); it refuses
+        # every step, running nothing, where STAND_IN_REFUSES is set, as
+        # `sudo -n` does without a rule. The stand-in chown
+        # records what the step would hand root's chown, and fails where
+        # STAND_IN_CHOWN_FAILS is set.
+        sudo = self.bin / "sudo"
+        sudo.write_text('#!/bin/sh\n[ "$1" = -n ] && shift\n'
+                        '[ -n "${STAND_IN_REFUSES-}" ] && { echo "sudo: a password is required" >&2; exit 1; }\n'
+                        '[ -n "${STAND_IN_NOISE-}" ] && echo "sudo: unable to resolve host box: Name or service not known" >&2\n'
+                        '"$@"; rc=$?\n'
+                        '[ -n "${STAND_IN_NOISE-}" ] && echo "sudo: unable to resolve host box: Name or service not known" >&2\n'
+                        '[ -n "${STAND_IN_AFTER-}" ] && [ $# -eq 6 ] && printf "%s\\n" "$STAND_IN_AFTER"\n'
+                        'exit $rc\n')
+        sudo.chmod(0o755)
+        self.chowned = self.dir / "chowned"
+        chown = self.bin / "chown"
+        chown.write_text(f'#!/bin/sh\nprintf "%s\\n" "$*" >> {shlex.quote(str(self.chowned))}\n'
+                         '[ -z "${STAND_IN_CHOWN_FAILS-}" ]\n')
+        chown.chmod(0o755)
+        self.loop = self.dir / "a1" / "loop"
+        self.loop.mkdir(parents=True)
+        update = (DEPLOY / "update-stack.sh").read_text()
+        self.functions = (shell_function(update, "move_retired_loop")
+                          + shell_function(update, "unmove_retired_loop"))
+
+    def run_move(self, then="", restoring=False, **stand_in):
+        # A restoring rollback puts back every agent listed, as restore()
+        # does, before it exits.
+        put_back = ('for a in "${LOOPS_MOVED[@]}"; do unmove_retired_loop "$a"; done; '
+                    if restoring else "")
+        program = (f"set -euo pipefail\nADMIN_BASE={shlex.quote(str(self.dir / 'admin'))}\n"
+                   "LOOPS_MOVED=()\n"
+                   "rollback() { printf 'ROLLBACK %s moved=%s\\n' \"$1\" \"${#LOOPS_MOVED[@]}\"; "
+                   + put_back + "exit 3; }\n"
+                   + self.functions + "move_retired_loop a1\n"
+                   + "printf 'moved=%s\\n' \"${LOOPS_MOVED[*]-}\"\n" + then)
+        env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", **stand_in}
+        env.pop("BASH_ENV", None)
+        return subprocess.run(["bash", "-c", program], env=env, text=True,
+                              capture_output=True, timeout=20)
+
+    def lay(self, name, text):
+        (self.loop / name).write_text(text)
+        (self.loop / name).chmod(0o640)
+
+    def test_wires_py_alone_is_moved_beside_a_cap_of_8(self):
+        # Perturbations: leave the cap unchowned, or write another value,
+        # and a line below fails.
+        self.lay("wires.py", "the wire file\n")
+        self.lay("default.cap", "3\n")  # a stray cap, which is no loop
+        ran = self.run_move()
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn("a1           loop/wires.py moved to loop/default.py beside a cap of 8\n", ran.stdout)
+        self.assertIn("moved=a1\n", ran.stdout)
+        self.assertFalse((self.loop / "wires.py").exists())
+        self.assertEqual((self.loop / "default.py").read_text(), "the wire file\n")
+        self.assertEqual((self.loop / "default.cap").read_text(), "8\n")
+        self.assertEqual(stat.S_IMODE((self.loop / "default.cap").stat().st_mode), 0o640)
+        self.assertEqual(sorted(p.name for p in self.loop.iterdir()), ["default.cap", "default.py"])
+        self.assertEqual(self.chowned.read_text(), f"root:weaver-a1 -- {self.loop}/.default.cap.partial\n")
+
+    def test_both_standing_refuses_naming_the_agent_and_leaves_both(self):
+        # Perturbation: drop the default.py look, and wires.py is moved over it.
+        self.lay("wires.py", "old\n")
+        self.lay("default.py", "new\n")
+        self.lay("default.cap", "5\n")
+        ran = self.run_move()
+        self.assertEqual(ran.returncode, 3, ran.stdout + ran.stderr)
+        self.assertIn("ROLLBACK a1 holds both loop/wires.py", ran.stdout)
+        self.assertIn("moved=0", ran.stdout, "nothing is named for the rollback to put back")
+        self.assertEqual([(self.loop / n).read_text() for n in ("wires.py", "default.py", "default.cap")],
+                         ["old\n", "new\n", "5\n"])
+
+    def test_neither_standing_moves_nothing(self):
+        for laid in ((), ("default.py", "default.cap")):
+            with self.subTest(laid=laid):
+                for name in laid:
+                    self.lay(name, "8\n")
+                ran = self.run_move()
+                self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                self.assertEqual(ran.stdout, "moved=\n")
+                self.assertEqual(sorted(p.name for p in self.loop.iterdir()), sorted(laid))
+                self.assertFalse(self.chowned.exists())
+        # No loop folder at all moves nothing either.
+        shutil.rmtree(self.loop)
+        ran = self.run_move()
+        self.assertEqual((ran.returncode, ran.stdout), (0, "moved=\n"), ran.stderr)
+
+    def test_a_wires_py_not_a_file_refuses(self):
+        (self.loop / "wires.py").symlink_to(self.dir / "elsewhere")
+        ran = self.run_move()
+        self.assertEqual(ran.returncode, 3, ran.stdout + ran.stderr)
+        self.assertIn("ROLLBACK a1: its retired loop/wires.py was not moved", ran.stdout)
+        self.assertIn("moved=0", ran.stdout)
+        self.assertFalse((self.loop / "default.py").exists())
+
+    def test_sudos_own_stderr_line_still_records_the_move(self):
+        # (The planning seat's review of 2026-12-17, m1.) sudo's complaint on
+        # standard error stays out of the answer, so the move is named and a
+        # later rollback puts it back. Perturbation: fold standard error into
+        # the answer again, and the move is refused and left unnamed.
+        self.lay("wires.py", "the wire file\n")
+        ran = self.run_move(then='rollback "a later step failed"\n', restoring=True,
+                            STAND_IN_NOISE="1")
+        self.assertEqual(ran.returncode, 3, ran.stdout + ran.stderr)
+        self.assertIn("loop/wires.py moved to loop/default.py beside a cap of 8\n", ran.stdout)
+        self.assertIn("moved=a1\n", ran.stdout)
+        self.assertIn("ROLLBACK a later step failed moved=1\n", ran.stdout)
+        self.assertIn("unable to resolve host", ran.stderr)
+        self.assertEqual(sorted(p.name for p in self.loop.iterdir()), ["wires.py"])
+        self.assertEqual((self.loop / "wires.py").read_text(), "the wire file\n")
+
+    def test_a_loop_already_named_is_never_put_back(self):
+        # (CodeRabbit on #821.) An agent whose loop/ already holds default.py,
+        # from an earlier update or an install, is never named for the
+        # put-back, so a root step that fails, here sudo refusing, rolls back
+        # with default.py and its cap as they stood and no wires.py.
+        # Perturbation: name the agent before the read-only look, and the
+        # put-back renames default.py to wires.py and removes the cap.
+        self.lay("default.py", "the default loop\n")
+        self.lay("default.cap", "8\n")
+        ran = self.run_move(restoring=True, STAND_IN_REFUSES="1")
+        self.assertEqual(ran.returncode, 3, ran.stdout + ran.stderr)
+        self.assertIn("ROLLBACK a1: its loop/ was not looked at for a retired loop/wires.py: "
+                      "the root step failed, and its error is above moved=0", ran.stdout)
+        self.assertEqual(sorted(p.name for p in self.loop.iterdir()), ["default.cap", "default.py"])
+        self.assertEqual((self.loop / "default.py").read_text(), "the default loop\n")
+
+    def test_an_answer_not_known_keeps_the_agent_listed_for_the_put_back(self):
+        # The step moved, then something wrote a last line this script does
+        # not know: the agent stays listed and the rollback puts the move
+        # back. Perturbation: take the agent off in that branch, and
+        # default.py and its cap stay with no wires.py.
+        self.lay("wires.py", "the wire file\n")
+        ran = self.run_move(restoring=True, STAND_IN_AFTER="something else")
+        self.assertEqual(ran.returncode, 3, ran.stdout + ran.stderr)
+        self.assertIn('may not have moved to loop/default.py: the root step answered "something else" moved=1',
+                      ran.stdout)
+        self.assertEqual(sorted(p.name for p in self.loop.iterdir()), ["wires.py"])
+
+    def test_a_failure_inside_the_root_step_leaves_nothing_half_moved(self):
+        # chown exits 1 after the partial cap is written: the step exits 1,
+        # the agent is still listed, and the put-back removes the partial and
+        # leaves wires.py where it stood. Perturbation: drop the partial from
+        # the put-back's removal, and it is left.
+        self.lay("wires.py", "the wire file\n")
+        ran = self.run_move(restoring=True, STAND_IN_CHOWN_FAILS="1")
+        self.assertEqual(ran.returncode, 3, ran.stdout + ran.stderr)
+        self.assertIn("ROLLBACK a1: its retired loop/wires.py was not moved to loop/default.py: "
+                      "the root step failed, and its error is above moved=1", ran.stdout)
+        self.assertEqual(sorted(p.name for p in self.loop.iterdir()), ["wires.py"])
+        self.assertEqual((self.loop / "wires.py").read_text(), "the wire file\n")
+
+    def test_a_loop_folder_that_is_no_folder_refuses_naming_the_agent(self):
+        # (The nit of the same review.) A loop/ that is a symlink is refused
+        # before anything inside it is looked at, and one that is a file is
+        # refused too; nothing is named for the put-back, and the folder the
+        # symlink names is left as it stands. Perturbation: drop either look,
+        # and its row moves through the symlink or answers neither.
+        real = self.dir / "real-loop"
+        real.mkdir()
+        (real / "wires.py").write_text("the wire file\n")
+        shutil.rmtree(self.loop)
+        self.loop.symlink_to(real)
+        ran = self.run_move()
+        self.assertEqual(ran.returncode, 3, ran.stdout + ran.stderr)
+        self.assertIn("ROLLBACK a1: its retired loop/wires.py was not moved to loop/default.py: "
+                      "loop/ is a symlink moved=0", ran.stdout)
+        self.assertEqual(sorted(p.name for p in real.iterdir()), ["wires.py"])
+        self.loop.unlink()
+        self.loop.write_text("not a folder\n")
+        ran = self.run_move()
+        self.assertEqual(ran.returncode, 3, ran.stdout + ran.stderr)
+        self.assertIn("loop/ is not a folder moved=0", ran.stdout)
+
+    def test_the_put_back_renames_only_where_wires_py_is_absent(self):
+        # Where wires.py stands beside default.py, the put-back leaves both
+        # and removes the cap and a partial cap; on a symlinked loop/ it
+        # changes nothing. Perturbations: drop the wires-absent look, and
+        # default.py is renamed over wires.py; drop the folder's look, and
+        # the symlinked folder's files go.
+        self.lay("wires.py", "old\n")
+        self.lay("default.py", "new\n")
+        self.lay("default.cap", "8\n")
+        self.lay(".default.cap.partial", "8\n")
+        program = (f"set -euo pipefail\nADMIN_BASE={shlex.quote(str(self.dir / 'admin'))}\n"
+                   + self.functions + "unmove_retired_loop a1\n")
+        env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}"}
+        env.pop("BASH_ENV", None)
+        put = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+        self.assertEqual(put.returncode, 0, put.stderr)
+        self.assertEqual(sorted(p.name for p in self.loop.iterdir()), ["default.py", "wires.py"])
+        self.assertEqual([(self.loop / n).read_text() for n in ("wires.py", "default.py")], ["old\n", "new\n"])
+        real = self.dir / "real-loop"
+        real.mkdir()
+        for name in ("default.py", "default.cap"):
+            (real / name).write_text("kept\n")
+        shutil.rmtree(self.loop)
+        self.loop.symlink_to(real)
+        put = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+        self.assertEqual(put.returncode, 0, put.stderr)
+        self.assertEqual(sorted(p.name for p in real.iterdir()), ["default.cap", "default.py"])
+
+    def test_a_rollback_puts_the_move_back(self):
+        # Perturbation: leave the cap in the put-back, and the folder holds it.
+        self.lay("wires.py", "the wire file\n")
+        ran = self.run_move(then="unmove_retired_loop a1\n")
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertEqual(sorted(p.name for p in self.loop.iterdir()), ["wires.py"])
+        self.assertEqual((self.loop / "wires.py").read_text(), "the wire file\n")
+
+    def test_the_reconcile_moves_before_validate_and_the_restore_puts_back(self):
+        # Perturbation: call the move after the validate, or drop the
+        # list from the exit trap's restore condition, and this fails.
+        update = (DEPLOY / "update-stack.sh").read_text()
+        self.assertIn('  move_retired_loop "$agent"\n  verdict=$(validate "$agent")\n', update)
+        self.assertEqual(len(re.findall(r'(?<!un)move_retired_loop "\$agent"', update)), 1)
+        restore = shell_function(update, "restore")
+        self.assertIn('for agent in "${LOOPS_MOVED[@]}"; do', restore)
+        self.assertIn('unmove_retired_loop "$agent"', restore)
+        self.assertIn("[ ${#LOOPS_MOVED[@]} -gt 0 ]", shell_function(update, "on_exit"))
+
+
 class RoundOneOf79Tests(unittest.TestCase):
     """Codex's first pass on #79: the connector probe, the purge's fresh look,
     and the credential before every install path, each run or read as the
@@ -18692,12 +18938,20 @@ class RoundOneOf79Tests(unittest.TestCase):
         # observer's read-loop owes no_loop. Perturbations: restore `|| true`
         # as the probe's verdict, and the denied case passes; accept
         # validated, or config_invalid naming no field, and its case passes.
+        # **read-loop is handed the loop's name on standard input** (B7, the
+        # named loops): the stand-in keeps the line it read, with the shell's
+        # own read and printf, since the drop's PATH holds nothing else.
+        # Perturbation: hand it as a here-string, which the drop's /dev/null
+        # replaces, and the input reads empty.
         script = (DEPLOY / "create-agent.sh").read_text()
         # The stand-in reads its answer from a file, since the drop hands the
         # account the named pairs alone (B3).
         answer_file = self.dir / "answer"
+        stdin_file = self.dir / "stdin"
         sudo = self.dir / "sudo"
-        sudo.write_text(f'#!/bin/sh\nIFS= read -r a < {shlex.quote(str(answer_file))}\nprintf "%s\\n" "$a"\n')
+        sudo.write_text(f'#!/bin/sh\nIFS= read -r a < {shlex.quote(str(answer_file))}\n'
+                        f'IFS= read -r i; printf "%s\\n" "$i" > {shlex.quote(str(stdin_file))}\n'
+                        'printf "%s\\n" "$a"\n')
         sudo.chmod(0o755)
         program = account_drop_source() + shell_function(script, "probe_connector") + 'probe_connector "$1"'
         # **The drop's PATH is this directory alone** (B3), so the account's
@@ -18721,6 +18975,7 @@ class RoundOneOf79Tests(unittest.TestCase):
                                      text=True, capture_output=True, timeout=20)
                 self.assertEqual(run.returncode == 0, passes, run.stdout + run.stderr)
                 self.assertEqual(run.stdout, answer)
+                self.assertEqual(stdin_file.read_text(), '{"name":"default"}\n')
         self.assertIn("if answer=$(probe_connector", script)
         self.assertNotIn('"$check_verb" "$NAME" 2>&1) || true', script)
         # **In root mode the drop is runuser's** (#576): root becomes the

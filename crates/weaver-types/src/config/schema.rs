@@ -1,8 +1,8 @@
 //! **The agent's declared schema**, per `weaver-types-Spec` section 2.1, on the
 //! operator's rulings of 2026-12-11: `schema.toml`, written by Weaver Web and
 //! laid by admin into the agent's territory, holding the declared tables, the
-//! tee's election and the named queries. The declaration binds it by digest in
-//! `[state-schema]` ([`StateSchema`]).
+//! tee's election, the named queries and the named appends. The declaration
+//! binds it by digest in `[state-schema]` ([`StateSchema`]).
 //!
 //! The parse judges the grammar, the bounds and the names. What needs an
 //! engine, a query's proof, is the state member's at open (`weaver-state-Spec`
@@ -39,6 +39,19 @@ pub struct SchemaFile {
     pub election: Option<StateElection>,
     #[serde(default)]
     pub query: Vec<NamedQuery>,
+    #[serde(default)]
+    pub append: Vec<NamedAppend>,
+}
+
+impl SchemaFile {
+    /// **Whether the file declares `routes`**, which every laid schema does
+    /// (`state-management-spec-15` VB-ROUTE). The parse reads a file without
+    /// it, so that an agent laid before `routes` can be replaced as a new one,
+    /// and admin's `lay-schema` and serving inventory refuse it by this
+    /// judgment (`weaver-types-Spec` section 2.1).
+    pub fn declares_routes(&self) -> bool {
+        self.table.iter().any(|table| table.name == "routes")
+    }
 }
 
 /// **A declared table**: a name, an `about`, one key and 1 to 32 columns.
@@ -47,9 +60,31 @@ pub struct SchemaFile {
 pub struct DeclaredTable {
     pub name: String,
     pub about: Option<String>,
-    /// The one column that keys the table, a required column of it.
-    pub key: String,
+    /// The column or the two columns that key the table, each a required
+    /// column of it.
+    pub key: TableKey,
     pub column: Vec<DeclaredColumn>,
+}
+
+/// **A table's key**: one column's name, or a list of exactly two, on the
+/// operator's design of 2026-12-14 for the tables of
+/// `state-management-spec-15`, which key five of them by two columns. A file
+/// whose keys are each one name reads as before.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum TableKey {
+    One(String),
+    Two([String; 2]),
+}
+
+impl TableKey {
+    /// The key's columns, in the order the file names them.
+    pub fn columns(&self) -> &[String] {
+        match self {
+            TableKey::One(column) => std::slice::from_ref(column),
+            TableKey::Two(columns) => columns,
+        }
+    }
 }
 
 /// **A declared column**: `required` is a plain flag, `NOT NULL` where true.
@@ -84,6 +119,47 @@ pub struct NamedQuery {
     pub sql: String,
     #[serde(default)]
     pub parameters: Vec<QueryParameter>,
+    /// Whether an answer marked `external` is put into STE before the lookup
+    /// reads it, where a behaviour row runs the query, on the operator's pick
+    /// of 2026-12-16 at 16:38 UTC (`state-management-spec-15` VB-TOOLS).
+    /// `false` where the file does not state it; a loop's `query` ask never
+    /// reads it.
+    #[serde(default)]
+    pub translate_returns: bool,
+}
+
+/// **A named append**: one declared table and the inputs its columns bind, on
+/// the operator's approval of 2026-12-16 at 01:06 UTC
+/// (`state-management-spec-15` VB-APPEND). No SQL: the member builds the one
+/// `INSERT` from the bindings.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct NamedAppend {
+    pub name: String,
+    pub about: Option<String>,
+    pub table: String,
+    pub binding: Vec<AppendBinding>,
+}
+
+/// **One column an append fills, and the input it binds.**
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct AppendBinding {
+    pub column: String,
+    pub input: AppendInput,
+}
+
+/// **An append's inputs**, each a string: the action's received text, the
+/// matched noun, the turn's identity, the append's UTC time, and the origin
+/// the harness computes (`state-management-spec-15` VB-ORIGIN).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AppendInput {
+    Received,
+    Noun,
+    Turn,
+    Time,
+    Origin,
 }
 
 /// **A query's named parameter.**
@@ -112,6 +188,8 @@ pub const SCHEMA_TABLE_BOUND: usize = 32;
 pub const SCHEMA_COLUMN_BOUND: usize = 32;
 /// **At most 32 queries a file.**
 pub const SCHEMA_QUERY_BOUND: usize = 32;
+/// **At most 32 appends a file.**
+pub const SCHEMA_APPEND_BOUND: usize = 32;
 /// **A query's statement, 1 to 8192 bytes.**
 pub const SCHEMA_SQL_BOUND: usize = 8_192;
 /// **`[election]` renders in at most 8192 bytes**, its compact JSON as the
@@ -135,6 +213,7 @@ pub const RESERVED_TABLE_NAMES: &[&str] = &[
     "part",
     "measurement",
     "series",
+    "turn",
     // the store's indexes, in the tables' namespace
     "event_run_turn",
     "event_kind_sequence",
@@ -178,6 +257,222 @@ pub const RESERVED_TABLE_NAMES: &[&str] = &[
     "governing_version",
     "governing_current",
 ];
+
+/// **One column of a fixed shape**: its name, type and `required` flag.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FixedColumn {
+    pub name: &'static str,
+    pub column_type: ColumnType,
+    pub required: bool,
+}
+
+/// **One of the nine tables' fixed shape**: its name, its key's columns in the
+/// order the table names them, and its columns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FixedTable {
+    pub name: &'static str,
+    pub key: &'static [&'static str],
+    pub column: &'static [FixedColumn],
+}
+
+const fn col(name: &'static str, column_type: ColumnType, required: bool) -> FixedColumn {
+    FixedColumn {
+        name,
+        column_type,
+        required,
+    }
+}
+
+const TEXT: ColumnType = ColumnType::Text;
+const INTEGER: ColumnType = ColumnType::Integer;
+const BOOLEAN: ColumnType = ColumnType::Boolean;
+const JSON: ColumnType = ColumnType::Json;
+
+const BEHAVIOUR_COLUMNS: &[FixedColumn] = &[
+    col("verb", TEXT, true),
+    col("noun_kind", TEXT, true),
+    col("action_kind", TEXT, true),
+    col("action", TEXT, false),
+    col("receives", TEXT, true),
+    col("window", INTEGER, false),
+    col("saves", TEXT, false),
+    col("side_effects", JSON, true),
+    col("chains_to", JSON, true),
+];
+
+/// **The nine tables have one shape in every agent**, per `weaver-types-Spec`
+/// section 2.1, on the operator's rulings of 2026-12-16
+/// (`state-management-spec-15` VB-TABLES): the eight vocabulary tables, then
+/// `routes`. A file that declares one of them declares exactly this shape.
+pub const FIXED_TABLES: &[FixedTable] = &[
+    FixedTable {
+        name: "vocabulary",
+        key: &["word", "part"],
+        column: &[
+            col("word", TEXT, true),
+            col("part", TEXT, true),
+            col("forms", JSON, false),
+            col("sense", TEXT, false),
+            col("kind", TEXT, false),
+            col("rule_id", TEXT, false),
+            col("disposition", TEXT, false),
+            col("scheme", TEXT, false),
+        ],
+    },
+    FixedTable {
+        name: "gate_input",
+        key: &["verb", "noun_kind"],
+        column: BEHAVIOUR_COLUMNS,
+    },
+    FixedTable {
+        name: "state_output",
+        key: &["verb", "noun_kind"],
+        column: BEHAVIOUR_COLUMNS,
+    },
+    FixedTable {
+        name: "model_output",
+        key: &["verb", "noun_kind"],
+        column: BEHAVIOUR_COLUMNS,
+    },
+    FixedTable {
+        name: "supervisory",
+        key: &["id"],
+        column: &[
+            col("id", TEXT, true),
+            col("conditions", JSON, true),
+            col("action_kind", TEXT, true),
+            col("action", TEXT, false),
+            col("receives", TEXT, true),
+            col("saves", TEXT, false),
+            col("side_effects", JSON, true),
+            col("approved_by", TEXT, true),
+            col("approved_at", TEXT, true),
+        ],
+    },
+    FixedTable {
+        name: "risky_words",
+        key: &["word", "risky_verb"],
+        column: &[
+            col("word", TEXT, true),
+            col("risky_verb", TEXT, true),
+            col("source", TEXT, true),
+        ],
+    },
+    FixedTable {
+        name: "tools",
+        key: &["name"],
+        column: &[
+            col("name", TEXT, true),
+            col("script", TEXT, true),
+            col("sha256", TEXT, true),
+            col("side_effects", JSON, true),
+            col("placement", TEXT, true),
+            col("translate_returns", BOOLEAN, true),
+            col("timeout_ms", INTEGER, true),
+            col("approved_by", TEXT, true),
+            col("approved_at", TEXT, true),
+        ],
+    },
+    FixedTable {
+        name: "settings",
+        key: &["name"],
+        column: &[col("name", TEXT, true), col("value", INTEGER, true)],
+    },
+    FixedTable {
+        name: "routes",
+        key: &["position"],
+        column: &[
+            col("position", INTEGER, true),
+            col("caller_kind", TEXT, true),
+            col("caller", INTEGER, true),
+            col("loop", TEXT, true),
+            col("approved_by", TEXT, true),
+            col("approved_at", TEXT, true),
+        ],
+    },
+];
+
+/// **The eight vocabulary tables**, which stand together or not at all: every
+/// fixed table but `routes`.
+pub fn vocabulary_tables() -> impl Iterator<Item = &'static FixedTable> {
+    FIXED_TABLES.iter().filter(|table| table.name != "routes")
+}
+
+/// **The fixed shape a table of this name must have**, if it is one of the
+/// nine.
+pub fn fixed_table(name: &str) -> Option<&'static FixedTable> {
+    FIXED_TABLES.iter().find(|table| table.name == name)
+}
+
+/// **At most 8 laid loops an agent**, `LOOPS_LAID`
+/// (`weaver-harness-loop-contract` section 2.5), the laid loops' own
+/// ([`crate::laid_loop`]), so the two grammars are one.
+pub const LOOPS_LAID: usize = crate::laid_loop::LOOPS_LAID;
+
+/// **A loop's decode cap**, 1 to 63, 8 where its install states none
+/// (`weaver-admin-operator-contract` section 8.9, version 10), the laid
+/// loops' own.
+pub const MAX_DECODES: std::ops::RangeInclusive<u8> = 1..=crate::laid_loop::DECODES_MAX;
+
+/// The cap where an install states none, the laid loops' own.
+pub const MAX_DECODES_DEFAULT: u8 = crate::laid_loop::DECODES_DEFAULT;
+
+/// **A loop's name** (`weaver-harness-loop-contract` section 2.5), which a
+/// route's `loop` is judged by at the laying (`state-management-spec-15`
+/// VB-ROUTE): the laid loops' own grammar, 1 to 64 bytes of `a` to `z`, `0`
+/// to `9` and `-`, other than `wires`, so a route never names a loop no
+/// install can lay.
+pub fn loop_name_admitted(name: &str) -> bool {
+    crate::laid_loop::name_admitted(name)
+}
+
+/// **An approval's `approved_by`**, 1 to 255 printable ASCII bytes, for
+/// `routes`, `supervisory` and `tools` alike, on the planning seat's
+/// acceptance of 2026-12-16 (`state-management-spec-15` sections 1, 4 and 7).
+pub fn approved_by_admitted(by: &str) -> bool {
+    origin_admitted(by)
+}
+
+/// **An approval's `approved_at`**: RFC 3339 in UTC with `Z` and whole
+/// seconds, `YYYY-MM-DDTHH:MM:SSZ`, exactly 20 bytes, a real calendar time.
+pub fn approved_at_admitted(at: &str) -> bool {
+    let b = at.as_bytes();
+    if b.len() != 20 {
+        return false;
+    }
+    let digits = |range: std::ops::Range<usize>| -> Option<u32> {
+        let part = &b[range];
+        if !part.iter().all(u8::is_ascii_digit) {
+            return None;
+        }
+        std::str::from_utf8(part).ok()?.parse().ok()
+    };
+    let shape = b[4] == b'-'
+        && b[7] == b'-'
+        && b[10] == b'T'
+        && b[13] == b':'
+        && b[16] == b':'
+        && b[19] == b'Z';
+    let (Some(year), Some(month), Some(day), Some(hour), Some(minute), Some(second)) = (
+        digits(0..4),
+        digits(5..7),
+        digits(8..10),
+        digits(11..13),
+        digits(14..16),
+        digits(17..19),
+    ) else {
+        return false;
+    };
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let days = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    shape && (1..=days).contains(&day) && hour < 24 && minute < 60 && second < 60
+}
 
 /// **The prefixes a declared table's name never begins with**: the engine's
 /// `sqlite_`, and `field_elected_`, the election's indexes.
@@ -306,7 +601,7 @@ pub fn origin_admitted(origin: &str) -> bool {
 }
 
 #[cfg(feature = "config")]
-pub use parse::parse_schema;
+pub use parse::{fixed_tables_refusal, parse_schema};
 
 #[cfg(feature = "config")]
 pub(super) use parse::check_state_schema;

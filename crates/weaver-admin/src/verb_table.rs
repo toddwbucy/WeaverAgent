@@ -42,6 +42,9 @@ pub enum HolderVerb {
     /// `install-loop`, which lays the agent's wire file under the lock
     /// (`weaver-admin-Spec` section 4).
     InstallLoop,
+    /// `remove-loop`, which removes one laid loop under the lock
+    /// (`weaver-admin-Spec` section 4).
+    RemoveLoop,
     /// `gate-request` and `gate-adopt`, which make gate-con's key and lay its
     /// config under the lock (`weaver-admin-Spec` section 4).
     GateRequest,
@@ -61,6 +64,13 @@ pub enum HolderVerb {
     /// `lay-schema`, which lays the schema file and writes the declaration's
     /// key under both locks (`weaver-admin-Spec` section 4, the schema, laid).
     LaySchema,
+    /// `install-tables`, which stands one tables-form `Seeding` run
+    /// (`weaver-admin-Spec` section 4, the nine tables).
+    InstallTables,
+    /// `set-conversation`, which keeps a channel's conversation under the
+    /// invocation lock alone (`weaver-admin-Spec` section 4, a channel's
+    /// conversation). `release-turn` and `refuse-turn` take no lock.
+    SetConversation,
 }
 
 impl HolderVerb {
@@ -76,6 +86,7 @@ impl HolderVerb {
             HolderVerb::Stop => "stop",
             HolderVerb::Validate => "validate",
             HolderVerb::InstallLoop => "install-loop",
+            HolderVerb::RemoveLoop => "remove-loop",
             HolderVerb::GateRequest => "gate-request",
             HolderVerb::GateAdopt => "gate-adopt",
             HolderVerb::Seed => "seed",
@@ -84,6 +95,8 @@ impl HolderVerb {
             HolderVerb::CheckModel => "check-model",
             HolderVerb::InstallState => "install-state",
             HolderVerb::LaySchema => "lay-schema",
+            HolderVerb::InstallTables => "install-tables",
+            HolderVerb::SetConversation => "set-conversation",
         }
     }
 
@@ -101,6 +114,7 @@ impl HolderVerb {
             "stop" => HolderVerb::Stop,
             "validate" => HolderVerb::Validate,
             "install-loop" => HolderVerb::InstallLoop,
+            "remove-loop" => HolderVerb::RemoveLoop,
             "gate-request" => HolderVerb::GateRequest,
             "gate-adopt" => HolderVerb::GateAdopt,
             "seed" => HolderVerb::Seed,
@@ -109,6 +123,8 @@ impl HolderVerb {
             "check-model" => HolderVerb::CheckModel,
             "install-state" => HolderVerb::InstallState,
             "lay-schema" => HolderVerb::LaySchema,
+            "install-tables" => HolderVerb::InstallTables,
+            "set-conversation" => HolderVerb::SetConversation,
             _ => return None,
         };
         (verb.spelled() == spelled).then_some(verb)
@@ -239,6 +255,7 @@ pub fn class_of(seen: Seen) -> AdminView {
             | HolderVerb::Stop
             | HolderVerb::Validate
             | HolderVerb::InstallLoop
+            | HolderVerb::RemoveLoop
             | HolderVerb::GateRequest
             | HolderVerb::GateAdopt
             | HolderVerb::Seed
@@ -246,7 +263,9 @@ pub fn class_of(seen: Seen) -> AdminView {
             | HolderVerb::PlanUpdate
             | HolderVerb::CheckModel
             | HolderVerb::InstallState
-            | HolderVerb::LaySchema,
+            | HolderVerb::LaySchema
+            | HolderVerb::InstallTables
+            | HolderVerb::SetConversation,
         ) => AdminView::HeldByOther,
         Seen::RunLockFree => AdminView::Down,
         Seen::RunLockHeld(WorkerSeen::Idle | WorkerSeen::Active) => AdminView::Serving,

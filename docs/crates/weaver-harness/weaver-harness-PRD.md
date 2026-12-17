@@ -88,7 +88,7 @@ running loop 0 service executes, and a loop 0 filed beside those documents would
 one more supplied loop rather than as the service that executes them. **There is one
 builder-facing surface, it is limited to loop 1 and above, and it excludes loop 0.** It
 is the extension seam of section 6, and the loop is the wire file root lays in the
-agent's loop folder, `/etc/weaver/<agent>/loop/wires.py`, on the operator's ruling of
+agent's loop folder, `/etc/weaver/<agent>/loop/<name>.py`, on the operator's ruling of
 2026-11-29 ("Loops are Python. The compiled-loop fallback is dropped for this
 release."): no loop is compiled into the worker. Loop 0 supplies the service and the
 crossing, and the socket-binding surface remains retired by the ruling of 2026-09-15.

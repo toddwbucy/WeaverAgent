@@ -589,6 +589,47 @@ fn a_refused_raise_holds_nothing_and_is_answered() {
     );
 }
 
+/// **A rule naming more than 16 gids refuses the raise, holding nothing**
+/// (`weaver-gate-Spec` section 3, the planning seat's review of #829, found in
+/// review): a frame's `dialer_groups` carries at most
+/// `GROUP_ROUTES_BOUND`, and the line bound holds only while it does, so the
+/// organ refuses a wider rule whatever path built it, before the bind, as
+/// `ConfigInvalid` naming the declaration's key. No socket file stands after.
+/// The control: 16 gids bind and answer ready. Perturbation: drop the check
+/// and the 17-gid raise answers ready.
+#[test]
+fn a_rule_past_sixteen_gids_refuses_the_raise_and_holds_nothing() {
+    let raise = |gids: u32, socket: &std::path::Path| {
+        let mut rule = instruction();
+        rule.access_rule.allowed_gids = (3000..3000 + gids).collect();
+        let mut state = HookState::BeforeRaise;
+        let answer = dispatch(
+            &mut state,
+            &opened(LifecycleDirective::Raise {
+                instruction: rule,
+                socket: socket.to_path_buf(),
+                shell: None,
+            }),
+        );
+        (answer, state)
+    };
+    let wide = scratch("rule-too-wide");
+    let (answer, state) = raise(17, &wide.file);
+    assert_eq!(
+        answer,
+        Payload::Refusal(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName(
+                "gate-instruction.access-rule.allowed-gids".into()
+            )),
+        })
+    );
+    assert!(matches!(state, HookState::BeforeRaise), "nothing is held");
+    assert!(!wide.file.exists(), "no socket file was made");
+    let sixteen = scratch("rule-sixteen");
+    let (answer, _held) = raise(16, &sixteen.file);
+    assert_eq!(answer, Payload::Answer(LifecycleAnswer::GateReady));
+}
+
 /// **A grant whose confinement cannot be built refuses the raise
 /// `BoundaryUnverified`, with nothing held** (#29, `weaver-gate-Spec`
 /// sections 3 and 8.1): the confinement is built before the bind, so a
@@ -857,7 +898,8 @@ fn idle_controls_require_a_known_answer_and_valid_cause() {
         let mut state = HookState::BeforeRaise;
         assert!(matches!(
             dispatch_at(&mut state, &envelope, std::time::Instant::now()),
-            Dispatched::Answer(Payload::Refusal(LifecycleRefusal::OutOfOrder))
+            Dispatched::Answer(ref payload)
+                if **payload == Payload::Refusal(LifecycleRefusal::OutOfOrder)
         ));
         envelope.exchange.ordinal = 7;
         envelope.position = Position::Open;

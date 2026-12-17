@@ -230,22 +230,30 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
         }),
         member_account: crate::inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        loops: vec![weaver_types::laid_loop::LaidLoop {
+            name: "default".into(),
+            file: "loop.py".into(),
+            sha256: "a".repeat(64),
+            max_decodes: 8,
+        }],
         wires: Some(weaver_types::WiresElection {
             file: "loop.py".into(),
             sha256: "a".repeat(64),
         }),
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
-    seeding_inventory(&mut inventory, "You are Ada.", None);
+    seeding_inventory(&mut inventory, Some("You are Ada."), None);
     assert_eq!(
         inventory.binding,
         weaver_types::EnterBinding::Seeding {
-            prompt: "You are Ada.".into(),
+            prompt: Some("You are Ada.".into()),
             entries: None,
         }
     );
     assert_eq!(inventory.wires, None);
+    assert!(inventory.loops.is_empty(), "a Seeding run carries no loop");
     assert!(inventory.shell.is_none());
     assert_eq!(inventory.lineage, None);
 }
@@ -784,7 +792,16 @@ fn a_tables_rows_are_judged_by_its_columns() {
 
 /// An inventory of a diagnostic declaration that judges no schema until a
 /// test lays one.
-fn schema_inventory() -> crate::inventory::Inventory {
+/// A principal no fixture's route names: the checks of the nine tables judge
+/// routes against it.
+fn principal() -> super::AgentPrincipal {
+    super::AgentPrincipal {
+        uid: 4_000_000_000,
+        gids: vec![4_000_000_001],
+    }
+}
+
+pub(crate) fn schema_inventory() -> crate::inventory::Inventory {
     crate::inventory::Inventory {
         config: weaver_types::parse(concat!(
             "session = \"s-1\"\n",
@@ -802,9 +819,11 @@ fn schema_inventory() -> crate::inventory::Inventory {
         lineage: None,
         member_account: crate::inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     }
 }
 
@@ -829,7 +848,7 @@ fn an_entry_naming_a_declared_table_is_judged_as_its_rows() {
     let word = InstallWord::InstallState;
     let string = entries("entries", r#""a note""#);
     assert_eq!(
-        judge_table_entries(&inventory, Some(&string), word),
+        judge_table_entries(&inventory, Some(&string), word, || Ok(principal())),
         Ok(()),
         "no schema judges nothing"
     );
@@ -840,21 +859,31 @@ fn an_entry_naming_a_declared_table_is_judged_as_its_rows() {
         .expect("template 1 parses"),
     );
     assert_eq!(
-        judge_table_entries(&inventory, Some(&string), word).err(),
+        judge_table_entries(&inventory, Some(&string), word, || Ok(principal())).err(),
         refused,
         "a string under a declared table's name"
     );
     assert_eq!(
-        judge_table_entries(&inventory, Some(&entries("entries", "[]")), word),
+        judge_table_entries(&inventory, Some(&entries("entries", "[]")), word, || Ok(
+            principal()
+        )),
         Ok(()),
         "the table with no row"
     );
     assert_eq!(
-        judge_table_entries(&inventory, Some(&entries("notes", r#""a note""#)), word),
+        judge_table_entries(
+            &inventory,
+            Some(&entries("notes", r#""a note""#)),
+            word,
+            || Ok(principal())
+        ),
         Ok(()),
         "a key naming no table lands as before"
     );
-    assert_eq!(judge_table_entries(&inventory, None, word), Ok(()));
+    assert_eq!(
+        judge_table_entries(&inventory, None, word, || Ok(principal())),
+        Ok(())
+    );
 }
 
 /// **A table crosses as parts** (Spec section 4, step 2, the operator's
@@ -887,7 +916,12 @@ fn a_table_crosses_as_parts_in_order_with_no_key_twice() {
         )
     };
     let judge = |entries: &[(&str, &str)]| {
-        judge_table_entries(&inventory, Some(&seed(entries)), InstallWord::InstallState)
+        judge_table_entries(
+            &inventory,
+            Some(&seed(entries)),
+            InstallWord::InstallState,
+            || Ok(principal()),
+        )
     };
     let refused = Err(LifecycleRefusal::PromptRefused {
         cause: PromptInput::Entries,
@@ -993,7 +1027,12 @@ fn two_tables_parts_are_counted_and_keyed_apart() {
         )
     };
     let judge = |entries: &[(&str, &str)]| {
-        judge_table_entries(&inventory, Some(&seed(entries)), InstallWord::InstallState)
+        judge_table_entries(
+            &inventory,
+            Some(&seed(entries)),
+            InstallWord::InstallState,
+            || Ok(principal()),
+        )
     };
     let refused = Err(LifecycleRefusal::PromptRefused {
         cause: PromptInput::Entries,
@@ -1085,7 +1124,12 @@ fn a_split_tables_parts_answer_the_count_its_first_part_states() {
         )
     };
     let judge = |entries: &[(&str, &str)]| {
-        judge_table_entries(&inventory, Some(&seed(entries)), InstallWord::InstallState)
+        judge_table_entries(
+            &inventory,
+            Some(&seed(entries)),
+            InstallWord::InstallState,
+            || Ok(principal()),
+        )
     };
     let refused = Err(LifecycleRefusal::PromptRefused {
         cause: PromptInput::Entries,
@@ -1145,4 +1189,244 @@ fn a_split_tables_parts_answer_the_count_its_first_part_states() {
     ] {
         assert_eq!(judge(&refuses), refused, "{why}");
     }
+}
+
+/// **A key of two columns is its two values together**: rows sharing one
+/// column pass, a row repeating both refuses, and the answer is each row's
+/// pair in the file's order. Perturbation: key the rows by the first column
+/// alone and the second row is refused.
+#[test]
+fn a_key_of_two_columns_is_its_two_values_together() {
+    let file = weaver_types::parse_schema(
+        concat!(
+            "[[table]]\nname = \"pairs\"\nkey = [\"verb\", \"noun_kind\"]\n",
+            "[[table.column]]\nname = \"noun_kind\"\ntype = \"text\"\nrequired = true\n",
+            "[[table.column]]\nname = \"verb\"\ntype = \"text\"\nrequired = true\n",
+        )
+        .as_bytes(),
+    )
+    .expect("the table parses");
+    let table = &file.table[0];
+    let keys = table_rows(
+        table,
+        r#"[{"verb":"read","noun_kind":"file"},{"verb":"read","noun_kind":"log"}]"#,
+    )
+    .expect("rows sharing one key column pass");
+    assert_eq!(
+        keys,
+        vec![
+            serde_json::json!(["read", "file"]),
+            serde_json::json!(["read", "log"])
+        ]
+    );
+    assert!(
+        table_rows(
+            table,
+            r#"[{"verb":"read","noun_kind":"file"},{"noun_kind":"file","verb":"read"}]"#,
+        )
+        .is_err()
+    );
+}
+
+/// The nine tables, beside a `ledger` table a named append names, whose
+/// `origin` the grammar holds a required `text` column, and a `plain` table
+/// no append names that has an `origin` column of its own.
+fn nine_and_ledger() -> weaver_types::SchemaFile {
+    let mut source =
+        include_str!("../../../weaver-types/tests/fixtures/schema-nine-tables.toml").to_string();
+    source.push_str(concat!(
+        "\n[[table]]\nname = \"ledger\"\nkey = \"id\"\n",
+        "[[table.column]]\nname = \"id\"\ntype = \"integer\"\nrequired = true\n",
+        "[[table.column]]\nname = \"origin\"\ntype = \"text\"\nrequired = true\n",
+        "[[table.column]]\nname = \"body\"\ntype = \"text\"\nrequired = true\n",
+        "[[append]]\nname = \"note_it\"\ntable = \"ledger\"\n",
+        "binding = [{ column = \"origin\", input = \"origin\" }, { column = \"body\", input = \"received\" }]\n",
+        "[[table]]\nname = \"plain\"\nkey = \"id\"\n",
+        "[[table.column]]\nname = \"id\"\ntype = \"integer\"\nrequired = true\n",
+        "[[table.column]]\nname = \"origin\"\ntype = \"text\"\nrequired = false\n",
+    ));
+    weaver_types::parse_schema(source.as_bytes()).expect("the nine and the ledger parse")
+}
+
+/// **`install-state` runs the floor's checks on the nine tables' rows and
+/// refuses `TablesRefused`** (`weaver-admin-operator-contract` section 8.16,
+/// the planning seat's answer of 2026-12-17): naming the table, the row's
+/// place among the table's rows across its parts, the check and, for a check
+/// of one column, the column. The agent's account is read only where the
+/// install carries one of the nine. Perturbations: skip the checks and the
+/// route naming the agent passes; number the rows per part and the refusal
+/// names row 0; read the account always and the install of the ledger alone
+/// refuses `BoundaryUnverified`.
+#[test]
+fn install_state_runs_the_checks_of_the_nine_and_refuses_tables_refused() {
+    let mut inventory = schema_inventory();
+    inventory.schema = Some(nine_and_ledger());
+    let agent = super::AgentPrincipal {
+        uid: 3000,
+        gids: vec![3001],
+    };
+    let route = |position: u32, kind: &str, caller: u32| {
+        format!(
+            r#"{{"position":{position},"caller_kind":"{kind}","caller":{caller},"loop":"ste-default","approved_by":"pe-1","approved_at":"2026-12-17T00:00:00Z"}}"#
+        )
+    };
+    let judge = |entries: &[(&str, String)], account: Option<&super::AgentPrincipal>| {
+        let entries = StateEntries::of(
+            entries
+                .iter()
+                .map(|(key, spelling)| weaver_types::write_grammar::SeedEntry {
+                    key: (*key).into(),
+                    spelling: spelling.clone(),
+                })
+                .collect(),
+        );
+        judge_table_entries(
+            &inventory,
+            Some(&entries),
+            InstallWord::InstallState,
+            || account.cloned().ok_or(LifecycleRefusal::BoundaryUnverified),
+        )
+    };
+    let refused = |table: &str, row: Option<u64>, check: &str, column: Option<&str>| {
+        Err(LifecycleRefusal::TablesRefused {
+            cause: weaver_types::TablesInput::Check,
+            table: Some(table.into()),
+            row,
+            check: Some(check.into()),
+            column: column.map(Into::into),
+        })
+    };
+    assert_eq!(
+        judge(
+            &[("routes", format!("[{}]", route(1, "uid", 2000)))],
+            Some(&agent)
+        ),
+        Ok(()),
+        "a route naming another uid passes"
+    );
+    assert_eq!(
+        judge(
+            &[
+                (
+                    "routes",
+                    format!(r#"{{"parts":2,"rows":[{}]}}"#, route(1, "uid", 2000))
+                ),
+                ("routes.2", format!("[{}]", route(2, "uid", 3000))),
+            ],
+            Some(&agent)
+        ),
+        refused("routes", Some(1), "route_own_principal", None),
+        "the agent's own uid, in the second part: row 1 counts across the parts"
+    );
+    assert_eq!(
+        judge(
+            &[("routes", format!("[{}]", route(1, "group", 3001)))],
+            Some(&agent)
+        ),
+        refused("routes", Some(0), "route_own_principal", None),
+        "a group the agent holds"
+    );
+    assert_eq!(
+        judge(
+            &[("routes", format!("[{}]", route(1, "user", 2000)))],
+            Some(&agent)
+        ),
+        refused("routes", Some(0), "spelling", Some("caller_kind")),
+        "a check of one column names it"
+    );
+    assert_eq!(
+        judge(
+            &[(
+                "ledger",
+                r#"[{"id":1,"origin":"operator","body":"b"}]"#.into()
+            )],
+            None
+        ),
+        Ok(()),
+        "no table of the nine carried, so no account is read"
+    );
+}
+
+/// **A row Install state lays into a table some named append names carries
+/// `origin` `operator`** (`state-management-spec-15` VB-APPEND, the planning
+/// seat's answer of 2026-12-17): an empty or any other value refuses
+/// `TablesRefused` naming the table, the row, the check `origin` and the
+/// column `origin`, and the bytes are never rewritten. An absent or `null`
+/// origin refuses first by the rows' own rule, the column being required by
+/// the grammar, `PromptRefused` naming `entries`. The row is counted across
+/// the table's parts, a value's case counts, and a table no append names is
+/// not judged so, whatever its `origin` holds. Perturbations: admit any
+/// non-empty origin, compare without case, number the rows per part, or
+/// judge every table with an `origin` column, and a case fails.
+#[test]
+fn an_appended_tables_rows_carry_origin_operator() {
+    let mut inventory = schema_inventory();
+    inventory.schema = Some(nine_and_ledger());
+    let judge_entries = |entries: &[(&str, String)]| {
+        let entries = StateEntries::of(
+            entries
+                .iter()
+                .map(|(key, spelling)| weaver_types::write_grammar::SeedEntry {
+                    key: (*key).into(),
+                    spelling: spelling.clone(),
+                })
+                .collect(),
+        );
+        judge_table_entries(
+            &inventory,
+            Some(&entries),
+            InstallWord::InstallState,
+            || Ok(principal()),
+        )
+    };
+    let judge = |spelling: &str| judge_entries(&[("ledger", spelling.to_string())]);
+    let refused = |row: u64| {
+        Err(LifecycleRefusal::TablesRefused {
+            cause: weaver_types::TablesInput::Check,
+            table: Some("ledger".into()),
+            row: Some(row),
+            check: Some("origin".into()),
+            column: Some("origin".into()),
+        })
+    };
+    let operator = r#"{"id":1,"origin":"operator","body":"a"}"#;
+    assert_eq!(judge(&format!("[{operator}]")), Ok(()));
+    for row in [
+        r#"{"id":2,"body":"b"}"#,
+        r#"{"id":2,"origin":null,"body":"b"}"#,
+    ] {
+        assert_eq!(
+            judge(&format!("[{operator},{row}]")),
+            Err(LifecycleRefusal::PromptRefused {
+                cause: PromptInput::Entries
+            }),
+            "{row}"
+        );
+    }
+    for (row, why) in [
+        (r#"{"id":2,"origin":"","body":"b"}"#, "empty"),
+        (r#"{"id":2,"origin":"model","body":"b"}"#, "another origin"),
+        (r#"{"id":2,"origin":"Operator","body":"b"}"#, "another case"),
+    ] {
+        assert_eq!(judge(&format!("[{operator},{row}]")), refused(1), "{why}");
+    }
+    assert_eq!(
+        judge_entries(&[
+            ("ledger", format!(r#"{{"parts":2,"rows":[{operator}]}}"#)),
+            (
+                "ledger.2",
+                r#"[{"id":2,"origin":"model","body":"b"}]"#.into()
+            ),
+        ]),
+        refused(1),
+        "the second part's first row is the table's row 1"
+    );
+    assert_eq!(
+        judge_entries(&[(
+            "plain",
+            r#"[{"id":1,"origin":"model"},{"id":2,"origin":""}]"#.into()
+        )]),
+        Ok(()),
+        "a table no append names keeps its origin unjudged"
+    );
 }

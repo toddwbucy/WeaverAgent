@@ -115,41 +115,42 @@ operator's ruling of 2026-12-09, an operator's rule also grants `check-model` (s
 8.13), and an observer's does not. Since the declared schema's act, on the operator's
 rulings of 2026-12-11, `seed` is renamed `install-state`, and an operator's rule also
 grants `install-state` and `lay-schema`, beside `seed`, which stays `install-state`'s
-alias while the service speaks version 8 or 9 (section 8.16), and an observer's grants none
-of the three. Since the held turn's act, on the operator's ruling of 2026-12-16, an
-operator's rule also grants `release-turn` and `refuse-turn` (section 8.17),
-`install-tables` (section 8.18) and `set-conversation` (section 8.19), and an
-observer's none of the four. Nothing else
-crosses in: no argument the caller chooses, no
-standard input but `install-loop`'s, which carries the loop's text in section 8.9's frame,
-`gate-adopt`'s, which carries the console's answer in section 8.11's, `install-state`'s
-and its alias `seed`'s, which carry the prompt's text or the agent's state in the frames
-of sections 8.12, 8.14 and 8.16, `lay-schema`'s, which carries the schema file's bytes
-in section 8.16's, `restore`'s, which carries the save point's name, and
-`release-turn`'s and `refuse-turn`'s, which carry the held turn's run and turn in
-section 8.17's line, `install-tables`'s, which carries the nine tables in section
-8.18's frame, `set-conversation`'s, which carries the channel and its conversation in
-section 8.19's line, and no claim of who asked. **The cause the record carries is the
-uid sudo reports**, and which person
-asked is WeaverWeb's record and never the agent's. **The rule opens no login session for
-these lines**, on the operator's confirmation of 2026-10-03 on toddwbucy/WeaverWeb#15:
-sudo's `pam_session` is off for the rule's user (`Defaults:weaver-admin !pam_session`).
-Since the operator's ruling of 2026-11-07 on #166 the placement is admin's own step,
-which leaves any session's containment, so a session would no longer break the agent's
-lifetime. It stays off because none is needed and the granted rule does not change. A
-requirement on the boundary is declared and checked: **every constituent sits inside the
-agent's own root-owned delegated scope, which admin makes for the load**, in the agent's
-containment admin makes beneath it, and the invoker verifies after a load that every
-constituent `show` names sits there. **The host must let admin make that scope,
-delegated, root's, and admitting a child containment that root makes**, or the load
-refuses `BoundaryUnverified`. Root's means owned by root, the scope and every
-containment above it, so no account but root can move the agent's processes out of the
-agent's containment (#166's guard, the operator's ruling of 2026-10-15). Admin makes the
-scope the same way whoever invoked the load, so a load from the service's unit stands as
-an operator's does. Where the scope stands, its slice, and the request that makes it are
-`weaver-admin-Spec` section 6.1's. No work prompt, turn, task, or run crosses, per apex
-section 6. The system prompt is state, and it crosses only as `install-state`'s input or
-its alias `seed`'s.
+alias while the service speaks version 8, 9 or 10 (section 8.16), and an observer's
+grants none of the three. Since the held turn's act, on the operator's ruling of
+2026-12-16, an operator's rule also grants `release-turn` and `refuse-turn` (section
+8.17), `install-tables` (section 8.18) and `set-conversation` (section 8.19), and an
+observer's none of the four. Since the named loops' act, on the operator's approval of
+2026-12-17, an operator's rule also grants `remove-loop` (section 8.9), and an
+observer's does not. Nothing else crosses in: no argument the caller chooses, no
+standard input but `install-loop`'s, which carries the loop's text in section 8.9's
+frame, `gate-adopt`'s, which carries the console's answer in section 8.11's,
+`install-state`'s and its alias `seed`'s, which carry the prompt's text or the agent's
+state in the frames of sections 8.12, 8.14 and 8.16, `lay-schema`'s, which carries the
+schema file's bytes in section 8.16's, `restore`'s, which carries the save point's name,
+and `release-turn`'s and `refuse-turn`'s, which carry the held turn's run and turn in
+section 8.17's line, `install-tables`'s, which carries the nine tables in section 8.18's
+frame, `set-conversation`'s, which carries the channel and its conversation in section
+8.19's line, `remove-loop`'s, which carries the loop's name in section 8.9's line, and
+no claim of who asked. **The cause the record carries is the uid sudo
+reports**, and which person asked is WeaverWeb's record and never the agent's. **The
+rule opens no login session for these lines**, on the operator's confirmation of
+2026-10-03 on toddwbucy/WeaverWeb#15: sudo's `pam_session` is off for the rule's user
+(`Defaults:weaver-admin !pam_session`). Since the operator's ruling of 2026-11-07 on
+#166 the placement is admin's own step, which leaves any session's containment, so a
+session would no longer break the agent's lifetime. It stays off because none is needed
+and the granted rule does not change. A requirement on the boundary is declared and
+checked: **every constituent sits inside the agent's own root-owned delegated scope,
+which admin makes for the load**, in the agent's containment admin makes beneath it, and
+the invoker verifies after a load that every constituent `show` names sits there. **The
+host must let admin make that scope, delegated, root's, and admitting a child
+containment that root makes**, or the load refuses `BoundaryUnverified`. Root's means
+owned by root, the scope and every containment above it, so no account but root can move
+the agent's processes out of the agent's containment (#166's guard, the operator's
+ruling of 2026-10-15). Admin makes the scope the same way whoever invoked the load, so a
+load from the service's unit stands as an operator's does. Where the scope stands, its
+slice, and the request that makes it are `weaver-admin-Spec` section 6.1's. No work
+prompt, turn, task, or run crosses, per apex section 6. The system prompt is state, and
+it crosses only as `install-state`'s input or its alias `seed`'s.
 
 **The invoker's execution context reaches admin and the agent it starts**, whatever
 cgroup they run in: a move changes no privilege, capability, namespace, mount, filter
@@ -369,7 +370,10 @@ lock is taken before the state is read, so a line that meets a held lock refuses
 `InvocationInFlight` whatever the state behind it. `install-loop` takes the invocation
 lock as `validate` does, so it refuses `InvocationInFlight` wherever the table shows an
 invocation holding it, and lays the loop in every other state. A running agent goes on
-with the loop its load read, and the next load runs the one laid. `set-conversation`
+with the loop its load read, and the next load runs the one laid. `remove-loop` takes
+the invocation lock as `install-loop` does, refuses `InvocationInFlight` where it does,
+removes the loop named in every other state and changes no state of the table: a
+running agent goes on with the loops its load read. `set-conversation`
 takes the invocation lock as `install-loop` does, refuses `InvocationInFlight` where it
 does, keeps its setting in every other state and changes no state of the table
 (section 8.19). `gate-request` and
@@ -676,10 +680,14 @@ on the operator's ruling of 2026-12-10, through the `seed` line version 4 grante
 operator's word of 2026-12-11, and no ask and no grant. **Version 8 adds two control
 asks, the schema laid and Install state** (section 8.16), on the operator's rulings of
 2026-12-11, and the grants name two more root lines, `seed` staying granted as
-`install-state`'s alias until version 10. **Version 9 adds three control asks, a held
+`install-state`'s alias until version 11. **Version 9 adds three control asks, a held
 turn released or refused** (section 8.17), **the nine tables installed alone**
 (section 8.18) **and a channel's conversation set** (section 8.19), on the operator's
-rulings of 2026-12-16, and the grants name four more root lines.
+rulings of 2026-12-16, and the grants name four more root lines. **Version 10 names
+the loop** (section 8.9), on the operator's rulings of 2026-12-16: `install_loop` and
+`loop` name one of several laid loops, one control ask lists them, under `read-loop`'s
+grant, and one removes one, `remove_loop`, under the grants' one more root line,
+`remove-loop`, the twenty-third (section 8.3).
 
 **Three things carry the name, and this section says which one at each site.** The
 **weaver-admin account** is the system account `weaver-admin`. The **service** is
@@ -744,14 +752,14 @@ newline, within 10 seconds of the connect:
 ```
 
 - `version` is the contract version the connector speaks, a positive integer. Version 1
-  is this section without sections 8.9, 8.11, 8.12, 8.13, 8.14, 8.15, 8.16, 8.17 and
-  8.18, version 2
+  is this section without sections 8.9, 8.11, 8.12, 8.13, 8.14, 8.15, 8.16, 8.17, 8.18
+  and 8.19, version 2
   adds section 8.9's two asks, version 3 adds section 8.11's two asks to version 2's,
   version 4 adds section 8.12's four to version 3's, version 5 adds section 8.13's one
   to version 4's, version 6 adds section 8.14's one to version 5's, version 7 adds
   section 8.15's two members of the final lines to version 6's, version 8 adds
-  section 8.16's two asks to version 7's, and version 9 adds section 8.17's ask and
-  section 8.18's to version 8's.
+  section 8.16's two asks to version 7's, and version 9 adds the asks of sections
+  8.17, 8.18 and 8.19 to version 8's.
 - `purpose` is one of a closed list, `control`, `trace` and `log`, which only an
   amendment of this contract extends.
 - `agent` is the agent's name, judged by the root program's own name rule
@@ -792,14 +800,14 @@ log connection `log_behind` and `ask_malformed` close it.
 | `relay_unreachable` | opening | the purpose is `trace`, and no relay of the agent stands to dial, or the service's dial of it fails (section 8.5) |
 | `full` | opening | the connection is past a bound of section 8.1. Sent before the opening line is read |
 | `ask_unknown` | control | the ask's member is not an ask of the version opened. The connection stands, so a newer connector reads it as "not here yet" |
-| `ask_malformed` | control, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a principal of another shape, or any byte sent on a log connection |
+| `ask_malformed` | control, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), a `held_turn`, an `install_tables` or a `set_conversation` (version 9 or later), or an `install_loop`, a `loop`, a `loops` or a `remove_loop` (version 10 or later), whose line names a member twice in any object, a principal of another shape, or any byte sent on a log connection |
 | `ask_outstanding` | control | a line sent while an ask is outstanding |
 | `grants_unread` | control | the grants of the version opened are not all read within 10 seconds (section 8.3) |
 | `verb_unknown` | control | the verb is not one of the eight. The connection stands |
 | `not_granted` | control | the grant read of the verb, or of an ask's root line, answers not granted (sections 8.4 and 8.9) |
 | `grant_unread` | control | that grant cannot be read within 10 seconds |
 | `busy` | control | another run of the agent stands, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted. The answer names it as `run` |
-| `not_started` | control | sudo could not be started on the root program's line, or its output could not be read, or an `install_loop`'s, a `gate_adopt`'s, an `install_prompt`'s, a `seed_state`'s, a `lay_schema`'s, an `install_state`'s, an `install_tables`'s or a `restore_named`'s input could not be fed (its feed did not start), so nothing ran |
+| `not_started` | control | sudo could not be started on the root program's line, or its output could not be read, or an `install_loop`'s, a `gate_adopt`'s, an `install_prompt`'s, a `seed_state`'s, a `lay_schema`'s, an `install_state`'s, an `install_tables`'s, a `restore_named`'s, a `held_turn`'s or a `set_conversation`'s input could not be fed (its feed did not start), so nothing ran |
 | `log_behind` | log | 1 MiB stands unsent (section 8.6). Best effort: a connector that does not read may never receive it |
 
 **A service answers every version at or below its own as that version was written**,
@@ -827,8 +835,11 @@ the opening named.
   runs the `seed` line, and at version 7 the same sixteen again. At version 8 it is
   eighteen: the sixteen, then `lay-schema` and `install-state`, the lines section 8.16's
   asks run, `seed` staying among the sixteen as `install-state`'s alias. At version 9
-  it is twenty-one: the eighteen, then `release-turn` and `refuse-turn`, the lines
-  section 8.17's ask runs, then `install-tables`, the line section 8.18's ask runs.
+  it is twenty-two: the eighteen, then `release-turn` and `refuse-turn`, the lines
+  section 8.17's ask runs, then `install-tables`, the line section 8.18's ask runs, then
+  `set-conversation`, the line section 8.19's ask runs. At version 10 it is
+  twenty-three: the twenty-two, then `remove-loop`, the line section 8.9's
+  `remove_loop` runs.
 - **A read that does not answer is not a guess.** Where any of the reads does not
   answer (an exit other than 0 or 1, a read that does not start), or they are not all
   read within 10 seconds of the ask, the answer is `refused` `grants_unread`, never a
@@ -1155,7 +1166,7 @@ the M events.
 | K1 | Admitted, waiting for the opening line |
 | K2 | Control, no ask outstanding |
 | K3 | Control, a grants ask outstanding |
-| K4 | Control, a verb ask outstanding (a `verb`, section 8.9's `install_loop` or `loop`, section 8.11's `gate_request` or `gate_adopt`, section 8.12's `install_prompt`, `prompt`, `save_points` or `restore_named`, section 8.13's `check_model`, section 8.14's `seed_state`, section 8.16's `lay_schema` or `install_state`, section 8.17's `held_turn`, or section 8.18's `install_tables`), its grant being read, or its run admitted and sudo starting on its line |
+| K4 | Control, a verb ask outstanding (a `verb`, section 8.9's `install_loop`, `loop`, `loops` or `remove_loop`, section 8.11's `gate_request` or `gate_adopt`, section 8.12's `install_prompt`, `prompt`, `save_points` or `restore_named`, section 8.13's `check_model`, section 8.14's `seed_state`, section 8.16's `lay_schema` or `install_state`, section 8.17's `held_turn`, section 8.18's `install_tables`, or section 8.19's `set_conversation`), its grant being read, or its run admitted and sudo starting on its line |
 | K5 | Control, a verb ask outstanding, its run started |
 | K6 | Control, a run ask outstanding |
 | K7 | Trace, after `open`: the relay's wire |
@@ -1191,9 +1202,12 @@ the M events.
 | K2 | C: `lay_schema` or `install_state` on a connection of version 8 or later, with a frame and a principal of their shapes | K10 |
 | K2 | C: `install_tables` on a connection of version 9 or later, with a frame and a principal of their shapes | K10 |
 | K2 | C: `held_turn` on a connection of version 9 or later, with an `answer`, a `run`, a `turn` and a principal of their shapes | K4. The grant of `release-turn` or `refuse-turn`, by its `answer`, is read now |
+| K2 | C: `set_conversation` on a connection of version 9 or later, with a `channel`, a `conversation` and a principal of their shapes | K4. The grant of `set-conversation` is read now |
+| K2 | C: `loops` on a connection of version 10 or later, with a principal of its shape | K4. The grant of `read-loop` is read now |
+| K2 | C: `remove_loop` on a connection of version 10 or later, with a `name` and a principal of their shapes | K4. The grant of `remove-loop` is read now |
 | K2 | C: `run` | K6 |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
-| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, or a principal of another shape | K9, `refused` `ask_malformed` |
+| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask of version 9 or later that section 8.2 names whose line names a member twice, or a principal of another shape | K9, `refused` `ask_malformed` |
 | K2 | C: close | K9 |
 | K3 | V: the grants of the version opened read | K2, `grants` naming the granted lines |
 | K3 | V: a read fails, or 10 seconds pass | K2, `refused` `grants_unread` |
@@ -1256,8 +1270,8 @@ exception to section 8.2's rule that an older version's exchanges never change: 
 `gate-adopt` asked on a connection of version 3 or later, or a `seed` asked on a
 connection of version 4 or later, or a `check-model` asked on a connection of version 5
 or later, or a `lay-schema` or an `install-state` asked on a connection of version 8 or
-later, or a `release-turn`, a `refuse-turn` or an `install-tables` asked on a
-connection of version 9 or later, is named in an older connection's `standing`, `ended`
+later, or a `release-turn`, a `refuse-turn`, an `install-tables` or a
+`set-conversation` asked on a connection of version 9 or later, is named in an older connection's `standing`, `ended`
 and `busy` by that line's name. One connector stands for an agent, so the two versions meet only
 where a connector changes version, and hiding a standing run would read as "did not run"
 for a run that stands.
@@ -1351,15 +1365,16 @@ and `sha256`, then exactly `length` raw bytes.
 
   Where it is refused, its bytes are dropped.
 - **The service writes the frame to the root program's standard input**: one line,
-  exactly `{"length":N,"sha256":"<hex>"}` with the ask's two values and no other member,
-  the principal left out, then the bytes, then the end of input (`weaver-admin-Spec`
-  section 4). The service
+  exactly `{"length":N,"sha256":"<hex>","name":"default"}` with the ask's two values and
+  no other member, the principal left out, then the bytes, then the end of input
+  (`weaver-admin-Spec` section 4). From version 10 the line names the ask's own loop
+  (below). The service
   judges neither the digest nor the text. The root program judges both, and a refusal of
   either travels inside its object.
 - **`ran` carries the root program's object.** At exit 0 it is `LoopInstalled`, naming
-  `sha256` and `bytes`. At exit 1 it is a refusal: any refusal a root line answers before
-  it reaches the loop (a name, an agent, a boundary file), and the install's own
-  (`weaver-admin-Spec` section 4):
+  `sha256`, `bytes`, `name` and `max_decodes`, at every version. At exit 1 it is a
+  refusal: any refusal a root line answers before it reaches the loop (a name, an agent,
+  a boundary file), and the install's own (`weaver-admin-Spec` section 4):
   - `LoopRefused`, naming what in the input failed;
   - `BoundaryUnverified`, for a loop folder out of shape;
   - `InvocationInFlight`, where another command holds the agent.
@@ -1375,7 +1390,8 @@ and `sha256`, then exactly `length` raw bytes.
 - **It is a verb ask by the verb `read-loop`, as `show` is.** Its grant is read in the
   request. It starts beside any run, and is never listed in `standing` or kept as
   `ended`. `started` is sent once sudo is running on its fixed line, as section 8.4
-  has it.
+  has it. The service writes `{"name":"default"}` and a newline to the root program's
+  standard input, then the end of input, and from version 10 the ask's own name.
 - **Its final line, where a loop is laid.** The root program exits 0, having written its
   header and exactly the bytes the header names. The service then sends the frame:
 
@@ -1399,8 +1415,9 @@ and `sha256`, then exactly `length` raw bytes.
 - **A read takes no lock, not even `show`'s shared hold, and changes nothing.** It writes no file and no trace event,
   and its `admin.log` line is a read's, as `show`'s is (`weaver-admin-Spec` section 8).
   It names what is laid, which the next load runs. What the running load runs is the
-  `load` event's composer, `file` and `sha256` (`weaver-trace-Spec` section 3), which a
-  connector compares with the read's `sha256`.
+  `load` event's composer, `file` and `sha256`, and from version 10 its `loops`, each
+  loop's `name`, `file`, `sha256` and `max_decodes` (`weaver-trace-Spec` section 3),
+  which a connector compares with the read's `sha256`.
 
 **The record of an install.** The root program's install appends one `admin.log` line,
 as every verb's outcome does. From the rename on, that line names the sha256 and the
@@ -1413,38 +1430,116 @@ alone to author. This reading is the planning seat's of 2026-11-29, and stands u
 operator rules a kind of its own.
 
 **Not opened by version 2:** a reload verb, a removal of a loop, a list of the loop
-folder, a read of anything in it but the wire file, and any history of loops.
+folder, a read of anything in it but the wire file, and any history of loops. Version
+10 opens the list of the laid loops and the removal of one, on its own line.
 
-**Version 10 names the loop**, drafted ahead of its code with the loop seam's version 6
+**Version 10 names the loop**, with the loop seam's version 6
 (`weaver-harness-loop-contract` section 2.5), on the operator's rulings of 2026-12-16
 that every source at the gate is declared to a predefined loop
-(`state-management-spec-15` VB-LOOP and VB-ROUTE). An agent lays several loops by name,
-at most 8, and each declares its own decode cap.
+(`state-management-spec-15` VB-LOOP and VB-ROUTE). An agent lays up to 8 loops by
+name, and each declares its own decode cap. Version 10 changes nothing else, and
+`seed_state`'s removal moves to version 11 (section 8.16).
 
-- **`install_loop` gains `name` and `max_decodes`.** `name` is 1 to 64 bytes of `a` to
-  `z`, `0` to `9` and `-`. `max_decodes` is an integer from 1 to 63, or absent for 8.
-  An install of a name already laid replaces that loop alone.
-- **`loop` gains `name`**, and reads back that one loop. Its frame gains `name` and
-  `max_decodes`, and where no loop of that name is laid the answer is
-  `{"loop":{"none":{}}}`.
-- **Both travel to the root program on standard input**, in the frame's line beside
-  `length` and `sha256`, since the strict sudo rule fixes the command line and takes no
-  argument a caller chooses. `read-loop` then reads its one line on standard input as
-  well.
-- **`LoopInstalled` names `name` and `max_decodes`** beside `sha256` and `bytes`.
-  `LoopRefused` gains a name outside the grammar, a cap out of range, and a ninth loop.
+- **`install_loop` gains `name` and `max_decodes`.**
+
+  ```json
+  {"install_loop":{"length":5120,"sha256":"<64 hex>","name":"triage","max_decodes":3,"principal":{"kind":"server"}}}
+  ```
+
+  `name` is 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`, other than `wires`, the
+  retired layout's one wire file's name, and is required.
+  `max_decodes` is an integer from 1 to 63, or absent for 8. An ask of another shape is
+  `ask_malformed`, and nothing starts. The service writes both to the root program's
+  standard input, in the frame's line after `length` and `sha256`:
+  `{"length":N,"sha256":"<hex>","name":"<name>"}`, or that line ending
+  `,"max_decodes":C}` where the ask named a cap. The strict sudo rule fixes the command
+  line and takes no argument a caller chooses. An install of a name already laid
+  replaces that loop alone.
+- **`loop` gains `name`**, required, and reads back that one loop:
+
+  ```json
+  {"loop":{"name":"triage","principal":{"kind":"server"}}}
+  ```
+
+  The service writes `{"name":"<name>"}` and a newline to the root program's standard
+  input. The frame gains `name` and `max_decodes` after `laid`,
+  `{"loop":{"length":5120,"sha256":"<64
+  hex>","laid":"2026-11-29T23:30:00Z","name":"triage","max_decodes":3}}`, and where no
+  loop of that name is laid the answer is `{"loop":{"none":{}}}`.
+- **`loops` lists the laid loops**, under `read-loop`'s grant, on its fixed line:
+
+  ```json
+  {"loops":{"principal":{"kind":"server"}}}
+  ```
+
+  The service writes `{"list":{}}` and a newline to the root program's standard input.
+  The root program answers `LoopsListed`, every laid loop by `name`, `sha256`, `bytes`,
+  `laid` and `max_decodes`, in name order and no bytes after it, and the final line is
+  `{"loops":[{"name":"default","sha256":"<64
+  hex>","bytes":5120,"laid":"2026-11-29T23:30:00Z","max_decodes":8}]}`, `{"loops":[]}`
+  where none is laid. A list of more than 8, out of name order, of a loop with another
+  member, or followed by bytes is a `fault`. It starts as `loop` does, beside any run.
+  On a connection below version 10, `loops` is `ask_unknown`.
+- **`remove_loop` removes one laid loop**, on the operator's approval of 2026-12-17,
+  under the grant of its own line, `remove-loop`, the twenty-third:
+
+  ```json
+  {"remove_loop":{"name":"triage","principal":{"kind":"server"}}}
+  ```
+
+  `name` is required and judged as `loop`'s is, `wires` refused. The service writes
+  `{"name":"<name>"}` and a newline to the root program's standard input. It is a run
+  of machine A, so it is `busy` beside any run but a `show` or a read, then `started`,
+  then `ran` or `fault`, listed in `standing` and kept as `ended`, as a verb's run is
+  (section 8.4). The root program takes the invocation lock, removes the loop's wire
+  file and its cap, and answers `{"kind":"loop_removed","name":"<name>"}`, or `NoLoop`
+  where no loop of the name is laid; its `admin.log` line names the removed file's
+  sha256 (`weaver-admin-Spec` section 4, `remove-loop`). A loaded agent keeps the loops
+  its load read until the next load. Removing the last loop is allowed, and a serving
+  load then refuses as one with no loop laid does. The removal does not look at the
+  routes: a route naming a removed loop is refused at the next load, so Weaver Web
+  removes a loop only after it lays routes that no longer name it. On a connection
+  below version 10, `remove_loop` is `ask_unknown`. An agent made before version 10 has
+  no `remove-loop` line in its rule, so its `remove_loop` answers `not_granted`, and it
+  is recreated to gain it.
+- **The root program's answer to a read is the answer to its ask.** A list answered by
+  a frame or `NoLoop`, a name answered by a list, and a frame naming another loop than
+  the one asked are each a `fault`. The root program's `LoopLaid` header is exactly
+  `{"kind":"loop_laid","sha256","bytes","laid","name","max_decodes"}`, a member past
+  these a `fault`, and the service writes its `bytes` as the frame's `length`.
+- **A line naming a member twice is `ask_malformed`** for `install_loop`, `loop`,
+  `loops` and `remove_loop` at version 10, as for section 8.17 to 8.19's asks (section
+  8.2), so `{"name":"evil","name":"triage"}` never reads `triage`.
+- **On a connection below version 10, `install_loop` and `loop` are the loop
+  `default`'s**, on the planning seat's answer of 2026-12-17: the service writes
+  `"name":"default"` and no cap, and the frame it sends carries neither `name` nor
+  `max_decodes`, as before. So an install below version 10 lays `default`'s cap as 8,
+  replacing a cap a version 10 install laid.
+- **`LoopRefused` names four more causes** (`weaver-admin-Spec` section 4): `name`, a
+  name outside the grammar; `cap`, a cap out of range; `count`, a ninth name where 8 are
+  laid; and `input`, a read's line of another shape. A loop folder holding the retired
+  layout's one wire file, `wires.py`, refuses `BoundaryUnverified` naming it, whatever
+  stands beside it. `deploy/update-stack.sh` moves it, before an agent's validate, to
+  `default.py` beside a cap of 8 (`HowToDeployANewAgent.md` section 4).
+- **A restore does not change the laid loops.** They stand in the agent's folder, not in
+  state, so a save point restored runs with the loops laid at the next load.
 - **A route names a loop by this name** (`state-management-spec-15` VB-ROUTE), and a
-  load whose routes name a loop not laid is refused, naming the route.
-
-The code act lands the frame, the refusals and the transcript lines, and the `load`
-event's composer for several loops (`weaver-trace-Spec` section 3), with it. Version
-2's `install_loop` and `loop` with no `name` answer as before until it does.
+  load whose routes name a loop not laid is refused, naming the route. That refusal
+  is the first child of act D's, D1, not this version's code act.
+- **The transcript gains these lines** (section 8.10): the version 10 control opening
+  and its `open`, an `install_loop` naming `triage` answered `started` then a `ran`
+  carrying `LoopInstalled`, a `loop` of `triage` answered `started` then its frame, a
+  `loop` of a name not laid answered `none`, a `loops` answered `started` then the list,
+  a `remove_loop` of `triage` answered `started` then a `ran` carrying `LoopRemoved`, a
+  `remove_loop` of a name not laid answered `started` then a `ran` carrying `NoLoop`,
+  and an `install_loop` whose `name` is out of its grammar refused `ask_malformed`. The
+  opening refused `version_unknown` moves from version 10 to version 11.
 
 ### 8.10 What the socket does not carry, and the fake
 
 **Not carried:** the pairing, gate-con's own link and the turns it relays, an edit of an
-agent's configuration, and what sections 8.9, 8.11, 8.12, 8.13, 8.14, 8.15, 8.16, 8.17
-and 8.18 leave unopened. A new verb or a new message arrives only by an amendment of
+agent's configuration, and what sections 8.9, 8.11, 8.12, 8.13, 8.14, 8.15, 8.16, 8.17,
+8.18 and 8.19 leave unopened. A new verb or a new message arrives only by an amendment of
 this contract.
 
 **A fake service can be written from this section alone**, for the connector's tests
@@ -1479,9 +1574,9 @@ of the connector account's, and can:
 - on a log connection, send scripted lines with their flag, markers, and `log_behind`,
   let the newest log connection replace the older when it opens, and close.
 - speak version 1 alone, refusing a later opening `version_unknown`, or version 2, 3, 4,
-  5, 6, 7 or 8, refusing an opening above the version it is set to. At version 2 it
-  answers the ten grants, and at version 2 or later an `install_loop` with `started` and
-  a configured object, recording the bytes it took. It answers a `loop` with a
+  5, 6, 7, 8, 9 or 10, refusing an opening above the version it is set to. At version 2
+  it answers the ten grants, and at version 2 or later an `install_loop` with `started`
+  and a configured object, recording the bytes it took. It answers a `loop` with a
   configured frame, `none`, a refusal or a `fault`. It refuses either `not_granted` or
   `busy`, and refuses an `install_loop` whose bytes run late `ask_malformed`.
 - at version 3, answer the twelve grants. It answers a `gate_request` with
@@ -1511,13 +1606,26 @@ of the connector account's, and can:
   `not_granted` or `busy`, and one whose bytes run late `ask_malformed`. It answers a
   `seed_state` as at version 6, and records the line each ask ran, `install-state` or
   `seed` (section 8.16).
-- at version 9, answer the twenty-one grants. It answers a `held_turn` with `started`
+- at version 9, answer the twenty-two grants. It answers a `held_turn` with `started`
   and a configured `TurnReleased`, `TurnRefused` or refusal, `NotHeld` among them,
   recording the line it ran and the run and turn it carried, and refuses it
   `not_granted` or `busy`, and one whose `turn` is not a string `ask_malformed` (section
   8.17). It answers an `install_tables` with `started` and a configured
   `TablesInstalled` or refusal, recording the bytes it took, and refuses it
   `not_granted` or `busy`, and one whose bytes run late `ask_malformed` (section 8.18).
+  It answers a `set_conversation` with `started` and a configured `ConversationKept`,
+  `next_turn` or `next_load`, or refusal, recording the channel and the conversation it
+  carried, and refuses it `not_granted` or `busy`, and one whose `conversation` holds a
+  space `ask_malformed` (section 8.19).
+- at version 10, answer the twenty-three grants. It answers an `install_loop` naming a
+  loop and a cap with `started` and a configured `LoopInstalled` or refusal, recording
+  the name, the cap and the bytes it took, and refuses one whose `name` is out of its
+  grammar `ask_malformed`. It answers a `loop` naming a loop with a configured frame
+  naming it, `none`, a refusal or a `fault`, and a `loops` with a configured list, a
+  refusal or a `fault`, each read under `read-loop`'s grant. It answers a `remove_loop`
+  with `started` and a configured `LoopRemoved`, `NoLoop` or refusal, recording the
+  name it carried, refuses it `not_granted` or `busy`, and one whose `name` is out of
+  its grammar `ask_malformed` (section 8.9).
 
 It reaches no agent and no privileged program.
 
@@ -1933,7 +2041,7 @@ publishes the save point" (hub choice c-mxhwirb2-2). Nothing of versions 1 to 5 
 `install_prompt` among them, and on an older connection the ask is `ask_unknown`. It goes
 through the same fixed root line as `install_prompt`, `weaver-admin seed <agent>`, with no
 caller-chosen argument (`weaver-admin-Spec` sections 2 and 4). At version 8 it is the
-alias of `install_state`, and version 10 drops it (section 8.16).
+alias of `install_state`, and version 11 drops it (section 8.16).
 
 **`seed_state`**, then the bytes:
 
@@ -2089,13 +2197,14 @@ root's.
 
 **`install-state` is `seed` renamed.** On a connection of version 8 or later, `install_prompt`
 reads the grant of `install-state` and runs its line, and is otherwise as section 8.12
-states. **`seed_state` stays an alias of `install_state` at versions 8 and 9**: the same
-frame, judgments and answers, run on `weaver-admin seed <agent>`, the root program's
-alias of `install-state`, and reading the grant of `seed`. Version 10 drops `seed_state`,
-the grant of `seed` and the root program's word `seed`, and states how a service of
-version 10 answers an older connection's `install_prompt` and `seed_state`, which run the
-`seed` line as written. The binding `Seeding` and the answers `PromptSeeded` and
-`StateSeeded` keep their names at versions 8 and 9.
+states. **`seed_state` stays an alias of `install_state` at versions 8, 9 and 10**: the
+same frame, judgments and answers, run on `weaver-admin seed <agent>`, the root
+program's alias of `install-state`, and reading the grant of `seed`, and so at version
+10, which names the loop alone (section 8.9). Version 11 drops `seed_state`, the grant
+of `seed` and the root program's word `seed`, and states how a service of version 11
+answers an older connection's `install_prompt` and `seed_state`, which run the `seed`
+line as written. The binding `Seeding` and the answers `PromptSeeded` and `StateSeeded`
+keep their names at versions 8, 9 and 10.
 
 **`lay_schema`**, then the bytes:
 
@@ -2126,7 +2235,13 @@ version 10 answers an older connection's `install_prompt` and `seed_state`, whic
 - **The service writes the frame to the root program's standard input**: one line,
   exactly `{"length":N,"sha256":"<hex>","form":"schema","version":V,"origin":"<string>"}`,
   the ask's `length`, `sha256`, `version` and `origin` as the ask named them, then the
-  bytes, then the end of input.
+  bytes, then the end of input. **On a connection of version 9 the line ends
+  `,"routes":"required"}`** after `origin`, and nothing else differs, on the planning
+  seat's answer of 2026-12-17. Under it the root program refuses a schema that declares
+  no `routes`, `SchemaRefused` naming `routes`, the refusal being version 9's on the
+  operator's ruling of 2026-12-17. A line without it lays as version 8 does, so a
+  connection of version 8 and a root shell's `lay-schema` lay as they did, template 1
+  included. The member spelled any other way, or out of its place, is out of form.
 - **The root program writes the laid file and the declaration's key, or refuses**
   (`weaver-admin-Spec` section 4, the schema, laid). It judges the frame, the bytes'
   digest against the frame's `sha256` and the bytes against the schema grammar. Where
@@ -2144,7 +2259,15 @@ version 10 answers an older connection's `install_prompt` and `seed_state`, whic
   the edit left it, and **the same lay asked again completes it**, writing the key.
 - **The lay judges the file under the grammar and proves no named query**
   (`weaver-types-Spec` section 2.1). The root program links no engine, so a query is
-  proved only by the state member at its open (`weaver-state-Spec` section 3). A laid
+  proved only by the state member at its open (`weaver-state-Spec` section 3). It reads
+  one thing more of a query, its text: a named query that reads a table some named
+  append names, in a `FROM` list or after a `JOIN`, and whose select lists hold no
+  `origin`, `*` or `t.*`, refuses `SchemaRefused` naming `grammar` with `field`
+  `query.<n>`, the query's place (`state-management-spec-15` VB-APPEND,
+  `weaver-admin-Spec` section 4). The reading leans to refusal, and the member's proof
+  at open stays the final judge: a query the reading admits and the proof refuses lays,
+  then refuses the first load, and the admin Spec names the forms only the proof
+  catches. A laid
   file whose query does not prove refuses the first serving `load` or `install_state`
   that stands the member, the member answering `restored` with
   `query-refused: <name>`, and a laid schema is never replaced. The remedy is a new
@@ -2166,7 +2289,9 @@ version 10 answers an older connection's `install_prompt` and `seed_state`, whic
   `ConfigInvalid` where the declaration does not parse, as the parse names it, or
   naming `state-schema` where its binding stands no declared table, `SchemaRefused`
   naming `frame`, `digest` or `encoding` for the input, the member the schema grammar
-  names for bytes it refuses, or `laid` where another schema is laid or named,
+  names for bytes it refuses, `query.<n>` beside `grammar` for a query that hides the
+  `origin` of a table taking appends, `routes` where the frame asks for `routes` and
+  the schema declares none, or `laid` where another schema is laid or named,
   `BoundaryUnverified` where a laid file does not judge or the declaration changed
   under the lay (above, which the same lay asked again completes), `AgentRunning` or
   `InvocationInFlight`.
@@ -2234,18 +2359,18 @@ version 10 answers an older connection's `install_prompt` and `seed_state`, whic
   named query ask (`weaver-harness-loop-contract` section 2.2, row 10). So under the one
   entries table of template 1, a table `entries` keyed by `key` with a required `json`
   column `value`, an existing agent recreated under it has its entries installed as
-  keyed entries, keys that name no table, which `read` finds, until the query ask lands,
-  and section 8.14's frame carries them. An existing entry whose key is a declared
+  keyed entries, keys that name no table, which `read` finds, and section 8.14's frame
+  carries them. An existing entry whose key is a declared
   table's name, `entries` under template 1, is judged as that table's rows, and one
   whose key is that name, a `.` and digits, `entries.2` for one, is judged as a part of
   them, by the rules above. The root program refuses either `PromptRefused` naming
   `entries`, before any lock, where it is not, so `entries.2` refuses where no `entries`
   stands before it.
-  So an agent holding such an entry is not carried under template 1 until the query ask
-  lands, since a loop that reads that key by `read` would lose it. Choosing another
-  template, or another key for the entry, is the operator's and Weaver Web's. Once that
-  ask lands the entries may cross as that table's rows, found by the template's named
-  query, and this is that frame:
+  So an agent holding such an entry is not carried under template 1, since a loop that
+  reads that key by `read` would lose it. Moving such an agent (another key for the
+  entry, another template, or a loop changed to find the rows by a named query) is the
+  operator's and Weaver Web's, and admin converts nothing. Where they move the entries
+  into that table's rows, found by the template's named query, this is the frame:
 
   ```json
   {"prompt":"You are a careful assistant.","entries":[{"key":"entries","value":[{"key":"approved-verbs","value":{"verbs":["add","check"]}},{"key":"rules","value":"Answer in one sentence."}]}]}
@@ -2256,6 +2381,35 @@ version 10 answers an older connection's `install_prompt` and `seed_state`, whic
   out of these rules `PromptRefused` naming `entries`, whichever word runs it, so a
   `seed_state` meets the same rule. An entry whose key names no table lands as section
   8.14 states.
+- **The rows are then checked, before any lock**, on the planning seat's answer of
+  2026-12-17 (`weaver-admin-Spec` section 4). A row of a table some named append names
+  holds `origin` `operator`, which the producer writes and admin never writes in, and
+  one holding an `origin` empty or of any other value refuses. Then the nine tables'
+  rows the install carries pass the checks of `state-management-spec-15` sections 1
+  (VB-ROUTE), 2, 3, 4 and 7 and the `tools` digests, each table's rows across its parts
+  in order. Either refuses `TablesRefused`, flat, naming `check`, the table, the row's
+  place among that table's rows counted from 0 across its parts, where the check is of
+  a row, the check and, for a check of one column, the column:
+
+  ```json
+  {"kind":"tables_refused","cause":"check","table":"routes","row":2,"check":"spelling","column":"caller_kind"}
+  ```
+
+  The checks are `spelling`, `duplicate_key`, `approval`, `route_own_principal`,
+  `route_loop_not_laid`, `routes_empty`, `group_routes`, `scheme_digests`,
+  `noun_kinds`, `name_kind`, `pair_word`, `saves_without_state_append`, `action_fits`,
+  `action_resolves`, `script_side_effects`, `internal_reach`, `file_receiver`,
+  `save_key_is_table`, `chains_to`, `cycle`, `conditions`, `condition_names_no_row`,
+  `supervisory_append`, `gate_input_unsupervised`, `tool_reach`,
+  `tool_translates_internal`, `tool_digest`, `setting_name`, `setting_value` and
+  `origin`, the floor's (`weaver-types-Spec` section 2.1). `spelling`, `approval` and
+  `pair_word` name their column, and `origin` names `origin`. An install that carries
+  none of the nine is not checked by them. **These checks run at every connection
+  version**, on the planning seat's answer of 2026-12-17: any connection whose
+  `install_state` or `seed_state` carries rows of the nine or of an append-named table
+  can be answered `tables_refused`, a connection of version 8 or below included.
+  Gating them on a version would let a lower connection lay rows unchecked, a route
+  naming the agent's own principal among them.
 - **The rows cross the trace**: the `Seeding` run writes the entry as the turnless
   `state.write` it writes for any entry, and the member lands its rows in that table in
   the same transaction (`weaver-admin-Spec` section 4).
@@ -2301,12 +2455,12 @@ milder than the English it came from, or a loop's `hold` holds every turn of its
 wherever the source's loop asks them (`state-management-spec-15` VB-TRIPWIRE and
 VB-LOOP). The hold waits for a person's answer, and when the agent's `hold_ms` setting
 passes with no answer the turn is refused. No ask of versions 1 to 8 changes shape, and
-`seed_state` stays `install_state`'s alias at version 9, version 10 dropping it (section
-8.16). On a connection below version 9, `held_turn` is `ask_unknown`. The ask goes
-through two fixed root lines under sudo, with no caller-chosen argument:
+`seed_state` stays `install_state`'s alias at versions 9 and 10, version 11 dropping it
+(section 8.16). On a connection below version 9, `held_turn` is `ask_unknown`. The ask
+goes through two fixed root lines under sudo, with no caller-chosen argument:
 `weaver-admin release-turn <agent>` and `weaver-admin refuse-turn <agent>`
-(`weaver-admin-Spec` sections 2 and 4, to be added by the code act). The held turn's
-identity travels on standard input.
+(`weaver-admin-Spec` sections 2 and 4). The held turn's identity travels on standard
+input.
 
 **Who may answer.**
 
@@ -2432,12 +2586,12 @@ Install state lays; and an answer to another agent's turn.
 nine since `routes` joined the eight (VB-ROUTE). Install state
 replaces the whole state (section 8.16), so without it a changed row of those tables,
 a removed script among them, would replace everything the agent saved. It is version 9's
-and not a version of its own because version 9 is not yet built: its asks come
-from that Spec's rulings and the rulings of the same day on conversations, and one code
-plan builds them, so Weaver Web moves one version for them. The ask goes through one
-fixed root line under sudo, with no caller-chosen argument, `weaver-admin install-tables
-<agent>` (`weaver-admin-Spec` sections 2 and 4,
-to be added by the code act). An operator's rule grants it, and an observer's does not.
+and not a version of its own because version 9 was not yet built when it was ruled:
+its asks come from that Spec's rulings and the rulings of the same day on
+conversations, and one code plan builds them, so Weaver Web moves one version for them.
+The ask goes through one fixed root line under sudo, with no caller-chosen argument,
+`weaver-admin install-tables <agent>` (`weaver-admin-Spec` sections 2 and 4). An
+operator's rule grants it, and an observer's does not.
 
 **`install_tables`**, then the bytes:
 
@@ -2466,7 +2620,9 @@ to be added by the code act). An operator's rule grants it, and an observer's do
    naming `frame`, `digest` or `encoding`; reads the declaration and the laid schema,
    refusing `ConfigInvalid` naming `state-schema` where the schema does not declare
    `routes`; judges the entries and their rows against the schema, refusing
-   `TablesRefused` naming `entries`; and runs the checks of `state-management-spec-15`
+   `TablesRefused` naming `entries`, and `table` where the entry is one of the nine's,
+   missing or out of the rules, absent where its key names none of them (the planning
+   seat's answer of 2026-12-17); and runs the checks of `state-management-spec-15`
    sections 1 (VB-ROUTE), 2, 3, 4 and 7 on the rows and digests every `tools` row,
    refusing `TablesRefused` naming the table and the row. Nothing is written.
 2. **It takes the invocation lock and the run lock**, refusing `InvocationInFlight` and
@@ -2486,8 +2642,13 @@ to be added by the code act). An operator's rule grants it, and an observer's do
    point the next load would seat. The member then clears the nine tables and lands
    the frame's rows, keeping every other row, entry and event, and the prompt (below).
 6. **It publishes the run's save point**, which the next load seats. Its manifest line
-   keeps its source's `prompt` state as `restore`'s line does, the same digest, `null`,
-   or no member (`weaver-admin-Spec` section 4).
+   keeps its source's `prompt` state, the same digest or `null`, and a run's prompt
+   other than its source's, or entries other than the installed ones, refuse
+   `Malformed` with the save point published. Where the source's line names no
+   prompt, recovered, the line holds the prompt the run read of the restored state
+   (`weaver-admin-Spec` section 4). A run that leaves with no save point, or whose
+   save point's line is not on the manifest holding the tables, refuses
+   `SavePointNotTaken` naming `published`.
 
 **What a refusal leaves.** A refusal at step 1, 2 or 4 leaves the state as it was, with
 the save points step 3 published from S0d standing, and one at step 3 leaves what that
@@ -2532,7 +2693,8 @@ save point and carries a prompt, and its `Left` carries the prompt's sha256
 (`weaver-admin-harness-contract` sections 2 and 3). The tables form names the save
 point to restore as a serving enter names its lineage. It carries the frame's tables as
 an install's entries memfd carries them, and carries no prompt, so the restored prompt
-stays. Its `Left` carries no prompt member. **Its `load` names the save point it
+stays. Its `Left`'s `prompt` is the restored prompt's, which the run reads by its
+`identity` ask. **Its `load` names the save point it
 restored as `lineage`**, spelled as a serving load's (`weaver-trace-Spec` section 3), so
 a rebuild through the run holds that save point's holdings, then the run's `state.clear`
 and its writes, and keeps what the install keeps (`weaver-state-Spec` section 3).
@@ -2550,9 +2712,14 @@ and its writes, and keeps what the install keeps (`weaver-state-Spec` section 3)
 - `ConfigInvalid` naming `state-schema`, where the laid schema does not declare
   `routes`;
 - `TablesRefused` naming `frame`, `digest` or `encoding` for the input, `entries` for
-  an entry out of the rules above, or the table and the row a check refuses;
+  an entry out of the rules above, with `table` where it is one of the nine's, or the
+  table and the row a check refuses;
 - `NoSavePoint`, where no save point stands to restore;
-- `SavePointNotTaken` naming `published`, where step 3's publish from S0d fails;
+- `SavePointNotTaken` naming `published`, where step 3's publish from S0d fails, or
+  at step 6 where the run leaves no save point or its line is not on the manifest
+  holding the tables;
+- `Malformed`, at step 6, where the published save point holds a prompt other than
+  its source's or entries other than the installed ones;
 - `AgentRunning` or `InvocationInFlight`.
 
 **The record.** `install-tables` appends one `admin.log` line naming the sha256, the
@@ -2576,11 +2743,11 @@ and the dialer's line carries no key. A turn's conversation is its channel's cur
 when the turn starts. A channel is a route, named by its `position`
 (`state-management-spec-15` VB-ROUTE), so a source's turns share the channel's
 conversation until the operator changes it. It is version 9's for section 8.18's
-reason: version 9 is not yet built, and the code plan of 2026-12-16 builds this ask in
-the same act. On a connection below version 9, `set_conversation` is `ask_unknown`. The
-ask goes through one fixed root line under sudo, with no caller-chosen argument,
-`weaver-admin set-conversation <agent>` (`weaver-admin-Spec` sections 2 and 4). An
-operator's rule grants it, and an observer's does not.
+reason: version 9 was not yet built when it was ruled, and the code plan of 2026-12-16
+builds this ask in the same act. On a connection below version 9, `set_conversation` is
+`ask_unknown`. The ask goes through one fixed root line under sudo, with no
+caller-chosen argument, `weaver-admin set-conversation <agent>` (`weaver-admin-Spec`
+sections 2 and 4). An operator's rule grants it, and an observer's does not.
 
 **`set_conversation`**:
 
@@ -2618,9 +2785,26 @@ exchange of `weaver-admin-harness-contract` section 3, waiting at most 10 second
 | Agent's state (section 4.1) | What the line does | `at` |
 | --- | --- | --- |
 | An invocation holds the lock (S1, S4 to S7, S8a, S10, S11) | refuses `InvocationInFlight`, keeping nothing | none |
+| An install's `Seeding` run not concluded: its admin ended, and its run still holds the run lock or its save point waits in the room | refuses `InvocationInFlight`, keeping nothing | none |
 | Serving (S2 or S3), the worker takes the change | keeps the setting, then the harness records `conversation.set` and answers | `next_turn` |
 | Serving (S2 or S3), a leave pending, or no answer in 10 seconds | keeps the setting | `next_load` |
 | Down, or any other state with the lock free | keeps the setting | `next_load` |
+| A listener at the coordination socket that is not the agent's worker | keeps the setting, said on standard error | `next_load` |
+
+**An install that did not conclude holds every setting back** (the planning seat's answer
+of 2026-12-17): an install's `Seeding` run, once it has emptied the settings, may take a
+save point whose routes number the channels otherwise, and an admin killed before the
+install answered leaves that run standing or its save point unpublished. Until a later
+`unload` or `load` concludes it, `set-conversation` refuses `InvocationInFlight`, saying
+"an install's Seeding run has not concluded; unload or load the agent first", so no
+setting outlives the routes it named. Weaver Web unloads or loads, then sets each
+channel.
+
+**A peer that is not the worker is treated as no worker** (the planning seat's answer of
+2026-12-17): the setting is already kept, so the line answers `next_load` and says on
+standard error that the socket's peer is not the agent's worker, and tells it nothing.
+`release-turn` and `refuse-turn` keep refusing `BoundaryUnverified` for the same peer
+(section 8.17), since they keep nothing and the answer is the hold's.
 
 **The invariants:**
 
@@ -2759,7 +2943,7 @@ records and the answers above.
   `weaver-types-Spec` sections 2 and 4 land in the declared schema's act, docs only.
   The code acts that build them follow it. Weaver Web's half, admin-con's two asks, the
   schema file it writes, digests and keeps, and the rename of `seed_state` to
-  `install_state` before version 10, is the other seat's, against section 8.16.
+  `install_state` before version 11, is the other seat's, against section 8.16.
 - The held turn and the nine tables installed alone, version 9, on the operator's
   rulings of 2026-12-16 at 02:54 and 03:49 UTC, in the act of
   `state-management-spec-15`. Sections 8.17 and 8.18 here, with sections 2, 4.1, 8, 8.2,
@@ -2770,9 +2954,9 @@ records and the answers above.
   code act of that Spec's step 3 carries `weaver-admin-Spec` sections 2 and 4 (the three
   root lines), `weaver-admin-Spec` section 6 (`install-tables` standing a `Seeding`
   run), `weaver-admin-harness-contract` section 3 (the seventh exchange, the held turn's
-  `turn.path` `refused` on the stop exchange's close, and the tables form's `Left` with
-  no prompt member), section 2 there and `weaver-harness-Spec` section 6.1 (section
-  8.18's tables form of the `Seeding` enter, with its state table, no longer
+  `turn.path` `refused` on the stop exchange's close, and the tables form's `Left`
+  naming the restored prompt), section 2 there and `weaver-harness-Spec` section 6.1
+  (section 8.18's tables form of the `Seeding` enter, with its state table, no longer
   `install-state`'s alone), `weaver-admin-Spec` section 3 (the held turn's `turn.path`
   `refused` in S3's fault cells, and `install-tables` in section 3.0's `Seeding`
   paragraph and table), the code `weaver-trace-Spec` sections 3, 5 and 11 already name
@@ -2786,3 +2970,11 @@ records and the answers above.
   each line, asks `held_turn`, and clears the hold as section 8.17 says, keeping the
   buttons until then, and asks `install_tables` to change the nine tables, showing a
   refusal at the run's leave as section 8.18 says.
+  Section 8.19, a channel's conversation set, is version 9's twenty-second grant on
+  the planning seat's answer of 2026-12-17. It lands with its code in the act's child
+  that finishes version 9's grants, with sections 2, 4.1, 8.2, 8.3, 8.8 and 8.10 here,
+  `weaver-admin-Spec` sections 2 and 4 (the `set-conversation` root line, the
+  `conversations` file and its emptying), `weaver-admin-harness-contract` section 3
+  (the eighth exchange) and `weaver-types-Spec` section 4.2. Weaver Web's half, asking
+  `set_conversation` where the grants name the line and showing `at`, is the other
+  seat's, against section 8.19.

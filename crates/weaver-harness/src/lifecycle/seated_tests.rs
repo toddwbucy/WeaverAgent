@@ -337,6 +337,7 @@ fn enter_seated_with(
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-1".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -389,6 +390,7 @@ fn enter_seated_with(
         wires: Some(election.clone()),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
     let mut payload = payload;
     let acts_memfd = acts.map(|records| {

@@ -458,6 +458,28 @@ pub fn read_state_form(bytes: &[u8]) -> Result<StateForm, &'static str> {
     Ok((prompt, judge_raw_entries(&items)))
 }
 
+/// **A tables-form install's bytes, read** (`weaver-admin-operator-contract`
+/// section 8.18). The outer refusal is the object's shape, the cause `frame`:
+/// not one object, a member other than `entries` or more than one, or
+/// `entries` not an array. Past it the entries, each read strictly on its own
+/// and the array judged by [`seed_entries`], in the array's order or with the
+/// cause `entries`.
+pub fn read_tables_form(
+    bytes: &[u8],
+) -> Result<Result<Vec<SeedEntry>, StateEntriesBreak>, &'static str> {
+    let RawMembers(members) = serde_json::from_slice(bytes)
+        .map_err(|_| "not one object, or one naming a member twice")?;
+    let [(only, entries)] = members.as_slice() else {
+        return Err("the object does not hold exactly entries");
+    };
+    if only != "entries" {
+        return Err("the object does not hold exactly entries");
+    }
+    let items: Vec<Box<serde_json::value::RawValue>> =
+        serde_json::from_str(entries.get()).map_err(|_| "entries is not an array")?;
+    Ok(judge_raw_entries(&items))
+}
+
 fn judge_raw_entries(
     items: &[Box<serde_json::value::RawValue>],
 ) -> Result<Vec<SeedEntry>, StateEntriesBreak> {

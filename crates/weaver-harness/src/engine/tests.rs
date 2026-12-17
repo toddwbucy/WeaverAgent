@@ -309,6 +309,7 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -484,6 +485,7 @@ fn a_refused_ask_reaches_the_record() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -628,6 +630,7 @@ fn the_elision_event_carries_the_span_the_loop_named() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -802,6 +805,7 @@ fn a_turn_authors_the_whole_bracket() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -1056,6 +1060,7 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -1337,6 +1342,7 @@ fn tool_rounds(scale: Option<f32>) {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -1608,6 +1614,7 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -1822,6 +1829,7 @@ fn each_field_intermediate_authors_its_event() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: Some(2),
                 surprisal: false,
@@ -2172,6 +2180,7 @@ fn dial_mid_stream_ending(
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -2706,6 +2715,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -4228,6 +4238,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -4494,6 +4505,7 @@ fn stop_dialed_mid_stream(latched: bool) {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -5006,6 +5018,7 @@ fn loaded_recorder() -> (crate::record::Record, Author) {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -5477,6 +5490,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -5749,6 +5763,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -5988,6 +6003,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -6887,6 +6903,9 @@ fn a_recall_inside_a_pass_carries_its_turn() {
             Some(&turn),
             Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                 request: "r".into(),
+                source: None,
+                loop_name: None,
+                conversation: None,
             })),
         )
         .expect("the bracket opens");
@@ -8534,4 +8553,131 @@ fn the_wind_down_flushes_every_context_and_generates_at_the_declared_scale() {
         assert_eq!(ran.of("turn.started").len(), 1, "{fails}");
         assert_eq!(ran.contexts.others().is_empty(), fails, "{fails}");
     }
+}
+
+/// **A query's `loop.ask` carries its mark** (`weaver-trace-Spec` section
+/// 3): `origin` beside the value in the whole form, and still there when the
+/// value gives way to its digest; an ask with no mark carries none.
+/// Perturbations: drop `origin` from any form in `author_loop_ask`, or record
+/// it on every ask; each fails here.
+#[test]
+fn a_querys_loop_ask_carries_its_mark_in_every_form() {
+    let big = "v".repeat(weaver_trace::LOOP_ASK_LINE_BOUND);
+    let (_, run) = with_pass(vec![], false, |ports| {
+        ports.open_pass("ask me").expect("the pass opens");
+        ports.record_ask_marked(
+            "query",
+            0,
+            &raw(serde_json::json!({"name": "entry", "params": {}})),
+            &raw(serde_json::json!({"columns": [], "rows": [], "more": false})),
+            None,
+            Some(weaver_trace::Origin::External),
+        );
+        ports.record_ask_marked(
+            "query",
+            1,
+            &raw(serde_json::json!({"name": "entry", "params": {}})),
+            &raw(serde_json::json!(big)),
+            None,
+            Some(weaver_trace::Origin::Model),
+        );
+        ports.record_ask(
+            "seated",
+            2,
+            &raw(serde_json::json!({})),
+            &raw(serde_json::json!(true)),
+            None,
+        );
+        ports.close_pass(PassEnd::Ended)
+    });
+    let asks = run.of("loop.ask");
+    assert_eq!(asks.len(), 3);
+    assert_eq!(asks[0]["payload"]["origin"], "external");
+    assert!(asks[0]["payload"]["value"].is_object(), "{}", asks[0]);
+    assert_eq!(asks[1]["payload"]["origin"], "model");
+    assert!(
+        asks[1]["payload"]["value_sha256"].is_string(),
+        "the value gave way"
+    );
+    assert!(asks[2]["payload"].get("origin").is_none(), "{}", asks[2]);
+}
+
+/// **The query port carries the member's value as it crossed and authors
+/// nothing** (`weaver-harness-Spec` section 6, `weaver-harness-loop-contract`
+/// section 2.2, row 10): the ask is the state contract's `query` frame, its
+/// name spelled as JSON and its `params` as the relay spelled them; a value
+/// comes back raw with its mark; a refusal is an answer and keeps the leg;
+/// a malformed answer is `None` and retires the leg, so the next query asks
+/// nothing. With no pass the port answers `None` and asks nothing.
+///
+/// Perturbations: ask with no pass; retire the leg on a refusal; leave it
+/// standing after the malformed answer; each fails here.
+#[test]
+fn the_query_port_carries_the_members_value_and_retires_on_a_malformed_answer() {
+    use std::io::{Read, Write};
+    let (ours, mut member) = std::os::unix::net::UnixStream::pair().expect("pair");
+    ours.set_nonblocking(true).expect("nonblocking");
+    let mut seam = crate::state::StateSeam::new(ours);
+    let params = raw(serde_json::json!({"key": "k"}));
+    let ((unopened, answered, refused, malformed, after, authored), _) = with_pass_seam(
+        vec![],
+        vec![],
+        false,
+        Some(&mut seam),
+        |ports| {
+            let unopened = ports.query("early", &params);
+            ports.open_pass("query").expect("the pass opens");
+            let before = ports.recorder.structure().expect("serving").iter().count();
+            member
+                .write_all(
+                    b"{\"answer\":{\"query\":{\"columns\":[\"v\"],\"rows\":[[{\"b\":1,\"a\":2}]],\"more\":false},\"origin\":\"loop\"}}\n",
+                )
+                .expect("the member answers");
+            let answered = ports.query("entry", &params);
+            member
+                .write_all(b"{\"answer\":{\"query\":{\"refused\":\"parameters\"}}}\n")
+                .expect("the member answers");
+            let refused = ports.query("entry \"q\"", &params);
+            member
+                .write_all(b"{\"answer\":{\"query\":{\"columns\":[\"v\"],\"rows\":[[1,2]],\"more\":false}}}\n")
+                .expect("the member answers");
+            let malformed = ports.query("entry", &params);
+            let after = ports.query("entry", &params);
+            let authored = ports.recorder.structure().expect("serving").iter().count() - before;
+            let _ = ports.close_pass(PassEnd::Ended);
+            (unopened, answered, refused, malformed, after, authored)
+        },
+    );
+    match answered {
+        Some(crate::state::QueryAnswer::Answered { value, origin }) => {
+            assert_eq!(
+                value.get(),
+                r#"{"columns":["v"],"rows":[[{"b":1,"a":2}]],"more":false}"#
+            );
+            assert_eq!(origin, Some(weaver_trace::Origin::Loop));
+        }
+        other => panic!("answered: {other:?}"),
+    }
+    assert!(matches!(
+        refused,
+        Some(crate::state::QueryAnswer::Refused("parameters"))
+    ));
+    assert!(malformed.is_none() && after.is_none());
+    assert!(unopened.is_none(), "with no pass the port asks nothing");
+    assert_eq!(authored, 0, "the query port authors no event");
+    member.set_nonblocking(true).expect("nonblocking");
+    let mut asked = String::new();
+    let _ = member.read_to_string(&mut asked);
+    assert_eq!(
+        asked,
+        concat!(
+            r#"{"ask":"query","name":"entry","params":{"key":"k"}}"#,
+            "\n",
+            r#"{"ask":"query","name":"entry \"q\"","params":{"key":"k"}}"#,
+            "\n",
+            r#"{"ask":"query","name":"entry","params":{"key":"k"}}"#,
+            "\n"
+        ),
+        "three asks, none after the malformed answer"
+    );
 }

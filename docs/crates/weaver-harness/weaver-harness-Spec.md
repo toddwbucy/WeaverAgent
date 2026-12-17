@@ -1052,12 +1052,15 @@ enter carries every laid loop admin found, each by name with its wire file, dige
 them, else the load refuses `ConfigInvalid` naming `loop` and the route. The start
 above runs once per loop, in name order, after the gate stands, each with its own pair,
 last word, relay and `hello`. A failed start of any one refuses the load and kills and
-reaps every runner started before it. The load's composer names every loop. Each runner
-counts its own passes. **One pass is open in the agent at any time**: a turn's loop is
+reaps every runner started before it. The load names every loop in its `loops` member,
+and its composer stays one object (`weaver-trace-Spec` section 3). Each runner counts
+its own passes. **One pass is open in the agent at any time**: a turn's loop is
 its route's, read from the frame's `dialer` and `dialer_groups` by the first `routes`
 row that matches, and the harness opens that loop's pass only once the turn before it
 has closed, in whatever loop. The stop takes every arm, in name order, under the one
-shared deadline.
+shared deadline. **Before version 6 the enter already carries `loops`**, from the
+operator contract's version 10 (`weaver-types-Spec` section 4): the harness writes them
+on the `load` event and launches one runner alone, the loop `wires` names, as above.
 
 **Each channel's current conversation is the harness's to hold while a serving run
 stands**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC. A channel is
@@ -1071,6 +1074,17 @@ harness reads its route's conversation and writes it on the `turn.started` as
 (`weaver-trace-Spec` section 3). A
 change taken while a turn is in flight holds from that channel's next `turn.started`.
 No loop sets it, and the dialer's line carries no key.
+
+**Until the loop's code act D4b, the harness's side of the held turn's and the
+conversation's exchanges is a stub** (`state-management-spec-15`'s code plan): the
+version 9 act lands admin's lines, the service's asks and the enter's
+`conversations`, and no child of it changes the serving turn. Meanwhile the harness
+answers every `HeldTurn` `NotHeld`, naming the asked run and turn, since no ask holds a
+turn yet, and every `SetConversation` `OutOfOrder`, authoring nothing for either. It
+takes the enter's `conversations` and reads none, authors no `conversation.set`, and a
+`turn.started` names no conversation. So `release-turn` and `refuse-turn` answer
+`NotHeld`, and `set-conversation` answers `next_load`, its setting kept for the first
+load D4b serves (`weaver-admin-harness-contract` section 3).
 
 | State (one runner) | Entered when | Leaves to | What holds |
 | --- | --- | --- | --- |
@@ -2590,7 +2604,7 @@ the loop would read back other bytes than it wrote. Like the write, it is the lo
 seam's alone.
 
 **The seat carries the named query, 2026-12-12, with `weaver-harness-loop-contract`
-version 4**, on the operator's rulings of 2026-12-11 that the agent owns its schema and
+version 5**, on the operator's rulings of 2026-12-11 that the agent owns its schema and
 that named queries are in January. `Ports` grows one call, `query(name, params)`, the
 loop contract's row 10: the `query` ask of `weaver-harness-state-contract` section 2,
 answering the member's answer, the columns, the rows and `more`, or its refusal, or
@@ -3204,7 +3218,9 @@ where the member stands asks `restored` before it authors `load`**, per
 `weaver-harness-state-contract` section 2 on the ruling of 2026-10-02 on #58's fourth
 review round, the `Seeding` enter since the rulings of 2026-12-11, so a named query of
 the laid schema that does not prove refuses an install as it refuses a load, a
-`Seeding` enter naming no lineage and its answer carrying none: the answered stamp, the save point's digest, run, sequence and last turn,
+prompt-form or state-form `Seeding` enter naming no lineage and its answer carrying
+none, and a tables-form one naming the lineage it restores: the answered stamp, the
+save point's digest, run, sequence and last turn,
 must equal the same four members of the enter's `Lineage`, or be absent where the enter
 names none, the other members, `named_at_restore` and `built_from`, being admin's
 resolution and never the member's to answer, and a refusal, a miss, or a disagreement
@@ -3542,14 +3558,24 @@ otherwise does.
 **A tables-form `Seeding` run clears, then writes, the nine tables**
 (`weaver-admin-harness-contract` section 3, `weaver-admin-operator-contract` section
 8.18). Its enter names the lineage the member restores and carries no prompt, so no
-`message.system` is authored and the restored prompt stays. After `load`, before the
-first write, this crate authors one turnless `state.clear` naming the tables of the
-nine the laid schema declares, in their order, or `routes` alone where it declares none
-of the eight. Its recorder admits it under this form alone (`weaver-trace-Spec` section
-5). Then each table is written as an entry, as above. **The read-back accepts only this
-run's own write**: `written` must name this run and that `state.write`'s sequence, so a
-restored event of the same key and value never satisfies it. A read naming another
-write refuses the enter after `load` as any read that answers otherwise does.
+`message.system` is authored and the restored prompt stays. An enter of this form naming
+no lineage or no entries refuses `Malformed` before `load`, and so does one whose
+entries' keys name tables other than the nine or `routes` alone, a key being a table's
+name or one of its parts (`tools.2`, by the floor's `table_part`) and any other key
+refusing: admin judged them against the laid schema, which this crate does not parse,
+and the recorder admits no other clear. **After `load` it asks `identity` once**, under
+the serving ask's bound, and holds the digest of each message the answer carries as the
+run's prompt, recording no `recall` since it seats nothing, so its `Left` names the
+prompt the restored save point holds; a missed ask refuses the enter after `load`
+`DescriptorsUnusable`. Then, before the first write, this crate authors one turnless
+`state.clear` naming the nine in their order where the entries name the nine, or
+`routes` alone where they name `routes` alone, which are the tables the laid schema
+declares among the nine. Its recorder admits it under this form alone
+(`weaver-trace-Spec` section 5). Then each table is written as an entry, as above. **The
+read-back accepts only this run's own write**: `written` must name this run and that
+`state.write`'s sequence, so a restored event of the same key and value never satisfies
+it. A read naming another write refuses the enter after `load` as any read that answers
+otherwise does.
 
 Invariants: no `state.write` is authored before the memfd judges, and at most one stands
 unread at the member at any time; `Ready` follows the last entry's read and never comes

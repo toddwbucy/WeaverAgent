@@ -775,3 +775,37 @@ fn the_serving_draft_judges_the_base_members() {
         "classify.model-binding.file-type",
     );
 }
+
+/// **The serving draft holds the gate's rule to 16 gids** (`weaver-types-Spec`
+/// section 3, the planning seat's review of #829, found in review): the seed's
+/// preparation and the serving load read the declaration through this parse,
+/// so a rule of 17 gids refuses `BadValue` naming
+/// `gate-instruction.access-rule.allowed-gids` here as on `parse`, and 16
+/// parse. Perturbation: drop the check from the serving parse and 17 parse.
+#[test]
+fn the_serving_draft_holds_the_gate_rule_to_sixteen_gids() {
+    let gids = |count: u32| {
+        let list: Vec<String> = (2000..2000 + count).map(|gid| gid.to_string()).collect();
+        replace(
+            &full(),
+            "gate-instruction.access-rule.allowed-gids",
+            &format!("[{}]", list.join(", ")),
+        )
+    };
+    let draft = parse_serving_draft(&gids(16)).expect("16 gids parse");
+    assert_eq!(
+        draft
+            .agent()
+            .gate_instruction
+            .as_ref()
+            .map(|gate| gate.access_rule.allowed_gids.len()),
+        Some(16)
+    );
+    assert_bad(&gids(17), "gate-instruction.access-rule.allowed-gids");
+    assert_eq!(
+        parse_serving_declaration(&gids(17)).unwrap_err().field,
+        Some(FieldName(
+            "gate-instruction.access-rule.allowed-gids".into()
+        ))
+    );
+}

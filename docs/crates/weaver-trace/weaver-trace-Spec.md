@@ -272,7 +272,6 @@ pub struct TurnStarted {
     #[serde(rename = "loop", skip_serializing_if = "Option::is_none")]
     pub loop_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    #[serde(default, deserialize_with = "absent_or_null")]
     pub conversation: Option<Option<String>>,
 }
 
@@ -911,8 +910,10 @@ no source opened. **It stands on every `turn.started` the harness authors once t
 store's `turn` table stands**, so its presence is the marker: a `turn.started` without
 it was written before, and lands no `turn` row (`weaver-state-Spec` section 3).
 **Absent and `null` are two values**: the floor reads the member with a deserializer
-that keeps them apart (`absent_or_null`, absent reading `None` and `null` reading
-`Some(None)`), since serde's plain `Option` reads both as `None`. **These members are
+that keeps them apart (`absent_or_null`, `weaver-types-Spec` section 4.3, absent reading
+`None` and `null` reading `Some(None)`), since serde's plain `Option` reads both as
+`None`. It stands on a reader's type, since this crate's payloads derive no
+`Deserialize`. **These members are
 the record of a turn's channel, conversation and loop**, before the foundation cutover
 and after it, so a
 reader of the record, the store's landing and WeaverAnalysis's rebuild among them,
@@ -1195,8 +1196,17 @@ worker that ran it, the harness's own name for itself. A diagnostic run composes
 loop and authors no `load`: its record opens with `replay.opened`
 (`weaver-diagnostic-Spec` section 4). A run composed by a loop
 admin found standing (`weaver-harness-Spec` section 2.5) writes the same `binary`, `file`
-as the wire file's path as admin read it, `/etc/weaver/<agent>/loop/wires.py`, and
+as the wire file's path as admin read it, `/etc/weaver/<agent>/loop/<name>.py`, and
 `sha256` as the digest admin read and the loop's `hello` named, and no further member.
+**`loops` names every laid loop**, from the operator contract's version 10 (several
+loops, by name, `weaver-admin-Spec` section 4), written after `composer`: an array in
+name order, each loop an object of `name`, `file`, `sha256` and `max_decodes` in that
+order, as admin read them and the enter carried them. `composer` names the one the run
+composes with, the loop `default` where it is laid, else the first by name. The member
+is absent where no loop is laid, as on every diagnostic run, so a record written before
+it reads the same. Weaver Web keys which loop ran on `sha256` and compares no path, and
+its readers admit the new member (the planning seat's note of 2026-12-17). The serving
+cutover's `LoadRecord` is unchanged and waits for that cutover.
 The load is authored before the loop starts, so the digest written is the election's,
 and a `hello` naming another refuses the load, which rolls back: a run that serves past
 its enter carries the digest its `hello` named. The optional fields first carried the
@@ -1594,7 +1604,8 @@ order, before the line takes a sequence. `state.append` carries `origin` and
 `derived_from` by the same rule. Whether a loop's write or a script's output is a copy
 or derived is judged by comparing bytes with what the harness handed the process
 (VB-ORIGIN). From that act on, the recorder refuses a `state.write` without `origin`
-before the line takes a sequence. `origin` is absent on every record written before that
+before the line takes a sequence, from the code child that makes the harness write it
+(`state-management-spec-15` section 11). `origin` is absent on every record written before that
 act, and the absence means only that the origin was not recorded. A reader that needs an
 origin for such a write takes the least trusted, `external`, as VB-ORIGIN takes the
 least trusted part. **Both cross the tee as the write's other members do**, as pairs of
@@ -1619,11 +1630,11 @@ counts it (`weaver-harness-loop-contract` section 2.2).
 **A query's `loop.ask` carries its answer whole**, on the operator's ruling of
 2026-12-02 that each ask writes an event with its name and what it returned, so a replay
 answers the query from the record and runs nothing (`weaver-harness-loop-contract`
-version 4, section 2.2). `arguments` are `name` and `params` as the relay parsed them,
+version 5, section 2.2). `arguments` are `name` and `params` as the relay parsed them,
 and the value is the one the relay answered the loop: `null`, the member's refusal, or
 the columns, the rows and `more`, a halted pass's query recording `null`. **Where the
 member named the answer's mark** (`weaver-state-Spec` section 4, a query that reads a
-table taking appends), the payload carries it as `origin`, so a replay gives the answer
+table taking appends or the store's `part`), the payload carries it as `origin`, so a replay gives the answer
 the same origin without running the query. The
 `loop.ask` is authored before the return is sent, as for every ask, so the record holds
 the answer as the relay answered it and never says the loop read it. Where the pass
@@ -1802,7 +1813,8 @@ members:
   and for a `state_output` pass, `answer_of`, the sequence of the `acted` match whose
   answer the pass read. A `state_output` pass is always a chained one, so `answer_of`
   equals `parent`. It stands apart so a reader keys on the pass without reading the
-  chain, and the recorder refuses a `state_output` match where the two differ.
+  chain, and the recorder refuses a `state_output` match without `answer_of` or where
+  the two differ.
 - **The pass's text, once per pass:** `text`, on the pass's first `match` record and on
   no other. It is at most `STATE_WRITE_VALUE_BOUND`, 61440 bytes. The harness cuts a
   longer text at the last character boundary within the bound and writes the whole
@@ -1901,7 +1913,8 @@ the rebuild follows save points, so such an append is in no later holding. The s
 of `values` is at most `STATE_WRITE_VALUE_BOUND`, 61440
 bytes. The harness measures that spelling before it authors the record, and a longer one
 is a Failed match, `value_bound`, with no `state.append`. The recorder refuses one past
-it before the line takes a sequence, as a second wall. **It crosses the
+it before the line takes a sequence, as a second wall, and refuses `values` that are
+not one object the same way. **It crosses the
 tee whole under every election** (section 11), so the store's event rows hold it. The
 rebuild of a declared table from these records is written in `weaver-state-Spec` section
 3, the rebuild's own section, when it lands, and `weaver-harness-state-contract` section

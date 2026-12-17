@@ -379,6 +379,7 @@ fn member_entry(
         save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
         unlanded: None,
         schema_refused,
+        append: None,
     };
     let code = serve(lines, preload, preload_socket, &mut custody);
     // **An unacknowledged part does not outlive the member**, per
@@ -413,8 +414,18 @@ fn judge_save_point(
     if save_point.schema_file != schema_file {
         return Err("schema-mismatch");
     }
+    // **A save point taken before the store's `turn` table is judged against
+    // its stamp as taken** (`weaver-state-Spec` section 4): its stamp names
+    // this crate's earlier catalog, the standing one without `turn`, and the
+    // image's own catalog must be that one too, below. The adoption then
+    // stands `turn` empty.
     let standing = store.schema().map_err(|_| "schema unreadable")?;
-    if schema_digest(&standing) != save_point.schema {
+    let before_turn = store
+        .schema_before_turn()
+        .map_err(|_| "schema unreadable")?;
+    if schema_digest(&standing) != save_point.schema
+        && schema_digest(&before_turn) != save_point.schema
+    {
         return Err("schema-mismatch");
     }
     let facts = store
@@ -476,6 +487,11 @@ struct Custody<'a> {
     /// `snapshot` answers nothing, so no save point is stamped with a laid
     /// file whose tables the holdings lack.
     schema_refused: Option<String>,
+    /// **The one append outcome held unread**, by its record's `run` and
+    /// `sequence` (`weaver-state-Spec` section 4): the `append` ask that names
+    /// it reads and drops it, and every `state.append` whose outcome is
+    /// recorded replaces it, so at most one stands under every election.
+    append: Option<(String, i64, weaver_state::AppendOutcome)>,
 }
 
 /// **Land one distillate, or say it did not land and remember it** (N2):
@@ -490,7 +506,26 @@ struct Custody<'a> {
 /// holdings no save point may publish. It is said and held as a failed
 /// landing is.
 fn land_or_note(custody: &mut Custody<'_>, distillate: &weaver_state::Distillate) {
-    let what = match custody.store.land(distillate) {
+    let named = custody.store.append_named(distillate);
+    let landed = custody.store.land(distillate);
+    // **A `state.append`'s outcome is held for its ask**: landed, the table
+    // refused it, or no append of its name is laid. A store that failed
+    // under it records none, so its ask answers `no-record`.
+    if let Some(named) = named {
+        use weaver_state::AppendOutcome;
+        let outcome = match (named, &landed) {
+            (false, _) => Some(AppendOutcome::UnknownAppend),
+            (true, Ok(())) => Some(AppendOutcome::Landed),
+            (true, Err(weaver_state::CustodyFault::LandingRefused(_))) => {
+                Some(AppendOutcome::LandingRefused)
+            }
+            (true, Err(_)) => None,
+        };
+        if let Some(outcome) = outcome {
+            custody.append = Some((distillate.run.clone(), distillate.sequence, outcome));
+        }
+    }
+    let what = match landed {
         Ok(()) => return,
         Err(fault @ weaver_state::CustodyFault::LandingFailed(_)) => {
             format!("a distillate failed to land ({fault:?})")
@@ -769,7 +804,7 @@ fn drain_harness_lines(
 }
 
 /// One ask's answer frame against the holdings as they stand, the one
-/// site the eight asks and the acknowledgement are answered from, so a parked ask answers at the
+/// site every ask and the acknowledgement are answered from, so a parked ask answers at the
 /// seal through the same path an immediate one does. An `Err` is silence:
 /// custody never invents an answer shape for a fault, and the harness's
 /// bound converts the silence into the missing answer.
@@ -901,7 +936,59 @@ fn answer_frame(
             .store
             .read(session, key)
             .map(|write| render_read_answer(write.as_ref())),
+        // **The outcome of the append the ask names**, read once: answered
+        // against the holdings the stream carried before it, parking never.
+        Ask::Append { run, sequence } => {
+            let held = custody.append.take_if(|(held_run, held_sequence, _)| {
+                held_run == run && u64::try_from(*held_sequence).ok() == Some(*sequence)
+            });
+            let answer = match held {
+                Some((_, _, outcome)) => outcome.answer(),
+                None => serde_json::json!({"refused": "no-record"}),
+            };
+            Ok(one_line(
+                serde_json::json!({"answer": {"append": answer}}).to_string(),
+            ))
+        }
+        // **A named query's answer**, per `weaver-state-Spec` section 4:
+        // answered against the holdings the stream carried before it, parking
+        // never, its clock started at the member's read of the ask. An
+        // answered value carries the query's mark beside it, a refusal none.
+        Ask::Query { name, params } => {
+            let deadline = std::time::Instant::now() + weaver_state::QUERY_TIME_BOUND;
+            custody.store.query(name, params, deadline).map(|answer| {
+                one_line(match answer {
+                    weaver_state::QueryAnswer::Refused(reason) => {
+                        serde_json::json!({"answer": {"query": {"refused": reason}}}).to_string()
+                    }
+                    weaver_state::QueryAnswer::Answered(value) => match custody.store.mark(name) {
+                        Some(origin) => format!(
+                            "{{\"answer\":{{\"query\":{value},\"origin\":{}}}}}",
+                            serde_json::json!(origin)
+                        ),
+                        None => format!("{{\"answer\":{{\"query\":{value}}}}}"),
+                    },
+                })
+            })
+        }
+        // **The nine tables' rows**, or `bound` past the answer's bound.
+        Ask::Tables => custody.store.tables().map(|tables| {
+            one_line(match tables {
+                Some(value) => format!("{{\"answer\":{{\"tables\":{value}}}}}"),
+                None => serde_json::json!({"answer": {"tables": {"refused": "bound"}}}).to_string(),
+            })
+        }),
     }
+}
+
+/// **An answer is one line**: the harness reads the seam by lines, so a frame
+/// that does not end in its line feed is never read, the wait runs out and
+/// the leg retires (`weaver-harness-state-contract` section 2). The shape,
+/// read and other renderers end their own frames; the `append`, `tables` and
+/// `query` arms end theirs here.
+fn one_line(mut frame: String) -> String {
+    frame.push('\n');
+    frame
 }
 
 /// **The parking law, one unit**, per `weaver-harness-state-contract`
@@ -1268,6 +1355,9 @@ fn stand_laid_schema(store: &mut dyn Store, laid: &LaidSchema) -> Result<(), Lai
                 }
                 weaver_state::SchemaRefusal::Query { name, fault } => {
                     format!("query {name}: {fault}")
+                }
+                weaver_state::SchemaRefusal::Append { name, fault } => {
+                    format!("append {name}: {fault}")
                 }
                 weaver_state::SchemaRefusal::Store { fault } => fault.clone(),
             };

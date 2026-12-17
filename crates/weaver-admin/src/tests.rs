@@ -1844,7 +1844,7 @@ fn unload_meeting_a_pending_leave_refuses_out_of_order() {
 
 /// A stand-in invocation holding admin's lock as `verb`, another process
 /// taking it through the production writer, so its record names the verb.
-fn holding_as(config: &ServiceConfig, verb: &str) -> std::process::Child {
+pub(crate) fn holding_as(config: &ServiceConfig, verb: &str) -> std::process::Child {
     start::tests::holding_invocation(
         &config.run_directory(),
         &[("WEAVER_ADMIN_HOLDER_MODE", &format!("take:{verb}"))],
@@ -2916,7 +2916,7 @@ fn scratch_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
 
 /// A stand-in constituent: `sleep` holding the run lock's description at
 /// its fixed number, as a member or a worker does.
-fn stand_in_holder(config: &ServiceConfig) -> std::process::Child {
+pub(crate) fn stand_in_holder(config: &ServiceConfig) -> std::process::Child {
     use std::os::unix::process::CommandExt;
     let lock = start::take_run_lock(&config.run_directory())
         .unwrap()
@@ -4052,6 +4052,66 @@ fn territory_with_one_room_file(
     (config, report, base)
 }
 
+/// **A tables install restores the latest save point, or refuses
+/// `NoSavePoint`** (`weaver-admin-operator-contract` section 8.18, steps 3 and
+/// 4): the room's file is published as a load publishes it, then selected,
+/// and the selected line's `prompt` is kept for the run's own line, here a
+/// recovered line's, which names none; a territory with no save point
+/// refuses `NoSavePoint` and keeps nothing.
+///
+/// Perturbations: select before publishing, and the first case refuses
+/// `NoSavePoint`; keep no prompt, and `restored_prompt` reads `None`.
+#[test]
+fn a_tables_install_restores_the_latest_or_refuses_no_save_point() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("tables-select");
+    let mut standing = Standing::default();
+    let selected = select_for_tables(&config, &agent, "install-tables", &mut standing)
+        .expect("the room's save point is published and selected");
+    assert_eq!(selected.line.digest, report.save_point);
+    assert_eq!(
+        standing.restored_prompt,
+        Some(save_points::LinePrompt::Absent),
+        "a recovered line names no prompt"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+    let (config, report, base) = territory_with_one_room_file("tables-none");
+    std::fs::remove_file(config.territory.join(save_points::ROOM).join(&report.name)).unwrap();
+    let mut standing = Standing::default();
+    assert_eq!(
+        select_for_tables(&config, &agent, "install-tables", &mut standing).err(),
+        Some(LifecycleRefusal::NoSavePoint)
+    );
+    assert_eq!(standing.restored_prompt, None);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **A tables install with save points still waiting in the room refuses
+/// before it selects** (`weaver-admin-operator-contract` section 8.18, step
+/// 3, as a load from S0d refuses): a room file the copy cannot publish
+/// defers, so the install refuses `BoundaryUnverified` and never reaches the
+/// selection, keeping no restored prompt. Perturbation: drop the deferral's
+/// gate from `select_for_tables`, and the install selects nothing and
+/// refuses `NoSavePoint`.
+#[test]
+fn a_tables_install_with_save_points_waiting_refuses() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("tables-deferred");
+    let room = config.territory.join(save_points::ROOM).join(&report.name);
+    let mut bytes = std::fs::read(&room).unwrap();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 0xff;
+    std::fs::write(&room, &bytes).unwrap();
+    let mut standing = Standing::default();
+    assert_eq!(
+        select_for_tables(&config, &agent, "install-tables", &mut standing).err(),
+        Some(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert_eq!(standing.restored_prompt, None);
+    assert!(room.exists(), "the file stays for the operator");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// **`restore` reads its save point before any lock** (`weaver-admin-Spec`
 /// section 2, the operator's answer of 2026-12-02): an input that is empty,
 /// out of its one line's shape or past its bound refuses `RestoreUnnamed`,
@@ -4139,6 +4199,277 @@ fn restore_recovers_the_room_before_it_names() {
             save_point: report.save_point.clone(),
             name: lines[0].name.clone(),
         })
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **`restore` empties every channel's conversation before it names**
+/// (`weaver-admin-Spec` section 4, a channel's conversation): the save
+/// point's routes come back, so no setting outlives them, and the act's
+/// final `admin.log` line names `conversations` emptied once; a name the
+/// manifest refuses keeps them. Perturbations: drop the emptying from
+/// `name_recovering`, and the file stands after the name; empty before the
+/// naming, and the refused name loses the settings.
+#[test]
+fn restore_empties_the_conversations_before_it_names() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("restore-empties");
+    let _ = conversations::take_emptied();
+    conversations::write(
+        config.territory_fd().unwrap(),
+        config.file_owner(),
+        &[weaver_types::conversation::ConversationLine {
+            channel: 1,
+            conversation: "c-1".into(),
+            uid: 1000,
+        }],
+    )
+    .unwrap();
+    let file = config.territory.join(conversations::FILE);
+    assert!(file.exists());
+    let mine = save_points::Owner {
+        uid: nix::unistd::getuid().as_raw(),
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    // A name the manifest refuses keeps every setting.
+    let refused = name_recovering(&config, &agent, &"ab".repeat(32), mine);
+    assert!(refused.is_err(), "{refused:?}");
+    assert!(file.exists(), "a refused name keeps the settings");
+    assert!(!conversations::take_emptied());
+    let answered = name_recovering(&config, &agent, &report.save_point, mine);
+    assert!(answered.is_ok(), "{answered:?}");
+    assert!(!file.exists());
+    assert!(conversations::take_emptied());
+    assert!(!conversations::take_emptied(), "the note is taken once");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **A setting is kept first, and a 65th channel refuses naming `count`**
+/// (`weaver-admin-operator-contract` section 8.19, steps 3 and 4): the
+/// channel's line replaced in place, cleared by a null, and nothing written
+/// where the file holds sixty-four channels already.
+/// Perturbation: keep past the bound, and the 65th line is written.
+#[test]
+fn a_setting_is_kept_and_a_sixty_fifth_channel_refuses() {
+    let (config, _report, base) = territory_with_one_room_file("set-conversation");
+    let territory = config.territory_fd().unwrap();
+    let read = || conversations::read(territory, config.access_gid).unwrap();
+    conversations::keep(&config, 3, Some("c-3"), 1000).unwrap();
+    conversations::keep(&config, 3, Some("c-3b"), 1001).unwrap();
+    assert_eq!(
+        read(),
+        vec![weaver_types::conversation::ConversationLine {
+            channel: 3,
+            conversation: "c-3b".into(),
+            uid: 1001,
+        }]
+    );
+    conversations::keep(&config, 3, None, 1000).unwrap();
+    assert!(!config.territory.join(conversations::FILE).exists());
+    for channel in 1..=64 {
+        conversations::keep(&config, channel, Some("c"), 1000).unwrap();
+    }
+    let before = std::fs::read(config.territory.join(conversations::FILE)).unwrap();
+    assert_eq!(
+        conversations::keep(&config, 65, Some("c"), 1000),
+        Err(LifecycleRefusal::ConversationRefused {
+            cause: weaver_types::ConversationInput::Count
+        })
+    );
+    assert_eq!(
+        std::fs::read(config.territory.join(conversations::FILE)).unwrap(),
+        before
+    );
+    conversations::keep(&config, 64, Some("d"), 1000).unwrap();
+    assert_eq!(read().len(), 64);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **An install's `Seeding` run that has not concluded refuses a setting**
+/// (`weaver-admin-operator-contract` section 8.19, the planning seat's answer
+/// of 2026-12-17): where `seeding.pending` stands and a run holds the run
+/// lock, or the room holds a save point not yet published,
+/// `set-conversation` refuses `InvocationInFlight`, keeping nothing and the
+/// record standing; with the lock free and the room drained the record is
+/// stale, removed, and the setting kept; and with no record a run holding
+/// the lock beside a waiting room file is a serving run's, the setting kept.
+/// `mark_pending` writes the record and `settle` removes it, an absent one
+/// included.
+///
+/// Perturbations: drop the run lock's look, and the orphan case keeps the
+/// setting; drop the room's look, and the waiting case keeps it; refuse
+/// without the record, and the serving case refuses; leave a stale record
+/// standing, and it is still there after the setting.
+#[test]
+fn an_unconcluded_install_refuses_a_setting() {
+    let (config, report, base) = territory_with_one_room_file("set-pending");
+    let room_file = config.territory.join(save_points::ROOM).join(&report.name);
+    let record = config.territory.join(conversations::PENDING);
+    let file = config.territory.join(conversations::FILE);
+    let line = &b"{\"channel\":2,\"conversation\":\"c-2\"}\n"[..];
+    let set = || {
+        let answered = conversations::set(&config, line);
+        let _ = conversations::take_setting();
+        answered
+    };
+    let refused = Err(LifecycleRefusal::InvocationInFlight);
+
+    // No record: a run holding the lock beside a waiting room file is a
+    // serving run's, and the setting is kept.
+    let mut holder = stand_in_holder(&config);
+    let serving = set();
+    let _ = holder.kill();
+    let _ = holder.wait();
+    assert!(serving.is_ok(), "no record, no refusal: {serving:?}");
+    std::fs::remove_file(&file).unwrap();
+
+    conversations::mark_pending(&config, "install-tables").unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&record).unwrap(),
+        "install-tables\n"
+    );
+    {
+        use std::os::unix::fs::MetadataExt as _;
+        let metadata = std::fs::symlink_metadata(&record).unwrap();
+        assert_eq!(
+            (metadata.mode() & 0o7777, metadata.gid()),
+            (0o640, config.access_gid),
+            "written as conversations is"
+        );
+    }
+    assert!(
+        !config.territory.join("seeding.pending.partial").exists(),
+        "no temporary is left"
+    );
+    // The room holds the run's save point, not yet published.
+    assert_eq!(set(), refused, "a save point waits in the room");
+    assert!(!file.exists(), "nothing kept");
+    assert!(record.exists());
+    // **A reboot keeps the record** (the planning seat's note of
+    // 2026-12-17): the run directory, a tmpfs, comes back empty, and the
+    // record read from the territory still refuses while the save point
+    // waits.
+    std::fs::remove_dir_all(config.run_directory()).unwrap();
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    assert_eq!(
+        set(),
+        refused,
+        "after a reboot, a save point waits in the room"
+    );
+    assert!(!file.exists(), "nothing kept");
+    assert!(record.exists());
+    // The orphan stands, the room drained.
+    std::fs::remove_file(&room_file).unwrap();
+    let mut holder = stand_in_holder(&config);
+    let orphan = set();
+    let _ = holder.kill();
+    let _ = holder.wait();
+    assert_eq!(orphan, refused, "the run lock is held");
+    assert!(!file.exists(), "nothing kept");
+    assert!(record.exists());
+    // Concluded: the lock free and the room drained.
+    assert_eq!(
+        set(),
+        Ok(LifecycleAnswer::ConversationKept {
+            channel: 2,
+            conversation: Some("c-2".into()),
+            at: weaver_types::ConversationAt::NextLoad,
+        })
+    );
+    assert!(!record.exists(), "the stale record is removed");
+    assert!(file.exists(), "the setting is kept");
+
+    conversations::mark_pending(&config, "install-state").unwrap();
+    conversations::settle(&config);
+    assert!(!record.exists());
+    conversations::settle(&config);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **An install's `Seeding` run writes its record before it empties the
+/// settings** (Spec section 4, a channel's conversation): the record stands
+/// and every setting is gone, noted for `admin.log`; where the record will
+/// not write, here a directory standing at its temporary's name, the act
+/// refuses `BoundaryUnverified` and every setting stands. Perturbations:
+/// drop the record, and none stands after the emptying; drop the emptying,
+/// and the setting stands; empty first, and the refused case loses it.
+#[test]
+fn a_seeding_run_writes_its_record_before_it_empties() {
+    let (config, _report, base) = territory_with_one_room_file("mark-then-empty");
+    let record = config.territory.join(conversations::PENDING);
+    let file = config.territory.join(conversations::FILE);
+    let _ = conversations::take_emptied();
+    conversations::keep(&config, 1, Some("c-1"), 1000).unwrap();
+    std::fs::create_dir(config.territory.join("seeding.pending.partial")).unwrap();
+    assert_eq!(
+        conversations::mark_then_empty(&config, "install-tables"),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert!(file.exists(), "a record not written empties nothing");
+    assert!(!record.exists());
+    assert!(!conversations::take_emptied());
+    std::fs::remove_dir(config.territory.join("seeding.pending.partial")).unwrap();
+    conversations::mark_then_empty(&config, "install-tables").unwrap();
+    assert!(record.exists(), "the record stands");
+    assert!(!file.exists(), "every setting is emptied");
+    assert!(conversations::take_emptied());
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **Only an install's answer settles its record** (Spec section 4, a
+/// channel's conversation), through `settle_answered`, which each install
+/// calls before its invocation guard drops: an answer removes the record, and
+/// a refusal keeps it for the next `set-conversation` or serving load.
+/// Perturbation: settle on a refusal, or never, and an assertion fails.
+#[test]
+fn only_an_installs_answer_settles_its_record() {
+    let (config, _report, base) = territory_with_one_room_file("settle-answered");
+    let record = config.territory.join(conversations::PENDING);
+    conversations::mark_pending(&config, "install-tables").unwrap();
+    let refused: Result<(), LifecycleRefusal> = Err(LifecycleRefusal::BoundaryUnverified);
+    assert_eq!(
+        conversations::settle_answered(&config, refused.clone()),
+        refused
+    );
+    assert!(record.exists(), "a refusal keeps the record");
+    assert_eq!(conversations::settle_answered(&config, Ok(7)), Ok(7));
+    assert!(!record.exists(), "an answer settles the record");
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **A peer that is not the worker is treated as no worker**
+/// (`weaver-admin-operator-contract` section 8.19, the planning seat's answer
+/// of 2026-12-17): with a run standing and a stranger at the coordination
+/// socket, `set-conversation` keeps the setting and answers `next_load`,
+/// never refusing after the setting is kept and never taking the stranger's
+/// word. Perturbation: refuse `BoundaryUnverified` for the wrong peer, and
+/// the kept setting answers a refusal.
+#[test]
+fn a_setting_beside_a_stranger_at_the_socket_is_kept_for_the_next_load() {
+    let (config, _report, base) = territory_with_one_room_file("set-stranger");
+    let mut holder = stand_in_holder(&config);
+    let _listener = silent_worker(&config);
+    TEST_WORKER_UID.with(|uid| uid.set(Some(nix::unistd::getuid().as_raw().wrapping_add(1))));
+    let answered = conversations::set(&config, &b"{\"channel\":4,\"conversation\":\"c-4\"}\n"[..]);
+    TEST_WORKER_UID.with(|uid| uid.set(None));
+    let _ = holder.kill();
+    let _ = holder.wait();
+    let _ = conversations::take_setting();
+    assert_eq!(
+        answered,
+        Ok(LifecycleAnswer::ConversationKept {
+            channel: 4,
+            conversation: Some("c-4".into()),
+            at: weaver_types::ConversationAt::NextLoad,
+        })
+    );
+    assert_eq!(
+        conversations::read(config.territory_fd().unwrap(), config.access_gid).unwrap(),
+        vec![weaver_types::conversation::ConversationLine {
+            channel: 4,
+            conversation: "c-4".into(),
+            uid: invocation_cause().uid,
+        }]
     );
     let _ = std::fs::remove_dir_all(&base);
 }
@@ -5279,9 +5610,11 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         lineage: None,
         member_account: member,
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let mut service = unread_config();
     // The territory's access group as judged, which no longer rides the
@@ -6327,9 +6660,11 @@ fn only_a_serving_binding_looks_for_the_loop() {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let mut diagnostic = inventory_with(weaver_types::EnterBinding::Diagnostic);
     assert_eq!(
@@ -6422,9 +6757,11 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     // The control: every ancestor closed, the folder holding no loop/.
     assert_eq!(
@@ -6515,9 +6852,11 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let refused = LifecycleRefusal::ConfigInvalid {
         field: Some(weaver_types::FieldName("loop".into())),
@@ -6541,10 +6880,26 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         "the folder standing with no loop/"
     );
     assert_eq!(inventory.wires, None);
-    // The control: a wire file laid in its shape is carried.
+    // A loop/ that stands and holds no loop.
     let laid = folder.join("loop");
     std::fs::create_dir(&laid).unwrap();
     std::fs::set_permissions(&laid, std::fs::Permissions::from_mode(0o750)).unwrap();
+    let mut inventory = fresh();
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
+        Err(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("loop".into())),
+        }),
+        "a loop/ holding no loop"
+    );
+    let lay = |name: &str, text: &[u8], cap: &[u8]| {
+        for (file, bytes) in [(format!("{name}.py"), text), (format!("{name}.cap"), cap)] {
+            std::fs::write(laid.join(&file), bytes).unwrap();
+            std::fs::set_permissions(laid.join(&file), std::fs::Permissions::from_mode(0o640))
+                .unwrap();
+        }
+    };
+    // The retired layout's one wire file refuses by name, carrying none.
     std::fs::write(laid.join("wires.py"), b"abc").unwrap();
     std::fs::set_permissions(
         laid.join("wires.py"),
@@ -6554,12 +6909,48 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
     let mut inventory = fresh();
     assert_eq!(
         judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
+        Err(LifecycleRefusal::BoundaryUnverified),
+        "wires.py is the retired layout"
+    );
+    assert_eq!(inventory.wires, None);
+    std::fs::remove_file(laid.join("wires.py")).unwrap();
+    // The control: loops laid in their shape are carried, every one in name
+    // order, and the composer is the first by name where `default` is not
+    // laid.
+    lay("zeta", b"abd", b"2\n");
+    lay("beta", b"abc", b"8\n");
+    let mut inventory = fresh();
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
         Ok(())
     );
+    let carried: Vec<(String, u8)> = inventory
+        .loops
+        .iter()
+        .map(|one| (one.name.clone(), one.max_decodes))
+        .collect();
+    assert_eq!(carried, vec![("beta".into(), 8), ("zeta".into(), 2)]);
     assert_eq!(
-        inventory.wires.map(|wires| wires.sha256),
+        inventory.wires.as_ref().map(|wires| wires.sha256.clone()),
         Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into()),
-        "the control carries the laid file's digest"
+        "the composer is the first by name, beta, carrying its digest"
+    );
+    assert_eq!(
+        inventory.wires.as_ref().map(|wires| wires.file.clone()),
+        Some(laid.join("beta.py").display().to_string())
+    );
+    // `default`, where laid, is the composer whatever its place by name.
+    lay("default", b"abc def", b"8\n");
+    let mut inventory = fresh();
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
+        Ok(())
+    );
+    assert_eq!(inventory.loops.len(), 3);
+    assert_eq!(
+        inventory.wires.map(|wires| wires.file),
+        Some(laid.join("default.py").display().to_string()),
+        "default is the composer where it is laid"
     );
 }
 
@@ -6660,9 +7051,11 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
             gid: 4242,
         },
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let agent = AgentName("alpha".into());
     assert_eq!(
@@ -6684,12 +7077,12 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         }),
         "no loop and no schema refuses naming loop"
     );
-    let seeded = judged_inventory(&config, &agent, fresh(), Some(("You are Ada.", None)))
+    let seeded = judged_inventory(&config, &agent, fresh(), Some((Some("You are Ada."), None)))
         .expect("seed's inventory passes with no loop laid");
     assert_eq!(
         seeded.binding,
         weaver_types::EnterBinding::Seeding {
-            prompt: "You are Ada.".into(),
+            prompt: Some("You are Ada.".into()),
             entries: None,
         }
     );
@@ -6700,6 +7093,32 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         Some(seeded.election()),
         schema.election.clone(),
         "the election is the laid schema's"
+    );
+    // **A serving load hands every channel's conversation on the enter**
+    // (Spec section 4, a channel's conversation): with a loop laid, the
+    // serving inventory carries the territory's file, and a seeding one
+    // carries none. Perturbation: read the file under no binding, and the
+    // serving inventory carries none.
+    let laid = base.join("alpha/loop");
+    std::fs::create_dir(&laid).unwrap();
+    std::fs::set_permissions(&laid, std::fs::Permissions::from_mode(0o750)).unwrap();
+    for (file, bytes) in [("default.py", &b"abc"[..]), ("default.cap", &b"8\n"[..])] {
+        std::fs::write(laid.join(file), bytes).unwrap();
+        std::fs::set_permissions(laid.join(file), std::fs::Permissions::from_mode(0o640)).unwrap();
+    }
+    let kept = vec![weaver_types::conversation::ConversationLine {
+        channel: 2,
+        conversation: "c-2".into(),
+        uid: 1000,
+    }];
+    conversations::write(config.territory_fd().unwrap(), config.file_owner(), &kept).unwrap();
+    let serving = judged_inventory(&config, &agent, fresh(), None).expect("a serving inventory");
+    assert_eq!(serving.conversations, kept, "the serving load carries them");
+    let seeded = judged_inventory(&config, &agent, fresh(), Some((Some("You are Ada."), None)))
+        .expect("seed's inventory");
+    assert!(
+        seeded.conversations.is_empty(),
+        "a Seeding run carries none"
     );
 }
 
@@ -6750,9 +7169,11 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
     let serving = || weaver_types::EnterBinding::Serving {
         gate_instruction: declaration("")
@@ -6761,7 +7182,7 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
         shell: None,
     };
     let seeding = || weaver_types::EnterBinding::Seeding {
-        prompt: "You are Ada.".into(),
+        prompt: Some("You are Ada.".into()),
         entries: None,
     };
     let state_schema = Some(LifecycleRefusal::ConfigInvalid {
@@ -6820,6 +7241,9 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
     assert_eq!(laid.election(), weaver_types::StateElection::default());
 }
 
+/// `read-loop`'s line asking for the loop `default`.
+const DEFAULT_READ: &[u8] = b"{\"name\":\"default\"}\n";
+
 /// A scratch configuration whose agent's folder, `<base>/alpha`, sits beside
 /// its config base, `<base>/admin`, and does not stand.
 fn loop_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
@@ -6829,10 +7253,10 @@ fn loop_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
     (config, base)
 }
 
-/// A frame of `abc` as the service writes it.
+/// A frame of `abc` as the service writes it, for the loop `default`.
 fn abc_frame() -> Vec<u8> {
     let mut frame = format!(
-        "{{\"length\":3,\"sha256\":\"{}\"}}\n",
+        "{{\"length\":3,\"sha256\":\"{}\",\"name\":\"default\"}}\n",
         crate::loop_folder::hex_digest(b"abc")
     )
     .into_bytes();
@@ -6888,7 +7312,7 @@ fn a_read_answers_beside_another_command_at_once() {
     let (config, _base) = loop_config("read-lock");
     let holder = holding_as(&config, "load");
     let started = std::time::Instant::now();
-    let answered = read_loop(&config, &AgentName("alpha".into()));
+    let answered = read_loop(&config, &AgentName("alpha".into()), DEFAULT_READ);
     end(holder);
     assert_eq!(answered, Ok(Said::from(LifecycleAnswer::NoLoop)));
     assert!(started.elapsed() < std::time::Duration::from_secs(1));
@@ -6903,8 +7327,190 @@ fn a_read_answers_beside_another_command_at_once() {
 fn a_read_answers_no_loop_where_the_loop_folder_does_not_stand() {
     let (config, base) = loop_config("read-no-loop");
     std::fs::create_dir_all(base.join("alpha")).unwrap();
-    let answered = read_loop(&config, &AgentName("alpha".into()));
+    let answered = read_loop(&config, &AgentName("alpha".into()), DEFAULT_READ);
     assert_eq!(answered, Ok(Said::from(LifecycleAnswer::NoLoop)));
+}
+
+/// **`read-loop` reads its one line before anything else** (Spec section 4,
+/// several loops, by name): a line that is not exactly `{"name":"<name>"}`
+/// or `{"list":{}}`, the name under its grammar, or more than 128 bytes,
+/// refuses `LoopRefused` naming `input`, even where the agent's folder would
+/// refuse. Perturbation: judge the folder first, and the last row answers
+/// `BoundaryUnverified`.
+#[test]
+fn a_reads_line_is_judged_before_anything_else() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (config, base) = loop_config("read-input");
+    let refused = Err(LifecycleRefusal::LoopRefused {
+        cause: weaver_types::LoopInput::Input,
+    });
+    let long = format!("{{\"name\":\"{}\"}}\n", "a".repeat(130));
+    for line in [
+        &b""[..],
+        b"\n",
+        b"{\"name\":\"Default\"}\n",
+        b"{\"list\":{}}\n{\"list\":{}}\n",
+        b"{\"name\":\"default\",\"max_decodes\":8}\n",
+        long.as_bytes(),
+    ] {
+        assert_eq!(
+            read_loop(&config, &AgentName("alpha".into()), line),
+            refused,
+            "{:?}",
+            String::from_utf8_lossy(line)
+        );
+    }
+    let folder = base.join("alpha");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o777)).unwrap();
+    assert_eq!(
+        read_loop(&config, &AgentName("alpha".into()), &b"{\"list\":[]}\n"[..]),
+        refused
+    );
+}
+
+/// **A list where no loop is laid is an empty list** (Spec section 4,
+/// several loops, by name): the agent's folder absent, and standing with no
+/// `loop/`, each answer `LoopsListed` with no loop, where a read by name
+/// answers `NoLoop`. Perturbation: answer the list `NoLoop`, and this fails.
+#[test]
+fn a_list_where_no_loop_is_laid_is_empty() {
+    let (config, base) = loop_config("list-none");
+    let list = &b"{\"list\":{}}\n"[..];
+    let empty = Ok(Said::from(LifecycleAnswer::LoopsListed {
+        loops: Vec::new(),
+    }));
+    assert_eq!(read_loop(&config, &AgentName("alpha".into()), list), empty);
+    std::fs::create_dir_all(base.join("alpha")).unwrap();
+    assert_eq!(read_loop(&config, &AgentName("alpha".into()), list), empty);
+}
+
+/// **`remove-loop` takes the invocation lock** (Spec section 4,
+/// `remove-loop`): beside another command holding it, the removal refuses
+/// `InvocationInFlight` and names nothing removed. Perturbation: remove
+/// without the lock, and this answers `NoLoop`.
+#[test]
+fn a_removal_refuses_beside_another_command() {
+    let (config, _base) = loop_config("remove-lock");
+    let holder = holding_as(&config, "load");
+    let mut laid = None;
+    let answered = remove_loop(&config, &AgentName("alpha".into()), DEFAULT_READ, &mut laid);
+    end(holder);
+    assert_eq!(answered, Err(LifecycleRefusal::InvocationInFlight));
+    assert_eq!(laid, None);
+}
+
+/// **A removal's line is judged before its lock** (Spec section 4,
+/// `remove-loop`): a line that is not exactly `{"name":"<name>"}`, the list's
+/// line, the reserved name `wires` and a line past 128 bytes each refuse
+/// `LoopRefused` naming `input` even beside a holder. Perturbation: take the
+/// lock first, and each answers `InvocationInFlight`; admit the list's line,
+/// and its row answers otherwise.
+#[test]
+fn a_removals_line_is_judged_before_its_lock() {
+    let (config, _base) = loop_config("remove-input");
+    let holder = holding_as(&config, "load");
+    let long = format!("{{\"name\":\"{}\"}}\n", "a".repeat(130));
+    for line in [
+        &b""[..],
+        b"{\"list\":{}}\n",
+        b"{\"name\":\"wires\"}\n",
+        b"{\"name\":\"Default\"}\n",
+        b"{\"name\":\"default\",\"max_decodes\":8}\n",
+        long.as_bytes(),
+    ] {
+        let mut laid = None;
+        assert_eq!(
+            remove_loop(&config, &AgentName("alpha".into()), line, &mut laid),
+            Err(LifecycleRefusal::LoopRefused {
+                cause: weaver_types::LoopInput::Input,
+            }),
+            "{:?}",
+            String::from_utf8_lossy(line)
+        );
+        assert_eq!(laid, None);
+    }
+    end(holder);
+}
+
+/// **A removal where `loop/` does not stand answers `NoLoop`** (Spec section
+/// 4, `remove-loop`), before the agent's group is resolved, as a read does:
+/// the agent's folder absent, then standing with no `loop/`, and no group of
+/// the agent's name exists. Perturbation: resolve the group first, and this
+/// refuses `BoundaryUnverified`.
+#[test]
+fn a_removal_answers_no_loop_where_the_loop_folder_does_not_stand() {
+    let (config, base) = loop_config("remove-no-loop");
+    let mut laid = None;
+    let agent = AgentName("alpha".into());
+    assert_eq!(
+        remove_loop(&config, &agent, DEFAULT_READ, &mut laid),
+        Ok(LifecycleAnswer::NoLoop)
+    );
+    std::fs::create_dir_all(base.join("alpha")).unwrap();
+    assert_eq!(
+        remove_loop(&config, &agent, DEFAULT_READ, &mut laid),
+        Ok(LifecycleAnswer::NoLoop)
+    );
+    assert_eq!(laid, None);
+}
+
+/// **A removal names what it removed for its `admin.log` line** (Spec
+/// section 4, `remove-loop`, step 5, and section 8): past the agent's group,
+/// `laid` names the removed wire file's sha256 and byte count, and a name not
+/// laid leaves it empty; the line read notes the loop's name, with no cap,
+/// for the final line. The log's rendering of both is
+/// `a_removals_line_names_the_loop_and_the_removed_digest`; the dispatch's
+/// handoff of `laid` to the final line, shared with `install-loop`, is read.
+/// Perturbations: drop `*laid = Some(removed)`, or `note_named`, and a line
+/// below fails.
+#[test]
+fn a_removal_names_what_it_removed_for_its_log_line() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (config, base) = loop_config("remove-named");
+    let folder = base.join("alpha");
+    let loop_path = folder.join("loop");
+    std::fs::create_dir_all(&loop_path).unwrap();
+    for (dir, mode) in [(&*base, 0o755), (&folder, 0o755), (&loop_path, 0o750)] {
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+    for (file, bytes) in [("default.py", &b"abc"[..]), ("default.cap", b"8\n")] {
+        std::fs::write(loop_path.join(file), bytes).unwrap();
+        std::fs::set_permissions(loop_path.join(file), std::fs::Permissions::from_mode(0o640))
+            .unwrap();
+    }
+    let group = nix::unistd::getegid().as_raw();
+    let mut laid = None;
+    assert_eq!(
+        remove_named(&folder, group, "default".into(), &mut laid),
+        Ok(LifecycleAnswer::LoopRemoved {
+            name: "default".into()
+        })
+    );
+    assert_eq!(
+        laid,
+        Some((crate::loop_folder::hex_digest(b"abc"), 3)),
+        "the removed file's digest and byte count"
+    );
+    let mut laid = None;
+    assert_eq!(
+        remove_named(&folder, group, "default".into(), &mut laid),
+        Ok(LifecycleAnswer::NoLoop)
+    );
+    assert_eq!(laid, None);
+    // The name is noted once the line reads, whatever follows: here the
+    // agent's group does not resolve past the lock.
+    let _ = crate::loop_folder::take_named();
+    let _ = remove_loop(
+        &config,
+        &AgentName("alpha".into()),
+        &b"{\"name\":\"triage\"}\n"[..],
+        &mut laid,
+    );
+    assert_eq!(
+        crate::loop_folder::take_named(),
+        Some(("triage".to_string(), None))
+    );
 }
 
 /// **The binary's input takes one byte past the frame from the descriptor,
@@ -6923,7 +7529,7 @@ fn the_binarys_input_takes_one_byte_past_the_frame_and_no_more() {
     nix::unistd::write(&write_end, &sent).expect("the frame");
     drop(write_end);
     assert_eq!(
-        crate::loop_folder::read_frame(input_of(read_end.as_fd())).map(|_| ()),
+        crate::loop_folder::read_loop_frame(input_of(read_end.as_fd())).map(|_| ()),
         Err(weaver_types::LoopInput::Frame)
     );
     let mut left = Vec::new();
@@ -6946,7 +7552,7 @@ fn a_read_judges_the_agents_folder_before_it_answers_no_loop() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o777)).unwrap();
     assert_eq!(
-        read_loop(&config, &AgentName("alpha".into())),
+        read_loop(&config, &AgentName("alpha".into()), DEFAULT_READ),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
 }
@@ -7286,11 +7892,13 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
+        conversations: Vec::new(),
     };
-    prompt_seed::seeding_inventory(&mut inventory, prompt, None);
+    prompt_seed::seeding_inventory(&mut inventory, Some(prompt), None);
     inventory
 }
 
@@ -7361,6 +7969,102 @@ fn a_prompt_at_the_escaped_bound_fits_one_enter() {
     assert!(size >= sent, "the widest {size} against a sent {sent}");
 }
 
+/// The first `conversations` member anywhere in `value`.
+fn find_conversations(value: &serde_json::Value) -> Option<serde_json::Value> {
+    match value {
+        serde_json::Value::Object(members) => members
+            .get("conversations")
+            .cloned()
+            .or_else(|| members.values().find_map(find_conversations)),
+        serde_json::Value::Array(items) => items.iter().find_map(find_conversations),
+        _ => None,
+    }
+}
+
+/// **The enter carries every channel's conversation the inventory read**
+/// (`weaver-admin-Spec` section 4, a channel's conversation): the lines in
+/// their order as the enter's `conversations`, and none as an empty array.
+/// Perturbation: render no line, and the two lines go missing.
+#[test]
+fn the_enter_carries_the_conversations_the_inventory_read() {
+    let config = installed_config();
+    let agent = AgentName("alpha".into());
+    let run = channel::mint_run_reference(&agent.0).expect("a run reference");
+    let rendered = |conversations: Vec<weaver_types::conversation::ConversationLine>| {
+        let mut inventory = seeding_over("fixture-session", "You are Ada.");
+        inventory.conversations = conversations;
+        let sent = enter_envelope(&config, &inventory, 1, &run, None, Default::default(), None)
+            .expect("the enter builds");
+        let sent = serde_json::to_value(&sent).expect("renders");
+        let found = find_conversations(&sent);
+        found.expect("the enter carries conversations")
+    };
+    let lines = vec![
+        weaver_types::conversation::ConversationLine {
+            channel: 0,
+            conversation: "planning".into(),
+            uid: 1000,
+        },
+        weaver_types::conversation::ConversationLine {
+            channel: 3,
+            conversation: "review".into(),
+            uid: 1001,
+        },
+    ];
+    assert_eq!(
+        rendered(lines),
+        serde_json::json!([
+            {"channel": 0, "conversation": "planning", "uid": 1000},
+            {"channel": 3, "conversation": "review", "uid": 1001},
+        ])
+    );
+    assert_eq!(rendered(Vec::new()), serde_json::json!([]));
+}
+
+/// **The enter carries every laid loop the inventory judged**
+/// (`weaver-admin-Spec` section 4, several loops, by name): each by name,
+/// file, digest and cap, in the inventory's order, and no member where none
+/// is laid. Perturbation: carry no loop, and the two go missing.
+#[test]
+fn the_enter_carries_the_loops_the_inventory_judged() {
+    fn find_loops(value: &serde_json::Value) -> Option<serde_json::Value> {
+        match value {
+            serde_json::Value::Object(members) => members
+                .get("loops")
+                .cloned()
+                .or_else(|| members.values().find_map(find_loops)),
+            serde_json::Value::Array(items) => items.iter().find_map(find_loops),
+            _ => None,
+        }
+    }
+    let config = installed_config();
+    let agent = AgentName("alpha".into());
+    let run = channel::mint_run_reference(&agent.0).expect("a run reference");
+    let rendered = |loops: Vec<weaver_types::laid_loop::LaidLoop>| {
+        let mut inventory = seeding_over("fixture-session", "You are Ada.");
+        inventory.loops = loops;
+        let sent = enter_envelope(&config, &inventory, 1, &run, None, Default::default(), None)
+            .expect("the enter builds");
+        find_loops(&serde_json::to_value(&sent).expect("renders"))
+    };
+    let laid = |name: &str, cap: u8| weaver_types::laid_loop::LaidLoop {
+        name: name.into(),
+        file: format!("/etc/weaver/alpha/loop/{name}.py"),
+        sha256: "ab".repeat(32),
+        max_decodes: cap,
+    };
+    assert_eq!(
+        rendered(vec![laid("default", 8), laid("triage", 3)]),
+        Some(serde_json::json!([
+            {"name": "default", "file": "/etc/weaver/alpha/loop/default.py",
+             "sha256": "ab".repeat(32), "max_decodes": 8},
+            {"name": "triage", "file": "/etc/weaver/alpha/loop/triage.py",
+             "sha256": "ab".repeat(32), "max_decodes": 3},
+        ]))
+    );
+    assert_eq!(rendered(Vec::new()), None, "none laid writes no member");
+}
+
 /// **Under the state form the enter is judged with its `entries` member at
 /// its widest** (`weaver-admin-Spec` section 4, step 2): a 64-hex digest and
 /// a count of 32, whatever the seed's own count, so a seed of no entries and
@@ -7376,7 +8080,7 @@ fn a_state_forms_enter_is_judged_at_its_widest_entries() {
         let mut inventory = seeding_over(session, "You are Ada.");
         prompt_seed::seeding_inventory(
             &mut inventory,
-            "You are Ada.",
+            Some("You are Ada."),
             Some(&weaver_types::SeedEntries {
                 sha256: "a".repeat(64),
                 count,

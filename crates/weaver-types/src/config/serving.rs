@@ -149,6 +149,10 @@ pub fn parse_serving_draft(source: &str) -> Result<ServingDraft, ConfigError> {
     super::check_trace_sink_surface(source, &agent.trace_sink)?;
     super::check_declared_paths(&agent)?;
     super::check_tool_set(&agent)?;
+    // The gate's rule names at most 16 gids on this path as on the
+    // declaration parse's (`weaver-types-Spec` section 3): the seed's
+    // preparation and the serving load read the rule through here.
+    super::check_gate_gids(&agent)?;
     let state =
         state.ok_or_else(|| grammar::error("state-management", ConfigErrorKind::MissingField))?;
     let state_management = grammar::parse_state(&state, &agent.tool_set)?;

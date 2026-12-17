@@ -1169,7 +1169,13 @@ for itself**: `event`, `field`, `message`, `part`, `measurement`, `series` and
 `turn`, the store's own tables, `event_run_turn`, `event_kind_sequence`, `part_event`
 and `series_event`, its indexes, which share the tables' namespace, and any name
 beginning `sqlite_`, the engine's, or `field_elected_`, the election's indexes
-(`weaver-state-Spec` section 3). **Nor `json_each` or `json_tree`**: a declared table of
+(`weaver-state-Spec` section 3). **`turn` joined the store's own tables in Spec
+15's act** (2026-12-17), so a schema laid before it that declares a table `turn` no
+longer parses: admin's inventory refuses its load by this parse, and the member's
+reparse refuses it `schema-refused: file` behind it. Such an agent is recreated with
+the table renamed, since no old layout is carried forward (the operator's ruling of
+2026-10-08).
+**Nor `json_each` or `json_tree`**: a declared table of
 either name shadows the table-valued function a named query may read, so a query that
 calls it no longer prepares and the agent could not open. **Nor `file`**: the member
 answers `schema-refused: file` where the file itself does not stand and
@@ -1254,11 +1260,12 @@ the empty list, a query that takes none. The loop names a declared query and nev
 supplies SQL. The loop's `query` ask runs one and states what it answers
 (`weaver-harness-loop-contract` section 2.2, row 10).
 
-**A query's `translate_returns` is a boolean, `false` where the query does not state
-it**, on the operator's pick of 2026-12-16 at 16:38 UTC: whether a named query's answer
-marked `external` is put into STE before the lookup reads it, where a behaviour row runs
-the query as its action (`state-management-spec-15` VB-ORIGIN and VB-TOOLS). The parse
-judges it a boolean and nothing more, and a loop's `query` ask never reads it.
+**A query's `translate_returns`, the file's key `translate-returns`, is a boolean,
+`false` where the query does not state it**, on the operator's pick of 2026-12-16 at
+16:38 UTC: whether a named query's answer marked `external` is put into STE before the
+lookup reads it, where a behaviour row runs the query as its action
+(`state-management-spec-15` VB-ORIGIN and VB-TOOLS). The parse judges it a boolean and
+nothing more, and a loop's `query` ask never reads it.
 
 **An append is a name, an `about`, one declared table and its bindings**, from 0 to 32
 appends a file, on the operator's approval of 2026-12-16 at 01:06 UTC that an action
@@ -1281,10 +1288,12 @@ statement, and the member builds the one `INSERT` from the bindings
   it to the input `origin`**, else `BadValue` naming `append.<n>.binding`. Every other
   required column of the table but its key is bound too, else the same refusal, so no
   append can fail for a column it leaves empty.
-- **The table's key is one `integer` column that no append binds**, else `BadValue`
-  naming `append.<n>.table`: the store assigns it, as the engine's rowid
-  (`weaver-state-Spec` section 3), so two appends in one turn never collide on a key,
-  as they would on a key bound from the turn's identity.
+- **The table's key is one `integer` column**, else `BadValue` naming
+  `append.<n>.table`, **and no append binds it**: a binding names a `text` column, so a
+  binding naming the key refuses naming `append.<n>.binding.<m>.column`. The store
+  assigns the key, as the engine's rowid (`weaver-state-Spec` section 3), so two appends
+  in one turn never collide on a key, as they would on a key bound from the turn's
+  identity.
 - **Which appends a supervisory rule may name** is the laying's, not the parse's: a rule
   has no single matched noun and receives no text but the turn, so `install-state`
   refuses a rule whose append binds `noun`, or binds `received` where the rule's
@@ -1324,18 +1333,45 @@ that differs:
 | `routes` | `position` | `position` integer, `caller_kind` text, `caller` integer, `loop` text, `approved_by` text, `approved_at` text |
 
 - **The eight vocabulary tables stand together or not at all.** A file that declares
-  some of them and not all refuses `BadValue` naming `table`, and the message names the
-  first one missing. A file with none of them reads, and its loops' lookups find no row.
-- **The parse does not refuse a file that declares no `routes`.** Every laid schema
-  declares it (`state-management-spec-15` VB-ROUTE), but a laid file is parsed at every
-  inventory, and a file laid before `routes` must still read so that its agent can be
-  replaced as a new one. Admin's `lay-schema` and its serving inventory refuse such a
-  file, naming `routes` (`weaver-admin-Spec` section 4). The floor holds that judgement
-  too, so both read it alike: `SchemaFile::declares_routes`.
+  some of them and not all refuses `BadValue` naming `table`. A refusal carries its kind
+  and its field and no message, so it does not name the table missing. A file with none
+  of them reads, and its loops' lookups find no row.
+- **The parse does not refuse a file that declares no `routes`.** Every schema laid
+  from version 9 declares it (`state-management-spec-15` VB-ROUTE), but a laid file is
+  parsed at every inventory, and a file laid without `routes` must still read so that
+  its agent can be replaced as a new one. Admin's `lay-schema` refuses such a file
+  where its frame asks for `routes`, on a connection of version 9, and a serving
+  inventory refuses it once D1 lands, each naming `routes` (`weaver-admin-Spec` section
+  4). The floor holds that judgement too, so both read it alike:
+  `SchemaFile::declares_routes`.
 - **The values in their rows are the laying's checks**, not the parse's
   (`state-management-spec-15` sections 1, 2, 3, 4 and 7). The floor holds those checks
   as one pure module, so admin at the laying and the harness at load run the same ones
-  and no organ links another.
+  and no organ links another. `check_tables` takes the laid schema, the nine tables'
+  rows by table name, the agent's uid and the groups that uid holds, and the occasion,
+  the laying or a load naming the laid loops. It answers the first refusal, judging
+  sections 1 and 2, then the `tools` rows of section 7, which the behaviour checks read,
+  then sections 3 and 4, then `settings`: the table, the row by its place in the table's
+  rows (none for an empty `routes` at load), and the check (`TablesCheck`). A check
+  reaches an operator by its name, `TablesCheck::wire_name`, the variant's in snake
+  case (`route_own_principal`, `spelling`), and a check of one column names it by
+  `TablesCheck::column`: `spelling`, `approval` and `pair_word` theirs, and `origin`
+  its own. `origin` is admin's check beside the nine, of a row a named append's table
+  carries (`weaver-admin-Spec` section 4), which the floor names so that one list
+  holds every check an operator meets.
+  `GROUP_ROUTES_BOUND`, 16, is the floor's, which the routes check counts `group` rows
+  against and the gate's line bound is derived from (`GroupRoutes`, naming the
+  seventeenth `group` row). **The
+  `tools` digest is the caller's**, on the planning seat's acceptance of 2026-12-16: the
+  caller hands its SHA-256 of a script's bytes, as lowercase hexadecimal, and the floor
+  compares it with the row's `sha256`, so the floor's dependency set stays the four
+  crates of section 1. Admin and the harness link `sha2` already.
+- **An approval's two values have one form** in `routes`, `supervisory` and `tools`
+  alike, on the planning seat's acceptance of 2026-12-16: `approved_at` is RFC 3339 in
+  UTC with `Z` and whole seconds, `YYYY-MM-DDTHH:MM:SSZ`, exactly 20 bytes and a real
+  calendar time, and `approved_by` is 1 to 255 printable ASCII bytes, as `origin` is.
+  The floor holds both rules, `approved_at_admitted` and `approved_by_admitted`, for
+  the laying's checks.
 - **They count among the 32 tables a file may declare.** A file of the nine leaves 23
   for the agent's own.
 
@@ -1386,20 +1422,22 @@ seventh, both held by the same parse.
 **Template 1 is the one entries table**, on the operator's ruling of 2026-12-11 that
 existing agents' entries carry into a schema with one entries table: one table,
 `entries`, keyed by `key`, with `value` a required `json`. An existing agent is
-recreated under it. **Which kind of entry its entries are installed as waits on the
-query ask.** A row of a declared table is not found by a loop's `read`, which answers
-from `event` and `field` by the write's key (`weaver-state-Spec` section 4), and a loop
-finds a row by the named query ask (`weaver-harness-loop-contract` section 2.2). So
-until that ask lands, the recreated agent's entries are installed as keyed entries, keys
-that name no table, which `read` finds as today, and once it lands they may be installed
-as rows of `entries`, found by the query `entry` below. **An existing entry whose key is
+recreated under it. **Its entries are installed as keyed entries, and admin converts
+none.** A row of a declared table is not found by a loop's `read`, which answers from
+`event` and `field` by the write's key (`weaver-state-Spec` section 4), and a loop
+finds a row by the named query ask (`weaver-harness-loop-contract` section 2.2). So the
+recreated agent's entries are installed as keyed entries, keys that name no table, which
+`read` finds as today, and they are rows of `entries`, found by the query `entry`
+below, only where the operator or Weaver Web installs them so.
+**An existing entry whose key is
 a declared table's name is that table's rows**: Install state judges its value as the
 table's rows, so under template 1 admin refuses an existing entry keyed `entries` whose
 value is not an array of rows of `entries`, `PromptRefused` naming `entries`, before any
 lock (`weaver-admin-Spec` section 4). So an agent holding such an entry is not carried
-under template 1 until the query ask lands, since a loop that reads that key by `read`
-would lose it. Choosing another template, or another key for the entry, is the
-operator's and Weaver Web's. The file in full, with the election
+under template 1, since a loop that reads that key by `read` would lose it. Moving such
+an agent (another key for the entry, another template, or a loop changed to find the
+rows by a named query) is the operator's and Weaver Web's, and admin converts nothing.
+The file in full, with the election
 `deploy/create-agent.sh` writes and one query:
 
 ```toml
@@ -1485,19 +1523,28 @@ inversion of 2026-08-05, which excludes the agent uid by the same reading. The
 operator surface was the second consumer until that date and retired with the
 service account it admitted to.
 
-**A peer's groups are its supplementary groups as the kernel reports them**, from the
-loop seam's version 6 (`state-management-spec-15` VB-ROUTE, on the planning seat's
-answer of 2026-12-16 that a `group` route matches by gid among the peer's groups):
+**A peer's groups are its supplementary groups as the kernel reports them**
+(`state-management-spec-15` VB-ROUTE, on the planning seat's answer of 2026-12-16 that
+a `group` route matches by gid among the peer's groups):
 `groups` is the primary `gid` that `SO_PEERCRED` reads together with the supplementary
 groups `SO_PEERGROUPS` reads on the accepted connection, each once, in ascending order,
 so it is never empty. `authorized` admits a peer where `allowed_gids` holds any of its
 `groups`. **The gate admits on exactly what a route can match**: the frame's
 `dialer_groups` is drawn from the same `groups` (below), so a daemon that drops its
 supplementary groups and runs under the primary group G is admitted on G and matches
-a `group` route of G. `TurnFrame` carries them as `dialer_groups` from the loop seam's
-version 6 (section 2, the frame below), on every inbound frame and never on a
-response. A peer the coordination seam judges carries its groups too, and its rule names
-no gid, so nothing there changes.
+a `group` route of G. `TurnFrame` carries them as `dialer_groups` (section 2, the
+frame below), on every inbound frame and never on a response; the harness reads the
+member from the loop seam's version 6, and a harness below it ignores the member. A
+peer the coordination seam judges carries its groups too, and its rule names no gid, so
+nothing there changes. **The declaration's rule names at most 16 gids**, on the
+operator's ruling of 2026-12-17 that a frame's `dialer_groups` holds at most 16
+(`GROUP_ROUTES_BOUND`) whatever the rule's source: `allowed-gids` past it refuses
+`BadValue` naming `gate-instruction.access-rule.allowed-gids` at the parse, the
+declaration's and the serving draft's alike, since the seed's preparation and the
+serving load read the rule through the second. The gate refuses to raise under a wider
+rule whatever built it (`weaver-gate-Spec` section 3). Whether the
+line stays when the rule is derived from `routes` is the code act's that swaps the
+source.
 
 **Denial wins over permission, and the ordering is the security property.**
 `authorized` returns false if the peer's uid is in `denied_uids`, whatever the
@@ -2004,6 +2051,8 @@ pub enum LifecycleDirective {
     JoinLeave { cause: Cause },
     SavePoint { cause: Cause },
     Stop { cause: Cause },
+    HeldTurn { answer: HoldAnswer, run: String, turn: String, uid: u32 },
+    SetConversation { channel: u64, conversation: Option<String>, uid: u32 },
     Observe,
     Admit { instruction: SpuInstruction },
     Release,
@@ -2034,8 +2083,10 @@ pub enum LifecycleAnswer {
     Validated,
     State { state: AgentState, load: Option<Box<LoadFacts>>, constituents: Vec<u32> },
     InTransition,
-    LoopInstalled { sha256: String, bytes: u64 },
-    LoopLaid { sha256: String, bytes: u64, laid: String },
+    LoopInstalled { sha256: String, bytes: u64, name: String, max_decodes: u8 },
+    LoopLaid { sha256: String, bytes: u64, laid: String, name: String, max_decodes: u8 },
+    LoopsListed { loops: Vec<ListedLoop> },
+    LoopRemoved { name: String },
     NoLoop,
     GateRequest { request: String },
     GateAdopted { agent: String, agent_id: String, sha256: String },
@@ -2048,6 +2099,21 @@ pub enum LifecycleAnswer {
     SavePoints { lines: Vec<SavePointLine>, cut: Option<u64> },
     ModelChecked { file_type: FileType, files: u64, artifact: String },
     SchemaLaid { sha256: String, bytes: u64, version: u64, origin: String, again: bool },
+    TablesInstalled { sha256: String, bytes: u64, save_point: String },
+    TurnReleased { run: String, turn: String },
+    TurnRefused { run: String, turn: String },
+    ConversationTaken { channel: u64 },
+    ConversationKept { channel: u64, conversation: Option<String>, at: ConversationAt },
+}
+
+pub enum HoldAnswer {
+    Release,
+    Refuse,
+}
+
+pub enum ConversationAt {
+    NextTurn,
+    NextLoad,
 }
 
 pub struct SavePointLine {
@@ -2167,17 +2233,37 @@ the manifest. The three verbs mirror the command line as `SavePointVerb`, `Resto
 in and out (`weaver-admin-Spec` section 4, the loop folder, and
 `weaver-admin-operator-contract` section 8.9). The two command lines add no directive:
 neither reaches the worker, and admin answers each itself.
-- **`LoopInstalled`** answers an install: the sha256 and the byte count laid.
-- **`LoopLaid`** answers a read where a loop is laid. It names the sha256 and the byte
-  count of the bytes read, and `laid`, the file's modification time in UTC, RFC 3339 to
-  the second. It is the one answer followed by more than itself on standard output:
-  exactly `bytes` raw bytes after its line.
-- **`NoLoop`** answers a read where the agent's folder or `loop/` does not stand.
-- **`LoopRefused`** refuses an install's input before a byte is laid. `cause` names
-  which part failed:
+- **`LoopInstalled`** answers an install: the sha256 and the byte count laid, and the
+  loop's `name` and `max_decodes`.
+- **`LoopLaid`** answers a read where the loop asked for is laid. It names the sha256
+  and the byte count of the bytes read, `laid`, the wire file's modification time in
+  UTC, RFC 3339 to the second, and the loop's `name` and `max_decodes`. It is the one
+  answer followed by more than itself on standard output: exactly `bytes` raw bytes
+  after its line.
+- **`LoopsListed`** answers a read asking for the list, from the operator contract's
+  version 10: every laid loop as a `ListedLoop`, `{"name","sha256","bytes","laid",
+  "max_decodes"}` in that order and no other member, in name order, none where none is
+  laid.
+- **`LoopRemoved`** answers `remove-loop` where it removed the loop named: the loop's
+  `name`, on the operator's approval of 2026-12-17 (`weaver-admin-Spec` section 4,
+  `remove-loop`). The line adds no directive, and admin answers it itself.
+- **`NoLoop`** answers a read or a removal where the agent's folder or `loop/` does not
+  stand, or no loop of the name asked is laid.
+- **`LoopRefused`** refuses an install's input before a byte is laid, or a read's or a
+  removal's line before anything is opened. `cause` names which part failed:
   - `frame`: the line, or the count of the bytes;
   - `digest`: the bytes' sha256 against the line's;
-  - `encoding`: bytes that are not UTF-8, or that hold a NUL.
+  - `encoding`: bytes that are not UTF-8, or that hold a NUL;
+  - `input`: a read's line that is not `{"name":"<name>"}` or `{"list":{}}`, a
+    removal's that is not `{"name":"<name>"}`, or either past 128 bytes;
+  - `name`: a name outside the grammar `[a-z0-9-]{1,64}`, or `wires`;
+  - `cap`: a cap outside 1 to 63, or written with a leading zero;
+  - `count`: a ninth name, where 8 are laid.
+
+  The module `laid_loop` holds the grammar, the bounds (`LOOPS_LAID` 8, the name's 64
+  bytes, the cap's default 8 and its most 63, the read's line 128 bytes), the read's
+  line judged by `read_loop_line`, and the two shapes `ListedLoop` and `LaidLoop`, each
+  refusing an unknown member.
 
   A folder out of shape is `BoundaryUnverified`, as at a load.
 
@@ -2335,6 +2421,57 @@ renamed).
   - `laid`: a schema already laid or already named, the file or the declaration's
     `[state-schema]` holding other values than the frame's, both left as they stood,
     since a changed schema is a new agent and no verb replaces a laid schema.
+  - `routes`: a schema that declares no `routes` under a frame that asks for them
+    (`weaver-admin-Spec` section 4), version 9's.
+- **`TablesRefused`** refuses an install's rows of the nine tables, or of a table a
+  named append names, nothing written (`weaver-admin-Spec` section 4). Its line is flat,
+  `cause` a unit name and every other member a sibling present only where it applies,
+  as in
+  `{"kind":"tables_refused","cause":"check","table":"routes","row":2,"check":"spelling","column":"caller_kind"}`.
+  `cause` `check` names the table, the row's place among that table's rows counted
+  across its parts where the check is of a row, the check by `TablesCheck::wire_name`
+  and, for a check of one column, the column (section 2.1). `install-tables` adds four
+  causes for its input (`weaver-admin-operator-contract` section 8.18): `frame`,
+  `digest` and `encoding` as `LoopRefused` names them, `frame` also naming an object
+  that is not exactly `entries` holding an array, and `entries`, an entry outside the
+  write's grammar or the rules for a table's rows and parts, a declared table of the
+  nine missing, or a key that names none of them, with `table` naming the table where
+  the entry is one of the nine's and absent otherwise.
+- **`TablesInstalled`** answers `install-tables`: the frame's `sha256` and byte count,
+  and the save point its tables-form `Seeding` run published, which the next load
+  seats.
+- **`NoSavePoint`** refuses `install-tables` where no save point stands to restore,
+  since the first laying of the tables is `install-state`'s.
+
+**The version 9 act (2026-12-17) adds two directives, four answers, three refusals and
+one member**, for the held turn and a channel's conversation (`weaver-admin-Spec`
+section 4, `weaver-admin-operator-contract` sections 8.17 and 8.19, and
+`weaver-admin-harness-contract` section 3), on the operator's rulings of 2026-12-16.
+Each enum spells its cases in snake case, and every struct refuses an unknown member.
+- **`HeldTurn`** is admin's seventh exchange, opened by `release-turn` or `refuse-turn`:
+  `answer`, `release` or `refuse` by the line's name, the held turn's `run` and `turn`
+  as the `turn.path` `held` record's envelope names them, and `uid`, the uid sudo
+  reports. **`TurnReleased`** and **`TurnRefused`** answer it, naming the run and the
+  turn, and are the lines' answers. **`NotHeld`** refuses it where the running worker
+  holds no turn by that identity, naming the asked run and turn, and admin answers it
+  for every `OutOfOrder` too. **`HoldAnswerRefused`** refuses a line's standard input
+  before anything is dialed: `cause` `input` for a line out of its shape, `run` or
+  `turn` for a value empty, past 256 bytes or holding a control character.
+- **`SetConversation`** is the eighth exchange, opened by `set-conversation` once the
+  setting is kept: the `channel`, the route's `position` from 0 to 2^53 - 1, the
+  `conversation`, 1 to 64 bytes of ASCII letters, digits, `.`, `_` and `-`, or `null`
+  to clear it, and `uid`. **`ConversationTaken`** answers it, naming the channel.
+  **`ConversationKept`** is the line's answer: the channel, the conversation and `at`,
+  `next_turn` where the worker took it and `next_load` otherwise.
+  **`ConversationRefused`** refuses the line: `cause` `input` for a standard input out
+  of its shape, `count` for a 65th channel.
+- **`conversations`** on the enter is every channel's current conversation as admin
+  keeps it, in `channel` order, at most 64 lines, `[]` where none is set. Each
+  **`ConversationLine`** carries the `channel`, the `conversation` and the `uid` that
+  set it. It is required on the wire with no default, as every member the enter always
+  carries is, and the floor's `conversation` module holds its grammar, the file's and
+  the two lines' readers, and the bound: each line at most 127 bytes as the enter spells
+  it, the member at most 8209.
 
   A declaration that does not parse is `ConfigInvalid` as the parse names it, one whose
   binding stands no declared table is `ConfigInvalid` naming `state-schema`, and a laid
@@ -2343,6 +2480,12 @@ renamed).
 **`spu_instruction` is absent under the `Seeding` binding alone**: that run stands no
 SPU, so the enter carries no instruction for one, and a `Seeding` enter carrying one, or
 a serving or diagnostic enter without one, refuses `Malformed` at the parse.
+
+**`Seeding`'s `prompt` is absent in the tables form alone** (`install-tables`,
+`weaver-admin-harness-contract` section 3): that enter names the save point it
+restores as the payload's `restore`, and the nine tables' rows as `entries`, and
+enters no prompt, so the restored one stays. A prompt-form or state-form enter's
+bytes are as they were, `prompt` present.
 
 **`Enter`'s payload and `State`'s load are boxed**, as of 2026-09-06 per issue #475:
 the two variants carried the whole of their enums' size onto every unit variant, four
@@ -2407,6 +2550,28 @@ pub enum LifecycleRefusal {
     ModelMismatch { check: ModelCheck, declared: String, found: String, path: String },
     ModelUnread { path: String, reason: String },
     SchemaRefused { cause: SchemaInput, field: Option<FieldName> },
+    TablesRefused {
+        cause: TablesInput,
+        table: Option<String>,
+        row: Option<u64>,
+        check: Option<String>,
+        column: Option<String>,
+    },
+    NoSavePoint,
+    NotHeld { run: String, turn: String },
+    HoldAnswerRefused { cause: HoldInput },
+    ConversationRefused { cause: ConversationInput },
+}
+
+pub enum HoldInput {
+    Input,
+    Run,
+    Turn,
+}
+
+pub enum ConversationInput {
+    Input,
+    Count,
 }
 
 pub enum ModelCheck {
@@ -2426,6 +2591,10 @@ pub enum LoopInput {
     Frame,
     Digest,
     Encoding,
+    Input,
+    Name,
+    Cap,
+    Count,
 }
 
 pub enum SchemaInput {
@@ -2434,6 +2603,15 @@ pub enum SchemaInput {
     Encoding,
     Grammar,
     Laid,
+    Routes,
+}
+
+pub enum TablesInput {
+    Check,
+    Frame,
+    Digest,
+    Encoding,
+    Entries,
 }
 
 pub enum GateCause {
@@ -2474,8 +2652,16 @@ pub struct EnterPayload {
     pub wind_down_bound: Option<u64>,
     pub turn_context: TurnContext,
     pub wires: Option<WiresElection>,
+    pub loops: Vec<LaidLoop>,
     pub acts: Option<HandedActs>,
     pub schema: Option<CarriedSchema>,
+    pub conversations: Vec<ConversationLine>,
+}
+
+pub struct ConversationLine {
+    pub channel: u64,
+    pub conversation: String,
+    pub uid: u32,
 }
 
 pub struct CarriedSchema {
@@ -2546,7 +2732,7 @@ pub enum ResetReason {
 pub enum EnterBinding {
     Serving { gate_instruction: GateInstruction, shell: Option<ShellGrant> },
     Diagnostic,
-    Seeding { prompt: String, entries: Option<SeedEntries> },
+    Seeding { prompt: Option<String>, entries: Option<SeedEntries> },
 }
 
 pub struct FaultReport {
@@ -2637,11 +2823,23 @@ runner's `hello` (`weaver-harness-loop-contract`). It is absent under a diagnost
 alone, never null: a serving binding with no loop folder is refused before the enter. An
 unknown member of it refuses. The interpreter and the grant are not in it: the launcher
 reads them from the grant file the stack laid (`weaver-harness-Spec` section 2.5).
-**From the loop seam's version 6, `loops` replaces `wires`** (`weaver-admin-Spec`
-section 4, several loops): an array of every laid loop, 1 to `LOOPS_LAID` (8), in name
-order, each `{"name","path","sha256","max_decodes"}`, the name under the grammar
-`[a-z0-9-]{1,64}` and `max_decodes` from 1 to 63, no name twice. It is absent under a
-diagnostic binding alone, as `wires` is, and an unknown member refuses.
+**`loops` rides the enter from the operator contract's version 10** (`weaver-admin-Spec`
+section 4, several loops, by name), beside `wires`: an array of every laid loop, 1 to
+`LOOPS_LAID` (8), in name order, each a `LaidLoop`,
+`{"name","file","sha256","max_decodes"}`, the name under the grammar `[a-z0-9-]{1,64}`
+other than `wires`, `file` the wire file's path as admin read it, as `wires` names it,
+`sha256` the lowercase hex sha256 of the bytes admin read, and `max_decodes` from 1 to
+63, no name twice. `wires` names the one the run composes with, the loop `default` where
+it is laid and the first by name otherwise. It is empty and absent on the wire under a
+`Seeding` or diagnostic binding, and an unknown member of a loop refuses. **The harness
+judges it at the enter** (`EnterPayload::well_formed`, by `laid_loop::loops_admitted`):
+more than 8, out of name order or a name twice, a name, cap or digest out of its shape,
+an empty `file`, or any loop under a `Seeding` or diagnostic binding refuses the enter
+`Malformed` before anything is taken. That a serving enter carries a loop at all is
+admin's to judge, as it judges `wires`. The route grammar's loop name
+(`config::loop_name_admitted`) and its bound are this module's own, so a route never
+names a loop no install can lay. **From the loop seam's version 6, `loops` replaces
+`wires`** (`weaver-harness-Spec` section 2.5), one launcher per laid loop.
 
 **`schema` rides the enter as of 2026-12-11**, on the operator's rulings of that day that
 the agent owns its schema and nothing on the agent's side changes it: the laid schema
@@ -2843,15 +3041,15 @@ two, `InTransition` where another invocation holds the invocation lock, per
 `weaver-admin-Spec` section 3; and `Observe` has two, `InTransition` while a leave is
 pending, during pending Diagnostic setup, or while a refused partial Diagnostic run
 is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. Of the answers no directive maps, `install-loop` answers
-`LoopInstalled`, `read-loop` `LoopLaid` where a loop is laid or `NoLoop` where none
-is, `gate-request` `GateRequest`, `gate-adopt` `GateAdopted`, `install-state`
-`PromptSeeded` or `StateSeeded`, and its alias `seed` the same, `lay-schema`
-`SchemaLaid`,
-`read-prompt` `PromptHeld`, `NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points`
-`SavePoints`, and `check-model` `ModelChecked`, per `weaver-admin-Spec`
-section 4. A before-load
-refusal retaining no run keeps `State` with `Unloaded`. Any directive may answer
-a `LifecycleRefusal` instead, which is the second half of what one answer per request
+`LoopInstalled`, `read-loop` `LoopLaid` where the loop asked for is laid, `NoLoop`
+where it is not, or `LoopsListed` where the list is asked, `remove-loop` `LoopRemoved`
+or `NoLoop`, `gate-request` `GateRequest`,
+`gate-adopt` `GateAdopted`, `install-state` `PromptSeeded` or `StateSeeded`, and its
+alias `seed` the same, `lay-schema` `SchemaLaid`, `read-prompt` `PromptHeld`,
+`NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points` `SavePoints`, and
+`check-model` `ModelChecked`, per `weaver-admin-Spec` section 4. A before-load refusal
+retaining no run keeps `State` with `Unloaded`. Any directive may answer a
+`LifecycleRefusal` instead, which is the second half of what one answer per request
 means. `Validated` exists because validation reports an outcome without transitioning
 anything, per `weaver-admin-PRD` section 4.3, and answering it with a state would report
 a transition that did not happen.
@@ -3064,6 +3262,15 @@ edge: grounds
 from: types-envelope-bound-64k
 to: axiom-floor-is-vocabulary-behavior-is-socket
 ```
+
+**A member whose absence and `null` are two values is read by `absent_or_null`**, the
+floor's one deserializer for them (`weaver-trace-Spec` section 3): a reader names it on
+an `Option<Option<T>>` member under `#[serde(default)]`, and absent reads `None`, `null`
+reads `Some(None)` and a value reads `Some(Some(value))`. serde's plain `Option` reads
+absent and `null` alike. `turn.started`'s `conversation` is the first such member:
+absent on a turn written before the store's `turn` table stood, `null` where the channel
+has no conversation set. The record's own types derive no `Deserialize`, so the
+attribute stands on the reader's type, never on the record's.
 
 
 ### 4.4 The token trio

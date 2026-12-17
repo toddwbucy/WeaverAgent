@@ -56,7 +56,7 @@ use std::os::fd::AsFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 
-use weaver_types::{AccessRule, GateInstruction, PeerIdentity, authorized};
+use weaver_types::{AccessRule, GateInstruction, PeerIdentity, authorized, dialer_groups};
 
 /// A process umask held for one call and restored on every path out,
 /// including a panic.
@@ -189,6 +189,11 @@ pub enum RaiseRefusal {
     /// The path could not be bound: occupied, unreachable, or refused by the
     /// filesystem. The reason travels for the operator who must clear it.
     BindFailed { detail: String },
+    /// The rule names more gids than a frame's `dialer_groups` may carry,
+    /// [`weaver_types::GROUP_ROUTES_BOUND`], so an admitted peer's line could
+    /// frame past the organ envelope (`weaver-gate-Spec` section 3). Refused
+    /// before the bind, whatever path built the rule.
+    RuleTooWide { gids: usize },
 }
 
 impl Hook {
@@ -255,6 +260,16 @@ impl Hook {
         // path to race, and no post-bind failure to leave a file behind.
         //
         // conforms: gate-socket-mode-is-the-boundarys-election
+        //
+        // **The rule's gids are bounded before the bind** (the planning
+        // seat's review of #829): the line bound holds only while a frame
+        // carries at most 16 groups, and the declaration's parse is one path
+        // of several that build a rule, so the organ refuses a wider one
+        // itself, holding nothing.
+        let gids = instruction.access_rule.allowed_gids.len();
+        if gids > weaver_types::GROUP_ROUTES_BOUND {
+            return Err(RaiseRefusal::RuleTooWide { gids });
+        }
         let listener = {
             let _mask = Umask::deny_others();
             UnixListener::bind(socket).map_err(|error| RaiseRefusal::BindFailed {
@@ -304,8 +319,9 @@ impl Hook {
     /// `weaver-gate-world-contract` section 5 specifies end to end, and it is
     /// the half this act implements.
     ///
-    /// The peer's credential is read with `SO_PEERCRED` and the identity is
-    /// judged by the floor's one predicate. A peer that fails is refused by
+    /// The peer's credential is read with `SO_PEERCRED`, its groups with
+    /// `SO_PEERGROUPS`, and the identity is judged by the floor's one
+    /// predicate. A peer that fails is refused by
     /// closure with nothing written to it: an admitted-looking answer to a
     /// refused peer is a conversation the boundary already declined.
     ///
@@ -333,7 +349,7 @@ impl Hook {
         // add a failure branch whose only reachable effect is to report the
         // listener dead when one connection hiccuped.
 
-        let peer = match peer_identity(&stream) {
+        let peer = match peer_identity(&stream, GROUPS_FIRST, NGROUPS_MAX) {
             Some(peer) => peer,
             None => {
                 // A credential that cannot be read is a peer that cannot be
@@ -343,13 +359,17 @@ impl Hook {
             }
         };
 
-        if !authorized(&peer, &self.rule) {
+        let Some(dialer_groups) = judged(&peer, &self.rule) else {
             // Refused by closure, before any content is read and with nothing
             // written back.
             drop(stream);
             return Err(AcceptOutcome::Denied);
-        }
-        Ok(Admitted { stream, peer })
+        };
+        Ok(Admitted {
+            stream,
+            peer,
+            dialer_groups,
+        })
     }
 
     /// Close the listener, returning once it has.
@@ -365,11 +385,22 @@ impl Hook {
     }
 }
 
-/// A connection that passed the predicate, with the identity it passed as.
+/// **The predicate and the groups a frame carries, judged on one identity**
+/// (`weaver-gate-Spec` sections 3 and 4): none where the peer is refused, else the
+/// peer's groups the rule names, so the harness routes on the facts the gate
+/// admitted on, and the member is bounded by the rule's gids whatever the
+/// peer holds.
+fn judged(peer: &PeerIdentity, rule: &AccessRule) -> Option<Vec<u32>> {
+    authorized(peer, rule).then(|| dialer_groups(peer, rule))
+}
+
+/// A connection that passed the predicate, with the identity it passed as
+/// and the groups of it the rule names, which its frames carry.
 #[derive(Debug)]
 pub struct Admitted {
     pub stream: UnixStream,
     pub peer: PeerIdentity,
+    pub dialer_groups: Vec<u32>,
 }
 
 /// What an accept produced when it produced no admitted connection.
@@ -381,17 +412,87 @@ pub enum AcceptOutcome {
     Unusable { detail: String },
 }
 
+/// The first buffer the groups are read into, in groups, per `weaver-gate-Spec`
+/// section 3.
+const GROUPS_FIRST: usize = 64;
+
+/// The most groups the retry reads, the kernel's `NGROUPS_MAX`, per
+/// `weaver-gate-Spec` section 3.
+const NGROUPS_MAX: usize = 65_536;
+
 /// Read the connecting peer's own credential from the kernel.
 ///
 /// The identity is the kernel's and the peer never asserts it, which is why the
-/// floor derives no `Deserialize` for it.
-fn peer_identity(stream: &UnixStream) -> Option<PeerIdentity> {
+/// floor derives no `Deserialize` for it. **The groups are read beside the
+/// credential**: the primary gid together with
+/// the supplementary groups `SO_PEERGROUPS` reports, each once, in ascending
+/// order. A read of either that fails is `None`, and the caller refuses the
+/// peer, since a group the gate could not read must not admit or deny by guess.
+/// The two sizes pass through to [`peer_groups`].
+fn peer_identity(stream: &UnixStream, first: usize, cap: usize) -> Option<PeerIdentity> {
     let credential =
         nix::sys::socket::getsockopt(&stream.as_fd(), nix::sys::socket::sockopt::PeerCredentials)
             .ok()?;
+    let supplementary = peer_groups(stream, first, cap)?;
     Some(PeerIdentity {
         uid: credential.uid(),
         gid: credential.gid(),
         pid: credential.pid(),
+        groups: identity_groups(credential.gid(), supplementary),
     })
 }
+
+/// The primary gid and the supplementary groups, each once, ascending. The
+/// kernel's supplementary list holds the primary gid only where the process
+/// kept it there: a daemon that drops its supplementary groups and runs under
+/// its primary group G reports none, and is still admitted on G
+/// (`weaver-types-Spec` section 3).
+fn identity_groups(primary: u32, supplementary: Vec<u32>) -> Vec<u32> {
+    let mut groups = std::collections::BTreeSet::from_iter(supplementary);
+    groups.insert(primary);
+    groups.into_iter().collect()
+}
+
+/// The peer's supplementary groups, read with `SO_PEERGROUPS` into a buffer of
+/// `first` groups, and where the kernel answers `ERANGE` with the length it
+/// needs, once more into a buffer of that length if it is at most `cap`
+/// groups. A second `ERANGE`, a length past `cap` and any other error are
+/// `None`. The two sizes are parameters so a test can force the retry and the
+/// cap; the accept passes `GROUPS_FIRST` and `NGROUPS_MAX`.
+fn peer_groups(stream: &UnixStream, first: usize, cap: usize) -> Option<Vec<u32>> {
+    use nix::libc;
+    use std::os::fd::AsRawFd;
+    const WIDTH: usize = std::mem::size_of::<libc::gid_t>();
+    let mut buffer: Vec<libc::gid_t> = vec![0; first];
+    // Two reads at most: the first at `first`, and one more at the length
+    // the kernel names where the first was too small. A second failure ends
+    // the loop, and the read fails.
+    for _ in 0..2 {
+        let mut length = libc::socklen_t::try_from(buffer.len() * WIDTH).ok()?;
+        // SAFETY: the descriptor is the open stream's, the pointer and the
+        // length name `buffer`'s own storage, and the kernel writes at most
+        // `length` bytes into it and the length it wrote back.
+        let answer = unsafe {
+            libc::getsockopt(
+                stream.as_raw_fd(),
+                libc::SOL_SOCKET,
+                libc::SO_PEERGROUPS,
+                buffer.as_mut_ptr().cast(),
+                &mut length,
+            )
+        };
+        let length = usize::try_from(length).ok()? / WIDTH;
+        if answer == 0 {
+            buffer.truncate(length);
+            return Some(buffer);
+        }
+        if nix::errno::Errno::last() != nix::errno::Errno::ERANGE || length > cap {
+            return None;
+        }
+        buffer = vec![0; length];
+    }
+    None
+}
+
+#[cfg(test)]
+mod tests;

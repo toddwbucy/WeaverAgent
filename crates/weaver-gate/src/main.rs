@@ -494,7 +494,7 @@ fn serve_channel_event(
             }
         }
         match dispatch_at(state, &envelope, heard) {
-            Dispatched::Answer(payload) => payload,
+            Dispatched::Answer(payload) => *payload,
             // A lower from draining is answered last, by the serve loop.
             Dispatched::Deferred => return Ok(()),
         }
@@ -714,9 +714,12 @@ fn fault_line(fault: &ChannelFault) -> String {
 
 /// What a directive's judgment gives: its answer now, or, for a lower from
 /// draining, an answer the serve loop sends last.
+///
+/// The answer is boxed, the payload being hundreds of bytes and the other
+/// variant none.
 #[derive(Debug)]
 enum Dispatched {
-    Answer(Payload),
+    Answer(Box<Payload>),
     Deferred,
 }
 
@@ -724,7 +727,7 @@ enum Dispatched {
 #[cfg(test)]
 impl PartialEq<Payload> for Dispatched {
     fn eq(&self, other: &Payload) -> bool {
-        matches!(self, Dispatched::Answer(payload) if payload == other)
+        matches!(self, Dispatched::Answer(payload) if **payload == *other)
     }
 }
 
@@ -761,10 +764,10 @@ fn dispatch_at(
     heard: std::time::Instant,
 ) -> Dispatched {
     if envelope.position != Position::Open || envelope.exchange.opener != Opener::Harness {
-        return Dispatched::Answer(Payload::Refusal(LifecycleRefusal::OutOfOrder));
+        return Dispatched::Answer(Box::new(Payload::Refusal(LifecycleRefusal::OutOfOrder)));
     }
     let Payload::Directive(directive) = &envelope.payload else {
-        return Dispatched::Answer(Payload::Refusal(LifecycleRefusal::OutOfOrder));
+        return Dispatched::Answer(Box::new(Payload::Refusal(LifecycleRefusal::OutOfOrder)));
     };
 
     let answer = match (&*state, directive) {
@@ -789,9 +792,9 @@ fn dispatch_at(
                         "{}",
                         serde_json::json!({"refusal": "boundary_unverified", "detail": fault.to_string()})
                     );
-                    return Dispatched::Answer(Payload::Refusal(
+                    return Dispatched::Answer(Box::new(Payload::Refusal(
                         LifecycleRefusal::BoundaryUnverified,
-                    ));
+                    )));
                 }
             };
             match Hook::raise(instruction, socket) {
@@ -818,6 +821,20 @@ fn dispatch_at(
                         serde_json::json!({"refusal": "bind_failed", "detail": detail})
                     );
                     Payload::Refusal(LifecycleRefusal::BindFailed)
+                }
+                Err(RaiseRefusal::RuleTooWide { gids }) => {
+                    // The declaration's parse refuses such a rule, so one
+                    // reaching here came by another path: named as the
+                    // declaration names it, and nothing is held.
+                    eprintln!(
+                        "{}",
+                        serde_json::json!({"refusal": "config_invalid", "detail": format!("the rule names {gids} gids, past {}", weaver_types::GROUP_ROUTES_BOUND)})
+                    );
+                    Payload::Refusal(LifecycleRefusal::ConfigInvalid {
+                        field: Some(weaver_types::FieldName(
+                            "gate-instruction.access-rule.allowed-gids".into(),
+                        )),
+                    })
                 }
             }
         }
@@ -882,6 +899,8 @@ fn dispatch_at(
             | LifecycleDirective::Enter { .. }
             | LifecycleDirective::Leave { .. }
             | LifecycleDirective::Stop { .. }
+            | LifecycleDirective::HeldTurn { .. }
+            | LifecycleDirective::SetConversation { .. }
             | LifecycleDirective::Observe
             | LifecycleDirective::Admit { .. }
             | LifecycleDirective::Release
@@ -898,7 +917,7 @@ fn dispatch_at(
             | LifecycleDirective::Quiesce,
         ) => Payload::Refusal(LifecycleRefusal::OutOfOrder),
     };
-    Dispatched::Answer(answer)
+    Dispatched::Answer(Box::new(answer))
 }
 
 #[cfg(test)]

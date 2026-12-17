@@ -34,21 +34,22 @@ use weaver_types::{ExchangeId, Opener, OrganEnvelope, Payload, Position, TurnFra
 use crate::channel::{Channel, ChannelFault};
 use crate::hook::Admitted;
 
-/// The client line's bound: 49,041 octets before the delimiter, inclusive,
+/// The client line's bound: 48,894 octets before the delimiter, inclusive,
 /// per `weaver-gate-Spec` section 4. A line of exactly the bound followed by
 /// its delimiter is legal, and a connection holding one octet more with no
 /// delimiter found has left the protocol at the framing layer, below any
 /// turn.
 ///
 /// **The bound is the organ envelope's exact capacity**, on the operator's
-/// ruling of 2026-11-08, an interim until the seed verb takes the system
-/// role off the gate. The line rides the envelope encoded, 4 * ceil(N / 3)
-/// octets, and the envelope's other members take at most 147 octets (the
-/// ordinal at `u64::MAX`, the dialer at `u32::MAX`): 49,041 octets encode to
-/// 65,388 and render to 65,535, inside `MAX_ENVELOPE_BYTES` (65,536), and
-/// 49,042 encode to 65,392 and render to 65,539, past it.
+/// rulings of 2026-11-08 and 2026-12-17 (at most 16 `group` routes). The
+/// line rides the envelope encoded, 4 * ceil(N / 3) octets, and the
+/// envelope's other members take at most 341 octets (the ordinal at
+/// `u64::MAX`, the dialer at `u32::MAX`, and `dialer_groups` holding
+/// `GROUP_ROUTES_BOUND` gids at `u32::MAX`): 48,894 octets encode to 65,192
+/// and render to 65,533, inside `MAX_ENVELOPE_BYTES` (65,536), and 48,895
+/// encode to 65,196 and render to 65,537, past it.
 /// `the_bound_is_the_largest_line_the_envelope_carries` derives it.
-pub const LINE_BOUND: usize = 49_041;
+pub const LINE_BOUND: usize = 48_894;
 
 /// The delimiter, the world contract's framing: one request per line. The
 /// scan compares bytes against it and parses nothing.
@@ -227,6 +228,11 @@ pub struct Served {
     /// `weaver-harness-gate-contract` section 2: the gate is the one process
     /// that knows who dialed.
     dialer: u32,
+    /// The dialer's groups the access rule names, judged at accept with the
+    /// uid and carried beside it on every frame inward
+    /// (`weaver-harness-gate-contract` section 2), which the harness reads
+    /// from the loop seam's version 6.
+    dialer_groups: Vec<u32>,
     /// The peer closed its writing half. A half-closed connection is a
     /// client that said its piece and awaits the answer, so the read side
     /// ends while everything owed still delivers, and the connection leaves
@@ -283,6 +289,7 @@ impl Served {
         admitted.stream.set_nonblocking(true)?;
         Ok(Served {
             dialer: admitted.peer.uid,
+            dialer_groups: admitted.dialer_groups,
             stream: admitted.stream,
             input: Vec::new(),
             outbound: Vec::new(),
@@ -383,7 +390,11 @@ impl Served {
                         ordinal: *next_ordinal,
                     },
                     position: Position::Open,
-                    payload: Payload::Frame(TurnFrame::carry_from(&line, self.dialer)),
+                    payload: Payload::Frame(TurnFrame::carry_from(
+                        &line,
+                        self.dialer,
+                        self.dialer_groups.clone(),
+                    )),
                 })))
             }
             // The connection closes when more than the bound stands

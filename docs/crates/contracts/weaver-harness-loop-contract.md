@@ -1,12 +1,11 @@
 # weaver-harness / the loop - contract
 
-**Status:** DRAFT. Version 4 of the loop seam, `weaver-loop/4`, on the operator's
+**Status:** DRAFT. Version 5 of the loop seam, `weaver-loop/5`, on the operator's
 rulings of 2026-12-02 (Loop Page v0.3, amendment 2, with the answers to its survey), for
-the state write, the planning seat's acceptance of 2026-12-03 of act 4's plan, and, for
-the adapter's scale, the operator's approval of 2026-12-15
-(`weaver-spu-adapter-scale-Spec-amendment`, SCL-0 and SCL-1). The named query, on the
-operator's rulings of 2026-12-11, is drafted here ahead of its code, and its code act
-takes version 5 (section 0). Version 6, the loops by source and the vocabulary's asks,
+the state write, the planning seat's acceptance of 2026-12-03 of act 4's plan, for the
+adapter's scale, the operator's approval of 2026-12-15
+(`weaver-spu-adapter-scale-Spec-amendment`, SCL-0 and SCL-1), and, for the named query,
+the operator's rulings of 2026-12-11 (section 0). Version 6, the loops by source and the vocabulary's asks,
 is drafted here ahead of its code on the operator's rulings of 2026-12-16 (section 2.5).
 It governs the loop seam: how the operator's wires ask the harness, one socket, one
 closed list of asks, and who ends a turn. Merged on the operator's call like every
@@ -52,20 +51,17 @@ holds no exchange of its own with admin or with any organ, and the organ envelop
 not cross here. The one piece of organ channel mechanics it takes, the segment series,
 is stated in section 2.4 as its own.
 
-**What builds against version 4:** version 2's turn split (the bracket per pass and the
+**What builds against version 5:** version 2's turn split (the bracket per pass and the
 decode port), its relay with the record of every ask, and its board client and runner,
-and version 3's state write and read (`write` and `read` in section 2.2), all of which
-stand. Then the adapter's scale: `decode`, `flush` and `fullness` each carry `scale`
-(section 2.2, the adapter scale amendment, SCL-1). **The named query (`query` in section
-2.2) is not version 4's.** The query ask's code has not landed, and the scale takes the
-next number after the one the code speaks, version 3. The query ask's code act takes
-`weaver-loop/5`, and amends this text in its own act, adding the query port, the
-relay's row, the member's ask and the board's method. **The version is the
-runner's and the relay's, not the wire file's.** The runner sends the `hello` with its
+version 3's state write and read (`write` and `read` in section 2.2), and version 4's
+adapter scale, `decode`, `flush` and `fullness` each carrying `scale` (section 2.2, the
+adapter scale amendment, SCL-1), all of which stand. Then the named query (`query` in
+section 2.2): the query port, the relay's row 10, the member's ask and the board's
+method. **The version is the runner's and the relay's, not the wire file's.** The runner sends the `hello` with its
 own version (section 7), and a wire file names none. A runner of another version does
 not run under this relay: its `hello` names the other version and the load refuses it
 (section 3.1), so a runner and a relay installed out of step are refused at the load and
-not broken in a pass. A wire file written for version 2 or 3 runs under version 4's
+not broken in a pass. A wire file written for version 2, 3 or 4 runs under version 5's
 runner unchanged: every ask of those versions keeps its row's meaning, and the board
 sends `scale` `null`, the declared scale, on `decode`, `flush` and `fullness` where the
 wire file names none (section 7). A frame written for version 3 sends those three asks
@@ -118,7 +114,7 @@ decodes to a lone surrogate is a break.
 | `return` | harness to loop | `pass`, `tag`, `value` | answers one ask |
 | `refuse` | loop to harness | `pass` | ends a pass, its turn closing stopped by the loop |
 
-- **`hello`:** `version` is `"weaver-loop/4"`. `wires_sha256` is the lowercase hex
+- **`hello`:** `version` is `"weaver-loop/5"`. `wires_sha256` is the lowercase hex
   sha256 of the bytes the runner read and compiled, 64 characters. The relay compares it
   with the digest admin handed the worker for the laid wire file.
 - **`pass`:** `pass` is an integer, counting up from 1 within one load. `text` is the
@@ -395,8 +391,11 @@ SQL (`weaver-types-Spec` section 2.1).
   not of its declared type), `value-type` (a result value is a real number, a blob,
   text that is not valid UTF-8, or a `json` column's value that is not a written value
   in its own compact spelling, none of which the write grammar carries), `interrupted`
-  (the query ran past its time bound) and `bound` (the result's column names alone pass
-  the answer's bound). Otherwise it is
+  (the query ran past its time bound), `bound` (the result's column names alone pass
+  the answer's bound) and `engine` (the engine raised an error while the query ran: a
+  text given to `json()` that is not JSON, an integer overflow, a value grown past the
+  run's length limit; the member and the seam stand, on the planning seat's ruling of
+  2026-12-17). Otherwise it is
   `{"columns": [s, ...], "rows": [[v, ...], ...], "more": b}`. `columns` are the
   statement's result column names, in order, and a name may repeat. Each row holds one
   value per column, as the engine holds it: `null`, an integer, the value of a `json`
@@ -444,8 +443,11 @@ SQL (`weaver-types-Spec` section 2.1).
   section 4), counted from the moment the member reads the ask's frame, the statement's
   preparation included. The member's progress handler, called every 1000 virtual-machine
   steps, interrupts the statement once the bound has passed, and the member answers
-  `interrupted`, so a recursive query that does not end never holds the member. **The
-  bound does not cover three things.** The member lands the distillates standing ahead
+  `interrupted`, so a recursive query that does not end never holds the member. One
+  function call is one step, so a call growing a value is held by length instead: the
+  member holds `SQLITE_LIMIT_LENGTH` at 1 MiB for the run, and a call past it answers
+  `engine` at once (`weaver-state-Spec` section 4). **The bound does not cover three
+  things.** The member lands the distillates standing ahead
   of the ask before it reads the ask's frame, the exposure every small ask has, a
   `read`'s included, under the state seam's answer bound of two seconds
   (`weaver-harness-state-contract` section 2), and a query adds at most its
@@ -561,10 +563,10 @@ turn's text, and an `end` whose reply carries text. A `write` ask, a `read` retu
 `query` ask and a `query` return never do: the bound on a written value, and the bounds
 on a query's `params` and its answer, keep each within one message (section 2.2). **A
 `pass` frame never does.** Its text is the decoded member of a gate line of at most
-49,041 bytes (`weaver-gate` `relay.rs`:51), and `serde_json` writes the shortest escape
+48,894 bytes (`weaver-gate` `relay.rs`:52), and `serde_json` writes the shortest escape
 for every character, so no text re-encodes longer than it arrived. Encoding the worst
 lines (text of `U+0001`, of `"`, of a four-byte character, and of ASCII, each at the
-largest length the line bound takes) gives `pass` frames of 49,079 to 49,083 bytes with
+largest length the line bound takes) gives `pass` frames of 48,933 to 48,936 bytes with
 the pass number at 2^64 - 1. The relay still sends any frame over 64 KiB as a series, so
 the rule has no exception.
 
@@ -1163,13 +1165,13 @@ end. The points below are what that fixture's inputs reach, and every fixed sent
 6's asks (section 2.5). Version 6's code act writes it, and no install lays it. It is a
 worked example an operator may lay, change or ignore.
 
-**The library speaks version 4.** The board, `loop-runner/weaver_board.py`, which every
-loop of the library imports, holds the version the runner's `hello` names and sends
-`scale` on `decode`, `flush` and `fullness` (section 7). The frame fixture it shares
-with the relay, `crates/weaver-harness/tests/fixtures/loop-frames.json`, names version
-4 and carries `"scale": null` on each of those three asks, and a `weaver-loop/3`
-`hello` is refused as any other version is (section 3.1). The board's `query` and the
-fixture's `query` frames come with version 5 (section 0).
+**The library speaks version 5.** The board, `loop-runner/weaver_board.py`, which every
+loop of the library imports, holds the version the runner's `hello` names, sends
+`scale` on `decode`, `flush` and `fullness`, and asks `query` through `board.query`
+(section 7). The frame fixture it shares with the relay,
+`crates/weaver-harness/tests/fixtures/loop-frames.json`, names version 5, carries
+`"scale": null` on each of those three asks and the `query` frames, valid and broken,
+and a `weaver-loop/4` `hello` is refused as any other version is (section 3.1).
 
 **The fixed text, byte for byte.** Each block is one string, with no newline at its end
 unless one is written as `\n`.
@@ -1351,7 +1353,7 @@ Version 4 lands with these, carried from `weaver-spu-adapter-scale-Spec-amendmen
   relay's presence and form checks for `scale` on rows 3, 4 and 7, the board's
   `decode()`, `turn()`, `flush()` and `fullness()`, and the frame fixture.
 
-The named query lands with these, in the same act, and its code act takes version 5:
+The named query landed with these, and its code act took version 5:
 
 - `weaver-harness-state-contract` sections 2 and 3: the `query` ask, its answer forms,
   its bound and its reach over the declared tables.
@@ -1365,9 +1367,9 @@ The named query lands with these, in the same act, and its code act takes versio
   `weaver-admin-operator-contract` section 8.16: the ask that runs a named query, cited
   where each said it was a later act's, and in the first, a parameter spelled `:name`
   alone.
-- In its code act, C3, after this one: the runner's, the board's and the relay's
-  version constants, `QUERY_PARAMS_BOUND` at the relay and the board, the frame fixture,
-  the board's `query`, the relay's row, the port and the member's ask.
+- In its code act: the runner's, the board's and the relay's version constants,
+  `QUERY_PARAMS_BOUND` at the relay and the board, the frame fixture, the board's
+  `query`, the relay's row, the port and the member's ask.
 
 Version 6 lands with these, in the same act (the loops by source, section 2.5):
 

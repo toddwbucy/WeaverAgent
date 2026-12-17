@@ -72,14 +72,104 @@ pub enum CustodyFault {
 /// **A named query the member proved at open**: its statement, its
 /// parameters by name with their `:` prefix, and, per result column, whether
 /// the column is a declared table's `json` column read as it is, whose values
-/// the `query` ask splices raw (`weaver-state-Spec` section 4). Held for the
-/// ask, which C3 brings.
+/// the `query` ask splices raw (`weaver-state-Spec` section 4), and **the
+/// tables taking appends it reads**, from the authorizer's `SQLITE_READ`
+/// actions as it prepared, which name the answer's mark (section 4), and
+/// whether it reads the store's `part`, which marks the answer `external`.
+/// `types` holds each parameter's declared type, in the order of
+/// `parameters`. Held for the `query` ask.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProvenQuery {
     pub name: String,
     pub sql: String,
     pub parameters: Vec<String>,
+    pub types: Vec<weaver_types::ParameterType>,
     pub json_columns: Vec<bool>,
+    pub reads_appended: Vec<String>,
+    pub reads_part: bool,
+}
+
+/// **A named append the member proved at open**, per `weaver-state-Spec`
+/// section 3 (`state-management-spec-15` VB-APPEND): its table, the columns
+/// its bindings fill in the file's order, and the one `INSERT` the member
+/// built from them and prepared under an authorizer that allows inserting
+/// into that table alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvenAppend {
+    pub name: String,
+    pub table: String,
+    pub columns: Vec<String>,
+    pub sql: String,
+}
+
+/// **An append's outcome**, held by its record's `run` and `sequence` until
+/// the `append` ask reads it (`weaver-state-Spec` section 4): the row landed
+/// with its event row, the table refused it, or the laid schema declares no
+/// append of the record's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppendOutcome {
+    Landed,
+    LandingRefused,
+    UnknownAppend,
+}
+
+impl AppendOutcome {
+    /// The `append` ask's answer value, `"landed"` or `{"refused":R}`.
+    pub fn answer(self) -> serde_json::Value {
+        match self {
+            AppendOutcome::Landed => serde_json::json!("landed"),
+            AppendOutcome::LandingRefused => serde_json::json!({"refused": "landing-refused"}),
+            AppendOutcome::UnknownAppend => serde_json::json!({"refused": "unknown-append"}),
+        }
+    }
+}
+
+/// **The origins in their order of trust**, least trusted first, the order
+/// the query answer's mark is read in (`weaver-state-Spec` section 4,
+/// `state-management-spec-15` VB-ORIGIN).
+pub const ORIGINS: [&str; 6] = ["external", "tool", "model", "loop", "runtime", "operator"];
+
+/// **An origin's place in [`ORIGINS`]**, a text no origin spells read as
+/// `external`, the least trusted, so the mark is never more trusted than a
+/// row it covers.
+pub fn origin_rank(origin: &str) -> usize {
+    ORIGINS.iter().position(|each| *each == origin).unwrap_or(0)
+}
+
+/// **The `tables` answer's bound**, 262144 bytes of its value's spelling, the
+/// bound of the one frame the nine are laid in (`weaver-state-Spec` section
+/// 4).
+pub const TABLES_ANSWER_BOUND: usize = 262_144;
+
+/// **The `query` answer's bound**, 65280 bytes of its value's spelling
+/// (`weaver-state-Spec` section 4, `weaver-harness-loop-contract` section
+/// 2.2): a row past it is left to `more`, and column names past it refuse
+/// `bound`.
+pub const QUERY_ANSWER_BOUND: usize = 65_280;
+
+/// **The `query` ask's time bound**, 500 milliseconds from the member's read
+/// of the ask's frame, the statement's preparation included
+/// (`weaver-state-Spec` section 4): a run past it is interrupted and answers
+/// `interrupted`.
+pub const QUERY_TIME_BOUND: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// **The longest string or blob a `query` ask's run may make**, 1 MiB
+/// (`SQLITE_LIMIT_LENGTH` for the run alone, `weaver-state-Spec` section 4):
+/// one function call is one step of the engine, so the time bound cannot
+/// interrupt it, and a call growing a value past this fails at once and
+/// answers `engine`. A value a query returns is far inside it, the answer's
+/// bound being 65,280 bytes.
+pub const QUERY_LENGTH_BOUND: i32 = 1 << 20;
+
+/// **A `query` ask's answer value**: a refusal by its name, or the value
+/// `{"columns":[...],"rows":[...],"more":B}` spelled as a written value is
+/// (`weaver-state-Spec` section 4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum QueryAnswer {
+    /// `unknown-query`, `parameters`, `value-type`, `interrupted` or `bound`.
+    Refused(&'static str),
+    /// The value's spelling, at most [`QUERY_ANSWER_BOUND`] bytes.
+    Answered(String),
 }
 
 /// **Why the laid schema did not stand**: a table the engine refused, or a
@@ -93,6 +183,7 @@ pub struct ProvenQuery {
 pub enum SchemaRefusal {
     Table { name: String, fault: String },
     Query { name: String, fault: String },
+    Append { name: String, fault: String },
     Store { fault: String },
 }
 
@@ -106,6 +197,7 @@ impl SchemaRefusal {
         match self {
             SchemaRefusal::Table { name, .. } => format!("schema-refused: {name}"),
             SchemaRefusal::Query { name, .. } => format!("query-refused: {name}"),
+            SchemaRefusal::Append { name, .. } => format!("append-refused: {name}"),
             SchemaRefusal::Store { .. } => "store-failed".into(),
         }
     }
@@ -131,6 +223,35 @@ pub trait Store {
     /// refusal as it holds a failed landing, and no save point is taken over
     /// the parts that landed before it.
     fn is_table_part(&self, distillate: &Distillate) -> bool;
+    /// **Whether a distillate is a `state.append` naming a laid append**:
+    /// `None` for any other kind, `Some(false)` where its `append` names no
+    /// append of the laid schema. The member sorts the append's outcome from
+    /// this and the landing (`weaver-state-Spec` section 4).
+    fn append_named(&self, distillate: &Distillate) -> Option<bool>;
+    /// **The nine tables' rows**, the `tables` ask's value spelled
+    /// (`weaver-state-Spec` section 4): one member for each of the nine the
+    /// laid schema declares, each row an object of its columns in the table's
+    /// order, a null column left out, the rows in key order. `None` where the
+    /// spelling passes [`TABLES_ANSWER_BOUND`].
+    fn tables(&self) -> Result<Option<String>, CustodyFault>;
+    /// **A proven query's mark**, the least trusted origin any row of the
+    /// tables taking appends that it reads has held since the member opened,
+    /// `external` for a query that reads the store's `part`, or `None` where
+    /// it reads neither or none of those tables has held a row
+    /// (`weaver-state-Spec` section 4). Held for the `query` ask.
+    fn mark(&self, query: &str) -> Option<&'static str>;
+    /// **Run a named query**, per `weaver-state-Spec` section 4: the
+    /// statement the proof stood, prepared again on the live store under the
+    /// same authorizer, its parameters judged against the declared ones and
+    /// bound by name, its run interrupted once `deadline` has passed, and its
+    /// answer bounded at [`QUERY_ANSWER_BOUND`]. `Err` is a store that failed,
+    /// which answers nothing.
+    fn query(
+        &self,
+        name: &str,
+        params: &[(String, weaver_types::write_grammar::Strict)],
+        deadline: std::time::Instant,
+    ) -> Result<QueryAnswer, CustodyFault>;
     /// Retire the session's prior holdings and stand the election's indexes,
     /// in one transaction, per the preload door's contract.
     fn retire_and_index(&mut self, session: &str, election: &Election) -> Result<(), CustodyFault>;
@@ -178,6 +299,12 @@ pub trait Store {
     /// `judge_image` has passed, which the caller runs first; the commit
     /// does not judge it again.
     fn adopt(&mut self, image: &[u8], election: &Election) -> Result<(), CustodyFault>;
+    /// **The standing schema as this crate stood it before the store's `turn`
+    /// table**: [`Store::schema`] with that table left out, the catalog a save
+    /// point taken before the table stamped (`weaver-state-Spec` section 4).
+    /// A load judges such a save point against its stamp as taken, and the
+    /// adoption stands the table empty.
+    fn schema_before_turn(&self) -> Result<String, CustodyFault>;
     /// The schema the holdings stand under, as text: every table, declared
     /// table, standing index, elected index, trigger and view, on the
     /// operator's ruling of 2026-12-11 that the tee's filter is part of the
@@ -208,8 +335,8 @@ pub struct RunShape {
     pub kinds: Vec<(String, i64)>,
 }
 
-/// An ask as the seam's closed vocabulary spells it: eight names, per the
-/// contract's section 2, and a frame carrying any other ask name is
+/// An ask as the seam's closed vocabulary spells it, per the contract's
+/// section 2, and a frame carrying any other ask name is
 /// malformed and answers nothing. **The live `restore` ask is retired** (the
 /// operator's ruling of 2026-10-08 on #99): a restore is a reload of state,
 /// made only at a load through the descriptor admin hands, so its frame is
@@ -250,6 +377,21 @@ pub enum Ask {
     /// eighth ask of 2026-12-03 (`weaver-harness-loop-contract` version 3):
     /// carries `key`, the loop's key, a string of 1 to 255 bytes.
     Read { key: String },
+    /// **An append's outcome**, per the contract's `append` ask of
+    /// 2026-12-16: `{"ask":"append","run":R,"sequence":S}`, the record's run
+    /// and sequence.
+    Append { run: String, sequence: u64 },
+    /// **The nine tables' rows**, per the contract's `tables` ask of
+    /// 2026-12-16: `{"ask":"tables"}`, carrying nothing else.
+    Tables,
+    /// **A named query's run**, per the contract's ninth ask of 2026-12-12:
+    /// `{"ask":"query","name":N,"params":{...}}`, the name a string and
+    /// `params` an object, its members kept in order as the strict reading
+    /// holds them, judged against the declared parameters when it runs.
+    Query {
+        name: String,
+        params: Vec<(String, weaver_types::write_grammar::Strict)>,
+    },
 }
 
 /// Parse a seam frame as an ask, or nothing where it is not one. **An ask
@@ -262,6 +404,7 @@ pub enum Ask {
 /// contract's silence rule, which matters most for `snapshot`, the one ask
 /// with a filesystem side effect: presence of its name is not an ask.
 pub fn parse_ask(frame: &str) -> Option<Ask> {
+    let raw = frame;
     let value: serde_json::Value = serde_json::from_str(frame).ok()?;
     if let Some(acknowledge) = value.get("acknowledge") {
         // `{"acknowledge":{"snapshot":{"ask":N,"digest":"..."}}}` and nothing else.
@@ -276,6 +419,23 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
         let ordinal = body.get("ask")?.as_u64()?;
         let digest = body.get("digest")?.as_str()?.to_string();
         return Some(Ask::Acknowledge { ordinal, digest });
+    }
+    // **The asks of 2026-12-16 name themselves as a string**, beside their
+    // members: `{"ask":"tables"}` and `{"ask":"append","run":R,"sequence":S}`.
+    if let Some(name) = value.get("ask")?.as_str() {
+        let frame = value.as_object()?;
+        return match name {
+            "tables" if frame.len() == 1 => Some(Ask::Tables),
+            "append" if frame.len() == 3 => Some(Ask::Append {
+                run: frame.get("run")?.as_str()?.to_string(),
+                sequence: frame.get("sequence")?.as_u64()?,
+            }),
+            // A backstop: `parse_query` reads the frame strictly, so a member
+            // named twice is no frame and only `ask`, `name` and `params`
+            // admit, which makes three; no frame reaches this guard failing.
+            "query" if frame.len() == 3 => parse_query(raw),
+            _ => None,
+        };
     }
     let ask = value.get("ask")?.as_object()?;
     if ask.len() != 1 {
@@ -321,6 +481,30 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
         }
         _ => None,
     }
+}
+
+/// **The `query` ask's frame read strictly**, so `params` keeps its members
+/// as written and a member named twice is no ask, as the relay never sends
+/// one: `name` a string and `params` an object, and nothing else.
+fn parse_query(frame: &str) -> Option<Ask> {
+    use weaver_types::write_grammar::{Strict, parse_strict};
+    let Strict::Object(members) = parse_strict(frame.as_bytes()).ok()? else {
+        return None;
+    };
+    let mut name = None;
+    let mut params = None;
+    for (member, value) in members {
+        match (member.as_str(), value) {
+            ("ask", _) => {}
+            ("name", Strict::Str(text)) => name = Some(text),
+            ("params", Strict::Object(held)) => params = Some(held),
+            _ => return None,
+        }
+    }
+    Some(Ask::Query {
+        name: name?,
+        params: params?,
+    })
 }
 
 /// The bound on a `read` ask's key, 255 bytes, per the contract's eighth ask:

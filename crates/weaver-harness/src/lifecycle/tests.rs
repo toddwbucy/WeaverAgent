@@ -149,7 +149,12 @@ fn the_wait_is_named_where_the_door_stands() {
     assert_eq!(parsed["waiting"], "the state member's preload seal");
 }
 
-fn lineage(save_point: &str, run: &str, sequence: u64, turn: u64) -> weaver_types::Lineage {
+pub(super) fn lineage(
+    save_point: &str,
+    run: &str,
+    sequence: u64,
+    turn: u64,
+) -> weaver_types::Lineage {
     weaver_types::Lineage {
         save_point: save_point.into(),
         run: weaver_types::RunId(run.into()),
@@ -280,6 +285,7 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -309,6 +315,9 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
                 Some(&key),
                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                     request: "the request".into(),
+                    source: None,
+                    loop_name: None,
+                    conversation: None,
                 })),
             )
             .expect("turn started");
@@ -531,6 +540,7 @@ fn the_declared_election_reaches_the_tee() {
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-election".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -584,6 +594,7 @@ fn the_declared_election_reaches_the_tee() {
         wires: Some(election()),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
 
     // The fan-out fails after-load at the SPU exec, which is the point:
@@ -637,6 +648,7 @@ fn loop_enter(
     wires: Option<weaver_types::WiresElection>,
 ) -> weaver_types::EnterPayload {
     weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-loop".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -680,6 +692,7 @@ fn loop_enter(
         wires,
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     }
 }
 
@@ -1401,6 +1414,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-refused".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -1451,6 +1465,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
         wires: Some(election()),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
     // The fan-out fails after-load at the SPU exec, which is the arm
     // this test exists for: the bracket stands and the refusal is the
@@ -1573,6 +1588,21 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
             composer: Some(weaver_trace::LoopIdentity::compiled("pyworker")),
         };
         let payload = weaver_types::EnterPayload {
+            // Every laid loop the enter carries (section 2.5, several loops).
+            loops: vec![
+                weaver_types::laid_loop::LaidLoop {
+                    name: "default".into(),
+                    file: "/deployed/loop.py".into(),
+                    sha256: "cd".repeat(32),
+                    max_decodes: 8,
+                },
+                weaver_types::laid_loop::LaidLoop {
+                    name: "triage".into(),
+                    file: "/deployed/triage.py".into(),
+                    sha256: "ef".repeat(32),
+                    max_decodes: 3,
+                },
+            ],
             session: SessionId("s-named".into()),
             run: weaver_types::RunId("r-1".into()),
             spu_instruction: Some(weaver_types::SpuInstruction {
@@ -1630,6 +1660,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
             }),
             schema: None,
             acts: None,
+            conversations: Vec::new(),
         };
         // The member's end, where it stands: one half of a pair the test
         // holds, the way admin's spawn hands the harness its half, its
@@ -1664,6 +1695,18 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
         assert_eq!(load["payload"]["composer"]["binary"], "pyworker");
         assert_eq!(load["payload"]["composer"]["file"], "/deployed/loop.py");
         assert_eq!(load["payload"]["composer"]["sha256"], "cd".repeat(32));
+        // **The load names every laid loop the enter carried**, in its order
+        // (`weaver-trace-Spec` section 3). Perturbation: carry none, and
+        // this fails.
+        assert_eq!(
+            load["payload"]["loops"],
+            serde_json::json!([
+                {"name": "default", "file": "/deployed/loop.py",
+                 "sha256": "cd".repeat(32), "max_decodes": 8},
+                {"name": "triage", "file": "/deployed/triage.py",
+                 "sha256": "ef".repeat(32), "max_decodes": 3},
+            ])
+        );
         assert_eq!(
             load["payload"]["turn_context"],
             if standing {
@@ -1713,6 +1756,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
         )),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-lineage".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -1763,6 +1807,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
         wires: Some(election()),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::BeforeLoad(refusal)) => refusal,
@@ -1955,6 +2000,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
     let mut values = test_tunable_values();
     values.remove("top-p");
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-sampling".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -1988,6 +2034,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
         wires: Some(election()),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::BeforeLoad(refusal)) => refusal,
@@ -2180,6 +2227,7 @@ fn enter_against_a_member_seating(
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-1".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -2236,6 +2284,7 @@ fn enter_against_a_member_seating(
         wires: (!diagnostic).then(election),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
     let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
     // Every line the member reads and every directive the gate stand-in
@@ -3109,6 +3158,9 @@ fn a_save_point_after_the_tee_was_lost_is_refused() {
                 Some(&key),
                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                     request: "the request".into(),
+                    source: None,
+                    loop_name: None,
+                    conversation: None,
                 })),
             )
             .expect("authored");
@@ -3561,6 +3613,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-identity".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -3611,6 +3664,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
         wires: Some(election()),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
     let mut run = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::AfterLoad(run, _)) => run,
@@ -3673,6 +3727,7 @@ fn the_declared_elections_reach_the_load_record() {
             composer: Some(weaver_trace::LoopIdentity::compiled("test")),
         };
         let payload = weaver_types::EnterPayload {
+            loops: Vec::new(),
             session: SessionId("s-elections".into()),
             run: weaver_types::RunId("r-1".into()),
             spu_instruction: Some(weaver_types::SpuInstruction {
@@ -3726,6 +3781,7 @@ fn the_declared_elections_reach_the_load_record() {
             wires: Some(election()),
             schema: None,
             acts: None,
+            conversations: Vec::new(),
         };
         let mut run = match harness.enter(payload, Some(sink), None) {
             Err(EnterFailure::AfterLoad(run, _)) => run,
@@ -3843,6 +3899,7 @@ fn the_diagnostic_enter_forks_no_gate() {
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("diagnostic".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -3886,6 +3943,7 @@ fn the_diagnostic_enter_forks_no_gate() {
         wires: None,
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
 
     let mut run = match harness.enter(payload, Some(sink), None) {
@@ -3986,6 +4044,7 @@ fn the_turn_rehearses_on_the_device() {
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("rehearsal".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -4040,6 +4099,7 @@ fn the_turn_rehearses_on_the_device() {
         wires: Some(election),
         schema: None,
         acts: None,
+        conversations: Vec::new(),
     };
 
     // The real fan-out: real forks, real admit against real weights,
@@ -4388,6 +4448,93 @@ fn stop_records_the_close_and_answers_turn_aborted() {
             assert_eq!(turn.0, "t-1")
         }
         other => panic!("a stop on a turn answers TurnAborted, got {other:?}"),
+    }
+}
+
+/// **A held turn's answer finds no hold, and a conversation is not taken,
+/// before the loop children** (`weaver-admin-harness-contract` section 3,
+/// the seventh and eighth exchanges; the act's brief, the harness's side a
+/// stub until D4b): an entered run answers a `HeldTurn` `NotHeld` naming its
+/// run and turn and a `SetConversation` `OutOfOrder`, authoring nothing for
+/// either, and a run not yet entered answers both `OutOfOrder`.
+///
+/// Perturbation: drop the `HeldTurn` arm, and the entered run answers
+/// `OutOfOrder`.
+#[test]
+fn a_held_turn_finds_no_hold_and_a_conversation_is_not_taken() {
+    let (run, _spare, _sink_path) = entered_run(None);
+    let (coordination, _coordination_dir) = test_listener();
+    let mut harness = Harness {
+        coordination,
+        organs: OrganBinaries {
+            loop_launch: None,
+            classify: None,
+            spu: "/nonexistent/spu".into(),
+            gate: "/nonexistent/gate".into(),
+        },
+        parameters: OrganParameters::default(),
+        state: ChannelState::Entered(Box::new(run)),
+        composer: Some(weaver_trace::LoopIdentity::compiled("test")),
+    };
+    let records = |harness: &Harness| match &harness.state {
+        ChannelState::Entered(run) => {
+            run.recorder
+                .structure()
+                .expect("the serving record")
+                .by_kind(Kind::TurnPath)
+                .count()
+                + run
+                    .recorder
+                    .structure()
+                    .expect("the serving record")
+                    .by_kind(Kind::ConversationSet)
+                    .count()
+        }
+        _ => panic!("the position stays entered"),
+    };
+    let held = LifecycleDirective::HeldTurn {
+        answer: weaver_types::HoldAnswer::Release,
+        run: "r-held".into(),
+        turn: "7".into(),
+        uid: 1000,
+    };
+    let set = LifecycleDirective::SetConversation {
+        channel: 0,
+        conversation: Some("c-1".into()),
+        uid: 1000,
+    };
+    for (directive, expected) in [
+        (
+            held.clone(),
+            LifecycleRefusal::NotHeld {
+                run: "r-held".into(),
+                turn: "7".into(),
+            },
+        ),
+        (set.clone(), LifecycleRefusal::OutOfOrder),
+    ] {
+        let (harness_end, peer_end) = OrganChannel::pair().expect("pair");
+        harness
+            .dispatch_on(&harness_end, test_exchange(), directive, None, None)
+            .expect("dispatches");
+        match peer_end.into_channel().recv().expect("answer").payload {
+            weaver_types::Payload::Refusal(refusal) => assert_eq!(refusal, expected),
+            other => panic!("a refusal, got {other:?}"),
+        }
+    }
+    assert_eq!(records(&harness), 0, "nothing is authored");
+    harness.state = ChannelState::BeforeEnter;
+    for directive in [held, set] {
+        let (harness_end, peer_end) = OrganChannel::pair().expect("pair");
+        harness
+            .dispatch_on(&harness_end, test_exchange(), directive, None, None)
+            .expect("dispatches");
+        match peer_end.into_channel().recv().expect("answer").payload {
+            weaver_types::Payload::Refusal(refusal) => {
+                assert_eq!(refusal, LifecycleRefusal::OutOfOrder)
+            }
+            other => panic!("a refusal, got {other:?}"),
+        }
     }
 }
 
@@ -8732,6 +8879,7 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
             payload: weaver_types::Payload::Frame(weaver_types::TurnFrame {
                 octets: "not base64!".into(),
                 dialer: None,
+                dialer_groups: None,
             }),
         })
         .expect("frame sends");
@@ -8834,7 +8982,9 @@ fn the_request_parse_refuses_every_role() {
 /// **A `system` line from every dialer refuses, and the channel stands**,
 /// per `weaver-harness-Spec` section 6.1 on the operator's ruling of
 /// 2026-12-02: a frame carrying no dialer, a frame carrying another uid, and
-/// a frame carrying the operator's own uid, the enter's `operator`, each
+/// a frame carrying the operator's own uid, the enter's `operator`, and one
+/// carrying `dialer_groups` too, which this harness, below the loop seam's
+/// version 6, takes and answers as any other frame, each
 /// answer `refused` naming the role, no seat is granted, nothing is
 /// authored, and the next frame is served. Perturbation: admit the
 /// operator's `system` line again and the third case seats a prefix, the
@@ -8867,8 +9017,18 @@ fn a_system_line_from_every_dialer_refuses_and_the_channel_stands() {
     let mut verb_slot = None;
     for (ordinal, frame) in [
         (1, weaver_types::TurnFrame::carry(line)),
-        (2, weaver_types::TurnFrame::carry_from(line, 1001)),
-        (3, weaver_types::TurnFrame::carry_from(line, 1000)),
+        (
+            2,
+            weaver_types::TurnFrame::carry_from(line, 1001, Vec::new()),
+        ),
+        (
+            3,
+            weaver_types::TurnFrame::carry_from(line, 1000, Vec::new()),
+        ),
+        (
+            4,
+            weaver_types::TurnFrame::carry_from(line, 1000, vec![900, 1000, u32::MAX]),
+        ),
     ] {
         gate_peer
             .send(&OrganEnvelope {
@@ -10411,6 +10571,9 @@ mod seated;
 
 #[path = "seeding_tests.rs"]
 mod seeding;
+
+#[path = "seeding_tables_tests.rs"]
+mod seeding_tables;
 
 #[path = "acts_tests.rs"]
 mod acts;
