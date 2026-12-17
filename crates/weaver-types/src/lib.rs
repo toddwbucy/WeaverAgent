@@ -154,8 +154,9 @@ pub use config::{
 };
 #[cfg(feature = "config")]
 pub use config::{
-    DraftStateManagement, ServingDeclaration, ServingDraft, check_identity_roles, parse,
-    parse_boundary, parse_schema, parse_serving_declaration, parse_serving_draft,
+    DraftStateManagement, ServingDeclaration, ServingDraft, check_identity_roles,
+    fixed_tables_refusal, parse, parse_boundary, parse_schema, parse_serving_declaration,
+    parse_serving_draft,
 };
 pub use identity::{
     AccessRule, BoundaryFile, Cause, PeerIdentity, TraceControl, TraceHeader, TraceLine,

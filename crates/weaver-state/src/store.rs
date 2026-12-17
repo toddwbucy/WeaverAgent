@@ -72,15 +72,70 @@ pub enum CustodyFault {
 /// **A named query the member proved at open**: its statement, its
 /// parameters by name with their `:` prefix, and, per result column, whether
 /// the column is a declared table's `json` column read as it is, whose values
-/// the `query` ask splices raw (`weaver-state-Spec` section 4). Held for the
-/// ask, which C3 brings.
+/// the `query` ask splices raw (`weaver-state-Spec` section 4), and **the
+/// tables taking appends it reads**, from the authorizer's `SQLITE_READ`
+/// actions as it prepared, which name the answer's mark (section 4). Held for
+/// the ask, which C3 brings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProvenQuery {
     pub name: String,
     pub sql: String,
     pub parameters: Vec<String>,
     pub json_columns: Vec<bool>,
+    pub reads_appended: Vec<String>,
 }
+
+/// **A named append the member proved at open**, per `weaver-state-Spec`
+/// section 3 (`state-management-spec-15` VB-APPEND): its table, the columns
+/// its bindings fill in the file's order, and the one `INSERT` the member
+/// built from them and prepared under an authorizer that allows inserting
+/// into that table alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvenAppend {
+    pub name: String,
+    pub table: String,
+    pub columns: Vec<String>,
+    pub sql: String,
+}
+
+/// **An append's outcome**, held by its record's `run` and `sequence` until
+/// the `append` ask reads it (`weaver-state-Spec` section 4): the row landed
+/// with its event row, the table refused it, or the laid schema declares no
+/// append of the record's name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AppendOutcome {
+    Landed,
+    LandingRefused,
+    UnknownAppend,
+}
+
+impl AppendOutcome {
+    /// The `append` ask's answer value, `"landed"` or `{"refused":R}`.
+    pub fn answer(self) -> serde_json::Value {
+        match self {
+            AppendOutcome::Landed => serde_json::json!("landed"),
+            AppendOutcome::LandingRefused => serde_json::json!({"refused": "landing-refused"}),
+            AppendOutcome::UnknownAppend => serde_json::json!({"refused": "unknown-append"}),
+        }
+    }
+}
+
+/// **The origins in their order of trust**, least trusted first, the order
+/// the query answer's mark is read in (`weaver-state-Spec` section 4,
+/// `state-management-spec-15` VB-ORIGIN).
+pub const ORIGINS: [&str; 6] = ["external", "tool", "model", "loop", "runtime", "operator"];
+
+/// **An origin's place in [`ORIGINS`]**, a text no origin spells read as
+/// `external`, the least trusted, so the mark is never more trusted than a
+/// row it covers.
+pub fn origin_rank(origin: &str) -> usize {
+    ORIGINS.iter().position(|each| *each == origin).unwrap_or(0)
+}
+
+/// **The `tables` answer's bound**, 262144 bytes of its value's spelling, the
+/// bound of the one frame the nine are laid in (`weaver-state-Spec` section
+/// 4).
+pub const TABLES_ANSWER_BOUND: usize = 262_144;
 
 /// **Why the laid schema did not stand**: a table the engine refused, or a
 /// named query that did not prove, with the query's name. The member says
@@ -93,6 +148,7 @@ pub struct ProvenQuery {
 pub enum SchemaRefusal {
     Table { name: String, fault: String },
     Query { name: String, fault: String },
+    Append { name: String, fault: String },
     Store { fault: String },
 }
 
@@ -106,6 +162,7 @@ impl SchemaRefusal {
         match self {
             SchemaRefusal::Table { name, .. } => format!("schema-refused: {name}"),
             SchemaRefusal::Query { name, .. } => format!("query-refused: {name}"),
+            SchemaRefusal::Append { name, .. } => format!("append-refused: {name}"),
             SchemaRefusal::Store { .. } => "store-failed".into(),
         }
     }
@@ -131,6 +188,22 @@ pub trait Store {
     /// refusal as it holds a failed landing, and no save point is taken over
     /// the parts that landed before it.
     fn is_table_part(&self, distillate: &Distillate) -> bool;
+    /// **Whether a distillate is a `state.append` naming a laid append**:
+    /// `None` for any other kind, `Some(false)` where its `append` names no
+    /// append of the laid schema. The member sorts the append's outcome from
+    /// this and the landing (`weaver-state-Spec` section 4).
+    fn append_named(&self, distillate: &Distillate) -> Option<bool>;
+    /// **The nine tables' rows**, the `tables` ask's value spelled
+    /// (`weaver-state-Spec` section 4): one member for each of the nine the
+    /// laid schema declares, each row an object of its columns in the table's
+    /// order, a null column left out, the rows in key order. `None` where the
+    /// spelling passes [`TABLES_ANSWER_BOUND`].
+    fn tables(&self) -> Result<Option<String>, CustodyFault>;
+    /// **A proven query's mark**, the least trusted origin any row of the
+    /// tables taking appends that it reads has held since the member opened,
+    /// or `None` where it reads none of them or none has held a row
+    /// (`weaver-state-Spec` section 4). Held for the `query` ask.
+    fn mark(&self, query: &str) -> Option<&'static str>;
     /// Retire the session's prior holdings and stand the election's indexes,
     /// in one transaction, per the preload door's contract.
     fn retire_and_index(&mut self, session: &str, election: &Election) -> Result<(), CustodyFault>;
@@ -250,6 +323,13 @@ pub enum Ask {
     /// eighth ask of 2026-12-03 (`weaver-harness-loop-contract` version 3):
     /// carries `key`, the loop's key, a string of 1 to 255 bytes.
     Read { key: String },
+    /// **An append's outcome**, per the contract's `append` ask of
+    /// 2026-12-16: `{"ask":"append","run":R,"sequence":S}`, the record's run
+    /// and sequence.
+    Append { run: String, sequence: u64 },
+    /// **The nine tables' rows**, per the contract's `tables` ask of
+    /// 2026-12-16: `{"ask":"tables"}`, carrying nothing else.
+    Tables,
 }
 
 /// Parse a seam frame as an ask, or nothing where it is not one. **An ask
@@ -276,6 +356,19 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
         let ordinal = body.get("ask")?.as_u64()?;
         let digest = body.get("digest")?.as_str()?.to_string();
         return Some(Ask::Acknowledge { ordinal, digest });
+    }
+    // **The asks of 2026-12-16 name themselves as a string**, beside their
+    // members: `{"ask":"tables"}` and `{"ask":"append","run":R,"sequence":S}`.
+    if let Some(name) = value.get("ask")?.as_str() {
+        let frame = value.as_object()?;
+        return match name {
+            "tables" if frame.len() == 1 => Some(Ask::Tables),
+            "append" if frame.len() == 3 => Some(Ask::Append {
+                run: frame.get("run")?.as_str()?.to_string(),
+                sequence: frame.get("sequence")?.as_u64()?,
+            }),
+            _ => None,
+        };
     }
     let ask = value.get("ask")?.as_object()?;
     if ask.len() != 1 {

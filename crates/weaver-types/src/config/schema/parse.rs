@@ -238,6 +238,34 @@ fn declared_table(
     Ok(table)
 }
 
+/// **The nine tables' shape, judged again on a parsed file**, per
+/// `weaver-state-Spec` section 3: the state member's backstop to admin's
+/// `lay-schema`, run on the `SchemaFile` it stands before it stands a table.
+/// Answers the first table out of its one shape, in the file's order, or
+/// `vocabulary` where some of the eight vocabulary tables are declared and not
+/// all, or nothing where the nine are in shape. The parse holds the same rule,
+/// so a file [`parse_schema`] passed answers nothing here.
+///
+/// ```
+/// let schema = weaver_types::parse_schema(b"").unwrap();
+/// assert_eq!(weaver_types::fixed_tables_refusal(&schema), None);
+/// ```
+pub fn fixed_tables_refusal(schema: &SchemaFile) -> Option<String> {
+    if let Some(table) = schema
+        .table
+        .iter()
+        .find(|table| fixed_shape("", table).is_err())
+    {
+        return Some(table.name.clone());
+    }
+    let declared = |name: &str| schema.table.iter().any(|each| each.name == name);
+    let vocabulary = vocabulary_tables()
+        .filter(|fixed| declared(fixed.name))
+        .count();
+    (vocabulary != 0 && vocabulary_tables().any(|fixed| !declared(fixed.name)))
+        .then(|| "vocabulary".to_string())
+}
+
 /// **One of the nine tables is held to its one shape**: the same columns in any
 /// order, the same types, flags and key, the key's columns in the order the
 /// table names them. Any other refuses `BadValue` naming the member that

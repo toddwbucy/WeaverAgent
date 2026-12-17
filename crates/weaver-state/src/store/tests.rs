@@ -123,3 +123,30 @@ fn the_read_answer_splices_its_value() {
     };
     assert_eq!(render_read_answer(Some(&widest)).len(), 61_823);
 }
+
+/// **The asks of 2026-12-16 name themselves as a string**: `tables` alone,
+/// and `append` with exactly a string `run` and a count `sequence`; any other
+/// member, or a member of another type, is no ask.
+#[test]
+fn the_tables_and_append_asks_parse_exactly() {
+    assert_eq!(parse_ask(r#"{"ask":"tables"}"#), Some(Ask::Tables));
+    assert_eq!(
+        parse_ask(r#"{"ask":"append","run":"r-1","sequence":7}"#),
+        Some(Ask::Append {
+            run: "r-1".into(),
+            sequence: 7
+        })
+    );
+    for frame in [
+        r#"{"ask":"tables","run":"r"}"#,
+        r#"{"ask":"append","run":"r"}"#,
+        r#"{"ask":"append","run":"r","sequence":-1}"#,
+        r#"{"ask":"append","run":1,"sequence":7}"#,
+        r#"{"ask":"append","run":"r","sequence":7,"more":0}"#,
+        r#"{"ask":"append","run":"r","seq":7}"#,
+        r#"{"ask":"query","name":"q","params":{}}"#,
+        r#"{"ask":"shape"}"#,
+    ] {
+        assert_eq!(parse_ask(frame), None, "{frame}");
+    }
+}
