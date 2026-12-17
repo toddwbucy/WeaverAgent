@@ -1970,6 +1970,18 @@ joins, is dropped unanswered, admin concluding as for no answer. Met at the seal
 leave's own refusal ends the run. A refusal on submit is this crate's authoring
 defect, and an outage naming a malformed payload is the rule working.
 
+**This crate records what the operator's rules landed** (`state-management-spec-16`
+TF-RECORD). After each serving turn, once the turn's close is authored and sent to the
+dialer and before the serve loop takes the next frame, it sends the `filtered` ask of
+`weaver-harness-state-contract` section 2 for the run, and once more in a leave, before
+the leave's `snapshot` ask, so turnless lines are covered too. It awaits the answer
+inside two seconds, as it awaits `query`. Where the answer holds any outcome or count it
+authors one turnless `state.filtered` carrying it (`weaver-trace-Spec` section 3), and
+where none comes, or the state seam is dead, it authors `state.filtered` with
+`unanswered` true. An empty answer authors nothing. The ask runs between turns, so no
+turn waits on a rule, and it reads no table and judges no row: the rules are the
+member's. A `Seeding` run serves no turn, so its leave's ask is its one.
+
 ## 5. Prompt assembly's deterministic floor
 
 **Assembly reads the message kinds and nothing else, and the discipline is a
@@ -3199,7 +3211,12 @@ memfd's size by `fstat` before reading it, then its four seals, its count and it
 against the enter's, and bytes that are not UTF-8, since they ride the opener as one
 JSON string and the schema grammar admin judged them by never passes such bytes; any
 that fails refuses the enter `Malformed` before `load`, as a diagnostic enter naming
-`schema` does. It parses nothing else in them, and carries the bytes and their sha256
+`schema` does. **It reads one thing more, each `[[rule]]`'s `kind`**, by the floor's
+`parse_schema`, and refuses the enter `Malformed` before `load` where a rule names no
+kind of the trace's vocabulary (`weaver-trace-Spec` section 3,
+`state-management-spec-16` TF-RULE): the floor links no trace crate and cannot judge
+it, and this crate is the one that authors every kind. It parses nothing else in them,
+and carries the bytes and their sha256
 unchanged in the state channel's opener (`weaver-harness-state-contract` section 2), under the serving and the
 `Seeding` binding alike, holding no opinion about what it says. `Tee::open` sends that
 opener blocking, under a send timeout of ten seconds, before the channel turns

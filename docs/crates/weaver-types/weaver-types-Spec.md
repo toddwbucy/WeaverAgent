@@ -1075,6 +1075,8 @@ pub struct SchemaFile {
     pub query: Vec<NamedQuery>,
     #[serde(default)]
     pub append: Vec<NamedAppend>,
+    #[serde(default)]
+    pub rule: Vec<TraceRule>,
 }
 
 pub struct DeclaredTable {
@@ -1135,6 +1137,33 @@ pub enum AppendInput {
     Origin,
 }
 
+pub struct TraceRule {
+    pub name: String,
+    pub about: Option<String>,
+    pub kind: String,
+    pub table: String,
+    #[serde(default, rename = "match")]
+    pub conditions: Vec<RuleCondition>,
+    pub copy: Vec<RuleCopy>,
+}
+
+pub struct RuleCondition {
+    pub path: String,
+    pub equals: RuleValue,
+}
+
+#[serde(untagged)]
+pub enum RuleValue {
+    Text(String),
+    Integer(i64),
+    Boolean(bool),
+}
+
+pub struct RuleCopy {
+    pub column: String,
+    pub path: String,
+}
+
 pub struct QueryParameter {
     pub name: String,
     #[serde(rename = "type")]
@@ -1155,14 +1184,14 @@ whose bytes are not UTF-8, refuses `Malformed` naming no field. A key no member 
 refuses `UnknownField` naming it, at the top level and inside every table alike. Every
 refusal inside a list names its place by index from zero, as `identity.<n>.role` does:
 `table.<n>.column.<m>.type`, `query.<n>.parameters.<m>.name`,
-`append.<n>.binding.<m>.column`.
+`append.<n>.binding.<m>.column`, `rule.<n>.copy.<m>.path`.
 
 **A name is an identifier**: a lowercase ASCII letter, then at most 62 lowercase ASCII
 letters, digits or underscores, `[a-z][a-z0-9_]{0,62}`. The rule holds every table,
-column, query, append and parameter name, and a name outside it refuses `BadValue`
+column, query, append, rule and parameter name, and a name outside it refuses `BadValue`
 naming the member. Table names are unique in the file, column names unique in their
-table, parameter names unique in their query, and query and append names unique in the
-file together, since a behaviour row's `action` names either
+table, parameter names unique in their query, and query, append and rule names unique
+in the file together, since a behaviour row's `action` names a query or an append
 (`state-management-spec-15` section 3). A second use refuses `BadValue` naming the
 second. **A table never takes a name the store holds
 for itself**: `event`, `field`, `message`, `part`, `measurement`, `series` and
@@ -1303,6 +1332,44 @@ and admin refuses the
 laying before the member opens where its own reading of the statement finds the table
 named and the column not selected (`weaver-admin-Spec` section 4).
 
+**A rule is the operator's trace filter**: a name, an `about`, one event kind, from 0
+to 8 conditions on the event's members, one declared table and the columns it copies,
+from 0 to 32 rules a file (`SCHEMA_RULE_BOUND`), on the operator's approval of
+2026-12-17 that state fills itself from the trace (`state-management-spec-16`). The
+state member runs every rule as it lands each line, so the loop never runs one
+(`weaver-state-Spec` section 4). It is no free SQL: the member builds the one `INSERT`
+from the copies, as it does an append's. The parse judges, each refusal `BadValue`:
+
+- `kind` is not `save_point`, `admin.act`, `state.write`, `state.append`, `state.clear`
+  or `state.filtered`, naming `rule.<n>.kind` (`state-management-spec-16` TF-RULE and
+  TF-WRITE). The floor links no trace crate, so whether the kind is in the trace's
+  vocabulary is the harness's judgment at the enter (`weaver-harness-Spec` section
+  6.1).
+- `match` holds at most 8 conditions (`RULE_MATCH_BOUND`), naming `rule.<n>.match`.
+  Each `path` is the election's dotted path grammar (section 2), not empty and with no
+  empty segment, naming `rule.<n>.match.<m>.path`, and `equals` a string, an integer or
+  a boolean.
+- `table` names a declared table of the file, none of the nine tables below, and no
+  table an append names, naming `rule.<n>.table`. So a table takes rows from rules or
+  from appends, never both. The table's key is one `integer` column. It carries three
+  required `text` columns, `event_run`, `event_sequence` and `origin`, which the member
+  fills, and every other required column but the key has a copy, each failure naming
+  `rule.<n>.table`.
+- Each `copy` names a column of the table once, not the key and not one of the three
+  the member fills, naming `rule.<n>.copy.<m>.column`. Its `path` is a payload path in
+  the same grammar, or one of `envelope.session`, `envelope.run`, `envelope.turn`,
+  `envelope.kind` and `envelope.sequence`, naming `rule.<n>.copy.<m>.path`.
+- **The election widened by the rules stays within `SCHEMA_ELECTION_BOUND`**, naming
+  `rule`: the file's election with each rule's kind and every payload path its
+  conditions and copies name added, as admin resolves it (`weaver-admin-Spec` section
+  4, `state-management-spec-16` TF-CARRY). The floor's `StateElection::widened` is
+  that one resolution, so admin and the parse never compute two widenings.
+
+How a copied value meets its column's type, and what a refused row records, is the
+member's (`state-management-spec-16` TF-RUN and TF-RECORD). A named query that reads a
+rule's table selects its `origin` column under the same proof and admin reading as one
+that reads an append's table, above.
+
 **The nine tables have one shape in every agent**, on the operator's rulings of
 2026-12-16 that they are ordinary declared tables the harness reads at load
 (`state-management-spec-15` VB-TABLES): `vocabulary`, `gate_input`, `state_output`,
@@ -1403,15 +1470,14 @@ section 8.16).
 
 **The bounds Weaver Web shows are five**, each of which it refuses before Install state
 (Weaver Web's eighth ask): at most 32 tables a file, 32 columns a table and 32 queries a
-file (and 32 appends a file, beside them), each refusing `BadValue` naming the list, a
-file of at most 65536 bytes, and a table's Install state entry of at most 61440 bytes
-spelled, which is admin's
-(`weaver-admin-operator-contract` section 8.16) and the same number as a `state.write`
-value's bound, since the `Seeding` run writes the entry as one `state.write`
-(`weaver-trace-Spec` section 3). Admin judges the first four at the lay and at every
-serving and `Seeding` inventory, by this parse, and the fifth at Install state. The
-statement's 8192 bytes is a sixth bound, and the election's rendering of 8192 bytes a
-seventh, both held by the same parse.
+file (and 32 appends and 32 rules a file, beside them), each refusing `BadValue` naming
+the list, a file of at most 65536 bytes, and a table's Install state entry of at most
+61440 bytes spelled, which is admin's (`weaver-admin-operator-contract` section 8.16)
+and the same number as a `state.write` value's bound, since the `Seeding` run writes the
+entry as one `state.write` (`weaver-trace-Spec` section 3). Admin judges the first four
+at the lay and at every serving and `Seeding` inventory, by this parse, and the fifth at
+Install state. The statement's 8192 bytes is a sixth bound, and the election's rendering
+of 8192 bytes a seventh, both held by the same parse.
 
 **Template 1 is the one entries table**, on the operator's ruling of 2026-12-11 that
 existing agents' entries carry into a schema with one entries table: one table,
@@ -4047,6 +4113,14 @@ schema and a diagnostic one carrying it refuses `BadValue`, and a digest of 63
 characters, one in upper case, a `version` of zero, an empty `origin`, one of 256 bytes
 and one carrying a control byte each refuse naming `state-schema.<member>`. Watched to fail when each
 check is removed from the parse.
+
+**A rule's tests are the parse's too** (`state-management-spec-16` TF-RULE), in the code
+act that lands the rule: 32 rules and 8 conditions parse and one past each refuses; each
+refused kind, a table of the nine, an append's table, a key that is not one `integer`
+column, a missing `event_run`, `event_sequence` or `origin`, a copy naming any of those
+or the key, a required column left uncopied, a column copied twice, an empty path or
+segment, and a widened election past 8192 bytes each refuse naming its place. Watched to
+fail when each check is removed from the parse.
 
 **Enforced by a perturbation-verified test at the parse.** Section 2's rule
 that every identity message carries `role: system` is a `BadValue` naming

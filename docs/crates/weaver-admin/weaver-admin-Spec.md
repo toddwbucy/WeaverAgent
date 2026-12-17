@@ -1486,7 +1486,11 @@ directly.
 **The election the tee applies is resolved from the file's `[election]`**, whose grammar
 is the retired `[state-election]`'s unchanged, and an absent `[election]` resolves to
 every kind with no payload path, `all_kinds` true and the keys empty, as a diagnostic
-binding, which names no schema, resolves. **A serving or `Seeding` enter
+binding, which names no schema, resolves. **The file's rules widen it**
+(`state-management-spec-16` TF-CARRY): the resolution adds each `[[rule]]`'s kind, with
+every payload path its conditions and copies name, by the floor's
+`StateElection::widened`, the one resolution the parse bounds (`weaver-types-Spec`
+section 2.1), so the tee carries every line a rule reads. **A serving or `Seeding` enter
 carries the bytes as read and their sha256** (`weaver-admin-harness-contract` section
 3), and the harness hands them to the member in its opener
 (`weaver-harness-state-contract` section 2). **This crate links no engine**, so it

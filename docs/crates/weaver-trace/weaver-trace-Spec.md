@@ -230,6 +230,7 @@ pub enum Kind {
     #[serde(rename = "state.clear")]          StateClear,
     #[serde(rename = "state.append")]         StateAppend,
     #[serde(rename = "conversation.set")]     ConversationSet,
+    #[serde(rename = "state.filtered")]       StateFiltered,
 }
 
 #[serde(untagged)]
@@ -263,6 +264,7 @@ pub enum Payload {
     StateClear(StateClear),
     StateAppend(StateAppend),
     ConversationSet(ConversationSet),
+    StateFiltered(StateFiltered),
 }
 
 pub struct TurnStarted {
@@ -462,6 +464,39 @@ pub struct StateAppend {
     pub derived_from: Vec<SourceRef>,
 }
 
+pub struct StateFiltered {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub landed: Vec<RuleLanded>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub refused: Vec<RuleRefused>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub more_landed: u64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub more_refused: u64,
+    #[serde(skip_serializing_if = "is_false")]
+    pub unanswered: bool,
+}
+
+pub struct RuleLanded {
+    pub sequence: Sequence,
+    pub rule: String,
+    pub row: i64,
+}
+
+pub struct RuleRefused {
+    pub sequence: Sequence,
+    pub rule: String,
+    pub refused: RuleRefusal,
+}
+
+#[serde(rename_all = "kebab-case")]
+pub enum RuleRefusal {
+    TypeMismatch,
+    MissingMember,
+    RowTooLarge,
+    LandingRefused,
+}
+
 pub struct ModelOutput {
     pub emission: String,
     pub finish: Finish,
@@ -649,7 +684,7 @@ the derive default emits `"MessageUser"` and `rename_all = "snake_case"` emits
 it to a scheme would put a second spelling of every kind on the wire, which is the
 one-name-two-nodes defect the Document Format rules against for identifiers and
 which reads the same way for a consumer keying on a kind. The mapping is total:
-thirty-five variants, thirty-five renames, and the wire spelling is the charter's.
+thirty-six variants, thirty-six renames, and the wire spelling is the charter's.
 
 ```graph
 node: trace-kind-explicit-renames
@@ -737,7 +772,7 @@ from: weaver-trace
 to: trace-subsystem-case-set
 ```
 
-**Thirty-five kinds, exhaustive.** `loop.ask`
+**Thirty-six kinds, exhaustive.** `loop.ask`
 joined on the operator's ruling of 2026-12-02 ("Each ask writes an event with its name
 and what it returned"), the charter edited in the same act, `state.write` on the
 planning seat's acceptance of 2026-12-03 of act 4's plan, the charter edited in that
@@ -746,8 +781,9 @@ agent writes a timed record to its trace, the charter edited in that act. `model
 joins on the operator's approval of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`,
 SCL-4). `turn.path`, `match`, `state.clear` and `state.append` join on the operator's
 approval of 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16, and
-`conversation.set` on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC.
-Charter section 3.1 lists each of them, edited to match on 2026-12-16. The enum is
+`conversation.set` on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC, and
+`state.filtered` on the operator's approval of 2026-12-17 of `state-management-spec-16`.
+Charter section 3.1 lists each of them. The enum is
 exhaustive rather than `#[non_exhaustive]` because the set is closed by ruling and
 adding one is an edit to the charter and to every contract naming the set: an
 attribute that let a consumer absorb a further kind into a wildcard would defeat
@@ -978,7 +1014,7 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, thirty-five kinds and thirty
+**The kind-to-payload mapping is total, thirty-six kinds and thirty-one
 dispositions**,
 the payload-free case counting as one of them. `refusal` carries `Refusal`, spliced, the
 organ's own account of what it turned away. `session.closed` carries
@@ -1056,11 +1092,13 @@ carries `SavePointTaken`. `loop.ask` carries `LoopAsk`, `state.write` carries
 `StateWrite` (below), and `admin.act` carries `AdminAct`, spliced, the floor's
 `AdminActRecord`. `turn.path` carries `TurnPath`, `match` carries `Match`,
 `state.clear` carries `StateClear` and `state.append` carries `StateAppend` (below),
-and `conversation.set` carries `ConversationSet`.
+`conversation.set` carries `ConversationSet`, and `state.filtered` carries
+`StateFiltered` (below).
 Three plus one plus five plus one plus one plus two plus six plus two plus two plus one
-plus one plus one plus one plus one plus one plus one plus four plus one is
-thirty-five: the twenty-nine kinds through `admin.act`, `model.context`, the four of
-`state-management-spec-15` and `conversation.set`, each in charter section 3.1.
+plus one plus one plus one plus one plus one plus one plus four plus one plus one is
+thirty-six: the twenty-nine kinds through `admin.act`, `model.context`, the four of
+`state-management-spec-15`, `conversation.set` and `state.filtered`, each in charter
+section 3.1.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
@@ -1742,7 +1780,8 @@ runs as the clocks do, so the replay identity sets every `admin.act` event aside
 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16. That Spec's
 VB-LOOP and VB-MATCH say what each state means, and this section says how the record
 spells it. All four are the harness's, `subsystem` `harness`, as `state.write` is.
-`state.clear` and `state.append` are state records, as `state.write` is. None is in the
+`state.clear`, `state.append` and `state.filtered` (below) are state records, as
+`state.write` is. None is in the
 diagnostic vocabulary until `weaver-diagnostic-Spec` section 3.2 names it, as
 `model.context` is not. `state.clear`, `state.append` and every `turn.path` are written
 into the record before the act they name takes effect. A `match` is written when the
@@ -1919,6 +1958,21 @@ tee whole under every election** (section 11), so the store's event rows hold it
 rebuild of a declared table from these records is written in `weaver-state-Spec` section
 3, the rebuild's own section, when it lands, and `weaver-harness-state-contract` section
 2 cites it then.
+
+**`state.filtered` records what the operator's rules landed, the thirty-sixth kind**, on
+the operator's approval of 2026-12-17 (`state-management-spec-16` TF-RECORD). Its
+payload is `StateFiltered`: `landed`, each row a rule landed, by the event's `sequence`,
+the `rule`'s name and the `row`'s key; `refused`, each row a rule did not land, by the
+same and the reason; `more_landed` and `more_refused`, the outcomes the member counted
+past the 1024 it holds; and `unanswered`, true where the member did not answer. It is
+the harness's, `subsystem` `harness`, a state record as `state.write` is, and in no
+diagnostic vocabulary. **The harness authors it after the member answers the `filtered`
+ask** (`weaver-harness-state-contract` section 2): after each serving turn's close and
+once in a leave, and never where the answer is empty. It is turnless (section 5), since
+a turn's bracket closes before it, and each entry names its event by sequence. Every
+event it names precedes it in the record. Its spelling is at most 1024 entries of a
+sequence, a rule name of at most 63 bytes and a key or a reason, far inside the line
+bound. A rule never names it, so no rule records its own outcomes.
 
 **`conversation.set` records a channel's current conversation, the thirty-fifth
 kind**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC: only the
@@ -2510,6 +2564,10 @@ pub enum Drained { Emptied, Expired { queued: usize } }
 /// one, which alone also admits one turnless `state.clear` (section 3).
 pub enum TurnlessWrites { Refused, Admitted, Tables }
 ```
+
+**`state.filtered` forbids a turn** (section 3): the harness authors it after a turn's
+close or in a leave, so it is turnless under every `TurnlessWrites` and never breaks a
+turn's bracket, and its entries name their events by sequence.
 
 **The turn rule for the four kinds of `state-management-spec-15`** (section 3):
 `turn.path` requires a turn, save its `answer_dropped`, which forbids one; `match` and
@@ -3202,10 +3260,14 @@ canonical form spells it beside the payload key paths elected for it, each path 
 from the payload root. An entry with no paths is a meaningful election, presence itself
 being state. `Default` is the charter's default election, `all_kinds` true and `keys`
 empty: the envelope of every kind and nothing more, and the meaning of a schema file
-with no `[election]`. The authority split of section 3 governs these fields, the
-declared shape being `weaver-types-Spec` section 2's and the term's meaning the
-contract's, and what this section owns is their spelling here, snake_case, because this
-type is the opener's wire form and the custodian parses it by these names.
+with no `[election]`. **The election admin resolves holds what the operator's rules
+read** (`state-management-spec-16` TF-CARRY): each rule's kind, with every payload path
+its conditions and copies name, added to the file's election at the inventory, so the
+tee carries each line a rule needs with the members it reads, and still only selects.
+The rules run in the member, never here. The authority split of section 3 governs these
+fields, the declared shape being `weaver-types-Spec` section 2's and the term's meaning
+the contract's, and what this section owns is their spelling here, snake_case, because
+this type is the opener's wire form and the custodian parses it by these names.
 
 **`opener` renders the seam's first frame.** One function, over the session, the
 election and, where the enter carried one, the laid schema, its bytes and their sha256
