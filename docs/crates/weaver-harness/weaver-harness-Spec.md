@@ -587,13 +587,12 @@ the absence on its standard error, as it names a 9 holding something other than 
 regular file, so a start step that failed to hand the lock across never serves silently.
 **The instruments are perturbation**: an organ stand-in still running after the worker
 is killed with `SIGKILL`, watched to fail when the death signal is not set, and the
-worker binary started with a stand-in lock's description at 9 and a pipe's write end at
-8, its descriptor table read once it binds, from a user namespace the test owns so the
-non-dumpable worker's table needs no root: the lock is held by the worker alone, both
-numbers carry the close-on-exec flag, and both are released at its death. It is watched
-to fail when the worker closes 9, and the lock frees, and when the first act is dropped,
-and the flags are clear. The worker cannot open root's `0600` file anyway, so the watch
-is on the descriptor it inherited.
+worker binary started with a stand-in lock's description at 9, its descriptor table read
+once it binds, from a user namespace the test owns so the non-dumpable worker's table
+needs no root: the lock is held by the worker alone, 9 carries the close-on-exec flag,
+and the lock is released at its death. It is watched to fail when the worker closes 9,
+and the lock frees, and when the first act is dropped, and the flag is clear. The worker
+cannot open root's `0600` file anyway, so the watch is on the descriptor it inherited.
 
 ```graph
 node: harness-organs-die-with-the-worker
@@ -1907,26 +1906,26 @@ from: weaver-harness
 to: harness-refused-submission-not-retried
 ```
 
-**Pressure becomes an event, authored by this crate.** The harness reads the
-recorder's queue depth after authoring and, on the crossing of the high-water
-mark, authors the `fault` event naming `FaultCase::RecorderCommitPressure`,
-per `weaver-trace-Spec` section 6, carrying the floor's `fault-report` as
-section 3 states. **The terminal `unload` is the one exception**: the leave reads the
-depth before it authors `unload` and reports any pressure then, and once `unload` is
-authored no event follows, the check after it skipped (`weaver-admin-Spec` section 3,
-I9; section 6 item 6). **After a serving leave's last drain this crate writes one line
-on standard error**, worker.log, a JSON object whose `queue` is `trace`, naming the
-run's peak queue depth as `peak`, the queue's capacity as `depth` and the high-water
-mark as `mark` (`weaver-trace-Spec` section 6, #120). It reaches no event, a diagnostic
-record writes none, and a failed write of it is dropped, never a fault of the leave.
-**The depth is read rather than returned** as of 2026-08-22: it arrived as a `Failure`
-the recorder handed back after the event had already landed, so acting on it meant
-treating a recorded event as a lost one. Nothing on any turn path waits on the sink, per
-`weaver-harness-PRD` section 5, and the working structure's return is the acknowledgment
-the interior proceeds on. The authoring itself is section 3's record and is not restated
-here. **The never-waits property is review's by election,** a double sink that never
-drains reaching it while a turn proceeds, and this suite buying the back-pressure
-measurement section 9 defers instead.
+**Pressure becomes an event, authored by this crate.** The harness reads the recorder's
+queue depth after authoring and, on the crossing of the high-water mark, authors the
+`fault` event naming `FaultCase::RecorderCommitPressure`, per `weaver-trace-Spec`
+section 6, carrying the floor's `fault-report` as section 3 states. **The terminal
+`unload` is the one exception**: the leave reads the depth before it authors `unload`
+and reports any pressure then, and once `unload` is authored no event follows, the check
+after it skipped (`weaver-admin-Spec` section 3, I9; section 6 item 6). **After a
+serving leave's last drain this crate writes one line on standard error**, worker.log, a
+JSON object whose `queue` is `trace`, naming the run's peak queue depth as `peak`, the
+queue's capacity as `depth` and the high-water mark as `mark` (`weaver-trace-Spec`
+section 6, #120). It reaches no event, a diagnostic record writes none, and a failed
+write of it is dropped, never a fault of the leave. **The depth is read rather than
+returned** as of 2026-08-22: it arrived as a `Failure` the recorder handed back after
+the event had already landed, so acting on it meant treating a recorded event as a lost
+one. Nothing on a turn path waits on the sink but at the two points the hold's paragraph
+below names, per `weaver-harness-PRD` section 5, and the working structure's return is
+the acknowledgment the interior proceeds on. The authoring itself is section 3's record
+and is not restated here. **The property is review's by election,** a double sink that
+never drains under `mark_gap` reaching it while a turn proceeds, and this suite buying
+the back-pressure measurement section 9 defers instead.
 
 ```graph
 node: harness-nothing-waits-on-the-sink
@@ -1945,22 +1944,27 @@ section 5). A run starts unheld. This crate reads the sink on a thread of its ow
 keeps one flag: `hold` sets it and `go` clears it. **Where the flag is set, the serve
 loop begins no new turn**: a frame the gate admits waits as a held frame does and is
 served after `go`, a turn already running goes on to its close, and every directive, a
-leave among them, is heard as before. A line that is neither, or that does not parse, is
-a `fault` record and changes nothing. The sink's end, read as the service closing it,
-changes nothing here either: the next record's write fails, and the latch below ends
-service. **The hold is the one wait the record puts on a turn path, and it falls before
-a turn, never inside one.** The record's writes wait only where the service stops
-reading, past its full buffer, in the kernel and then at the recorder's full queue
-(`weaver-trace-Spec` section 6), so a turn that outruns the service's last 8 MiB waits
-there rather than losing a line (`weaver-admin-operator-contract` section 8.5.2).
+leave among them, is heard as before. **A graceful leave's wind-down turn may begin
+while held**: it is the leave's, not new work from the world, and its records wait only
+at the full buffer, under the leave's shared deadline (section 6), so a hold never stops
+an unload. A line that is neither, or that does not parse, is a `fault` record and
+changes nothing. The sink's end, read as the service closing it, changes nothing here
+either: the next record's write fails, and the latch below ends service. **A turn waits
+on the record at two points and no others**: before it begins, while the service holds
+the agent (`hold` until `go`), and inside it, at a record's submit, only where the
+service has stopped reading past its full buffer and the recorder's queue has filled
+behind it (`weaver-trace-Spec` section 6). Both arise under the `hold` setting alone:
+under `mark_gap` the service never holds and never stops reading, and no turn waits
+(`weaver-admin-operator-contract` section 8.5.2). The second is a turn that outruns the
+8 MiB the service leaves for the turn running: it waits there rather than losing a line.
 
 **The record holds, or service ends**, on the Planner's ruling of 2026-10-09 (#116).
 The trace is the deliverable, so a record the run cannot serve on without is authored
 or service ends; a record that is truly best-effort says why at its site; and the
 record's ending is the evidence. **A failed authoring is latched on the record**,
 whatever failed:
-- the writer's failure, met at the next submission or drain, since nothing on a turn
-  path waits on the sink;
+- the writer's failure, met at the next submission or drain, since a submission does not
+  wait for its write;
 - a submission refused on its own (`RefusedOnSubmit`, or an event outside the
   diagnostic vocabulary) with the writer sound;
 - a diagnostic write, whose drain is vacuous;

@@ -1120,12 +1120,15 @@ one. A trace is measurement data, and a silently partial account does not produc
 gap a reader can see. It produces a coherent account of a session that did not
 happen.
 
-**The turn path waits on the sink only at the service's word.** The harness reads the
-working structure in RAM. The stream write runs off the hot path, and a failing sink
-never slows the interior read. The two are failure-isolated. The one wait is a full
-buffer's: the service sends the worker `hold`, and the harness takes no new turn until
-`go`, a turn already running finishing (`weaver-harness-Spec` section 4,
-`weaver-admin-operator-contract` section 8.5.2).
+**The turn path waits on the sink only under the service's `hold` setting.** The harness
+reads the working structure in RAM. The stream write runs off the hot path, and a
+failing sink never slows the interior read. The two are failure-isolated. **A turn waits
+on the record at two points and no others**: before it begins, while the service holds
+the agent (`hold` until `go`), and inside it, at a record's submit, only where the
+service has stopped reading past its full buffer and the recorder's queue has filled
+behind it (`weaver-trace-Spec` section 6; `weaver-harness-Spec` section 4). Both arise
+under the `hold` setting alone: under `mark_gap` the service never holds and never stops
+reading, and no turn waits (`weaver-admin-operator-contract` section 8.5.2).
 
 **Canonical form is one mechanism, used everywhere.** Integer fields that can exceed
 the double-safe range serialize as decimal strings. Nanosecond values exceed it by

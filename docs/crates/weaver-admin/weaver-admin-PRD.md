@@ -924,21 +924,24 @@ routing it through `weaver-gate` instead would put the agent's own account on th
 surface the agent reaches.
 
 **This shape is inherited rather than invented, which is still the argument.** A
-machine's administrator holding root and starting a program under its own account is
-the ordinary arrangement on a Linux system, and this crate exists to inherit the
-operating system's trust model rather than to raise a second one above it. The
-earlier form of this section built a lesser principal between the operator and the
-kernel, a service account with a narrow delegation, and the recut removes the
-middle: the authority the delegation bounded is authority root already holds, and
-the bound that matters, what the agent can reach, is the kernel's and unchanged.
-The worker is detached into its own session and reparented to pid 1 by the start step,
-so nothing of admin's needs to run for the coordination socket or the sink to outlive
-the invocation. **It lives as long as the agent's own scope**, which binds the agent's
-lifetime (the Spec's sections 6 and 6.1): the start step asks PID1 for a root-owned
-delegated scope of the agent's own and moves into it before it makes the agent's
-cgroup beneath it (the operator's rulings of 2026-11-07 and 2026-11-09 on #166). So
-the invoker's end ends neither the agent nor a start step already moved, and a load
-from the service's unit stands as an operator's does.
+machine's administrator holding root and starting a program under its own account is the
+ordinary arrangement on a Linux system, and this crate exists to inherit the operating
+system's trust model rather than to raise a second one above it. The earlier form of
+this section built a lesser principal between the operator and the kernel, a service
+account with a narrow delegation, and the recut removes the middle: the authority the
+delegation bounded is authority root already holds, and the bound that matters, what the
+agent can reach, is the kernel's and unchanged. The worker is detached into its own
+session and reparented to pid 1 by the start step, so nothing of admin's needs to run
+for the coordination socket or the sink to outlive the invocation. **It lives as long as
+the agent's own scope**, which binds the agent's lifetime (the Spec's sections 6 and
+6.1): the start step asks PID1 for a root-owned delegated scope of the agent's own and
+moves into it before it makes the agent's cgroup beneath it (the operator's rulings of
+2026-11-07 and 2026-11-09 on #166). So the invoker's end ends neither the agent nor a
+start step already moved, and a load from the service's unit stands as an operator's
+does. The service's stop or restart is the one exception: the service holds every loaded
+agent's record, so its end ends every loaded agent's run, unclean
+(`weaver-admin-operator-contract` section 8.5.5). This reverses #166's guarantee that
+the service's restart ends no agent.
 
 **Reading and analysis stay outside the program, and the recut does not move
 them.** A trace carries whatever the agent handled, so the code that parses
@@ -1342,8 +1345,8 @@ console does with the report is WeaverWeb's.
 agent's machine at all. It streams through the weaver-admin service to Weaver Web, which
 stores it and decides what is kept (`weaver-admin-operator-contract` section 8.5). The
 service holds each agent's untaken lines in a fixed buffer in RAM, sized by its own
-configuration `trace-buffer` (`weaver-admin-Spec` section 9), so the trace takes no room
-on the territory or on either mount. A line not yet taken is lost where the service
+configuration `--trace-buffer` (`weaver-admin-Spec` section 1), so the trace takes no
+room on the territory or on either mount. A line not yet taken is lost where the service
 stops or dies or the machine loses power (`weaver-admin-operator-contract` section
 8.5.5).
 

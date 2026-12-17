@@ -145,10 +145,13 @@ containment that root makes**, or the load refuses `BoundaryUnverified`. Root's 
 owned by root, the scope and every containment above it, so no account but root can move
 the agent's processes out of the agent's containment (#166's guard, the operator's
 ruling of 2026-10-15). Admin makes the scope the same way whoever invoked the load, so a
-load from the service's unit stands as an operator's does. Where the scope stands, its
-slice, and the request that makes it are `weaver-admin-Spec` section 6.1's. No work
-prompt, turn, task, or run crosses, per apex section 6. The system prompt is state, and
-it crosses only as `install-state`'s input or its alias `seed`'s.
+load from the service's unit stands as an operator's does. Every loaded agent stands
+only as long as the service does, which holds its record: a stop or restart of the
+service ends every loaded agent's run (section 3). This reverses #166's guarantee that
+the service's restart ends no agent. Where the scope stands, its slice, and the request
+that makes it are `weaver-admin-Spec` section 6.1's. No work prompt, turn, task, or run
+crosses, per apex section 6. The system prompt is state, and it crosses only as
+`install-state`'s input or its alias `seed`'s.
 
 **The invoker's execution context reaches admin and the agent it starts**, whatever
 cgroup they run in: a move changes no privilege, capability, namespace, mount, filter
@@ -182,15 +185,16 @@ program holds no trace on disk, and every agent sends its trace.
 
 **What the program promises is the tee, and the promise states its own bounds.** What
 reaches the stream is in order and identical in content to what the working structure
-holds. What can fail to reach it is bounded and named, twice and no more. The writer's
-queue trails the working structure and its tail is forfeited to process death, per
-`weaver-trace-PRD` section 4.2, an abrupt exit covering nothing the queue still held.
-And the service holds the lines Weaver Web has not taken in RAM alone, so a service that
-stops, or a machine that loses power, loses them (section 8.5.5). When Weaver Web falls
-behind, the agent holds by default and loses nothing, or, where Weaver Web set
-`mark_gap`, drops what does not fit and marks the gap (section 8.5.2). Nothing is ever
-shed silently: a stream that lost events says so in the stream, so a record with no
-marks and a record that lost something are never confusable, and a silent drop is a
+holds. What can fail to reach it is bounded and named, and section 8.5.5 lists every
+case. The writer's queue trails the working structure and its tail is forfeited to
+process death, per `weaver-trace-PRD` section 4.2, an abrupt exit covering nothing the
+queue still held. And the service holds the lines Weaver Web has not taken in RAM alone,
+so a service that stops, or a machine that loses power, loses them (section 8.5.5). When
+Weaver Web falls behind, the agent holds by default and loses nothing while the service
+stands, but at an unload that outlasts its deadline (section 8.5.5), or, where Weaver
+Web set `mark_gap`, drops what does not fit and marks the gap (section 8.5.2). Nothing
+is ever shed silently: a stream that lost events says so in the stream, so a record with
+no marks and a record that lost something are never confusable, and a silent drop is a
 broken build rather than a policy.
 
 **Where the stream lands is fixed, and no declaration names it.** Admin connects the
@@ -241,21 +245,25 @@ agent's `admin.log`, so a caller that gives up reads the outcome from the next `
 
 **The agent's lifetime is its own scope's**, on the operator's ruling of 2026-11-07 on
 #166, which replaced the binding to the containment a load ran in (the rulings of
-2026-10-03 on #72 and of 2026-10-14 on #111): the root-owned delegated scope admin
-makes for the load (section 2, its making `weaver-admin-Spec` section 6.1's). It is
-enforced by that scope, and the program depends on no supervisor for it. The agent
-lives until `unload`, `force-unload`, root stopping its scope, or its own processes
-ending. The invoker's end, the service's restart included, ends neither the agent nor a
-start step already in its scope, so the binding under which stopping an agent's
-admin-con stopped that agent (toddwbucy/WeaverWeb#15) is reversed. A unit per agent
-stays later fleet work. A dropped invocation still runs to completion, per the bound
-above. Three
-consequences are the invoker's to build against: a stop of the scope is an unclean stop
-whose next load resets to the latest save point, the invoker's execution context
-reaches the agent (section 2), and the invoker's cgroup limits do not. Admin sets no
-resource limit on the scope, so the host's defaults apply, and a limit across the
-agents' scopes is later fleet work. The service's units are act one's code stack's
-(section 8.4 states what they must meet).
+2026-10-03 on #72 and of 2026-10-14 on #111): the root-owned delegated scope admin makes
+for the load (section 2, its making `weaver-admin-Spec` section 6.1's). It is enforced
+by that scope, and the program depends on no supervisor for it. The agent lives until
+`unload`, `force-unload`, root stopping its scope, or its own processes ending. The
+invoker's end ends neither the agent nor a start step already in its scope, so the
+binding under which stopping an agent's admin-con stopped that agent
+(toddwbucy/WeaverWeb#15) is reversed, and a connector's restart ends no agent. **The
+service's stop or restart is the one end that does**, on the operator's approval of
+2026-12-17: the service is the custodian of every loaded agent's record, so its end
+fails each run's next record, and that run's service ends unclean, as an organ death
+ends it, answering no `Left` (section 8.5.5). This reverses #166's guarantee that the
+service's restart ends no agent. A unit per agent stays later fleet work. A dropped
+invocation still runs to completion, per the bound above. Three consequences are the
+invoker's to build against: a stop of the scope is an unclean stop whose next load
+resets to the latest save point, the invoker's execution context reaches the agent
+(section 2), and the invoker's cgroup limits do not. Admin sets no resource limit on the
+scope, so the host's defaults apply, and a limit across the agents' scopes is later
+fleet work. The service's units are act one's code stack's (section 8.4 states what they
+must meet).
 
 **On a trace connection, the agent's feed**: its lines in number order, each chained to
 the one before by sha256, the record's own events among them byte for byte, with `gone`
@@ -467,8 +475,9 @@ envelope).
 refusing the intake, refuses the load `DescriptorsUnusable` naming the service
 (`weaver-admin-Spec` section 5). A sink that fails mid-run, the service stopping or
 dying, fails the run's next record, and its service ends (`weaver-harness-Spec` section
-4): a run does not serve on without its record. A Weaver Web that falls behind is
-neither: the agent holds or marks the gap, as Weaver Web set it (section 8.5.2).
+4): a run does not serve on without its record. So a stop or restart of the service ends
+every loaded agent's run (section 3). A Weaver Web that falls behind is neither: the
+agent holds or marks the gap, as Weaver Web set it (section 8.5.2).
 
 **At a command line, the floor's refusals**, per `weaver-admin-Spec` section 3: a verb
 arriving while another invocation holds this agent's invocation lock refuses
@@ -557,6 +566,10 @@ reads the record through the service's trace connection, reports each line Weave
 has stored as taken, and fans it out, if at all, on WeaverWeb's side and never the
 box's. The monitoring is the outside's job and the verb is admin's, per the basic loop's
 section 2.
+
+**On the service.** It is no invoker an agent outlives: it holds every loaded agent's
+record, so whoever stops or restarts it ends every loaded agent's run, unclean (section
+3).
 
 ## 7. Vocabulary
 
@@ -690,22 +703,22 @@ the reason.
 tagged: its one member names the message, and that member's object is the message's
 body. This framing holds for the opening line and its answer, and for every line on a
 control or log connection. **On a trace connection, after `open`, the framing is the
-relay's alone** (section 8.5), so a line there is never read by this paragraph.
-**One form carries raw bytes**, section 8.9's frame: a line whose body names `length`
-and `sha256`, followed by exactly `length` raw bytes. Version 2 uses it both ways, on the
-`install_loop` ask and on the `loop` answer, version 3 on the `gate_adopt` ask, at
-its own bound (section 8.11), version 4 on the `install_prompt` ask and the `prompt`
-answer (section 8.12), version 6 on the `seed_state` ask, at its own bound (section
-8.14), version 8 on the `lay_schema` and `install_state` asks, each at its own bound
-(section 8.16), and version 9 on the `install_tables` ask, at its own bound (section
-8.18). A service refuses an opening above its own version
-`version_unknown`. An ask whose body names `length` is refused `ask_malformed` on a
-version 1 connection, in any ask but `install_loop` on a version 2 connection, in any
-ask but `install_loop` and `gate_adopt` on a version 3 connection, in any ask but
-those two and `install_prompt` on a connection of version 4 or 5, in any ask but
-those three and `seed_state` on a connection of version 6 or 7, and in any ask but
-those four, `lay_schema` and `install_state` on a connection of version 8, and in any
-ask but those six and `install_tables` on a connection of version 9 or later.
+feed's** (section 8.5.3), so a line there is never read by this paragraph. **One form
+carries raw bytes**, section 8.9's frame: a line whose body names `length` and `sha256`,
+followed by exactly `length` raw bytes. Version 2 uses it both ways, on the
+`install_loop` ask and on the `loop` answer, version 3 on the `gate_adopt` ask, at its
+own bound (section 8.11), version 4 on the `install_prompt` ask and the `prompt` answer
+(section 8.12), version 6 on the `seed_state` ask, at its own bound (section 8.14),
+version 8 on the `lay_schema` and `install_state` asks, each at its own bound (section
+8.16), and version 9 on the `install_tables` ask, at its own bound (section 8.18). A
+service refuses an opening above its own version `version_unknown`. An ask whose body
+names `length` is refused `ask_malformed` on a version 1 connection, in any ask but
+`install_loop` on a version 2 connection, in any ask but `install_loop` and `gate_adopt`
+on a version 3 connection, in any ask but those two and `install_prompt` on a connection
+of version 4 or 5, in any ask but those three and `seed_state` on a connection of
+version 6 or 7, and in any ask but those four, `lay_schema` and `install_state` on a
+connection of version 8, and in any ask but those six and `install_tables` on a
+connection of version 9 or later.
 
 **Each connection opens with one line from the connector**, at most 4096 bytes with its
 newline, within 10 seconds of the connect:
@@ -907,8 +920,7 @@ starts nothing. Once the read answers granted, machine A takes the run, and the 
 goes on to start sudo on the root program's line whether or not the connection still
 stands. A `run` ask on a new connection names the run from that moment. From the moment
 sudo is started on that line, the run goes on to its end and is kept, whether or not
-`started` reached the connector. **The service's own end ends no run it started**, as an
-invocation finishes when its caller disappears (section 3). That
+`started` reached the connector. **The service's own end ends no root program it started**, as an invocation finishes when its caller disappears (section 3). It does end every loaded agent's run, whose record it holds (section 8.5.5). That
 is a requirement on the service's install, which act one's code stack meets with
 `KillMode=process` in the service's unit: a stop or restart of the service ends the
 service's own process and signals no root program it started, whose sudo and root program stand in the service's containment until a load
@@ -1040,13 +1052,17 @@ that loses.
 the bytes of the lines held with their newlines. A line is held from the moment it is
 numbered until the connector reports it taken (section 8.5.3). The buffer's size is the
 service's own configuration, `--trace-buffer` (`weaver-admin-Spec` section 1), the same
-for every agent, at least 16 MiB and at most 1 GiB, **64 MiB where it is not set**. The
+for every agent, at least 32 MiB and at most 1 GiB, **64 MiB where it is not set**. The
 default is unmeasured, and the measured run sets it. The reasoning behind it is:
 
-- A turn's record is the lines one turn authors. The largest line the recorder writes
-  today is a `loop.ask` of 1 MiB, and an ordinary line is under 1 KiB.
-- 64 MiB holds the largest line 64 times, and hundreds of ordinary turns. At a person's
-  pace that is many minutes of Weaver Web away before the agent holds.
+- A turn's record is the lines one turn authors. The recorder bounds no line of its own
+  but a `loop.ask`, at 1 MiB. The largest line it writes today is a model event that
+  carries part of a decode seam message whole, `model.request` or `model.measurement`,
+  or the generation's text on `message.assistant`, each part of a message bounded at 8
+  MiB (`weaver-types-Spec` section 4.4), so a line of up to 8 MiB and its event's
+  envelope. An ordinary line is under 1 KiB.
+- 64 MiB holds the largest line about seven times, and hundreds of ordinary turns. At a
+  person's pace that is many minutes of Weaver Web away before the agent holds.
 - Eight agents' buffers full at once are 512 MiB of RAM, which an appliance that holds a
   model has to spare.
 
@@ -1056,7 +1072,13 @@ service sends the worker `hold` on its intake (`weaver-admin-harness-contract` s
 the bytes held fall to half the buffer's size. The 8 MiB are left for the turn already
 running. **Where even they fill, the service stops reading the worker**, so the worker's
 writes wait in the kernel and in the recorder's queue, and the turn waits with them.
-Nothing is lost while the service stands.
+Nothing is lost while the service stands, but at an unload that outlasts its deadline
+(section 8.5.5). **A run whose agent's buffer is already past the mark when its intake
+opens is held from its start**: the service sends `hold` at once. Its load still writes
+admin's act records, and where the sink does not take them within 10 seconds the load is
+refused `DescriptorsUnusable` (`weaver-admin-harness-contract` section 6), as for any
+sink that does not take them. The minimum of 32 MiB keeps the two marks apart: `hold` at
+24 MiB, `go` at 16 MiB.
 
 **`mark_gap` is the other setting.** The service never sends `hold`. Where a line of the
 worker's does not fit, the service reads it whole and drops it, counting it. When room
@@ -1149,12 +1171,27 @@ new `instance`. The ask runs no root line, and no grant names it.
   agent not yet taken is lost, and so are the lines the worker had written that the
   service had not read. A run standing loses its sink: its next record fails, and its
   service ends (`weaver-harness-Spec` section 4). The connector reads a new
-  `instance`, whose feeds begin again at 1. Weaver Web knows the old instance's lines
-  after its last `taken` are lost.
+  `instance`, whose feeds begin again at 1. Weaver Web knows the old instance's lines after its last `taken` are lost. So every loaded agent's run ends unclean at a service stop or restart, which reverses #166's guarantee that the service's restart ends no agent (section 3).
 - **The machine loses power, or its kernel or virtual machine stops**: everything above,
   for every agent.
 - **`mark_gap` while Weaver Web is away**: the lines dropped, each counted by a `gap`
   line.
+- **An unload under `hold` while Weaver Web is away**: the service has stopped reading
+  past its full buffer, so the leave's drain cannot write the run's last records. Past
+  the leave's shared deadline, 150 seconds less what its own legs took, the records
+  still in the recorder's queue are forfeited, `unload` among them, and the leave is
+  refused `DescriptorsUnusable` (`weaver-harness-Spec` section 6, `weaver-trace-Spec`
+  section 6). **The operator sees** the `unload` refused `DescriptorsUnusable`. Admin
+  publishes nothing, so the leave's save point is not published, the marker stays
+  `Open`, the run's processes are ended, and the next load resets `NoCleanUnload` to the
+  latest save point published before (`weaver-admin-Spec` section 3). The lines the
+  service already holds stay held until Weaver Web takes them, and the feed's `end` says
+  `closed` with no `unload` before it. Setting `mark_gap` before the unload sends the
+  worker `go` and lets the drain finish, at the cost of a marked gap.
+- **A line past 4,194,304 bytes**: the feed carries it as `malformed`, its length and
+  sha256 and not its bytes (section 8.5.1). A model event near the decode seam's 8 MiB
+  bound can pass it (section 8.5.2), so such a line's content is lost though its place
+  and digest stand.
 
 Under `hold`, at most one buffer's bytes per agent, plus the recorder's queue and the
 kernel's socket buffer, are lost at any one of these events. **This is a real limit of a
@@ -1246,7 +1283,7 @@ service:
 | A line of the feed (section 8.5.1) | the worker's line at most 4,194,304 bytes without its newline, with the three members around it | a longer line is recorded `malformed`, its bytes not carried |
 | A line the service sends on a trace connection | written whole within 10 seconds of its first byte | the connection closed. The feed keeps every line held |
 | `idle` on a trace connection | after 5 seconds with nothing sent | none |
-| An agent's buffer of untaken lines | `--trace-buffer`, 64 MiB where it is not set, at least 16 MiB and at most 1 GiB (section 8.5.2) | `hold`: the worker takes no new turn, and past the last 8 MiB the service stops reading it. `mark_gap`: the line dropped, and a `gap` line once room returns |
+| An agent's buffer of untaken lines | `--trace-buffer`, 64 MiB where it is not set, at least 32 MiB and at most 1 GiB (section 8.5.2) | `hold`: the worker takes no new turn, and past the last 8 MiB the service stops reading it. `mark_gap`: the line dropped, and a `gap` line once room returns |
 | A log line carried | 8 KiB | the `oversized` marker |
 | A log line's delay | 1 second from its append, where the connector takes what is queued ahead of the line within that second | none: the service's promise, which a connector that reads more slowly than lines queue does not receive |
 | A log connection's unsent bytes | 1 MiB | closed, `refused` `log_behind` sent first where the connection takes it |

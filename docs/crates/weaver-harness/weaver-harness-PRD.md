@@ -404,13 +404,13 @@ The six sockets:
 | Coordination | `weaver-admin` | Receives lifecycle sequencing, the trace descriptor of section 5, and the operator's intent to stop. Reports readiness, confirmation, and the turn's fate on a stop. Opens no exchange of its own, the fault travelling as a `fault` event on the stream per the fault-carrier ruling of 2026-08-01. |
 | State | `weaver-state` | Sends the tee's election at the channel's opening, the distillate stream after it, and its loops' asks on the same channel, each answered once against the holdings the stream carried before it. A dead peer costs the distillate or the answer and never the turn, per the contract's failure vocabulary. |
 
-**A fault the worker survives is a `fault` event, and the stream is its carrier.**
-The fault-carrier ruling of 2026-08-01 retired the alert exchange: with one
-outbound path carrying every event in order to the record's sink, a second
-carrier for the same fact earned nothing. The harness authors the fault like every
-other event, no run blocks on anything downstream of the emission, and Weaver Web
-keys on the fault fields and comes back by running a verb, per
-`weaver-admin-operator-contract` section 6.
+**A fault the worker survives is a `fault` event, and the stream is its carrier.** The
+fault-carrier ruling of 2026-08-01 retired the alert exchange: with one outbound path
+carrying every event in order to the record's sink, a second carrier for the same fact
+earned nothing. The harness authors the fault like every other event, no run blocks on
+anything downstream of the emission but at the service's hold and full buffer
+(`weaver-harness-Spec` section 4), and Weaver Web keys on the fault fields and comes
+back by running a verb, per `weaver-admin-operator-contract` section 6.
 
 The harness links `weaver-traits` and `weaver-types` as floor vocabulary, and links
 `weaver-trace` and `weaver-diagnostic` as members of its own domain under
@@ -592,21 +592,25 @@ only schema, and there is no second representation and no view this program take
 responsibility for: a consumer who wants rows, an index, or a front end builds one
 on the output, on the consumer's own compute.
 
-**The turn path waits on the sink only at the service's word.** The harness reads its
-own trace from the working structure in RAM. Even a fast sink is too much latency to
-block a turn on, so the stream write runs off the hot path and a failing sink never
-slows the interior read. The two are failure-isolated. Under pressure the stream side
-reports its growing queue rather than absorbing it, `weaver-trace-PRD` section 4.2
+**The turn path waits on the sink only under the service's `hold` setting.** The harness
+reads its own trace from the working structure in RAM. Even a fast sink is too much
+latency to block a turn on, so the stream write runs off the hot path and a failing sink
+never slows the interior read. The two are failure-isolated. Under pressure the stream
+side reports its growing queue rather than absorbing it, `weaver-trace-PRD` section 4.2
 leaves it no cadence to elect and no window to tune, and what happens past the sink
 under a full buffer is the service's setting, which Weaver Web owns
-(`weaver-admin-operator-contract` sections 8.5.2 and 8.5.4). Under `hold`, the default,
-the service sends the worker `hold` and this crate takes no new turn until `go`, a turn
-already running finishing (`weaver-harness-Spec` section 4). It may never shed
-silently, because the trace is measurement data and a silently partial account
-renders a plausible and wrong story of the turn. A line the service holds and Weaver
-Web has not yet taken is lost where the service stops or dies or the machine loses
-power (`weaver-admin-operator-contract` section 8.5.5), as the writer's queue is lost
-at the worker's death.
+(`weaver-admin-operator-contract` sections 8.5.2 and 8.5.4). **A turn waits on the
+record at two points and no others**: before it begins, while the service holds the
+agent (`hold` until `go`), and inside it, at a record's submit, only where the service
+has stopped reading past its full buffer and the recorder's queue has filled behind it
+(`weaver-trace-Spec` section 6; `weaver-harness-Spec` section 4). Both arise under the
+`hold` setting alone: under `mark_gap` the service never holds and never stops reading,
+and no turn waits (`weaver-admin-operator-contract` section 8.5.2). It may never shed
+silently, because the trace is measurement data and a silently partial account renders a
+plausible and wrong story of the turn. A line the service holds and Weaver Web has not
+yet taken is lost where the service stops or dies or the machine loses power
+(`weaver-admin-operator-contract` section 8.5.5), as the writer's queue is lost at the
+worker's death.
 
 **Custody is structural, not policy.** The stream's sink is connected by
 `weaver-admin` under root, the role's principal, to the weaver-admin service's intake
@@ -719,15 +723,14 @@ With these seven named the corpus-wide case set closes across all three
 organs, and the payload's shape is the trace act's to elect against it.
 
 **The harness reads, the model does not.** The harness reads the trace continuously,
-because the working structure is its own copy of the record and every prompt
-assembly is a read
-of it. That is harness-internal work on the harness's own state. Sole broker names
-the harness holding the only handle, not a service it offers the model. There is no
-model-facing read path, and the pin in section 2 is what keeps that true: trace
-content reaches the model as the rendered message sequence and in no other form.
-This is what apex section 4 means by writing the trace where the agent cannot reach
-it, stated precisely. The tool surface has no path to the file, and the model has no
-path to the content.
+because the working structure is its own copy of the record and every prompt assembly is
+a read of it. That is harness-internal work on the harness's own state. Sole broker
+names the harness holding the only handle, not a service it offers the model. There is
+no model-facing read path, and the pin in section 2 is what keeps that true: trace
+content reaches the model as the rendered message sequence and in no other form. This is
+what apex section 4 means by writing the trace where the agent cannot reach it, stated
+precisely. The record leaves the agent's machine through the weaver-admin service, the
+tool surface has no path to it, and the model has no path to the content.
 
 ## 6. Children
 

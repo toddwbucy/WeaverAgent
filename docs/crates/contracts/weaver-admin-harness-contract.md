@@ -831,32 +831,33 @@ point's report (digest, finished name, covered position and the event's trace po
 or the leg that missed, the turn's fate on a stop, and its state with the load's facts
 on an observation.
 
-**The harness guarantees** that every connection is credential-checked at its
-accept, before any byte is read, and that a peer that is not root is refused, per
-section 2. It guarantees that every handle it accepts is accepted withheld from its
-children, per section 2, **which is an obligation on the receiving call and cannot be
-met by the sender.** It guarantees that it authors the run's bracket
-events, that it writes only through the handle it was handed, that it resolves no
-path, and that a ready answer is given only after a standing working structure, an
-admitted model where the kind declares one (a `Seeding` binding declares no SPU and
-admits none, section 3), and every further component the kind declares started, the
-gate where one is declared. It guarantees that a refusal names where the
-fan-out stopped, so that admin rolls back on the answer alone. It guarantees that a
-fault the worker survives is authored to the stream as a `fault` event, per the
-fault-carrier ruling, and that no run blocks on anything downstream of the
-emission. It guarantees that a stop answer follows the close event it reports, so
-the record holds the abort before the channel does. It guarantees that `Left`'s
-`forced`, the `unload` event's `forced` and its `forced_by` agree (`weaver-admin-Spec`
-section 3, I2, the rollback's leave excepted by name), that every wait of a pending leave hears a join (I3), and that every
-frame the gate admitted is answered, recorded refused, or recorded as a turn the unload
-stopped, before the leave's save point is taken (I5). It guarantees that an enter naming
-a wire file runs that loop or refuses, and is never served by any other loop in its
-place: a worker handed no launcher, or an enter under a diagnostic binding, refuses before
-the load, `ConfigInvalid` naming `loop`. A serving enter naming no wire file refuses the
-same before the load, so no serving run turns without a loop. A loop that does not start, whose launcher
-refuses or whose `hello` is not the one expected, refuses after the load, `ConfigInvalid`
-naming `loop` (`BindFailed` where the fork itself fails), and the load rolls back
-(`weaver-harness-Spec` section 2.5).
+**The harness guarantees** that every connection is credential-checked at its accept,
+before any byte is read, and that a peer that is not root is refused, per section 2. It
+guarantees that every handle it accepts is accepted withheld from its children, per
+section 2, **which is an obligation on the receiving call and cannot be met by the
+sender.** It guarantees that it authors the run's bracket events, that it writes only
+through the handle it was handed, that it resolves no path, and that a ready answer is
+given only after a standing working structure, an admitted model where the kind declares
+one (a `Seeding` binding declares no SPU and admits none, section 3), and every further
+component the kind declares started, the gate where one is declared. It guarantees that
+a refusal names where the fan-out stopped, so that admin rolls back on the answer alone.
+It guarantees that a fault the worker survives is authored to the stream as a `fault`
+event, per the fault-carrier ruling, and that no run blocks on anything downstream of
+the emission but at the two points `weaver-harness-Spec` section 4 names, the service's
+hold and its full buffer. It guarantees that a stop answer follows the close event it
+reports, so the record holds the abort before the channel does. It guarantees that
+`Left`'s `forced`, the `unload` event's `forced` and its `forced_by` agree
+(`weaver-admin-Spec` section 3, I2, the rollback's leave excepted by name), that every
+wait of a pending leave hears a join (I3), and that every frame the gate admitted is
+answered, recorded refused, or recorded as a turn the unload stopped, before the leave's
+save point is taken (I5). It guarantees that an enter naming a wire file runs that loop
+or refuses, and is never served by any other loop in its place: a worker handed no
+launcher, or an enter under a diagnostic binding, refuses before the load,
+`ConfigInvalid` naming `loop`. A serving enter naming no wire file refuses the same
+before the load, so no serving run turns without a loop. A loop that does not start,
+whose launcher refuses or whose `hello` is not the one expected, refuses after the load,
+`ConfigInvalid` naming `loop` (`BindFailed` where the fork itself fails), and the load
+rolls back (`weaver-harness-Spec` section 2.5).
 
 **Non-inheritance is the receiver's, and only the receiver can supply it.** The flag
 rides the handle rather than the open file description, so it does not cross with
@@ -882,11 +883,15 @@ gate admits waits for its turn, and a turn already running goes on to its close
 (`weaver-harness-Spec` section 4). The service sends `hold` only under the `hold`
 setting Weaver Web set for the agent, when the lines Weaver Web has not taken pass the
 buffer less its last 8 MiB, and `go` when they fall to half the buffer
-(`weaver-admin-operator-contract` section 8.5.2). **No write waits on `hold`**: the
-record's writes wait only where the service stops reading, past the full buffer, and
-then in the kernel and the writer's queue. A line on the sink that is neither is a fault
-the harness records and otherwise ignores, and the agent never reads its own record back
-on it.
+(`weaver-admin-operator-contract` section 8.5.2). **`hold` stops no write, and a turn
+waits on the record at two points and no others**: before it begins, while the service
+holds the agent (`hold` until `go`), and inside it, at a record's submit, only where the
+service has stopped reading past its full buffer and the recorder's queue has filled
+behind it (`weaver-trace-Spec` section 6). Both arise under the `hold` setting alone:
+under `mark_gap` the service never holds and never stops reading, and no turn waits
+(`weaver-admin-operator-contract` section 8.5.2). A line on the sink that is neither
+`hold` nor `go` is a fault the harness records and otherwise ignores, and the agent
+never reads its own record back on it.
 
 ## 6. Failure
 
@@ -912,8 +917,10 @@ ask, because admin answers nothing. The cases:
   past 1,048,832 bytes, lacks one of its four seals, or holds bytes that do not digest to the enter's `sha256` or parse as the canonical form with
   its `count`, or one naming `acts` under the diagnostic binding, refused before `load`
 - a sink that did not commit the handed act records within 10 seconds of the last one's
-  submit, the drain run directly after them, refused after `load` and before `Ready` as `DescriptorsUnusable`, the records
-  staying queued (`weaver-harness-Spec` section 6.1)
+  submit, as where the service, holding the agent past its full buffer, reads none
+  (`weaver-admin-operator-contract` section 8.5.2), the drain run directly after them,
+  refused after `load` and before `Ready` as `DescriptorsUnusable`, the records staying
+  queued (`weaver-harness-Spec` section 6.1)
 - an organ the enter fans out to refused, and the refusal names which organ and
   carries its reason, so the aggregate answer is one refusal rather than a report to
   parse

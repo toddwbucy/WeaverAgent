@@ -213,14 +213,14 @@ classifier that adjudicates danger from the model's disposition. The enforceable
 constraint lives in the OS, where it can be checked, rather than in a heuristic,
 where it can only be hoped for.
 
-The agent's reachable world is its own home directory and nothing more. There is
-no architectural reason to grant it any wider access to the host it runs on, and
-as standing doctrine it never holds root on that host, for its own integrity and
-safety. This completes outward what the harness charter already establishes
-inward, where the agent is never told the trace file's name and its tool surface
-cannot reach the file. Confinement is not a policy layered on top. It is the OS
-trust model the agent inherits as an ordinary user, and the home directory is the
-whole of what that user owns.
+The agent's reachable world is its own home directory and nothing more. There is no
+architectural reason to grant it any wider access to the host it runs on, and as
+standing doctrine it never holds root on that host, for its own integrity and safety.
+This completes outward what the harness charter already establishes inward, where the
+record leaves the agent's machine through the weaver-admin service and its tool surface
+cannot reach it. Confinement is not a policy layered on top. It is the OS trust model
+the agent inherits as an ordinary user, and the home directory is the whole of what that
+user owns.
 
 **Two questions hide inside the word tool and they are independent.** Who initiated
 the action, and where it was dispatched. An earlier cut of this section ran them

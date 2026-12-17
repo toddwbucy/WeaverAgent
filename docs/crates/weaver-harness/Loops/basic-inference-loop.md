@@ -262,20 +262,20 @@ The trace is a recorder, not a bus. The harness hands it content and nothing
 downstream reads its input out of it. The decoder reads from the harness. The
 trace witnesses the traffic, it does not carry it.
 
-One emission, one rendering, two holders, per `weaver-harness-PRD` section 5 and
-the working-structure ruling of 2026-08-01. The harness authors each event once,
-the durable event schema is the only schema, and the working structure holds the
-same canonical NDJSON the stream carries, so nothing is derived and nothing can
-diverge. Admission precedes the fan-out per
-`weaver-trace-PRD` section 4.2: one rendering reaches both sinks in the same act,
-the working structure lands first and is the acknowledgment, and the stream side
-trails by the writer's queue with no cadence to elect and no window to tune.
-It may never shed silently. A failing sink never slows the interior read, and the turn
-path waits on the sink only at the service's word: under a full buffer the service
-sends the worker `hold`, and the harness takes no new turn until `go`
+One emission, one rendering, two holders, per `weaver-harness-PRD` section 5 and the
+working-structure ruling of 2026-08-01. The harness authors each event once, the durable
+event schema is the only schema, and the working structure holds the same canonical
+NDJSON the stream carries, so nothing is derived and nothing can diverge. Admission
+precedes the fan-out per `weaver-trace-PRD` section 4.2: one rendering reaches both
+sinks in the same act, the working structure lands first and is the acknowledgment, and
+the stream side trails by the writer's queue with no cadence to elect and no window to
+tune. It may never shed silently. A failing sink never slows the interior read, and the
+turn path waits on the sink only under the service's `hold` setting, at two points:
+before a turn, while the service holds the agent, and inside one, where the service has
+stopped reading past its full buffer and the recorder's queue has filled
 (`weaver-harness-Spec` section 4). There is no second representation and no view this
-program takes responsibility for: Weaver Web builds the rows, the index or the front
-end it wants on the output exiting admin, and the service chains each line to the line
+program takes responsibility for: Weaver Web builds the rows, the index or the front end
+it wants on the output exiting admin, and the service chains each line to the line
 before it by sha256, so Weaver Web checks the stream as it lands
 (`weaver-admin-operator-contract` section 8.5.1).
 
@@ -346,8 +346,7 @@ Each cell names the ruling or measurement it awaits.
 - **Tee back-pressure is closed.** The tee has two sinks, the RAM working structure
   and the output stream, and the RAM copy always lands. Past the sink the election is
   the weaver-admin service's full-buffer setting, which Weaver Web owns for each agent:
-  `hold`, the default, which holds the worker and loses nothing while the service
-  stands, or `mark_gap`, which drops with the gap marked in the stream
+  `hold`, the default, which holds the worker and loses nothing while the service stands but at an unload that outlasts its deadline, or `mark_gap`, which drops with the gap marked in the stream
   (`weaver-admin-operator-contract` sections 8.5.2 and 8.5.4), on the operator's
   approval of 2026-12-17. A silent drop stays impossible. The buffer's size waits on a
   measurement at a real rate.

@@ -77,7 +77,7 @@ target, including a library, build script, example or bench.
 from systemd at descriptor 3 (`LISTEN_FDS=1`, `LISTEN_PID` its own), judged a listening
 Unix stream socket and kept close-on-exec, and one optional argument its unit passes,
 `--trace-buffer <bytes>`, the size of each agent's buffer of untaken trace lines
-(`weaver-admin-operator-contract` section 8.5.2), 16 MiB to 1 GiB, 67108864 (64 MiB)
+(`weaver-admin-operator-contract` section 8.5.2), 32 MiB to 1 GiB, 67108864 (64 MiB)
 where the unit passes none; a value outside the range refuses the start. It starts on
 nothing else. It refuses to run as root, where every grant read would answer granted. It
 resolves the connector account `weaver-admincon` by name at its start, runs
@@ -3048,8 +3048,12 @@ to: admin-sink-path-dies-at-open-site
   agent. It sends `hold` when the bytes held pass the buffer less 8 MiB under the `hold`
   setting, `go` when they fall to half, and stops reading the worker when the buffer is
   full. Under `mark_gap` it never sends `hold` and drops what does not fit, counting it.
-- **Its stop.** On `SIGTERM` it writes `end` `stopping` into every open intake's run,
-  then waits up to 30 seconds for the connector to take every agent's untaken lines
+  Where an agent's buffer is past the mark when a run's intake opens, it sends `hold` at
+  once.
+- **Its stop.** On `SIGTERM` it writes `end` `stopping` into every open intake's run and
+  closes every intake at once, so it reads no line the worker writes after the `end`:
+  that line's write fails, and the run's service ends (`weaver-harness-Spec` section 4).
+  It then waits up to 30 seconds for the connector to take every agent's untaken lines
   before it exits. What is not taken then is lost, and the operator contract section
   8.5.5 says so.
 
@@ -3253,20 +3257,23 @@ The worker binds its own coordination socket in the runtime directory, per
 worker kills its organs when it dies, per `weaver-harness-Spec` section 2, so an
 orphaned SPU never holds the device.
 
-**The agent's lifetime is its scope's, and this crate depends on no supervisor**, on
-the operator's ruling of 2026-11-07 on #166, which replaced the binding to the
-invoker's containment (the ruling of 2026-10-03 on #72). The new session leaves the
-terminal, and the start step moves itself into the agent's own scope before it makes
-the agent's cgroup (section 6.1), so every process it starts lives there. The invoker's
-end, the service's restart included, ends neither the agent nor a start step already
-moved, and root stopping the scope stops the agent, an unclean stop. This crate asks
-PID1 for one transient scope per operation that stands the start step's containment,
-the load and `install-state` (section 6.1),
-and for nothing else: no unit per agent, no restart and no supervision. The
-consequences are stated in `weaver-admin-operator-contract` section 3: a stop of the
-scope is an unclean stop that resets the next load to the latest save point, the
-invoker's execution context reaches the agent, and the invoker's cgroup limits do not.
-The same ruling reverses toddwbucy/WeaverWeb#15's binding of the agent to admin-con.
+**The agent's lifetime is its scope's, and this crate depends on no supervisor**, on the
+operator's ruling of 2026-11-07 on #166, which replaced the binding to the invoker's
+containment (the ruling of 2026-10-03 on #72). The new session leaves the terminal, and
+the start step moves itself into the agent's own scope before it makes the agent's
+cgroup (section 6.1), so every process it starts lives there. The invoker's end ends
+neither the agent nor a start step already moved, and root stopping the scope stops the
+agent, an unclean stop. **The service's stop or restart is the one invoker's end that
+ends the agent**, on the operator's approval of 2026-12-17: it holds the record of every
+loaded agent, so its end fails each run's next record, and the run ends unclean,
+answering no `Left` (section 5). This reverses #166's guarantee that the service's
+restart ends no agent. This crate asks PID1 for one transient scope per operation that
+stands the start step's containment, the load and `install-state` (section 6.1), and for
+nothing else: no unit per agent, no restart and no supervision. The consequences are
+stated in `weaver-admin-operator-contract` section 3: a stop of the scope is an unclean
+stop that resets the next load to the latest save point, the invoker's execution context
+reaches the agent, and the invoker's cgroup limits do not. The same ruling reverses
+toddwbucy/WeaverWeb#15's binding of the agent to admin-con.
 
 **A failed dial is answered from the worker's own exit, which the start step can read.**
 The invocation is the worker's parent until it exits, so where the dial's bound expires
@@ -3864,12 +3871,13 @@ rulings of 2026-11-07 and 2026-11-09 on #166).
   `BoundaryUnverified`, naming what the request answered or that no move followed, and
   makes nothing.
 - **What it keeps:** the agent lives until `unload`, `force-unload`, root stopping its
-  scope, or its own processes ending. The invoker's end, a connector's restart
-  included, ends neither the agent nor a start step already in its scope. Sudo relays
-  `SIGTERM` to admin when the invoker's unit stops, and admin ignores it, as it ignores
-  every terminating signal from its first instruction (section 2). Root stopping
-  the scope ends every process of the agent, an unclean stop whose next load resets to
-  the latest save point.
+  scope, or its own processes ending. The invoker's end, a connector's restart included,
+  ends neither the agent nor a start step already in its scope. The service's stop or
+  restart ends every loaded agent's run, since it holds each run's record (section 5).
+  Sudo relays `SIGTERM` to admin when the invoker's unit stops, and admin ignores it, as
+  it ignores every terminating signal from its first instruction (section 2). Root
+  stopping the scope ends every process of the agent, an unclean stop whose next load
+  resets to the latest save point.
 - **The scope's end is its emptiness:** no verb removes a scope. A start step that
   refuses or rolls back exits and leaves the scope empty, and PID1 stops and collects
   it, the empty cgroup beneath it with it (measured, below). A run end empties it the
@@ -4289,7 +4297,7 @@ scope.
 | D3 | **On every path, the agent's cgroup and every cgroup above it to the mount's root are root's**, and the floor checks it. | PID1's scope, and #166's guard |
 | D4 | **The scope's end is its emptiness.** No verb removes a scope, and no refused or killed start step leaves one standing past its own exit. | PID1's collection (`CollectMode=inactive-or-failed`) |
 | D5 | **One path.** A load from an operator's shell and one from the service's unit take the same step to the same deterministic path, and a scope of another name the operator wraps a load in changes nothing. | the scope step |
-| D6 | **The agent ends only by `unload`, `force-unload`, root stopping its scope, or its own processes ending.** The invoker's end ends neither the agent nor a start step already moved. Sudo relays `SIGTERM` to its child when the invoker's unit stops, and the start step ignores it from its first instruction (section 2). | the scope, outside every invoker's containment, and section 2's ignored signals |
+| D6 | **The agent ends only by `unload`, `force-unload`, root stopping its scope, or its own processes ending.** The invoker's end ends neither the agent nor a start step already moved, save the service's stop or restart, which ends the agent's run because it holds the run's record (section 5). Sudo relays `SIGTERM` to its child when the invoker's unit stops, and the start step ignores it from its first instruction (section 2). | the scope, outside every invoker's containment, and section 2's ignored signals |
 | D7 | **At most one scope per agent.** The name is the agent's, PID1 refuses a second unit of that name, and the agent's locks order the start steps. | PID1, and section 3's locks |
 
 **The state table.** One per agent, for the agent's cgroup (`A`) and its `tools/` leaf
