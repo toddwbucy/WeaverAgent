@@ -996,8 +996,10 @@ struct TurnRow {
 /// marker that the table stood when it was written, lands one. `channel` is
 /// `source.route`, `dialer` `source.dialer`, `conversation` the pair's string
 /// or null, `loop` the `loop` pair's string; each is null where its pair is
-/// absent, as on Loop 0's own turn. A pair that does not read as its shape
-/// refuses the distillate.
+/// absent, as on Loop 0's own turn. `source` and `loop` stand together or
+/// not at all, since only Loop 0's own turn has neither. A pair that does not
+/// read as its shape, or one of the two without the other, refuses the
+/// distillate.
 fn turn_row(distillate: &Distillate) -> Result<Option<TurnRow>, CustodyFault> {
     if distillate.kind != "turn.started" {
         return Ok(None);
@@ -1010,9 +1012,12 @@ fn turn_row(distillate: &Distillate) -> Result<Option<TurnRow>, CustodyFault> {
     };
     let conversation: Option<String> =
         serde_json::from_str(conversation).map_err(|_| refused("conversation"))?;
+    if pair(distillate, "loop").is_some() != pair(distillate, "source").is_some() {
+        return Err(refused("source and loop together"));
+    }
     let loop_name: Option<String> = match pair(distillate, "loop") {
         None => None,
-        Some(name) => Some(serde_json::from_str(name).map_err(|_| refused("loop"))?),
+        Some(name) => Some(serde_json::from_str::<String>(name).map_err(|_| refused("loop"))?),
     };
     let (channel, dialer) = match pair(distillate, "source") {
         None => (None, None),

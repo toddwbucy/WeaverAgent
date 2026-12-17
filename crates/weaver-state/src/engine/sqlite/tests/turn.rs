@@ -217,6 +217,83 @@ fn a_turn_started_whose_source_does_not_read_refuses_whole() {
     assert!(turn_rows(&store).is_empty());
 }
 
+/// One case of the guards' test: what it is, its turn, and its pairs.
+type Case<'a> = (&'a str, &'a str, Vec<(&'a str, &'a str)>);
+
+/// **Each guard on a `turn` row refuses the whole event** (`weaver-state-Spec`
+/// section 3): a second `turn.started` of a turn already holding its row, a
+/// `conversation` that is no string or null, a `loop` that is no string, a
+/// `dialer` past `u32`, and `source` without `loop` or `loop` without
+/// `source`. None lands its event, and the row the turn holds stands.
+/// Perturbations: drop the table's `PRIMARY KEY`, read `conversation` or
+/// `loop` as any value, cast the dialer truncating, or land a partial pair,
+/// and the matching case lands.
+#[test]
+fn each_guard_on_a_turn_row_refuses_the_whole_event() {
+    let mut store = landed_all(&record("s-1", "r-1"));
+    let held = store.held().unwrap();
+    let rows = turn_rows(&store);
+    let source = r#"{"dialer":1000,"groups":[1000],"route":2}"#;
+    let past_u32 = r#"{"dialer":4294967296,"groups":[1000],"route":2}"#;
+    let cases: [Case<'_>; 6] = [
+        (
+            "a second start of t-1",
+            "t-1",
+            vec![
+                ("conversation", "null"),
+                ("loop", "\"gate\""),
+                ("source", source),
+            ],
+        ),
+        (
+            "a conversation of 5",
+            "t-9",
+            vec![
+                ("conversation", "5"),
+                ("loop", "\"gate\""),
+                ("source", source),
+            ],
+        ),
+        (
+            "a loop of 5",
+            "t-9",
+            vec![("conversation", "null"), ("loop", "5"), ("source", source)],
+        ),
+        (
+            "a dialer past u32",
+            "t-9",
+            vec![
+                ("conversation", "null"),
+                ("loop", "\"gate\""),
+                ("source", past_u32),
+            ],
+        ),
+        (
+            "a source without a loop",
+            "t-9",
+            vec![("conversation", "null"), ("source", source)],
+        ),
+        (
+            "a loop without a source",
+            "t-9",
+            vec![("conversation", "null"), ("loop", "\"gate\"")],
+        ),
+    ];
+    for (sequence, (what, turn, pairs)) in cases.into_iter().enumerate() {
+        let refused = store.land(&distillate(
+            "s-1",
+            "r-1",
+            Some(turn),
+            "turn.started",
+            100 + i64::try_from(sequence).unwrap(),
+            &pairs,
+        ));
+        assert!(refused.is_err(), "{what} lands: {refused:?}");
+        assert_eq!(store.held().unwrap(), held, "{what} landed its event");
+        assert_eq!(turn_rows(&store), rows, "{what} moved the rows");
+    }
+}
+
 /// **A named query reads the history across sessions; the standing asks keep
 /// the opener's** (`weaver-state-Spec` section 3, the operator's ruling of
 /// 2026-12-16 at 18:43 UTC): a proven query joining `turn`, `event`,

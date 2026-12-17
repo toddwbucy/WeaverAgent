@@ -286,9 +286,12 @@ before the table stood (`weaver-trace-Spec` section 3), so the record's own mark
 decides, and no row is ever derived from an older event.
 So every history row reaches its turn's channel and conversation through `(run, turn)`,
 and a turnless event has neither. **The row rebuilds from the record alone**, from its
-`turn.started` by the same marker, so a rebuild stands what a restore holds, a save
+`turn.started` by the same marker: its keys `run` and `turn` and its values `channel`,
+`dialer`, `conversation` and `loop`, so a rebuild stands what a restore holds, a save
 point taken before the table included: its turns' records carry no `conversation`, and
-it restores with an empty `turn` (section 4). **The save point carries `turn`**, on the
+it restores with an empty `turn` (section 4). `event_id` is not rebuilt: it is the
+store's own row number of the event, which turns on the election and on earlier
+retirements. **The save point carries `turn`**, on the
 operator's ruling of 2026-12-16 at 18:43 UTC, since a save point is the whole database
 serialized. **The current conversation of
 each channel is not a store row**: it is admin's setting, kept in the territory, and on

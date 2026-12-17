@@ -147,14 +147,6 @@ pub(crate) fn stand_tables(
     Ok(())
 }
 
-/// **Prove every named query**, per `weaver-state-Spec` section 3, on a
-/// scratch connection standing the schema and never the live one, so a proof
-/// touches no holdings. The scratch is a fresh store's, holding the store's
-/// own tables beside the declared ones as the live connection does, so the
-/// authorizer, and not a missing table, is what refuses a read of `field`,
-/// `measurement` or `series` and admits the history, `turn`, `event`,
-/// `message` and `part` ([`HISTORY_TABLES`]). Answers the proven queries in the file's order, or the first
-/// that does not prove.
 /// **The store's tables a named query may read**, across every session the
 /// store holds, on the operator's ruling of 2026-12-16 at 18:43 UTC
 /// (`weaver-state-Spec` section 3). The standing asks keep the opener's
@@ -180,6 +172,14 @@ fn query_admits(declared: &BTreeSet<String>, action: &AuthAction<'_>) -> bool {
     }
 }
 
+/// **Prove every named query**, per `weaver-state-Spec` section 3, on a
+/// scratch connection standing the schema and never the live one, so a proof
+/// touches no holdings. The scratch is a fresh store's, holding the store's
+/// own tables beside the declared ones as the live connection does, so the
+/// authorizer, and not a missing table, is what refuses a read of `field`,
+/// `measurement` or `series` and admits the history, `turn`, `event`,
+/// `message` and `part` ([`HISTORY_TABLES`]). Answers the proven queries in
+/// the file's order, or the first that does not prove.
 pub(crate) fn prove_queries(
     scratch: &Connection,
     schema: &SchemaFile,
