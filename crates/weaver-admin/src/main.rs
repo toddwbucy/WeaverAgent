@@ -1847,6 +1847,10 @@ enum Observation {
 // worker uid a test's dial expects where no account resolves, set to a uid
 // the suite's stand-in listener is not, to stand a wrong peer.
 #[cfg(test)]
+thread_local! {
+    static TEST_WORKER_UID: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
+}
+
 #[cfg(test)]
 thread_local! {
     /// **Test-only: the inventories the next takes answer, in order**, in
@@ -1863,10 +1867,6 @@ thread_local! {
     /// a test reads what a verb does once its run stood.
     pub(crate) static TEST_LOAD_STANDS: std::cell::Cell<bool> =
         const { std::cell::Cell::new(false) };
-}
-
-thread_local! {
-    static TEST_WORKER_UID: std::cell::Cell<Option<u32>> = const { std::cell::Cell::new(None) };
 }
 
 /// **The coordination socket dialed, its peer judged the agent's worker**
