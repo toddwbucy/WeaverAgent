@@ -20,7 +20,7 @@ same ruling.
 The agreement over the program's outward boundary, as the operator's rulings of
 2026-10-03 on #50 draw it: the `weaver-admin` command lines a caller may run and the
 answer each prints, how the program's one output leaves it and where it lands, and the
-trace relay's read-only stream to the one declared reader. It is read alongside
+trace's way out to Weaver Web through the service (section 8.5). It is read alongside
 `weaver-admin-PRD`, whose section 8 names the interface.
 
 It carries no representation beyond the two format rulings of sections 2 and 3. Those
@@ -47,48 +47,46 @@ to: weaver-admin
 The second party is the operator, one person in the operator role, per
 `weaver-admin-PRD` section 7: at a root shell a human holding sudo, and through a sudo
 rule the operator installs, the service `weaver-admin-service` acting for that person
-under the weaver-admin account, a system account and never the operator's, at the ask
-of the box's admin-con (section 8). Human and machine accounts stay separate, on the
+under the weaver-admin account, a system account and never the operator's, at the ask of
+the box's admin-con (section 8). Human and machine accounts stay separate, on the
 operator's ruling of 2026-10-03 on #50: the service holds only fixed lines, so it can
 write none of the operator's files, and WeaverWeb's audit names the person while the
-box's record names the service uid sudo reports. **One weaver-admin account serves
-every agent on the box**, `weaver-admin`, on the operator's rulings of 2026-11-26, which
-move the rule and the reader off the box's admin-con account, `weaver-admincon`, of the
-rulings of 2026-11-10. It holds the fixed lines of each agent whose sudo rule names it
-and is that agent's trace reader. The admin-con account holds no rule, no group of an
-agent's and no reader role, and reaches the agent through the service's socket alone.
-Neither is in any gate rule, the box's gate-con account being the one caller
-`weaver-gate-world-contract` section 1 names, so no account reaches another's door.
-Least privilege holds of what the weaver-admin account can do and not of how many
-agents it reaches: it holds the agents' fixed lines and their read-only doors and
-nothing else, for the reason `weaver-admin-Spec` section 2 states. An agent laid before
-the gate's door, whatever its rule names, has no gate group and is made again
-(`weaver-admin-Spec` section 6). The graph carries no node for a
-principal outside the program, so the party is named in prose and the missing category
-is registered rather than improvised.
+box's record names the service uid sudo reports. **One weaver-admin account serves every
+agent on the box**, `weaver-admin`, on the operator's rulings of 2026-11-26, which move
+the rule and the reader off the box's admin-con account, `weaver-admincon`, of the
+rulings of 2026-11-10. It holds the fixed lines of each agent whose sudo rule names it,
+and the service under it is the custodian of that agent's trace (section 8.5). The
+admin-con account holds no rule, no group of an agent's and no role of its own, and
+reaches the agent through the service's socket alone. Neither is in any gate rule, the
+box's gate-con account being the one caller `weaver-gate-world-contract` section 1
+names, so no account reaches another's door. Least privilege holds of what the
+weaver-admin account can do and not of how many agents it reaches: it holds the agents'
+fixed lines and their traces until Weaver Web takes them, and nothing else, for the
+reason `weaver-admin-Spec` section 2 states. An agent laid before the gate's door,
+whatever its rule names, has no gate group and is made again (`weaver-admin-Spec`
+section 6). The graph carries no node for a principal outside the program, so the party
+is named in prose and the missing category is registered rather than improvised.
 
 ## 1. The boundary
 
-**This contract binds three crossings: the command lines, the sink, and the trace
-door.** **The command lines** are `weaver-admin <verb> <agent>` run as root, at a root
-shell or through a sudo rule the operator installs as the box's own boundary, which
-names the weaver-admin account and the exact command lines for this agent and allows
-no caller-chosen argument, per `weaver-admin-Spec` section 2. An executed program is no
+**This contract binds two crossings: the command lines and the trace's way out.** **The
+command lines** are `weaver-admin <verb> <agent>` run as root, at a root shell or
+through a sudo rule the operator installs as the box's own boundary, which names the
+weaver-admin account and the exact command lines for this agent and allows no
+caller-chosen argument, per `weaver-admin-Spec` section 2. An executed program is no
 seam by the Working Process test, and what this contract fixes is which lines exist and
 what each prints. **The wire between WeaverWeb and its connector is WeaverWeb's**:
 WeaverWeb sends admin-con an abstract verb, admin-con asks the service for it on the
 service's socket (section 8), the service runs the one fixed command line it names, and
-no command crosses a network. **The sink** is a real crossing:
-admin passes the sink handle across the boundary and the program writes through it,
-something of the operator's stands behind it, and neither side sees the other's
-interior. **The trace door** is the relay's door, standing only for a file sink,
-reachable by the agent's own access group alone and admitting exactly one declared
-reader, whose identity the box verifies and the caller never asserts. Where it stands
-and how it is reached are `weaver-admin-Spec` section 6's. **Section 8 states a fourth, the
-service's socket**, on the operator's rulings of 2026-11-26: the command lines and the
-trace door stand behind it, the service being the caller of the one and the reader of
-the other. None is network ingress, and
-none breaches anything Gate holds, on the grounds `weaver-admin-PRD` section 3 states.
+no command crosses a network. **The trace's way out** is a real crossing, on the
+operator's approval of 2026-12-17: admin hands the program a connection to the service
+as its sink and the program writes its record through it, the service holds the record
+as its custodian, and the connector carries it to Weaver Web, which never calls in.
+Neither side sees the other's interior (section 8.5, `weaver-admin-Spec` section 5).
+**Section 8 states a third, the service's socket**, on the operator's rulings of
+2026-11-26: the command lines and the trace's way out stand behind it, the service being
+the caller of the one and the custodian of the other. None is network ingress, and none
+breaches anything Gate holds, on the grounds `weaver-admin-PRD` section 3 states.
 
 ## 2. What crosses in
 
@@ -164,13 +162,9 @@ the agent, model loading included, or unset. The invoker's cgroup limits no long
 contain the agent, which runs in its own scope. That is the invoker's install's to
 provide (the operator's ruling of 2026-11-09 on #166).
 
-**At the trace door, one request line**: a byte offset on a record boundary and the
-digest of the record before it, the shape `TraceRequest` of `weaver-types-Spec` section
-3.1, from the one `trace-reader` the agent's boundary file declares, the weaver-admin
-account, under which the service dials it for the connector (section 8.5). Every other
-caller is refused: one outside the agent's access group by the box before the relay sees
-it, and one inside the group but not the reader by the relay, which logs it. The newest
-connection from the reader replaces the old.
+**On a trace connection, two kinds of line**: `from`, naming the first line of the
+agent's feed the connector wants, and `taken`, naming the last line Weaver Web has
+stored (section 8.5.3). Neither reaches the agent.
 
 The record is one-way by construction, so what an operator decides after reading it
 re-enters by a command line rather than by answering on this boundary.
@@ -180,73 +174,70 @@ re-enters by a command line rather than by answering on this boundary.
 **The output stream, which is the program's one output.** Per the human's ruling of
 2026-08-01: the program tees the exact content of the working structure to an NDJSON
 stream, one event per line, authored against the durable event schema `weaver-trace`
-owns, and hands it to the operator. **Durability is the operator's responsibility and
-not the program's.** Retention, indexing, persistence, and every view built on the
-record are backend work, served by separate tooling on the operator's own compute,
-addressed to that operator's specific needs, and outside this program entirely.
+owns. On the operator's approval of 2026-12-17 the stream goes to Weaver Web, its one
+customer, through the service (section 8.5). **Durability is Weaver Web's and not the
+program's**: retention, indexing, persistence and every view built on the record are
+Weaver Web's, and the decision to keep a trace is the operator's, made there. The
+program holds no trace on disk, and every agent sends its trace.
 
-**What the program promises is the tee, and the promise states its own bounds.**
-What reaches the stream is in order and identical in content to what the working
-structure holds. What can fail to reach it is bounded and named, twice and no more.
-The writer's queue trails the working structure and its tail is forfeited to process
-death, per `weaver-trace-PRD` section 4.2, an abrupt exit covering nothing the queue
-still held. And under sustained pressure from a slow sink the stream side does what
-the tee back-pressure election rules, blocking the emitter, shedding with the gap
-marked in the stream, or detaching with the detachment marked, an election the spec
-seat takes against a real consumer at a real rate and nothing this contract
-pre-decides. Nothing is ever shed silently: a stream that lost events says so in the
-stream, so a record with no marks and a record that lost something are never
-confusable, and a silent drop is a broken build rather than a policy.
+**What the program promises is the tee, and the promise states its own bounds.** What
+reaches the stream is in order and identical in content to what the working structure
+holds. What can fail to reach it is bounded and named, twice and no more. The writer's
+queue trails the working structure and its tail is forfeited to process death, per
+`weaver-trace-PRD` section 4.2, an abrupt exit covering nothing the queue still held.
+And the service holds the lines Weaver Web has not taken in RAM alone, so a service that
+stops, or a machine that loses power, loses them (section 8.5.5). When Weaver Web falls
+behind, the agent holds by default and loses nothing, or, where Weaver Web set
+`mark_gap`, drops what does not fit and marks the gap (section 8.5.2). Nothing is ever
+shed silently: a stream that lost events says so in the stream, so a record with no
+marks and a record that lost something are never confusable, and a silent drop is a
+broken build rather than a policy.
 
-**Where the stream lands is the operator's declaration.** The sink is named in the
-agent's configuration, validated by admin at load like every other field, and the
-stream is connected to it under root, the role's principal. A file, a pipe, and a socket
-into the operator's tooling are all conforming sinks, and the program treats them
-alike: it writes the stream and holds no opinion about what stands behind the
-handle. Whatever its kind, the sink stands in the agent's territory, and only a file
-sink is served through the trace door. The mechanism is the Spec's. **The declaration itself lives in the agent's
-territory**, root's, on the operator's ruling of 2026-10-07 on #1: the operator writes
-it, the weaver-admin account reads it and never writes it, and admin reads it only as part of the
-territory it has judged. Its path, how the operator edits it and how each party reaches
-it are `weaver-admin-Spec` section 9's.
+**Where the stream lands is fixed, and no declaration names it.** Admin connects the
+stream to the service under root, the role's principal, at every load
+(`weaver-admin-Spec` section 5): the program writes the stream and holds no opinion
+about what stands behind the handle. The declaration names no sink, and one that still
+names `trace-sink` refuses. **The declaration itself lives in the agent's territory**,
+root's, on the operator's ruling of 2026-10-07 on #1: the operator writes it, the
+weaver-admin account reads it and never writes it, and admin reads it only as part of
+the territory it has judged. Its path, how the operator edits it and how each party
+reaches it are `weaver-admin-Spec` section 9's.
 
 **Custody survives the ruling and survives the recut.** The agent principal does not
-reach
-the stream's sink, per the boundary `weaver-admin-PRD` section 2 verifies, so the
-record's exclusion of the agent does not depend on who persists it. What the recut of
-2026-08-05 changed is the principal holding the handle, from a service account to
-root, which narrows the set of parties that can reach the record rather than widening
-it. What it did not change is the direction of the exclusion: the agent writes
-through a handle and reaches nothing behind it.
+reach the stream once written: the service holds it under its own account, and sends the
+worker nothing of it (`weaver-admin-Spec` section 5), so the record's exclusion of the
+agent does not depend on who persists it. What the recut of 2026-08-05 changed is the
+principal holding the handle, from a service account to root, which narrows the set of
+parties that can reach the record rather than widening it. What it did not change is the
+direction of the exclusion: the agent writes through a handle and reaches nothing behind
+it.
 
-**For a command line, one answer object on standard output**: one `lifecycle-answer`
-or one `lifecycle-refusal` in the floor's rendering, the exit status agreeing with it,
-per `weaver-admin-Spec` section 2. `read-loop` alone writes more: its object on one line
+**For a command line, one answer object on standard output**: one `lifecycle-answer` or
+one `lifecycle-refusal` in the floor's rendering, the exit status agreeing with it, per
+`weaver-admin-Spec` section 2. `read-loop` alone writes more: its object on one line
 and, where the object names a laid loop, exactly the file's bytes after it
 (`weaver-admin-Spec` section 4). That pair, the granted lines and the output each
 prints, is this repository's interface to a connector, and nothing else is. **Its bounds
 are named.** The object is at most 64 KiB. Exit 0 is an answer and 1 a refusal, and any
 other status, or a status with no object, is a fault the caller answers by reading the
 next `show`. **`show` names the run's constituents** where a run holds the agent's run
-lock, on toddwbucy/WeaverWeb#15: the process id of every one of them, the worker, the
-state member and the trace relay, so a caller can check that each sits in its own
-containment at every load. They are absent where no run stands. **`Unloaded` means
-nothing resident**, and `show` prints it only once the run lock is free and no process
-of an ended run still stands (`weaver-admin-Spec` section 6.1), printing `InTransition`
-naming them where one does. While any
-constituent still holds it and no worker answers, a run that never entered or one
-ending, `show` prints `InTransition` with the constituents named (`weaver-admin-Spec`
-section 5), in the answer's optional `constituents` field (`weaver-types-Spec` section
-3.1). Standard error carries
-human-readable diagnostics no caller parses. A
-`load` answers once the agent is up or refused, within admin's own bound of 900 seconds
-by default on the agent's start, which a caller's bound must exceed, after any
-publication of recovered files from an unclosed run, which is bounded by their size and
-not by time. A load whose agent does not start inside that bound rolls back before it
-answers, within the rollback's bound `weaver-admin-Spec` section 3 states (a load's
-rollback), which includes the wait for the agent's processes to end. **An invocation finishes even when its
-caller disappears**, its outcome recorded in the agent's `admin.log`, so a caller that
-gives up reads the outcome from the next `show`.
+lock, on toddwbucy/WeaverWeb#15: the process id of every one of them, the worker and the
+state member, so a caller can check that each sits in its own containment at every load.
+They are absent where no run stands. **`Unloaded` means nothing resident**, and `show`
+prints it only once the run lock is free and no process of an ended run still stands
+(`weaver-admin-Spec` section 6.1), printing `InTransition` naming them where one does.
+While any constituent still holds it and no worker answers, a run that never entered or
+one ending, `show` prints `InTransition` with the constituents named
+(`weaver-admin-Spec` section 5), in the answer's optional `constituents` field
+(`weaver-types-Spec` section 3.1). Standard error carries human-readable diagnostics no
+caller parses. A `load` answers once the agent is up or refused, within admin's own
+bound of 900 seconds by default on the agent's start, which a caller's bound must
+exceed, after any publication of recovered files from an unclosed run, which is bounded
+by their size and not by time. A load whose agent does not start inside that bound rolls
+back before it answers, within the rollback's bound `weaver-admin-Spec` section 3 states
+(a load's rollback), which includes the wait for the agent's processes to end. **An
+invocation finishes even when its caller disappears**, its outcome recorded in the
+agent's `admin.log`, so a caller that gives up reads the outcome from the next `show`.
 
 **The agent's lifetime is its own scope's**, on the operator's ruling of 2026-11-07 on
 #166, which replaced the binding to the containment a load ran in (the rulings of
@@ -266,27 +257,10 @@ resource limit on the scope, so the host's defaults apply, and a limit across th
 agents' scopes is later fleet work. The service's units are act one's code stack's
 (section 8.4 states what they must meet).
 
-**At the trace door, the record as a read-only stream**: the relay writes a header line
-naming the file's identity (device, inode, and birth time where the filesystem reports
-it) and its length at the relay's size read, the end of the last record complete at
-that read and so a record boundary (#88), then the trace's own lines from
-the verified position exactly as written, following new lines with a heartbeat while
-idle, every added line a `TraceLine` of `weaver-types-Spec` section 3.1. It serves
-the file the loaded run opened, so a rotation of the sink's path changes
-nothing it reads and reaches the reader as a new identity in the next run's header, ends
-the stream on a truncation rather than smoothing it over, and refuses a position that
-does not verify before a byte is sent. **The length places a boundary for a reader that
-reads only through the door**: where the file's complete records ended at the relay's
-size read, once the request's position verified, so it can bound a backfill or close a
-replay at that moment. Every record past it completed at or after the read. **It is a
-lower bound for the reader**: a record past it may have completed before the header
-reached the reader, or before the reader's next act. A reader bounding an act of its own
-(a verb's invocation) places the act by the trace's own events, the act's event, never
-by the length alone. A boundary mid-stream is taken by a new request: the newest
-connection from the reader replaces the old, so a reconnect yields a fresh header and
-its length, and no other line carries one.
-A reader of the record this way reads the file through no grant of its own,
-so the territory's layout gives it nothing.
+**On a trace connection, the agent's feed**: its lines in number order, each chained to
+the one before by sha256, the record's own events among them byte for byte, with `gone`
+and `idle` as section 8.5.3 states. A line stays held until Weaver Web reports it taken.
+A reader places an act of its own by the trace's own events, the act's event.
 
 **The stream is also the program's one fault carrier,** per the fault-carrier
 ruling of 2026-08-01. A fault the worker survives rides it as the `fault` event of
@@ -301,7 +275,7 @@ comes back by running a verb, per section 6.
   no cadence to elect and no window to tune.
 - The stream's order is independent of any invocation's lifetime. An operator's verb
   answers and its process exits while the stream continues, because the writer is
-  the worker's and the sink is held by whatever the operator put behind it.
+  the worker's and the stream is held by the service (section 8.5).
 - The request-ordering rules this section carried retired with the socket. What
   ordered two asks was one connection serving them in turn, and what orders them now
   is that each is a process the operator starts, per `weaver-admin-Spec` section 3.
@@ -489,116 +463,109 @@ envelope).
 
 ## 5. Failure
 
-**At the sink, one failure.** A sink that cannot be opened refuses the load, per
-`weaver-admin-PRD` section 4.1 step 4, and a sink that fails mid-run is the tee's
-bounded loss of section 3 rather than a refusal, because a run does not stop for its
-reader.
+**At the sink, two failures.** A sink that cannot be opened, the service not standing or
+refusing the intake, refuses the load `DescriptorsUnusable` naming the service
+(`weaver-admin-Spec` section 5). A sink that fails mid-run, the service stopping or
+dying, fails the run's next record, and its service ends (`weaver-harness-Spec` section
+4): a run does not serve on without its record. A Weaver Web that falls behind is
+neither: the agent holds or marks the gap, as Weaver Web set it (section 8.5.2).
 
 **At a command line, the floor's refusals**, per `weaver-admin-Spec` section 3: a verb
 arriving while another invocation holds this agent's invocation lock refuses
 `InvocationInFlight` before touching anything, `force-unload` alone excepted, which
 joins, waits or escalates per section 4, and `show` then answers by the ladder above. A
 second `load` of a running agent answers `AgentRunning` and touches nothing, a load
-never ending an existing run, whether or not that run ever entered. A missing or
-malformed boundary file refuses `ConfigInvalid` naming `roles.toml`. An `unload` that
+never ending an existing run, whether or not that run ever entered. A declaration that
+still names `trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` that
 cannot pin the run lock's holder refuses `LockHolderUnknown`, and one whose worker still
 holds the run lock after the escalation refuses `WorkerWouldNotExit` and answers no
 state. An `unload` whose leave save point was reported and did not publish refuses
 `SavePointNotTaken` naming `published`, admin's own leg, and leaves the marker open for
 the next load's reset, per `weaver-admin-Spec` section 3: unlike every other leg, the
-run has ended and the save point stands unpublished in the member's room. A
-`save-point` whose publication does not land refuses `SavePointNotTaken` naming
-`published` too, the run still open, and so does one whose report names another run than
-the one the marker stands open on: its file is published as recovered, never as this
-run's save point, so no save point of this run was published (`weaver-admin-Spec` 3.0,
-the `save-point` verb's publication; #140, S17). **`SavePointTaken` is the
-hash-confirmed write** (#157): the verb answers it only once the save point's published
-copy has been read back through the territory's `save-points/` and digests to its
-manifest line, the digest the answer's report carries, and a copy that does not read
-back refuses `SavePointNotTaken` naming `published`, as does an `unload` whose leave save
-point fails the same read-back; a `load` whose publication meets one refuses
-`BoundaryUnverified`, as on any save point left in the room. The read-back proves the published
-file's bytes, as the kernel serves them, digest to the line; durability on the device
-rests on the syncs `weaver-admin-Spec` section 6 makes before it. **A member's room past 4096 finished
-names refuses `BoundaryUnverified`** at every verb that publishes (a `load`, an `unload`,
-a `save-point`), until the operator clears it (`weaver-admin-Spec` section 6; #140,
-S16). **Containment refuses in these ways** (`weaver-admin-Spec` section 6.1, #111). A
-`load` on a box without a containment that admits a child made by root and ends all of
-its processes at once (the floor is `weaver-admin-Spec` section 6.1's), one for which
-admin cannot make the agent's scope and read itself inside it within the bound
-`weaver-admin-Spec` section 6.1 states, or one whose scope is not delegated, not
-root's, or admits no child, refuses `BoundaryUnverified`,
-naming what is missing. A `load` meeting processes of an ended run still standing, in
-the agent's scope or its containment, refuses `AgentRunning`, naming them, for `unload`
-to end. An `unload` or
-`force-unload` whose agent's processes do not all end within the containment bound refuses
-`WorkerWouldNotExit`, naming them, and answers no state. Any verb after a load that
-finds, in the recorded place, a containment other than the one that load made refuses
-`BoundaryUnverified`, naming both, and acts on nothing. A recorded containment found
-gone was already removed, so a `load`, an `unload` or a `force-unload` clears the stale
-record and goes on, and `show` reads it as nothing standing and leaves the record. Where
-clearing it fails, an `unload` or a `force-unload` concludes and leaves the record, and
-a `load` refuses `BoundaryUnverified`, naming the record. A record of the containment
-that does not read refuses `BoundaryUnverified` too, and so does a load that finds a
-containment where the agent's would be made that is not root's. A run's end whose
-containment cannot be removed refuses `BoundaryUnverified`, naming it, and publishes
-nothing.
-`force-unload` takes the leave save point as
-`unload` does and ends the run whether or not it can be taken, refusing
-`SavePointNotTaken` naming `published` where it was taken and did not publish, per
-section 4.1. A `stop`
-or a `show` whose answer does not arrive within its bound refuses
-`Unanswered`, and so does a `load` meeting a run whose worker is silent, each leaving
-the run as it stands for `unload`. **Recovery from a killed invocation is the
-caller's**: admin-con asks `show` through the service, reads its facts and asks
-`unload`, which ends whatever holds the agent's run, then `load`, per
-`weaver-admin-Spec` section 3. A line a caller's
-rule does not grant never reaches the program, sudo refusing it, so it has no refusal
-here. **At the trace door, refusals before a byte is sent**: a caller outside the
-agent's access group, refused by the box before the relay sees it and so logged by no
-one here, and a member of the group that is not the declared reader, and a position that
-does not verify, each of the last two logged in the agent's `admin.log`. Where the sink
-is a pipe or a socket no relay stands, so the door is closed, and a relay that has died
-closes it until the next load, both of which a reader sees as a refused connection.
+run has ended and the save point stands unpublished in the member's room. A `save-point`
+whose publication does not land refuses `SavePointNotTaken` naming `published` too, the
+run still open, and so does one whose report names another run than the one the marker
+stands open on: its file is published as recovered, never as this run's save point, so
+no save point of this run was published (`weaver-admin-Spec` 3.0, the `save-point`
+verb's publication; #140, S17). **`SavePointTaken` is the hash-confirmed write** (#157):
+the verb answers it only once the save point's published copy has been read back through
+the territory's `save-points/` and digests to its manifest line, the digest the answer's
+report carries, and a copy that does not read back refuses `SavePointNotTaken` naming
+`published`, as does an `unload` whose leave save point fails the same read-back; a
+`load` whose publication meets one refuses `BoundaryUnverified`, as on any save point
+left in the room. The read-back proves the published file's bytes, as the kernel serves
+them, digest to the line; durability on the device rests on the syncs
+`weaver-admin-Spec` section 6 makes before it. **A member's room past 4096 finished
+names refuses `BoundaryUnverified`** at every verb that publishes (a `load`, an
+`unload`, a `save-point`), until the operator clears it (`weaver-admin-Spec` section 6;
+#140, S16). **Containment refuses in these ways** (`weaver-admin-Spec` section 6.1,
+#111). A `load` on a box without a containment that admits a child made by root and ends
+all of its processes at once (the floor is `weaver-admin-Spec` section 6.1's), one for
+which admin cannot make the agent's scope and read itself inside it within the bound
+`weaver-admin-Spec` section 6.1 states, or one whose scope is not delegated, not root's,
+or admits no child, refuses `BoundaryUnverified`, naming what is missing. A `load`
+meeting processes of an ended run still standing, in the agent's scope or its
+containment, refuses `AgentRunning`, naming them, for `unload` to end. An `unload` or
+`force-unload` whose agent's processes do not all end within the containment bound
+refuses `WorkerWouldNotExit`, naming them, and answers no state. Any verb after a load
+that finds, in the recorded place, a containment other than the one that load made
+refuses `BoundaryUnverified`, naming both, and acts on nothing. A recorded containment
+found gone was already removed, so a `load`, an `unload` or a `force-unload` clears the
+stale record and goes on, and `show` reads it as nothing standing and leaves the record.
+Where clearing it fails, an `unload` or a `force-unload` concludes and leaves the
+record, and a `load` refuses `BoundaryUnverified`, naming the record. A record of the
+containment that does not read refuses `BoundaryUnverified` too, and so does a load that
+finds a containment where the agent's would be made that is not root's. A run's end
+whose containment cannot be removed refuses `BoundaryUnverified`, naming it, and
+publishes nothing. `force-unload` takes the leave save point as `unload` does and ends
+the run whether or not it can be taken, refusing `SavePointNotTaken` naming `published`
+where it was taken and did not publish, per section 4.1. A `stop` or a `show` whose
+answer does not arrive within its bound refuses `Unanswered`, and so does a `load`
+meeting a run whose worker is silent, each leaving the run as it stands for `unload`.
+**Recovery from a killed invocation is the caller's**: admin-con asks `show` through the
+service, reads its facts and asks `unload`, which ends whatever holds the agent's run,
+then `load`, per `weaver-admin-Spec` section 3. A line a caller's rule does not grant
+never reaches the program, sudo refusing it, so it has no refusal here. **On a trace
+connection, the service's refusals** are section 8.2's and section 8.5.3's: every uid
+but the connector's refused at accept, and a malformed `from` or `taken` refused
+`ask_malformed`.
 
 The ask-side cases this section enumerated until 2026-08-05 travelled with the socket to
 `weaver-admin-PRD` section 8 and its Spec: the malformed request, the unknown agent, the
 request carrying work, and the config's registered-field failure are all still refusals,
 typed as `lifecycle-refusal` and returned by the invocation. The peer predicate is not
-among them anywhere, the trace relay judging one declared reader and the command lines
-judging nothing of the caller. An organ refusing a field it registered is still not on
-any of these lists: that refusal is the organ's, travels back through the harness on its
-own seam, and reaches the operator inside the aggregate.
+among them anywhere, the service admitting the connector's uid alone and the command
+lines judging nothing of the caller. An organ refusing a field it registered is still
+not on any of these lists: that refusal is the organ's, travels back through the harness
+on its own seam, and reaches the operator inside the aggregate.
 
 ## 6. Prohibitions
 
 **On admin.** It carries no work inward, however an invocation frames it. It reads
-nothing from a caller but the granted command line. It emits the stream to the declared
-sink, and serves the sink's file read-only through the trace relay to its one declared
-reader, and to no other reader, and it repairs, reconciles, and adjudicates nothing on
-the way through, per `weaver-admin-PRD` section 2. The relay does nothing with the
-record but read it.
+nothing from a caller but the granted command line. It hands the stream to the service,
+which holds it for Weaver Web and sends it to the connector alone, and it repairs,
+reconciles, and adjudicates nothing on the way through, per `weaver-admin-PRD` section
+2. The service does nothing with the record but number, chain, hold and send it.
 
-**On the operator's tooling.** Nothing behind the sink reaches back. The stream is
-one-way, and tooling that wants to act on what it reads comes back by running a granted
-command line. **On a connector.** It maps WeaverWeb's verbs to the service's asks
-locally, and its identity at the socket is the uid the kernel supplies and nothing it
-asserts. The `principal` a verb ask names (section 8.4) is a claim for the record, which
-authorizes nothing. It reads the record through the
-service's trace connection rather than through any grant into the territory, fanning it
-out, if at all, on WeaverWeb's side and never the box's.
-The monitoring is the outside's job and the verb is admin's, per the basic loop's
+**On the operator's tooling.** Nothing behind the sink reaches back to the agent: the
+service sends the worker only `hold` and `go`. The stream is one-way, and tooling that
+wants to act on what it reads comes back by running a granted command line. **On a
+connector.** It maps WeaverWeb's verbs to the service's asks locally, and its identity
+at the socket is the uid the kernel supplies and nothing it asserts. The `principal` a
+verb ask names (section 8.4) is a claim for the record, which authorizes nothing. It
+reads the record through the service's trace connection, reports each line Weaver Web
+has stored as taken, and fans it out, if at all, on WeaverWeb's side and never the
+box's. The monitoring is the outside's job and the verb is admin's, per the basic loop's
 section 2.
 
 ## 7. Vocabulary
 
 **Drawn from `weaver-types`:** `lifecycle-refusal` and `lifecycle-answer`, which a
-command line prints, and since 2026-10-03 (#50) `trace-stream`, the trace door's
-vocabulary, whose satellites are `weaver-types-Spec` section 3.1's `TraceRequest`,
-`TraceHeader`, `TraceLine` and `TraceControl`, with `peer-identity`, which the relay
-reads from the kernel. `authorization-predicate` stays undrawn: the relay judges one
-declared reader, not the allow-and-deny rule the gate's client boundary and the
-coordination seam share.
+command line prints, and `peer-identity`, which the service reads from the kernel at
+accept. The trace door's vocabulary, `trace-stream`, retired with the door on the
+operator's approval of 2026-12-17: the feed's lines are this contract's own (section
+8.5.1). `authorization-predicate` stays undrawn: the service admits one uid per purpose,
+not the allow-and-deny rule the gate's client boundary and the coordination seam share.
 
 **Drawn from `weaver-trace`:** the durable event schema, as the content of the
 output stream. It is drawn as published format rather than as a linked type, which
@@ -629,9 +596,6 @@ edge: draws
 from: weaver-admin-operator-contract
 to: peer-identity
 
-edge: draws
-from: weaver-admin-operator-contract
-to: trace-stream
 ```
 
 **The draw from `weaver-trace` takes no edge and the reason is stated rather than
@@ -1075,7 +1039,7 @@ that loses.
 **The service holds each agent's untaken lines in a fixed buffer in RAM**, counted as
 the bytes of the lines held with their newlines. A line is held from the moment it is
 numbered until the connector reports it taken (section 8.5.3). The buffer's size is the
-service's own configuration, `trace-buffer` (`weaver-admin-Spec` section 9), the same
+service's own configuration, `--trace-buffer` (`weaver-admin-Spec` section 1), the same
 for every agent, at least 16 MiB and at most 1 GiB, **64 MiB where it is not set**. The
 default is unmeasured, and the measured run sets it. The reasoning behind it is:
 
@@ -1215,12 +1179,12 @@ service:
   replaced. A line past 8 KiB is sent as `{"log":{"oversized":<its length>}}` and not
   carried.
 - **`through_service` is judged from the line alone**: true where an invocation's line
-  names the weaver-admin account's uid as its caller, or the relay's line names it as
-  its peer, and false otherwise. In act one the service runs the root program only on a
-  control connection's ask and is the relay's one declared reader, so that uid names
-  exactly the acts that came through this socket. An operator's own act carries the uid sudo
+  names the weaver-admin account's uid as its caller, and false otherwise. The service
+  runs the root program only on a control connection's ask, so that uid names exactly
+  the acts that came through this socket. An operator's own act carries the uid sudo
   reported, the operator's, or 0 where no sudo set one, and never the weaver-admin
-  account's, so it is false. An act that gives the service a run of its own amends this rule.
+  account's, so it is false. An act that gives the service a run of its own amends this
+  rule.
 - **A truncation or a replacement of the file** is sent as
   `{"log":{"discontinuity":"truncated"}}` or `"replaced"`, and the service then reads
   the file from its start. A replacement is a new file at the path. A truncation is
@@ -1244,7 +1208,7 @@ service:
   without `log_behind` before it, which it marks as it marks a replacement today.
   Resending toward Weaver Web stays the connector's.
 - **The newest log connection of the agent replaces the older when it opens**, and the
-  service closes the older. The log has no relay, so this rule is the service's own.
+  service closes the older, as for a trace connection (section 8.5.3).
 - **The log is judged before `open`**: it is opened and judged by every check
   `weaver-admin-Spec` section 8 makes of a log, a non-blocking open of a regular file
   among them. Which groups let the weaver-admin account pass the territory and read the
@@ -1282,7 +1246,7 @@ service:
 | A line of the feed (section 8.5.1) | the worker's line at most 4,194,304 bytes without its newline, with the three members around it | a longer line is recorded `malformed`, its bytes not carried |
 | A line the service sends on a trace connection | written whole within 10 seconds of its first byte | the connection closed. The feed keeps every line held |
 | `idle` on a trace connection | after 5 seconds with nothing sent | none |
-| An agent's buffer of untaken lines | `trace-buffer`, 64 MiB where it is not set, at least 16 MiB and at most 1 GiB (section 8.5.2) | `hold`: the worker takes no new turn, and past the last 8 MiB the service stops reading it. `mark_gap`: the line dropped, and a `gap` line once room returns |
+| An agent's buffer of untaken lines | `--trace-buffer`, 64 MiB where it is not set, at least 16 MiB and at most 1 GiB (section 8.5.2) | `hold`: the worker takes no new turn, and past the last 8 MiB the service stops reading it. `mark_gap`: the line dropped, and a `gap` line once room returns |
 | A log line carried | 8 KiB | the `oversized` marker |
 | A log line's delay | 1 second from its append, where the connector takes what is queued ahead of the line within that second | none: the service's promise, which a connector that reads more slowly than lines queue does not receive |
 | A log connection's unsent bytes | 1 MiB | closed, `refused` `log_behind` sent first where the connection takes it |
@@ -3137,3 +3101,13 @@ records and the answers above.
   (the eighth exchange) and `weaver-types-Spec` section 4.2. Weaver Web's half, asking
   `set_conversation` where the grants name the line and showing `at`, is the other
   seat's, against section 8.19.
+- The trace streamed to Weaver Web, version 11, on the operator's approval of
+  2026-12-17. Section 8.5 here states the feed, with sections 0 to 7, 8.1, 8.2, 8.6,
+  8.7, 8.8 and 8.10. `weaver-admin-Spec` sections 0 to 10 retire the trace file, the
+  trace door, the relay, its account, the trace group and `roles.toml`, and section 5
+  states the intake. `weaver-admin-harness-contract` section 5 states the two flow
+  lines, `weaver-harness-Spec` section 4 the hold at a turn's start, `weaver-types-Spec`
+  sections 2 and 3.1 retire `trace-sink` and the door's shapes, and the trace's PRD and
+  Spec state what is lost. The documents land first, in their own pull request, and the
+  code follows in its own act. Weaver Web's half, the catcher, is the other seat's,
+  against section 8.5.

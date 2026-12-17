@@ -382,44 +382,42 @@ and never dropped unwritten**: a record the harness had already written stands t
 and a reader tells the repeat by its `act`. **The one way a queued line leaves without a
 trace record is `unhandled`**, a line that fails the floor's judgment, which admin logs
 and drops (`weaver-admin-Spec` section 8). Admin never decides from the trace which
-records persisted, since it cannot read a pipe or socket sink (`weaver-admin-Spec`
-section 8).
+records persisted, since the record is the service's to hold and never admin's to read
+(`weaver-admin-Spec` sections 5 and 8).
 
 **Enter the run.** Opened by admin. Admin directs the harness to enter, supplying the
-session identity, the run reference, the kind of the binding, the trace sink handle, the
-state channel's end where the member stands, under a state-form install the sealed
-memfd of the entries, the sealed memfd of the laid schema with its sha256 and byte count
-where the declaration names one and the member stands under a serving or `Seeding`
-binding, the sealed memfd of the queued
-act records where admin hands any, the SPU instruction, the gate instruction where the
-kind declares a Gate, the state election the tee applies, which admin resolves from the
-laid schema's `[election]` since the declaration's `[state-election]` retired on the
-operator's ruling of 2026-12-11, the default election under a diagnostic binding, the
-store election
-the member stands on, resolved to the embedded engine where the declaration is silent,
-per `weaver-state-PRD` section 4, the lineage of the save point the load restores, the
-manifest's latest, marked where it was named at a restore, and none where no save
-point stands, the graceful leave's drain bound and wind-down bound as the declaration's
-`[lifecycle]` sets them, each absent where it is silent and absence meaning unbounded,
-the harness's only source for timing S4 and S5 (`weaver-admin-Spec` section 3, the
-bounds), the turn-context election, resolved to `continuous` where the declaration is
-silent and always present, which the harness only records until a code act retires it,
-context management being the loop's (`weaver-types-Spec` section 2), the loop admin found standing in the agent's own
-folder where one stands under a serving binding, the wire file's path and the sha256 of
-the bytes admin read, and none otherwise, and from the loop seam's version 6 every laid
-loop in name order, each with its name, path, sha256 and `max_decodes`, as `loops`
-(`weaver-types-Spec` section 4, `weaver-harness-Spec` section 2.5), and every
-channel's current conversation as admin keeps it, each with its `channel`,
-`conversation` and `uid`, in `channel` order, `[]` where none is set, as `conversations`
-(`weaver-admin-Spec` section 4, a channel's conversation) (`weaver-admin-Spec`
-section 4, `weaver-types-Spec` section 4), beside it and apart from it the reset, where
-the
-agent's last run did not
-end in a clean unload or was forced to end and its leave save point could not be taken,
-that run and the reason, per `weaver-admin-Spec` section 3, I4, whether or not a save point stands, the digests of the organ binaries admin
-started and of the two it hands the worker to fork, the agent's SPU and the gate, the
-digest of the declaration, as of 2026-10-03 the digest of the agent's boundary file, `roles.toml`, marked boundary and
-never constitution, and the cause, the uid sudo reports, on the operator's rulings on
+session identity, the run reference, the kind of the binding, the trace sink handle,
+which is the record's intake (`weaver-admin-Spec` section 5), the state channel's end
+where the member stands, under a state-form install the sealed memfd of the entries, the
+sealed memfd of the laid schema with its sha256 and byte count where the declaration
+names one and the member stands under a serving or `Seeding` binding, the sealed memfd
+of the queued act records where admin hands any, the SPU instruction, the gate
+instruction where the kind declares a Gate, the state election the tee applies, which
+admin resolves from the laid schema's `[election]` since the declaration's
+`[state-election]` retired on the operator's ruling of 2026-12-11, the default election
+under a diagnostic binding, the store election the member stands on, resolved to the
+embedded engine where the declaration is silent, per `weaver-state-PRD` section 4, the
+lineage of the save point the load restores, the manifest's latest, marked where it was
+named at a restore, and none where no save point stands, the graceful leave's drain
+bound and wind-down bound as the declaration's `[lifecycle]` sets them, each absent
+where it is silent and absence meaning unbounded, the harness's only source for timing
+S4 and S5 (`weaver-admin-Spec` section 3, the bounds), the turn-context election,
+resolved to `continuous` where the declaration is silent and always present, which the
+harness only records until a code act retires it, context management being the loop's
+(`weaver-types-Spec` section 2), the loop admin found standing in the agent's own folder
+where one stands under a serving binding, the wire file's path and the sha256 of the
+bytes admin read, and none otherwise, and from the loop seam's version 6 every laid loop
+in name order, each with its name, path, sha256 and `max_decodes`, as `loops`
+(`weaver-types-Spec` section 4, `weaver-harness-Spec` section 2.5), and every channel's
+current conversation as admin keeps it, each with its `channel`, `conversation` and
+`uid`, in `channel` order, `[]` where none is set, as `conversations`
+(`weaver-admin-Spec` section 4, a channel's conversation) (`weaver-admin-Spec` section
+4, `weaver-types-Spec` section 4), beside it and apart from it the reset, where the
+agent's last run did not end in a clean unload or was forced to end and its leave save
+point could not be taken, that run and the reason, per `weaver-admin-Spec` section 3,
+I4, whether or not a save point stands, the digests of the organ binaries admin started
+and of the two it hands the worker to fork, the agent's SPU and the gate, the digest of
+the declaration, and the cause, the uid sudo reports, on the operator's rulings on
 #50. The state channel's end is the harness half of the socketpair admin created at the
 member's spawn, per the operator's ruling of 2026-08-26 carried at
 `weaver-harness-state-contract`: admin couriers it and speaks on it never. Its absence
@@ -774,14 +772,13 @@ sink handle, the state channel's end where the member stands, the SPU instructio
 fan-out admits, the gate instruction the fan-out starts where the kind declares a Gate,
 the state election the tee applies, resolved from the laid schema's `[election]`, every
 kind with no payload path where the file carries none and under a diagnostic binding,
-the laid schema's bytes in a
-sealed memfd with their sha256 and byte count where the declaration names a schema and
-the member stands under a serving or `Seeding` binding, none under a diagnostic one, the
-store election the member stands on, resolved to the embedded
-engine where the declaration is silent, the turn-context election, resolved to
+the laid schema's bytes in a sealed memfd with their sha256 and byte count where the
+declaration names a schema and the member stands under a serving or `Seeding` binding,
+none under a diagnostic one, the store election the member stands on, resolved to the
+embedded engine where the declaration is silent, the turn-context election, resolved to
 `continuous` where the declaration is silent, until a code act retires it
-(`weaver-types-Spec` section 2), the loop it found standing, the wire file's path
-and the digest of the bytes it read, judged on their descriptors, and none under a
+(`weaver-types-Spec` section 2), the loop it found standing, the wire file's path and
+the digest of the bytes it read, judged on their descriptors, and none under a
 diagnostic binding alone, a serving load with no loop folder standing being refused
 `ConfigInvalid` naming `loop` before the enter (`weaver-admin-Spec` section 4), the
 lineage of the save point the load restores, its digest, the run, sequence and last turn
@@ -789,24 +786,24 @@ it covers, whether it was named at a restore, where the offline builder made it 
 record that record's session and the run and turn of its cut, resolved by admin from the
 save point's stamp and the manifest's line and never the save point's path, beside it
 and apart from it the reset, where the agent's last run did not end in a clean unload or
-was forced to end and its leave save point could not be taken, that run and the reason, whether or not
-a save point stands, on the operator's rulings of 2026-10-02 on #58, so the harness names where
-its state came from without opening anything, the digests of the organ binaries admin
-started and of the agent's SPU and the gate it hands the worker, keyed by name, the
-declaration's digest as this crate read the file at the inventory, so the run and the
-record can both name what they were built from, the operator's uid as the root's
-`operator` key names it, as of 2026-10-06, the boundary file's
-digest, so the record declares who could read the run without that file
-joining the tuple, the cause of every load, unload, save point and stop, the uid sudo reports, whether
-a leave is forced (by `force-unload` or by a load's rollback), whether it is a load's
-rollback (`Leave.rollback`, which admin sets and the harness never infers from its own
-position, per section 3), the forcing caller's cause on a join, the engine libraries'
-directory where the agent's root names one, and the intent to stop. Admin never writes the trace: it hands these facts to the harness,
-the single writer, as it hands the declaration's digest, and its own act records the same
-way, queued and handed at the next enter (section 3).
+was forced to end and its leave save point could not be taken, that run and the reason,
+whether or not a save point stands, on the operator's rulings of 2026-10-02 on #58, so
+the harness names where its state came from without opening anything, the digests of the
+organ binaries admin started and of the agent's SPU and the gate it hands the worker,
+keyed by name, the declaration's digest as this crate read the file at the inventory, so
+the run and the record can both name what they were built from, the operator's uid as
+the root's `operator` key names it, as of 2026-10-06, the cause of every load, unload,
+save point and stop, the uid sudo reports, whether a leave is forced (by `force-unload`
+or by a load's rollback), whether it is a load's rollback (`Leave.rollback`, which admin
+sets and the harness never infers from its own position, per section 3), the forcing
+caller's cause on a join, the engine libraries' directory where the agent's root names
+one, and the intent to stop. Admin never writes the trace: it hands these facts to the
+harness, the single writer, as it hands the declaration's digest, and its own act
+records the same way, queued and handed at the next enter (section 3).
 
-**Admin guarantees** that the trace sink handle it passes refers to the sink the
-session's configuration declares, that a state-form install's memfd is sealed and holds
+**Admin guarantees** that the trace sink handle it passes is a connection to the
+weaver-admin service's intake, opened for this run and admitted by the service
+(`weaver-admin-Spec` section 5), that a state-form install's memfd is sealed and holds
 the entries `install-state` judged, a table's rows judged against the laid schema among
 them, that a schema memfd is sealed and holds exactly the bytes the inventory read from
 the laid file and judged against the declaration's digest and the floor's schema
@@ -871,7 +868,25 @@ the crate cannot construct another way.
 
 **Neither party guarantees the stream's tail.** `weaver-trace-PRD` section 4.2
 forfeits the writer's queue to process death and bounds the depth by the deployment,
-so an answer to leave covers what was drained and an abrupt exit covers nothing.
+so an answer to leave covers what was drained and an abrupt exit covers nothing. The
+service holds what the writer wrote until Weaver Web takes it, in RAM alone, so a
+service that stops, or a machine that loses power, loses the lines not yet taken
+(`weaver-admin-operator-contract` section 8.5.5).
+
+**The sink carries two flow lines back, and nothing else**, on the operator's approval
+of 2026-12-17. The sink is the weaver-admin service's intake (`weaver-admin-Spec`
+section 5): the harness writes the record into it, and the service sends on it only
+`{"hold":{}}` and `{"go":{}}`, each one JSON object on one line. **A run starts
+unheld.** After `hold` the harness begins no new turn until it reads `go`: a frame the
+gate admits waits for its turn, and a turn already running goes on to its close
+(`weaver-harness-Spec` section 4). The service sends `hold` only under the `hold`
+setting Weaver Web set for the agent, when the lines Weaver Web has not taken pass the
+buffer less its last 8 MiB, and `go` when they fall to half the buffer
+(`weaver-admin-operator-contract` section 8.5.2). **No write waits on `hold`**: the
+record's writes wait only where the service stops reading, past the full buffer, and
+then in the kernel and the writer's queue. A line on the sink that is neither is a fault
+the harness records and otherwise ignores, and the agent never reads its own record back
+on it.
 
 ## 6. Failure
 
@@ -880,7 +895,7 @@ ask, because admin answers nothing. The cases:
 
 - the dialing peer's credential is not root, and the connection is refused at the
   accept before any exchange opens
-- the sink handle is absent, unusable, or does not carry the required flags,
+- the sink handle is absent, unusable, or not a connected stream socket,
   the state channel's end being no refusal ground: its absence is the leg not
   standing, per section 3
 - a `Seeding` enter naming `entries` whose memfd is absent, lacks one of its four

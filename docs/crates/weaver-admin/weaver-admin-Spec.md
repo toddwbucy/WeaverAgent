@@ -14,7 +14,7 @@ agent. Code is written against it under the gates of Working Process section 6.
 ## 0. What this document is
 
 Build instructions for `weaver-admin`: the binary's layout, the invocation's
-interface, the verb sequencing, the sink openings, the start step, the
+interface, the verb sequencing, the record's intake, the start step, the
 coordination channel's dial, and the elections a builder would otherwise invent. It is
 derived from `weaver-admin-PRD` and from the two contracts this crate is party to,
 `weaver-admin-harness-contract` and `weaver-admin-operator-contract`,
@@ -57,43 +57,40 @@ its settler.
 
 ## 1. The crate
 
-**Three binaries, and still no library surface.** The crate builds `weaver-admin`,
-since 2026-10-03 (#50) `weaver-trace-relay`, the trace door's relay of section 6, which
-belongs here because admin holds the trace's custody and its start step is the relay's
-only starter, and no other crate's layout admits it: the harness builds its two worker
-targets and `weaver-trace` is a library. The relay links nothing of admin's root code,
-being a separate `src/bin/weaver-trace-relay.rs` that shares only the floor's types, and
-it runs under the relay account and never as root. No library surface is published:
-nothing links admin, per the charter's section 7, and a `lib.rs` would be an API for a
-consumer the topology forbids. **The third is the service, `weaver-admin-service`**, on
-the operator's rulings of 2026-11-26, built to `weaver-admin-operator-contract` section
-8: a standing process under the weaver-admin account that answers the admin connector on
-one socket and runs the root program `weaver-admin` only through sudo. It belongs here
-because it is the root program's one invoker beside the operator, and it links nothing
-of the root program's: it compiles two of its files, `src/name_rule.rs`, so the two judge
-an agent's name alike, and `src/random.rs`. The instrument reads Cargo's target
-inventory, which includes both explicit declarations and targets found by convention.
-`three_binaries_and_no_library_surface` of `crates/weaver-admin/tests/manifest.rs`
-requires exactly the binaries `weaver-admin`, `weaver-trace-relay` and
+**Two binaries, and still no library surface.** The crate builds `weaver-admin` and the
+service, `weaver-admin-service`. No library surface is published: nothing links admin,
+per the charter's section 7, and a `lib.rs` would be an API for a consumer the topology
+forbids. **The service**, on the operator's rulings of 2026-11-26, is built to
+`weaver-admin-operator-contract` section 8: a standing process under the weaver-admin
+account that answers the admin connector on one socket, runs the root program
+`weaver-admin` only through sudo, and, on the operator's approval of 2026-12-17, holds
+every agent's trace as its custodian (section 5). It belongs here because it is the root
+program's one invoker beside the operator, and it links nothing of the root program's:
+it compiles two of its files, `src/name_rule.rs`, so the two judge an agent's name
+alike, and `src/random.rs`. The instrument reads Cargo's target inventory, which
+includes both explicit declarations and targets found by convention.
+`crates/weaver-admin/tests/manifest.rs` requires exactly the binaries `weaver-admin` and
 `weaver-admin-service`, permits integration test targets, and refuses every other
 target, including a library, build script, example or bench.
 
 **What the service takes from its install, beyond the contract.** It takes its socket
 from systemd at descriptor 3 (`LISTEN_FDS=1`, `LISTEN_PID` its own), judged a listening
-Unix stream socket and kept close-on-exec, and starts on nothing else. It refuses to run
-as root, where every grant read would answer granted. It resolves the connector account
-`weaver-admincon` by name at its start, runs `/usr/bin/sudo`, and names the root program
-by the resolved path of the `weaver-admin` beside its own binary, the path
-`create-agent.sh` writes into each rule. It reads only two keys of an agent's root,
-`coordination-root` for the relay's door and `territory` for `admin.log`, from a root and
-files that are root's and that no other principal can write, under the base
-`/etc/weaver/admin`. It runs sudo with an emptied environment but `PATH`, and no-new-privs
-unset, since sudo gains root by its set-user-id bit. Its own log is one JSON line per event
-on its standard error, which the unit hands the journal. After the root program exits,
-it waits at most one second for a process the root program left holding its output
-pipes, so such a process never holds the run's final line.
-A comment or alternate TOML spacing cannot change the inventory. The reverse
-relation, that nothing links admin, remains review's.
+Unix stream socket and kept close-on-exec, and one optional argument its unit passes,
+`--trace-buffer <bytes>`, the size of each agent's buffer of untaken trace lines
+(`weaver-admin-operator-contract` section 8.5.2), 16 MiB to 1 GiB, 67108864 (64 MiB)
+where the unit passes none; a value outside the range refuses the start. It starts on
+nothing else. It refuses to run as root, where every grant read would answer granted. It
+resolves the connector account `weaver-admincon` by name at its start, runs
+`/usr/bin/sudo`, and names the root program by the resolved path of the `weaver-admin`
+beside its own binary, the path `create-agent.sh` writes into each rule. It reads one
+key of an agent's root, `territory`, for `admin.log`, from a root and files that are
+root's and that no other principal can write, under the base `/etc/weaver/admin`. It
+runs sudo with an emptied environment but `PATH`, and no-new-privs unset, since sudo
+gains root by its set-user-id bit. Its own log is one JSON line per event on its
+standard error, which the unit hands the journal. After the root program exits, it waits
+at most one second for a process the root program left holding its output pipes, so such
+a process never holds the run's final line. A comment or alternate TOML spacing cannot
+change the inventory. The reverse relation, that nothing links admin, remains review's.
 
 ```graph
 node: admin-no-library-surface
@@ -115,12 +112,11 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
     src/surface.rs    the invocation's interface and the OS calls, section 2
     src/verbs.rs      load, unload, validate, stop, and rollback, section 3
     src/inventory.rs  config validation and boundary verification, section 4
-    src/sink.rs       sink resolution and opening, section 5
-    src/start.rs      the start step, the run lock and the trace relay, section 6
+    src/sink.rs       the record's intake, section 5
+    src/start.rs      the start step and the run lock, section 6
     src/channel.rs    the coordination channel's dial, section 7
     src/log.rs        the operations log, section 8
     src/name_rule.rs  the agent name rule, section 4, compiled by the service too
-    src/bin/weaver-trace-relay.rs   the trace relay, section 6, its own binary
     src/bin/weaver-admin-service.rs the service, section 2, its own binary
 
 **Edition and toolchain.** Edition 2024 on the pinned nightly, no nightly
@@ -151,8 +147,7 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
 - **Not wrapped by `nix` 0.31**: `fgetxattr`, for the delegate mark section 6.1 reads
   and the access lists the install and the gate lines judge, and `fsetxattr`, for
   weaver-admin's one access entry on the config `gate-adopt` lays (section 4), `nix`
-  0.31 exposing no extended attributes; `statx`, for the trace relay's file identity;
-  and, by system call number through `syscall`,
+  0.31 exposing no extended attributes; and, by system call number through `syscall`,
   `pidfd_open` and `pidfd_send_signal`, for the escalation's pinned signal (section 3)
   and the run end's fallback (section 6.1), and `close_range`, for the start step's
   descriptor sweep before exec (section 6).
@@ -162,12 +157,12 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
   `main.rs`'s member end), the first three again in the
   seeding spawn (`seed/process.rs`), and `setgroups`, `setresgid` and `setresuid`, the
   drop to an account (`inventory.rs`).
-- **Descriptors opened and set at the call**: `open`, `openat`, `mkfifoat`, `fchown` and
-  `fchmod`, for the logs (section 8), the trace sink and the start step's files, and
+- **Descriptors opened and set at the call**: `open`, `openat`, `fchown` and `fchmod`,
+  for the logs (section 8) and the start step's files, and
   `fcntl`, for a descriptor's status and close-on-exec flags, `F_DUPFD_CLOEXEC`, and the
   run lock's record and open-file-description locks (section 6).
 - **Sockets and readiness**: `poll`, `ppoll`, `recv`, `send` and `accept4`, in the
-  coordination channel, the service, the seeding transport and the trace relay.
+  coordination channel, the service, the seeding transport and the intake.
 - **One each**: `clock_gettime`, the monotonic clock of the serving capture window; and `kill`, the shell call's kill of its
   group (`shell.rs`) and the seeding spawn's `SIGTERM` to its child (`seed/process.rs`).
 
@@ -384,10 +379,11 @@ command line, `show` included, and the running-agent verbs A3.2 granted**, so ne
 the service nor a connector speaks on the coordination channel: that channel sits in a
 directory only root enters and checks its peer at accept, per section 7, so only a
 root-run `weaver-admin` dials it. The service's one direct contact with the agent is the
-trace door, and the connector's is the service's socket. **The only lines granted
-without a password are the agent's fixed command lines**: the service runs `sudo -n`, so
-it can run those and nothing else, any wider sudo the operator holds still asks for a
-password, and no cached credential is within the service's reach.
+record's intake, which root opens for it and hands the worker (section 5), and the
+connector's is the service's socket. **The only lines granted without a password are the
+agent's fixed command lines**: the service runs `sudo -n`, so it can run those and
+nothing else, any wider sudo the operator holds still asks for a password, and no cached
+credential is within the service's reach.
 
 **The rule names the weaver-admin account, never the operator's account**, on the
 operator's ruling of 2026-10-03 on #50, the toddwbucy/WeaverTools#6 addendum standing,
@@ -401,21 +397,19 @@ three rules at once. **Human and machine accounts stay separate**, so nothing th
 machine does runs as the person. **Least privilege**: the weaver-admin account holds the
 fixed lines and nothing else, and since root owns the declaration, the laid schema, the
 kept prompts and the published save points and the access group only reads them, a
-compromised service
-can write none of them. What it can lay is an agent's loop, only through `install-loop`,
-which judges the text and the folder and records the digest, and remove one only through
-`remove-loop`, which judges the folder and records the removed file's digest, gate-con's
-config, only
-through `gate-adopt`, which runs gate-con's own check of the answer and records the
-config's digest, a new prompt and the agent's state, only through `install-state`, which
-judges the text, records its digest and publishes a save point holding it, and the
-agent's schema, only through `lay-schema`, which judges the bytes against the frame's
-digest and the schema grammar, writes the declaration's `[state-schema]` itself, and
-never replaces a schema laid (section 4). The admin-con account
-holds no line, no group of an agent's and no reader role. **Two audit records each
-answer their own question**: WeaverWeb's audit names the operator as the person who
+compromised service can write none of them. What it can lay is an agent's loop, only
+through `install-loop`, which judges the text and the folder and records the digest, and
+remove one only through `remove-loop`, which judges the folder and records the removed
+file's digest, gate-con's config, only through `gate-adopt`, which runs gate-con's own
+check of the answer and records the config's digest, a new prompt and the agent's state,
+only through `install-state`, which judges the text, records its digest and publishes a
+save point holding it, and the agent's schema, only through `lay-schema`, which judges
+the bytes against the frame's digest and the schema grammar, writes the declaration's
+`[state-schema]` itself, and never replaces a schema laid (section 4). The admin-con
+account holds no line, no group of an agent's and no reader role. **Two audit records
+each answer their own question**: WeaverWeb's audit names the operator as the person who
 asked, and the box's record carries the service uid sudo reports as the account that ran
-it. The same account is the boundary file's `trace-reader`, per section 9, so the
+it. The same account is the custodian of the agent's trace, per section 5, so the
 service's one other contact with the agent is that same account. The box's gate-con
 account, `weaver-gatecon`, is the one caller every gate rule names, per
 `weaver-gate-world-contract` section 1, holds each agent's gate group
@@ -428,25 +422,27 @@ naming the group (section 6).
 
 **The weaver-admin account reaches every agent whose rule names it, and the reach is the
 design**, on the operator's ruling of 2026-11-10, which made it of the admin-con
-account, and his rulings of 2026-11-26, which moved it. It is the trace reader of each
-such agent, it passes each one's territory by its state group, and through its access
-group it reads its declaration, kept prompts, `admin.log`, `worker.log` and published
-save points, which are the agent's held state as bytes. It holds the fixed lines of each
-such agent. A per-agent account was proposed and overruled, for the operator's reason:
+account, and his rulings of 2026-11-26, which moved it. It is the custodian of each such
+agent's trace, holding each one's record in RAM until Weaver Web has taken it (section
+5), it passes each one's territory by its state group, and through its access group it
+reads its declaration, kept prompts, `admin.log`, `worker.log` and published save
+points, which are the agent's held state as bytes. It holds the fixed lines of each such
+agent. A per-agent account was proposed and overruled, for the operator's reason:
 WeaverWeb is the operator's console, at the level of abstraction of a hypervisor's
 management console, a Proxmox console being the operator's comparison, and it never
 faces the public. Full administrative reach over every agent on the box is the console's
 job, and per-agent accounts bound nothing, since the console holds every key.
 **Attribution survives the shared uid**, because each boundary record is the agent's
 own. `admin.log` stands in the agent's own territory and names the agent and the uid
-sudo reported on every line, per section 8. The gate and the trace relay each belong to
-one agent, so every connection that either door admits is a connection to that agent.
-What WeaverWeb's own logs carry per connection is WeaverWeb's to state, and this
+sudo reported on every line, per section 8. The gate belongs to one agent, so every
+connection its door admits is a connection to that agent, and each line of the service's
+feeds names its agent's feed by the agent (`weaver-admin-operator-contract` section
+8.5.1). What WeaverWeb's own logs carry per connection is WeaverWeb's to state, and this
 repository claims nothing for a log it does not write.
 
 **The rule moves to the weaver-admin account, behind the service's socket**, on the
 operator's rulings of 2026-11-26. The weaver-admin account is a system account,
-`weaver-admin`. The service, `weaver-admin-service`, is a third binary of this crate,
+`weaver-admin`. The service, `weaver-admin-service`, is the second binary of this crate,
 which systemd keeps standing from boot under that account. The root program is this
 crate's `weaver-admin`, which this Spec calls admin and which keeps the name until act
 two splits it. In act one the sudo rule names the weaver-admin account, one fixed line
@@ -585,8 +581,8 @@ section 3 states where that obligation lands now.
 | S5 | Graceful: winding down | invocation (unload), run | the wind-down turn | `Draining` | `Open{run}` |
 | S6 | Lowering and saving | invocation (unload), run | lower, then the save point's four legs | `Draining`, then `Lowered` | `Open{run}` |
 | S7 | Leaving (after the save point, taken or missed; the leave's outcome fixed) | invocation (unload), run | the SPU and the member released, an SPU fault met there and any recorder pressure authored, then `unload` authored, the terminal event | `Lowered` | `Open{run}` |
-| S8a | Concluding (the worker gone after answering `Left`) | invocation (the concluding caller); the run lock freed, or held by a constituent still standing (the member or the relay) | gone | gone | being written by the concluding caller |
-| S8b | Ending unconcluded (the worker gone with no `Left`: it died in S2 to S7, S9 or S10) | none, an invocation answered no `Left` having concluded nothing and released it; the run lock held by a constituent still standing (the member or the relay), or freed | gone | gone | as it stands, `Open`; S0d once the run lock frees |
+| S8a | Concluding (the worker gone after answering `Left`) | invocation (the concluding caller); the run lock freed, or held by a constituent still standing (the member) | gone | gone | being written by the concluding caller |
+| S8b | Ending unconcluded (the worker gone with no `Left`: it died in S2 to S7, S9 or S10) | none, an invocation answered no `Left` having concluded nothing and released it; the run lock held by a constituent still standing (the member), or freed | gone | gone | as it stands, `Open`; S0d once the run lock frees |
 | S9 | Unload stopped (a leave that stayed graceful, its save point not taken; the member alive, or dead with `force-unload` the recourse) | run (the invocation lock released at the refusal) | `Entered` at rest, gate lowered | `Lowered` | `Open{run}` |
 | S10 | Forcing | as the force finds it (the forced unload, below) | a tool call out interrupted (`ToolInterrupt`), the turn cancelled, the lower, the save point attempted, then S7 | `Lowered` at once, an open execution interrupted, the lower's bound running from the interrupt (section 6.1) | `Open{run}` |
 | S11 | Escalating (a worker that will not answer, so no `Left` is held; an escalation holding a `Left` concludes by its outcome row instead, section 3, the after-left wait), in two phases | (a) the ends: the invocation lock held throughout, by the `unload` a joining escalator joined or by the escalator itself where it was the holder (a sole force, a bounded `unload`), the run lock being ended; (b) after the ends: the escalator's invocation lock, taken behind the concluding holder, the run lock freed | (a) being ended; (b) gone | (a) being ended; (b) gone | (a) as it stands; (b) `Forced{run}`, by section 4's marker-write rule (under the invocation lock, a marker another run's or closed for this run left alone) |
@@ -618,7 +614,7 @@ publishes it as any run's (section 4).
 | S2 | refuse `AgentRunning` | S4, and with no turn, straight to S5 | S10, sole | a save point at rest, published at once; the `save_point` event | refuse `AgentRunning`: nothing changes on a live agent, and the run's own leave would publish over the name (the live restore is A5's) | `Idle` | refuse `AgentRunning` |
 | S3 | refuse `AgentRunning` | S4; the turn continues | S10, sole | refuse `ActivityNotAtRest` | as S2 | `Active` | refuse `AgentRunning` |
 | S4, S5, S6, S7 | refuse `InvocationInFlight` | refuse `InvocationInFlight` | joins lock-free (`JoinLeave`): the leave turns forced from where it stands (S4 to S6), or, from S7 on, the join is answered the `Left` as it stands where the harness holds it at the seal and, once the harness no longer listens, waiting for the unload's conclusion, at most 150 seconds while the run lock is held and then the escalation (the forced unload, joining); answered, it concludes (the conclusion) | refuse `InvocationInFlight` | refuse `InvocationInFlight` | the ladder of section 3: (0), `InTransition` | refuse `InvocationInFlight` |
-| S8a | refuse `InvocationInFlight` | refuse `InvocationInFlight` | refuse `InvocationInFlight` where the concluding holder's verb is `force-unload` (a sole force concluding) or `load` (a rollback concluding), by the lock rule. Where it is `unload`, split by the run lock (the forced unload, joining): held, the worker gone but a member or relay still standing, at most the leave's 150 seconds, then the escalation (S11). Free, the holder publishing, it waits for the invocation lock with no deadline and no escalation, a publication bounded by its size (section 6), then answers by the ladder, rung (iv): `Unloaded` where the agent's cgroup holds nothing, `InTransition` naming what it holds otherwise | refuse `InvocationInFlight` | refuse `InvocationInFlight` | the ladder of section 3: (0), `InTransition` | refuse `InvocationInFlight` |
+| S8a | refuse `InvocationInFlight` | refuse `InvocationInFlight` | refuse `InvocationInFlight` where the concluding holder's verb is `force-unload` (a sole force concluding) or `load` (a rollback concluding), by the lock rule. Where it is `unload`, split by the run lock (the forced unload, joining): held, the worker gone but a member still standing, at most the leave's 150 seconds, then the escalation (S11). Free, the holder publishing, it waits for the invocation lock with no deadline and no escalation, a publication bounded by its size (section 6), then answers by the ladder, rung (iv): `Unloaded` where the agent's cgroup holds nothing, `InTransition` naming what it holds otherwise | refuse `InvocationInFlight` | refuse `InvocationInFlight` | the ladder of section 3: (0), `InTransition` | refuse `InvocationInFlight` |
 | S8b | refuse `AgentRunning` while the run lock is held; freed, as S0d | ends what holds the run lock by the escalation, no worker listening (section 3, `unload` ends it, as for a run that never entered), the marker as it stands; then the S0d path, the room published as recovered | the same as `unload`, the marker as it stands, the worker's death being no operator's force | refuse `OutOfOrder`, no worker | refuse `AgentRunning` while the run lock is held, as S2; freed, as S0d | the ladder of section 3: (iii), `InTransition` with the constituents named, then (iv) | refuse `AgentRunning` while the run lock is held; freed, as S0d |
 | S9 | refuse `AgentRunning` | retry: S6, the lower being done, straight to the save point | S10, sole, the gate already lowered and no turn running: no `ToolInterrupt` and no `Lower`, straight to the save point | a save point at rest (stays S9); an `unload` may follow | as S2 | `Idle`, the gate lowered | refuse `AgentRunning` |
 | S10 | refuse `InvocationInFlight` | refuse `InvocationInFlight` | refuse `InvocationInFlight`, the holder's verb being `force-unload` | refuse `InvocationInFlight` | refuse `InvocationInFlight` | the ladder of section 3: (0), `InTransition` | refuse `InvocationInFlight` |
@@ -678,11 +674,11 @@ the latest.
 
 A declared bound that passes after the leave already turned forced (a join, the other bound, or a dead gate or SPU having turned it first) changes nothing: the leave is forced once, by whichever came first, and a bound's timer that fires late is ignored.
 
-**Transitions: a gate, an SPU or a trace relay dying inside a run**, transcribed from the contracts (`weaver-harness-gate-contract` section 5, a gate that dies; `weaver-harness-spu-contract` section 5, an SPU that dies; section 6 here, the relay's one remaining failure mode). Six cells the contracts left undefined are filled by the operator's rulings of 2026-10-09 (recorded on #1), named (A) and (B) below the table.
+**Transitions: a gate, an SPU or the trace's custodian dying inside a run**, transcribed from the contracts (`weaver-harness-gate-contract` section 5, a gate that dies; `weaver-harness-spu-contract` section 5, an SPU that dies; section 5 here and `weaver-harness-Spec` section 4, the service that holds the record stopping or dying). Six cells the contracts left undefined are filled by the operator's rulings of 2026-10-09 (recorded on #1), named (A) and (B) below the table.
 
-| State | The gate dies | The SPU dies | The trace relay dies (a file sink) |
+| State | The gate dies | The SPU dies | The service stops or dies (the record's intake ends) |
 |---|---|---|---|
-| S2 | the run serves on with no gate, the agent unreachable: a `fault` authored (the loss of reachability); a later forced unload's lower meets no answer and the harness closes its end and reaps the gate (S10); a later graceful unload turns forced by (A) | the run serves on: a `fault` authored, the worker surviving; a later request is refused `NoResidency`, and the run stands (B); a later graceful unload turns forced by (A), and its release reads `release.spu` `Unconfirmed` | the worker serves on and the trace keeps landing in the sink; the trace door is closed until the next load and nothing records it; a later unload is unaffected |
+| S2 | the run serves on with no gate, the agent unreachable: a `fault` authored (the loss of reachability); a later forced unload's lower meets no answer and the harness closes its end and reaps the gate (S10); a later graceful unload turns forced by (A) | the run serves on: a `fault` authored, the worker surviving; a later request is refused `NoResidency`, and the run stands (B); a later graceful unload turns forced by (A), and its release reads `release.spu` `Unconfirmed` | the worker's next record fails and is latched, and service ends as an organ death (`weaver-harness-Spec` section 4), the run unwinding to S8b; the lines the service held untaken are lost (`weaver-admin-operator-contract` section 8.5.5) |
 | S3 | a `fault` authored. A tool call out at the gate is closed by the harness `Killed { by: fault }`, the gate never answering it, its outcome indeterminate and never re-run automatically, the command possibly done before the worker's kill of `tools/` ended whatever of it still ran (section 6.1, and `weaver-harness-gate-contract` section 5). Where `tools/` will not empty within the containment bound, the worker ends service (section 6.1): the turn in flight closes `Stopped { reason: fault }`, its one close authored, and the run unwinds to S8b. The turn's answer to a connection the gate's death closed is a lost delivery, never a lost turn (`weaver-gate-PRD` section 13.4) | the turn in flight closes `Stopped { reason: fault }`, the SPU's `fault` recorded and the caller answered an error (B). Later requests are refused `NoResidency`, and the run stands | as in S2 |
 | S4, S5 | the leave turns forced at that moment (A): no `forced_by`, the graceful caller's cause kept. It skips the quiesce and the drain's refusals through the gate, still takes the save point, and the lower meets no answer and reaps the gate, and a tool call out still open at the gate is closed `Killed { by: fault }`, as in S3 except that inside the leave the worker kills `tools/` and does not wait (section 6.1), its outcome indeterminate and never re-run automatically (`weaver-harness-gate-contract` section 5), a gate's death never yielding `Killed { by: unload }` | S4: a turn in flight closes `Stopped { reason: fault }` and its caller is answered an error (B). S5: the wind-down, which has no dialer, closes `Stopped { reason: fault }` with no answer. Either way the leave goes on turned forced (A), the wind-down being unable to run, and still takes the save point | as in S2 |
 | S6 | the lower meets no answer: the harness closes its end and reaps the gate, inside the lower bound, 10 s (`LOWER_BOUND_MS`), and the save point's legs go on | a `fault` authored; the save point's legs go on, needing no SPU; the release reads `release.spu` `Unconfirmed` | as in S2 |
@@ -754,7 +750,7 @@ A leave that stayed graceful whose save point is not taken answers no `Left` (a 
 **The forced unload (`force-unload`): stop the work, keep the state.**
 
 - **Sole**, it taking the invocation lock: it directs `Leave{forced}` (S10). The gate is lowered at once, with no drain; the turn is cancelled and recorded as a stop with `reason: unload`; there is no wind-down; the leave save point is taken as at any unload; the SPU and the member are released, then `unload` is authored with `forced: true`, last; the answer is `Left{forced: true}`, and the force concludes (the conclusion).
-- **Joining**, the one overlap the envelope admits (`weaver-agent-PRD` section 6.1), the invocation lock held by a graceful unload in S4 to S7: `JoinLeave{cause}`, lock-free. The harness turns the pending leave forced from where it stands, skipping what remains of the drain and the wind-down, records the joining cause as `forced_by` on `unload` where this join is the first force to turn the still-graceful leave forced (a later join, or one into a leave a declared bound already turned forced, gets the same `Left` and is not named), and answers both dialers with the same `Left{forced: true}`. Both conclude (the conclusion): the lock holder first, holding the lock, and the force after it, finding the marker closed and changing nothing. Each prints only once the run lock has freed and the run end has passed (section 6.1), so `Unloaded` always means the processes are gone. From S7 on, the leave's outcome being fixed, a join the harness holds at the seal is answered the `Left` as it stands, adding nothing to the record, and concludes all the same. **Behind the lock, a force that finds the marker open on another run escalates nothing of it** (section 4's marker-write rule (c). The Planner's ruling of 2026-10-12 on #126): a `load` that took the lock between the holder and the force, outside the envelope, opened a run the force did not join, so the force, reading the marker first under the lock, writes nothing and ends nothing, the agent's cgroup and its record being that load's (section 6.1, ownership is the record's), and answers by `show`'s ladder where the run lock frees within the after-left wait, `Unloaded` only where the agent's cgroup holds nothing too (rung (iv)), and `AgentRunning` where it is still held, never `Unloaded` over a run that stands or what one left. **The force reads the holder's verb, never infers it** (the operator's ruling of 2026-10-09, on #1, after rounds 33, 41 and 44 each met an inference that failed): the exclusive holder of the invocation lock records its verb beside the lock (the lock's verb, above), and a force that finds the lock held reads it, holding nothing. Where the verb is `unload`, the force joins: over the socket where one answers, a `JoinLeave` refused `OutOfOrder` meaning only that the unload has not yet directed its leave, retried every second while the verb stays `unload`. And past the seal, no socket answering, it waits in two waits split by the run lock. **While the run lock is held**, the worker still in S7's legs or, in S8a, a member or relay still standing after it, it waits at most the leave's 150 seconds from finding no socket, and past that bound escalates (S11), ending the processes lock-free and then concluding under the lock by the marker-write rule. **Once the run lock is free** and the holder is concluding (S8a, publishing), it waits for the invocation lock with no deadline and no escalation, a publication being bounded by its size and not by time (section 6). **Its answer, once its wait ends with the run lock free, is the ladder of section 3, rung (iv): `Unloaded` where the agent's cgroup holds nothing too, nothing being resident, and `InTransition` naming what it holds otherwise (section 6.1).** It does not read the marker: its job, ending the run, is done, and the unload's publication outcome belongs to the unload's own caller, refused `SavePointNotTaken` where publication failed, and to the marker, which tells the next load. **Where the verb is anything else** (`load`, its rollback included, `save-point`, `restore`, `stop`, `force-unload`), or the record cannot be read at all while the lock is held (an I/O error, as distinct from a record that does not yet name the holder, which is read again, the lock's verb, above), the force refuses `InvocationInFlight`, one command at a time being the caller's to keep (`weaver-agent-PRD` section 6.1). So no caller but the load is ever answered a rollback's `Left`, and `Left` needs no rollback flag.
+- **Joining**, the one overlap the envelope admits (`weaver-agent-PRD` section 6.1), the invocation lock held by a graceful unload in S4 to S7: `JoinLeave{cause}`, lock-free. The harness turns the pending leave forced from where it stands, skipping what remains of the drain and the wind-down, records the joining cause as `forced_by` on `unload` where this join is the first force to turn the still-graceful leave forced (a later join, or one into a leave a declared bound already turned forced, gets the same `Left` and is not named), and answers both dialers with the same `Left{forced: true}`. Both conclude (the conclusion): the lock holder first, holding the lock, and the force after it, finding the marker closed and changing nothing. Each prints only once the run lock has freed and the run end has passed (section 6.1), so `Unloaded` always means the processes are gone. From S7 on, the leave's outcome being fixed, a join the harness holds at the seal is answered the `Left` as it stands, adding nothing to the record, and concludes all the same. **Behind the lock, a force that finds the marker open on another run escalates nothing of it** (section 4's marker-write rule (c). The Planner's ruling of 2026-10-12 on #126): a `load` that took the lock between the holder and the force, outside the envelope, opened a run the force did not join, so the force, reading the marker first under the lock, writes nothing and ends nothing, the agent's cgroup and its record being that load's (section 6.1, ownership is the record's), and answers by `show`'s ladder where the run lock frees within the after-left wait, `Unloaded` only where the agent's cgroup holds nothing too (rung (iv)), and `AgentRunning` where it is still held, never `Unloaded` over a run that stands or what one left. **The force reads the holder's verb, never infers it** (the operator's ruling of 2026-10-09, on #1, after rounds 33, 41 and 44 each met an inference that failed): the exclusive holder of the invocation lock records its verb beside the lock (the lock's verb, above), and a force that finds the lock held reads it, holding nothing. Where the verb is `unload`, the force joins: over the socket where one answers, a `JoinLeave` refused `OutOfOrder` meaning only that the unload has not yet directed its leave, retried every second while the verb stays `unload`. And past the seal, no socket answering, it waits in two waits split by the run lock. **While the run lock is held**, the worker still in S7's legs or, in S8a, a member still standing after it, it waits at most the leave's 150 seconds from finding no socket, and past that bound escalates (S11), ending the processes lock-free and then concluding under the lock by the marker-write rule. **Once the run lock is free** and the holder is concluding (S8a, publishing), it waits for the invocation lock with no deadline and no escalation, a publication being bounded by its size and not by time (section 6). **Its answer, once its wait ends with the run lock free, is the ladder of section 3, rung (iv): `Unloaded` where the agent's cgroup holds nothing too, nothing being resident, and `InTransition` naming what it holds otherwise (section 6.1).** It does not read the marker: its job, ending the run, is done, and the unload's publication outcome belongs to the unload's own caller, refused `SavePointNotTaken` where publication failed, and to the marker, which tells the next load. **Where the verb is anything else** (`load`, its rollback included, `save-point`, `restore`, `stop`, `force-unload`), or the record cannot be read at all while the lock is held (an I/O error, as distinct from a record that does not yet name the holder, which is read again, the lock's verb, above), the force refuses `InvocationInFlight`, one command at a time being the caller's to keep (`weaver-agent-PRD` section 6.1). So no caller but the load is ever answered a rollback's `Left`, and `Left` needs no rollback flag.
 - **A silent harness**, the one escalation that holds no `Left` and so the one that writes `Forced`: a join unanswered within the join bound ends the run's processes without the lock (S11, phase a), so I3 holds, **then** takes the invocation lock behind the concluding holder (phase b) and writes `Forced{run}` by section 4's marker-write rule. The lock holder reads end-of-file and, answered no `Left`, concludes nothing, and the marker stands `Forced`, the escalator's. An escalation that holds a `Left` concludes by that `Left`'s outcome row (the after-left wait, below).
 
 **Outside the envelope: the conservative answer** (`weaver-agent-PRD` section 6.1, on the operator's ruling of 2026-10-09). An admin invocation killed mid-command (S1, S4 to S8, S10, S11) releases the invocation lock with the kernel, and no later command takes over its work: the run finishes or dies on its own, and the next load recovers, publishing any finished save point as recovered and recording the reset the marker carries. A verb that finds the lock free there answers as follows, and nothing else:
@@ -876,27 +872,26 @@ worker of one agent.
   it**: its descriptor is opened close-on-exec and a classic lock is not inherited by a
   fork, so it is released the instant the invocation exits, whatever its children do.
 - **The run lock**, on `run.lock`, says whether the run stands, and **the agent is
-  running while any of its constituent processes, the worker, the state member or the
-  trace relay, holds the run lock's open file description.** The start step opens
-  `run.lock`, root-owned and mode `0600`, for writing and takes an exclusive open file
-  description lock on it, without waiting, before it forks anything. Each of the three
-  children inherits that description at its fork and carries it across its exec at a
-  fixed descriptor number, 9 for all three, so the lock is held from before the first
-  fork until the last of the three exits, and the kernel releases it then, however each
-  one ended. **Nothing waits for a child to take it**: a child exists only after the
-  lock is taken and holds it from its first instruction, so no interval leaves a
-  constituent alive with the lock free, and a `SIGKILL` of the invocation at any point
-  leaves whatever it has already started holding the lock, for a later `unload` to end,
-  per below. The invocation's own copy closes when it exits, which releases nothing
-  while a child holds the description. **Each constituent marks its descriptor
-  close-on-exec as its first act** and never passes it on, so no organ the worker forks
-  inherits it, the organs being bound to the worker by their death signal instead, per
-  `weaver-harness-Spec` section 2.2, and no process outside the run holds a writable
-  descriptor to root's file. An organ outliving the worker by the instant its `SIGKILL`
-  takes is not a run. **A description lock is dropped only when the last descriptor
-  referring to that description closes**, so a constituent that opens `run.lock` again,
-  or closes a duplicate, releases nothing, where a classic lock is dropped by its
-  holder's close of any descriptor of the file.
+  running while any of its constituent processes, the worker or the state member, holds
+  the run lock's open file description.** The start step opens `run.lock`, root-owned
+  and mode `0600`, for writing and takes an exclusive open file description lock on it,
+  without waiting, before it forks anything. Each of the two children inherits that
+  description at its fork and carries it across its exec at a fixed descriptor number, 9
+  for both, so the lock is held from before the first fork until the last of the two
+  exits, and the kernel releases it then, however each one ended. **Nothing waits for a
+  child to take it**: a child exists only after the lock is taken and holds it from its
+  first instruction, so no interval leaves a constituent alive with the lock free, and a
+  `SIGKILL` of the invocation at any point leaves whatever it has already started
+  holding the lock, for a later `unload` to end, per below. The invocation's own copy
+  closes when it exits, which releases nothing while a child holds the description.
+  **Each constituent marks its descriptor close-on-exec as its first act** and never
+  passes it on, so no organ the worker forks inherits it, the organs being bound to the
+  worker by their death signal instead, per `weaver-harness-Spec` section 2.2, and no
+  process outside the run holds a writable descriptor to root's file. An organ outliving
+  the worker by the instant its `SIGKILL` takes is not a run. **A description lock is
+  dropped only when the last descriptor referring to that description closes**, so a
+  constituent that opens `run.lock` again, or closes a duplicate, releases nothing,
+  where a classic lock is dropped by its holder's close of any descriptor of the file.
 
 **The order within a load is stated, because the setup happens before the worker
 exists.** The invocation lock is taken first. The run lock is then taken by the
@@ -904,14 +899,13 @@ invocation itself, without waiting, and where it is held the load refuses
 `AgentRunning`, or `Unanswered` where the worker is silent, and touches nothing: a load
 never ends an existing run. Everything the start step does next, repairing the runtime
 directory, clearing a dead worker's names (after a sealed leave there is none, the
-harness having unlinked its own, which the step meets as a clean directory) and a dead
-relay's `trace.sock`, asking PID1 for the agent's scope and moving into it, making the
-agent's cgroup beneath it (section 6.1), standing the member and the relay, and forking
-the worker, happens holding both locks, which is what
-makes clearing safe: no other invocation can start a constituent while this one holds
-the invocation lock, and no constituent of an earlier run holds the run lock this one
-took. Taking the run lock, rather than reading it free, leaves no interval between the
-read and the first fork.
+harness having unlinked its own, which the step meets as a clean directory), opening the
+record's intake (section 5), asking PID1 for the agent's scope and moving into it,
+making the agent's cgroup beneath it (section 6.1), standing the member, and forking the
+worker, happens holding both locks, which is what makes clearing safe: no other
+invocation can start a constituent while this one holds the invocation lock, and no
+constituent of an earlier run holds the run lock this one took. Taking the run lock,
+rather than reading it free, leaves no interval between the read and the first fork.
 
 **A held lock says the run stands and nothing about its lifecycle state.** A held lock
 may be a worker that has not yet answered enter, one serving a turn, or one unwinding
@@ -924,27 +918,27 @@ read only where no worker answers.** `show` dials the agent's coordination socke
 opens `Observe`, per `weaver-admin-harness-contract` section 3, and what returns is the
 harness's own word: `Unloaded` before any enter or after a leave, `Idle` or `Active`
 with the load's facts beside it where a run stands, read from the run and never from the
-record, and `InTransition` while a leave is pending (3.0, `show` in S4 to S7 and S10). **Those facts are `LoadFacts`, which overlaps the `load` event and is not its
-shape**, per `weaver-types-Spec` section 4.2: it carries the session, run and artifact
-the event carries in its envelope or not at all, and lacks the event's stack, lineage
-and reset, so a consumer that stores both stores two shapes. Where the run
-lock is free there is no worker and no exchange to open, and this crate answers from
-that absence without dialing, by the ladder's rung (iv): `Unloaded` where the agent's
-cgroup holds nothing, `InTransition` naming what it holds otherwise (section 6.1). That
-is the one place the lock is read, and it is read as the absence of a worker and not as
-a state. **Where the lock is
-held, `show` names the run's constituents beside the harness's word**, on
+record, and `InTransition` while a leave is pending (3.0, `show` in S4 to S7 and S10).
+**Those facts are `LoadFacts`, which overlaps the `load` event and is not its shape**,
+per `weaver-types-Spec` section 4.2: it carries the session, run and artifact the event
+carries in its envelope or not at all, and lacks the event's stack, lineage and reset,
+so a consumer that stores both stores two shapes. Where the run lock is free there is no
+worker and no exchange to open, and this crate answers from that absence without
+dialing, by the ladder's rung (iv): `Unloaded` where the agent's cgroup holds nothing,
+`InTransition` naming what it holds otherwise (section 6.1). That is the one place the
+lock is read, and it is read as the absence of a worker and not as a state. **Where the
+lock is held, `show` names the run's constituents beside the harness's word**, on
 toddwbucy/WeaverWeb#15: the pid of every process holding the run lock's description, the
-worker, the member and the relay, from the holder scan the escalation runs, sorted and
-each named once, so a caller can check that every one sits in its own containment. A
-**`Unloaded` is answered only once the run lock is free and the agent's cgroup holds
-nothing** (section 6.1, C2), `AgentState::Unloaded` meaning nothing resident, which `weaver-admin-PRD` section 4.2 publishes only after the run
-exits: while the lock is held, no worker answering (a run that never entered, a worker
-dead while the member or the relay still holds the lock, a worker past its seal) and a
-worker answering `Unloaded` (a run never entered) each print `InTransition` with the
-standing constituents named, which is truthful, and the caller ends it with `unload` or
-`force-unload`. **`show`'s answer is one ladder**, and every `show` cell of section 3
-cites it rather than restating it:
+worker and the member, from the holder scan the escalation runs, sorted and each named
+once, so a caller can check that every one sits in its own containment. A **`Unloaded`
+is answered only once the run lock is free and the agent's cgroup holds nothing**
+(section 6.1, C2), `AgentState::Unloaded` meaning nothing resident, which
+`weaver-admin-PRD` section 4.2 publishes only after the run exits: while the lock is
+held, no worker answering (a run that never entered, a worker dead while the member
+still holds the lock, a worker past its seal) and a worker answering `Unloaded` (a run
+never entered) each print `InTransition` with the standing constituents named, which is
+truthful, and the caller ends it with `unload` or `force-unload`. **`show`'s answer is
+one ladder**, and every `show` cell of section 3 cites it rather than restating it:
 - **(0)** another invocation holds the invocation lock exclusively: `InTransition` at
   once, without dialing.
 - **(i)** a worker answers `Observe`: its word, `Idle` or `Active` with the load's facts,
@@ -978,22 +972,20 @@ with nothing changed, so a held run lock refuses it `AgentRunning`, or `Unanswer
 where the worker accepts the observation and answers nothing inside its bound, and it
 touches nothing either way. An invocation that ended between taking the run lock and the
 enter, by `SIGKILL` now that this crate ignores the catchable signals, leaves whatever
-it had started holding the run lock, the member alone, the member and the relay, or
-those and a worker whose observation answers `Unloaded`, no enter having reached it.
-**`unload` ends it, because ending whatever holds the run lock is `unload`'s own
-promise**: it acts on the lock and not on a classification, and a held invocation lock
-refuses it `InvocationInFlight`, so it never meets a load still admitting its weights.
-Where the observation answers `Idle` it directs leave per below. Where it answers
-`Unloaded`, or no worker listens at all, the dial finding no name bound or its
-connection refused through the dial's whole bound, no run was entered and there is
-nothing to leave, so it goes straight to the escalation below. Where the worker is
-silent it directs leave all the same: a worker that is truly wedged is ended by the
-escalation where the leave has a bound (3.0, the bounds), and otherwise a `force-unload`
-joining the leave is the recourse (I3); a leave is never refused for activity, the
-harness draining instead (I5). **The
-recovery path is admin-con's**: it reads `show`'s facts and issues `unload`, then
-`load`, the choice between leaving a run standing and ending it being the caller's and
-never a load's.
+it had started holding the run lock, the member alone, or the member and a worker whose
+observation answers `Unloaded`, no enter having reached it. **`unload` ends it, because
+ending whatever holds the run lock is `unload`'s own promise**: it acts on the lock and
+not on a classification, and a held invocation lock refuses it `InvocationInFlight`, so
+it never meets a load still admitting its weights. Where the observation answers `Idle`
+it directs leave per below. Where it answers `Unloaded`, or no worker listens at all,
+the dial finding no name bound or its connection refused through the dial's whole bound,
+no run was entered and there is nothing to leave, so it goes straight to the escalation
+below. Where the worker is silent it directs leave all the same: a worker that is truly
+wedged is ended by the escalation where the leave has a bound (3.0, the bounds), and
+otherwise a `force-unload` joining the leave is the recourse (I3); a leave is never
+refused for activity, the harness draining instead (I5). **The recovery path is
+admin-con's**: it reads `show`'s facts and issues `unload`, then `load`, the choice
+between leaving a run standing and ending it being the caller's and never a load's.
 
 **The record's instrument stays a test.** `show` on an admitted agent whose run lock is
 held by a worker that has not yet answered enter answers through the exchange and
@@ -1091,15 +1083,14 @@ to: admin-validate-starts-no-process
 
 **`unload` runs the charter's three steps, and the third waits on the second.** Direct
 leave and await the aggregate, then await the run's exit, the worker's after it answers
-left and the member's and the relay's with it, read as the run lock's release,
-publishing the member's finished save points per section 6 once the member has stopped,
-the leave's own among them, which the harness's `Left` answer names, and answer
-provisioned-and-unloaded **only once the lock is free and the run end has passed**
-(section 6.1). The publication adds no step to
-the three, being the second step's tail. The leave is the graceful unload of 3.0: a turn
-in flight, or a frame the gate admitted, no longer refuses it, the leave draining both
-(S3 x `unload`; I5), and the invocation lock is held from the first step to the
-conclusion (I1).
+left and the member's with it, read as the run lock's release, publishing the member's
+finished save points per section 6 once the member has stopped, the leave's own among
+them, which the harness's `Left` answer names, and answer provisioned-and-unloaded
+**only once the lock is free and the run end has passed** (section 6.1). The publication
+adds no step to the three, being the second step's tail. The leave is the graceful
+unload of 3.0: a turn in flight, or a frame the gate admitted, no longer refuses it, the
+leave draining both (S3 x `unload`; I5), and the invocation lock is held from the first
+step to the conclusion (I1).
 
 **An unload whose leave save point is not finished does not complete**, on the operator's rulings of 2026-10-06 on #1 (the A3.0 items)
 (item 6). The harness takes the leave's save point before it authors `unload`, per
@@ -1361,59 +1352,58 @@ enter carries the operator's uid**, `operator`, the value the root's `operator` 
 names per section 9, as the record's cause for the operator's acts. No line through the
 gate enters a prompt.
 
-**The existence checks are admin's where admin holds custody, and an ask where
-another organ does, per charter section 4.3 as ruled 2026-09-05 on issue #456.**
-The sink exists, or its creation flag is set, per the discriminated cases of
-section 5. The agent's uid resolves and its home directory exists with the
-expected ownership and modes. **Where `tool-set` elects `sh`** (#29,
-`weaver-types-Spec` section 2), the root's `shell-binary` (section 9) is present and
-judged as the organ binaries are, root-owned and written by root alone, and **it is
-statically linked**: its ELF header carries no `PT_INTERP`, a dynamically linked shell
-needing execute on the ELF interpreter, which reopens the route `weaver-gate-Spec`
-section 8.1 closes (M8). Its applet list, `<shell-binary>.applets` beside it, one name
-per line, root's as the binary is, reads. **The binary's compiled set equals the list**:
-the inventory runs `shell-binary --list` with an empty environment and no input, its
-lines the applets compiled in. The set must contain the interpreter's two names, `sh`
-and `ash`, and the rest must equal the list's exactly. A missing interpreter name
-refuses, since every shell call would otherwise fail as an unknown applet after a load
-that read as ready. An applet compiled in and not listed refuses, since
-`busybox <applet>` reaches every applet the binary holds whatever `commands/` lists
-(`weaver-gate-Spec` section 8.1). A listed name not compiled in refuses too, a link to
-nothing, and a binary that answers no listing refuses, failing closed. Running it is
-trusting what the stack installed, as the organ binaries already judged are trusted.
-**Every inventory judges the shell and builds its grant**, `restore`'s included, since
-every verb that reads a declaration takes the one inventory, `check-model` and
-`lay-schema` excepted, which take the parse alone (the model's check at pairing, and the
-schema, laid, below), so none holds a serving
-binding electing `sh` without its grant. The grant, which the enter carries, is the two paths this crate authors as deployment facts, `shell-binary` and the run directory's `commands/`, the
-gate reading no root of this crate's (`weaver-types-Spec` section 2). Any failure refuses with `BoundaryUnverified`,
-nothing is repaired, and nothing is built, per charter section 2. **The model
-binding's artifact is checked for presence and never resolved here.** An empty
-member refuses `ConfigInvalid` naming
-`spu-instruction.decoder.model-binding.artifact`, the omission being the
-declaration's, and whether the named artifact resolves is the SPU's at
-admission under the agent's identity, per `weaver-spu-Spec` section 3: a look
-from here runs as root and cannot see a directory the agent uid is denied, so
-`ArtifactUnresolvable` is never this crate's refusal and the walk raises it at
-no site. `check-model`'s read as root, the one override of that rule, refuses with its
-own `ModelUnread` (below, the model's check at pairing).
-**A declared adapter's artifact is checked the same way** (weaver-spu
-adapter binding amendment ADP-1): an empty member refuses `ConfigInvalid` naming
+**The existence checks are admin's where admin holds custody, and an ask where another
+organ does, per charter section 4.3 as ruled 2026-09-05 on issue #456.** The service's
+socket stands, the record's intake opening on it (section 5). The agent's uid resolves
+and its home directory exists with the expected ownership and modes. **Where `tool-set`
+elects `sh`** (#29, `weaver-types-Spec` section 2), the root's `shell-binary` (section
+9) is present and judged as the organ binaries are, root-owned and written by root
+alone, and **it is statically linked**: its ELF header carries no `PT_INTERP`, a
+dynamically linked shell needing execute on the ELF interpreter, which reopens the route
+`weaver-gate-Spec` section 8.1 closes (M8). Its applet list, `<shell-binary>.applets`
+beside it, one name per line, root's as the binary is, reads. **The binary's compiled
+set equals the list**: the inventory runs `shell-binary --list` with an empty
+environment and no input, its lines the applets compiled in. The set must contain the
+interpreter's two names, `sh` and `ash`, and the rest must equal the list's exactly. A
+missing interpreter name refuses, since every shell call would otherwise fail as an
+unknown applet after a load that read as ready. An applet compiled in and not listed
+refuses, since `busybox <applet>` reaches every applet the binary holds whatever
+`commands/` lists (`weaver-gate-Spec` section 8.1). A listed name not compiled in
+refuses too, a link to nothing, and a binary that answers no listing refuses, failing
+closed. Running it is trusting what the stack installed, as the organ binaries already
+judged are trusted. **Every inventory judges the shell and builds its grant**,
+`restore`'s included, since every verb that reads a declaration takes the one inventory,
+`check-model` and `lay-schema` excepted, which take the parse alone (the model's check
+at pairing, and the schema, laid, below), so none holds a serving binding electing `sh`
+without its grant. The grant, which the enter carries, is the two paths this crate
+authors as deployment facts, `shell-binary` and the run directory's `commands/`, the
+gate reading no root of this crate's (`weaver-types-Spec` section 2). Any failure
+refuses with `BoundaryUnverified`, nothing is repaired, and nothing is built, per
+charter section 2. **The model binding's artifact is checked for presence and never
+resolved here.** An empty member refuses `ConfigInvalid` naming
+`spu-instruction.decoder.model-binding.artifact`, the omission being the declaration's,
+and whether the named artifact resolves is the SPU's at admission under the agent's
+identity, per `weaver-spu-Spec` section 3: a look from here runs as root and cannot see
+a directory the agent uid is denied, so `ArtifactUnresolvable` is never this crate's
+refusal and the walk raises it at no site. `check-model`'s read as root, the one
+override of that rule, refuses with its own `ModelUnread` (below, the model's check at
+pairing). **A declared adapter's artifact is checked the same way** (weaver-spu adapter
+binding amendment ADP-1): an empty member refuses `ConfigInvalid` naming
 `spu-instruction.decoder.model-binding.adapter.artifact`, and this crate neither
-resolves, opens nor hashes the adapter, whose digests are the declaration's claims
-and the SPU's to check at admission. **The base's `sha256` and `file-type` are judged
-for shape here**, on the operator's ruling of 2026-12-09 that precision is declared with
-the model: the parse judges them (`weaver-types-Spec` section 2), and neither the
-inventory nor `validate` opens the base. Confirming them against the artifact is
-`check-model`'s at pairing, as root (below, the model's check at pairing).
-The checks are a list a reviewer reads against the charter's boundary,
-and review is the instrument that holds the set, stated rather than left to look
-like an omission. **One member of the set has a test and has had one since the
-crate landed**, as of 2026-09-07 per issue #481: a home that does not exist refuses
-`BoundaryUnverified` and the walk builds nothing, the absent directory still absent
-after the refusal. That claim is bought by perturbation, the walk creating the home
-on the miss and the test failing on the directory it finds, and it takes its own
-record below so that the tag on each record names the instrument that holds it.
+resolves, opens nor hashes the adapter, whose digests are the declaration's claims and
+the SPU's to check at admission. **The base's `sha256` and `file-type` are judged for
+shape here**, on the operator's ruling of 2026-12-09 that precision is declared with the
+model: the parse judges them (`weaver-types-Spec` section 2), and neither the inventory
+nor `validate` opens the base. Confirming them against the artifact is `check-model`'s
+at pairing, as root (below, the model's check at pairing). The checks are a list a
+reviewer reads against the charter's boundary, and review is the instrument that holds
+the set, stated rather than left to look like an omission. **One member of the set has a
+test and has had one since the crate landed**, as of 2026-09-07 per issue #481: a home
+that does not exist refuses `BoundaryUnverified` and the walk builds nothing, the absent
+directory still absent after the refusal. That claim is bought by perturbation, the walk
+creating the home on the miss and the test failing on the directory it finds, and it
+takes its own record below so that the tag on each record names the instrument that
+holds it.
 
 ```graph
 node: admin-existence-checks-repair-nothing
@@ -1686,14 +1676,13 @@ endpoint as an unknown field, so this clause binds the future act and judges not
 this date. The load event's carrying of what was declared is `weaver-trace-PRD` section
 3.1's to state with that act.
 
-**One check in that list is the second walk's mechanism and is held
-mechanically instead.** The sink path's containing directory is root-owned
-and not searchable by the agent uid, whatever the sink's kind: the agent uid
-is not the owner, holds no group search bit through any membership, and the
-other bits carry no search. Section 10's second walk derives a
-perturbation-verified test from that one check, so it takes a record of its
-own rather than riding the review the rest of the list takes, a single record
-for the whole list having claimed the test for checks no test touches.
+**One check in that list is the second walk's mechanism and is held mechanically
+instead.** The territory is root-owned and not searchable by the agent uid: the agent
+uid is not the owner, holds no group search bit through any membership, and the other
+bits carry no search. Section 10's second walk derives a perturbation-verified test from
+that one check, so it takes a record of its own rather than riding the review the rest
+of the list takes, a single record for the whole list having claimed the test for checks
+no test touches.
 
 ```graph
 node: admin-boundary-denies-agent-traversal
@@ -1711,7 +1700,7 @@ name, per section 6, so the worker's runtime egid is the agent's own group whate
 primary group passwd records. A walk reading the passwd gid alone therefore asks about a
 credential the worker does not run under, and where the operator provisioned a shared
 primary - which is the case section 6's own argument for naming the group cites - the
-two disagree: a sink directory at `root:weaver-<agent>` mode `0710` passes a walk that
+two disagree: a territory at `root:weaver-<agent>` mode `0710` passes a walk that
 sees only `users`, and the running worker traverses it. So the walk reads the group the
 start step sets, the passwd primary, and the user's supplementary memberships, and it
 **over-approximates on purpose** - the question is what the agent could reach, so a gid
@@ -1791,12 +1780,13 @@ operator's ruling of 2026-11-10. The box's two connector accounts are `weaver-ga
 and `weaver-admincon`, one per box, per section 2 and `weaver-gate-world-contract`
 section 1, so an agent of either name would own one of them as its own identity, the
 caller of every agent's gate whose rule names it, or the one peer the service admits on
-its socket (`weaver-admin-operator-contract` section 8.1). `deploy/create-agent.sh` lays each account where it is
-absent, and where an account of the name stands it judges the account's shape and not
-only its name, a system account with no login shell, no home and no group that reaches
-another account's door, so a standing account is never adopted unjudged. The third box
-account, `weaver-admin`, the reader and the rule's user of every agent, is laid and
-judged the same way, and its name is refused below, since it begins `admin`.
+its socket (`weaver-admin-operator-contract` section 8.1). `deploy/create-agent.sh` lays
+each account where it is absent, and where an account of the name stands it judges the
+account's shape and not only its name, a system account with no login shell, no home and
+no group that reaches another account's door, so a standing account is never adopted
+unjudged. The third box account, `weaver-admin`, the trace's custodian and the rule's
+user of every agent, is laid and judged the same way, and its name is refused below,
+since it begins `admin`.
 
 **A name beginning `admin`, and the name `stack`, refuse as well.** Each agent has a
 folder of its own beside the config base, the base's parent joined with the name
@@ -1809,8 +1799,10 @@ names `admin`, `admincon`, `gatecon` and any name ending in `-state`, and each i
 refused by the rules above. The other suffixes stay refused while an account or a group
 of that name stands:
 
-- `-trace`: the trace group, `weaver-<name>-trace`.
-- `-relay`: the relay's account, `weaver-<name>-relay`.
+- `-trace` and `-relay`: the trace group, `weaver-<name>-trace`, and the relay's
+  account, `weaver-<name>-relay`, of an agent laid before the trace streamed to Weaver
+  Web (on the operator's approval of 2026-12-17), which `deploy/decommission.sh` still
+  finds and removes.
 - `-admin`: the access group, `weaver-<name>-admin`.
 - `-admincon`: the per-agent connector account of an agent laid before 2026-11-10,
   which `deploy/decommission.sh` still finds and removes.
@@ -2862,12 +2854,12 @@ console asks them through the service after a loop lands
   a `.path` unit watching the config with `PathExists=` starting gate-con's service when
   the config appears (the planning seat's decision of 2026-11-30, its activation named
   2026-12-01).
-- **Each command runs with an empty environment and no input**, its standard output
-  read at most one byte past 16 KiB, its standard error kept to 16 KiB, and its end
-  waited at most 30 seconds, after which it is killed and the line refuses `GateRefused`
+- **Each command runs with an empty environment and no input**, its standard output read
+  at most one byte past 16 KiB, its standard error kept to 16 KiB, and its end waited at
+  most 30 seconds, after which it is killed and the line refuses `GateRefused`
   `command`. The clock is read before an end is taken, so an end first seen at or past
-  the 30 seconds refuses `command` as well. Gate-con's own words reach the refusal escaped, as section 2's object
-  carries every text it did not write.
+  the 30 seconds refuses `command` as well. Gate-con's own words reach the refusal
+  escaped, as section 2's object carries every text it did not write.
 
 **`gate-request` makes gate-con's key and its certificate request.** It reads nothing on
 standard input. In order:
@@ -2986,100 +2978,55 @@ from: weaver-admin
 to: admin-identity-from-validated-name
 ```
 
-## 5. The sink
+## 5. The sink: the intake
 
-Opened by the discriminant the config carries, under root, the role's
-principal, every descriptor close-on-exec in the opening call itself.
+**The record's sink is a connection to the weaver-admin service, which is the trace's
+custodian**, on the operator's approval of 2026-12-17 (`weaver-admin-operator-contract`
+section 8.5). The trace is no file on the agent's machine: the service holds each
+agent's untaken lines in RAM, numbers and chains them, and sends them to the admin
+connector, which carries them to Weaver Web. Weaver Web decides what is kept. **The
+declaration names no sink**: every run that authors a record streams it, whatever its
+binding, and a declaration that still names `trace-sink` refuses `ConfigInvalid` naming
+`trace-sink` (`weaver-types-Spec` section 2), as a retired `[restore]` does.
 
-**This section runs for every binding and does not read the kind.** Both kinds
-declare a sink and both author a record into it, the kind selecting which
-mechanism the harness authors through rather than whether it authors, per
-`weaver-agent-PRD` section 6 as ruled 2026-08-24. So the discriminant is
-opened the same way and the descriptor is sent the same way, and nothing here
-branches. An act earlier that date scoped this section to a serving binding on
-a reading the same day's ruling replaced, and the scoping is withdrawn rather
-than narrowed: a diagnostic sink is a sink.
+**This section runs for every binding and does not read the kind.** A serving, a
+`Seeding` and a diagnostic run each author a record, and each is handed the same sink,
+per `weaver-agent-PRD` section 6 as ruled 2026-08-24: a diagnostic record is a record.
 
-**`File { path, create }`.** Judged before it is opened and after, on #62: a trace the
-member could replace, or a link root would follow, would hand the worker a file other
-than the record, and since #80 the relay would read that file back out to the trace
-reader. **The trace's directory is the territory** (section 9), opened at the judgment
-with no link followed, held as a descriptor with every directory above it judged, and
-judged again on that descriptor here: owned by root or the admin principal and writable
-by no group or other, the territory's 0710 passage being no write. **The open goes
-beneath that descriptor**, never through the path again (#140, the custody audit's
-G18), write-only with `O_APPEND`, `O_CLOEXEC`,
-`O_NOFOLLOW` and `O_NONBLOCK`, so a link at the trace's name refuses and a FIFO there
-never blocks, and the descriptor must be a regular file. **An existing trace stands as
-the territory lays it out** (#56): owned by root or the admin principal, grouped to
-`weaver-<agent>-trace`, mode 0640, carrying no access-control entry beyond its mode, and
-any other is a trace replaced or never provisioned, which refuses rather than being
-appended to. Where the flag is set and no
-trace stands, admin creates it exclusively (`O_CREAT|O_EXCL`) and gives it that layout,
-so the next load finds it as provisioning would have. **Every open it accepts, of a
-created trace or an existing one, syncs the territory before the descriptor goes to the
-worker** (#140), a sync interrupted by a signal retried, so a trace this crate created
-is durable in its directory, and one left standing by a load whose sync failed never
-passes a later load unsynced; a territory that does not sync refuses. Every refusal here is
-`BoundaryUnverified`, naming the path on stderr. An absent trace without the flag is
-refused earlier, by section 4's inventory, as `BoundaryUnverified` before the open is
-reached, and only a trace that vanishes between the inventory and the open reads
-`DescriptorsUnusable` here. This is the custody of charter section 7. The relay's
-read-only reopen goes through `/proc/self/fd` of this judged descriptor, per section 6,
-and never through the path. Append-only rides the open file description, verified: a
-duplicate of the descriptor carries the flag, so the worker's copy appends wherever it
-writes, which is what `weaver-trace-Spec` section 7 relies on from the far side. The
-instrument is review, the verification being a fact about the kernel read once rather
-than a property this crate's own suite can perturb.
+**The start step opens the intake as root**, holding the invocation lock and the run
+lock, before it forks the worker:
 
-```graph
-node: admin-sink-file-append-only
-kind: assertion
-tag: review
+1. It connects a stream socket to the service's socket, `/run/weaver-admin.sock`,
+   close-on-exec at the socket call. The service admits root's uid for `intake` alone
+   (`weaver-admin-operator-contract` section 8.1). A connection refused, or no socket
+   standing, refuses the load `DescriptorsUnusable`, naming the service: no run starts
+   without its custodian.
+2. It sends the opening line, `{"weaver_admin":{"version":11,"purpose":"intake",
+   "agent":"<agent>"}}`, and reads the service's answer within 10 seconds. The answer is
+   `{"open":{"version":11,"instance":"<16 hex>"}}`, or a `refused` line, which refuses
+   the load `DescriptorsUnusable` naming the service's word. The service answers
+   `refused` `busy` where an intake of the agent already stands, since one run of an
+   agent stands at a time.
+3. On `open`, the service writes the run's `run` line into the agent's feed, and the
+   start step hands the connected socket to the worker, as the record's sink, by the
+   same descriptor passing that `weaver-admin-harness-contract` section 5 names. Its own
+   copy is closed once the worker holds it. Admin reads no byte of the record and writes
+   none.
 
-edge: asserts
-from: weaver-admin
-to: admin-sink-file-append-only
-```
+**The worker writes its record into that socket and reads only two flow lines from
+it**, `{"hold":{}}` and `{"go":{}}` (`weaver-admin-harness-contract` section 5), so the
+agent cannot read its record back: the custody of charter section 7 is the service's
+process boundary and its account, where it was the file's mode and directory. **The
+intake ends when the worker's end closes**: at the run's end, clean or not, the kernel
+closing the worker's descriptor whatever ended the process. The service then writes the
+run's `end` line (`weaver-admin-operator-contract` section 8.5.1). Admin repairs
+nothing: a service that stops or dies with the intake open ends the run's sink, and the
+harness meets it as a failed record (`weaver-harness-Spec` section 4).
 
-**`Pipe { path }`.** Made and opened beneath the territory's descriptor, as the file
-is (#140). Created with `mkfifoat` at mode 0640 when the creation
-flag is set and nothing, not even a link, stands at the name, and set `0640`
-through its descriptor so the umask does not decide the mode. Opened write-only
-with `O_NONBLOCK`, `O_CLOEXEC` and `O_NOFOLLOW`, because a blocking open of a
-reader-less FIFO hangs the load, and the nonblocking form fails loudly instead.
-**A link at the name, or anything not a FIFO, refuses `BoundaryUnverified`**
-(#98): a regular file there would hand the worker a write handle at offset 0
-over whatever it holds, the trace included. Verified: the open returns `ENXIO` when nothing holds
-the read end, which maps to `DescriptorsUnusable` and refuses the load with
-the truth, that the operator's tooling is not listening. On success the
-nonblocking flag is cleared, verified clearable, so the worker's writer sees
-ordinary blocking semantics.
-
-```graph
-node: admin-fifo-open-nonblocking-refuses
-kind: assertion
-tag: perturbation
-
-edge: asserts
-from: weaver-admin
-to: admin-fifo-open-nonblocking-refuses
-```
-
-**`Socket { path }`.** A stream connection to the operator's listener,
-close-on-exec at the socket call. There is no creation flag, per
-`weaver-types-Spec` section 2: something of the operator's must already be
-listening, and a connection refused refuses the load. The discriminated shape
-this section opens by, and the asymmetry that leaves this case without a
-flag, are that Spec's claims and asserted there.
-
-**One open site, and the path dies at it.** The sink is resolved and opened
-in this module and the resulting `OwnedFd` is what travels, so no other
-module of this crate holds a sink path, and the worker never sees one at
-all, per the descriptor discipline the contracts fix. What this clause
-asserts is the site inside this crate. That the worker holds no path is a
-pin on the worker's side of the seam and is declared by the crates that would
-have held it, per section 10.
+**One open site.** The intake is opened in this module and the resulting `OwnedFd` is
+what travels, so no other module of this crate holds the service's socket path for a
+run, and the worker never sees a path at all, per the descriptor discipline the
+contracts fix.
 
 ```graph
 node: admin-sink-path-dies-at-open-site
@@ -3090,6 +3037,21 @@ edge: asserts
 from: weaver-admin
 to: admin-sink-path-dies-at-open-site
 ```
+
+**The service's side** is stated here, since the service is this crate's binary:
+
+- **Its feed.** The service keeps one feed per agent for the life of its instance, and
+  numbers, chains and holds every line exactly as `weaver-admin-operator-contract`
+  section 8.5 states. It reads the worker's lines as they arrive and writes nothing to
+  the worker but `hold` and `go`.
+- **Its buffer.** `--trace-buffer` (section 1), 64 MiB where unset, the same for every
+  agent. It sends `hold` when the bytes held pass the buffer less 8 MiB under the `hold`
+  setting, `go` when they fall to half, and stops reading the worker when the buffer is
+  full. Under `mark_gap` it never sends `hold` and drops what does not fit, counting it.
+- **Its stop.** On `SIGTERM` it writes `end` `stopping` into every open intake's run,
+  then waits up to 30 seconds for the connector to take every agent's untaken lines
+  before it exits. What is not taken then is lost, and the operator contract section
+  8.5.5 says so.
 
 ## 6. The start step
 
@@ -3102,15 +3064,15 @@ of 2026-11-07 on #166): restart on a crash or a reboot, sandbox hardening and lo
 collection belong to whoever packages and deploys the agent, with systemd, a container
 or anything else, and are not this framework's. What the transient unit did for the
 agent, the start step does itself, as root, in the `load` verb, after section 4's
-inventory has passed and section 5 has opened the sink, and holding the invocation lock
-and the run lock it took, per section 3's order: it prepares the runtime directory,
-stands the trace relay, starts the state member, and starts the worker under the agent's
-own account, each child inheriting the run lock's description at its fork, per
-section 3. Each is below, and `weaver-admin-systemd-contract` retired with the unit. The
-code act of #50 removed `crates/weaver-admin/src/unit.rs`, and its deploy act removes
-the units from the deploy scripts, which name `weaver-worker@<agent>` only to refuse a
-box whose agents still run under one, `update-stack.sh` before an install and
-`decommission.sh` before an archive.
+inventory has passed and section 5 has opened the record's intake, and holding the
+invocation lock and the run lock it took, per section 3's order: it prepares the runtime
+directory, starts the state member, and starts the worker under the agent's own account,
+each child inheriting the run lock's description at its fork, per section 3. Each is
+below, and `weaver-admin-systemd-contract` retired with the unit. The code act of #50
+removed `crates/weaver-admin/src/unit.rs`, and its deploy act removes the units from the
+deploy scripts, which name `weaver-worker@<agent>` only to refuse a box whose agents
+still run under one, `update-stack.sh` before an install and `decommission.sh` before an
+archive.
 
 **Three bindings, one start step.** A `Serving` load stands the worker, the members the
 declaration elects, and through the worker the SPU, the gate and the loop. A
@@ -3152,7 +3114,7 @@ socket left in it by a dead worker is removed, which is safe only because this h
 holding the invocation lock and the run lock this load took, per section 3's order, so no
 constituent of an earlier run stands and no other invocation can start one.
 
-**The gate's door is laid by the start step, beside the trace door**:
+**The gate's door is laid by the start step**:
 `<coordination-root>/weaver.run/<agent>/gate/`, in the root-owned run directory of
 section 3, owned by the agent's account and the gate group `weaver-<agent>-gate`, mode
 `2750`. It is made where absent, opened without following a link, and set to that owner,
@@ -3197,12 +3159,12 @@ the gate group, before the start step runs.
 
 **It refuses as `BoundaryUnverified` and not as `ConfigInvalid`.** The declaration is
 well formed and the fault is the box's: the operator wrote a uid that ought to reach the
-socket and the provisioning has not put it in the gate group. `ConfigInvalid` names
-the declaration's TOML, the format `weaver-types-Spec` section 2 elects, and a deployer
+socket and the provisioning has not put it in the gate group. `ConfigInvalid` names the
+declaration's TOML, the format `weaver-types-Spec` section 2 elects, and a deployer
 reading it that way deletes the uid - which makes validate pass and breaks the connector
 for good, the credential check then denying it at `accept` with nothing saying why. This
-is the same fault an unprovisioned home or sink is, and it answers as they do, naming
-the group on the way out. 
+is the same fault an unprovisioned home is, and it answers as it does, naming the group
+on the way out.
 
 **An agent user without its gate group is named too.** Every load lays the gate's
 door grouped to it, so a box that provisioned the agent user and not the gate group is
@@ -3260,36 +3222,35 @@ environment with a fixed one, `PATH=/usr/bin:/bin`, `HOME` the agent's home,
 directory of the engine libraries, and of the CUDA runtime files the SPU resolves where
 the stack carries them (`weaver-admin-PRD` section 7.2), the value `unit-properties`
 carried before it retired, and nothing else, so no variable of the caller's or of sudo's
-reaches the worker or the organs that
-inherit its environment. **`library-path` is judged and recorded**: the directory it
-names is held to the root's own judgment, root-owned and writable by no group or other,
-its ancestors closed as the root's are, because whatever it holds is loaded into the
-worker and its organs, and its value rides the enter for the harness to record on the
-`load` event beside the stack, so the record names the libraries a run loaded, pinning
-their digests being #71's. **It resets every signal the invocation ignores to its
-default disposition and clears its signal mask**, the set of section 2, and an ignored
-disposition survives a fork and an exec, so without the reset the worker, and through it
-every organ, would ignore the unload's `SIGTERM` and a packager's stop alike. **The
-relay's and the member's children take their own new session first and reset the same
-set the same way after it**, before their own execs, so neither belongs to the invoking
-terminal's process group: a caller's hangup or interrupt reaching that group then
-reaches only the invocation, which ignores both, and never a child whose dispositions
-are already back at their defaults. **It moves to `/` and sets its file-creation mask to
-`027`**, since the caller's working directory and umask are not the agent's. **It marks
-every descriptor above its standard streams but its gifts close-on-exec**, so whatever
-the caller left open, a root shell's descriptors among them, never crosses the exec, per
-section 10's allowlist. It sets `PR_SET_NO_NEW_PRIVS`. It narrows its supplementary
-groups to `weaver-<agent>`, then its gid, then its uid, in that order, because the
-narrowings need the privilege the last one gives away. Then it executes. It carries
-across the exec exactly two descriptors besides its standard streams: the run lock's
-description, which section 3 needs held by every constituent of the run, and the write
-end of the relay's lifetime pipe, below. **The sink does not cross at the exec.** It
-crosses in the enter directive as ancillary data over the coordination channel, per
-section 5 and section 7, the route the harness contract already holds and tests, so
-nothing of the record rides the worker's start and the organs the worker forks inherit
-no handle to it. The worker binds its own coordination socket in the runtime directory,
-per `weaver-harness-Spec` section 2.3, and this crate dials it per section 7 as before.
-The worker kills its organs when it dies, per `weaver-harness-Spec` section 2, so an
+reaches the worker or the organs that inherit its environment. **`library-path` is
+judged and recorded**: the directory it names is held to the root's own judgment,
+root-owned and writable by no group or other, its ancestors closed as the root's are,
+because whatever it holds is loaded into the worker and its organs, and its value rides
+the enter for the harness to record on the `load` event beside the stack, so the record
+names the libraries a run loaded, pinning their digests being #71's. **It resets every
+signal the invocation ignores to its default disposition and clears its signal mask**,
+the set of section 2, and an ignored disposition survives a fork and an exec, so without
+the reset the worker, and through it every organ, would ignore the unload's `SIGTERM`
+and a packager's stop alike. **The member's child takes its own new session first and
+reset the same set the same way after it**, before its own exec, so it does not belong
+to the invoking terminal's process group: a caller's hangup or interrupt reaching that
+group then reaches only the invocation, which ignores both, and never a child whose
+dispositions are already back at their defaults. **It moves to `/` and sets its
+file-creation mask to `027`**, since the caller's working directory and umask are not
+the agent's. **It marks every descriptor above its standard streams but its gifts
+close-on-exec**, so whatever the caller left open, a root shell's descriptors among
+them, never crosses the exec, per section 10's allowlist. It sets `PR_SET_NO_NEW_PRIVS`.
+It narrows its supplementary groups to `weaver-<agent>`, then its gid, then its uid, in
+that order, because the narrowings need the privilege the last one gives away. Then it
+executes. It carries across the exec exactly one descriptor besides its standard
+streams: the run lock's description, which section 3 needs held by every constituent of
+the run. **The sink, the record's intake, does not cross at the exec.** It crosses in
+the enter directive as ancillary data over the coordination channel, per section 5 and
+section 7, the route the harness contract already holds and tests, so nothing of the
+record rides the worker's start and the organs the worker forks inherit no handle to it.
+The worker binds its own coordination socket in the runtime directory, per
+`weaver-harness-Spec` section 2.3, and this crate dials it per section 7 as before. The
+worker kills its organs when it dies, per `weaver-harness-Spec` section 2, so an
 orphaned SPU never holds the device.
 
 **The agent's lifetime is its scope's, and this crate depends on no supervisor**, on
@@ -3329,22 +3290,22 @@ to: admin-failed-dial-reads-the-worker-exit
 
 **The subprocess inherits nothing it was not deliberately given, because every
 descriptor this crate holds is close-on-exec atomically at creation,** no descriptor
-existing for an instant between its creating call and its flag. The deliberate gifts
-are the member's own end of the first door's pair, per the operator's ruling of
-2026-08-26, the save point the member restores, per section 6, and the run lock's
-description to each of the worker, the member and the relay, per section 3: each is
-created atomically flagged like everything else and re-armed onto its child's fixed
-number in the spawn path itself, so each inheritance is an act at one site and never a
-default anywhere. This is the behavioural half of the custody section 1
-opens, and section 10's third walk makes it a test, where section 1's half is the
-ownership the compiler holds. The two halves carry separate records because a test
-cannot demonstrate ownership and the borrow checker cannot see a flag. **The behavioural
-half grounds in apex section 5.1 where `weaver-harness-Spec` section 2.2 grounds the
-same claim**, a pair with no name being authenticated by possession of the descriptor
-and by nothing else, so an end that crosses an exec is a credential handed to whatever
-runs next and the window a later `fcntl` opens is where it is handed over. The ownership
-half at section 1 grounds in nothing, being this crate's representation of a descriptor
-rather than a claim about who can reach one.
+existing for an instant between its creating call and its flag. The deliberate gifts are
+the member's own end of the first door's pair, per the operator's ruling of 2026-08-26,
+the save point the member restores, per section 6, and the run lock's description to
+each of the worker and the member, per section 3: each is created atomically flagged
+like everything else and re-armed onto its child's fixed number in the spawn path
+itself, so each inheritance is an act at one site and never a default anywhere. This is
+the behavioural half of the custody section 1 opens, and section 10's third walk makes
+it a test, where section 1's half is the ownership the compiler holds. The two halves
+carry separate records because a test cannot demonstrate ownership and the borrow
+checker cannot see a flag. **The behavioural half grounds in apex section 5.1 where
+`weaver-harness-Spec` section 2.2 grounds the same claim**, a pair with no name being
+authenticated by possession of the descriptor and by nothing else, so an end that
+crosses an exec is a credential handed to whatever runs next and the window a later
+`fcntl` opens is where it is handed over. The ownership half at section 1 grounds in
+nothing, being this crate's representation of a descriptor rather than a claim about who
+can reach one.
 
 ```graph
 node: admin-cloexec-atomic-at-creation
@@ -3455,17 +3416,15 @@ probe's namespaced watch of 2026-09-24 disproved that reading, the same calls su
 inside the namespace, and this instrument is that watch pointed at the member's spawn. A
 box where the namespace cannot be entered prints a skip naming why and has no watch.
 
-**The territory is the member's own room and a load closes it rather than
-opening it.** It is one subdirectory of the operator-side directory the sink
-already stands in, made if absent and repaired if present, `0700` and owned by
-the member's account. **The repair is unconditional and that is the half
-issue #545 found second**: the preparation ran on every load and rewrote the room to
-this crate's uid, the parent's group, and `0750`, so a member-owned room did not
-survive one load and the ownership could not be held by provisioning alone. The
-agent's uid is walled out twice over and neither wall rests on the other, the
-containing directory denying it the search bit, which section 4 verified before
-this runs, and this directory granting it nothing through owner, group, or
-other.
+**The territory is the member's own room and a load closes it rather than opening it.**
+It is one subdirectory of the agent's territory, made if absent and repaired if present,
+`0700` and owned by the member's account. **The repair is unconditional and that is the
+half issue #545 found second**: the preparation ran on every load and rewrote the room
+to this crate's uid, the parent's group, and `0750`, so a member-owned room did not
+survive one load and the ownership could not be held by provisioning alone. The agent's
+uid is walled out twice over and neither wall rests on the other, the containing
+directory denying it the search bit, which section 4 verified before this runs, and this
+directory granting it nothing through owner, group, or other.
 
 ```graph
 node: admin-member-territory-is-the-members-own
@@ -3536,29 +3495,29 @@ from: weaver-admin
 to: admin-preload-name-follows-the-kind
 ```
 
-**A save point is restored through a descriptor and published at the verb, never
-reached by path**, on the operator's rulings of 2026-10-02 on issues #1 and #58,
-exactly as section 5 hands the trace sink down and for the same reasons. The member's
-state lives in its memory and crosses loads by save points: the member writes each into
-its own room, the territory's `state/`, a new file per save point and never one
-rewritten, per `weaver-state-PRD` section 4. **At the load, this crate restores**: as
-root it opens the chosen save point in the territory's `save-points/` of section 9, the
-one `restore` names or the latest published
-where none is named, close-on-exec in the opening call, and places it at its fixed
-number in the member's process at the spawn alone, the way it places the first door's
-end, per `weaver-state-Spec` section 2. No path rides the vector, and the agent, whose
-worker never holds the descriptor, never reaches the save point. No save point in the
-directory is an absent descriptor and no refusal, the member standing empty and a
-rebuild from the trace being the offline builder's, per `weaver-state-Spec` section 3.
-**At every load, every unload and every `save-point`, this crate publishes, under the
-lock**, on the operator's rulings of 2026-10-06 on #1 (the A3.0 items) (items 1, 3 and 7): as root, at the opening of a load's validate
-step under the run lock it took first, after the member has stopped at an unload, and at
-once at the `save-point` verb under the invocation lock with the run standing, it copies
-each finished save point from the member's room into the territory's `save-points/`
-and never moves one, because a move keeps the member's uid and the inventory's entry
-judgment would refuse the file as wrongly owned. **Every source is a value the member's
-account chose, so it is judged before root reads it**, per section 9: this crate holds
-the member's room open as a directory, opens each entry beneath that descriptor without
+**A save point is restored through a descriptor and published at the verb, never reached
+by path**, on the operator's rulings of 2026-10-02 on issues #1 and #58, exactly as
+section 5 hands the record's intake down and for the same reasons. The member's state
+lives in its memory and crosses loads by save points: the member writes each into its
+own room, the territory's `state/`, a new file per save point and never one rewritten,
+per `weaver-state-PRD` section 4. **At the load, this crate restores**: as root it opens
+the chosen save point in the territory's `save-points/` of section 9, the one `restore`
+names or the latest published where none is named, close-on-exec in the opening call,
+and places it at its fixed number in the member's process at the spawn alone, the way it
+places the first door's end, per `weaver-state-Spec` section 2. No path rides the
+vector, and the agent, whose worker never holds the descriptor, never reaches the save
+point. No save point in the directory is an absent descriptor and no refusal, the member
+standing empty and a rebuild from the trace being the offline builder's, per
+`weaver-state-Spec` section 3. **At every load, every unload and every `save-point`,
+this crate publishes, under the lock**, on the operator's rulings of 2026-10-06 on #1
+(the A3.0 items) (items 1, 3 and 7): as root, at the opening of a load's validate step
+under the run lock it took first, after the member has stopped at an unload, and at once
+at the `save-point` verb under the invocation lock with the run standing, it copies each
+finished save point from the member's room into the territory's `save-points/` and never
+moves one, because a move keeps the member's uid and the inventory's entry judgment
+would refuse the file as wrongly owned. **Every source is a value the member's account
+chose, so it is judged before root reads it**, per section 9: this crate holds the
+member's room open as a directory, opens each entry beneath that descriptor without
 following links, requires a regular file owned by the member's uid that carries the
 save-point format and a finished name, a part name being an unacknowledged save point
 that is never published, refuses and leaves in place any entry that fails, naming it,
@@ -3568,38 +3527,39 @@ territory's descriptor without following a link and listed through its own**, an
 entry opened without blocking, so a FIFO the member makes under a finished name is
 refused as no regular file rather than holding the verb (the custody audit's G1 and
 G12). **The scan reads only the stamp line** (Codex on #94, round 30): each entry is
-judged by its owner, its size against the save point's bound and its first line, read
-to at most 4 KiB, and the whole file is read only at its own copy, where it is opened
-and judged again in full and its digest checked against its name, the bytes copied
-being the bytes judged in that read. **The room holds at most 4096 finished names**
-(S16, the operator's ruling of 2026-10-14 on #140; provisional, measured): the listing
-keeps finished names alone and stops past the bound, and the scan then refuses
-`BoundaryUnverified` naming the room, before any entry is opened, so the entries a verb's
-scan opens and reads are bounded whatever the room holds; every other name is read by the
-listing as a directory entry and never opened or kept. The number is provisional, as the
-trace queue's is, and measured: every scan records the room's finished-name count in
-`admin.log`, a `publish` line in the log's form whose outcome is `the room holds <n>
-finished names` (or `more than 4096` where it refused), and the lifecycle verification
-prints the largest count its run saw before its take-down. So the scan's reading is bounded by the room's
-entry count and not by its aggregate size, a whole image is read only for a file the
-cap admits, at most one image stands in this root process's memory, and a file the
-member changes after the scan is refused. **One verb publishes at most 32 room files, and copies one
-only where its size and 64 MiB more stand free** on the save-points filesystem, this
-act's elections (the custody audit's G23); entries go oldest first and the reported one
-last, and the cap, the space, a judgment at the copy that fails, a copy that fails and a
-standing line whose target differs each stop the verb at the first entry declined rather than skipping it (the #94 survey's
-S3), answering a deferral, so every file published is older than every file left for
-the next verb and the highest ordinal stays the last taken. A room file that does not
-open, stat or read at the scan refuses the verb `BoundaryUnverified` naming it, left out
-of the order it would be published later above newer files; one that reads and is no
-save point is left in place and named, as it can never publish. **What may be newer
-state refuses, never passed over** (the #99 area 1 review): a regular file under a
+judged by its owner, its size against the save point's bound and its first line, read to
+at most 4 KiB, and the whole file is read only at its own copy, where it is opened and
+judged again in full and its digest checked against its name, the bytes copied being the
+bytes judged in that read. **The room holds at most 4096 finished names** (S16, the
+operator's ruling of 2026-10-14 on #140; provisional, measured): the listing keeps
+finished names alone and stops past the bound, and the scan then refuses
+`BoundaryUnverified` naming the room, before any entry is opened, so the entries a
+verb's scan opens and reads are bounded whatever the room holds; every other name is
+read by the listing as a directory entry and never opened or kept. The number is
+provisional, as the trace queue's is, and measured: every scan records the room's
+finished-name count in `admin.log`, a `publish` line in the log's form whose outcome is
+`the room holds <n> finished names` (or `more than 4096` where it refused), and the
+lifecycle verification prints the largest count its run saw before its take-down. So the
+scan's reading is bounded by the room's entry count and not by its aggregate size, a
+whole image is read only for a file the cap admits, at most one image stands in this
+root process's memory, and a file the member changes after the scan is refused. **One
+verb publishes at most 32 room files, and copies one only where its size and 64 MiB more
+stand free** on the save-points filesystem, this act's elections (the custody audit's
+G23); entries go oldest first and the reported one last, and the cap, the space, a
+judgment at the copy that fails, a copy that fails and a standing line whose target
+differs each stop the verb at the first entry declined rather than skipping it (the #94
+survey's S3), answering a deferral, so every file published is older than every file
+left for the next verb and the highest ordinal stays the last taken. A room file that
+does not open, stat or read at the scan refuses the verb `BoundaryUnverified` naming it,
+left out of the order it would be published later above newer files; one that reads and
+is no save point is left in place and named, as it can never publish. **What may be
+newer state refuses, never passed over** (the #99 area 1 review): a regular file under a
 finished name that another uid owns, the room being the member's own, and a stamp line
 naming a save-point format this crate does not read, each refuse the verb
 `BoundaryUnverified` naming the file. A finished name is 64 lowercase hex characters and
-the suffix, the one form the member writes, so an uppercase name is no finished name
-and is ignored, never deferred. **A `save-point` whose
-save point does not publish refuses `SavePointNotTaken` naming the publication** (the
+the suffix, the one form the member writes, so an uppercase name is no finished name and
+is ignored, never deferred. **A `save-point` whose save point does not publish refuses
+`SavePointNotTaken` naming the publication** (the
 #94 survey's S12), as the unload names it, the run still open, and so does one whose
 report names another run than the one the marker stands open on, its file published as
 recovered (S17; 3.0, the `save-point` verb's publication). **A report is accepted only
@@ -3807,110 +3767,18 @@ verb that started it.
 on every exit path: what would be reaped retires on its own and is collected
 where every orphan is.
 
-**The trace relay holds the trace door, and the agent never does**, on the operator's
-ruling of 2026-10-03 on #50. It is a small process the start step launches beside the
-worker, under the relay account `weaver-<agent>-relay`, whose one group is the trace
-group `weaver-<agent>-trace`, and never under the agent's account or the member's. **The
-start step binds its socket and hands it over**: as root, having first removed a
-`trace.sock` a previous run's relay left, which a relay cannot unlink from the root's
-directory and whose name outlives its listener, and doing so holding the invocation lock
-and the run lock it took, as it clears the worker's names, it binds `trace.sock` in the
-agent's run directory of section 3, `<coordination-root>/weaver.run/<agent>/`, root's
-and apart from the agent's runtime directory, the socket root-owned, mode `0660` and
-grouped to the agent's per-agent access group `weaver-<agent>-admin`, which the declared
-trace reader must hold, a stream socket (`SOCK_STREAM`) because the door carries one
-request in and a continuing byte stream out, framed as `weaver-types-Spec` section 3.1
-states, and passes the listening descriptor to the relay at its exec, so the relay never
-binds and never needs to write the directory. The relay also inherits the run lock's
-description, per section 3, and marks it close-on-exec as its first act and never closes
-it, as the worker and the member do. **The door stands only for a file sink.** A pipe's
-reader is the operator's, and a second reader would steal its bytes, and a socket sink
-cannot be opened for reading at all, so where the declaration's sink is a pipe or a
-socket the start step starts no relay, binds no `trace.sock`, and the door stays closed.
-For a file sink it passes the relay a read-only descriptor of the same open file section
-5 opened for the worker, reopened through `/proc/self/fd/N` of the write descriptor and
-never by the declaration's path, and confirmed by comparing the two descriptors' device
-and inode before it is passed, so **the relay serves the loaded run's own file by
-descriptor and records its identity**, and an operator's edit to the declaration's sink
-while the run stands changes nothing the relay reads (the item carried on #50,
-issuecomment-5969507004). **It admits exactly one reader**, the `trace-reader` of the
-agent's `roles.toml`, judged by the kernel's peer credential before a byte of the
-request is read, and refuses and logs every other caller that reaches it. **Only a
-member of the socket's group reaches it**: a process outside `weaver-<agent>-admin`, the
-agent's own among them, is refused by the socket's mode at `connect` and never reaches
-the peer check, so the relay logs refusals of group members that are not the reader, and
-the kernel's refusal of everyone else leaves no record of this crate's. **The newest
-connection from that reader replaces the old**, the relay holding one follower at a time
-inside its one process, so the replaced follower's connection is closed, the reason
-logged since no stream line carries one, and never more than one follower stands (the
-item carried on #50, issuecomment-5969438713). The stream is `weaver-types-Spec` section
-3.1's: a `TraceHeader` line, then the file's own lines from the verified position
-exactly as written, then following with a heartbeat while idle. **The header's length
-is the file's at the relay's size read** (#88), the position's verification's last
-steps, before the follower stands, from the descriptor the relay holds: the file's
-size, device and inode from one `fstat`, which is the length's moment, then back from
-the size, a block at a time within the same
-bounded steps per pass, to the last newline, the byte after it, or 0 where there is
-none. A record completed between that read and the header's queueing lies past it: the
-length is a lower bound, and no rescan narrows a window the file's growth keeps open. A
-read that fails, or a file shrunk below the verified position, refuses the connection,
-logged, rather than name a boundary it did not read, and the `connect` line records the
-length named.
-**The relay parses no
-event**: it hashes one record's bytes to verify a position, a bounded number of blocks
-per pass of its loop, so a record of any length costs it one block of memory and never
-holds the loop away from the lifetime pipe or the follower, and copies bytes, whole
-lines where it can, so no line of its own lands inside a record, and a truncation met
-inside a line longer than one chunk closes the connection without its `truncated` line
-for the same reason. Otherwise the `truncated` line, once queued, is written whole
-before the connection closes, the follower kept while the reader takes it within the
-write wait, so a full send buffer never cuts the stream's last line. **It copies at most
-one chunk per pass of its loop**, so however large the backlog and however slow the
-reader, the loop returns to the lifetime pipe, the door and the reader's hangup every
-pass, and the relay never outlives its worker behind a reader. **A request is read as it
-arrives, inside the same loop**, so a reader withholding its newline holds neither the
-lifetime pipe nor the standing follower for the request's five seconds. A heartbeat
-follows five seconds idle, and a queued write the reader has not taken whole within five
-seconds of its queuing drops the reader, logged. Its operations, connects, replacements,
-refusals and disconnects, go to the operations log through a descriptor the start step
-passes, never a line per streamed record. **Its descriptors stand at fixed numbers**:
-the listener at 3, the read-only sink at 4, the operations log at 5, the lifetime pipe's
-read end at 6 and the run lock's description at 9, and its vector is the declared
-reader's uid, the agent's name and the boundary file's digest, the last two for its log
-lines.
-
-**The trace stream across runs is stated, because a reader depends on it.** **A run's
-sink is not a new file**: the declaration names one sink per agent, which section 5
-opens for appending at every load, so every run of the agent appends to the same file
-and no per-run naming is introduced. **A run's records open with its `load` event**, the
-first line the harness authors for a serving run, so a reader finds each run's start in
-the file it is already reading. **A stream resumes across runs within that file**: the
-relay runs only while the agent runs, so between runs nothing streams and the door is
-closed, and a reader that held a position at the last run's end resumes at the next load
-from the same offset and prior digest, the file having only grown. Where the operator
-replaces or truncates the file between runs, the relay's header names a different file
-or the position fails to verify, and the reader starts again from offset zero.
-
-**The relay's lifetime is bound to the worker's by a pipe, and the failure mode is
-stated.** The start step makes one pipe before it forks either process, and closes its
-own copies of both ends once both children hold theirs. The worker inherits the write
-end across its exec at descriptor 8 and marks it close-on-exec as its first act, before
-it starts any thread or forks anything, per `weaver-harness-Spec` section 2.2, so no
-organ ever holds it and no window exists in which one could. The relay holds the read
-end. The worker never writes it, so the relay's read blocks for the run's life and
-returns end-of-file only when the last holder of the write end is gone, which is the
-worker's death, clean or not, the kernel closing the descriptor whatever killed the
-process. The relay exits on that end-of-file, closing its follower's connection and
-logging why, since no stream line carries a reason. **The one remaining failure mode
-runs the other way**: if the relay dies first, the worker serves on, the trace keeps
-landing in the sink, and the door is closed until the next load, which the reader sees
-as a refused connection, and which nothing records, a dead relay writing no line. **The
-relay's tests watch the pipe's end ending the relay**, behind a slow reader too. The
-start step closing its own copy once the worker holds the write end, which an organ's
-copy would mask since an organ dies with the worker by its death signal, is held at
-review here, the load path needing a provisioned box, and watched by the deploy act's
-end-to-end run, where the relay must exit with the unload. Neither process waits on the
-other, and the start step's detach leaves both reparented to pid 1.
+**The record leaves the agent's machine through the service, and the agent never
+reaches it**, on the operator's approval of 2026-12-17, which retired the trace door,
+its relay, the relay's account and the trace group. The start step opens the record's
+intake before it forks the worker (section 5), and the worker receives it in the enter
+directive. **A run's lines open with its `run` line and close with its `end` line in
+the agent's feed** (`weaver-admin-operator-contract` section 8.5.1), and every run of
+the agent, serving, `Seeding` or diagnostic, writes into the same feed while the
+service's instance lasts. A reader finds each run's start by its `run` line and the
+record's own `load` event after it, as it found the `load` event in the file before.
+**The intake's end is the worker's**: the service writes the run's `end` line when the
+worker's descriptor closes, at the run's end, clean or not, so no lifetime pipe binds a
+second process to the worker's life.
 
 **Worker death is observed, not reported.** The channel's closure is the observation,
 per `weaver-organ-channel` section 2, and the run lock's release is the fact `show` and
@@ -4138,7 +4006,7 @@ admitted.
 
 ```text
 weaver-<agent>/      root's; the agent's cgroup
-  constituents/      root's: the state member and the trace relay
+  constituents/      root's: the state member
   worker/            root's directory; its cgroup.procs the agent's account's
     run/             root's: the worker and every organ it forks (the SPU, the classify arm, the gate)
     tools/           root's directory; its cgroup.procs and cgroup.kill the agent's account's: the shell executions
@@ -4162,10 +4030,10 @@ weaver-<agent>/      root's; the agent's cgroup
   worker's open of `tools/`, and one mode for all five keeps the judgment one. Nothing
   they let the agent's account read is secret: the pids `show` already prints. The three
   delegated files keep the mode the kernel gives them, writable by their owner.
-- **The member and the relay sit outside `worker/`**, under their own accounts, in
-  root's `constituents/`. `cgroup.kill` signals without a per-process permission check,
-  so a kill the agent's account could write over them would be a kill over the trace's
-  relay. No file of `constituents/` is the agent's.
+- **The member sits outside `worker/`**, under its own account, in root's
+  `constituents/`. `cgroup.kill` signals without a per-process permission check, so a
+  kill the agent's account could write over it would be a kill over state's store. No
+  file of `constituents/` is the agent's.
 - **Processes are placed only in leaves**, `constituents/`, `run/` and `tools/`. The
   agent's account can still move one of its processes into `worker/` itself (C1's first
   exception, below). No controller is enabled on any of them, so cgroup v2's rule against
@@ -4255,7 +4123,7 @@ weaver-<agent>/      root's; the agent's cgroup
   - **Where:** `unload`'s conclusion, `force-unload`'s, a joined force's conclusion after
     its escalation, the rollback's, and `unload` or `force-unload` over an ended run
     (S0d).
-  - **When:** once the run lock is free, so the member and the relay have ended on their
+  - **When:** once the run lock is free, so the member has ended on its
     own and no constituent is cut short mid-write.
   - **Ownership is the record's, never the marker's** (Codex on #161): a run end ends
     only the cgroup its record names as made for the run being concluded, judged by the
@@ -4443,7 +4311,7 @@ scope.
 | admin's start step, the scope's cgroup undelegated (no `user.delegate` or `trusted.delegate` mark) | any | unchanged | refuses `BoundaryUnverified`, naming the cgroup and that it is not delegated, before any `mkdir` |
 | admin's start step, the scope's cgroup, a file systemd delegates with it, or any cgroup above it not root's (#166's guard) | any | unchanged | refuses `BoundaryUnverified`, naming the cgroup and that it is not root's, before any `mkdir` |
 | admin's start step, the floor missing (no `cgroup2`, the `mkdir` refused, no `cgroup.kill` in what it made) | any | unchanged | refuses `BoundaryUnverified`, removing what it made |
-| admin's start step | A0 | A1, then A2 | makes the cgroups and the record, sets the three files' owner, places the member, the relay and the worker |
+| admin's start step | A0 | A1, then A2 | makes the cgroups and the record, sets the three files' owner, places the member and the worker |
 | admin's start step | A1 | A0, then as above | removes it and its record and makes it afresh |
 | admin's start step | A3 | A3 | refuses `AgentRunning`, naming the processes, and kills nothing (I8) |
 | admin's start step, the agent's cgroup at its path or the recorded one giving no populated reading, and its path reading absent by then | A0 | as from A0 | reads it absent, removed since its open, and goes on as from A0, a record naming it stale and removed before the `mkdir` |
@@ -4461,8 +4329,8 @@ scope.
 | the worker, while serving, the write and the fallback both failing | T0, T1 or T2 | T1 or T2 | the worker closes the execution `Killed { by: fault }`, its `fault`'s account naming that containment failed and the kill was not delivered, and ends service: the run end holds what remains |
 | the worker's unwind (the leave, graceful or forced) | T0, T1 or T2 | T0, or as left | the worker writes its kill on `tools/`, or makes its fallback's one pass, and does not wait, before `Left`. The run end holds what remains |
 | the worker's unwind, the write and its one pass both failing | T0, T1 or T2 | as left | `Left` is answered all the same, the fault `tools_containment_undelivered` naming the failed containment (the gate's death's own fault instead where the gate died at the lower), and the run end holds the rest |
-| the worker dies | A2 | A2, then A3 or A1 once the member and the relay end | the organs die by their death signal (`weaver-harness-Spec` section 2.2), and `tools/` keeps what it held, contained |
-| the member or the relay dies | A2 | A2 | nothing of the cgroup changes |
+| the worker dies | A2 | A2, then A3 or A1 once the member ends | the organs die by their death signal (`weaver-harness-Spec` section 2.2), and `tools/` keeps what it held, contained |
+| the member dies | A2 | A2 | nothing of the cgroup changes |
 | the run's constituents all end, after a leave or a death | A2 | A1 where nothing of the agent is left, else A3 | the run lock frees. The organs end by their death signal, and `tools/` is left as the worker left it |
 | admin's run end (a conclusion under the invocation lock) | A3, A1, or A4 left by an earlier run end, once the run lock frees | A4 (where populated), then A0 | `cgroup.kill` on the agent's cgroup, re-issued where A4 was left (it is idempotent), the wait, the removal finished and the record's, then publication, the marker and the answer |
 | admin's run end, the record naming another load's run | any | unchanged | nothing: the cgroup is that load's, whatever the marker says |
@@ -4497,8 +4365,8 @@ scope.
 | # | Invariant | Held by |
 |---|---|---|
 | C1 | **No tool process outlives its execution's end.** A shell's child moves itself into `tools/` before its exec, and before the gate answers, `tools/` is empty, a gate that cannot empty it never answering: a command that left its process group or its session is in `tools/` all the same. A gate's death empties `tools/` by the worker's kill, by a pidfd-pinned `SIGKILL` of each pid still in `tools/` where the kill's write fails, and where both fail the execution is closed `Killed { by: fault }` with its `fault` naming the failed containment, service ending and the run end holding the rest. A `tools/` that will not empty within the bound ends service (the gate exits, then the worker unwinds), so no run serves on past an execution it could not end. **Two exceptions are stated.** The first: a command running as the agent's account can move itself out of `tools/` into `worker/` by writing `worker/cgroup.procs`, since the file that lets the gate move its shell lets the shell move itself. That process escapes C1 and is held by C2. **The second is a containment that could not be delivered**: where the worker's write and its fallback both fail, the execution is closed `Killed { by: fault }` with its processes unsignalled, its `fault` naming the failed containment, and they too are held by C2. So C1 holds of every process to which a kill was delivered. A later election of a controller on `worker/` would meet it there and must place it first. | the gate, and the worker on the gate's death |
-| C2 | **No process of the agent outlives its run's end.** `Unloaded` is answered only where no process of the agent stands: the run lock free and the agent's cgroup absent or empty. The run end answers it only after killing and removing the cgroup, and past the containment bound it refuses `WorkerWouldNotExit`, never `Unloaded`. A load stands a run only in a cgroup it made. **The window is stated:** after a run ends with no admin verb (the worker dying, then the member and the relay, or the worker ending service with `tools/` still populated), leftovers run on until the next `unload` or `force-unload`. A load refuses on them and kills nothing, and `show` names them. They are contained in A3: leaving the agent's cgroup needs a write to a file of root's, which holds on every path because the agent's cgroup sits beneath the scope the start step asks PID1 for, delegated and root's, in a slice of root's, and the floor requires that scope and every cgroup above it to be root's (#166's guard), so the common ancestor of the agent's cgroup and anywhere outside it has a `cgroup.procs` of root's. A load through admin-con holds this as an operator's load does. Root stopping the scope ends them all, an unclean stop. | admin's run end, the start step's refusal on A3, and `show`'s ladder |
-| C3 | **The agent's account reaches only three files.** Through them it can move a process within `worker/` and kill `tools/`, and nothing else: no member, no relay, no cgroup made or removed, no interface file of root's changed. | the layout's ownership |
+| C2 | **No process of the agent outlives its run's end.** `Unloaded` is answered only where no process of the agent stands: the run lock free and the agent's cgroup absent or empty. The run end answers it only after killing and removing the cgroup, and past the containment bound it refuses `WorkerWouldNotExit`, never `Unloaded`. A load stands a run only in a cgroup it made. **The window is stated:** after a run ends with no admin verb (the worker dying, then the member, or the worker ending service with `tools/` still populated), leftovers run on until the next `unload` or `force-unload`. A load refuses on them and kills nothing, and `show` names them. They are contained in A3: leaving the agent's cgroup needs a write to a file of root's, which holds on every path because the agent's cgroup sits beneath the scope the start step asks PID1 for, delegated and root's, in a slice of root's, and the floor requires that scope and every cgroup above it to be root's (#166's guard), so the common ancestor of the agent's cgroup and anywhere outside it has a `cgroup.procs` of root's. A load through admin-con holds this as an operator's load does. Root stopping the scope ends them all, an unclean stop. | admin's run end, the start step's refusal on A3, and `show`'s ladder |
+| C3 | **The agent's account reaches only three files.** Through them it can move a process within `worker/` and kill `tools/`, and nothing else: no member, no cgroup made or removed, no interface file of root's changed. | the layout's ownership |
 | C4 | **Every process of the agent starts inside.** Each constituent is placed by its own child before its exec, each shell's child moves itself into `tools/` before its exec, running only the gate's own code until then, and every fork after inherits. | the start step's placement and the shell child's move |
 
 **What the trace records: nothing new.**
@@ -4657,8 +4525,8 @@ listener's `SO_PEERCRED`, set when it listened, and requires:
   first act, and an organ or tool the worker forks executes before it can bind
   anything, so none of them carries it. A child the worker forks without an exec
   carries it, and runs the worker's own code, so it is the worker for this judgment.
-  The member and the relay hold it too, under
-  their own accounts, which the uid has already refused. This is read the way the
+  The member holds it too, under its own account,
+  which the uid has already refused. This is read the way the
   escalation reads its holders: the descriptors in `/proc/<pid>/fd` referring to
   `run.lock`'s device and inode, one of them carrying the description lock
   (`OFDLCK`) in `/proc/<pid>/fdinfo/<n>`. No record of the forked pid is kept: admin
@@ -4765,17 +4633,16 @@ from: admin-truncation-is-a-channel-fault
 to: axiom-floor-is-vocabulary-behavior-is-socket
 ```
 
-**The enter directive and its ancillary payload are one message.** The
-envelope is rendered to JSON and sent with the sink's descriptor, and the
-state channel's end where the member stands, as `SCM_RIGHTS` control data on
-the same `sendmsg`, and under a state-form install the sealed memfd of the
-entries third, then the sealed memfd of the laid schema where the enter names one,
-then the sealed memfd of the queued act records last where it hands any (section 4,
-`weaver-admin-harness-contract` section 3), which is what makes each descriptor cross
-once, in the enter exchange, with no separate delivery to order against anything, the
-receiver telling them apart by position per the contract's supply order.
-The exchange identity is the floor's `ExchangeId { opener: Admin, ordinal }`,
-ordinals assigned serially by this crate, per `weaver-organ-channel`
+**The enter directive and its ancillary payload are one message.** The envelope is
+rendered to JSON and sent with the record's intake (section 5), and the state channel's
+end where the member stands, as `SCM_RIGHTS` control data on the same `sendmsg`, and
+under a state-form install the sealed memfd of the entries third, then the sealed memfd
+of the laid schema where the enter names one, then the sealed memfd of the queued act
+records last where it hands any (section 4, `weaver-admin-harness-contract` section 3),
+which is what makes each descriptor cross once, in the enter exchange, with no separate
+delivery to order against anything, the receiver telling them apart by position per the
+contract's supply order. The exchange identity is the floor's `ExchangeId { opener:
+Admin, ordinal }`, ordinals assigned serially by this crate, per `weaver-organ-channel`
 section 1.
 
 **The kind is resolved at the inventory and the payload carries it decided.** The
@@ -4788,11 +4655,8 @@ rule lands here because only this crate sees the file whole: a serving declarati
 omitting the gate instruction and a diagnostic declaration carrying one are both refused
 at inventory as `ConfigInvalid` naming `gate-instruction`, before the start step runs,
 which is the taxonomy of `weaver-types-PRD` section 2.1 run over one more field. **The
-rule reaches one field and not two.** An act earlier on 2026-08-24 extended it to
-`trace-sink`, which the same day's ruling undid by making every binding declare a sink,
-so that field is required under either kind and no cross-field question arises for it.
-Past the inventory no disagreement exists to carry, the payload's shape holding what was
-resolved, per `weaver-types-Spec` section 4.
+rule reaches one field.** Past the inventory no disagreement exists to carry, the
+payload's shape holding what was resolved, per `weaver-types-Spec` section 4.
 
 ```graph
 node: admin-kind-mismatch-refused-at-inventory
@@ -4944,36 +4808,27 @@ agent's own**, on the same ruling. A verb that changes the agent, a load, an unl
 stop that closes a turn, goes on the trace with its cause, the uid sudo reports, through
 the harness, per section 2. Boundary activity that changes nothing in the agent goes
 here: a refused verb, a read-only verb, `show` and `read-loop` among them, an
-`install-loop`, a `remove-loop`, a `gate-request`, a `gate-adopt` and a `lay-schema`, a
-`stop` answered at rest, and the trace relay's connects, replacements, refusals and
-disconnects, never a line per streamed record. **Every act but the four reads whose
-record is queued also reaches the trace, timed, at a later load**, as the `admin.act`
-record this crate composes and the harness writes (below), so the boundary's acts stand
-on the agent's record as well as here. An act whose record could not be queued names
-`unqueued` on its line here and reaches no trace, and one whose failed append could not
-be undone names `unrestored` and may reach it (below). Each such line carries the wall
-time, the command line, the caller's uid, what was asked, the boundary file's digest in
-force, and the outcome. **An `install-loop`'s line also names the sha256 and the byte
-count it laid**, and the loop it named and its cap as `loop` and `max_decodes`, a
-`read-loop`'s the loop it was asked for as `loop`, a `remove-loop`'s the loop it was
-asked for as `loop` and, where it removed one, the removed wire file's sha256 and byte
-count, a `gate-adopt`'s the sha256 of the config it laid, and a `lay-schema`'s the
-sha256 and the byte count it laid or found laid, the frame's `version` and `origin`, and
-which of the file and the declaration's `[state-schema]` it wrote (section 4, the
-schema, laid). A loop's install changes nothing in a running agent, and the loop reaches
-the trace at the next load, as the `load` event's composer and its `loops`
-(`weaver-trace-Spec` section 3). **The boundary file's digest is absent where no
-boundary file was read**, a missing or malformed `roles.toml` among them, and the line
-says so rather than inventing a value. **A refusal before the agent's root is admitted
-has no `admin.log` to reach**: a malformed name or `NoSuchAgent` names no agent whose
-territory this crate may write, so that refusal goes to standard error alone, beside the
-answer object, and to no log. **The relay's lines carry a schema of their own**, on
-#73's second item: the wall time, `actor` naming the relay, the agent, the event
-(`connect`, `replaced`, `refused`, `disconnect`, `truncated`, `ended`), the peer's uid
-where a peer stood, the boundary digest and a detail, and none of an invocation's
-fields, no command line and no sudo cause existing in a process that outlived its load.
-**Every line of either writer is one `write` on a descriptor opened for appending**, so
-an invocation's line and the relay's never interleave.
+`install-loop`, a `remove-loop`, a `gate-request`, a `gate-adopt` and a `lay-schema`,
+and a `stop` answered at rest, never a line per record. **Every act but the four reads
+whose record is queued also reaches the trace, timed, at a later load**, as the
+`admin.act` record this crate composes and the harness writes (below), so the boundary's
+acts stand on the agent's record as well as here. An act whose record could not be
+queued names `unqueued` on its line here and reaches no trace, and one whose failed
+append could not be undone names `unrestored` and may reach it (below). Each such line
+carries the wall time, the command line, the caller's uid, what was asked, and the
+outcome. **An `install-loop`'s line also names the sha256 and the byte count it laid**,
+and the loop it named and its cap as `loop` and `max_decodes`, a `read-loop`'s the loop
+it was asked for as `loop`, a `remove-loop`'s the loop it was asked for as `loop` and,
+where it removed one, the removed wire file's sha256 and byte count, a `gate-adopt`'s
+the sha256 of the config it laid, and a `lay-schema`'s the sha256 and the byte count it
+laid or found laid, the frame's `version` and `origin`, and which of the file and the
+declaration's `[state-schema]` it wrote (section 4, the schema, laid). A loop's install
+changes nothing in a running agent, and the loop reaches the trace at the next load, as
+the `load` event's composer and its `loops` (`weaver-trace-Spec` section 3). **A refusal
+before the agent's root is admitted has no `admin.log` to reach**: a malformed name or
+`NoSuchAgent` names no agent whose territory this crate may write, so that refusal goes
+to standard error alone, beside the answer object, and to no log. **Every line is one
+`write` on a descriptor opened for appending**, so no two writers' lines interleave.
 
 **What is logged is the charter's set.** Transitions directed and their outcomes,
 refusals issued, rollbacks with what each act undid or could not, and workers started
@@ -5075,27 +4930,26 @@ hands the record arrives.
   it would refuse. **A line that fails the judgment is never handed and never blocks a
   load**: this crate writes one `admin.log` line naming `unhandled` with the line's
   sha256 and length, and drops it at the replacement, **the one way a queued line leaves
-  without a trace record**. **Once the enter answers `Ready`**,
-  beside the marker's write (section 4), and on `Ready` alone, which the harness sends
-  only once every handed record is committed to the sink
-  (`weaver-admin-harness-contract` section 3), it **takes the queue's lock again**, reads
-  the bytes appended past the noted length, and writes a new queue holding the records of
-  the first read it did not hand, then those appended bytes. It syncs the new queue's
-  descriptor, renames it into place within the territory and syncs the territory, as
-  section 4 lays a file (written, synced, renamed into place, the folder synced), then
-  releases the lock. A replacement that fails before its rename leaves the old queue, and
-  an `acts` line names `not replaced` with the reason. One renamed into place whose
-  territory sync fails names `replaced, its durability unconfirmed`: the new queue is
-  what the next read finds. Every
-  append between the two locks lands past the noted length, since only a start step
-  under the run lock replaces the queue.
-  **Every other outcome replaces nothing**: a refusal before or after `load`, a
-  rollback, or a harness gone before `Ready` leaves the handed records queued for the
-  next enter, as does this crate's death between `Ready` and the rename. **A record that
-  passes the judgment is handed at least once and never dropped unwritten**, so a record
-  the harness had already written can stand twice on the record, and a reader tells the
-  repeat by `act`. This crate never reads the trace to decide which records persisted: a
-  pipe or socket sink is not its to read. A diagnostic start step hands nothing.
+  without a trace record**. **Once the enter answers `Ready`**, beside the marker's
+  write (section 4), and on `Ready` alone, which the harness sends only once every
+  handed record is committed to the sink (`weaver-admin-harness-contract` section 3), it
+  **takes the queue's lock again**, reads the bytes appended past the noted length, and
+  writes a new queue holding the records of the first read it did not hand, then those
+  appended bytes. It syncs the new queue's descriptor, renames it into place within the
+  territory and syncs the territory, as section 4 lays a file (written, synced, renamed
+  into place, the folder synced), then releases the lock. A replacement that fails
+  before its rename leaves the old queue, and an `acts` line names `not replaced` with
+  the reason. One renamed into place whose territory sync fails names `replaced, its
+  durability unconfirmed`: the new queue is what the next read finds. Every append
+  between the two locks lands past the noted length, since only a start step under the
+  run lock replaces the queue. **Every other outcome replaces nothing**: a refusal
+  before or after `load`, a rollback, or a harness gone before `Ready` leaves the handed
+  records queued for the next enter, as does this crate's death between `Ready` and the
+  rename. **A record that passes the judgment is handed at least once and never dropped
+  unwritten**, so a record the harness had already written can stand twice on the
+  record, and a reader tells the repeat by `act`. This crate never reads the trace to
+  decide which records persisted: the record is the service's to hold and never this
+  crate's to read (section 5). A diagnostic start step hands nothing.
 - **No act stands outside an agent.** Every verb names an agent and needs its root
   admitted, `check-model` at pairing included, which names the agent being paired, so
   every record has an agent's territory and an agent's trace. This crate keeps no
@@ -5155,90 +5009,90 @@ principal that owns it. Every value below is read from the root before any verb,
 value that fails to read fails the invocation as `ConfigInvalid` with no field.
 
 **The root holds one file per key.** Required: `worker-binary`, `spu-binary`,
-`gate-binary`, `coordination-root`, `territory`, `operator` and
-`roles.toml`, `run-tool` and `control-tool` retiring with the init system they reached
-on 2026-10-03 (#50), the boundary file of section 9 below. Required where the
-declaration elects the shell (#29): `shell-binary`, the stack's statically linked
-busybox, its applet list beside it (section 4). Optional: `headroom-bytes`,
-`library-path`, per section 6, `load-bound-seconds`, per section 2, `models-root`, the
-models root `check-model` reads beneath (section 4, the model's check at pairing, step
-2), `/mnt/weaver/models` where no file stands, an absolute path in printable ASCII ending
-in no space, spelled one way (no trailing `/`, no empty, `.` or `..` component) and not `/`
-itself, the shape `deploy/admin-service.sh`'s `models_root_refusal` judges before the
-scripts write it, which `deploy/create-agent.sh` copies from the stack record's
-`models-root` or writes as that default. **It is neither, nor lies inside, nor holds a
-guarded tree**, since `check-model` reads beneath it as root: `/etc`, `/usr`, `/boot`,
-`/proc`, `/sys`, `/dev`, `/run`, `/root`, `/var/lib/weaver`, `/var/lib/weaver-agent` and
-the state mount `/mnt/weaver/state`, and the configuration's own admin base, agents' directory (the territory's grandparent)
-and coordination root, each but `/`; the scripts judge the fixed list with the admin
-base and the agents' directory they install, each as it resolves. **`check-model` alone judges it**, on the
-planning seat's ruling of 2026-12-12: the root's read keeps the file's text, an empty
-file, a file that does not read or a value out of the rules refuses `check-model`
-`ConfigInvalid` naming no field, and every other verb, an unload and a forced unload
-among them, reads on, since no other verb reads beneath it. And
-`gate-con-binary`, `gate-con-config` and `gate-con-key`, all three or none, per section 4
-(gate-con's enrollment), read by `gate-request` and `gate-adopt` alone, the
-`state-store-socket` key having retired with the service engine. **A root holding a key
-of an older layout refuses by its name**, for every verb, the force included, on the
-operator's ruling of 2026-10-08 on #1 that an agent of an older layout is recreated and
-never migrated: `declaration-directory` (the layout of before 2026-10-07), and
-`agent.toml`, `run-tool`, `control-tool`, `unit-properties`, `log-path` and
-`log-directory` (the layout of before #50) each refuse `ConfigInvalid` naming the key,
-whatever stands at the name, a file, a directory or a link, judged before the root's
-other entries so the generic refusal never hides it (#107), and the diagnostic says to recreate the agent with `deploy/create-agent.sh` after its
-take-down by `deploy/HowToDeployANewAgent.md` section 7. **Every path a key names is
-absolute**, `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root`,
-`territory`, `library-path` and the three `gate-con-` keys alike, and a relative
-value fails the read naming the key, so no read resolves against the directory a caller
-ran sudo from and two invocations of one root always name the same files. **The whole
-agent lives in its territory, and the declaration with it**, on the operator's ruling
-of 2026-10-07 on #1, which retires the operator's `~/.weaveragent/<agent>/` of the
-2026-10-02 election: `territory` names it, absolute,
-`/var/lib/weaver-agent/<agent>/weaver-<agent>/` as the deploy scripts lay it out in the
-agent's root-held folder beside its home (the operator's ruling of 2026-11-16 on the
-layout, #578), root-owned, and it holds `agent.toml`, which this
-crate parses per `weaver-types-Spec` section 2 and the operator edits with `sudoedit`,
-and into which `lay-schema` alone of the verbs writes, appending `[state-schema]` once,
-per section 4;
-`schema.toml`, the agent's schema file, which `lay-schema` alone writes, once, and the
-inventory reads, per section 4, and which no one edits; `prompts/`, the copies of the
-prompts `install-state` entered, which this crate alone writes and
-`read-prompt` reads, per section 4; `conversations`, each channel's current
-conversation, which `set-conversation` alone writes and the acts that may change the
-routes empty, per section 4; `admin.log` and
-`worker.log`, per section 8; `save-points/`, holding the published save points and
-`save-points.manifest`, which this crate alone writes, per section 6; the trace, per
-section 5; and the member's room `state/`, per section 6. One ownership: root reads and
-writes root's files in root's directory, so no other principal's choice reaches what a
-root step reads. **The access group reads and never writes**: `weaver-<agent>-admin`,
-the connector's, groups the files beneath the territory, whose own group is the state
-group, and reads the logs and the published save points, and the operator joins it to read without sudo; the state member is never in it; a declaration, a draft or a manifest the group could write
-refuses, since the connector must not be able to rewrite the declaration. **Removing
-the manifest is root's act**, and doing so makes every published save point
-unloadable, a file no line names being not loadable, until a `restore` names one,
-which appends the line that makes it loadable again; the recovery is the verb and never
-a hand edit of a root-owned file. **Nothing replaces or writes one**: a manifest that
-is not root's own, by uid, gid, mode, link count or kind, refuses at the inventory and
-at every publication, per section 6, so a planted line never names a loadable file. A
-`validate`, `load` or `restore` of a territory holding no `agent.toml` answers
-`NoSuchAgent`, as a root holding none did. **`operator` names the operator's uid**, on
-the operator's ruling of 2026-10-02 on this act's first question: a root-owned key
-`create-agent.sh` writes once, the box's own fact, set by root, about whose data defines
-the agent, and independent of who invokes a verb. **On a single-purpose appliance root
-is the operator, and the key is 0** (the operator's ruling of 2026-11-16, #576):
-`create-agent.sh --root-operator` writes it, and this crate parses it as any other uid.
-The coordination name changed hands with the operator socket on 2026-08-05: the
-operator places it, the harness binds it, and admin dials it, so one value reaches two
-crates and the root is where they agree.
-These values are not the agent config and no seam carries them, which is why the root
-takes no contract of its own. **The file and its values part company at the start step,
-and the distinction is worth holding.** This crate is the only program of the agent
-that reads the root. The deploy scripts read keys of it as the operator,
-`deploy/turn.py` reads them as the uid that dials the gate, and no organ reads it.
-Three of the values do not stay in it: the coordination socket's name and the two organ
-binary paths reach the worker in section 6's argument vector, at the start step's exec
-rather than over any seam. What is fixed here is that these values exist, that they are
-the operator's to place, and that none of them is discovered at runtime by searching.
+`gate-binary`, `coordination-root`, `territory` and `operator`, `run-tool` and
+`control-tool` having retired with the init system they reached on 2026-10-03 (#50), and
+the boundary file `roles.toml` with the trace door on the operator's approval of
+2026-12-17 (below). Required where the declaration elects the shell (#29):
+`shell-binary`, the stack's statically linked busybox, its applet list beside it
+(section 4). Optional: `headroom-bytes`, `library-path`, per section 6,
+`load-bound-seconds`, per section 2, `models-root`, the models root `check-model` reads
+beneath (section 4, the model's check at pairing, step 2), `/mnt/weaver/models` where no
+file stands, an absolute path in printable ASCII ending in no space, spelled one way (no
+trailing `/`, no empty, `.` or `..` component) and not `/` itself, the shape
+`deploy/admin-service.sh`'s `models_root_refusal` judges before the scripts write it,
+which `deploy/create-agent.sh` copies from the stack record's `models-root` or writes as
+that default. **It is neither, nor lies inside, nor holds a guarded tree**, since
+`check-model` reads beneath it as root: `/etc`, `/usr`, `/boot`, `/proc`, `/sys`,
+`/dev`, `/run`, `/root`, `/var/lib/weaver`, `/var/lib/weaver-agent` and the state mount
+`/mnt/weaver/state`, and the configuration's own admin base, agents' directory (the
+territory's grandparent) and coordination root, each but `/`; the scripts judge the
+fixed list with the admin base and the agents' directory they install, each as it
+resolves. **`check-model` alone judges it**, on the planning seat's ruling of
+2026-12-12: the root's read keeps the file's text, an empty file, a file that does not
+read or a value out of the rules refuses `check-model` `ConfigInvalid` naming no field,
+and every other verb, an unload and a forced unload among them, reads on, since no other
+verb reads beneath it. And `gate-con-binary`, `gate-con-config` and `gate-con-key`, all
+three or none, per section 4 (gate-con's enrollment), read by `gate-request` and
+`gate-adopt` alone, the `state-store-socket` key having retired with the service engine.
+**A root holding a key of an older layout refuses by its name**, for every verb, the
+force included, on the operator's ruling of 2026-10-08 on #1 that an agent of an older
+layout is recreated and never migrated: `declaration-directory` (the layout of before
+2026-10-07), and `agent.toml`, `run-tool`, `control-tool`, `unit-properties`, `log-path`
+and `log-directory` (the layout of before #50) each refuse `ConfigInvalid` naming the
+key, whatever stands at the name, a file, a directory or a link, judged before the
+root's other entries so the generic refusal never hides it (#107), and the diagnostic
+says to recreate the agent with `deploy/create-agent.sh` after its take-down by
+`deploy/HowToDeployANewAgent.md` section 7. **Every path a key names is absolute**,
+`worker-binary`, `spu-binary`, `gate-binary`, `coordination-root`, `territory`,
+`library-path` and the three `gate-con-` keys alike, and a relative value fails the read
+naming the key, so no read resolves against the directory a caller ran sudo from and two
+invocations of one root always name the same files. **The whole agent lives in its
+territory, and the declaration with it**, on the operator's ruling of 2026-10-07 on #1,
+which retires the operator's `~/.weaveragent/<agent>/` of the 2026-10-02 election:
+`territory` names it, absolute, `/var/lib/weaver-agent/<agent>/weaver-<agent>/` as the
+deploy scripts lay it out in the agent's root-held folder beside its home (the
+operator's ruling of 2026-11-16 on the layout, #578), root-owned, and it holds
+`agent.toml`, which this crate parses per `weaver-types-Spec` section 2 and the operator
+edits with `sudoedit`, and into which `lay-schema` alone of the verbs writes, appending
+`[state-schema]` once, per section 4; `schema.toml`, the agent's schema file, which
+`lay-schema` alone writes, once, and the inventory reads, per section 4, and which no
+one edits; `prompts/`, the copies of the prompts `install-state` entered, which this
+crate alone writes and `read-prompt` reads, per section 4; `conversations`, each
+channel's current conversation, which `set-conversation` alone writes and the acts that
+may change the routes empty, per section 4; `admin.log` and `worker.log`, per section 8;
+`save-points/`, holding the published save points and `save-points.manifest`, which this
+crate alone writes, per section 6; the trace, per section 5; and the member's room
+`state/`, per section 6. One ownership: root reads and writes root's files in root's
+directory, so no other principal's choice reaches what a root step reads. **The access
+group reads and never writes**: `weaver-<agent>-admin`, the connector's, groups the
+files beneath the territory, whose own group is the state group, and reads the logs and
+the published save points, and the operator joins it to read without sudo; the state
+member is never in it; a declaration, a draft or a manifest the group could write
+refuses, since the connector must not be able to rewrite the declaration. **Removing the
+manifest is root's act**, and doing so makes every published save point unloadable, a
+file no line names being not loadable, until a `restore` names one, which appends the
+line that makes it loadable again; the recovery is the verb and never a hand edit of a
+root-owned file. **Nothing replaces or writes one**: a manifest that is not root's own,
+by uid, gid, mode, link count or kind, refuses at the inventory and at every
+publication, per section 6, so a planted line never names a loadable file. A `validate`,
+`load` or `restore` of a territory holding no `agent.toml` answers `NoSuchAgent`, as a
+root holding none did. **`operator` names the operator's uid**, on the operator's ruling
+of 2026-10-02 on this act's first question: a root-owned key `create-agent.sh` writes
+once, the box's own fact, set by root, about whose data defines the agent, and
+independent of who invokes a verb. **On a single-purpose appliance root is the operator,
+and the key is 0** (the operator's ruling of 2026-11-16, #576): `create-agent.sh
+--root-operator` writes it, and this crate parses it as any other uid. The coordination
+name changed hands with the operator socket on 2026-08-05: the operator places it, the
+harness binds it, and admin dials it, so one value reaches two crates and the root is
+where they agree. These values are not the agent config and no seam carries them, which
+is why the root takes no contract of its own. **The file and its values part company at
+the start step, and the distinction is worth holding.** This crate is the only program
+of the agent that reads the root. The deploy scripts read keys of it as the operator,
+`deploy/turn.py` reads them as the uid that dials the gate, and no organ reads it. Three
+of the values do not stay in it: the coordination socket's name and the two organ binary
+paths reach the worker in section 6's argument vector, at the start step's exec rather
+than over any seam. What is fixed here is that these values exist, that they are the
+operator's to place, and that none of them is discovered at runtime by searching.
 
 **Nothing in one agent's root is read for another.** The box-wide values, the binaries,
 the coordination root, the library path, the headroom and the load bound, are copied into each root by the
@@ -5270,88 +5124,84 @@ identity by those names. No new refusal names any of them, the configuration's f
 having no lifecycle case to be.
 
 **The territory is judged before any value in it is read, on its descriptor**, for every
-verb but a `force-unload`, which goes on without it (section 3), on the
-operator's ruling of 2026-10-07 on #1, which retires the 2026-10-02 split of the
-declaration into the operator's home: the keys that name the programs this crate starts
-or hands the worker to start, `worker-binary`, `spu-binary` and `gate-binary`, stay in
-the root, root-owned and judged as above, and the declaration stands in the territory,
-root's as the root is, so there is no directory another principal could choose and no
-file another principal could write among what a root step reads. The value of
-`territory` must already be its canonical path, a value reached through a link above
-it refusing `BoundaryUnverified`, since the directory is opened by the value and the
-logs are made at the canonical path, and the look does not follow a link at the
-directory itself. **The territory is held as a descriptor for the verb's life**:
-opened once at the judgment with no link followed, judged on that descriptor a
-directory owned by uid 0, mode `0710` exactly and grouped to the state group
-`weaver-<agent>-state`, judged by name, on the operator's ruling of 2026-10-08 on #1,
-which supersedes that day's earlier `0711`: passage by name and no listing for the state
-group alone, which the member holds as its primary group and the operator and the
-connector join, and nothing for the agent's own uid, which holds neither the state
-group nor the access group, so section 4's denial of the sink's directory to the agent's
-uid holds of the territory that holds the trace; and carrying no access-control entry
-beyond its mode. **The wall is
-each file's own mode, and no access-control entry beyond it** (#99 area 2, H5): an entry
-granting the member read would hide under the mask, which still shows the mode, so the
-declaration, the logs, the trace and each published save point are judged on their
-descriptors for one, and one refuses: the member's room is the member's `0700`, the trace is
-`root:weaver-<agent>-trace 0640`, the logs and `save-points/` are the access group's
-and closed to other, `prompts/` is `root:weaver-<agent>-admin 0750` and each copy in it
-`0640`, and `agent.toml` and `schema.toml` are each
-`root:weaver-<agent>-admin 0640`, read through the access group alone, which the member
-does not hold (the custody audit's G11); `save-points/` beneath it is opened
-through that descriptor and judged the same way at mode `0750` and the access group;
-and every read and every write after goes through those descriptors and never
-through the path again: `agent.toml` opened beneath the territory's, and section 6's
-published copy made, renamed and synced, the manifest opened and appended, and a file
-judged for a load or at a restore, each against `save-points/`. **The declaration's sink
-stands in the territory** (Codex on #94, round 10): the trace and the member's room are
-derived from the sink's directory, and the territory is the agent whole, so a
-declaration whose sink's directory is not the judged territory refuses `ConfigInvalid`
-naming `trace-sink`, never standing the trace or the room outside what the territory's
-custody, group and archive cover. **The two entries this
-crate reads for an agent's elections are held closed**, and are read only by the verbs
-that need them, `validate`, `load`, `restore` and `install-state`, which take the
-inventory, and `check-model` and `lay-schema`, which take the parse (the #94 survey's
-S8), never by the verbs that end or read a run, so
-a declaration saved invalid while a run stands never strands it: `agent.toml` is opened
-with no link followed and without blocking, and judged on its descriptor a regular file, owned by uid 0, grouped to the
-access group and mode `0640` exactly with no access-control entry beyond it, so the
-access group reads it and never rewrites it and no other uid reads it; a declaration at any other owner, group or mode refuses
-`BoundaryUnverified`, the provisioning being wrong rather than the declaration.
-`schema.toml` is opened and judged the same way, of one link, and refuses the same way,
-and `lay-schema` alone writes it, through a temporary and a rename that replaces
-nothing (section 4, the schema, laid). `lay-schema` also writes `agent.toml` once, the
-declaration's bytes with `[state-schema]` appended, through a temporary set to the
-owner, group and mode the declaration was judged at and renamed over it, so admin is the
-one writer of the key and the laid file both.
-Of the territory's other entries this crate reads `save-points/` and the member's room
-only as sections 4 and 6 say, creates and appends to `admin.log` and `worker.log`
-without following a link, per section 8, and writes and reads `prompts/` only as
-section 4's `install-state` and `read-prompt` say, judged as `save-points/` is. A
-`system-prompt.md` an earlier layout laid is read by no verb. **Every directory above it is held closed as
-the root's ancestors are**, each owned by uid 0 and writable by no group or other
-unless its sticky bit is set. Any failure refuses `BoundaryUnverified`, naming the path
-on stderr, before a value is read, and a territory that does not exist, is not a
-directory or holds no `save-points/` refuses the same way, the operator's provisioning
-being incomplete rather than the agent absent. The deploy scripts are bound by this
-judgment as by the root's, per the line above. **The operator is one person in the
-operator role**, on the operator's ruling of 2026-10-02 on #59, named in three places
-that never disagree. On the box it is the uid the root's `operator` key names, the cause
-the record carries for the operator's acts and the one the connector's rule acts for.
-Under #50 it is the person the connector acts for when it runs the agent's granted
-command lines. In WeaverWeb it is that person's authenticated identity. WeaverWeb
-authenticates the person and never chooses the box's operator uid, which is the box's
-to name and never taken from a server ("the box decides", toddwbucy/WeaverTools#6).
+verb but a `force-unload`, which goes on without it (section 3), on the operator's
+ruling of 2026-10-07 on #1, which retires the 2026-10-02 split of the declaration into
+the operator's home: the keys that name the programs this crate starts or hands the
+worker to start, `worker-binary`, `spu-binary` and `gate-binary`, stay in the root,
+root-owned and judged as above, and the declaration stands in the territory, root's as
+the root is, so there is no directory another principal could choose and no file another
+principal could write among what a root step reads. The value of `territory` must
+already be its canonical path, a value reached through a link above it refusing
+`BoundaryUnverified`, since the directory is opened by the value and the logs are made
+at the canonical path, and the look does not follow a link at the directory itself.
+**The territory is held as a descriptor for the verb's life**: opened once at the
+judgment with no link followed, judged on that descriptor a directory owned by uid 0,
+mode `0710` exactly and grouped to the state group `weaver-<agent>-state`, judged by
+name, on the operator's ruling of 2026-10-08 on #1, which supersedes that day's earlier
+`0711`: passage by name and no listing for the state group alone, which the member holds
+as its primary group and the operator and the connector join, and nothing for the
+agent's own uid, which holds neither the state group nor the access group, so section
+4's denial of the territory to the agent's uid holds; and carrying no access-control
+entry beyond its mode. **The wall is each file's own mode, and no access-control entry
+beyond it** (#99 area 2, H5): an entry granting the member read would hide under the
+mask, which still shows the mode, so the declaration, the logs and each published save
+point are judged on their descriptors for one, and one refuses: the member's room is the
+member's `0700`, the logs and `save-points/` are the access group's and closed to other,
+`prompts/` is `root:weaver-<agent>-admin 0750` and each copy in it `0640`, and
+`agent.toml` and `schema.toml` are each `root:weaver-<agent>-admin 0640`, read through
+the access group alone, which the member does not hold (the custody audit's G11);
+`save-points/` beneath it is opened through that descriptor and judged the same way at
+mode `0750` and the access group; and every read and every write after goes through
+those descriptors and never through the path again: `agent.toml` opened beneath the
+territory's, and section 6's published copy made, renamed and synced, the manifest
+opened and appended, and a file judged for a load or at a restore, each against
+`save-points/`. **The member's room is derived from the territory the root names**, and
+the territory is the agent whole, so the room never stands outside what the territory's
+custody, group and archive cover. A declaration that still names `trace-sink` refuses
+`ConfigInvalid` naming `trace-sink` (`weaver-types-Spec` section 2), the trace being no
+file on the agent's machine (section 5). **The two entries this crate reads for an
+agent's elections are held closed**, and are read only by the verbs that need them,
+`validate`, `load`, `restore` and `install-state`, which take the inventory, and
+`check-model` and `lay-schema`, which take the parse (the #94 survey's S8), never by the
+verbs that end or read a run, so a declaration saved invalid while a run stands never
+strands it: `agent.toml` is opened with no link followed and without blocking, and
+judged on its descriptor a regular file, owned by uid 0, grouped to the access group and
+mode `0640` exactly with no access-control entry beyond it, so the access group reads it
+and never rewrites it and no other uid reads it; a declaration at any other owner, group
+or mode refuses `BoundaryUnverified`, the provisioning being wrong rather than the
+declaration. `schema.toml` is opened and judged the same way, of one link, and refuses
+the same way, and `lay-schema` alone writes it, through a temporary and a rename that
+replaces nothing (section 4, the schema, laid). `lay-schema` also writes `agent.toml`
+once, the declaration's bytes with `[state-schema]` appended, through a temporary set to
+the owner, group and mode the declaration was judged at and renamed over it, so admin is
+the one writer of the key and the laid file both. Of the territory's other entries this
+crate reads `save-points/` and the member's room only as sections 4 and 6 say, creates
+and appends to `admin.log` and `worker.log` without following a link, per section 8, and
+writes and reads `prompts/` only as section 4's `install-state` and `read-prompt` say,
+judged as `save-points/` is. A `system-prompt.md` an earlier layout laid is read by no
+verb. **Every directory above it is held closed as the root's ancestors are**, each
+owned by uid 0 and writable by no group or other unless its sticky bit is set. Any
+failure refuses `BoundaryUnverified`, naming the path on stderr, before a value is read,
+and a territory that does not exist, is not a directory or holds no `save-points/`
+refuses the same way, the operator's provisioning being incomplete rather than the agent
+absent. The deploy scripts are bound by this judgment as by the root's, per the line
+above. **The operator is one person in the operator role**, on the operator's ruling of
+2026-10-02 on #59, named in three places that never disagree. On the box it is the uid
+the root's `operator` key names, the cause the record carries for the operator's acts
+and the one the connector's rule acts for. Under #50 it is the person the connector acts
+for when it runs the agent's granted command lines. In WeaverWeb it is that person's
+authenticated identity. WeaverWeb authenticates the person and never chooses the box's
+operator uid, which is the box's to name and never taken from a server ("the box
+decides", toddwbucy/WeaverTools#6).
 
 **Admin reads the declaration as root and the agent never reads it.** What crosses to
 the agent's processes is what the parse yields and the enter carries, never a path into
-the territory's files and never a handle to them, the same discipline the sink's path
-keeps. The laid schema crosses the same way: the bytes the inventory read, in a sealed
-memfd, never the file's path or a handle to it (section 4). The system prompt is state
-and never crosses here: a load reads no prompt, `install-state`
-enters it from its standard input through a `Seeding` run (section 4), and each load
-seats the prefix the state member holds, on the operator's rulings of 2026-10-06 and
-2026-12-02.
+the territory's files and never a handle to them, the same discipline the record's
+intake keeps (section 5). The laid schema crosses the same way: the bytes the inventory
+read, in a sealed memfd, never the file's path or a handle to it (section 4). The system
+prompt is state and never crosses here: a load reads no prompt, `install-state` enters
+it from its standard input through a `Seeding` run (section 4), and each load seats the
+prefix the state member holds, on the operator's rulings of 2026-10-06 and 2026-12-02.
 
 **An optional value is absent only where nothing stands at its path.** Every optional
 value of this section, `headroom-bytes`, `library-path`, `load-bound-seconds` and
@@ -5428,33 +5278,14 @@ tidiness, because a worker reading this file would take a dependency on a shape
 section 11 holds open and would put a second reader on values only one party
 places.
 
-**The boundary file names the trace door's one reader, and it must be declared**, on the
-operator's rulings of 2026-10-03 on #63 and #50. `roles.toml` stands in the agent's root
-under the root's judgments, root-owned, writable by no group or other, and never a link,
-and it is **required**: a file missing or malformed refuses by name at `validate` and at
-`load`, `ConfigInvalid` naming `roles.toml`, and no reader is ever admitted because a
-file was absent. **It is required there and nowhere else**: a damaged boundary file
-takes neither `unload`, `stop` nor `show` from a running agent, whose operations-log
-lines then carry no digest, per section 8. Its shape is `BoundaryFile` of
-`weaver-types-Spec` section 3.1, the one `trace-reader` and nothing else: **the
-lifecycle half #63 drafted, groups mapped to verbs, does not return**, who may issue
-which verb being the sudo rule's of section 2, which this crate does not read. The
-reader is a user, the weaver-admin account of section 2, and a reader that is the
-agent's account or its state member's, or that does not hold the agent's access group
-`weaver-<agent>-admin`, refuses at the same judgment, so the agent never reaches its own
-record through the boundary and the declared reader can always reach the door. **It is
-boundary and never constitution.** The constitution, what shapes what happens inside the
-agent, is the declaration and the facts the `load` event names, and it is the tuple. The
-boundary file says who may read the agent from outside, as its OS identity does, so it
-stays out of the declaration's digest, and granting a reader never makes the agent
-another agent. It is declared all the same: its digest is written on every line of
-`admin.log`, `show` carries it in the `show` rework, and the enter hands it to the
-harness for the `load` event's member marked boundary. **It is one file per agent**
-because the root is one agent's and this crate reads nothing shared, and a shared file
-would be a roster of every agent's readers, the fleet view #45 removed from admin. The
-reader it names is `weaver-admin`. An agent laid by an earlier `create-agent.sh` names
-the admin-con account or its own per-agent account, and as laid before the gate's door
-it is made again (section 6).
+**No boundary file names a reader of the trace**, on the operator's approval of
+2026-12-17. `roles.toml` named the trace door's one reader, and it retires with the
+door: the record reaches Weaver Web through the service, which every agent's trace goes
+to, and Weaver Web decides what is kept and who reads it. The root holds no
+`roles.toml`, and a load reads none. **The constitution is unchanged**: what shapes what
+happens inside the agent is the declaration and the facts the `load` event names, and it
+is the tuple. The `load` event carries no boundary digest, and `admin.log` lines carry
+none (section 8).
 
 **The gate's access rule is constitution, and no kept agent depends on it**, on the
 operator's ruling of 2026-11-10. The rule sits in the declaration, so a changed rule is
@@ -5464,19 +5295,13 @@ carries #61's proposal to move the allow-list into the root as boundary, beside 
 file. Until it lands, an agent born before it is scratch, and no agent intended to be
 kept carries a box uid in its digest.
 
-**The trace relay's account and the agent's access group are provisioned, and the walk
-requires them.** `weaver-<agent>-relay`, whose one group is the trace group
-`weaver-<agent>-trace`, is the account section 6 starts the relay under, and
-`weaver-<agent>-admin` is the group the trace socket is grouped to, which the declared
-trace reader must hold. The start step resolves the relay account, its trace group and
-the access group wherever a file sink stands a relay, and refuses `BoundaryUnverified`
-by name where any is missing, while the reader's judgment of this section runs at
-`validate` and `load` for every sink, on the same ground the member's account is
-required: a process this crate starts under an account the box does not carry is a start
-that fails opaquely, and a reader outside the socket's group is a reader the filesystem
-turns away before the relay's credential check runs. The relay's binary,
-`weaver-trace-relay`, is this crate's second binary, per section 1, installed beside the
-worker binary and found as the state member's is, never a value of its own.
+**The agent's access group is provisioned, and the walk requires it.**
+`weaver-<agent>-admin` is the group that reads the declaration, the kept prompts, the
+logs and the published save points, and the start step refuses `BoundaryUnverified` by
+name where it is missing, on the same ground the member's account is required: a
+process this crate starts under an account the box does not carry is a start that fails
+opaquely. **No relay account and no trace group are provisioned** for an agent: the
+record leaves through the service (section 5).
 
 ## 10. What is enforced, and by which instrument
 
@@ -5503,38 +5328,36 @@ uid listening at the name, the one holding a run lock's description accepted and
 one holding none refused `WrongPeer` naming its pid, watched to fail when the holder
 check is removed and when the holder scan is broken.
 
-**The second walk: the agent reaches the sink by path.** The adversary is
-the same tool surface, the attack a path traversal to the sink the config
-names. The mechanism is the operator's provisioning, verified by the
-inventory: the containing directory denies the agent uid the search bit, so
-the kernel refuses the lookup before any mode on the file is consulted. The
-test: an inventory run against a boundary whose sink directory grants the
-agent traversal refuses the load, watched to fail when the check is removed.
+**The second walk: the agent reaches its territory by path.** The adversary is
+the same tool surface, the attack a path traversal to the territory's files, the
+declaration, the logs and the published save points among them. The record is not
+there: it leaves through the service (section 5). The mechanism is the operator's
+provisioning, verified by the inventory: the territory denies the agent uid the search
+bit, so the kernel refuses the lookup before any mode on a file is consulted. The test:
+an inventory run against a territory that grants the agent traversal refuses the load,
+watched to fail when the check is removed.
 The test reaches this one check of section 4's list and none of the others,
 which is why that list carries two records rather than one.
 
-**The third walk: admin's own subprocess inherits a descriptor.** The
-adversary is whatever the start step execs becoming an unintended holder of
-the sink, a connection, or the log. The mechanism is atomic close-on-exec at
-every creating call in this crate, no descriptor existing between creation
-and flag, and every deliberate gift placed at its child's fixed number from a
-copy above every number a child places. **Each child has its own allowlist**,
-on #73's first item, the deliberate gifts of section 6 and nothing else:
+**The third walk: admin's own subprocess inherits a descriptor.** The adversary is
+whatever the start step execs becoming an unintended holder of the record's intake, a
+connection, or the log. The mechanism is atomic close-on-exec at every creating call in
+this crate, no descriptor existing between creation and flag, and every deliberate gift
+placed at its child's fixed number from a copy above every number a child places. **Each
+child has its own allowlist**, on #73's first item, the deliberate gifts of section 6
+and nothing else:
 - **the worker**: its standard streams, input at `/dev/null` and output and
-  error at `worker.log`, the run lock's description at 9 and, where a file
-  sink stood a relay, the relay's lifetime pipe's write end at 8.
+  error at `worker.log`, and the run lock's description at 9. The record's intake
+  reaches it in the enter directive, never at the exec (section 6).
 - **the state member**: its standard streams, its own end of the first door
   at 3, the run lock's description at 9 and, under a restore, the save point
   at 4.
-- **the trace relay**: its standard streams at `/dev/null`, the listener at 3,
-  the sink's read-only descriptor at 4, the operations log at 5, the lifetime
-  pipe's read end at 6 and the run lock's description at 9.
 
 The test spawns each child on its real path, enumerates its descriptors and
 requires exactly its allowlist, watched to fail when a gift's placement is
 dropped or any single atomic flag is downgraded to a later `fcntl`. The
 worker's and the member's run inside a user namespace, as root over the
-invoking user's subordinate ids, and so does the relay's.
+invoking user's subordinate ids.
 
 **The fourth walk: a stranger speaks on the coordination channel.** The
 adversary is a process running as the agent's uid, or as any uid on the host
@@ -5646,12 +5469,11 @@ nothing. **Thirty-one claims grounding in no invariant is the expected result an
 a gap**, per Document Format section 4: most of what this Spec elects is a rendering, a
 mode, an ordering, or a route, and representation is what the invariants are not about.
 
-**`axiom-join-key-travels-with-the-work` takes nothing from this crate,** and
-the reason is that invariant's own scope rather than an oversight in this pass.
-A lifecycle directive belongs to no turn and carries no turn key, and every
-message this crate sends is one, so there is no seam here at which the key
-travels. The trace this crate opens a sink for is written by the harness and
-admin authors no event in it.
+**`axiom-join-key-travels-with-the-work` takes nothing from this crate,** and the reason
+is that invariant's own scope rather than an oversight in this pass. A lifecycle
+directive belongs to no turn and carries no turn key, and every message this crate sends
+is one, so there is no seam here at which the key travels. The record whose intake this
+crate opens is written by the harness, and admin authors no event in it.
 
 The one edge to the contract invariant is the invocation's answer agreeing with
 its exit status, which the recut left standing where the operator surface's two
@@ -5794,26 +5616,23 @@ thirteen records having been added since by acts of their own and one retired, s
 census taken against this paragraph alone lands twelve short of section 10's
 forty-three.
 
-**A claim this Spec cites and another Spec argues is declared by that Spec,**
-not here, because the assertion belongs where its argument and its test live
-and a node declared twice is the one-name-two-nodes defect the format forbids
-for identifiers. Ten are such owings and carry no record in this document, the
-count holding across the recut because one left and one arrived. Two are cited
-in this section: the exhaustive wire enums and the missing `Deserialize` on
-`PeerIdentity`, both `weaver-types-Spec`'s, the no-path pins on the worker's
-side having left this list with the seam clause that cited them. Eight more are
-cited where the sections use them. Four are `weaver-types-Spec`'s: the parse's
-totality of section 4, the sink's discriminated shape with the socket case's
-absent creation flag of section 5, the boundary election of section 7, and the
-envelope bound that election carries, which that Spec declares as its own
-record beside the election rather than inside it. The denial ordering left the
-list with the predicate that applied it. Four are `weaver-harness-Spec`'s: the
-OS-surface election of that Spec's section 2.4, cited in section 1, its bind
-of the coordination socket and its credential check at accept, both of section
-2.3 and cited in sections 6 and 7, and its refusal of a directive arriving out
-of order, cited in section 7. The shape behind the list is the crate's own:
-admin authorizes and does not execute, so what a run does after the enter
-directive is asserted where the run happens.
+**A claim this Spec cites and another Spec argues is declared by that Spec,** not here,
+because the assertion belongs where its argument and its test live and a node declared
+twice is the one-name-two-nodes defect the format forbids for identifiers. Ten are such
+owings and carry no record in this document, the count holding across the recut because
+one left and one arrived. Two are cited in this section: the exhaustive wire enums and
+the missing `Deserialize` on `PeerIdentity`, both `weaver-types-Spec`'s, the no-path
+pins on the worker's side having left this list with the seam clause that cited them.
+Eight more are cited where the sections use them. Four are `weaver-types-Spec`'s: the
+parse's totality of section 4, the boundary election of section 7, and the envelope
+bound that election carries, which that Spec declares as its own record beside the
+election rather than inside it. The denial ordering left the list with the predicate
+that applied it. Four are `weaver-harness-Spec`'s: the OS-surface election of that
+Spec's section 2.4, cited in section 1, its bind of the coordination socket and its
+credential check at accept, both of section 2.3 and cited in sections 6 and 7, and its
+refusal of a directive arriving out of order, cited in section 7. The shape behind the
+list is the crate's own: admin authorizes and does not execute, so what a run does after
+the enter directive is asserted where the run happens.
 
 **Requiring a perturbation-verified test, beyond the walks.**
 
@@ -5851,9 +5670,9 @@ group and `0640`, and an ancestor
 - The dial's bound: a dial against a name nothing binds refuses within the
   bound rather than waiting, confirmed by watching the invocation hang when the
   ceiling is removed from the retry loop.
-- The FIFO refusal: a pipe sink with no reader refuses the load with
-  `ENXIO` mapped to its case, confirmed by watching the load hang when the
-  nonblocking open is made blocking.
+- The intake's refusal: a load with no service standing refuses
+  `DescriptorsUnusable` naming the service, confirmed by watching the load start a
+  worker with no sink when the refusal is removed.
 - The rollback's account: a load failed at each step leaves exactly what
   charter section 5 names and the log records what was undone. The marker's part is
   two cases, split by whether `load` is on the trace (K1; section 6, the marker-write
@@ -5894,10 +5713,10 @@ group and `0640`, and an ancestor
   section 5 owes the pair-creating crates, argued at section 7, and it
   discharges this crate's side of that owing alone.
 
-**The walk at the start step and the trace door, opened 2026-10-03 on #50.** The
-adversaries are a process of the agent's reaching for the run lock or the trace, a
-caller reaching for a verb or an argument the sudo rule did not grant, and a relay or
-an organ outliving the worker it belongs to. The tests the code act owes are each
+**The walk at the start step, opened 2026-10-03 on #50.** The adversaries are a
+process of the agent's reaching for the run lock or the trace, a caller reaching for a
+verb or an argument the sudo rule did not grant, and an organ outliving the worker it
+belongs to. The tests the code act owes are each
 perturbation-verified:
 
 - **The worker runs as the agent and holds no group root left it**, watched by a
@@ -6012,29 +5831,36 @@ perturbation-verified:
   `the_cause_is_sudo_uid_parsed_strictly`, whose perturbation answers uid 0 for a value
   that does not parse. No test yet runs a `load` under sudo and reads `SUDO_UID` on its
   `load` event.
-- **The trace relay admits only its declared reader**, watched by a member of the
-  socket's group that is not the reader: refused and logged. The perturbation admits
-  any member of the socket's group, and that member receives the record.
-- **The agent cannot reach the trace door**, pinned at the socket's mode by
-  `the_relay_spawn_lands_its_identity_and_allowlist_as_root`, which asserts the door
-  `0660` and root's, so binding it `0666` fails it. No test yet connects as the agent's
-  uid.
-- **The newest reader connection replaces the old**, watched by the declared reader
-  connecting twice: the first follower ends with a reason. The perturbation keeps both.
-- **The relay dies with the worker**, watched by killing the worker with `SIGKILL`: the
-  relay exits on the pipe's end-of-file. The perturbation leaves the write end open in
-  the start step, and the relay outlives the worker.
+- **The intake admits root alone**, watched by the connector's uid opening `intake`:
+  refused `purpose_unknown`. The perturbation admits any admitted uid to `intake`, and
+  the connector writes into an agent's feed.
+- **The agent cannot read its record back**, watched by a stand-in worker that writes
+  lines into its intake and reads everything the service sends it: only `hold` and `go`
+  arrive. The perturbation echoes each numbered line to the intake, and the worker reads
+  its record.
+- **The feed numbers and chains every line**, watched by a stand-in worker's lines read
+  back on a trace connection: every `n` follows the one before, and every `prev` is the
+  sha256 of the line before's bytes. The perturbation skips a number, and the check
+  fails.
+- **A line is freed only by `taken`**, watched by a trace connection closed after the
+  lines are sent and a second one opened `from` the first: every line arrives again. The
+  perturbation frees a line once it is sent, and the second connection reads `gone`.
+- **A full buffer holds by default**, watched by a stand-in worker writing past the
+  buffer less 8 MiB with nothing taken: the worker reads `hold`, then `go` once lines
+  are taken down to half. Under `mark_gap` the lines that do not fit are dropped and one
+  `gap` line counts them. The perturbation drops lines under `hold`, and the feed loses
+  lines with no `gap`.
+- **The run's `end` follows the worker's death**, watched by killing the stand-in worker
+  with `SIGKILL`: the service writes `end` `closed` after its last line. The
+  perturbation waits for a clean close, and the run never ends in the feed.
 - **A verb finishes when its caller disappears**: a `load` whose caller is killed after
   the start step still loads, and `admin.log` records the outcome. Only a broken
   standard stream is pinned, by `a_broken_standard_output_never_ends_the_verb` and
   `a_broken_standard_error_never_ends_the_verb` in `tests/invocation.rs`; no test yet
   kills the caller or leaves `SIGHUP` at its default.
-- **A second file-sink load binds its trace door**: after an unload, the next load
-  removes the stale `trace.sock` and binds it again. No test pins it yet; the instrument
-  owed is two loads in sequence, its perturbation skipping the stale name's removal.
 - **A caller's hangup ends no child**, watched by a load whose terminal hangs up after
-  the relay and the member are forked: both stand. The perturbation drops their
-  `setsid`, and the hangup kills them.
+  the member is forked: it stands. The perturbation drops its `setsid`, and the hangup
+  kills it.
 - **A load killed at any point leaves its run locked**, watched by a load sent
   `SIGKILL` after the member is forked and before the worker is: the member holds the
   run lock, the next `load` refuses `AgentRunning`, and an `unload` ends the member and
@@ -6051,9 +5877,6 @@ perturbation-verified:
   straight to the escalation, and answers once the lock is free, after which a `load`
   starts. The perturbation directs leave at the unentered worker and refuses on its
   answer, and the agent stays stuck until a person intervenes.
-- **The relay streams the loaded run's file**, watched by an edit to the declaration's
-  sink while the run stands: the stream still reads the worker's file. The perturbation
-  reopens the declared path, and the stream reads the new file.
 
 ```graph
 node: admin-start-step-holds-the-run-lock
@@ -6064,13 +5887,13 @@ edge: asserts
 from: weaver-admin
 to: admin-start-step-holds-the-run-lock
 
-node: admin-trace-relay-admits-one-reader
+node: admin-intake-admits-root-alone
 kind: assertion
 tag: perturbation
 
 edge: asserts
 from: weaver-admin
-to: admin-trace-relay-admits-one-reader
+to: admin-intake-admits-root-alone
 ```
 
 ## 11. Open elections
