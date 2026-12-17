@@ -999,3 +999,68 @@ fn a_snapshot_answered_past_the_small_bound_is_taken() {
     assert_eq!(taken.stamp.digest, "slow");
     peer.join().unwrap();
 }
+
+/// **The query answer is one of its three forms and nothing else** (the
+/// contract's ninth ask): the value kept as the raw JSON that crossed, its
+/// members in the member's order, the mark read beside it; a refusal by one
+/// of the five reasons and no mark; everything else malformed, a value past
+/// `QUERY_ANSWER_BOUND` among it.
+///
+/// Perturbations: parse the value through `serde_json::Value`, and its
+/// members sort; admit a refusal of another reason, or one carrying a mark;
+/// read a `null` origin as none; drop the row width check or the bound;
+/// each fails here.
+#[test]
+fn the_query_answer_is_one_of_its_three_forms() {
+    let answered = parse_query_answer(
+        r#"{"answer":{"query":{"columns":["v","n"],"rows":[[{"b":1,"a":2},-9223372036854775808]],"more":true},"origin":"tool"}}"#,
+    );
+    let Some(QueryAnswer::Answered { value, origin }) = answered else {
+        panic!("not answered: {answered:?}");
+    };
+    assert_eq!(
+        value.get(),
+        r#"{"columns":["v","n"],"rows":[[{"b":1,"a":2},-9223372036854775808]],"more":true}"#
+    );
+    assert_eq!(origin, Some(weaver_trace::Origin::Tool));
+    assert!(matches!(
+        parse_query_answer(r#"{"answer":{"query":{"columns":[],"rows":[],"more":false}}}"#),
+        Some(QueryAnswer::Answered { origin: None, .. })
+    ));
+    for reason in [
+        "unknown-query",
+        "parameters",
+        "value-type",
+        "interrupted",
+        "bound",
+    ] {
+        let line = format!(r#"{{"answer":{{"query":{{"refused":"{reason}"}}}}}}"#);
+        assert!(
+            matches!(parse_query_answer(&line), Some(QueryAnswer::Refused(r)) if r == reason),
+            "{line}"
+        );
+    }
+    let past = format!(
+        r#"{{"answer":{{"query":{{"columns":["v"],"rows":[["{}"]],"more":false}}}}}}"#,
+        "x".repeat(QUERY_ANSWER_BOUND)
+    );
+    for malformed in [
+        r#"{"answer":{"query":{"refused":"other"}}}"#,
+        r#"{"answer":{"query":{"refused":"bound"},"origin":"model"}}"#,
+        r#"{"answer":{"query":{"columns":[],"rows":[],"more":false},"origin":null}}"#,
+        r#"{"answer":{"query":{"columns":[],"rows":[],"more":false},"origin":"nobody"}}"#,
+        r#"{"answer":{"query":{"columns":["v"],"rows":[[1,2]],"more":false}}}"#,
+        r#"{"answer":{"query":{"columns":["v"],"rows":[[1.5]],"more":false}}}"#,
+        r#"{"answer":{"query":{"columns":[1],"rows":[],"more":false}}}"#,
+        r#"{"answer":{"query":{"rows":[],"columns":[],"more":false}}}"#,
+        r#"{"answer":{"query":{"columns":[],"rows":[],"more":false,"x":1}}}"#,
+        r#"{"answer":{"query":{"columns":[],"rows":[],"more":0}}}"#,
+        r#"{"answer":{"query":null}}"#,
+        r#"{"answer":{"query":{"columns":[],"rows":[],"more":false}},"x":1}"#,
+        r#"{"answer":{"query":{"columns":[],"rows":[],"more":false},"query":{"refused":"bound"}}}"#,
+        r#"{"answer":{"read":{"found":false}}}"#,
+        past.as_str(),
+    ] {
+        assert!(parse_query_answer(malformed).is_none(), "{malformed}");
+    }
+}
