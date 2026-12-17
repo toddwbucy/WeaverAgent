@@ -35,7 +35,12 @@
 //! `install-tables` with the tables form's line, and `set_conversation`, run
 //! as `set-conversation` with the setting's line; its grants name
 //! twenty-two, and its `lay_schema` line asks that the schema declare
-//! `routes`. It runs the
+//! `routes`. Version 10 names the loop (section 8.9): `install_loop` carries
+//! the loop's `name` and `max_decodes` on the root program's frame line,
+//! `loop` reads one loop back by name, and `loops` lists every laid loop,
+//! both run as `read-loop` with their one line on standard input; its grants
+//! name the same twenty-two, and below it the unnamed `install_loop` and
+//! `loop` answer as for the loop `default`. It runs the
 //! root program `weaver-admin` only through sudo, one fixed line per verb or
 //! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
 //! files with the root program, the name rule and the random source, and
@@ -69,7 +74,7 @@ const LISTENER_FD: RawFd = 3;
 
 /// The contract version this service speaks, section 8.2, and every version
 /// at or below it, each answered as it was written.
-const VERSION: u64 = 9;
+const VERSION: u64 = 10;
 
 /// The first version whose `ran` and `fault` carry the run's time,
 /// `started_ms` and `elapsed_ms` (section 8.15).
@@ -133,6 +138,13 @@ const CONTROL_LINES: [&str; 4] = [
 /// alone and a channel's conversation (sections 8.17 to 8.19), and whose
 /// `lay_schema` line asks that the schema declare `routes` (section 8.16).
 const CONTROL_ASKS: u64 = 9;
+
+/// The first version that names the loop (section 8.9): `install_loop` and
+/// `loop` carry `name`, and `loops` lists the laid loops.
+const NAMED_LOOPS: u64 = 10;
+
+/// `read-loop`'s line for the list, the `loops` ask's.
+const LIST_LINE: &str = r#"{"list":{}}"#;
 
 /// A held turn's `run` or `turn`, section 8.17: 1 to 256 bytes, no control
 /// character.
@@ -1042,6 +1054,12 @@ enum FrameForm {
     },
     /// `,"form":"tables"`, an `install_tables`'s (section 8.18).
     Tables,
+    /// `,"name":"<name>"` then, where the ask named one,
+    /// `,"max_decodes":C`, an `install_loop`'s (section 8.9, version 10).
+    Loop {
+        name: String,
+        max_decodes: Option<u64>,
+    },
 }
 
 impl FrameForm {
@@ -1066,6 +1084,13 @@ impl FrameForm {
                 )
             }
             FrameForm::Tables => r#","form":"tables""#.into(),
+            FrameForm::Loop { name, max_decodes } => {
+                let mut members = format!(r#","name":{}"#, js(name));
+                if let Some(cap) = max_decodes {
+                    members.push_str(&format!(r#","max_decodes":{cap}"#));
+                }
+                members
+            }
         }
     }
 }
@@ -1131,6 +1156,7 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     let state_asks = version >= 6;
     let schema_asks = version >= INSTALL_STATE;
     let control_asks = version >= CONTROL_ASKS;
+    let named_loops = version >= NAMED_LOOPS;
     let framed = (loop_asks && tag == "install_loop")
         || (gate_asks && tag == "gate_adopt")
         || (prompt_asks && tag == "install_prompt")
@@ -1162,7 +1188,34 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
         // **A line that frames nothing closes the connection** (sections
         // 8.9 and 8.11, `judge_frame`), since what follows it can no longer
         // be told from a line.
-        "install_loop" if loop_asks => judge_frame(body, "install-loop", FRAME_BOUND),
+        // **At version 10 an install names its loop and may name its cap**
+        // (section 8.9); below it the loop is `default` at the default cap.
+        "install_loop" if loop_asks => {
+            let ask = judge_frame(body, "install-loop", FRAME_BOUND)?;
+            let form = if named_loops {
+                FrameForm::Loop {
+                    name: judge_loop_name(body)?,
+                    max_decodes: match body.get("max_decodes") {
+                        None => None,
+                        Some(cap) => Some(
+                            cap.as_u64()
+                                .filter(|cap| weaver_types::laid_loop::decodes_admitted(*cap))
+                                .ok_or_else(|| {
+                                    malformed(
+                                        "the loop's max_decodes is not an integer from 1 to 63",
+                                    )
+                                })?,
+                        ),
+                    },
+                }
+            } else {
+                FrameForm::Loop {
+                    name: weaver_types::laid_loop::DEFAULT_NAME.into(),
+                    max_decodes: None,
+                }
+            };
+            Ok(with_form(ask, form))
+        }
         "gate_adopt" if gate_asks => judge_frame(body, "gate-adopt", GATE_FRAME_BOUND),
         // **At version 8 `install_prompt` runs `install-state`**, `seed`
         // renamed (section 8.16), and below it the `seed` line as written.
@@ -1299,11 +1352,30 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                 principal,
             })
         }
+        // **`loop` reads one loop back by name** (section 8.9, version 10),
+        // `default` below it, its name on `read-loop`'s standard input.
         "loop" if loop_asks => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
-            Ok(Ask::RootLine {
+            let name = if named_loops {
+                judge_loop_name(body)?
+            } else {
+                weaver_types::laid_loop::DEFAULT_NAME.into()
+            };
+            Ok(Ask::Lined {
                 line: "read-loop",
+                said: object(&[("name", js(&name))]),
+                principal,
+            })
+        }
+        // **`loops` lists the laid loops** (section 8.9, version 10), run as
+        // `read-loop` with the list's line, under its grant.
+        "loops" if named_loops => {
+            let principal = judge_principal(body.get("principal"))
+                .ok_or_else(|| malformed("the principal is not of its shape"))?;
+            Ok(Ask::Lined {
+                line: "read-loop",
+                said: LIST_LINE.into(),
                 principal,
             })
         }
@@ -1363,6 +1435,21 @@ fn judge_save_point(text: &str) -> bool {
 /// bytes and no control character, as the root program reads it.
 fn judge_hold_part(text: &str) -> bool {
     (1..=HOLD_PART_BOUND).contains(&text.len()) && !text.chars().any(char::is_control)
+}
+
+/// **A loop's name in an ask's body** (section 8.9, version 10): 1 to 64
+/// bytes of `a` to `z`, `0` to `9` and `-`, else `ask_malformed`.
+fn judge_loop_name(body: &serde_json::Map<String, Value>) -> Result<String, Judged> {
+    body.get("name")
+        .and_then(Value::as_str)
+        .filter(|name| weaver_types::laid_loop::name_admitted(name))
+        .map(str::to_string)
+        .ok_or_else(|| {
+            Judged::Close(Refusal::new(
+                "ask_malformed",
+                "the loop's name is not 1 to 64 bytes of a to z, 0 to 9 and -",
+            ))
+        })
 }
 
 /// A framed ask given the form its root line names.
@@ -2271,6 +2358,10 @@ impl Service {
         let refused = |refusal: Refusal| {
             let _ = tx.send(Event::Final(refusal.line()));
         };
+        // **Whether a `read-loop` was asked the list** (section 8.9, version
+        // 10), its answer judged against what was asked.
+        let listing =
+            verb == "read-loop" && input.as_deref() == Some(format!("{LIST_LINE}\n").as_bytes());
         match self.read_grant(agent, verb, asked + self.timing.grant) {
             Grant::Granted => {}
             Grant::NotGranted => {
@@ -2423,7 +2514,7 @@ impl Service {
         // later is sent, and without it, for an older connection.
         let answer = |time: Option<(u64, u64)>| {
             if verb == "read-loop" {
-                loop_answer(&id, verb, status, &out, &err, time)
+                loop_answer(&id, verb, status, &out, &err, time, (listing, version))
             } else if verb == "read-prompt" {
                 prompt_answer(&id, verb, status, &out, &err, time)
             } else {
@@ -2570,9 +2661,12 @@ fn final_line(
 
 /// **A `read-loop`'s final line**, section 8.9: at exit 0, a `loop_laid`
 /// header and exactly the bytes it names, their count and sha256 agreeing,
-/// sent as the `loop` frame, or `no_loop` alone, sent as `loop` `none`. A
-/// refusal at exit 1 travels as `ran`, and any other end, a header that
-/// disagrees with what follows it included, is a `fault`.
+/// sent as the `loop` frame, which names the loop and its cap at version 10;
+/// `no_loop` alone, sent as `loop` `none`; or, where the list was asked,
+/// `loops_listed`, at most eight loops in name order with no bytes after,
+/// sent as `loops`. A refusal at exit 1 travels as `ran`, and any other end,
+/// a header that disagrees with what follows it or answers another ask than
+/// the one asked included, is a `fault`.
 fn loop_answer(
     id: &str,
     verb: &str,
@@ -2580,6 +2674,7 @@ fn loop_answer(
     out: &Kept,
     err: &Kept,
     time: Option<(u64, u64)>,
+    (listing, version): (bool, u64),
 ) -> (Event, String) {
     if status.and_then(|s| s.code()) != Some(0) {
         let (line, outcome) = final_line(id, verb, status, out, err, time);
@@ -2599,7 +2694,24 @@ fn loop_answer(
     let Ok(Value::Object(header)) = serde_json::from_slice::<Value>(head) else {
         return fault("its header is not one JSON object");
     };
-    match header.get("kind").and_then(Value::as_str) {
+    let kind = header.get("kind").and_then(Value::as_str);
+    if listing != (kind == Some("loops_listed"))
+        && matches!(kind, Some("no_loop" | "loop_laid" | "loops_listed"))
+    {
+        return fault("its answer is not the one its ask asked");
+    }
+    let name_of = |value: Option<&Value>| {
+        value
+            .and_then(Value::as_str)
+            .filter(|name| weaver_types::laid_loop::name_admitted(name))
+            .map(str::to_string)
+    };
+    let cap_of = |value: Option<&Value>| {
+        value
+            .and_then(Value::as_u64)
+            .filter(|cap| weaver_types::laid_loop::decodes_admitted(*cap))
+    };
+    match kind {
         Some("no_loop") => {
             if header.len() != 1 {
                 return fault("its no_loop carries a member past its kind");
@@ -2613,8 +2725,8 @@ fn loop_answer(
             )
         }
         Some("loop_laid") => {
-            if header.len() != 4 {
-                return fault("its loop_laid header carries other than its three members");
+            if header.len() != 6 {
+                return fault("its loop_laid header carries other than its five members");
             }
             let sha256 = header
                 .get("sha256")
@@ -2628,7 +2740,11 @@ fn loop_answer(
                 .get("laid")
                 .and_then(Value::as_str)
                 .filter(|l| utc_second(l));
-            let (Some(sha256), Some(count), Some(laid)) = (sha256, count, laid) else {
+            let name = name_of(header.get("name"));
+            let cap = cap_of(header.get("max_decodes"));
+            let (Some(sha256), Some(count), Some(laid), Some(name), Some(cap)) =
+                (sha256, count, laid, name, cap)
+            else {
                 return fault("its header is of another shape");
             };
             if rest.len() as u64 != count {
@@ -2637,17 +2753,73 @@ fn loop_answer(
             if format!("{:x}", Sha256::digest(rest)) != sha256 {
                 return fault("the bytes' sha256 is not the one its header names");
             }
-            let line = message(
-                "loop",
-                &[
-                    ("length", count.to_string()),
-                    ("sha256", js(sha256)),
-                    ("laid", js(laid)),
-                ],
-            );
+            let mut members = vec![
+                ("length", count.to_string()),
+                ("sha256", js(sha256)),
+                ("laid", js(laid)),
+            ];
+            // **An older connection's frame keeps its three members** (the
+            // planning seat's answer of 2026-12-17): it asked for `default`.
+            if version >= NAMED_LOOPS {
+                members.push(("name", js(&name)));
+                members.push(("max_decodes", cap.to_string()));
+            }
+            let line = message("loop", &members);
             (Event::Framed(line, rest.to_vec()), "ran, loop sent".into())
         }
-        _ => fault("its answer is neither loop_laid nor no_loop"),
+        Some("loops_listed") => {
+            if header.len() != 2 || !rest.is_empty() {
+                return fault("its loops_listed carries other than its loops, or bytes follow it");
+            }
+            let Some(Value::Array(loops)) = header.get("loops") else {
+                return fault("its loops_listed names no list");
+            };
+            if loops.len() > weaver_types::laid_loop::LOOPS_LAID {
+                return fault("its loops_listed names more than eight loops");
+            }
+            let mut listed = Vec::with_capacity(loops.len());
+            let mut last: Option<String> = None;
+            for one in loops {
+                let Value::Object(one) = one else {
+                    return fault("its loops_listed holds other than objects");
+                };
+                let name = name_of(one.get("name"));
+                let sha256 = one
+                    .get("sha256")
+                    .and_then(Value::as_str)
+                    .filter(|s| hex64(s));
+                let count = one
+                    .get("bytes")
+                    .and_then(Value::as_u64)
+                    .filter(|n| (1..=FRAME_BOUND as u64).contains(n));
+                let laid = one
+                    .get("laid")
+                    .and_then(Value::as_str)
+                    .filter(|l| utc_second(l));
+                let cap = cap_of(one.get("max_decodes"));
+                let (5, Some(name), Some(sha256), Some(count), Some(laid), Some(cap)) =
+                    (one.len(), name, sha256, count, laid, cap)
+                else {
+                    return fault("a loop its loops_listed names is of another shape");
+                };
+                if last.as_ref().is_some_and(|last| *last >= name) {
+                    return fault("its loops_listed is not in name order");
+                }
+                listed.push(object(&[
+                    ("name", js(&name)),
+                    ("sha256", js(sha256)),
+                    ("bytes", count.to_string()),
+                    ("laid", js(laid)),
+                    ("max_decodes", cap.to_string()),
+                ]));
+                last = Some(name);
+            }
+            (
+                Event::Final(format!("{{\"loops\":[{}]}}", listed.join(","))),
+                "ran, loops listed".into(),
+            )
+        }
+        _ => fault("its answer is neither loop_laid, no_loop nor loops_listed"),
     }
 }
 

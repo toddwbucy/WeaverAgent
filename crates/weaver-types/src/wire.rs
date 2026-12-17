@@ -621,21 +621,34 @@ pub enum LifecycleAnswer {
         constituents: Vec<u32>,
     },
     /// **`install-loop`'s answer**, per `weaver-types-Spec` section 4.2: the
-    /// sha256 and the byte count of the wire file laid.
+    /// sha256 and the byte count of the wire file laid, the loop's name and
+    /// the decode cap laid beside it (`weaver-admin-Spec` section 4, several
+    /// loops, by name).
     LoopInstalled {
         sha256: String,
         bytes: u64,
+        name: String,
+        max_decodes: u8,
     },
-    /// **`read-loop`'s answer where a loop is laid**: the sha256 and the byte
-    /// count of the bytes read, and `laid`, the file's modification time in
-    /// UTC, RFC 3339 to the second. The one answer followed on standard
-    /// output by more than itself: exactly `bytes` raw bytes after its line.
+    /// **`read-loop`'s answer where the loop asked for is laid**: the sha256
+    /// and the byte count of the bytes read, `laid`, the file's modification
+    /// time in UTC, RFC 3339 to the second, and the loop's name and decode
+    /// cap. The one answer followed on standard output by more than itself:
+    /// exactly `bytes` raw bytes after its line.
     LoopLaid {
         sha256: String,
         bytes: u64,
         laid: String,
+        name: String,
+        max_decodes: u8,
     },
-    /// `read-loop`'s answer where the agent's folder or `loop/` does not stand.
+    /// **`read-loop`'s answer to the list**: every laid loop in name order,
+    /// no bytes, `[]` where none is laid.
+    LoopsListed {
+        loops: Vec<crate::laid_loop::ListedLoop>,
+    },
+    /// `read-loop`'s answer where the agent's folder or `loop/` does not
+    /// stand, or no loop of the name asked for is laid.
     NoLoop,
     /// **`gate-request`'s answer**, per `weaver-types-Spec` section 4.2: the
     /// PKCS #10 certificate request in PEM, as `gate-con request` printed it.
@@ -1133,6 +1146,14 @@ pub enum LoopInput {
     Digest,
     /// Bytes that are not UTF-8, or that hold a NUL.
     Encoding,
+    /// `read-loop`'s line, out of its form or past its bound.
+    Input,
+    /// A loop's name outside `[a-z0-9-]{1,64}`.
+    Name,
+    /// A decode cap outside 1 to 63.
+    Cap,
+    /// A name not laid where `LOOPS_LAID` loops already are.
+    Count,
 }
 
 /// **What in a lay of the schema failed**, per `weaver-types-Spec` section
@@ -1495,6 +1516,14 @@ pub struct EnterPayload {
     /// launcher reads them from the grant file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wires: Option<WiresElection>,
+    /// **Every loop admin found laid**, in name order, at most
+    /// [`LOOPS_LAID`](crate::laid_loop::LOOPS_LAID) (`weaver-harness-Spec`
+    /// section 2.5, `weaver-admin-Spec` section 4, several loops, by name):
+    /// `wires` names the one of them the run composes with until the loop's
+    /// routing lands, `default` where it is laid and the first by name
+    /// otherwise. Empty, and absent on the wire, under a diagnostic binding.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub loops: Vec<crate::laid_loop::LaidLoop>,
     /// **The laid schema the enter carries** (`weaver-types-Spec` section 4.2,
     /// on the operator's rulings of 2026-12-11): the sha256 and byte count of
     /// the bytes admin read from the laid file and judged against the
@@ -1550,7 +1579,7 @@ pub struct HandedActs {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct WiresElection {
-    /// The wire file's path as admin read it, `/etc/weaver/<agent>/loop/wires.py`.
+    /// The wire file's path as admin read it, `/etc/weaver/<agent>/loop/<name>.py`.
     pub file: String,
     /// The sha256 hex of the bytes admin read, lowercase.
     pub sha256: String,

@@ -199,7 +199,7 @@ fn entries(pairs: &[(&str, &str)]) -> StateEntries {
 }
 
 /// **The tables' judgment** (section 8.18, step 1, and the planning seat's
-/// answer of 2026-12-17, q-mxrd3963): no schema, or one not declaring
+/// answer of 2026-12-17): no schema, or one not declaring
 /// `routes`, refuses `ConfigInvalid` naming `state-schema`; every declared
 /// table of the nine standing, each an empty array, passes, as a table crossing
 /// as two parts does and as `routes` alone

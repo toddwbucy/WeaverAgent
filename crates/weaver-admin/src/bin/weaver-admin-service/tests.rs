@@ -408,7 +408,7 @@ fn the_opening_refusals_carry_their_words() {
         ),
         (long, "opening_malformed"),
         (
-            r#"{"weaver_admin":{"version":10,"purpose":"control","agent":"a1"}}"#.into(),
+            r#"{"weaver_admin":{"version":11,"purpose":"control","agent":"a1"}}"#.into(),
             "version_unknown",
         ),
         (
@@ -429,7 +429,7 @@ fn the_opening_refusals_carry_their_words() {
             "version_unknown" => {
                 assert_eq!(
                     value["refused"]["versions"],
-                    serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9])
+                    serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
                 )
             }
             "purpose_unknown" => {
@@ -1434,7 +1434,7 @@ fn the_transcript_is_the_services_own() {
     for (case, line) in [
         (
             "opening refused: version",
-            r#"{"weaver_admin":{"version":10,"purpose":"control","agent":"a1"}}"#.to_string(),
+            r#"{"weaver_admin":{"version":11,"purpose":"control","agent":"a1"}}"#.to_string(),
         ),
         (
             "opening refused: purpose",
@@ -1844,6 +1844,77 @@ fn the_transcript_is_the_services_own() {
         &set_conversation_ask(0.into(), "c 1".into()),
     );
     r.answer("conversation malformed", &mut p9);
+    // Version 10 (section 8.9): an install by name and its cap, one of
+    // another shape, a loop read by name, one not laid, and the list.
+    let open = fx.service.with_agent("a1", |a| a.control);
+    drop((n, o, p9));
+    let freed = Instant::now() + Duration::from_secs(10);
+    while fx.service.with_agent("a1", |a| a.control) >= open {
+        assert!(
+            Instant::now() < freed,
+            "the closed connections free their places"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    fx.put("granted", "install-loop\nread-loop\n");
+    let mut x = fx.client();
+    r.ask("control at version 10", &mut x, &opening_v10("control"));
+    r.answer("control at version 10", &mut x);
+    fx.put(
+        "run-install-loop",
+        &format!(
+            "cat >/dev/null; printf '%s\\n' '{{\"kind\":\"loop_installed\",\"sha256\":\"{}\",\"bytes\":{},\"name\":\"triage\",\"max_decodes\":8}}'; exit 0\n",
+            sha(WIRES),
+            WIRES.len()
+        ),
+    );
+    r.ask(
+        "loop installed by name",
+        &mut x,
+        &install_loop_v10_ask(WIRES, "triage", None),
+    );
+    let _ = x.stream.write_all(WIRES);
+    r.answer("loop installed by name", &mut x);
+    r.answer("loop installed by name", &mut x);
+    fx.put(
+        "run-read-loop",
+        &format!(
+            "cat >/dev/null; printf '%s\\n' '{{\"kind\":\"loop_laid\",\"sha256\":\"{}\",\"bytes\":{},\"laid\":\"{LAID}\",\"name\":\"triage\",\"max_decodes\":8}}'; printf '%s' '{}'; exit 0\n",
+            sha(WIRES),
+            WIRES.len(),
+            std::str::from_utf8(WIRES).unwrap()
+        ),
+    );
+    r.ask("loop read by name", &mut x, &loop_v10_ask("triage"));
+    r.answer("loop read by name", &mut x);
+    r.answer("loop read by name", &mut x);
+    assert_eq!(x.bytes(WIRES.len()), WIRES, "the frame's bytes follow it");
+    fx.put(
+        "run-read-loop",
+        "cat >/dev/null; printf '%s\\n' '{\"kind\":\"no_loop\"}'; exit 0\n",
+    );
+    r.ask("loop not laid", &mut x, &loop_v10_ask("absent"));
+    r.answer("loop not laid", &mut x);
+    r.answer("loop not laid", &mut x);
+    fx.put(
+        "run-read-loop",
+        &format!(
+            "cat >/dev/null; printf '%s\\n' '{{\"kind\":\"loops_listed\",\"loops\":[{{\"name\":\"default\",\"sha256\":\"{}\",\"bytes\":{},\"laid\":\"{LAID}\",\"max_decodes\":8}},{{\"name\":\"triage\",\"sha256\":\"{}\",\"bytes\":{},\"laid\":\"{LAID}\",\"max_decodes\":3}}]}}'; exit 0\n",
+            sha(WIRES),
+            WIRES.len(),
+            sha(WIRES),
+            WIRES.len()
+        ),
+    );
+    r.ask("loops listed", &mut x, LOOPS_ASK);
+    r.answer("loops listed", &mut x);
+    r.answer("loops listed", &mut x);
+    r.ask(
+        "loop installed malformed",
+        &mut x,
+        &install_loop_v10_ask(WIRES, "TRIAGE", None),
+    );
+    r.answer("loop installed malformed", &mut x);
     let mut text = r.lines.join("\n");
     text.push('\n');
     if std::env::var("WEAVER_ADMIN_SERVICE_TRANSCRIPT").as_deref() == Ok("write") {
@@ -2353,8 +2424,10 @@ fn an_install_loop_hands_the_root_program_its_frame() {
     assert_eq!(ran["ran"]["verb"], "install-loop");
     assert_eq!(ran["ran"]["exit_code"], 0);
     assert_eq!(ran["ran"]["answer"]["kind"], "loop_installed");
+    // **Below version 10 the install is the loop `default`'s** (the
+    // planning seat's answer of 2026-12-17), at the default cap.
     let mut want = format!(
-        "{{\"length\":{},\"sha256\":\"{}\"}}\n",
+        "{{\"length\":{},\"sha256\":\"{}\",\"name\":\"default\"}}\n",
         WIRES.len(),
         sha(WIRES)
     )
@@ -2462,13 +2535,13 @@ fn a_loop_read_sends_the_frame_the_root_program_wrote() {
     fx.put("granted", "read-loop\n");
     std::fs::write(fx.dir.join("wires"), WIRES).unwrap();
     let header = format!(
-        r#"{{"kind":"loop_laid","sha256":"{}","bytes":{},"laid":"{LAID}"}}"#,
+        r#"{{"kind":"loop_laid","sha256":"{}","bytes":{},"laid":"{LAID}","name":"default","max_decodes":8}}"#,
         sha(WIRES),
         WIRES.len()
     );
     fx.put(
         "run-read-loop",
-        &format!("printf '%s\\n' '{header}'; cat \"$d/wires\"; exit 0\n"),
+        &format!("cat >\"$d/stdin\"; printf '%s\\n' '{header}'; cat \"$d/wires\"; exit 0\n"),
     );
     let mut c = fx.opened_v2();
     c.send(LOOP_ASK);
@@ -2482,6 +2555,11 @@ fn a_loop_read_sends_the_frame_the_root_program_wrote() {
         )
     );
     assert_eq!(c.bytes(WIRES.len()), WIRES);
+    // **Below version 10 the read asks for the loop `default`.**
+    assert_eq!(
+        std::fs::read(fx.dir.join("stdin")).unwrap(),
+        b"{\"name\":\"default\"}\n"
+    );
     c.send(RUN_ASK);
     let run = c.value();
     assert_eq!(run["run"]["ended"], Value::Null);
@@ -2537,7 +2615,9 @@ fn a_loop_read_that_is_no_frame_is_none_ran_or_fault() {
     let n = WIRES.len();
     let good = sha(WIRES);
     let header = |sha256: &str, laid: &str| {
-        format!(r#"{{"kind":"loop_laid","sha256":"{sha256}","bytes":{n},"laid":"{laid}"}}"#)
+        format!(
+            r#"{{"kind":"loop_laid","sha256":"{sha256}","bytes":{n},"laid":"{laid}","name":"default","max_decodes":8}}"#
+        )
     };
     let with = |head: String, body: &str, exit: u8| {
         format!("printf '%s\\n' '{head}'; {body}; exit {exit}")
@@ -2546,7 +2626,9 @@ fn a_loop_read_that_is_no_frame_is_none_ran_or_fault() {
     // A count that disagrees with the bytes beside a digest that agrees.
     let miscounted = |count: usize| {
         with(
-            format!(r#"{{"kind":"loop_laid","sha256":"{good}","bytes":{count},"laid":"{LAID}"}}"#),
+            format!(
+                r#"{{"kind":"loop_laid","sha256":"{good}","bytes":{count},"laid":"{LAID}","name":"default","max_decodes":8}}"#
+            ),
             "cat \"$d/wires\"",
             0,
         )
@@ -2681,11 +2763,13 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
         sha256: sha(WIRES),
         bytes: WIRES.len() as u64,
         laid: LAID.into(),
+        name: "default".into(),
+        max_decodes: 8,
     };
     let mut out = serde_json::to_string(&laid).unwrap().into_bytes();
     out.push(b'\n');
     out.extend_from_slice(WIRES);
-    match loop_answer("r", "read-loop", exit0, &kept(out), &none, None).0 {
+    match loop_answer("r", "read-loop", exit0, &kept(out), &none, None, (false, 2)).0 {
         Event::Framed(line, bytes) => {
             assert_eq!(
                 line,
@@ -2703,20 +2787,20 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
         .unwrap()
         .into_bytes();
     out.push(b'\n');
-    match loop_answer("r", "read-loop", exit0, &kept(out), &none, None).0 {
+    match loop_answer("r", "read-loop", exit0, &kept(out), &none, None, (false, 2)).0 {
         Event::Final(line) => assert_eq!(line, r#"{"loop":{"none":{}}}"#),
         _ => panic!("NoLoop is none"),
     }
     // A `no_loop` carrying a member past its kind says so.
     let out = b"{\"kind\":\"no_loop\",\"agent\":\"a1\"}\n".to_vec();
-    match loop_answer("r", "read-loop", exit0, &kept(out), &none, None).0 {
+    match loop_answer("r", "read-loop", exit0, &kept(out), &none, None, (false, 2)).0 {
         Event::Final(line) => assert!(line.contains("its no_loop carries a member"), "{line}"),
         _ => panic!("a no_loop with a member is a fault"),
     }
     // A header padded by whitespace inside its object to the bound.
     let header = |len: usize| {
         let core = format!(
-            r#""kind":"loop_laid","sha256":"{}","bytes":{},"laid":"{LAID}"}}"#,
+            r#""kind":"loop_laid","sha256":"{}","bytes":{},"laid":"{LAID}","name":"default","max_decodes":8}}"#,
             sha(WIRES),
             WIRES.len()
         );
@@ -2729,10 +2813,20 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
     let at = header(4096);
     assert_eq!(at.len() - WIRES.len(), 4096);
     assert!(matches!(
-        loop_answer("r", "read-loop", exit0, &kept(at), &none, None).0,
+        loop_answer("r", "read-loop", exit0, &kept(at), &none, None, (false, 2)).0,
         Event::Framed(..)
     ));
-    match loop_answer("r", "read-loop", exit0, &kept(header(4097)), &none, None).0 {
+    match loop_answer(
+        "r",
+        "read-loop",
+        exit0,
+        &kept(header(4097)),
+        &none,
+        None,
+        (false, 2),
+    )
+    .0
+    {
         Event::Final(line) => assert!(line.starts_with(r#"{"fault""#), "{line}"),
         _ => panic!("a header past 4096 bytes is a fault"),
     }
@@ -2750,7 +2844,7 @@ fn a_control_send_not_written_within_its_bound_closes_the_connection() {
     let big = vec![b'#'; FRAME_BOUND];
     std::fs::write(fx.dir.join("wires"), &big).unwrap();
     let header = format!(
-        r#"{{"kind":"loop_laid","sha256":"{}","bytes":{},"laid":"{LAID}"}}"#,
+        r#"{{"kind":"loop_laid","sha256":"{}","bytes":{},"laid":"{LAID}","name":"default","max_decodes":8}}"#,
         sha(&big),
         big.len()
     );
@@ -5066,4 +5160,291 @@ fn a_set_conversation_of_another_shape_is_malformed() {
         assert!(c.closed(), "{line:.80}");
     }
     assert!(fx.argv().is_empty(), "nothing is read or run");
+}
+
+// ---------------------------------------------------------------------------
+// Version 10: several loops, by name
+// ---------------------------------------------------------------------------
+
+fn opening_v10(purpose: &str) -> String {
+    format!(r#"{{"weaver_admin":{{"version":10,"purpose":"{purpose}","agent":"a1"}}}}"#)
+}
+
+impl Fixture {
+    /// A control connection opened at version 10, its `open` read.
+    fn opened_v10(&self) -> Client {
+        let mut client = self.client();
+        client.send(&opening_v10("control"));
+        assert_eq!(
+            client.line(),
+            format!(r#"{{"open":{{"version":10,"instance":"{INSTANCE}"}}}}"#),
+            "a version 10 opening is answered open at version 10"
+        );
+        client
+    }
+}
+
+/// The `install_loop` ask of version 10 for `bytes`, naming the loop and,
+/// where given, its cap (section 8.9).
+fn install_loop_v10_ask(bytes: &[u8], name: &str, max_decodes: Option<&str>) -> String {
+    let cap = max_decodes.map_or(String::new(), |cap| format!(r#","max_decodes":{cap}"#));
+    format!(
+        r#"{{"install_loop":{{"length":{},"sha256":"{}","name":{}{cap},"principal":{{"kind":"person","person_id":"pe-0123456789abcdef"}}}}}}"#,
+        bytes.len(),
+        sha(bytes),
+        js(name)
+    )
+}
+
+/// The `loop` ask of version 10, naming the loop.
+fn loop_v10_ask(name: &str) -> String {
+    format!(
+        r#"{{"loop":{{"name":{},"principal":{{"kind":"server"}}}}}}"#,
+        js(name)
+    )
+}
+
+/// The `loops` ask of version 10.
+const LOOPS_ASK: &str = r#"{"loops":{"principal":{"kind":"server"}}}"#;
+
+/// **A version 10 install hands the root program the loop's name and, where
+/// asked, its cap** (section 8.9): `{"length","sha256","name"}` with
+/// `max_decodes` after the name where the ask named one and absent where
+/// not, then the bytes, and `ran` carries the root program's object. A
+/// version 10 opening is answered at version 10, and the grants name the
+/// same lines. Perturbation: drop the name from the root program's line, or
+/// write a cap the ask did not name, and a row fails.
+#[test]
+fn a_version_10_install_names_its_loop_and_its_cap() {
+    let fx = fixture("install-v10");
+    fx.put("granted", "install-loop\n");
+    fx.put(
+        "run-install-loop",
+        "cat >\"$d/stdin\"\nprintf '{\"kind\":\"loop_installed\",\"sha256\":\"s\",\"bytes\":45,\"name\":\"triage\",\"max_decodes\":3}\\n'\nexit 0\n",
+    );
+    for (cap, members) in [
+        (Some("3"), r#","name":"triage","max_decodes":3"#),
+        (None, r#","name":"triage""#),
+    ] {
+        let mut c = fx.opened_v10();
+        c.send(&install_loop_v10_ask(WIRES, "triage", cap));
+        let _ = c.stream.write_all(WIRES);
+        assert!(c.value().get("started").is_some(), "{cap:?}");
+        let ran = c.value();
+        assert_eq!(ran["ran"]["exit_code"], 0, "{cap:?}");
+        assert_eq!(ran["ran"]["answer"]["name"], "triage", "{cap:?}");
+        let mut want = format!(
+            "{{\"length\":{},\"sha256\":\"{}\"{members}}}\n",
+            WIRES.len(),
+            sha(WIRES)
+        )
+        .into_bytes();
+        want.extend_from_slice(WIRES);
+        assert_eq!(
+            std::fs::read(fx.dir.join("stdin")).unwrap(),
+            want,
+            "{cap:?}"
+        );
+    }
+}
+
+/// **A version 10 install or loop of another shape is `ask_malformed` and
+/// starts nothing** (section 8.9): a name outside `[a-z0-9-]{1,64}`, none,
+/// or a cap that is not an integer from 1 to 63 closes the connection before
+/// any grant is read, its detail naming what failed. `loops` below version
+/// 10 is `ask_unknown`. Perturbation: admit any row's value, and it starts a
+/// run or is refused for another reason (a frame's bytes not arriving).
+#[test]
+fn a_version_10_loop_ask_of_another_shape_is_malformed() {
+    let fx = fixture("loop-v10-malformed");
+    fx.put("granted", "install-loop\nread-loop\n");
+    let long = "a".repeat(65);
+    let name = "the loop's name is not";
+    let cap = "the loop's max_decodes is not";
+    let rows = [
+        (install_loop_v10_ask(WIRES, "TRIAGE", None), name),
+        (install_loop_v10_ask(WIRES, "", None), name),
+        (install_loop_v10_ask(WIRES, &long, None), name),
+        (install_loop_v10_ask(WIRES, "t", Some("0")), cap),
+        (install_loop_v10_ask(WIRES, "t", Some("64")), cap),
+        (install_loop_v10_ask(WIRES, "t", Some("\"3\"")), cap),
+        (install_loop_v10_ask(WIRES, "t", Some("3.5")), cap),
+        (install_loop_v10_ask(WIRES, "t", Some("null")), cap),
+        (
+            format!(
+                r#"{{"install_loop":{{"length":{},"sha256":"{}","principal":{{"kind":"server"}}}}}}"#,
+                WIRES.len(),
+                sha(WIRES)
+            ),
+            name,
+        ),
+        (loop_v10_ask("Triage"), name),
+        (loop_v10_ask(""), name),
+        (
+            r#"{"loop":{"principal":{"kind":"server"}}}"#.to_string(),
+            name,
+        ),
+    ];
+    for (row, detail) in rows {
+        let mut c = fx.opened_v10();
+        c.send(&row);
+        let value = c.value();
+        assert_eq!(word(&value), "ask_malformed", "{row}");
+        assert!(
+            value.to_string().contains(detail),
+            "{row} refused for its own reason: {value}"
+        );
+        assert!(c.closed(), "{row}");
+    }
+    assert_eq!(fx.argv(), Vec::<String>::new(), "nothing started");
+    let mut c = fx.opened_v9();
+    c.send(LOOPS_ASK);
+    assert_eq!(word(&c.value()), "ask_unknown");
+}
+
+/// **A version 10 loop reads one loop by name and `loops` lists them**
+/// (section 8.9): `read-loop` is handed `{"name":"<name>"}` or
+/// `{"list":{}}` on its standard input, the frame names the loop and its
+/// cap, and the list is `{"loops":[...]}`, both under `read-loop`'s grant.
+/// Perturbation: hand the read no name, or answer the list as a frame, and a
+/// row fails.
+#[test]
+fn a_version_10_loop_reads_by_name_and_loops_lists() {
+    let fx = fixture("loop-v10");
+    fx.put("granted", "read-loop\n");
+    std::fs::write(fx.dir.join("wires"), WIRES).unwrap();
+    let header = format!(
+        r#"{{"kind":"loop_laid","sha256":"{}","bytes":{},"laid":"{LAID}","name":"triage","max_decodes":3}}"#,
+        sha(WIRES),
+        WIRES.len()
+    );
+    fx.put(
+        "run-read-loop",
+        &format!("cat >\"$d/stdin\"; printf '%s\\n' '{header}'; cat \"$d/wires\"; exit 0\n"),
+    );
+    let mut c = fx.opened_v10();
+    c.send(&loop_v10_ask("triage"));
+    assert!(c.value().get("started").is_some());
+    assert_eq!(
+        c.line(),
+        format!(
+            r#"{{"loop":{{"length":{},"sha256":"{}","laid":"{LAID}","name":"triage","max_decodes":3}}}}"#,
+            WIRES.len(),
+            sha(WIRES)
+        )
+    );
+    assert_eq!(c.bytes(WIRES.len()), WIRES);
+    assert_eq!(
+        std::fs::read(fx.dir.join("stdin")).unwrap(),
+        b"{\"name\":\"triage\"}\n"
+    );
+    let listed = format!(
+        r#"{{"kind":"loops_listed","loops":[{{"name":"triage","sha256":"{}","bytes":{},"laid":"{LAID}","max_decodes":3}}]}}"#,
+        sha(WIRES),
+        WIRES.len()
+    );
+    fx.put(
+        "run-read-loop",
+        &format!("cat >\"$d/stdin\"; printf '%s\\n' '{listed}'; exit 0\n"),
+    );
+    c.send(LOOPS_ASK);
+    assert!(c.value().get("started").is_some());
+    assert_eq!(
+        c.line(),
+        format!(
+            r#"{{"loops":[{{"name":"triage","sha256":"{}","bytes":{},"laid":"{LAID}","max_decodes":3}}]}}"#,
+            sha(WIRES),
+            WIRES.len()
+        )
+    );
+    assert_eq!(
+        std::fs::read(fx.dir.join("stdin")).unwrap(),
+        b"{\"list\":{}}\n"
+    );
+}
+
+/// **The loop judge holds each answer to the ask it answers** (section 8.9,
+/// version 10): a list answered by a frame or `no_loop`, or a name answered
+/// by a list, is a `fault`; a list holding more than eight, out of name
+/// order, of another member, or followed by bytes is a `fault`; and an empty
+/// list is `{"loops":[]}`. Perturbation: drop any one check, and its row
+/// answers.
+#[test]
+fn the_loop_judge_holds_each_answer_to_its_ask() {
+    use std::os::unix::process::ExitStatusExt as _;
+    let exit0 = Some(ExitStatus::from_raw(0));
+    let kept = |text: String| Kept {
+        total: text.len(),
+        bytes: text.into_bytes(),
+    };
+    let none = Kept::default();
+    let one = |name: &str| {
+        format!(
+            r#"{{"name":"{name}","sha256":"{}","bytes":3,"laid":"{LAID}","max_decodes":8}}"#,
+            sha(b"abc")
+        )
+    };
+    let listed = |loops: &[String]| {
+        format!(
+            "{{\"kind\":\"loops_listed\",\"loops\":[{}]}}\n",
+            loops.join(",")
+        )
+    };
+    let judged = |out: String, listing: bool| match loop_answer(
+        "r",
+        "read-loop",
+        exit0,
+        &kept(out),
+        &none,
+        None,
+        (listing, 10),
+    )
+    .0
+    {
+        Event::Final(line) => line,
+        Event::Framed(line, _) => format!("framed {line}"),
+        _ => "other".into(),
+    };
+    assert_eq!(judged(listed(&[]), true), r#"{"loops":[]}"#);
+    assert_eq!(
+        judged(listed(&[one("a"), one("b")]), true),
+        format!("{{\"loops\":[{},{}]}}", one("a"), one("b"))
+    );
+    let laid = format!(
+        "{{\"kind\":\"loop_laid\",\"sha256\":\"{}\",\"bytes\":3,\"laid\":\"{LAID}\",\"name\":\"a\",\"max_decodes\":8}}\nabc",
+        sha(b"abc")
+    );
+    assert!(judged(laid.clone(), false).starts_with("framed "));
+    let nine: Vec<String> = (0..9).map(|n| one(&format!("l{n}"))).collect();
+    for (row, out, listing) in [
+        ("a list answered by a frame", laid.clone(), true),
+        (
+            "a list answered none",
+            "{\"kind\":\"no_loop\"}\n".into(),
+            true,
+        ),
+        ("a name answered by a list", listed(&[one("a")]), false),
+        ("nine", listed(&nine), true),
+        ("out of order", listed(&[one("b"), one("a")]), true),
+        ("twice", listed(&[one("a"), one("a")]), true),
+        (
+            "another member",
+            listed(&[one("a").replace('}', r#","file":"x"}"#)]),
+            true,
+        ),
+        (
+            "a cap past 63",
+            listed(&[one("a").replace(":8}", ":64}")]),
+            true,
+        ),
+        ("bytes after", format!("{}abc", listed(&[one("a")])), true),
+        (
+            "a frame with no name",
+            laid.replace(r#","name":"a""#, ""),
+            false,
+        ),
+    ] {
+        let line = judged(out, listing);
+        assert!(line.starts_with(r#"{"fault""#), "{row}: {line}");
+    }
 }

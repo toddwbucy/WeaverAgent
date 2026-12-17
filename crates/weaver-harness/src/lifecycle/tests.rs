@@ -285,6 +285,7 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
             Subsystem::Harness,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
+                loops: Vec::new(),
                 residual_readout: false,
                 field: None,
                 surprisal: false,
@@ -539,6 +540,7 @@ fn the_declared_election_reaches_the_tee() {
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-election".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -646,6 +648,7 @@ fn loop_enter(
     wires: Option<weaver_types::WiresElection>,
 ) -> weaver_types::EnterPayload {
     weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-loop".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -1411,6 +1414,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-refused".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -1584,6 +1588,21 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
             composer: Some(weaver_trace::LoopIdentity::compiled("pyworker")),
         };
         let payload = weaver_types::EnterPayload {
+            // Every laid loop the enter carries (section 2.5, several loops).
+            loops: vec![
+                weaver_types::laid_loop::LaidLoop {
+                    name: "default".into(),
+                    file: "/deployed/loop.py".into(),
+                    sha256: "cd".repeat(32),
+                    max_decodes: 8,
+                },
+                weaver_types::laid_loop::LaidLoop {
+                    name: "triage".into(),
+                    file: "/deployed/triage.py".into(),
+                    sha256: "ef".repeat(32),
+                    max_decodes: 3,
+                },
+            ],
             session: SessionId("s-named".into()),
             run: weaver_types::RunId("r-1".into()),
             spu_instruction: Some(weaver_types::SpuInstruction {
@@ -1676,6 +1695,18 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
         assert_eq!(load["payload"]["composer"]["binary"], "pyworker");
         assert_eq!(load["payload"]["composer"]["file"], "/deployed/loop.py");
         assert_eq!(load["payload"]["composer"]["sha256"], "cd".repeat(32));
+        // **The load names every laid loop the enter carried**, in its order
+        // (`weaver-trace-Spec` section 3). Perturbation: carry none, and
+        // this fails.
+        assert_eq!(
+            load["payload"]["loops"],
+            serde_json::json!([
+                {"name": "default", "file": "/deployed/loop.py",
+                 "sha256": "cd".repeat(32), "max_decodes": 8},
+                {"name": "triage", "file": "/deployed/triage.py",
+                 "sha256": "ef".repeat(32), "max_decodes": 3},
+            ])
+        );
         assert_eq!(
             load["payload"]["turn_context"],
             if standing {
@@ -1725,6 +1756,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
         )),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-lineage".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -1968,6 +2000,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
     let mut values = test_tunable_values();
     values.remove("top-p");
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-sampling".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -2194,6 +2227,7 @@ fn enter_against_a_member_seating(
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-1".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -3579,6 +3613,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-identity".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -3692,6 +3727,7 @@ fn the_declared_elections_reach_the_load_record() {
             composer: Some(weaver_trace::LoopIdentity::compiled("test")),
         };
         let payload = weaver_types::EnterPayload {
+            loops: Vec::new(),
             session: SessionId("s-elections".into()),
             run: weaver_types::RunId("r-1".into()),
             spu_instruction: Some(weaver_types::SpuInstruction {
@@ -3863,6 +3899,7 @@ fn the_diagnostic_enter_forks_no_gate() {
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("diagnostic".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -4007,6 +4044,7 @@ fn the_turn_rehearses_on_the_device() {
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let payload = weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("rehearsal".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {

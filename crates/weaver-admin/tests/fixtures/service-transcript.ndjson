@@ -1,5 +1,5 @@
-{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":10,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 9\",\"versions\":[1,2,3,4,5,6,7,8,9]}}"}
+{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":11,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 10\",\"versions\":[1,2,3,4,5,6,7,8,9,10]}}"}
 {"case":"opening refused: purpose","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"pairing\",\"agent\":\"a1\"}}"}
 {"case":"opening refused: purpose","from":"service","line":"{\"refused\":{\"word\":\"purpose_unknown\",\"detail\":\"the purpose is not one of version 1's\",\"purposes\":[\"control\",\"trace\",\"log\"]}}"}
 {"case":"opening refused: name","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"admin\"}}"}
@@ -177,3 +177,19 @@
 {"case":"conversation malformed","from":"service","line":"{\"open\":{\"version\":9,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"conversation malformed","from":"connector","line":"{\"set_conversation\":{\"channel\":0,\"conversation\":\"c 1\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"conversation malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the conversation is not null or 1 to 64 bytes of ASCII letters, digits, ., _ and -\"}}"}
+{"case":"control at version 10","from":"connector","line":"{\"weaver_admin\":{\"version\":10,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"control at version 10","from":"service","line":"{\"open\":{\"version\":10,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"loop installed by name","from":"connector","line":"{\"install_loop\":{\"length\":41,\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"name\":\"triage\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"loop installed by name","from":"service","line":"{\"started\":{\"run\":\"0000000000000018\"}}"}
+{"case":"loop installed by name","from":"service","line":"{\"ran\":{\"run\":\"0000000000000018\",\"verb\":\"install-loop\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"loop_installed\",\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"bytes\":41,\"name\":\"triage\",\"max_decodes\":8},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"loop read by name","from":"connector","line":"{\"loop\":{\"name\":\"triage\",\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"loop read by name","from":"service","line":"{\"started\":{\"run\":\"0000000000000019\"}}"}
+{"case":"loop read by name","from":"service","line":"{\"loop\":{\"length\":41,\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"laid\":\"2026-11-29T23:30:00Z\",\"name\":\"triage\",\"max_decodes\":8}}"}
+{"case":"loop not laid","from":"connector","line":"{\"loop\":{\"name\":\"absent\",\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"loop not laid","from":"service","line":"{\"started\":{\"run\":\"000000000000001a\"}}"}
+{"case":"loop not laid","from":"service","line":"{\"loop\":{\"none\":{}}}"}
+{"case":"loops listed","from":"connector","line":"{\"loops\":{\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"loops listed","from":"service","line":"{\"started\":{\"run\":\"000000000000001b\"}}"}
+{"case":"loops listed","from":"service","line":"{\"loops\":[{\"name\":\"default\",\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"bytes\":41,\"laid\":\"2026-11-29T23:30:00Z\",\"max_decodes\":8},{\"name\":\"triage\",\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"bytes\":41,\"laid\":\"2026-11-29T23:30:00Z\",\"max_decodes\":3}]}"}
+{"case":"loop installed malformed","from":"connector","line":"{\"install_loop\":{\"length\":41,\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"name\":\"TRIAGE\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"loop installed malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the loop's name is not 1 to 64 bytes of a to z, 0 to 9 and -\"}}"}

@@ -1266,6 +1266,17 @@ impl LoopIdentity {
     }
 }
 
+/// **One laid loop as the `load` event names it** (`weaver-trace-Spec`
+/// section 3): its name, its wire file's path, the sha256 of the bytes admin
+/// read and its decode cap.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LaidLoopIdentity {
+    pub name: String,
+    pub file: String,
+    pub sha256: String,
+    pub max_decodes: u8,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Elections {
     pub residual_readout: bool,
@@ -1306,6 +1317,13 @@ pub struct Elections {
     /// prompts from one declaration, so a record that does not name its
     /// composer cannot be compared with one that does.
     pub composer: LoopIdentity,
+    /// **Every loop laid at the load**, in name order, each by name with its
+    /// wire file, digest and decode cap as admin carried them on the enter
+    /// (`weaver-trace-Spec` section 3, several loops): `composer` names the
+    /// one the run composes with. Absent where none is laid, which is every
+    /// diagnostic run.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub loops: Vec<LaidLoopIdentity>,
     /// The tee's rule, this crate's own `Election`, written whole on every
     /// `load` the harness authors: every load has an election, a deployment
     /// that elects nothing running under the default, per

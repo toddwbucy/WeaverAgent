@@ -1182,7 +1182,9 @@ that act claims it.
   4.1, 8, 8.2, 8.3, 8.7, 8.8, 8.10 and 9 there name them. The removal of the alias
   `seed` moves from version 9 to version 10 there (sections 2, 8, 8.12, 8.14 and 8.16),
   in `weaver-admin-Spec` sections 2 and 4 and in `weaver-admin-harness-contract`
-  section 2, so version 9 carries this Spec's two asks and no change to `seed`.
+  section 2, so version 9 carries this Spec's two asks and no change to `seed`. The
+  named loops' code act moves it again, to version 11, so version 10 names the loop
+  alone (`weaver-admin-operator-contract` section 8.9).
 
 **Written in the pull request that made the turn a loop** (2026-12-16, VB-LOOP and
 VB-ROUTE):

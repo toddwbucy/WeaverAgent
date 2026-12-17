@@ -62,7 +62,7 @@ table.
 | Operations and worker logs | `<territory>/admin.log` and `worker.log` | made by admin at the first verb, root:weaver-<name>-admin 0640 |
 | Published save points and their manifest | `<territory>/save-points/`: `<YYYYMMDDTHHMMSSZ>-<digest>.save-point` and `save-points.manifest` | the directory root:weaver-<name>-admin 0750; each save point root:weaver-<name>-admin 0640, the manifest root 0644, all written by admin |
 | Agent root, which is the admission | `/etc/weaver/admin/<name>/`: `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root` (and `library-path`, `headroom-bytes`, `load-bound-seconds`, `shell-binary` where the stack record has them), copied from the stack record, `gate-con-binary` copied from it too where it names one (written by `bootstrap-stack.sh` or `update-stack.sh` from `--gate-con`) with `gate-con-config` and `gate-con-key` beside it, plus `models-root` (the stack record's, or `/mnt/weaver/models` where it names none), `territory` (the territory's path), `operator` (the operator's uid, 0 where root is the operator) and `roles.toml` (`trace-reader = "weaver-admin"`) | root, directory 0755, files 0644, and admin refuses a root that is not root-owned or is group- or world-writable |
-| Agent's own folder beside the admin base | `/etc/weaver/<name>/`, the admin base's parent joined with the name; the loop folder `loop/` with its `wires.py` goes in it, laid through `weaver-admin install-loop` with the loop the operator builds | root:root 0755, made by create-agent once the agent is admitted, with no loop in it: no loop ships with the stack (the operator's ruling of 2026-12-08); admin's inventory looks in it for `loop/`, and a serving load of an agent without it is refused `ConfigInvalid` naming `loop` (`weaver-admin-Spec` section 4) until the first loop is laid (section 4) |
+| Agent's own folder beside the admin base | `/etc/weaver/<name>/`, the admin base's parent joined with the name; the loop folder `loop/` with up to 8 loops by name, each `<name>.py` beside its cap file `<name>.cap`, goes in it, laid through `weaver-admin install-loop` with the loop the operator builds | root:root 0755, made by create-agent once the agent is admitted, with no loop in it: no loop ships with the stack (the operator's ruling of 2026-12-08); admin's inventory looks in it for `loop/`, and a serving load of an agent without it is refused `ConfigInvalid` naming `loop` (`weaver-admin-Spec` section 4) until the first loop is laid (section 4) |
 | Gate-con's part of the agent's folder | `/etc/weaver/<name>/gate/`: `gate-con.key`, which the root program's `gate-request` has gate-con write, and `gate-con.toml`, which its `gate-adopt` lays, each named by the agent's root's `gate-con-key` and `gate-con-config` | the folder root:weaver-gatecon 0750 with one access entry, weaver-admin's `r-x`, made by create-agent after the agent's folder where the stack record names `gate-con-binary`; the config root:weaver-gatecon 0640 with weaver-admin's one `r--` entry, laid by admin; the key root:weaver-gatecon 0640 with none, read by gate-con's group alone (`weaver-admin-Spec` section 4) |
 | Gate-con's start | `weaver-web-gate-con@<name>.path`, the agent's instance of Weaver Web's `.path` template, which starts `weaver-web-gate-con@<name>.service` once the config stands | enabled and started by create-agent where the stack record names `gate-con-binary` and Weaver Web's install has laid the template, the `.path` unit alone, which only waits; the service starts when `gate-adopt` lays the config. Admin starts no unit, and the units are Weaver Web's |
 | Sudo rule | `/etc/sudoers.d/weaver-<name>` | root 0440, checked by `visudo` |
@@ -416,17 +416,27 @@ none (the operator's ruling of 2026-12-08), so `validate` and every serving load
 `ConfigInvalid` naming `loop` until one is laid. Build the first loop in Weaver Web,
 whose Apply lays it through admin-con's `install_loop`. From a root shell,
 `install-loop` reads the operator contract's frame (section 8.9) on standard input, the
-wire file after its header line:
+wire file after its header line, which names the loop, here `default`, and may name its
+decode cap, 1 to 63, 8 where absent:
 
 ```sh
 f=<the wire file>
-{ printf '{"length":%d,"sha256":"%s"}\n' "$(stat -c %s -- "$f")" "$(sha256sum < "$f" | cut -d' ' -f1)"; cat -- "$f"; } \
+{ printf '{"length":%d,"sha256":"%s","name":"default"}\n' "$(stat -c %s -- "$f")" "$(sha256sum < "$f" | cut -d' ' -f1)"; cat -- "$f"; } \
   | sudo WEAVER_ADMIN_CONFIG=/etc/weaver/admin /opt/weaver/bin/weaver-admin install-loop <name>
 ```
 
-It answers `{"kind":"loop_installed",...}` naming the file's sha256, and `read-loop`
-reads the file back. The loop library's `loop-runner/library/context-keeping.py` is one
-wire file to start from. Seeding the prompt (below) needs no loop.
+It answers `{"kind":"loop_installed",...}` naming the file's sha256, the loop and its
+cap. An agent lays up to 8 loops by name, each a name of `a` to `z`, `0` to `9` and `-`,
+and the run composes with `default` where it is laid. `read-loop` reads one back, its
+line `{"name":"default"}` on standard input, or lists them all with `{"list":{}}`:
+
+```sh
+printf '{"list":{}}\n' | sudo WEAVER_ADMIN_CONFIG=/etc/weaver/admin /opt/weaver/bin/weaver-admin read-loop <name>
+```
+
+An agent laid with the retired layout's one `loop/wires.py` is refused by name and
+recreated (section 7). The loop library's `loop-runner/library/context-keeping.py` is
+one wire file to start from. Seeding the prompt (below) needs no loop.
 
 **Then, the model's check** (`weaver-admin-Spec` section 4, the model's check at
 pairing). With the agent down, `check-model` reads the declared base as root beneath the

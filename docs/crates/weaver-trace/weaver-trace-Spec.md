@@ -1196,8 +1196,17 @@ worker that ran it, the harness's own name for itself. A diagnostic run composes
 loop and authors no `load`: its record opens with `replay.opened`
 (`weaver-diagnostic-Spec` section 4). A run composed by a loop
 admin found standing (`weaver-harness-Spec` section 2.5) writes the same `binary`, `file`
-as the wire file's path as admin read it, `/etc/weaver/<agent>/loop/wires.py`, and
+as the wire file's path as admin read it, `/etc/weaver/<agent>/loop/<name>.py`, and
 `sha256` as the digest admin read and the loop's `hello` named, and no further member.
+**`loops` names every laid loop**, from the operator contract's version 10 (several
+loops, by name, `weaver-admin-Spec` section 4), written after `composer`: an array in
+name order, each loop an object of `name`, `file`, `sha256` and `max_decodes` in that
+order, as admin read them and the enter carried them. `composer` names the one the run
+composes with, the loop `default` where it is laid, else the first by name. The member
+is absent where no loop is laid, as on every diagnostic run, so a record written before
+it reads the same. Weaver Web keys which loop ran on `sha256` and compares no path, and
+its readers admit the new member (the planning seat's note of 2026-12-17). The serving
+cutover's `LoadRecord` is unchanged and waits for that cutover.
 The load is authored before the loop starts, so the digest written is the election's,
 and a `hello` naming another refuses the load, which rolls back: a run that serves past
 its enter carries the digest its `hello` named. The optional fields first carried the

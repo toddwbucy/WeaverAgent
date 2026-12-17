@@ -18,6 +18,7 @@ fn act(verb: &'static str, outcome: &str, spu: Option<&str>) -> Act {
         emptied: false,
         held: None,
         setting: None,
+        named: None,
     }
 }
 
@@ -73,6 +74,43 @@ fn an_install_line_names_what_was_laid() {
     assert_eq!(line["bytes"], 5120);
     assert!(line.get("after").is_none(), "{line:?}");
     assert!(line.get("entries").is_none(), "{line:?}");
+}
+
+/// **An install's and a read's lines name the loop, and an install's its
+/// cap** (Spec section 4, several loops, by name): `"loop"` and
+/// `"max_decodes"` where named, a read's line carrying no cap, and neither
+/// where the input did not read. Perturbation: leave `named` out of the
+/// rendering, and this fails.
+#[test]
+fn a_loop_line_names_its_loop() {
+    let folder = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-log-named-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&*folder).unwrap();
+    let path = folder.join("admin.log");
+    let mut log = OperationsLog::open(&path, None).unwrap();
+    let mut installed = act("install-loop", "{\"kind\":\"loop_installed\"}", None);
+    installed.named = Some(("triage".into(), Some(3)));
+    log.record(&installed).unwrap();
+    let mut read = act("read-loop", "{\"kind\":\"no_loop\"}", None);
+    read.named = Some(("triage".into(), None));
+    log.record(&read).unwrap();
+    log.record(&act("read-loop", "{\"kind\":\"loop_refused\"}", None))
+        .unwrap();
+    let lines: Vec<serde_json::Value> = std::fs::read_to_string(&path)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(
+        (&lines[0]["loop"], &lines[0]["max_decodes"]),
+        (&"triage".into(), &3.into())
+    );
+    assert_eq!(lines[1]["loop"], "triage");
+    assert!(lines[1].get("max_decodes").is_none(), "{:?}", lines[1]);
+    assert!(lines[2].get("loop").is_none(), "{:?}", lines[2]);
 }
 
 /// **A state-form `seed`'s line names the entries' count and digest**, per

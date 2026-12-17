@@ -1831,10 +1831,13 @@ fi
 # judgment runs last in admin's inventory (weaver-admin-Spec section 4), so
 # that answer says every judgment before it passed. The observer role holds
 # no `validate`, and its `read-loop` owes `no_loop`, the agent's folder judged
-# and no loop found.
+# and no loop found. **`read-loop` reads the loop's name on standard input**
+# (weaver-admin-Spec section 4, several loops, by name), so the probe hands
+# every verb `{"name":"default"}` through the drop's `--stdin`, which
+# `validate` never reads; the drop's input is /dev/null otherwise.
 probe_connector() {
   local said answer
-  said=$(as_account "$ADMIN_USER" sudo -n "$ADMIN_BINARY" "$1" "$NAME" 2>&1) || true
+  said=$(as_account --stdin <(printf '%s\n' '{"name":"default"}') "$ADMIN_USER" sudo -n "$ADMIN_BINARY" "$1" "$NAME" 2>&1) || true
   answer=$(printf '%s\n' "$said" | tail -n 1)
   printf '%s' "$answer"
   python3 -c '

@@ -17,6 +17,7 @@ pub(super) fn sha(text: &str) -> String {
 /// A `Seeding` enter's payload: no SPU instruction, no lineage, no loop.
 pub(super) fn seeding_payload(prompt: &str) -> weaver_types::EnterPayload {
     weaver_types::EnterPayload {
+        loops: Vec::new(),
         session: SessionId("s-1".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: None,

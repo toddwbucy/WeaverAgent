@@ -18696,12 +18696,20 @@ class RoundOneOf79Tests(unittest.TestCase):
         # observer's read-loop owes no_loop. Perturbations: restore `|| true`
         # as the probe's verdict, and the denied case passes; accept
         # validated, or config_invalid naming no field, and its case passes.
+        # **read-loop is handed the loop's name on standard input** (B7, the
+        # named loops): the stand-in keeps the line it read, with the shell's
+        # own read and printf, since the drop's PATH holds nothing else.
+        # Perturbation: hand it as a here-string, which the drop's /dev/null
+        # replaces, and the input reads empty.
         script = (DEPLOY / "create-agent.sh").read_text()
         # The stand-in reads its answer from a file, since the drop hands the
         # account the named pairs alone (B3).
         answer_file = self.dir / "answer"
+        stdin_file = self.dir / "stdin"
         sudo = self.dir / "sudo"
-        sudo.write_text(f'#!/bin/sh\nIFS= read -r a < {shlex.quote(str(answer_file))}\nprintf "%s\\n" "$a"\n')
+        sudo.write_text(f'#!/bin/sh\nIFS= read -r a < {shlex.quote(str(answer_file))}\n'
+                        f'IFS= read -r i; printf "%s\\n" "$i" > {shlex.quote(str(stdin_file))}\n'
+                        'printf "%s\\n" "$a"\n')
         sudo.chmod(0o755)
         program = account_drop_source() + shell_function(script, "probe_connector") + 'probe_connector "$1"'
         # **The drop's PATH is this directory alone** (B3), so the account's
@@ -18725,6 +18733,7 @@ class RoundOneOf79Tests(unittest.TestCase):
                                      text=True, capture_output=True, timeout=20)
                 self.assertEqual(run.returncode == 0, passes, run.stdout + run.stderr)
                 self.assertEqual(run.stdout, answer)
+                self.assertEqual(stdin_file.read_text(), '{"name":"default"}\n')
         self.assertIn("if answer=$(probe_connector", script)
         self.assertNotIn('"$check_verb" "$NAME" 2>&1) || true', script)
         # **In root mode the drop is runuser's** (#576): root becomes the

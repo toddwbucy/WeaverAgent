@@ -1052,12 +1052,15 @@ enter carries every laid loop admin found, each by name with its wire file, dige
 them, else the load refuses `ConfigInvalid` naming `loop` and the route. The start
 above runs once per loop, in name order, after the gate stands, each with its own pair,
 last word, relay and `hello`. A failed start of any one refuses the load and kills and
-reaps every runner started before it. The load's composer names every loop. Each runner
-counts its own passes. **One pass is open in the agent at any time**: a turn's loop is
+reaps every runner started before it. The load names every loop in its `loops` member,
+and its composer stays one object (`weaver-trace-Spec` section 3). Each runner counts
+its own passes. **One pass is open in the agent at any time**: a turn's loop is
 its route's, read from the frame's `dialer` and `dialer_groups` by the first `routes`
 row that matches, and the harness opens that loop's pass only once the turn before it
 has closed, in whatever loop. The stop takes every arm, in name order, under the one
-shared deadline.
+shared deadline. **Before version 6 the enter already carries `loops`**, from the
+operator contract's version 10 (`weaver-types-Spec` section 4): the harness writes them
+on the `load` event and launches one runner alone, the loop `wires` names, as above.
 
 **Each channel's current conversation is the harness's to hold while a serving run
 stands**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC. A channel is

@@ -5533,6 +5533,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         lineage: None,
         member_account: member,
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
@@ -6582,6 +6583,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
@@ -6678,6 +6680,7 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
@@ -6772,6 +6775,7 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
@@ -6799,10 +6803,26 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         "the folder standing with no loop/"
     );
     assert_eq!(inventory.wires, None);
-    // The control: a wire file laid in its shape is carried.
+    // A loop/ that stands and holds no loop.
     let laid = folder.join("loop");
     std::fs::create_dir(&laid).unwrap();
     std::fs::set_permissions(&laid, std::fs::Permissions::from_mode(0o750)).unwrap();
+    let mut inventory = fresh();
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
+        Err(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("loop".into())),
+        }),
+        "a loop/ holding no loop"
+    );
+    let lay = |name: &str, text: &[u8], cap: &[u8]| {
+        for (file, bytes) in [(format!("{name}.py"), text), (format!("{name}.cap"), cap)] {
+            std::fs::write(laid.join(&file), bytes).unwrap();
+            std::fs::set_permissions(laid.join(&file), std::fs::Permissions::from_mode(0o640))
+                .unwrap();
+        }
+    };
+    // The retired layout's one wire file refuses by name, carrying none.
     std::fs::write(laid.join("wires.py"), b"abc").unwrap();
     std::fs::set_permissions(
         laid.join("wires.py"),
@@ -6812,12 +6832,48 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
     let mut inventory = fresh();
     assert_eq!(
         judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
+        Err(LifecycleRefusal::BoundaryUnverified),
+        "wires.py is the retired layout"
+    );
+    assert_eq!(inventory.wires, None);
+    std::fs::remove_file(laid.join("wires.py")).unwrap();
+    // The control: loops laid in their shape are carried, every one in name
+    // order, and the composer is the first by name where `default` is not
+    // laid.
+    lay("zeta", b"abd", b"2\n");
+    lay("beta", b"abc", b"8\n");
+    let mut inventory = fresh();
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
         Ok(())
     );
+    let carried: Vec<(String, u8)> = inventory
+        .loops
+        .iter()
+        .map(|one| (one.name.clone(), one.max_decodes))
+        .collect();
+    assert_eq!(carried, vec![("beta".into(), 8), ("zeta".into(), 2)]);
     assert_eq!(
-        inventory.wires.map(|wires| wires.sha256),
+        inventory.wires.as_ref().map(|wires| wires.sha256.clone()),
         Some("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into()),
-        "the control carries the laid file's digest"
+        "the composer is the first by name, beta, carrying its digest"
+    );
+    assert_eq!(
+        inventory.wires.as_ref().map(|wires| wires.file.clone()),
+        Some(laid.join("beta.py").display().to_string())
+    );
+    // `default`, where laid, is the composer whatever its place by name.
+    lay("default", b"abc def", b"8\n");
+    let mut inventory = fresh();
+    assert_eq!(
+        judge_loop(&config, &AgentName("alpha".into()), &mut inventory),
+        Ok(())
+    );
+    assert_eq!(inventory.loops.len(), 3);
+    assert_eq!(
+        inventory.wires.map(|wires| wires.file),
+        Some(laid.join("default.py").display().to_string()),
+        "default is the composer where it is laid"
     );
 }
 
@@ -6918,6 +6974,7 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
             gid: 4242,
         },
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
@@ -7009,6 +7066,7 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
@@ -7080,6 +7138,9 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
     assert_eq!(laid.election(), weaver_types::StateElection::default());
 }
 
+/// `read-loop`'s line asking for the loop `default`.
+const DEFAULT_READ: &[u8] = b"{\"name\":\"default\"}\n";
+
 /// A scratch configuration whose agent's folder, `<base>/alpha`, sits beside
 /// its config base, `<base>/admin`, and does not stand.
 fn loop_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
@@ -7089,10 +7150,10 @@ fn loop_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
     (config, base)
 }
 
-/// A frame of `abc` as the service writes it.
+/// A frame of `abc` as the service writes it, for the loop `default`.
 fn abc_frame() -> Vec<u8> {
     let mut frame = format!(
-        "{{\"length\":3,\"sha256\":\"{}\"}}\n",
+        "{{\"length\":3,\"sha256\":\"{}\",\"name\":\"default\"}}\n",
         crate::loop_folder::hex_digest(b"abc")
     )
     .into_bytes();
@@ -7148,7 +7209,7 @@ fn a_read_answers_beside_another_command_at_once() {
     let (config, _base) = loop_config("read-lock");
     let holder = holding_as(&config, "load");
     let started = std::time::Instant::now();
-    let answered = read_loop(&config, &AgentName("alpha".into()));
+    let answered = read_loop(&config, &AgentName("alpha".into()), DEFAULT_READ);
     end(holder);
     assert_eq!(answered, Ok(Said::from(LifecycleAnswer::NoLoop)));
     assert!(started.elapsed() < std::time::Duration::from_secs(1));
@@ -7163,8 +7224,62 @@ fn a_read_answers_beside_another_command_at_once() {
 fn a_read_answers_no_loop_where_the_loop_folder_does_not_stand() {
     let (config, base) = loop_config("read-no-loop");
     std::fs::create_dir_all(base.join("alpha")).unwrap();
-    let answered = read_loop(&config, &AgentName("alpha".into()));
+    let answered = read_loop(&config, &AgentName("alpha".into()), DEFAULT_READ);
     assert_eq!(answered, Ok(Said::from(LifecycleAnswer::NoLoop)));
+}
+
+/// **`read-loop` reads its one line before anything else** (Spec section 4,
+/// several loops, by name): a line that is not exactly `{"name":"<name>"}`
+/// or `{"list":{}}`, the name under its grammar, or more than 128 bytes,
+/// refuses `LoopRefused` naming `input`, even where the agent's folder would
+/// refuse. Perturbation: judge the folder first, and the last row answers
+/// `BoundaryUnverified`.
+#[test]
+fn a_reads_line_is_judged_before_anything_else() {
+    use std::os::unix::fs::PermissionsExt as _;
+    let (config, base) = loop_config("read-input");
+    let refused = Err(LifecycleRefusal::LoopRefused {
+        cause: weaver_types::LoopInput::Input,
+    });
+    let long = format!("{{\"name\":\"{}\"}}\n", "a".repeat(130));
+    for line in [
+        &b""[..],
+        b"\n",
+        b"{\"name\":\"Default\"}\n",
+        b"{\"list\":{}}\n{\"list\":{}}\n",
+        b"{\"name\":\"default\",\"max_decodes\":8}\n",
+        long.as_bytes(),
+    ] {
+        assert_eq!(
+            read_loop(&config, &AgentName("alpha".into()), line),
+            refused,
+            "{:?}",
+            String::from_utf8_lossy(line)
+        );
+    }
+    let folder = base.join("alpha");
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o777)).unwrap();
+    assert_eq!(
+        read_loop(&config, &AgentName("alpha".into()), &b"{\"list\":[]}\n"[..]),
+        refused
+    );
+}
+
+/// **A list where no loop is laid is an empty list** (Spec section 4,
+/// several loops, by name): the agent's folder absent, and standing with no
+/// `loop/`, each answer `LoopsListed` with no loop, where a read by name
+/// answers `NoLoop`. Perturbation: answer the list `NoLoop`, and this fails.
+#[test]
+fn a_list_where_no_loop_is_laid_is_empty() {
+    let (config, base) = loop_config("list-none");
+    let list = &b"{\"list\":{}}\n"[..];
+    let empty = Ok(Said::from(LifecycleAnswer::LoopsListed {
+        loops: Vec::new(),
+    }));
+    assert_eq!(read_loop(&config, &AgentName("alpha".into()), list), empty);
+    std::fs::create_dir_all(base.join("alpha")).unwrap();
+    assert_eq!(read_loop(&config, &AgentName("alpha".into()), list), empty);
 }
 
 /// **The binary's input takes one byte past the frame from the descriptor,
@@ -7183,7 +7298,7 @@ fn the_binarys_input_takes_one_byte_past_the_frame_and_no_more() {
     nix::unistd::write(&write_end, &sent).expect("the frame");
     drop(write_end);
     assert_eq!(
-        crate::loop_folder::read_frame(input_of(read_end.as_fd())).map(|_| ()),
+        crate::loop_folder::read_loop_frame(input_of(read_end.as_fd())).map(|_| ()),
         Err(weaver_types::LoopInput::Frame)
     );
     let mut left = Vec::new();
@@ -7206,7 +7321,7 @@ fn a_read_judges_the_agents_folder_before_it_answers_no_loop() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o777)).unwrap();
     assert_eq!(
-        read_loop(&config, &AgentName("alpha".into())),
+        read_loop(&config, &AgentName("alpha".into()), DEFAULT_READ),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
 }
@@ -7546,6 +7661,7 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        loops: Vec::new(),
         wires: None,
         schema_bytes: None,
         schema: None,
@@ -7672,6 +7788,50 @@ fn the_enter_carries_the_conversations_the_inventory_read() {
         ])
     );
     assert_eq!(rendered(Vec::new()), serde_json::json!([]));
+}
+
+/// **The enter carries every laid loop the inventory judged**
+/// (`weaver-admin-Spec` section 4, several loops, by name): each by name,
+/// file, digest and cap, in the inventory's order, and no member where none
+/// is laid. Perturbation: carry no loop, and the two go missing.
+#[test]
+fn the_enter_carries_the_loops_the_inventory_judged() {
+    fn find_loops(value: &serde_json::Value) -> Option<serde_json::Value> {
+        match value {
+            serde_json::Value::Object(members) => members
+                .get("loops")
+                .cloned()
+                .or_else(|| members.values().find_map(find_loops)),
+            serde_json::Value::Array(items) => items.iter().find_map(find_loops),
+            _ => None,
+        }
+    }
+    let config = installed_config();
+    let agent = AgentName("alpha".into());
+    let run = channel::mint_run_reference(&agent.0).expect("a run reference");
+    let rendered = |loops: Vec<weaver_types::laid_loop::LaidLoop>| {
+        let mut inventory = seeding_over("fixture-session", "You are Ada.");
+        inventory.loops = loops;
+        let sent = enter_envelope(&config, &inventory, 1, &run, None, Default::default(), None)
+            .expect("the enter builds");
+        find_loops(&serde_json::to_value(&sent).expect("renders"))
+    };
+    let laid = |name: &str, cap: u8| weaver_types::laid_loop::LaidLoop {
+        name: name.into(),
+        file: format!("/etc/weaver/alpha/loop/{name}.py"),
+        sha256: "ab".repeat(32),
+        max_decodes: cap,
+    };
+    assert_eq!(
+        rendered(vec![laid("default", 8), laid("triage", 3)]),
+        Some(serde_json::json!([
+            {"name": "default", "file": "/etc/weaver/alpha/loop/default.py",
+             "sha256": "ab".repeat(32), "max_decodes": 8},
+            {"name": "triage", "file": "/etc/weaver/alpha/loop/triage.py",
+             "sha256": "ab".repeat(32), "max_decodes": 3},
+        ]))
+    );
+    assert_eq!(rendered(Vec::new()), None, "none laid writes no member");
 }
 
 /// **Under the state form the enter is judged with its `entries` member at

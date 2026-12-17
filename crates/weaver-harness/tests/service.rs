@@ -343,6 +343,7 @@ fn refused_enter_leaves_the_state_at_before_enter() {
         1,
         LifecycleDirective::Enter {
             payload: Box::new(weaver_types::EnterPayload {
+                loops: Vec::new(),
                 session: weaver_types::SessionId("s-1".into()),
                 run: weaver_types::RunId("r-1".into()),
                 spu_instruction: Some(weaver_types::SpuInstruction {
@@ -633,6 +634,7 @@ fn wires() -> weaver_types::WiresElection {
 fn serving_enter(session: &str, bounds: (Option<u64>, Option<u64>)) -> LifecycleDirective {
     LifecycleDirective::Enter {
         payload: Box::new(weaver_types::EnterPayload {
+            loops: Vec::new(),
             session: weaver_types::SessionId(session.into()),
             run: weaver_types::RunId("r-1".into()),
             spu_instruction: Some(weaver_types::SpuInstruction {

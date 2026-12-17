@@ -126,6 +126,9 @@ pub struct Inventory {
     /// `weaver-admin-Spec` section 4: filled by `validate`'s and `load`'s
     /// inventory under a serving binding, carried on the enter.
     pub wires: Option<weaver_types::WiresElection>,
+    /// **Every loop admin found laid**, in name order (Spec section 4,
+    /// several loops, by name): filled beside `wires`, carried on the enter.
+    pub loops: Vec<weaver_types::laid_loop::LaidLoop>,
     /// The laid schema's parse as the inventory judged it, per
     /// `weaver-admin-Spec` section 4 (the inventory): filled under a serving
     /// or `Seeding` binding, its judgment the inventory's last, and `None`
@@ -555,6 +558,7 @@ fn judge_config(
         member_account,
         shell: None,
         wires: None,
+        loops: Vec::new(),
         schema_bytes: None,
         conversations: Vec::new(),
         schema: None,

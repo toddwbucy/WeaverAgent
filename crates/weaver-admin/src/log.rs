@@ -65,6 +65,10 @@ pub struct Act {
     /// (section 8.19, the record), spelled `"channel"` and `"conversation"`,
     /// a cleared channel's `null`; `None` where the line did not read.
     pub setting: Option<(u64, Option<String>)>,
+    /// **For `install-loop` and `read-loop`, the loop named** (Spec section
+    /// 4, several loops, by name), spelled `"loop"`, and for an install its
+    /// cap, `"max_decodes"`; `None` where the input did not read.
+    pub named: Option<(String, Option<u8>)>,
     /// **For an act's final line, its time** (Spec section 8, the two
     /// clocks): its `act`, its start's wall reading and its duration, and the
     /// end's wall reading, which stands as the line's `wall_ms`. Absent on an
@@ -262,6 +266,12 @@ impl OperationsLog {
         if let Some((channel, conversation)) = &act.setting {
             line.insert("channel".into(), (*channel).into());
             line.insert("conversation".into(), conversation.clone().into());
+        }
+        if let Some((name, cap)) = &act.named {
+            line.insert("loop".into(), name.clone().into());
+            if let Some(cap) = cap {
+                line.insert("max_decodes".into(), (*cap).into());
+            }
         }
         if let Some(schema) = &act.schema {
             line.insert(
