@@ -9,7 +9,7 @@ use std::io::{BufRead, BufReader, Write};
 /// `You are Ada.`, the prompt the tests seed, and its sha256.
 pub(super) const ADA: &str = "You are Ada.";
 
-fn sha(text: &str) -> String {
+pub(super) fn sha(text: &str) -> String {
     use sha2::Digest as _;
     format!("{:x}", sha2::Sha256::digest(text.as_bytes()))
 }
@@ -21,7 +21,7 @@ pub(super) fn seeding_payload(prompt: &str) -> weaver_types::EnterPayload {
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: None,
         binding: weaver_types::EnterBinding::Seeding {
-            prompt: prompt.to_string(),
+            prompt: Some(prompt.to_string()),
             entries: None,
         },
         state_store: weaver_types::StateStore::default(),
@@ -69,7 +69,18 @@ pub(super) enum ReadBack {
     /// Every read honestly, and `restored` refused as a member answers a
     /// laid schema whose named query does not prove.
     RestoredRefused,
+    /// A member that restored a save point, as a tables-form run's does:
+    /// every read honestly, `restored` answering the stamp `cd`, `r-0`, 7, 2,
+    /// and `identity` the restored prompt, [`KARL`].
+    Restoring,
+    /// [`ReadBack::Restoring`], each read naming the restored write's run in
+    /// place of this run's, as a member answering a restored event of the
+    /// same key would.
+    RestoredRun,
 }
+
+/// The prompt a restoring double's `identity` answers.
+pub(super) const KARL: &str = "You are Karl.";
 
 /// Enters `payload` against a member double where `member` holds, and, where
 /// the enter stands, directs a graceful leave and reads its answer. The SPU
@@ -189,6 +200,11 @@ pub(super) fn seed_carrying(
                             } else {
                                 *sequence
                             };
+                            let run = if read_back == ReadBack::RestoredRun {
+                                "r-0"
+                            } else {
+                                run.as_str()
+                            };
                             format!(
                                 r#"{{"answer":{{"read":{{"found":true,"value":{value},"written":{{"run":{},"sequence":{sequence},"landed":{landed}}}}}}}}}"#,
                                 serde_json::to_string(run).unwrap()
@@ -225,11 +241,25 @@ pub(super) fn seed_carrying(
                     // **`restored` is answered empty**: a `Seeding` run
                     // restores no save point, so the member names none, or
                     // refused, as a member whose laid schema did not stand.
-                    if read_back == ReadBack::RestoredRefused {
-                        r#"{"answer":{"restored":{"refused":"query-refused: notes"}}}"#
-                    } else {
-                        r#"{"answer":{"restored":{}}}"#
+                    match read_back {
+                        ReadBack::RestoredRefused => {
+                            r#"{"answer":{"restored":{"refused":"query-refused: notes"}}}"#
+                        }
+                        ReadBack::Restoring | ReadBack::RestoredRun => concat!(
+                            r#"{"answer":{"restored":{"lineage":{"digest":"cd","#,
+                            r#""run":"r-0","sequence":7,"turn":2}}}}"#
+                        ),
+                        _ => r#"{"answer":{"restored":{}}}"#,
                     }
+                } else if line.starts_with(r#"{"ask":{"identity""#)
+                    && matches!(read_back, ReadBack::Restoring | ReadBack::RestoredRun)
+                {
+                    concat!(
+                        r#"{"answer":{"identity":{"messages":[{"envelope":{"session":"s-0","#,
+                        r#""run":"r-0","kind":"message.system","sequence":"3"},"#,
+                        r#""pairs":{"role":"system","content":[{"type":"text","#,
+                        r#""text":"You are Karl."}]}}]}}}"#
+                    )
                 } else {
                     // `identity` is never answered: a `Seeding` run that
                     // asked it would wait out its bound and refuse.
@@ -522,7 +552,7 @@ pub(super) fn every_seal() -> nix::fcntl::SealFlag {
 }
 
 /// The canonical form of `entries`, given as key and value spelling.
-fn canonical(entries: &[(&str, &str)]) -> String {
+pub(super) fn canonical(entries: &[(&str, &str)]) -> String {
     weaver_types::write_grammar::canonical_form(
         &entries
             .iter()
@@ -538,7 +568,7 @@ fn canonical(entries: &[(&str, &str)]) -> String {
 fn state_form_payload(bytes: &[u8], count: u64) -> weaver_types::EnterPayload {
     let mut payload = seeding_payload(ADA);
     payload.binding = weaver_types::EnterBinding::Seeding {
-        prompt: ADA.into(),
+        prompt: Some(ADA.into()),
         entries: Some(weaver_types::SeedEntries {
             sha256: {
                 use sha2::Digest as _;

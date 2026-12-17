@@ -650,6 +650,14 @@ pub enum LifecycleAnswer {
         save_point: String,
         entries: Vec<SeededEntry>,
     },
+    /// **`install-tables`' answer**, per `weaver-admin-operator-contract`
+    /// section 8.18: the frame's sha256 and byte count, and the save point its
+    /// tables-form `Seeding` run published, which the next load seats.
+    TablesInstalled {
+        sha256: String,
+        bytes: u64,
+        save_point: String,
+    },
     /// **`read-prompt`'s answer where the manifest's latest line holds a
     /// prompt whose copy is kept**: followed on standard output by exactly
     /// `bytes` raw bytes after its line, as `LoopLaid` is.
@@ -964,6 +972,11 @@ pub enum LifecycleRefusal {
     /// **A `restore` whose standard input names no save point**, or is out of
     /// its one-line shape.
     RestoreUnnamed,
+    /// **No save point stands to restore**: `install-tables` keeps the rest
+    /// of the agent's state, so it needs a save point to keep it from, and
+    /// the first laying of the tables is `install-state`'s
+    /// (`weaver-admin-operator-contract` section 8.18).
+    NoSavePoint,
     /// **Gate-con's config already stands**, per `weaver-types-Spec` section
     /// 4.2: a second enrollment is not opened.
     GateEnrolled,
@@ -1083,12 +1096,24 @@ pub enum SchemaInput {
 /// **Which part of an install's tables refused**, per `weaver-types-Spec`
 /// section 4.2: `Check` names a check of `state-management-spec-15` sections
 /// 1, 2, 3, 4 and 7 that a row of the nine tables fails, the table, the row
-/// and the check carried beside it.
+/// and the check carried beside it. The other four are `install-tables`'
+/// input (`weaver-admin-operator-contract` section 8.18).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum TablesInput {
     /// A row, or a table's rows together, fails a check.
     Check,
+    /// The frame's line out of its one form, or its bytes short or long.
+    Frame,
+    /// The bytes' digest is not the frame's `sha256`.
+    Digest,
+    /// The bytes are not UTF-8, or hold a NUL.
+    Encoding,
+    /// The object is not exactly one `entries`, or an entry is out of the
+    /// rules for a table's rows and parts, a declared table of the nine
+    /// missing, or a key that names none of them; `table` names the table
+    /// where it is one of the nine.
+    Entries,
 }
 
 /// **Reads a member whose absence and whose `null` are two values**, per
@@ -1493,9 +1518,14 @@ pub enum EnterBinding {
     /// state form it names its entries** (the operator's ruling of
     /// 2026-12-10): the digest and count of the sealed memfd the enter carries
     /// as its third descriptor, absent under the prompt form, so a prompt-form
-    /// enter keeps its earlier bytes.
+    /// enter keeps its earlier bytes. **The tables form carries no prompt**
+    /// (`install-tables`, the operator's ruling of 2026-12-16): `prompt` is
+    /// absent, `entries` names the nine tables' rows, and the payload's
+    /// `restore` names the lineage the run restores, so the restored prompt
+    /// stays. A prompt-form or state-form enter's bytes are as they were.
     Seeding {
-        prompt: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        prompt: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         entries: Option<SeedEntries>,
     },

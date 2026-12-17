@@ -4052,6 +4052,40 @@ fn territory_with_one_room_file(
     (config, report, base)
 }
 
+/// **A tables install restores the latest save point, or refuses
+/// `NoSavePoint`** (`weaver-admin-operator-contract` section 8.18, steps 3 and
+/// 4): the room's file is published as a load publishes it, then selected,
+/// and the selected line's `prompt` is kept for the run's own line, here a
+/// recovered line's, which names none; a territory with no save point
+/// refuses `NoSavePoint` and keeps nothing.
+///
+/// Perturbations: select before publishing, and the first case refuses
+/// `NoSavePoint`; keep no prompt, and `restored_prompt` reads `None`.
+#[test]
+fn a_tables_install_restores_the_latest_or_refuses_no_save_point() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("tables-select");
+    let mut standing = Standing::default();
+    let selected = select_for_tables(&config, &agent, "install-tables", &mut standing)
+        .expect("the room's save point is published and selected");
+    assert_eq!(selected.line.digest, report.save_point);
+    assert_eq!(
+        standing.restored_prompt,
+        Some(save_points::LinePrompt::Absent),
+        "a recovered line names no prompt"
+    );
+    let _ = std::fs::remove_dir_all(&base);
+    let (config, report, base) = territory_with_one_room_file("tables-none");
+    std::fs::remove_file(config.territory.join(save_points::ROOM).join(&report.name)).unwrap();
+    let mut standing = Standing::default();
+    assert_eq!(
+        select_for_tables(&config, &agent, "install-tables", &mut standing).err(),
+        Some(LifecycleRefusal::NoSavePoint)
+    );
+    assert_eq!(standing.restored_prompt, None);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// **`restore` reads its save point before any lock** (`weaver-admin-Spec`
 /// section 2, the operator's answer of 2026-12-02): an input that is empty,
 /// out of its one line's shape or past its bound refuses `RestoreUnnamed`,
@@ -6684,12 +6718,12 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         }),
         "no loop and no schema refuses naming loop"
     );
-    let seeded = judged_inventory(&config, &agent, fresh(), Some(("You are Ada.", None)))
+    let seeded = judged_inventory(&config, &agent, fresh(), Some((Some("You are Ada."), None)))
         .expect("seed's inventory passes with no loop laid");
     assert_eq!(
         seeded.binding,
         weaver_types::EnterBinding::Seeding {
-            prompt: "You are Ada.".into(),
+            prompt: Some("You are Ada.".into()),
             entries: None,
         }
     );
@@ -6761,7 +6795,7 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
         shell: None,
     };
     let seeding = || weaver_types::EnterBinding::Seeding {
-        prompt: "You are Ada.".into(),
+        prompt: Some("You are Ada.".into()),
         entries: None,
     };
     let state_schema = Some(LifecycleRefusal::ConfigInvalid {
@@ -7290,7 +7324,7 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
         schema_bytes: None,
         schema: None,
     };
-    prompt_seed::seeding_inventory(&mut inventory, prompt, None);
+    prompt_seed::seeding_inventory(&mut inventory, Some(prompt), None);
     inventory
 }
 
@@ -7376,7 +7410,7 @@ fn a_state_forms_enter_is_judged_at_its_widest_entries() {
         let mut inventory = seeding_over(session, "You are Ada.");
         prompt_seed::seeding_inventory(
             &mut inventory,
-            "You are Ada.",
+            Some("You are Ada."),
             Some(&weaver_types::SeedEntries {
                 sha256: "a".repeat(64),
                 count,

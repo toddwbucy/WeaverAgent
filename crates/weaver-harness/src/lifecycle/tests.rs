@@ -149,7 +149,12 @@ fn the_wait_is_named_where_the_door_stands() {
     assert_eq!(parsed["waiting"], "the state member's preload seal");
 }
 
-fn lineage(save_point: &str, run: &str, sequence: u64, turn: u64) -> weaver_types::Lineage {
+pub(super) fn lineage(
+    save_point: &str,
+    run: &str,
+    sequence: u64,
+    turn: u64,
+) -> weaver_types::Lineage {
     weaver_types::Lineage {
         save_point: save_point.into(),
         run: weaver_types::RunId(run.into()),
@@ -10430,6 +10435,9 @@ mod seated;
 
 #[path = "seeding_tests.rs"]
 mod seeding;
+
+#[path = "seeding_tables_tests.rs"]
+mod seeding_tables;
 
 #[path = "acts_tests.rs"]
 mod acts;

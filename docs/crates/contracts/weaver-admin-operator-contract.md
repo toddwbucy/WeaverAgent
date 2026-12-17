@@ -2511,7 +2511,9 @@ to be added by the code act). An operator's rule grants it, and an observer's do
    naming `frame`, `digest` or `encoding`; reads the declaration and the laid schema,
    refusing `ConfigInvalid` naming `state-schema` where the schema does not declare
    `routes`; judges the entries and their rows against the schema, refusing
-   `TablesRefused` naming `entries`; and runs the checks of `state-management-spec-15`
+   `TablesRefused` naming `entries`, and `table` where the entry is one of the nine's,
+   missing or out of the rules, absent where its key names none of them (the planning
+   seat's answer of 2026-12-17); and runs the checks of `state-management-spec-15`
    sections 1 (VB-ROUTE), 2, 3, 4 and 7 on the rows and digests every `tools` row,
    refusing `TablesRefused` naming the table and the row. Nothing is written.
 2. **It takes the invocation lock and the run lock**, refusing `InvocationInFlight` and
@@ -2531,8 +2533,10 @@ to be added by the code act). An operator's rule grants it, and an observer's do
    point the next load would seat. The member then clears the nine tables and lands
    the frame's rows, keeping every other row, entry and event, and the prompt (below).
 6. **It publishes the run's save point**, which the next load seats. Its manifest line
-   keeps its source's `prompt` state as `restore`'s line does, the same digest, `null`,
-   or no member (`weaver-admin-Spec` section 4).
+   keeps its source's `prompt` state, the same digest or `null`, and a run's prompt
+   other than its source's refuses `Malformed` with the save point published. Where
+   the source's line names no prompt, recovered, the line holds the prompt the run
+   read of the restored state (`weaver-admin-Spec` section 4).
 
 **What a refusal leaves.** A refusal at step 1, 2 or 4 leaves the state as it was, with
 the save points step 3 published from S0d standing, and one at step 3 leaves what that
@@ -2577,7 +2581,8 @@ save point and carries a prompt, and its `Left` carries the prompt's sha256
 (`weaver-admin-harness-contract` sections 2 and 3). The tables form names the save
 point to restore as a serving enter names its lineage. It carries the frame's tables as
 an install's entries memfd carries them, and carries no prompt, so the restored prompt
-stays. Its `Left` carries no prompt member. **Its `load` names the save point it
+stays. Its `Left`'s `prompt` is the restored prompt's, which the run reads by its
+`identity` ask. **Its `load` names the save point it
 restored as `lineage`**, spelled as a serving load's (`weaver-trace-Spec` section 3), so
 a rebuild through the run holds that save point's holdings, then the run's `state.clear`
 and its writes, and keeps what the install keeps (`weaver-state-Spec` section 3).
@@ -2595,7 +2600,8 @@ and its writes, and keeps what the install keeps (`weaver-state-Spec` section 3)
 - `ConfigInvalid` naming `state-schema`, where the laid schema does not declare
   `routes`;
 - `TablesRefused` naming `frame`, `digest` or `encoding` for the input, `entries` for
-  an entry out of the rules above, or the table and the row a check refuses;
+  an entry out of the rules above, with `table` where it is one of the nine's, or the
+  table and the row a check refuses;
 - `NoSavePoint`, where no save point stands to restore;
 - `SavePointNotTaken` naming `published`, where step 3's publish from S0d fails;
 - `AgentRunning` or `InvocationInFlight`.
@@ -2815,9 +2821,9 @@ records and the answers above.
   code act of that Spec's step 3 carries `weaver-admin-Spec` sections 2 and 4 (the three
   root lines), `weaver-admin-Spec` section 6 (`install-tables` standing a `Seeding`
   run), `weaver-admin-harness-contract` section 3 (the seventh exchange, the held turn's
-  `turn.path` `refused` on the stop exchange's close, and the tables form's `Left` with
-  no prompt member), section 2 there and `weaver-harness-Spec` section 6.1 (section
-  8.18's tables form of the `Seeding` enter, with its state table, no longer
+  `turn.path` `refused` on the stop exchange's close, and the tables form's `Left`
+  naming the restored prompt), section 2 there and `weaver-harness-Spec` section 6.1
+  (section 8.18's tables form of the `Seeding` enter, with its state table, no longer
   `install-state`'s alone), `weaver-admin-Spec` section 3 (the held turn's `turn.path`
   `refused` in S3's fault cells, and `install-tables` in section 3.0's `Seeding`
   paragraph and table), the code `weaver-trace-Spec` sections 3, 5 and 11 already name

@@ -259,3 +259,42 @@ fn a_state_form_refuses_its_shape_as_the_frame_and_an_entry_as_the_entries() {
         );
     }
 }
+
+/// **A tables-form object is exactly `entries`** (`weaver-admin-operator-contract`
+/// section 8.18): its entries read in order as the state form's do, and its
+/// shape refuses as the frame where the object is not one, names `prompt` or
+/// another member beside `entries`, names `entries` twice, or holds no array;
+/// an entry out of the rules is the entries' cause.
+///
+/// Perturbation: admit any member beside `entries`, and the second shape
+/// reads.
+#[test]
+fn a_tables_form_is_exactly_its_entries() {
+    let read = |bytes: &[u8]| read_tables_form(bytes).expect("the shape reads");
+    let entries = read(br#"{"entries":[{"key":"routes","value":[]},{"key":"tools","value":[]}]}"#)
+        .expect("the entries judge");
+    assert_eq!(
+        canonical_form(&entries),
+        r#"[{"key":"routes","value":[]},{"key":"tools","value":[]}]"#
+    );
+    assert_eq!(read(b" { \"entries\" : [ ] } "), Ok(Vec::new()));
+    for shape in [
+        &b"[]"[..],
+        b"not json",
+        br#"{"prompt":"p","entries":[]}"#,
+        br#"{"entries":[],"more":1}"#,
+        br#"{"entries":[],"entries":[]}"#,
+        br#"{"entries":{}}"#,
+        br#"{}"#,
+    ] {
+        assert!(
+            read_tables_form(shape).is_err(),
+            "{} read past the shape",
+            String::from_utf8_lossy(shape)
+        );
+    }
+    assert_eq!(
+        read(br#"{"entries":[{"key":"routes","value":1},{"key":"routes","value":2}]}"#),
+        Err(StateEntriesBreak::Entries(EntriesBreak::KeyTwice(1)))
+    );
+}

@@ -299,13 +299,15 @@ next, as a state form's entries are written. **The read-back accepts only this r
 own write**, by its `run` and `sequence` (`weaver-harness-Spec` section 6.1), never a
 restored event of the same value. Its `Left` carries the save point and `entries`, and
 its `prompt` is the sha256 of the prompt the restored save point seated at its load,
-as `SavePointTaken` names it (above), since the run entered none.
+as `SavePointTaken` names it (above), since the run entered none: the harness reads it
+by one `identity` ask after `load`, and records no `recall`, since it seats nothing.
 
 | State | Event | Next | Note |
 | --- | --- | --- | --- |
 | T0, enter received | the memfd judges, and `restored` answers the named lineage | T1 | nothing authored before `load` |
 | T0 | either fails | refused before `load` | nothing on the record |
-| T1, `load` authored | the `state.clear` is recorded | W(k) | the member deletes the named tables' rows with the clear's event row |
+| T1, `load` authored | `identity` answers, then the `state.clear` is recorded | W(k) | the member deletes the named tables' rows with the clear's event row |
+| T1 | `identity` is not answered within its bound | refused after `load` | rolled back; the run publishes no save point |
 | W(k) | the read answers this run's write k | W(k+1), or `Ready` after the last | the next write only now |
 | W(k) | the read answers otherwise, `null`, late, or a restored write | refused after `load` | rolled back; the run publishes no save point |
 

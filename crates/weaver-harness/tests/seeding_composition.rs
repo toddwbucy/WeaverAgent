@@ -219,7 +219,7 @@ fn seeding_enter(
             run: weaver_types::RunId("r-seed".into()),
             spu_instruction: None,
             binding: weaver_types::EnterBinding::Seeding {
-                prompt: prompt.into(),
+                prompt: Some(prompt.into()),
                 entries,
             },
             state_store: weaver_types::StateStore::default(),

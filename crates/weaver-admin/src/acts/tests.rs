@@ -508,7 +508,7 @@ fn a_failing_line_is_logged_unhandled_and_dropped() {
     );
     assert!(log_lines(&config).is_empty());
     let seeding = weaver_types::EnterBinding::Seeding {
-        prompt: "You are Ada.".into(),
+        prompt: Some("You are Ada.".into()),
         entries: None,
     };
     let handing = crate::hand_queue(&config, &seeding).expect("a handing");

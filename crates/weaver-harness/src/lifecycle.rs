@@ -415,8 +415,9 @@ struct Run {
     /// **The prefix the next load would seat from this run's save point**, by
     /// the digest of each message (`crate::state::seated_digests`), for the
     /// save point's `prompt` (`weaver-admin-harness-contract` section 3): the
-    /// prefix the open seated, or a `Seeding` run's the prompt it entered,
-    /// the identity answer carrying the newest run's turnless
+    /// prefix the open seated, or a `Seeding` run's the prompt it entered, or
+    /// a tables-form run's the prompt its `identity` ask read of the restored
+    /// state, the identity answer carrying the newest run's turnless
     /// `message.system` events alone.
     held_prompt: Vec<String>,
     /// **The entries a state-form seed wrote and read back**, their digest
@@ -2459,11 +2460,34 @@ impl Harness {
         // judged it first; this is the harness's own judgment of what it
         // authors. Within the escaped bound the identity bound cannot be
         // reached, and it stays as the seam's own. It names no lineage, since
-        // the run restores no save point.
+        // the run restores no save point. **A tables-form enter carries no
+        // prompt** (`weaver-admin-harness-contract` section 3): it names the
+        // lineage it restores and the nine tables' rows as its entries.
+        let seeding_run = matches!(payload.binding, weaver_types::EnterBinding::Seeding { .. });
         let seeding = match &payload.binding {
-            weaver_types::EnterBinding::Seeding { prompt, .. } => Some(prompt.clone()),
+            weaver_types::EnterBinding::Seeding {
+                prompt: Some(prompt),
+                ..
+            } => Some(prompt.clone()),
             _ => None,
         };
+        let tables_form = seeding_run && seeding.is_none();
+        if tables_form {
+            let why = match &payload.binding {
+                _ if payload.restore.is_none() => Some("a tables-form run names no lineage"),
+                weaver_types::EnterBinding::Seeding { entries: None, .. } => {
+                    Some("a tables-form run names no entries")
+                }
+                _ => None,
+            };
+            if let Some(why) = why {
+                eprintln!(
+                    "{}",
+                    serde_json::json!({"organ": "harness", "refusal": "seeding-tables", "why": why})
+                );
+                return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
+            }
+        }
         if let Some(prompt) = seeding.as_ref() {
             let message = seeding_message(prompt);
             let rendered = serde_json::to_string(&message).map_or(usize::MAX, |json| json.len());
@@ -2520,8 +2544,32 @@ impl Harness {
                     ),
                     Some(memfd) => judge_entries_memfd(memfd, named),
                 };
+                // **A tables-form run clears the tables its entries name**
+                // (`weaver-harness-Spec` section 6.1): the nine, or `routes`
+                // alone, as admin judged them against the laid schema, each
+                // once. Any other set refuses before `load`, since the
+                // recorder admits no other clear.
+                let judged = judged.and_then(|entries| {
+                    if !tables_form {
+                        return Ok((entries, Vec::new()));
+                    }
+                    let mut keys: Vec<&str> = entries.iter().map(|e| e.key.as_str()).collect();
+                    keys.sort_unstable();
+                    let mut nine = weaver_trace::CLEARED_TABLES.to_vec();
+                    nine.sort_unstable();
+                    let cleared: &[&str] = if keys == nine {
+                        &weaver_trace::CLEARED_TABLES
+                    } else if keys == ["routes"] {
+                        &["routes"]
+                    } else {
+                        return Err(format!(
+                            "a tables-form run's entries name {keys:?}, not the nine or routes alone"
+                        ));
+                    };
+                    Ok((entries, cleared.iter().map(|t| t.to_string()).collect()))
+                });
                 match judged {
-                    Ok(entries) => Some((named.clone(), entries)),
+                    Ok((entries, cleared)) => Some((named.clone(), entries, cleared)),
                     Err(why) => {
                         eprintln!(
                             "{}",
@@ -2587,7 +2635,9 @@ impl Harness {
                     sink,
                     RunRef(payload.run.0.clone()),
                     SessionRef(session.0.clone()),
-                    if seeding.is_some() {
+                    if tables_form {
+                        weaver_trace::TurnlessWrites::Tables
+                    } else if seeding.is_some() {
                         weaver_trace::TurnlessWrites::Admitted
                     } else {
                         weaver_trace::TurnlessWrites::Refused
@@ -2833,10 +2883,12 @@ impl Harness {
         // **A `Seeding` run asks it too**, per `weaver-harness-Spec` section
         // 6.1 on the rulings of 2026-12-11, so a laid schema that does not
         // stand, a named query it cannot prove among it, refuses an install
-        // as it refuses a load. It names no lineage, so the answer must carry
-        // no stamp. Its member must stand, since a prompt held nowhere is
-        // seated nowhere.
-        if seeding.is_some() && state_seam.is_none() {
+        // as it refuses a load. A prompt-form or state-form run names no
+        // lineage, so the answer must carry no stamp; a tables-form run names
+        // the save point it restores, and the answer must carry its stamp.
+        // Its member must stand, since a prompt held nowhere is seated
+        // nowhere.
+        if seeding_run && state_seam.is_none() {
             return Err(EnterFailure::BeforeLoad(
                 LifecycleRefusal::DescriptorsUnusable,
             ));
@@ -3014,7 +3066,7 @@ impl Harness {
             carried: None,
             loop_arm: None,
             enter_refused: false,
-            seeding: seeding.is_some(),
+            seeding: seeding_run,
             diagnostic: payload.spu_instruction.as_ref().filter(|_| diagnostic).map(
                 |instruction| DiagnosticSeat {
                     reader_elected: instruction.decoder.residual_readout_election,
@@ -3051,24 +3103,64 @@ impl Harness {
         // session. Its save point holds this prompt alone, so the leave's
         // `prompt` is the text's sha256. The door's refusal is the enter's,
         // naming the rule, and the run rolls back with nothing published.
-        if let Some(prompt) = seeding.as_ref() {
-            let message = seeding_message(prompt);
-            match run.author.author_identity(&mut run.recorder, &message) {
-                Ok(Ok(_)) => {}
-                Err(unlicensed) => {
-                    eprintln!(
-                        "{}",
-                        serde_json::json!({
-                            "organ": "harness",
-                            "refusal": "seeding-door",
-                            "why": format!("{} {}", unlicensed.role, unlicensed.block),
-                        })
-                    );
-                    after_load!(run, LifecycleRefusal::Malformed);
+        if seeding_run {
+            if let Some(prompt) = seeding.as_ref() {
+                let message = seeding_message(prompt);
+                match run.author.author_identity(&mut run.recorder, &message) {
+                    Ok(Ok(_)) => {}
+                    Err(unlicensed) => {
+                        eprintln!(
+                            "{}",
+                            serde_json::json!({
+                                "organ": "harness",
+                                "refusal": "seeding-door",
+                                "why": format!("{} {}", unlicensed.role, unlicensed.block),
+                            })
+                        );
+                        after_load!(run, LifecycleRefusal::Malformed);
+                    }
+                    Ok(Err(_)) => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
                 }
-                Ok(Err(_)) => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
+                run.held_prompt = crate::state::seated_digests(std::slice::from_ref(&message));
+            } else {
+                // **A tables-form run enters no prompt and keeps the
+                // restored one** (`weaver-admin-harness-contract` section 3):
+                // its `Left` names the prompt the restored save point holds,
+                // read by the `identity` ask a serving load makes, and
+                // nothing is seated, so no `recall` is recorded.
+                let held = run
+                    .state
+                    .as_mut()
+                    .and_then(|seam| seam.ask_identity_within(crate::state::ANSWER_BOUND_MS))
+                    .and_then(|answered| crate::state::identity_material(&answered));
+                let Some(held) = held else {
+                    after_load!(run, LifecycleRefusal::DescriptorsUnusable);
+                };
+                run.held_prompt = crate::state::seated_digests(&held);
+                // **The clear precedes every write** (W(k) follows T1): one
+                // turnless `state.clear` naming the tables the entries name,
+                // in the nine's order, which the member lands by deleting
+                // their rows in the clear's transaction.
+                let cleared = seed_entries
+                    .as_ref()
+                    .map(|(_, _, cleared)| cleared.clone())
+                    .unwrap_or_default();
+                if run
+                    .author
+                    .author(
+                        &mut run.recorder,
+                        weaver_trace::Kind::StateClear,
+                        weaver_trace::Subsystem::Harness,
+                        None,
+                        Some(weaver_trace::Payload::StateClear(
+                            weaver_trace::StateClear { tables: cleared },
+                        )),
+                    )
+                    .is_err()
+                {
+                    after_load!(run, LifecycleRefusal::DescriptorsUnusable);
+                }
             }
-            run.held_prompt = crate::state::seated_digests(std::slice::from_ref(&message));
             // **Each entry is written turnless and read back before the
             // next** (`weaver-harness-Spec` section 6.1, W(k)): the read must
             // answer the value as spelled and `written` naming this run and
@@ -3076,7 +3168,7 @@ impl Harness {
             // so no burst of entries loses the tee, and authors no event.
             // `Ready` follows the last read, and the report names the entries
             // only then.
-            if let Some((named, entries)) = seed_entries {
+            if let Some((named, entries, _)) = seed_entries {
                 for entry in &entries {
                     let value = serde_json::value::RawValue::from_string(entry.spelling.clone())
                         .expect("a canonical spelling is JSON");

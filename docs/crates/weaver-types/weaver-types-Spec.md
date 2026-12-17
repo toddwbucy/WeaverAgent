@@ -2089,6 +2089,7 @@ pub enum LifecycleAnswer {
     SavePoints { lines: Vec<SavePointLine>, cut: Option<u64> },
     ModelChecked { file_type: FileType, files: u64, artifact: String },
     SchemaLaid { sha256: String, bytes: u64, version: u64, origin: String, again: bool },
+    TablesInstalled { sha256: String, bytes: u64, save_point: String },
 }
 
 pub struct SavePointLine {
@@ -2385,7 +2386,18 @@ renamed).
   `{"kind":"tables_refused","cause":"check","table":"routes","row":2,"check":"spelling","column":"caller_kind"}`.
   `cause` `check` names the table, the row's place among that table's rows counted
   across its parts where the check is of a row, the check by `TablesCheck::wire_name`
-  and, for a check of one column, the column (section 2.1).
+  and, for a check of one column, the column (section 2.1). `install-tables` adds four
+  causes for its input (`weaver-admin-operator-contract` section 8.18): `frame`,
+  `digest` and `encoding` as `LoopRefused` names them, `frame` also naming an object
+  that is not exactly `entries` holding an array, and `entries`, an entry outside the
+  write's grammar or the rules for a table's rows and parts, a declared table of the
+  nine missing, or a key that names none of them, with `table` naming the table where
+  the entry is one of the nine's and absent otherwise.
+- **`TablesInstalled`** answers `install-tables`: the frame's `sha256` and byte count,
+  and the save point its tables-form `Seeding` run published, which the next load
+  seats.
+- **`NoSavePoint`** refuses `install-tables` where no save point stands to restore,
+  since the first laying of the tables is `install-state`'s.
 
   A declaration that does not parse is `ConfigInvalid` as the parse names it, one whose
   binding stands no declared table is `ConfigInvalid` naming `state-schema`, and a laid
@@ -2394,6 +2406,12 @@ renamed).
 **`spu_instruction` is absent under the `Seeding` binding alone**: that run stands no
 SPU, so the enter carries no instruction for one, and a `Seeding` enter carrying one, or
 a serving or diagnostic enter without one, refuses `Malformed` at the parse.
+
+**`Seeding`'s `prompt` is absent in the tables form alone** (`install-tables`,
+`weaver-admin-harness-contract` section 3): that enter names the save point it
+restores as the payload's `restore`, and the nine tables' rows as `entries`, and
+enters no prompt, so the restored one stays. A prompt-form or state-form enter's
+bytes are as they were, `prompt` present.
 
 **`Enter`'s payload and `State`'s load are boxed**, as of 2026-09-06 per issue #475:
 the two variants carried the whole of their enums' size onto every unit variant, four
@@ -2458,6 +2476,14 @@ pub enum LifecycleRefusal {
     ModelMismatch { check: ModelCheck, declared: String, found: String, path: String },
     ModelUnread { path: String, reason: String },
     SchemaRefused { cause: SchemaInput, field: Option<FieldName> },
+    TablesRefused {
+        cause: TablesInput,
+        table: Option<String>,
+        row: Option<u64>,
+        check: Option<String>,
+        column: Option<String>,
+    },
+    NoSavePoint,
 }
 
 pub enum ModelCheck {
@@ -2485,6 +2511,15 @@ pub enum SchemaInput {
     Encoding,
     Grammar,
     Laid,
+    Routes,
+}
+
+pub enum TablesInput {
+    Check,
+    Frame,
+    Digest,
+    Encoding,
+    Entries,
 }
 
 pub enum GateCause {
@@ -2597,7 +2632,7 @@ pub enum ResetReason {
 pub enum EnterBinding {
     Serving { gate_instruction: GateInstruction, shell: Option<ShellGrant> },
     Diagnostic,
-    Seeding { prompt: String, entries: Option<SeedEntries> },
+    Seeding { prompt: Option<String>, entries: Option<SeedEntries> },
 }
 
 pub struct FaultReport {
