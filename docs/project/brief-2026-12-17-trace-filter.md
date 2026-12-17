@@ -1,0 +1,68 @@
+# Brief: the operator's trace filter fills state from the trace (2026-12-17)
+
+On the operator's approval of 2026-12-17 (goal g18), state fills itself from the trace.
+The operator lays rules with the agent's schema. Each rule names an event kind, a match
+on that event's members, the members to copy, and the declared table and columns they
+go into. Every line the agent records is offered to the rules as it lands in state, so a
+row is in state as soon as its event is in the trace, and the loop never runs a rule.
+This act writes documents only. The code follows in its own act.
+
+## The operator's words, which bound the design
+
+- State "gets updated as soon as it hits the trace. It gets teed off and it
+  automatically gets updated."
+- "We need to have a block that literally like, what filters, what fields are you
+  automatically pulling from the trace that need to be put into state."
+- "What's in state when the agent queries is what's in state. What gets put into state
+  is completely up to the operator and is set up automatically."
+- The filter is part of the schema (the operator's ruling of 2026-12-11), so a changed
+  rule makes a new agent.
+
+## What exists today
+
+- The tee's election picks payload members of each kind into the store's `event` and
+  `field` rows (`weaver-trace-Spec` section 11, `weaver-state-Spec` section 4).
+- A named append fills a declared table, but only when an action fires it. The member
+  lands it and answers its outcome. The harness side, the behaviour rows and their
+  lookup belong to act S15-C. No harness site authors a `state.append` yet.
+- One fixed projection exists: the store's own `turn` table, filled from
+  `turn.started`.
+
+So no general mapping from the trace's members into the operator's declared tables
+exists. This act specifies one.
+
+## The design
+
+- **A rule is a section of the laid schema**, `[[rule]]`: a name, an event kind, at most
+  eight conditions on that event's members, the declared table, and the columns it fills,
+  each from a member of the event.
+- **The tee carries what the rules read, and the state member runs them.** The tee
+  selects and never computes (`weaver-trace-Spec` section 11), so admin widens the
+  election at load by each rule's kind and paths, and the member runs every rule whose
+  kind and conditions match as it lands the line. That is inside the agent, on every
+  line the recorder commits, beside its send to Weaver Web. The loop never runs a rule.
+- **Each row names the event it came from**: its run and sequence, in two required
+  columns the member fills. The row's origin is `external`, the least trusted mark,
+  since the member does not judge where a record's text came from.
+- **A record shows what landed.** After each turn, and once in a leave, the harness asks
+  the member for the rules' outcomes and authors one `state.filtered` record: each row
+  that landed by its event and rule, and each refusal with its reason. So the agent page
+  can mark an event caught and show its row.
+- **A failing rule costs its own row and nothing else.** The trace line was recorded and
+  sent before the member saw it. The event's row and every other rule's row still land.
+- **Beside named appends, not in their place.** An append is an action the model's
+  intent fires. A rule is the operator's projection of what happened. A table takes rows
+  from rules or from appends, never from both.
+
+## The documents
+
+- `state-management-spec-16`, new: the whole design, its bounds, its state table, its
+  instruments and its open questions.
+- The owning documents, each stating the part it governs:
+  - `weaver-types-Spec` section 2.1, the grammar;
+  - `weaver-state-Spec` section 4, the landing and the `filtered` ask;
+  - `weaver-harness-state-contract` section 2, the ask and its state table;
+  - `weaver-trace-Spec` sections 3 and 11, `state.filtered` and the widened election;
+  - `weaver-harness-Spec` section 4, when the harness authors `state.filtered`;
+  - `weaver-admin-Spec` section 4, the election admin resolves.
+- The state-management README lists Spec 16.
