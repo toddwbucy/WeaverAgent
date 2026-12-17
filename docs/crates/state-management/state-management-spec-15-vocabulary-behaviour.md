@@ -1023,14 +1023,16 @@ saved.
 **VB-RAM. Everything operates out of RAM.** The store holds these tables, the tools'
 bytes and everything an action saves in memory. The drive is read at load and written by
 the dump at unload, the save point, and by nothing else while the agent runs, but for
-the two exceptions below. "We have a single user doing a single task with a single
+the one exception below. "We have a single user doing a single task with a single
 database."
 
-**The trace is one exception, for now**, on the operator's word of 2026-12-15 at about
-23:57 UTC. It is written to a file while the agent runs, on the state mount if no other
-drive is there. Later it moves to a Unix socket handoff that Weaver Analysis picks up.
+**The trace is no exception.** It touches no drive of the agent's machine: it streams
+through the weaver-admin service, held in RAM until Weaver Web takes it, on the
+operator's approval of 2026-12-17 (`weaver-admin-operator-contract` section 8.5), which
+replaces the file of the operator's word of 2026-12-15. Weaver Analysis reads it from
+Weaver Web's store.
 
-**A script's own file work is the second exception**, on the operator's ruling of
+**A script's own file work is the one exception**, on the operator's ruling of
 2026-12-16 at 02:57 UTC (OPEN-8). A script reads and writes files in the agent's own
 folder while the agent runs, as a process past the gate. That folder is the
 agent uid's home, where the gate's confined shell holds every right but execute and
