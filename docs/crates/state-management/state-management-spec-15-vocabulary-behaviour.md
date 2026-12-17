@@ -1282,6 +1282,9 @@ panel and WeaverAnalysis's reader can be written against it:
 - `weaver-state-Spec` sections 3 and 4: the store table `turn`, landed with its
   `turn.started`; named queries read `turn`, `event`, `message` and `part`, a read of
   `part` marked `external`; a save point taken before `turn` restores with it empty.
+  No row lands on a serving agent until the harness authors `turn.started`'s
+  `conversation`, with `source` and `loop`: `source` and `loop` with version-6 routing
+  (D1), `conversation` with the harness's side of the eighth exchange (D4b).
 - `weaver-types-Spec` section 2.1: `turn` is a name the store holds for itself.
 - `weaver-admin-Spec` sections 2, 3.0, 4 and 9, `weaver-admin-operator-contract`
   section 8.19 and `weaver-admin-harness-contract` section 3: the root line
