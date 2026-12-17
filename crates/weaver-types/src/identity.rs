@@ -87,6 +87,26 @@ pub fn authorized(peer: &PeerIdentity, against: &AccessRule) -> bool {
             .any(|group| against.allowed_gids.contains(group))
 }
 
+/// **At most 16 `group` routes**, on the operator's ruling of 2026-12-17
+/// (`state-management-spec-15` VB-ROUTE): the laying and the load refuse a
+/// `routes` table holding more, so a frame's `dialer_groups` holds at most
+/// this many gids and the gate's line bound is the envelope's exact capacity
+/// with the member at its widest (`weaver-gate-Spec` section 4).
+pub const GROUP_ROUTES_BOUND: usize = 16;
+
+/// **The dialer's groups a frame carries**: those of the peer's `groups`
+/// that the rule's `allowed_gids` name, in the peer's order, which is
+/// ascending and each once, per `weaver-types-Spec` section 3. The gate
+/// admits on the same `groups`, so a peer admitted by a group always carries
+/// it, and the member is bounded by the rule's gids whatever the peer holds.
+pub fn dialer_groups(peer: &PeerIdentity, against: &AccessRule) -> Vec<u32> {
+    peer.groups
+        .iter()
+        .copied()
+        .filter(|group| against.allowed_gids.contains(group))
+        .collect()
+}
+
 /// The agent's `roles.toml`, per `weaver-types-Spec` section 3.1: the one
 /// trace reader the trace relay admits, and nothing else. Boundary and never
 /// constitution, so it is held apart from the declaration and its digest.

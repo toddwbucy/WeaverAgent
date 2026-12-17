@@ -904,14 +904,17 @@ to: gate-one-exchange-per-line-by-identity
 envelope is bounded at 64 kibibytes, per `weaver-types-Spec` section 4, and
 the frame's encoding inflates its octets by a third, so an unbounded line
 would overrun the envelope on this crate's own send. **A client line is
-bounded at 49,041 octets before the delimiter, the envelope's exact
-capacity**, on the operator's ruling of 2026-11-08. The derivation: the line
-rides the envelope encoded, 4 * ceil(N / 3) octets for N octets, and the
-envelope's other members (the exchange, the position, the frame's dialer and
-the JSON around them) take at most 147 octets, at an ordinal of `u64::MAX` and
-a dialer of `u32::MAX`. A line of 49,041 octets encodes to 65,388 and renders
-to 65,535, inside the bound of 65,536. A line of 49,042 encodes to 65,392 and
-renders to 65,539, past it. So every line the gate admits reaches the harness,
+bounded at 48,894 octets before the delimiter, the envelope's exact
+capacity**, on the operator's rulings of 2026-11-08 and 2026-12-17. The
+derivation: the line rides the envelope encoded, 4 * ceil(N / 3) octets for N
+octets, and the envelope's other members (the exchange, the position, the
+frame's dialer, its `dialer_groups` and the JSON around them) take at most 341
+octets, at an ordinal of `u64::MAX`, a dialer of `u32::MAX` and 16 groups of
+`u32::MAX`, the most the routes may name (`state-management-spec-15` VB-ROUTE,
+at most 16 `group` routes on the operator's ruling of 2026-12-17). A line of
+48,894 octets encodes to 65,192 and renders to 65,533, inside the bound of
+65,536. A line of 48,895 encodes to 65,196 and renders to 65,537, past it.
+So every line the gate admits reaches the harness,
 and no larger bound can. The ruling gave up the margin the earlier election
 of 32 kibibytes kept so that a system prompt's line fit this door; that reason
 retired with the seeding line, and the bound stands as the envelope's exact

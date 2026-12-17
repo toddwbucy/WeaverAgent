@@ -403,12 +403,14 @@ fn the_decode_refuses_the_noncanonical_forms() {
         let frame = weaver_types::TurnFrame {
             octets: bad.to_string(),
             dialer: None,
+            dialer_groups: None,
         };
         assert!(frame.octets().is_none(), "{bad:?} decoded as canonical");
     }
     let canonical = weaver_types::TurnFrame {
         octets: "QUI=".to_string(),
         dialer: None,
+        dialer_groups: None,
     };
     assert_eq!(canonical.octets().expect("canonical"), b"AB");
 }
@@ -487,17 +489,31 @@ fn a_refusal_reason_quotes_client_content_within_the_echo_bound() {
     assert!(marker.starts_with("256 of "), "{marker}");
 }
 
-/// **The dialer rides an inbound frame and is absent from a response**, per
-/// `weaver-harness-gate-contract` section 2 on the ruling of 2026-10-06: a
-/// frame carried from a dialer serializes the member, a frame carried with
-/// none omits it, and a line without the member reads as none, so a gate
-/// built before the member still parses. Perturbation: drop the serde
-/// default and the member-less line refuses.
+/// **The dialer and its groups ride an inbound frame and are absent from a
+/// response**, per `weaver-harness-gate-contract` section 2 on the ruling of
+/// 2026-10-06 and from the loop seam's version 6: a frame carried from a
+/// dialer serializes both members, its groups as an array even where empty, a
+/// frame carried with none omits both, and a line without them reads as none,
+/// so a gate built before a member still parses. Perturbation: drop the serde
+/// default and the member-less line refuses; skip an empty group list and the
+/// second line differs.
 #[test]
 fn the_dialer_rides_inbound_frames_only() {
-    let inbound = weaver_types::TurnFrame::carry_from(b"AB", 1000);
+    let inbound = weaver_types::TurnFrame::carry_from(b"AB", 1000, vec![5, 900]);
     let bytes = serde_json::to_string(&inbound).expect("serializes");
-    assert_eq!(bytes, r#"{"octets":"QUI=","dialer":1000}"#);
+    assert_eq!(
+        bytes,
+        r#"{"octets":"QUI=","dialer":1000,"dialer_groups":[5,900]}"#
+    );
+    assert_eq!(
+        serde_json::to_string(&weaver_types::TurnFrame::carry_from(
+            b"AB",
+            1000,
+            Vec::new()
+        ))
+        .expect("serializes"),
+        r#"{"octets":"QUI=","dialer":1000,"dialer_groups":[]}"#
+    );
     let back: weaver_types::TurnFrame = serde_json::from_str(&bytes).expect("returns");
     assert_eq!(back, inbound);
     let response = weaver_types::TurnFrame::carry(b"AB");
@@ -508,6 +524,7 @@ fn the_dialer_rides_inbound_frames_only() {
     let bare: weaver_types::TurnFrame =
         serde_json::from_str(r#"{"octets":"QUI="}"#).expect("a member-less line reads");
     assert_eq!(bare.dialer, None);
+    assert_eq!(bare.dialer_groups, None);
 }
 
 /// The label trio round-trips through bytes, per `weaver-types-Spec` section

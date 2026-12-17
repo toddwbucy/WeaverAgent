@@ -8738,6 +8738,7 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
             payload: weaver_types::Payload::Frame(weaver_types::TurnFrame {
                 octets: "not base64!".into(),
                 dialer: None,
+                dialer_groups: None,
             }),
         })
         .expect("frame sends");
@@ -8873,8 +8874,14 @@ fn a_system_line_from_every_dialer_refuses_and_the_channel_stands() {
     let mut verb_slot = None;
     for (ordinal, frame) in [
         (1, weaver_types::TurnFrame::carry(line)),
-        (2, weaver_types::TurnFrame::carry_from(line, 1001)),
-        (3, weaver_types::TurnFrame::carry_from(line, 1000)),
+        (
+            2,
+            weaver_types::TurnFrame::carry_from(line, 1001, Vec::new()),
+        ),
+        (
+            3,
+            weaver_types::TurnFrame::carry_from(line, 1000, Vec::new()),
+        ),
     ] {
         gate_peer
             .send(&OrganEnvelope {

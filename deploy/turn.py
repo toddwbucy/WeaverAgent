@@ -40,10 +40,10 @@ import time
 # this many octets before the delimiter closes the connection unanswered, so a
 # request is measured here, as the bytes it will send, and refused with its
 # size rather than met as a closed socket. The bound is the organ envelope's
-# exact capacity (the operator's ruling of 2026-11-08): the line rides the
-# 64 KiB envelope encoded, and 49,041 octets is the largest line whose
-# envelope fits.
-LINE_BOUND = 49_041
+# exact capacity (the operator's rulings of 2026-11-08 and 2026-12-17): the
+# line rides the 64 KiB envelope encoded beside the dialer and at most 16 of
+# its groups, and 48,894 octets is the largest line whose envelope fits.
+LINE_BOUND = 48_894
 
 
 def read_key(base: str, agent: str, key: str) -> str | None:

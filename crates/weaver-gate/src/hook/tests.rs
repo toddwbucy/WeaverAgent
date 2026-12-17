@@ -134,3 +134,26 @@ fn the_primary_gid_is_among_the_groups_each_once_ascending() {
     assert_eq!(identity_groups(7, Vec::new()), vec![7]);
     assert_eq!(identity_groups(7, vec![9, 3, 7, 3]), vec![3, 7, 9]);
 }
+
+/// **The accept's judgment and the frame's groups come from one identity**,
+/// per `weaver-gate-Spec` sections 3 and 4: a refused peer yields nothing, an
+/// admitted one yields its groups the rule names, ascending, and none it does
+/// not name, so a peer holding many groups carries no more than the rule's
+/// gids. Perturbation: return the peer's `groups` whole and the first
+/// assertion fails; return some groups for a refused peer and the last fails.
+#[test]
+fn an_admitted_peer_carries_the_groups_the_rule_names() {
+    let rule = AccessRule {
+        allowed_uids: BTreeSet::new(),
+        allowed_gids: BTreeSet::from([5, 900, 77]),
+        denied_uids: BTreeSet::from([1701]),
+    };
+    let peer = |uid: u32| PeerIdentity {
+        uid,
+        gid: 900,
+        pid: 1,
+        groups: vec![4, 5, 10, 900, 2000],
+    };
+    assert_eq!(judged(&peer(1000), &rule), Some(vec![5, 900]));
+    assert_eq!(judged(&peer(1701), &rule), None, "the denied uid");
+}

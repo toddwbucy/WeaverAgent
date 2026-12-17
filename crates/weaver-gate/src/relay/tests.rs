@@ -13,8 +13,9 @@ fn served_pair() -> (Served, UnixStream) {
             uid: 12345,
             gid: 12345,
             pid: 1,
-            groups: vec![12345],
+            groups: vec![10, 12345, 20000],
         },
+        dialer_groups: vec![12345, 20000],
     })
     .expect("admit");
     (served, far)
@@ -119,6 +120,7 @@ fn a_response_written_but_unread_is_named_lost_at_the_settle_instant() {
             pid: 1,
             groups: vec![12345],
         },
+        dialer_groups: vec![12345],
     })
     .expect("admit");
     let mut ordinal = 0u64;
@@ -172,7 +174,7 @@ fn the_lowers_flush_stops_at_the_settle_instant() {
             ordinal,
         },
         position: Position::Open,
-        payload: Payload::Frame(TurnFrame::carry_from(&[b'x'; 30 * 1024], 777)),
+        payload: Payload::Frame(TurnFrame::carry_from(&[b'x'; 30 * 1024], 777, Vec::new())),
     };
     // Fill the channel the harness is not reading.
     let mut ordinal = 0;
@@ -268,6 +270,14 @@ fn two_lines_frame_in_order_one_exchange_at_a_time() {
     // harness path judges it since the gate's seeding retired, so this
     // assert pins the contract's carriage and no behaviour beyond it.
     assert_eq!(frame.dialer, Some(12345), "the frame names its dialer");
+    // Its groups the rule names ride beside it, as the accept judged them
+    // (`weaver-harness-gate-contract` section 2, from the loop seam's
+    // version 6), and not the peer's whole list. Perturbation: carry none and this fails.
+    assert_eq!(
+        frame.dialer_groups,
+        Some(vec![12345, 20000]),
+        "the frame names the groups the accept drew"
+    );
 
     // The cap: the second line stands in the residual and no second
     // exchange opens while the first is unanswered.
@@ -395,14 +405,15 @@ fn a_half_closed_peer_still_receives_its_answer() {
 }
 
 /// **The bound is the largest line the organ envelope carries**, per
-/// `weaver-gate-Spec` section 4 on the operator's ruling of 2026-11-08. A
-/// line of the bound, framed at the worst case (the ordinal at `u64::MAX`,
-/// the dialer at `u32::MAX`), renders inside `MAX_ENVELOPE_BYTES` through
-/// the channel's own `render`, and one octet more renders past it, so a
-/// line the gate admits always reaches the harness.
+/// `weaver-gate-Spec` section 4 on the operator's rulings of 2026-11-08 and
+/// 2026-12-17. A line of the bound, framed at the worst case (the ordinal at
+/// `u64::MAX`, the dialer at `u32::MAX`, `GROUP_ROUTES_BOUND` groups at
+/// `u32::MAX`), renders inside `MAX_ENVELOPE_BYTES` through the channel's
+/// own `render`, and one octet more renders past it, so a line the gate
+/// admits always reaches the harness.
 ///
-/// Perturbation: set `LINE_BOUND` to 49,040 and the second assertion
-/// fails (49,041 still renders); set it to 49,042 and the first fails.
+/// Perturbation: set `LINE_BOUND` to 48,893 and the second assertion
+/// fails (48,894 still renders); set it to 48,895 and the first fails.
 #[test]
 fn the_bound_is_the_largest_line_the_envelope_carries() {
     let worst = |octets: usize| OrganEnvelope {
@@ -411,7 +422,11 @@ fn the_bound_is_the_largest_line_the_envelope_carries() {
             ordinal: u64::MAX,
         },
         position: Position::Open,
-        payload: Payload::Frame(TurnFrame::carry_from(&vec![b'x'; octets], u32::MAX)),
+        payload: Payload::Frame(TurnFrame::carry_from(
+            &vec![b'x'; octets],
+            u32::MAX,
+            vec![u32::MAX; weaver_types::GROUP_ROUTES_BOUND],
+        )),
     };
     let rendered = crate::channel::render_for_test(&worst(LINE_BOUND));
     assert!(
@@ -427,7 +442,7 @@ fn the_bound_is_the_largest_line_the_envelope_carries() {
         "one octet more renders past the envelope"
     );
     assert_eq!(
-        LINE_BOUND, 49_041,
+        LINE_BOUND, 48_894,
         "the number the Spec and the contract state"
     );
 }

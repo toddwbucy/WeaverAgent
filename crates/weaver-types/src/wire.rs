@@ -1616,6 +1616,13 @@ pub struct TurnFrame {
     /// 2026-10-06, which the harness carries and judges no line by.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dialer: Option<u32>,
+    /// The dialer's groups that the gate's access rule names, its primary
+    /// gid among them, each once and ascending, on every inbound frame and
+    /// absent on a response, per `weaver-harness-gate-contract` section 2:
+    /// the facts the harness picks the turn's route by, the same the gate
+    /// admitted on. Bounded by the rule's gids, whatever the peer holds.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dialer_groups: Option<Vec<u32>>,
 }
 
 impl TurnFrame {
@@ -1625,14 +1632,18 @@ impl TurnFrame {
         TurnFrame {
             octets: encode_base64(octets),
             dialer: None,
+            dialer_groups: None,
         }
     }
 
-    /// Carries a client's line inward with the dialer the gate read.
-    pub fn carry_from(octets: &[u8], dialer: u32) -> TurnFrame {
+    /// Carries a client's line inward with the dialer the gate read and the
+    /// dialer's groups its rule names ([`crate::dialer_groups`]), empty where
+    /// the rule names none of them.
+    pub fn carry_from(octets: &[u8], dialer: u32, dialer_groups: Vec<u32>) -> TurnFrame {
         TurnFrame {
             octets: encode_base64(octets),
             dialer: Some(dialer),
+            dialer_groups: Some(dialer_groups),
         }
     }
 

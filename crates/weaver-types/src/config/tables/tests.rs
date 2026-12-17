@@ -294,6 +294,39 @@ fn a_route_naming_the_agent_refuses() {
     run(&rows, Occasion::Laying).expect("a group the agent does not hold is laid");
 }
 
+/// **At most 16 `group` routes**, on the operator's ruling of 2026-12-17
+/// (VB-ROUTE): sixteen are laid and loaded, whatever number of `uid` rows
+/// stands beside them, and a seventeenth refuses at the laying and at load,
+/// naming that row. Perturbation: count every row, or let the bound pass one
+/// more, and this fails.
+#[test]
+fn a_routes_table_holds_at_most_sixteen_group_rows() {
+    let route = |position: usize, kind: &str, caller: usize| match approved(json!({
+        "position": position, "caller_kind": kind, "caller": caller, "loop": "ste-default"
+    })) {
+        Value::Object(row) => row,
+        _ => unreachable!(),
+    };
+    let with = |groups: usize| {
+        let mut rows = base();
+        let table = rows.get_mut("routes").unwrap();
+        table.extend((0..groups).map(|at| route(10 + at, "group", 3000 + at)));
+        table.extend((0..20).map(|at| route(100 + at, "uid", 4000 + at)));
+        rows
+    };
+    assert_eq!(crate::GROUP_ROUTES_BOUND, 16, "the operator's number");
+    let laid = laid();
+    run(&with(16), Occasion::Laying).expect("sixteen group routes are laid");
+    run(&with(16), Occasion::Load { laid_loops: &laid }).expect("sixteen group routes load");
+    for occasion in [Occasion::Laying, Occasion::Load { laid_loops: &laid }] {
+        assert_eq!(
+            run(&with(17), occasion),
+            Err(at("routes", 17, TablesCheck::GroupRoutes)),
+            "the seventeenth group row, after the one uid row of the base"
+        );
+    }
+}
+
 /// **At the laying a route's `loop` is judged for its form alone; at load it
 /// names a laid loop, and `routes` holds a row.**
 #[test]

@@ -1344,7 +1344,10 @@ that differs:
   the laying or a load naming the laid loops. It answers the first refusal, judging
   sections 1 and 2, then the `tools` rows of section 7, which the behaviour checks read,
   then sections 3 and 4, then `settings`: the table, the row by its place in the table's
-  rows (none for an empty `routes` at load), and the check (`TablesCheck`). **The
+  rows (none for an empty `routes` at load), and the check (`TablesCheck`).
+  `GROUP_ROUTES_BOUND`, 16, is the floor's, which the routes check counts `group` rows
+  against and the gate's line bound is derived from (`GroupRoutes`, naming the
+  seventeenth `group` row). **The
   `tools` digest is the caller's**, on the planning seat's acceptance of 2026-12-16: the
   caller hands its SHA-256 of a script's bytes, as lowercase hexadecimal, and the floor
   compares it with the row's `sha256`, so the floor's dependency set stays the four

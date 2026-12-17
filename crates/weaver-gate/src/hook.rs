@@ -56,7 +56,7 @@ use std::os::fd::AsFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 
-use weaver_types::{AccessRule, GateInstruction, PeerIdentity, authorized};
+use weaver_types::{AccessRule, GateInstruction, PeerIdentity, authorized, dialer_groups};
 
 /// A process umask held for one call and restored on every path out,
 /// including a panic.
@@ -344,13 +344,17 @@ impl Hook {
             }
         };
 
-        if !authorized(&peer, &self.rule) {
+        let Some(dialer_groups) = judged(&peer, &self.rule) else {
             // Refused by closure, before any content is read and with nothing
             // written back.
             drop(stream);
             return Err(AcceptOutcome::Denied);
-        }
-        Ok(Admitted { stream, peer })
+        };
+        Ok(Admitted {
+            stream,
+            peer,
+            dialer_groups,
+        })
     }
 
     /// Close the listener, returning once it has.
@@ -366,11 +370,22 @@ impl Hook {
     }
 }
 
-/// A connection that passed the predicate, with the identity it passed as.
+/// **The predicate and the groups a frame carries, judged on one identity**
+/// (`weaver-gate-Spec` sections 3 and 4): none where the peer is refused, else the
+/// peer's groups the rule names, so the harness routes on the facts the gate
+/// admitted on, and the member is bounded by the rule's gids whatever the
+/// peer holds.
+fn judged(peer: &PeerIdentity, rule: &AccessRule) -> Option<Vec<u32>> {
+    authorized(peer, rule).then(|| dialer_groups(peer, rule))
+}
+
+/// A connection that passed the predicate, with the identity it passed as
+/// and the groups of it the rule names, which its frames carry.
 #[derive(Debug)]
 pub struct Admitted {
     pub stream: UnixStream,
     pub peer: PeerIdentity,
+    pub dialer_groups: Vec<u32>,
 }
 
 /// What an accept produced when it produced no admitted connection.

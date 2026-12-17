@@ -6,7 +6,7 @@
 
 use std::collections::BTreeSet;
 
-use weaver_types::{AccessRule, PeerIdentity, authorized};
+use weaver_types::{AccessRule, PeerIdentity, authorized, dialer_groups};
 
 fn rule(allowed_uids: &[u32], allowed_gids: &[u32], denied_uids: &[u32]) -> AccessRule {
     AccessRule {
@@ -238,4 +238,31 @@ fn the_boundary_file_holds_one_reader_and_no_other_key() {
         .is_err(),
         "the retired lifecycle half refuses"
     );
+}
+
+/// **A frame's groups are the peer's groups that the rule names**, per
+/// `weaver-types-Spec` section 3: ascending, each once, the primary gid among
+/// them where the rule names it, and none the rule does not name, so a peer
+/// holding many groups carries no more than the rule's gids. A peer admitted
+/// by uid alone carries none. Perturbation: return the peer's `groups` whole
+/// and the first assertion fails; draw from the rule's gids and the second
+/// fails.
+#[test]
+fn a_frames_groups_are_the_peers_groups_the_rule_names() {
+    let boundary = rule(&[1000], &[5, 900, 1000, 4_000_000], &[]);
+    let peer = PeerIdentity {
+        uid: 1000,
+        gid: 1000,
+        pid: 1,
+        groups: vec![4, 5, 10, 900, 1000, 2000],
+    };
+    assert_eq!(dialer_groups(&peer, &boundary), vec![5, 900, 1000]);
+    let by_uid = PeerIdentity {
+        uid: 1000,
+        gid: 7,
+        pid: 1,
+        groups: vec![7, 8],
+    };
+    assert!(authorized(&by_uid, &boundary));
+    assert_eq!(dialer_groups(&by_uid, &boundary), Vec::<u32>::new());
 }
