@@ -564,3 +564,52 @@ fn the_tables_ask_answers_the_nine_rows() {
     }
     assert_eq!(store.tables().expect("answers"), None);
 }
+
+/// **The member's proof answers each query-origin probe as the probes
+/// record** (`weaver-state-Spec` section 3, `state-management-spec-15`
+/// VB-APPEND): each probe stands as the one query of the probe schema beside
+/// the nine, and opens or refuses. The probes are the list admin's reading of
+/// the text is measured against too (`weaver-admin-Spec` section 4), so the
+/// two crates' tests together hold the reading and the proof to one record,
+/// its gaps named. Perturbation: drop the check that a query reading a table
+/// taking appends selects its `origin`, and every refusing probe opens.
+#[test]
+fn the_proof_answers_the_query_origin_probes() {
+    const SCHEMA: &str =
+        include_str!("../../../../../../weaver-types/tests/fixtures/schema-query-probes.toml");
+    const PROBES: &str =
+        include_str!("../../../../../../weaver-types/tests/fixtures/query-origin-probes.txt");
+    let mut seen = 0;
+    for line in PROBES
+        .lines()
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+    {
+        let mut parts = line.splitn(4, '|');
+        let mut next = || parts.next().expect("four parts");
+        let (name, member, _admin, sql) = (next(), next(), next(), next());
+        let sql = sql.replace("\\n", "\n");
+        let mut quoted = String::from("\"");
+        for c in sql.chars() {
+            match c {
+                '"' => quoted.push_str("\\\""),
+                '\\' => quoted.push_str("\\\\"),
+                '\n' => quoted.push_str("\\n"),
+                c => quoted.push(c),
+            }
+        }
+        quoted.push('"');
+        let source = format!(
+            "{NINE}\n{SCHEMA}\n[[query]]\nname = \"probe\"\nsql = {quoted}\ntranslate-returns = false\n"
+        );
+        let schema = weaver_types::parse_schema(source.as_bytes()).expect("the probe parses");
+        let mut store = Sqlite::stand().expect("stands");
+        let opened = store.stand_schema(&schema);
+        match member {
+            "admit" => assert!(opened.is_ok(), "{name}: {sql}: {opened:?}"),
+            "refuse" => assert!(opened.is_err(), "{name}: {sql}: opened"),
+            other => panic!("{name}: a verdict of {other}"),
+        }
+        seen += 1;
+    }
+    assert!(seen >= 40, "{seen} probes");
+}

@@ -20,6 +20,7 @@ use weaver_types::{FieldName, LifecycleAnswer, LifecycleRefusal, SchemaInput, St
 
 use crate::log::SchemaLogged;
 use crate::{ServiceConfig, loop_folder};
+use query_origin::query_hiding_origin;
 
 /// The laid schema file's name in the territory.
 pub(crate) const SCHEMA_FILE: &str = "schema.toml";
@@ -351,11 +352,17 @@ pub(crate) fn lay(
     wrote: &mut Option<SchemaLogged>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     // Step 1: the input, before any lock.
-    let (frame_read, (version, origin)) =
-        loop_folder::read_schema_frame(input).map_err(|cause| LifecycleRefusal::SchemaRefused {
-            cause: schema_input(cause),
-            field: None,
-        })?;
+    let (
+        frame_read,
+        loop_folder::SchemaFrameSaid {
+            version,
+            origin,
+            routes_required,
+        },
+    ) = loop_folder::read_schema_frame(input).map_err(|cause| LifecycleRefusal::SchemaRefused {
+        cause: schema_input(cause),
+        field: None,
+    })?;
     let bytes = frame_read.bytes.len() as u64;
     let frame = StateSchema {
         sha256: frame_read.sha256.clone(),
@@ -388,11 +395,38 @@ pub(crate) fn lay(
         diag!("weaver-admin: lay-schema: a diagnostic binding stands no declared table");
         return Err(state_schema_invalid());
     }
-    if let Err(error) = weaver_types::parse_schema(&frame_read.bytes) {
-        diag!("weaver-admin: lay-schema: the schema grammar refuses the bytes: {error:?}");
+    let parsed = match weaver_types::parse_schema(&frame_read.bytes) {
+        Ok(parsed) => parsed,
+        Err(error) => {
+            diag!("weaver-admin: lay-schema: the schema grammar refuses the bytes: {error:?}");
+            return Err(LifecycleRefusal::SchemaRefused {
+                cause: SchemaInput::Grammar,
+                field: error.field,
+            });
+        }
+    };
+    // **A frame that asks for `routes` refuses a schema that declares none**
+    // (`state-management-spec-15` VB-ROUTE, `weaver-admin-operator-contract`
+    // section 8.16, the planning seat's answer of 2026-12-17): the service
+    // asks so on a version 9 connection, where the gate admits only by a
+    // route, so an agent laid without the table could admit no one. A frame
+    // that does not ask lays as version 8 does. The grammar reads either
+    // file, so the refusal is the laying's (`weaver-types-Spec` section 2.1).
+    if routes_required && !parsed.declares_routes() {
+        diag!("weaver-admin: lay-schema: the frame asks for routes and the schema declares none");
+        return Err(LifecycleRefusal::SchemaRefused {
+            cause: SchemaInput::Routes,
+            field: None,
+        });
+    }
+    if let Some(index) = query_hiding_origin(&parsed) {
+        diag!(
+            "weaver-admin: lay-schema: the named query {} reads a table a named append names and selects no origin column",
+            weaver_types::write_grammar::quoted(&parsed.query[index].name)
+        );
         return Err(LifecycleRefusal::SchemaRefused {
             cause: SchemaInput::Grammar,
-            field: error.field,
+            field: Some(FieldName(format!("query.{index}"))),
         });
     }
     // Step 4: what stands decides what is written.
@@ -463,6 +497,8 @@ pub(crate) fn lay(
         again: writes == Writes::Neither,
     })
 }
+
+mod query_origin;
 
 #[cfg(test)]
 mod tests;

@@ -1945,11 +1945,14 @@ together, which lays the producer's staged schema through `lay_schema`, since a 
 schema is never replaced. Its standard input is the operator contract's frame, as
 `install-loop`'s: one line of at most 4096 bytes with its newline, exactly
 `{"length":N,"sha256":"<hex>","form":"schema","version":V,"origin":"<string>"}` and no
-other member, `N` an integer from 1 to 65536, `<hex>` 64 lowercase hex characters, `V`
-an integer from 1 to 2^63 - 1 and `<string>` a string of 1 to 255 bytes, each a
-printable ASCII byte (0x20 to 0x7E), the rules of `[state-schema]`'s `version` and
-`origin` (`weaver-types-Spec` section 2.1). Then exactly `N` bytes and the end of input,
-read as `install-loop` reads it, within 30 seconds of its start. Then, in order:
+other member, or that line ending `,"routes":"required"}` after `origin`, the frame
+the service writes on a connection of version 9 (below, what `lay-schema` refuses
+beside the file's grammar), `N` an integer from 1 to 65536, `<hex>` 64 lowercase hex
+characters, `V` an integer from 1 to 2^63 - 1 and `<string>` a string of 1 to 255
+bytes, each a printable ASCII byte (0x20 to 0x7E), the rules of `[state-schema]`'s
+`version` and `origin` (`weaver-types-Spec` section 2.1). Then exactly `N` bytes and
+the end of input, read as `install-loop` reads it, within 30 seconds of its start.
+Then, in order:
 
 1. **The input is judged**, each refusing `SchemaRefused` naming its cause before any
    lock is taken, and nothing is written: `frame`, `digest` and `encoding`, as
@@ -1969,7 +1972,10 @@ read as `install-loop` reads it, within 30 seconds of its start. Then, in order:
    table, a diagnostic binding, refuses `ConfigInvalid` naming `state-schema`, since the
    key would make the parse refuse it. Bytes the floor's schema grammar refuses
    (`weaver-types-Spec` section 2.1) refuse `SchemaRefused` naming the member the parse
-   names. **The lay judges the file under the grammar and proves no named query**: this
+   names. Then a frame asking for `routes` refuses a schema that declares none,
+   `SchemaRefused` naming `routes`, and a named query that hides the `origin` of a table
+   taking appends refuses `SchemaRefused` naming `grammar` with `query.<n>` (below).
+   **The lay judges the file under the grammar and proves no named query**: this
    crate links no engine, so a query is proved only by the state member at its open
    (`weaver-state-Spec` section 3). A laid file whose query does not prove refuses the
    first serving load or `install-state` that stands the member, the member answering
@@ -1987,7 +1993,13 @@ read as `install-loop` reads it, within 30 seconds of its start. Then, in order:
      is written, and the answer names `again` true.
    - **The file stands with these bytes and the declaration names no schema**, which a
      lay stopped between its two writes leaves: the key is written (step 6), and the
-     file is left as it stood.
+     file is left as it stood. Step 3's judgments come first, so where they now refuse
+     those bytes the lay asked again refuses there and writes nothing, the file standing
+     with no key: a frame asking for `routes` the file lacks, or a named query the
+     reading refuses. A frame without the member, a root shell's or one on a connection
+     of version 8, completes the first. Otherwise no lay completes the file and none
+     replaces it, so the operator takes the agent down and creates it again
+     (`deploy/HowToDeployANewAgent.md` section 7) with a corrected schema.
    - **Any other case** refuses `SchemaRefused` naming `laid` and writes nothing: other
      bytes laid, a declaration naming another schema or other members, or one naming a
      schema where no file stands. A changed schema is a new agent, so nothing is ever
@@ -2142,26 +2154,68 @@ check or read-back fails publishes nothing.
 
 **What `lay-schema` and `install-state` refuse beside the file's grammar**, from
 `state-management-spec-15`:
-- **`lay-schema` refuses a schema that declares no `routes`**, `SchemaRefused` naming
-  `routes`, by the floor's `declares_routes` (`weaver-types-Spec` section 2.1), and so
-  does a serving inventory, `ConfigInvalid` naming `routes`, so an agent laid before
-  `routes` serves no turn and is replaced by a new one. A `Seeding` inventory of
-  `install-state` does not refuse it, so the old agent's state can be read out, but
-  `install-tables` refuses it at both its judgments (above), so no tables-form run
-  stands on a schema whose clear would name no table.
+- **`lay-schema` refuses a schema that declares no `routes` where its frame asks for
+  them**, `SchemaRefused` naming `routes`, by the floor's `declares_routes`
+  (`weaver-types-Spec` section 2.1). The refusal is version 9's, on the operator's
+  ruling of 2026-12-17: the service asks by ending the frame's line
+  `,"routes":"required"}` on a connection of version 9 alone
+  (`weaver-admin-operator-contract` section 8.16), and a frame without it lays as
+  version 8 does, the service's on a connection of version 8 and a root shell's
+  alike, so template 1 and `deploy/create-agent.sh`'s laying stand as they were. A
+  serving inventory's refusal of such a schema, `ConfigInvalid` naming `routes`, lands
+  with D1 and the runbooks (below), so no child before it changes a serving turn. A
+  `Seeding` inventory of `install-state` never refuses it, so the old agent's state
+  can be read out, but `install-tables` refuses it at both its judgments (above), so
+  no tables-form run stands on a schema whose clear would name no table.
 - **`lay-schema` refuses a named query that reads a table a named append names and
-  selects no `origin` column**, `SchemaRefused` naming the query
-  (`state-management-spec-15` VB-APPEND), where its reading of the statement's text
-  finds the table named in a `FROM` or `JOIN` and no selected column named `origin`.
-  The member's proof at open is the backstop (`weaver-state-Spec` section 3), since
-  admin parses no SQL.
-- **`install-state` runs the floor's checks on the nine tables' rows** it carries,
-  refusing `PromptRefused` naming the table and the row before any lock. It refuses a
-  supervisory rule whose named append binds `noun`, or binds `received` where the rule's
-  `receives` is not `turn`, since a rule has no single matched noun and receives no text
-  but the turn (`state-management-spec-15` VB-APPEND and section 4). A row of a table
-  some append names must carry a non-empty `origin`, which Install state binds as
-  `operator`.
+  selects no `origin` column**, `SchemaRefused` naming `grammar` with `field`
+  `query.<n>`, the query's place, on the planning seat's answer of 2026-12-17
+  (`state-management-spec-15` VB-APPEND). **The member's proof at open is the final
+  judge** (`weaver-state-Spec` section 3): it asks the engine which table and column
+  each result column comes from. Admin links no engine, since it runs as root and
+  parses a producer's text, so its judgment is a reading of the statement's text, and
+  a schema whose query the reading admits and the proof refuses lays, then refuses its
+  first load, and is never replaced. So the reading leans to refusal. It reads a table
+  wherever a `FROM` list or a `JOIN` names one, a parenthesised one and one inside a
+  subquery or a common table expression included, string literals and comments left
+  out, and never an alias or a name a `WITH` clause binds. It admits the query only
+  where the statement's first select list, the one the engine names its result
+  columns by, holds for each such table an item that is the column `origin` by name,
+  bare or under the table's name, its alias or a subquery's, or a star over the table
+  read in that select's own `FROM`, bare or under the table's name or alias, an alias
+  of the item's own allowed. **The forms only the proof catches** are an `origin` by
+  name that does not come from the table, as a subquery's literal named `origin` or an
+  `origin` two joined tables both hold, and the reading refuses some the proof
+  admits, as a star over a subquery that selects the whole table and a scalar subquery
+  selecting `origin`, which the producer rewrites. The probes both crates' tests read
+  (`crates/weaver-types/tests/fixtures/query-origin-probes.txt`) record each verdict,
+  the gaps named.
+- **`install-state` runs the floor's checks on the nine tables' rows** it carries
+  (`weaver-types-Spec` section 4.2, at the laying), after the rows' own judgment and
+  before any lock, each table's rows across its parts in order. It refuses
+  `TablesRefused` naming `check`, the table, the row's place among that table's rows
+  counted across its parts, the check by its name and, for a check of one column, the
+  column, as in
+  `{"kind":"tables_refused","cause":"check","table":"routes","row":2,"check":"spelling","column":"caller_kind"}`,
+  on the planning seat's answer of 2026-12-17 (`weaver-admin-operator-contract`
+  section 8.16). The checks, and the `origin` rule below, run whatever version the
+  connection that asked speaks, and the `routes` refusal alone is version 9's, so no
+  lower connection lays rows unchecked (the planning seat's answer of 2026-12-17). It
+  refuses a supervisory rule whose named append binds `noun`, or binds
+  `received` where the rule's `receives` is not `turn`, since a rule has no single
+  matched noun and receives no text but the turn (`state-management-spec-15`
+  VB-APPEND and section 4). The routes' check of the agent's own principal reads the
+  agent's uid and its groups, the gate's own count of a dialer's, only where an install
+  carries one of the nine. An account that does not resolve, or whose groups do not
+  read whole, a lookup of either source failing, refuses `BoundaryUnverified`, since
+  a narrower set would admit a route naming a group the lookup missed.
+- **A row of a table some named append names carries `origin` `operator`**: an
+  `install-state` whose row of such a table holds an `origin` empty or of any other
+  value refuses `TablesRefused` naming `check`, the table, the row, the check `origin`
+  and the column `origin`, before any lock, on the planning seat's answer of
+  2026-12-17. Admin never writes the value in: Weaver Web writes it, and admin carries
+  the bytes as sent. An absent or `null` `origin` refuses first by the rows' own rule,
+  `PromptRefused` naming `entries`, since the grammar holds that column required.
 
 **The runbooks change in D1**, the code child that derives the access rule from
 `routes`, and not in B8, the gate's child, which keeps reading the rule the raise

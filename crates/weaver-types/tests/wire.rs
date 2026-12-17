@@ -1684,6 +1684,11 @@ fn lay_schema_answers_keep_their_wire_shapes() {
             None,
             r#"{"kind":"schema_refused","cause":"grammar"}"#,
         ),
+        (
+            SchemaInput::Routes,
+            None,
+            r#"{"kind":"schema_refused","cause":"routes"}"#,
+        ),
     ];
     for (cause, field, expected) in refusals {
         let refusal = LifecycleRefusal::SchemaRefused { cause, field };
@@ -1712,4 +1717,49 @@ fn a_turn_line_naming_a_scale_refuses() {
         );
     }
     assert!(weaver_types::TurnRequest::parse(br#"{"text":"hi"}"#).is_ok());
+}
+
+/// **`install-state`'s refusal of the nine tables' rows keeps its wire
+/// shape** (`weaver-admin-operator-contract` section 8.16, the planning
+/// seat's answer of 2026-12-17): flat, `cause` `check`, then `table`, `row`,
+/// `check` and `column`, each absent where it does not apply, and each line
+/// decodes back to itself. Perturbation: drop `skip_serializing_if` from any
+/// member and a line gains a `null`.
+#[test]
+fn tables_refused_keeps_its_wire_shape() {
+    use weaver_types::{LifecycleRefusal, TablesInput};
+    let refusal = |table: &str, row: Option<u64>, check: &str, column: Option<&str>| {
+        LifecycleRefusal::TablesRefused {
+            cause: TablesInput::Check,
+            table: Some(table.into()),
+            row,
+            check: Some(check.into()),
+            column: column.map(Into::into),
+        }
+    };
+    for (refused, expected) in [
+        (
+            refusal("gate_input", Some(0), "action_fits", None),
+            r#"{"kind":"tables_refused","cause":"check","table":"gate_input","row":0,"check":"action_fits"}"#,
+        ),
+        (
+            refusal("routes", Some(2), "spelling", Some("caller_kind")),
+            r#"{"kind":"tables_refused","cause":"check","table":"routes","row":2,"check":"spelling","column":"caller_kind"}"#,
+        ),
+        (
+            refusal("routes", None, "routes_empty", None),
+            r#"{"kind":"tables_refused","cause":"check","table":"routes","check":"routes_empty"}"#,
+        ),
+        (
+            refusal("ledger", Some(1), "origin", Some("origin")),
+            r#"{"kind":"tables_refused","cause":"check","table":"ledger","row":1,"check":"origin","column":"origin"}"#,
+        ),
+    ] {
+        let line = serde_json::to_string(&refused).unwrap();
+        assert_eq!(line, expected);
+        assert_eq!(
+            serde_json::from_str::<LifecycleRefusal>(&line).unwrap(),
+            refused
+        );
+    }
 }

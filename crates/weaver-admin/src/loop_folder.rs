@@ -207,8 +207,12 @@ pub(crate) fn read_seed_frame(
 /// leading zero under `[state-schema]`'s `version` rule, and `<string>` a JSON
 /// string under its `origin` rule, spelled as the service spells it, its one
 /// escape for each `"` and `\`, so the one form the service writes is the one
-/// form admitted.
-fn schema_frame_line(line: &[u8]) -> Option<(u64, String, (u64, String))> {
+/// form admitted. A frame the service writes on a version 9 connection ends
+/// `,"routes":"required"}` instead (`weaver-admin-operator-contract` section
+/// 8.16, the planning seat's answer of 2026-12-17), which the third member
+/// of what is said answers; an origin's own `"` is escaped, so no origin's
+/// spelling ends so.
+fn schema_frame_line(line: &[u8]) -> Option<(u64, String, SchemaFrameSaid)> {
     const FORM: &[u8] = br#"","form":"schema","version":"#;
     let at = line.windows(FORM.len()).position(|window| window == FORM)?;
     let mut head = line[..at].to_vec();
@@ -225,21 +229,43 @@ fn schema_frame_line(line: &[u8]) -> Option<(u64, String, (u64, String))> {
         return None;
     }
     let quoted = rest.strip_prefix(br#","origin":"#)?.strip_suffix(b"}")?;
+    let (quoted, routes_required) = match quoted.strip_suffix(br#","routes":"required""#) {
+        Some(quoted) => (quoted, true),
+        None => (quoted, false),
+    };
     let origin: String = serde_json::from_slice(quoted).ok()?;
     if !weaver_types::origin_admitted(&origin)
         || serde_json::to_vec(&origin).ok()?.as_slice() != quoted
     {
         return None;
     }
-    Some((length, sha256, (version, origin)))
+    Some((
+        length,
+        sha256,
+        SchemaFrameSaid {
+            version,
+            origin,
+            routes_required,
+        },
+    ))
+}
+
+/// **What `lay-schema`'s frame line says beside its count and digest**: the
+/// `version` and `origin` the declaration's key carries, and whether the
+/// line asks that the schema declare `routes`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct SchemaFrameSaid {
+    pub version: u64,
+    pub origin: String,
+    pub routes_required: bool,
 }
 
 /// **`lay-schema`'s frame**, read as [`read_frame_within`] reads one, with
-/// the `version` and `origin` its line names (`weaver-admin-Spec` section 4,
-/// the schema, laid, step 1).
+/// what its line says (`weaver-admin-Spec` section 4, the schema, laid,
+/// step 1).
 pub(crate) fn read_schema_frame(
     input: impl std::io::Read,
-) -> Result<(Frame, (u64, String)), LoopInput> {
+) -> Result<(Frame, SchemaFrameSaid), LoopInput> {
     read_frame_judged(input, schema_frame_line)
 }
 
