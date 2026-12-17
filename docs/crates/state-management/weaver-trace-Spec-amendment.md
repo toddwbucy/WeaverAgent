@@ -494,7 +494,7 @@ DECODE_MESSAGE_BOUND limits the complete incoming Opened JSON message to 8 MiB;
 it does not bound the larger state.placement line with its trace envelope. Qualify
 the actual final encoded line, including all JSON escaping and its LF, and the
 simultaneously retained evidence/line memory under Spec 09's tuple. The weaver-admin
-service carries a line of at most 4,194,304 bytes without its newline and records a
+service carries a line of at most 16,777,216 bytes without its newline and records a
 longer one as `malformed`, its bytes not carried (`weaver-admin-operator-contract`
 section 8.5.1), so a line qualified past that bound does not reach Weaver Web. Record
 limits of further trace readers separately. No new recorder byte limit is elected by

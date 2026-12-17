@@ -256,7 +256,10 @@ service's stop or restart is the one end that does**, on the operator's approval
 2026-12-17: the service is the custodian of every loaded agent's record, so its end
 fails each run's next record, and that run's service ends unclean, as an organ death
 ends it, answering no `Left` (section 8.5.5). This reverses #166's guarantee that the
-service's restart ends no agent. A unit per agent stays later fleet work. A dropped
+service's restart ends no agent. **The install refuses to restart the service while any
+agent is loaded**, on the operator's answer of 2026-12-17: `update-stack.sh` names each
+loaded agent and restarts nothing, and the operator unloads first, which also lets
+Weaver Web take each agent's trace. A unit per agent stays later fleet work. A dropped
 invocation still runs to completion, per the bound above. Three consequences are the
 invoker's to build against: a stop of the scope is an unclean stop whose next load
 resets to the latest save point, the invoker's execution context reaches the agent
@@ -1001,7 +1004,9 @@ section.
 sequence of lines numbered from 1, each one JSON object on one line, chained to the line
 before it by sha256. The feed begins at the agent's first run after the service starts
 and spans every run of the agent until the service stops. A new `instance` (section 8.2)
-begins a new feed at 1.
+begins a new feed at 1, its chain starting again from line 1's `prev` of 64 zeros, on
+the operator's answer of 2026-12-17: the service keeps nothing on disk, and Weaver Web
+joins one agent's instances in order in its catalog.
 
 **Every line of the feed has the same three members, in this order:**
 
@@ -1030,7 +1035,7 @@ sent it.
 | `feed` | as line 1 alone | `{"agent":"a1","instance":"<16 hex>"}`: the agent and the service's instance |
 | `run` | where admin's start step opens a run's intake (`weaver-admin-Spec` section 5) | `{"started":"2026-12-17T20:00:00Z","on_full":"hold","buffer":67108864}`: the wall time to the second, the full-buffer setting in force, and the buffer's size in bytes |
 | `event` | for each line the worker writes | the worker's line itself, one JSON object, byte for byte: the record's event in its canonical form (`weaver-trace-Spec` section 2) |
-| `malformed` | for a line the worker writes that is not one JSON object, or that is past 4,194,304 bytes | `{"bytes":5000000,"sha256":"<64 hex>"}`: the line's length and its sha256, without its newline. Its bytes are not carried |
+| `malformed` | for a line the worker writes that is not one JSON object, or that is past 16,777,216 bytes | `{"bytes":17000000,"sha256":"<64 hex>"}`: the line's length and its sha256, without its newline. Its bytes are not carried |
 | `gap` | where lines were dropped under `mark_gap`, once room returns and before the next line kept | `{"lines":3,"bytes":12345}`: how many of the worker's lines were dropped, and their bytes without their newlines |
 | `on_full` | where the full-buffer setting changes (section 8.5.4) | `"hold"` or `"mark_gap"`: the setting in force from this line on |
 | `end` | where a run's intake ends | `{"reason":"closed"}` where the worker's end closed, `{"reason":"broken"}` where a read of it failed, or `{"reason":"stopping"}` where the service stops with the run's intake open |
@@ -1060,7 +1065,9 @@ default is unmeasured, and the measured run sets it. The reasoning behind it is:
   carries part of a decode seam message whole, `model.request` or `model.measurement`,
   or the generation's text on `message.assistant`, each part of a message bounded at 8
   MiB (`weaver-types-Spec` section 4.4), so a line of up to 8 MiB and its event's
-  envelope. An ordinary line is under 1 KiB.
+  envelope. The feed carries a line of up to 16,777,216 bytes (section 8.5.1), on the
+  operator's answer of 2026-12-17, so no line the recorder writes today is `malformed`.
+  An ordinary line is under 1 KiB.
 - 64 MiB holds the largest line about seven times, and hundreds of ordinary turns. At a
   person's pace that is many minutes of Weaver Web away before the agent holds.
 - Eight agents' buffers full at once are 512 MiB of RAM, which an appliance that holds a
@@ -1170,8 +1177,14 @@ new `instance`. The ask runs no root line, and no grant names it.
 - **The service stops or dies** (a crash, a restart, an update): every line of every
   agent not yet taken is lost, and so are the lines the worker had written that the
   service had not read. A run standing loses its sink: its next record fails, and its
-  service ends (`weaver-harness-Spec` section 4). The connector reads a new
-  `instance`, whose feeds begin again at 1. Weaver Web knows the old instance's lines after its last `taken` are lost. So every loaded agent's run ends unclean at a service stop or restart, which reverses #166's guarantee that the service's restart ends no agent (section 3).
+  service ends (`weaver-harness-Spec` section 4). The connector reads a new `instance`,
+  whose feeds begin again at 1. Weaver Web knows the old instance's lines after its last
+  `taken` are lost. So every loaded agent's run ends unclean at a service stop or
+  restart, which reverses #166's guarantee that the service's restart ends no agent
+  (section 3). **The install refuses to restart the service while any agent is loaded**,
+  on the operator's answer of 2026-12-17: `update-stack.sh` names each loaded agent and
+  restarts nothing, and the operator unloads first, which also lets Weaver Web take each
+  agent's trace.
 - **The machine loses power, or its kernel or virtual machine stops**: everything above,
   for every agent.
 - **`mark_gap` while Weaver Web is away**: the lines dropped, each counted by a `gap`
@@ -1188,10 +1201,10 @@ new `instance`. The ask runs no root line, and no grant names it.
   service already holds stay held until Weaver Web takes them, and the feed's `end` says
   `closed` with no `unload` before it. Setting `mark_gap` before the unload sends the
   worker `go` and lets the drain finish, at the cost of a marked gap.
-- **A line past 4,194,304 bytes**: the feed carries it as `malformed`, its length and
-  sha256 and not its bytes (section 8.5.1). A model event near the decode seam's 8 MiB
-  bound can pass it (section 8.5.2), so such a line's content is lost though its place
-  and digest stand.
+- **A line past 16,777,216 bytes**: the feed carries it as `malformed`, its length and
+  sha256 and not its bytes (section 8.5.1). The bound is twice the decode seam's 8 MiB,
+  so no line the recorder writes today passes it (section 8.5.2). A line that did would
+  lose its content, though its place and digest stand.
 
 Under `hold`, at most one buffer's bytes per agent, plus the recorder's queue and the
 kernel's socket buffer, are lost at any one of these events. **This is a real limit of a
@@ -1280,7 +1293,7 @@ service:
 | Runs remembered per agent | those standing, and the last ended, until the service restarts | `ended` is `null`, under a new `instance` |
 | A trace connection's `from` | 10 seconds from `open` | `refused` `ask_malformed`, closed |
 | A connector's line on a trace connection | 4096 bytes with its newline | `refused` `ask_malformed`, closed |
-| A line of the feed (section 8.5.1) | the worker's line at most 4,194,304 bytes without its newline, with the three members around it | a longer line is recorded `malformed`, its bytes not carried |
+| A line of the feed (section 8.5.1) | the worker's line at most 16,777,216 bytes without its newline, with the three members around it | a longer line is recorded `malformed`, its bytes not carried |
 | A line the service sends on a trace connection | written whole within 10 seconds of its first byte | the connection closed. The feed keeps every line held |
 | `idle` on a trace connection | after 5 seconds with nothing sent | none |
 | An agent's buffer of untaken lines | `--trace-buffer`, 64 MiB where it is not set, at least 32 MiB and at most 1 GiB (section 8.5.2) | `hold`: the worker takes no new turn, and past the last 8 MiB the service stops reading it. `mark_gap`: the line dropped, and a `gap` line once room returns |

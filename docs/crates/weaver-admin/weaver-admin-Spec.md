@@ -3055,7 +3055,10 @@ to: admin-sink-path-dies-at-open-site
   that line's write fails, and the run's service ends (`weaver-harness-Spec` section 4).
   It then waits up to 30 seconds for the connector to take every agent's untaken lines
   before it exits. What is not taken then is lost, and the operator contract section
-  8.5.5 says so.
+  8.5.5 says so. **The install refuses to restart the service while any agent is
+  loaded**, on the operator's answer of 2026-12-17: `update-stack.sh` names each loaded
+  agent and restarts nothing, and the operator unloads first, which also lets Weaver Web
+  take each agent's trace.
 
 ## 6. The start step
 
