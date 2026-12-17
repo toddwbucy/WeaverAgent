@@ -563,6 +563,7 @@ section 3 states where that obligation lands now.
 | Marker (`run.marker` in the config root) | this crate | `Open{run}`: a run started and has not closed; `Closed{run}`: it closed with its state kept; `Forced{run}`: it ended without its leave save point |
 | Manifest and published save points (`save-points/` in the territory) | this crate, under the invocation lock | what is loadable, and the latest |
 | Conversations (`conversations` in the territory) | this crate, under the invocation lock | each channel's current conversation, the operator's setting |
+| Install record (`seeding.pending` in the run directory) | this crate, under the invocation lock | an install's `Seeding` run emptied the settings and has not been seen to conclude (section 4, a channel's conversation) |
 | Room (`state/` in the territory) | the member | parts and finished save points not yet published |
 | Trace | the harness authors it; this crate never reads it | what happened |
 | Harness channel state | the harness | `BeforeEnter`; `Entered` (at rest, turn in flight, or leave pending); `Left` |
@@ -2118,7 +2119,18 @@ it dials the coordination socket with the exchange of that name
 the uid, and waits at most 10 seconds. It answers `ConversationKept` naming the channel,
 the conversation and `at`: `next_turn` where the harness took it, and `next_load` where
 no serving worker stands, where none answers in time, or where the harness answers
-`OutOfOrder`, the setting held in every case. **It survives an unload**: the file is
+`OutOfOrder`, the setting held in every case. A listener at the socket that is not the
+agent's worker is treated as no worker: `next_load`, said on standard error, and it is
+told nothing (`weaver-admin-operator-contract` section 8.19). **An install that did not
+conclude holds every setting back**: directly before the emptying, an install's
+`Seeding` run writes `seeding.pending`, root's, in the run directory, which the install
+removes once it answers and a serving load removes once it has published the room
+under the run lock. Where it stands, `set-conversation`, under the invocation lock,
+refuses `InvocationInFlight` while a run holds the run lock or the room holds a
+finished save point not yet published, saying so on standard error and keeping
+nothing; with the lock free and the room drained the record is stale, removed, and the
+setting goes on. A removal missed costs one refusal, never a setting kept past the
+routes it named. **It survives an unload**: the file is
 the operator's setting, not state, and a serving load reads it under the run lock and
 hands each line on the enter as `conversations`. Its 64 lines bound that member at 8209
 bytes as the enter spells it, `"conversations":` and the array with each line at its

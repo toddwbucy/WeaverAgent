@@ -576,6 +576,14 @@ fn dispatch_said(
             (verb, outcome.map(Said::from))
         }
     };
+    // **An install that answered settles its record** (Spec section 4, a
+    // channel's conversation): its `Seeding` run's save point is published
+    // and the run has left, so nothing it took can still become a later
+    // load's. A refused install leaves the record to be judged at the next
+    // `set-conversation` or settled by the next serving load.
+    if outcome.is_ok() && matches!(verb, "install-state" | "seed" | "install-tables") {
+        conversations::settle(config);
+    }
     let answered = outcome
         .as_ref()
         .map(|said| said.answer.clone())
@@ -2161,7 +2169,13 @@ fn run_load(
         }
         None
     } else {
-        publish_then_select(config, agent)?
+        let selected = publish_then_select(config, agent)?;
+        // **A serving load settles an install's record** (Spec section 4, a
+        // channel's conversation): the room is published whole and this
+        // load holds the run lock, so nothing an earlier `Seeding` run took
+        // can still become a later load's.
+        conversations::settle(config);
+        selected
     };
     if let Some(selected) = selected.as_ref() {
         record(
@@ -2209,6 +2223,7 @@ fn run_load(
     // the channels otherwise. A file that will not go refuses with no run
     // stood. A refusal before this point keeps every setting.
     if seeding.is_some() {
+        conversations::mark_pending(config, verb)?;
         conversations::empty(config)?;
     }
     // **The run is minted before the agent's cgroup is made**, per Spec

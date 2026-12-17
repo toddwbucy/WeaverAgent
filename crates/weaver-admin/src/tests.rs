@@ -4285,6 +4285,118 @@ fn a_setting_is_kept_and_a_sixty_fifth_channel_refuses() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// **An install's `Seeding` run that has not concluded refuses a setting**
+/// (`weaver-admin-operator-contract` section 8.19, the planning seat's answer
+/// of 2026-12-17): where `seeding.pending` stands and a run holds the run
+/// lock, or the room holds a save point not yet published,
+/// `set-conversation` refuses `InvocationInFlight`, keeping nothing and the
+/// record standing; with the lock free and the room drained the record is
+/// stale, removed, and the setting kept; and with no record a run holding
+/// the lock beside a waiting room file is a serving run's, the setting kept.
+/// `mark_pending` writes the record and `settle` removes it, an absent one
+/// included.
+///
+/// Perturbations: drop the run lock's look, and the orphan case keeps the
+/// setting; drop the room's look, and the waiting case keeps it; refuse
+/// without the record, and the serving case refuses; leave a stale record
+/// standing, and it is still there after the setting.
+#[test]
+fn an_unconcluded_install_refuses_a_setting() {
+    let (config, report, base) = territory_with_one_room_file("set-pending");
+    let room_file = config.territory.join(save_points::ROOM).join(&report.name);
+    let record = config.run_directory().join(conversations::PENDING);
+    let file = config.territory.join(conversations::FILE);
+    let line = &b"{\"channel\":2,\"conversation\":\"c-2\"}\n"[..];
+    let set = || {
+        let answered = conversations::set(&config, line);
+        let _ = conversations::take_setting();
+        answered
+    };
+    let refused = Err(LifecycleRefusal::InvocationInFlight);
+
+    // No record: a run holding the lock beside a waiting room file is a
+    // serving run's, and the setting is kept.
+    let mut holder = stand_in_holder(&config);
+    let serving = set();
+    let _ = holder.kill();
+    let _ = holder.wait();
+    assert!(serving.is_ok(), "no record, no refusal: {serving:?}");
+    std::fs::remove_file(&file).unwrap();
+
+    conversations::mark_pending(&config, "install-tables").unwrap();
+    assert_eq!(
+        std::fs::read_to_string(&record).unwrap(),
+        "install-tables\n"
+    );
+    // The room holds the run's save point, not yet published.
+    assert_eq!(set(), refused, "a save point waits in the room");
+    assert!(!file.exists(), "nothing kept");
+    assert!(record.exists());
+    // The orphan stands, the room drained.
+    std::fs::remove_file(&room_file).unwrap();
+    let mut holder = stand_in_holder(&config);
+    let orphan = set();
+    let _ = holder.kill();
+    let _ = holder.wait();
+    assert_eq!(orphan, refused, "the run lock is held");
+    assert!(!file.exists(), "nothing kept");
+    assert!(record.exists());
+    // Concluded: the lock free and the room drained.
+    assert_eq!(
+        set(),
+        Ok(LifecycleAnswer::ConversationKept {
+            channel: 2,
+            conversation: Some("c-2".into()),
+            at: weaver_types::ConversationAt::NextLoad,
+        })
+    );
+    assert!(!record.exists(), "the stale record is removed");
+    assert!(file.exists(), "the setting is kept");
+
+    conversations::mark_pending(&config, "install-state").unwrap();
+    conversations::settle(&config);
+    assert!(!record.exists());
+    conversations::settle(&config);
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **A peer that is not the worker is treated as no worker**
+/// (`weaver-admin-operator-contract` section 8.19, the planning seat's answer
+/// of 2026-12-17): with a run standing and a stranger at the coordination
+/// socket, `set-conversation` keeps the setting and answers `next_load`,
+/// never refusing after the setting is kept and never taking the stranger's
+/// word. Perturbation: refuse `BoundaryUnverified` for the wrong peer, and
+/// the kept setting answers a refusal.
+#[test]
+fn a_setting_beside_a_stranger_at_the_socket_is_kept_for_the_next_load() {
+    let (config, _report, base) = territory_with_one_room_file("set-stranger");
+    let mut holder = stand_in_holder(&config);
+    let _listener = silent_worker(&config);
+    TEST_WORKER_UID.with(|uid| uid.set(Some(nix::unistd::getuid().as_raw().wrapping_add(1))));
+    let answered = conversations::set(&config, &b"{\"channel\":4,\"conversation\":\"c-4\"}\n"[..]);
+    TEST_WORKER_UID.with(|uid| uid.set(None));
+    let _ = holder.kill();
+    let _ = holder.wait();
+    let _ = conversations::take_setting();
+    assert_eq!(
+        answered,
+        Ok(LifecycleAnswer::ConversationKept {
+            channel: 4,
+            conversation: Some("c-4".into()),
+            at: weaver_types::ConversationAt::NextLoad,
+        })
+    );
+    assert_eq!(
+        conversations::read(config.territory_fd().unwrap(), config.access_gid).unwrap(),
+        vec![weaver_types::conversation::ConversationLine {
+            channel: 4,
+            conversation: "c-4".into(),
+            uid: invocation_cause().uid,
+        }]
+    );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// **A refused conclusion of `seed` says where its save point stands**
 /// (Spec section 4, step 7): published and the latest where the manifest
 /// holds its name, the room where it does not, and nothing claimed where the

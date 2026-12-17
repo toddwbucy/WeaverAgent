@@ -2681,9 +2681,26 @@ exchange of `weaver-admin-harness-contract` section 3, waiting at most 10 second
 | Agent's state (section 4.1) | What the line does | `at` |
 | --- | --- | --- |
 | An invocation holds the lock (S1, S4 to S7, S8a, S10, S11) | refuses `InvocationInFlight`, keeping nothing | none |
+| An install's `Seeding` run not concluded: its admin ended, and its run still holds the run lock or its save point waits in the room | refuses `InvocationInFlight`, keeping nothing | none |
 | Serving (S2 or S3), the worker takes the change | keeps the setting, then the harness records `conversation.set` and answers | `next_turn` |
 | Serving (S2 or S3), a leave pending, or no answer in 10 seconds | keeps the setting | `next_load` |
 | Down, or any other state with the lock free | keeps the setting | `next_load` |
+| A listener at the coordination socket that is not the agent's worker | keeps the setting, said on standard error | `next_load` |
+
+**An install that did not conclude holds every setting back** (the planning seat's answer
+of 2026-12-17): an install's `Seeding` run, once it has emptied the settings, may take a
+save point whose routes number the channels otherwise, and an admin killed before the
+install answered leaves that run standing or its save point unpublished. Until a later
+`unload` or `load` concludes it, `set-conversation` refuses `InvocationInFlight`, saying
+"an install's Seeding run has not concluded; unload or load the agent first", so no
+setting outlives the routes it named. Weaver Web unloads or loads, then sets each
+channel.
+
+**A peer that is not the worker is treated as no worker** (the planning seat's answer of
+2026-12-17): the setting is already kept, so the line answers `next_load` and says on
+standard error that the socket's peer is not the agent's worker, and tells it nothing.
+`release-turn` and `refuse-turn` keep refusing `BoundaryUnverified` for the same peer
+(section 8.17), since they keep nothing and the answer is the hold's.
 
 **The invariants:**
 
