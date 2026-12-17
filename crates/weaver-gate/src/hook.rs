@@ -189,6 +189,11 @@ pub enum RaiseRefusal {
     /// The path could not be bound: occupied, unreachable, or refused by the
     /// filesystem. The reason travels for the operator who must clear it.
     BindFailed { detail: String },
+    /// The rule names more gids than a frame's `dialer_groups` may carry,
+    /// [`weaver_types::GROUP_ROUTES_BOUND`], so an admitted peer's line could
+    /// frame past the organ envelope (`weaver-gate-Spec` section 3). Refused
+    /// before the bind, whatever path built the rule.
+    RuleTooWide { gids: usize },
 }
 
 impl Hook {
@@ -255,6 +260,16 @@ impl Hook {
         // path to race, and no post-bind failure to leave a file behind.
         //
         // conforms: gate-socket-mode-is-the-boundarys-election
+        //
+        // **The rule's gids are bounded before the bind** (the planning
+        // seat's review of #829): the line bound holds only while a frame
+        // carries at most 16 groups, and the declaration's parse is one path
+        // of several that build a rule, so the organ refuses a wider one
+        // itself, holding nothing.
+        let gids = instruction.access_rule.allowed_gids.len();
+        if gids > weaver_types::GROUP_ROUTES_BOUND {
+            return Err(RaiseRefusal::RuleTooWide { gids });
+        }
         let listener = {
             let _mask = Umask::deny_others();
             UnixListener::bind(socket).map_err(|error| RaiseRefusal::BindFailed {
@@ -449,7 +464,10 @@ fn peer_groups(stream: &UnixStream, first: usize, cap: usize) -> Option<Vec<u32>
     use std::os::fd::AsRawFd;
     const WIDTH: usize = std::mem::size_of::<libc::gid_t>();
     let mut buffer: Vec<libc::gid_t> = vec![0; first];
-    for attempt in 0..2 {
+    // Two reads at most: the first at `first`, and one more at the length
+    // the kernel names where the first was too small. A second failure ends
+    // the loop, and the read fails.
+    for _ in 0..2 {
         let mut length = libc::socklen_t::try_from(buffer.len() * WIDTH).ok()?;
         // SAFETY: the descriptor is the open stream's, the pointer and the
         // length name `buffer`'s own storage, and the kernel writes at most
@@ -468,7 +486,7 @@ fn peer_groups(stream: &UnixStream, first: usize, cap: usize) -> Option<Vec<u32>
             buffer.truncate(length);
             return Some(buffer);
         }
-        if attempt > 0 || nix::errno::Errno::last() != nix::errno::Errno::ERANGE || length > cap {
+        if nix::errno::Errno::last() != nix::errno::Errno::ERANGE || length > cap {
             return None;
         }
         buffer = vec![0; length];

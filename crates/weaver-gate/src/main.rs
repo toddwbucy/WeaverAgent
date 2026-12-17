@@ -822,6 +822,20 @@ fn dispatch_at(
                     );
                     Payload::Refusal(LifecycleRefusal::BindFailed)
                 }
+                Err(RaiseRefusal::RuleTooWide { gids }) => {
+                    // The declaration's parse refuses such a rule, so one
+                    // reaching here came by another path: named as the
+                    // declaration names it, and nothing is held.
+                    eprintln!(
+                        "{}",
+                        serde_json::json!({"refusal": "config_invalid", "detail": format!("the rule names {gids} gids, past {}", weaver_types::GROUP_ROUTES_BOUND)})
+                    );
+                    Payload::Refusal(LifecycleRefusal::ConfigInvalid {
+                        field: Some(weaver_types::FieldName(
+                            "gate-instruction.access-rule.allowed-gids".into(),
+                        )),
+                    })
+                }
             }
         }
         (HookState::Raised(_, _), LifecycleDirective::Quiesce) => {

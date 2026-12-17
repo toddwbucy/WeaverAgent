@@ -1523,7 +1523,10 @@ peer the coordination seam judges carries its groups too, and its rule names no 
 nothing there changes. **The declaration's rule names at most 16 gids**, on the
 operator's ruling of 2026-12-17 that a frame's `dialer_groups` holds at most 16
 (`GROUP_ROUTES_BOUND`) whatever the rule's source: `allowed-gids` past it refuses
-`BadValue` naming `gate-instruction.access-rule.allowed-gids` at the parse. Whether the
+`BadValue` naming `gate-instruction.access-rule.allowed-gids` at the parse, the
+declaration's and the serving draft's alike, since the seed's preparation and the
+serving load read the rule through the second. The gate refuses to raise under a wider
+rule whatever built it (`weaver-gate-Spec` section 3). Whether the
 line stays when the rule is derived from `routes` is the code act's that swaps the
 source.
 

@@ -180,7 +180,6 @@ fn missing_model_binding_refuses() {
     assert_eq!(err.kind, ConfigErrorKind::MissingField);
 }
 
-/// A field no organ registered refuses rather than being ignored: a mistyped
 /// **The gate's rule names at most 16 gids** (`weaver-types-Spec` section 3,
 /// the operator's ruling of 2026-12-17): sixteen parse, a seventeenth refuses
 /// `BadValue` naming `gate-instruction.access-rule.allowed-gids`, so a frame's
@@ -215,6 +214,7 @@ fn the_gate_rule_names_at_most_sixteen_gids() {
     );
 }
 
+/// A field no organ registered refuses rather than being ignored: a mistyped
 /// `tool-set` must not vanish.
 ///
 /// Perturbation: remove `deny_unknown_fields` from `AgentConfig` and the

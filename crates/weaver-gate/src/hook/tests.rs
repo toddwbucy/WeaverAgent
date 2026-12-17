@@ -14,19 +14,28 @@ fn held() -> Vec<u32> {
     groups.into_iter().collect()
 }
 
-/// A group this process holds that is not its primary one, or `None` where it
-/// holds none, in which case a test that needs one says so and stops.
-fn a_supplementary_group() -> Option<u32> {
+/// A group this process holds that is not its primary one. **An account
+/// holding none fails the test that needs one, loudly** (the planning seat's
+/// review of #829): a pass there would report the supplementary read as
+/// watched where it was not exercised, so the suite is run from an account
+/// holding at least one supplementary group, as the gate's own account does.
+fn a_supplementary_group(test: &str) -> u32 {
     let primary = nix::unistd::getegid().as_raw();
-    held().into_iter().find(|group| *group != primary)
+    held()
+        .into_iter()
+        .find(|group| *group != primary)
+        .unwrap_or_else(|| {
+            panic!(
+                "{test}: this account holds no supplementary group, so the read is not exercised; run the suite from an account holding one"
+            )
+        })
 }
 
 /// **The groups are the kernel's: the primary gid and every supplementary
 /// group, each once, ascending**, per `weaver-gate-Spec` section 3. The pair's
 /// far end is this process, so what the read reports is what this process
 /// holds. Perturbation: build `groups` from the primary gid alone, skipping
-/// `SO_PEERGROUPS`, and this fails wherever the process holds a supplementary
-/// group.
+/// `SO_PEERGROUPS`, and this fails.
 #[test]
 fn the_groups_are_the_primary_and_the_supplementary_ones() {
     let (near, _far) = UnixStream::pair().expect("pair");
@@ -36,11 +45,8 @@ fn the_groups_are_the_primary_and_the_supplementary_ones() {
         peer.groups.contains(&peer.gid),
         "the primary gid is among them"
     );
-    if a_supplementary_group().is_none() {
-        eprintln!(
-            "SKIP the_groups_are_the_primary_and_the_supplementary_ones: no supplementary group is held, so the read is not told apart from the primary gid"
-        );
-    }
+    let group = a_supplementary_group("the_groups_are_the_primary_and_the_supplementary_ones");
+    assert!(peer.groups.contains(&group), "the supplementary group read");
 }
 
 /// **A group rule admits a peer holding the gid as a supplementary group**,
@@ -49,12 +55,9 @@ fn the_groups_are_the_primary_and_the_supplementary_ones() {
 /// supplementary group at accept and the first assertion fails.
 #[test]
 fn a_group_rule_admits_a_peer_holding_the_gid_as_a_supplementary_group() {
-    let Some(group) = a_supplementary_group() else {
-        eprintln!(
-            "SKIP a_group_rule_admits_a_peer_holding_the_gid_as_a_supplementary_group: no supplementary group is held"
-        );
-        return;
-    };
+    let group = a_supplementary_group(
+        "a_group_rule_admits_a_peer_holding_the_gid_as_a_supplementary_group",
+    );
     let (near, _far) = UnixStream::pair().expect("pair");
     let peer = peer_identity(&near, GROUPS_FIRST, NGROUPS_MAX).expect("the credential reads");
     let rule = |gid: u32| AccessRule {
@@ -80,12 +83,10 @@ fn a_group_rule_admits_a_peer_holding_the_gid_as_a_supplementary_group() {
 fn a_buffer_too_small_is_read_once_more_at_the_length_needed() {
     let (near, _far) = UnixStream::pair().expect("pair");
     let whole = peer_groups(&near, GROUPS_FIRST, NGROUPS_MAX).expect("the groups read");
-    if whole.len() < 2 {
-        eprintln!(
-            "SKIP a_buffer_too_small_is_read_once_more_at_the_length_needed: fewer than two supplementary groups are held, so a buffer of one does not overflow"
-        );
-        return;
-    }
+    assert!(
+        whole.len() >= 2,
+        "a_buffer_too_small_is_read_once_more_at_the_length_needed: this account holds fewer than two groups, so a buffer of one does not overflow; run the suite from an account holding two or more"
+    );
     assert_eq!(peer_groups(&near, 1, NGROUPS_MAX), Some(whole));
 }
 
@@ -97,12 +98,10 @@ fn a_buffer_too_small_is_read_once_more_at_the_length_needed() {
 fn a_length_past_the_cap_is_a_failed_read() {
     let (near, _far) = UnixStream::pair().expect("pair");
     let whole = peer_groups(&near, GROUPS_FIRST, NGROUPS_MAX).expect("the groups read");
-    if whole.len() < 2 {
-        eprintln!(
-            "SKIP a_length_past_the_cap_is_a_failed_read: fewer than two supplementary groups are held"
-        );
-        return;
-    }
+    assert!(
+        whole.len() >= 2,
+        "a_length_past_the_cap_is_a_failed_read: this account holds fewer than two groups, so a buffer of one does not overflow; run the suite from an account holding two or more"
+    );
     assert_eq!(peer_groups(&near, 1, whole.len() - 1), None);
     assert_eq!(peer_groups(&near, 1, whole.len()), Some(whole));
 }
@@ -115,12 +114,10 @@ fn a_length_past_the_cap_is_a_failed_read() {
 fn a_failed_groups_read_gives_no_identity() {
     let (near, _far) = UnixStream::pair().expect("pair");
     let whole = peer_groups(&near, GROUPS_FIRST, NGROUPS_MAX).expect("the groups read");
-    if whole.len() < 2 {
-        eprintln!(
-            "SKIP a_failed_groups_read_gives_no_identity: fewer than two supplementary groups are held"
-        );
-        return;
-    }
+    assert!(
+        whole.len() >= 2,
+        "a_failed_groups_read_gives_no_identity: this account holds fewer than two groups, so a buffer of one does not overflow; run the suite from an account holding two or more"
+    );
     assert!(peer_identity(&near, GROUPS_FIRST, NGROUPS_MAX).is_some());
     assert_eq!(peer_identity(&near, 1, 1), None);
 }

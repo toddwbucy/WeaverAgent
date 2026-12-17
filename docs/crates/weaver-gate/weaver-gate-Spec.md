@@ -682,6 +682,15 @@ by closure before any content is read, per `weaver-gate-world-contract`
 section 5, and nothing is written to it, an admitted-looking answer to a
 refused peer being a conversation the boundary already declined.
 
+**A rule naming more than 16 gids refuses the raise**, on the planning seat's review
+of 2026-12-17 (found in review). A frame's `dialer_groups` holds at most
+`GROUP_ROUTES_BOUND`, 16, and the line bound of section 4 holds only while it does.
+The declaration's parses refuse such a rule (`weaver-types-Spec` section 3), but they
+are one path of several that build a rule, so the raise judges the count itself,
+before the bind, and answers `ConfigInvalid` naming
+`gate-instruction.access-rule.allowed-gids`. Nothing is held, as after a
+`BindFailed`.
+
 ```graph
 node: gate-agent-uid-denied-by-construction
 kind: assertion
