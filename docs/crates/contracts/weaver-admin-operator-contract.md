@@ -793,7 +793,7 @@ log connection `log_behind` and `ask_malformed` close it.
 | `relay_unreachable` | opening | the purpose is `trace`, and no relay of the agent stands to dial, or the service's dial of it fails (section 8.5) |
 | `full` | opening | the connection is past a bound of section 8.1. Sent before the opening line is read |
 | `ask_unknown` | control | the ask's member is not an ask of the version opened. The connection stands, so a newer connector reads it as "not here yet" |
-| `ask_malformed` | control, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), a `held_turn`, an `install_tables` or a `set_conversation` whose line names a member twice in any object, a principal of another shape, or any byte sent on a log connection |
+| `ask_malformed` | control, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), a `held_turn`, an `install_tables` or a `set_conversation` (version 9 or later), or an `install_loop`, a `loop` or a `loops` (version 10 or later), whose line names a member twice in any object, a principal of another shape, or any byte sent on a log connection |
 | `ask_outstanding` | control | a line sent while an ask is outstanding |
 | `grants_unread` | control | the grants of the version opened are not all read within 10 seconds (section 8.3) |
 | `verb_unknown` | control | the verb is not one of the eight. The connection stands |
@@ -1435,7 +1435,8 @@ name, and each declares its own decode cap. Version 10 changes nothing else, and
   {"install_loop":{"length":5120,"sha256":"<64 hex>","name":"triage","max_decodes":3,"principal":{"kind":"server"}}}
   ```
 
-  `name` is 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`, and is required.
+  `name` is 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`, other than `wires`, the
+  retired layout's one wire file's name, and is required.
   `max_decodes` is an integer from 1 to 63, or absent for 8. An ask of another shape is
   `ask_malformed`, and nothing starts. The service writes both to the root program's
   standard input, in the frame's line after `length` and `sha256`:
@@ -1469,19 +1470,24 @@ name, and each declares its own decode cap. Version 10 changes nothing else, and
   member, or followed by bytes is a `fault`. It starts as `loop` does, beside any run.
   On a connection below version 10, `loops` is `ask_unknown`.
 - **The root program's answer to a read is the answer to its ask.** A list answered by
-  a frame or `NoLoop`, or a name answered by a list, is a `fault`. The root program's
-  `LoopLaid` header is
-  `{"kind":"loop_laid","sha256","bytes","laid","name","max_decodes"}`, whose `bytes` the
-  service writes as the frame's `length`.
+  a frame or `NoLoop`, a name answered by a list, and a frame naming another loop than
+  the one asked are each a `fault`. The root program's `LoopLaid` header is exactly
+  `{"kind":"loop_laid","sha256","bytes","laid","name","max_decodes"}`, a member past
+  these a `fault`, and the service writes its `bytes` as the frame's `length`.
+- **A line naming a member twice is `ask_malformed`** for `install_loop`, `loop` and
+  `loops` at version 10, as for section 8.17 to 8.19's asks (section 8.2), so
+  `{"name":"evil","name":"triage"}` never reads `triage`.
 - **On a connection below version 10, `install_loop` and `loop` are the loop
   `default`'s**, on the planning seat's answer of 2026-12-17: the service writes
   `"name":"default"` and no cap, and the frame it sends carries neither `name` nor
-  `max_decodes`, as before.
+  `max_decodes`, as before. So an install below version 10 lays `default`'s cap as 8,
+  replacing a cap a version 10 install laid.
 - **`LoopRefused` names four more causes** (`weaver-admin-Spec` section 4): `name`, a
   name outside the grammar; `cap`, a cap out of range; `count`, a ninth name where 8 are
   laid; and `input`, a read's line of another shape. A loop folder holding the retired
-  layout's one wire file, `wires.py`, refuses `BoundaryUnverified` naming it, and an
-  agent laid with it is recreated, as no old layout is carried forward.
+  layout's one wire file, `wires.py`, refuses `BoundaryUnverified` naming it, whatever
+  stands beside it. `deploy/update-stack.sh` moves it, before an agent's validate, to
+  `default.py` beside a cap of 8 (`HowToDeployANewAgent.md` section 4).
 - **A restore does not change the laid loops.** They stand in the agent's folder, not in
   state, so a save point restored runs with the loops laid at the next load.
 - **A route names a loop by this name** (`state-management-spec-15` VB-ROUTE), and a

@@ -2246,7 +2246,7 @@ neither reaches the worker, and admin answers each itself.
   - `encoding`: bytes that are not UTF-8, or that hold a NUL;
   - `input`: a read's line that is not `{"name":"<name>"}` or `{"list":{}}`, or past
     128 bytes;
-  - `name`: a name outside the grammar `[a-z0-9-]{1,64}`;
+  - `name`: a name outside the grammar `[a-z0-9-]{1,64}`, or `wires`;
   - `cap`: a cap outside 1 to 63, or written with a leading zero;
   - `count`: a ninth name, where 8 are laid.
 
@@ -2815,14 +2815,21 @@ unknown member of it refuses. The interpreter and the grant are not in it: the l
 reads them from the grant file the stack laid (`weaver-harness-Spec` section 2.5).
 **`loops` rides the enter from the operator contract's version 10** (`weaver-admin-Spec`
 section 4, several loops, by name), beside `wires`: an array of every laid loop, 1 to
-`LOOPS_LAID` (8), in name order, each a `LaidLoop`, `{"name","file","sha256",
-"max_decodes"}`, the name under the grammar `[a-z0-9-]{1,64}`, `file` the wire file's
-path as admin read it, as `wires` names it, and `max_decodes` from 1 to 63, no name
-twice. `wires` names the one the run composes with, the loop `default` where it is laid
-and the first by name otherwise. It is empty and absent on the wire under a diagnostic
-binding alone, as `wires` is, and an unknown member of a loop refuses. **From the loop
-seam's version 6, `loops` replaces `wires`** (`weaver-harness-Spec` section 2.5), one
-launcher per laid loop.
+`LOOPS_LAID` (8), in name order, each a `LaidLoop`,
+`{"name","file","sha256","max_decodes"}`, the name under the grammar `[a-z0-9-]{1,64}`
+other than `wires`, `file` the wire file's path as admin read it, as `wires` names it,
+`sha256` the lowercase hex sha256 of the bytes admin read, and `max_decodes` from 1 to
+63, no name twice. `wires` names the one the run composes with, the loop `default` where
+it is laid and the first by name otherwise. It is empty and absent on the wire under a
+`Seeding` or diagnostic binding, and an unknown member of a loop refuses. **The harness
+judges it at the enter** (`EnterPayload::well_formed`, by `laid_loop::loops_admitted`):
+more than 8, out of name order or a name twice, a name, cap or digest out of its shape,
+an empty `file`, or any loop under a `Seeding` or diagnostic binding refuses the enter
+`Malformed` before anything is taken. That a serving enter carries a loop at all is
+admin's to judge, as it judges `wires`. The route grammar's loop name
+(`config::loop_name_admitted`) and its bound are this module's own, so a route never
+names a loop no install can lay. **From the loop seam's version 6, `loops` replaces
+`wires`** (`weaver-harness-Spec` section 2.5), one launcher per laid loop.
 
 **`schema` rides the enter as of 2026-12-11**, on the operator's rulings of that day that
 the agent owns its schema and nothing on the agent's side changes it: the laid schema

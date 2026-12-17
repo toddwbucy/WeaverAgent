@@ -1204,11 +1204,14 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
         Some((tag, Value::Object(body))) if top.len() == 1 => (tag.as_str(), body),
         _ => return Err(malformed("the line is not one member naming an ask")),
     };
-    // **An ask of version 9 names each member once** (section 8.2, the
-    // planning seat's note of 2026-12-17): the parse above keeps the last of
-    // two, so `{"answer":"refuse","answer":"release"}` would run the second.
-    if version >= CONTROL_ASKS
-        && matches!(tag, "held_turn" | "install_tables" | "set_conversation")
+    // **An ask of version 9 or 10 names each member once** (section 8.2,
+    // the planning seat's notes of 2026-12-17): the parse above keeps the
+    // last of two, so `{"answer":"refuse","answer":"release"}` would run the
+    // second, and `{"name":"evil","name":"triage"}` would read `triage`. The
+    // older asks keep the parse's reading at every version (#833).
+    if ((version >= CONTROL_ASKS
+        && matches!(tag, "held_turn" | "install_tables" | "set_conversation"))
+        || (version >= NAMED_LOOPS && matches!(tag, "install_loop" | "loop" | "loops")))
         && !members_once(line)
     {
         return Err(malformed("the line names a member twice"));
@@ -1511,7 +1514,7 @@ fn judge_loop_name(body: &serde_json::Map<String, Value>) -> Result<String, Judg
         .ok_or_else(|| {
             Judged::Close(Refusal::new(
                 "ask_malformed",
-                "the loop's name is not 1 to 64 bytes of a to z, 0 to 9 and -",
+                "the loop's name is not 1 to 64 bytes of a to z, 0 to 9 and -, other than wires",
             ))
         })
 }
@@ -2422,10 +2425,19 @@ impl Service {
         let refused = |refusal: Refusal| {
             let _ = tx.send(Event::Final(refusal.line()));
         };
-        // **Whether a `read-loop` was asked the list** (section 8.9, version
-        // 10), its answer judged against what was asked.
-        let listing =
-            verb == "read-loop" && input.as_deref() == Some(format!("{LIST_LINE}\n").as_bytes());
+        // **What a `read-loop` was asked** (section 8.9, version 10), the
+        // list or one loop by name, read from the line the service handed
+        // it, its answer judged against what was asked. Below version 10 the
+        // line names `default`.
+        let loop_asked = match input
+            .as_deref()
+            .map(weaver_types::laid_loop::read_loop_line)
+        {
+            Some(Ok(asked)) => asked,
+            _ => weaver_types::laid_loop::LoopRead::Named(
+                weaver_types::laid_loop::DEFAULT_NAME.into(),
+            ),
+        };
         match self.read_grant(agent, verb, asked + self.timing.grant) {
             Grant::Granted => {}
             Grant::NotGranted => {
@@ -2578,7 +2590,7 @@ impl Service {
         // later is sent, and without it, for an older connection.
         let answer = |time: Option<(u64, u64)>| {
             if verb == "read-loop" {
-                loop_answer(&id, verb, status, &out, &err, time, (listing, version))
+                loop_answer(&id, verb, status, &out, &err, time, (&loop_asked, version))
             } else if verb == "read-prompt" {
                 prompt_answer(&id, verb, status, &out, &err, time)
             } else {
@@ -2738,8 +2750,9 @@ fn loop_answer(
     out: &Kept,
     err: &Kept,
     time: Option<(u64, u64)>,
-    (listing, version): (bool, u64),
+    (asked, version): (&weaver_types::laid_loop::LoopRead, u64),
 ) -> (Event, String) {
+    let listing = matches!(asked, weaver_types::laid_loop::LoopRead::List);
     if status.and_then(|s| s.code()) != Some(0) {
         let (line, outcome) = final_line(id, verb, status, out, err, time);
         return (Event::Final(line), outcome);
@@ -2811,6 +2824,12 @@ fn loop_answer(
             else {
                 return fault("its header is of another shape");
             };
+            // **The loop read is the one asked** (the planning seat's review
+            // of 2026-12-17 on #834): a header naming another is a fault,
+            // never sent as the asked loop.
+            if *asked != weaver_types::laid_loop::LoopRead::Named(name.clone()) {
+                return fault("its loop_laid names another loop than the one asked");
+            }
             if rest.len() as u64 != count {
                 return fault("the bytes are not the count its header names");
             }

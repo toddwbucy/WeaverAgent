@@ -1504,6 +1504,43 @@ fn a_seeding_enter_carries_its_prompt_and_no_instruction() {
     assert!(!bare.well_formed(), "Serving without an instruction");
 }
 
+/// **The laid loops ride a serving enter alone, of their shape**
+/// (`weaver-types-Spec` section 4, the enter's `loops`): a serving enter
+/// carrying two in name order is well formed, and one carrying them out of
+/// order, or a `Seeding` or diagnostic enter carrying any, is not, so the
+/// harness refuses it `Malformed` before anything is taken. Perturbation: let
+/// `well_formed` read no loop, and every row but the first is admitted.
+#[test]
+fn the_laid_loops_ride_a_serving_enter_alone() {
+    let laid = |name: &str| weaver_types::laid_loop::LaidLoop {
+        name: name.into(),
+        file: format!("/etc/weaver/a1/loop/{name}.py"),
+        sha256: "ab".repeat(32),
+        max_decodes: 8,
+    };
+    let mut serving = sample_enter_payload();
+    serving.loops = vec![laid("default"), laid("triage")];
+    assert!(serving.well_formed(), "a serving enter carrying two");
+    let mut reversed = serving.clone();
+    reversed.loops.reverse();
+    assert!(!reversed.well_formed(), "out of name order");
+    let mut seeding = serving.clone();
+    seeding.spu_instruction = None;
+    seeding.binding = weaver_types::EnterBinding::Seeding {
+        prompt: Some("You are Ada.".into()),
+        entries: None,
+    };
+    assert!(!seeding.well_formed(), "a Seeding enter carrying loops");
+    seeding.loops.clear();
+    assert!(seeding.well_formed(), "a Seeding enter carrying none");
+    let mut diagnostic = serving.clone();
+    diagnostic.binding = weaver_types::EnterBinding::Diagnostic;
+    assert!(
+        !diagnostic.well_formed(),
+        "a diagnostic enter carrying loops"
+    );
+}
+
 /// **A state-form seed's enter names its entries by digest and count**
 /// (`weaver-types-Spec` section 4, the widened seed): the member reads back as
 /// written, a count of zero still crosses, and the prompt-form enter above

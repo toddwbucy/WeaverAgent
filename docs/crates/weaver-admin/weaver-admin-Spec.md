@@ -1832,14 +1832,18 @@ refuses `ConfigInvalid` naming `loop`, and no run starts.
 on the operator's rulings of 2026-12-16 that every source at the gate is declared to a
 predefined loop (`state-management-spec-15` VB-LOOP and VB-ROUTE). `loop/` holds up to
 `LOOPS_LAID` (8) loops. A loop is its wire file `loop/<name>.py` beside its cap file
-`loop/<name>.cap`, the name under the grammar `[a-z0-9-]{1,64}` and the cap file the
-decimal `max_decodes`, 1 to 63 with no leading zero, and a newline. A `<name>.cap` with
-no `<name>.py` is no loop and is not read, nor is any entry outside the grammar. A
-`<name>.py` with no `<name>.cap`, a ninth loop, and `wires.py`, the retired layout's
-one wire file, each refuse, the last naming it: an agent laid with it is recreated, as
-no old layout is carried forward. Every piece is judged on its descriptor, each opened
-without following a link, and a piece out of its shape refuses `BoundaryUnverified`,
-naming the piece and the check on standard error:
+`loop/<name>.cap`, the name under the grammar `[a-z0-9-]{1,64}`, other than `wires`, and
+the cap file the decimal `max_decodes`, 1 to 63 with no leading zero, and a newline. A
+`<name>.cap` with no `<name>.py` is no loop and is not read, nor is any entry outside
+the grammar. A `<name>.py` with no `<name>.cap`, a ninth loop, and `wires.py`, the
+retired layout's one wire file, each refuse, the last naming it whatever stands beside
+it, since `wires` is no loop's name. `deploy/update-stack.sh` moves it, as root, before
+an agent's validate: `default.cap` holding 8 is laid first, as an install lays a cap,
+then `wires.py` is renamed `default.py`, and the folder is synced, only where
+`default.py` does not stand; where both stand the update refuses naming the agent and
+leaves both, and a rollback of the update puts the move back. Every piece is judged on
+its descriptor, each opened without following a link, and a piece out of its shape
+refuses `BoundaryUnverified`, naming the piece and the check on standard error:
 
 | Piece | Shape |
 | --- | --- |
@@ -1903,7 +1907,8 @@ most 30 seconds from its start. Then, in order:
      cap removed, so the name stands as it stood. An install killed between the two
      renames leaves a new name a stray cap, which is no loop, and a laid name its new
      cap beside its old text, which `read-loop` names; installing again lays both.
-   - The folder is then synced. So a load finds the old loop or the new one, whole.
+   - The folder is then synced. So a load finds the old loop or the new one whole, or,
+     after a kill between the renames, a laid name's new cap beside its old text.
 4. **The folder is judged again by the load's own judge**, the same code, and the bytes
    it read and the cap are compared with the frame's. So an install a load would refuse
    is never answered installed. A refusal here answers the judge's refusal, the file

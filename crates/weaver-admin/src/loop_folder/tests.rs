@@ -1050,6 +1050,7 @@ fn a_loop_frame_names_its_loop_and_its_cap() {
         (format!(r#"{head}, "name":"t"}}"#), LoopInput::Frame),
         (format!(r#"{head},"name":"Triage"}}"#), LoopInput::Name),
         (format!(r#"{head},"name":""}}"#), LoopInput::Name),
+        (format!(r#"{head},"name":"wires"}}"#), LoopInput::Name),
         (
             format!(r#"{head},"name":"{}"}}"#, "a".repeat(65)),
             LoopInput::Name,
@@ -1254,6 +1255,20 @@ fn the_laid_loops_are_listed_in_name_order() {
         refused.why.contains("retired layout") && !refused.laid,
         "{refused:?}"
     );
+    // **Beside a cap of its own it still refuses** (the planning seat's
+    // review of 2026-12-17 on #834): `wires` is no loop's name, so a
+    // `wires.cap` laid by hand never makes the retired file a loop.
+    std::fs::write(folder.join("loop/wires.cap"), b"8\n").unwrap();
+    std::fs::set_permissions(
+        folder.join("loop/wires.cap"),
+        std::fs::Permissions::from_mode(0o640),
+    )
+    .unwrap();
+    let refused = judge_laid(&folder, owner, group).expect_err("retired beside a cap");
+    assert!(
+        refused.contains("wires.py, the retired layout"),
+        "{refused}"
+    );
     // An empty loop/ holds no loop.
     let base = bare("empty-loop");
     let folder = base.join("a1");
@@ -1328,4 +1343,49 @@ fn a_wire_file_not_laid_puts_the_cap_back() {
         !folder.join("loop/fresh.cap").exists(),
         "a new name's cap is removed"
     );
+}
+
+/// **The install's read-back carries the cap it laid** (Spec section 4,
+/// install-loop step 4): a cap changed between the wire file's rename and
+/// the second judge refuses, the file laid, and so does the same disturbance
+/// left in place. Perturbation: compare the digest alone, and the install
+/// answers installed.
+#[test]
+fn an_install_whose_cap_reads_back_otherwise_refuses() {
+    let (owner, group) = ids();
+    let base = laid("cap-read-back", b"abc");
+    let folder = base.join("a1");
+    let refused = install_with(
+        &folder,
+        owner,
+        group,
+        &frame_of(b"new"),
+        &Named {
+            name: DEFAULT.into(),
+            max_decodes: 5,
+        },
+        |_| {},
+        || {},
+        || std::fs::write(folder.join("loop").join(CAP_FILE), b"6\n").expect("disturb"),
+    )
+    .expect_err("the cap read back is not the install's");
+    assert!(refused.laid, "{refused:?}");
+    assert!(
+        refused
+            .why
+            .contains("does not carry the install's digest and cap"),
+        "{}",
+        refused.why
+    );
+    install(
+        &folder,
+        owner,
+        group,
+        &frame_of(b"new"),
+        &Named {
+            name: DEFAULT.into(),
+            max_decodes: 6,
+        },
+    )
+    .expect("the same install undisturbed lays");
 }

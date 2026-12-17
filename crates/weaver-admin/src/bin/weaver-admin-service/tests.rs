@@ -2769,7 +2769,17 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
     let mut out = serde_json::to_string(&laid).unwrap().into_bytes();
     out.push(b'\n');
     out.extend_from_slice(WIRES);
-    match loop_answer("r", "read-loop", exit0, &kept(out), &none, None, (false, 2)).0 {
+    match loop_answer(
+        "r",
+        "read-loop",
+        exit0,
+        &kept(out),
+        &none,
+        None,
+        (&default_asked(), 2),
+    )
+    .0
+    {
         Event::Framed(line, bytes) => {
             assert_eq!(
                 line,
@@ -2787,13 +2797,33 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
         .unwrap()
         .into_bytes();
     out.push(b'\n');
-    match loop_answer("r", "read-loop", exit0, &kept(out), &none, None, (false, 2)).0 {
+    match loop_answer(
+        "r",
+        "read-loop",
+        exit0,
+        &kept(out),
+        &none,
+        None,
+        (&default_asked(), 2),
+    )
+    .0
+    {
         Event::Final(line) => assert_eq!(line, r#"{"loop":{"none":{}}}"#),
         _ => panic!("NoLoop is none"),
     }
     // A `no_loop` carrying a member past its kind says so.
     let out = b"{\"kind\":\"no_loop\",\"agent\":\"a1\"}\n".to_vec();
-    match loop_answer("r", "read-loop", exit0, &kept(out), &none, None, (false, 2)).0 {
+    match loop_answer(
+        "r",
+        "read-loop",
+        exit0,
+        &kept(out),
+        &none,
+        None,
+        (&default_asked(), 2),
+    )
+    .0
+    {
         Event::Final(line) => assert!(line.contains("its no_loop carries a member"), "{line}"),
         _ => panic!("a no_loop with a member is a fault"),
     }
@@ -2813,7 +2843,16 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
     let at = header(4096);
     assert_eq!(at.len() - WIRES.len(), 4096);
     assert!(matches!(
-        loop_answer("r", "read-loop", exit0, &kept(at), &none, None, (false, 2)).0,
+        loop_answer(
+            "r",
+            "read-loop",
+            exit0,
+            &kept(at),
+            &none,
+            None,
+            (&default_asked(), 2)
+        )
+        .0,
         Event::Framed(..)
     ));
     match loop_answer(
@@ -2823,7 +2862,7 @@ fn the_loop_judge_takes_the_root_programs_own_rendering() {
         &kept(header(4097)),
         &none,
         None,
-        (false, 2),
+        (&default_asked(), 2),
     )
     .0
     {
@@ -5248,6 +5287,11 @@ fn a_version_10_install_names_its_loop_and_its_cap() {
     }
 }
 
+/// What a `read-loop` below version 10 is asked: the loop `default`.
+fn default_asked() -> weaver_types::laid_loop::LoopRead {
+    weaver_types::laid_loop::LoopRead::Named(weaver_types::laid_loop::DEFAULT_NAME.into())
+}
+
 /// **A version 10 install or loop of another shape is `ask_malformed` and
 /// starts nothing** (section 8.9): a name outside `[a-z0-9-]{1,64}`, none,
 /// or a cap that is not an integer from 1 to 63 closes the connection before
@@ -5265,6 +5309,7 @@ fn a_version_10_loop_ask_of_another_shape_is_malformed() {
         (install_loop_v10_ask(WIRES, "TRIAGE", None), name),
         (install_loop_v10_ask(WIRES, "", None), name),
         (install_loop_v10_ask(WIRES, &long, None), name),
+        (install_loop_v10_ask(WIRES, "wires", None), name),
         (install_loop_v10_ask(WIRES, "t", Some("0")), cap),
         (install_loop_v10_ask(WIRES, "t", Some("64")), cap),
         (install_loop_v10_ask(WIRES, "t", Some("\"3\"")), cap),
@@ -5280,6 +5325,7 @@ fn a_version_10_loop_ask_of_another_shape_is_malformed() {
         ),
         (loop_v10_ask("Triage"), name),
         (loop_v10_ask(""), name),
+        (loop_v10_ask("wires"), name),
         (
             r#"{"loop":{"principal":{"kind":"server"}}}"#.to_string(),
             name,
@@ -5397,7 +5443,14 @@ fn the_loop_judge_holds_each_answer_to_its_ask() {
         &kept(out),
         &none,
         None,
-        (listing, 10),
+        (
+            &if listing {
+                weaver_types::laid_loop::LoopRead::List
+            } else {
+                weaver_types::laid_loop::LoopRead::Named("a".into())
+            },
+            10,
+        ),
     )
     .0
     {
@@ -5443,9 +5496,64 @@ fn the_loop_judge_holds_each_answer_to_its_ask() {
             laid.replace(r#","name":"a""#, ""),
             false,
         ),
+        // **The frame is the loop asked, its header its six members** (the
+        // planning seat's review of 2026-12-17 on #834).
+        (
+            "a frame naming another loop",
+            laid.replace(r#""name":"a""#, r#""name":"b""#),
+            false,
+        ),
+        (
+            "a header past its six members",
+            laid.replace(r#""max_decodes":8}"#, r#""max_decodes":8,"file":"x"}"#),
+            false,
+        ),
     ] {
         let line = judged(out, listing);
         assert!(line.starts_with(r#"{"fault""#), "{row}: {line}");
+    }
+}
+
+/// **A version 10 loop ask naming a member twice is `ask_malformed` and
+/// closes** (section 8.2, the planning seat's review of 2026-12-17 on #834):
+/// an `install_loop` naming `name` or `max_decodes` twice, a `loop` naming
+/// `name` twice, and a `loops` naming `principal` twice are each refused
+/// before any grant is read, so `{"name":"evil","name":"triage"}` never
+/// reads `triage`. Each naming its members once is read for its grant.
+/// Perturbation: leave the three out of the look, and the rows are read for
+/// their grant.
+#[test]
+fn a_version_10_loop_ask_naming_a_member_twice_is_malformed() {
+    let fx = fixture("loop-twice");
+    fx.put("granted", "");
+    let frame = format!(r#""length":{},"sha256":"{}""#, WIRES.len(), sha(WIRES));
+    let principal = r#""principal":{"kind":"server"}"#;
+    for line in [
+        format!(r#"{{"install_loop":{{{frame},"name":"evil","name":"triage",{principal}}}}}"#),
+        format!(
+            r#"{{"install_loop":{{{frame},"name":"triage","max_decodes":3,"max_decodes":9,{principal}}}}}"#
+        ),
+        format!(r#"{{"loop":{{"name":"evil","name":"triage",{principal}}}}}"#),
+        format!(r#"{{"loops":{{{principal},{principal}}}}}"#),
+    ] {
+        let mut c = fx.opened_v10();
+        c.send(&line);
+        let refused = c.value();
+        assert_eq!(word(&refused), "ask_malformed", "{line:.90}");
+        assert_eq!(
+            refused["refused"]["detail"], "the line names a member twice",
+            "{line:.90}"
+        );
+        assert!(c.closed(), "{line:.90}");
+    }
+    assert!(fx.argv().is_empty(), "nothing is read or run");
+    for line in [
+        format!(r#"{{"loop":{{"name":"triage",{principal}}}}}"#),
+        format!(r#"{{"loops":{{{principal}}}}}"#),
+    ] {
+        let mut c = fx.opened_v10();
+        c.send(&line);
+        assert_eq!(word(&c.value()), "not_granted", "{line:.90}");
     }
 }
 

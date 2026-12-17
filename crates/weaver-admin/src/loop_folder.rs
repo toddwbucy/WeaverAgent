@@ -795,6 +795,14 @@ fn laid_names(held: &OwnedFd, loop_path: &Path) -> Result<Vec<String>, String> {
         Ok(names)
     })()
     .map_err(|e| said(&format!("does not list ({e})")))?;
+    // **The retired layout's one wire file refuses by name**, whatever stands
+    // beside it: `wires` is no loop's name, so the listing below never reads
+    // it, and `update-stack.sh` moves it to `default.py` before its validate.
+    if listed.iter().any(|entry| entry == RETIRED_WIRE_FILE) {
+        return Err(said(&format!(
+            "holds {RETIRED_WIRE_FILE}, the retired layout's one wire file, which update-stack.sh moves to default.py beside a cap of 8"
+        )));
+    }
     let mut wires: Vec<String> = listed
         .iter()
         .filter_map(|entry| entry.strip_suffix(WIRE_SUFFIX))
@@ -804,11 +812,6 @@ fn laid_names(held: &OwnedFd, loop_path: &Path) -> Result<Vec<String>, String> {
     wires.sort();
     for name in &wires {
         if !listed.contains(&cap_file(name)) {
-            if wire_file(name) == RETIRED_WIRE_FILE {
-                return Err(said(&format!(
-                    "holds {RETIRED_WIRE_FILE}, the retired layout's one wire file; an agent laid with it is recreated, as no old layout is carried forward"
-                )));
-            }
             return Err(said(&format!(
                 "holds {} with no {}",
                 wire_file(name),

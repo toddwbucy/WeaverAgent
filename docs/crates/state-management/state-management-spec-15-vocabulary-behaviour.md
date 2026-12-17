@@ -269,7 +269,8 @@ it, and a person approves each row.
   naming the agent's own uid, or a group the agent's uid holds, is refused, since the
   agent never dials its own door (`weaver-gate-world-contract` section 1). **At the
   laying, `loop` is judged for its form alone**, a name under the loop grammar
-  `[a-z0-9-]{1,64}`, else refused naming the row, on the planning seat's acceptance of
+  `[a-z0-9-]{1,64}` other than `wires` (the laid loops' one grammar, `weaver-admin-Spec`
+  section 4), else refused naming the row, on the planning seat's acceptance of
   2026-12-16: whether it names a laid loop is the load's. A row whose `loop` names no
   laid loop refuses the load, naming the row. A `routes` table with no row refuses a
   serving load, since its gate would admit no one. **At most 16 rows are `group`

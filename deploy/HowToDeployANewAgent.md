@@ -435,8 +435,12 @@ line `{"name":"default"}` on standard input, or lists them all with `{"list":{}}
 printf '{"list":{}}\n' | sudo WEAVER_ADMIN_CONFIG=/etc/weaver/admin /opt/weaver/bin/weaver-admin read-loop <name>
 ```
 
-An agent laid with the retired layout's one `loop/wires.py` is refused by name and
-recreated (section 7). The loop library's `loop-runner/library/context-keeping.py` is
+An agent laid with the retired layout's one `loop/wires.py` is refused by name until
+`deploy/update-stack.sh --install` moves it: before each agent's validate it lays
+`loop/default.cap` holding 8 and renames `wires.py` to `default.py`, printing one line
+per agent moved. Where `default.py` already stands beside it, the update refuses naming
+the agent and leaves both: remove the one that should not stay, as root, and run the
+update again. The loop library's `loop-runner/library/context-keeping.py` is
 one wire file to start from. Seeding the prompt (below) needs no loop.
 
 **Then, the model's check** (`weaver-admin-Spec` section 4, the model's check at

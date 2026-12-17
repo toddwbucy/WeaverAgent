@@ -29,10 +29,18 @@ pub const DEFAULT_NAME: &str = "default";
 /// **The most bytes `read-loop`'s input holds**, its newline included.
 pub const READ_INPUT_BOUND: usize = 128;
 
+/// **The one name no loop takes**, `wires`, whose wire file is the retired
+/// layout's one `loop/wires.py` (the planning seat's review of 2026-12-17 on
+/// #834): a loop of that name would lay the file the folder is refused for.
+pub const RESERVED_NAME: &str = "wires";
+
 /// **A loop's name**: 1 to [`NAME_BOUND`] bytes of `a` to `z`, `0` to `9`
-/// and `-`.
+/// and `-`, other than [`RESERVED_NAME`]. Admin's lines, the service, the
+/// enter and a route's `loop` (`config::loop_name_admitted`) read this one
+/// grammar.
 pub fn name_admitted(name: &str) -> bool {
     !name.is_empty()
+        && name != RESERVED_NAME
         && name.len() <= NAME_BOUND
         && name
             .bytes()
@@ -71,7 +79,7 @@ pub fn read_loop_line(input: &[u8]) -> Result<LoopRead, &'static str> {
         .ok()
         .filter(|name| name_admitted(name))
         .map(|name| LoopRead::Named(name.to_string()))
-        .ok_or("the name is not 1 to 64 bytes of a to z, 0 to 9 and -")
+        .ok_or("the name is not 1 to 64 bytes of a to z, 0 to 9 and -, other than wires")
 }
 
 /// **One laid loop in `read-loop`'s list** (`LoopsListed`): its name, the
@@ -98,6 +106,27 @@ pub struct LaidLoop {
     pub file: String,
     pub sha256: String,
     pub max_decodes: u8,
+}
+
+/// **The laid loops an enter carries, judged** (`weaver-types-Spec` section
+/// 4): at most [`LOOPS_LAID`], in name order with no name twice, each name
+/// and cap under the grammar, each `sha256` 64 lowercase hex characters and
+/// each `file` named. Whether a serving enter carries one at all is admin's
+/// to judge, as it judges `wires`; the binding they ride is the enter's
+/// (`EnterPayload::well_formed`).
+pub fn loops_admitted(loops: &[LaidLoop]) -> bool {
+    loops.len() <= LOOPS_LAID
+        && loops.iter().all(|one| {
+            name_admitted(&one.name)
+                && decodes_admitted(u64::from(one.max_decodes))
+                && one.sha256.len() == 64
+                && one
+                    .sha256
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+                && !one.file.is_empty()
+        })
+        && loops.windows(2).all(|pair| pair[0].name < pair[1].name)
 }
 
 #[cfg(test)]

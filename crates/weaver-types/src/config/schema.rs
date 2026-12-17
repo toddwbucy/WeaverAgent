@@ -405,24 +405,25 @@ pub fn fixed_table(name: &str) -> Option<&'static FixedTable> {
 }
 
 /// **At most 8 laid loops an agent**, `LOOPS_LAID`
-/// (`weaver-harness-loop-contract` section 2.5).
-pub const LOOPS_LAID: usize = 8;
+/// (`weaver-harness-loop-contract` section 2.5), the laid loops' own
+/// ([`crate::laid_loop`]), so the two grammars are one.
+pub const LOOPS_LAID: usize = crate::laid_loop::LOOPS_LAID;
 
 /// **A loop's decode cap**, 1 to 63, 8 where its install states none
-/// (`weaver-admin-operator-contract` section 8.9, version 10).
-pub const MAX_DECODES: std::ops::RangeInclusive<u8> = 1..=63;
+/// (`weaver-admin-operator-contract` section 8.9, version 10), the laid
+/// loops' own.
+pub const MAX_DECODES: std::ops::RangeInclusive<u8> = 1..=crate::laid_loop::DECODES_MAX;
 
-/// The cap where an install states none.
-pub const MAX_DECODES_DEFAULT: u8 = 8;
+/// The cap where an install states none, the laid loops' own.
+pub const MAX_DECODES_DEFAULT: u8 = crate::laid_loop::DECODES_DEFAULT;
 
-/// **A loop's name**, 1 to 64 bytes of `a` to `z`, `0` to `9` and `-`
-/// (`weaver-harness-loop-contract` section 2.5), which a route's `loop` is
-/// judged by at the laying (`state-management-spec-15` VB-ROUTE).
+/// **A loop's name** (`weaver-harness-loop-contract` section 2.5), which a
+/// route's `loop` is judged by at the laying (`state-management-spec-15`
+/// VB-ROUTE): the laid loops' own grammar, 1 to 64 bytes of `a` to `z`, `0`
+/// to `9` and `-`, other than `wires`, so a route never names a loop no
+/// install can lay.
 pub fn loop_name_admitted(name: &str) -> bool {
-    (1..=64).contains(&name.len())
-        && name
-            .bytes()
-            .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'-'))
+    crate::laid_loop::name_admitted(name)
 }
 
 /// **An approval's `approved_by`**, 1 to 255 printable ASCII bytes, for

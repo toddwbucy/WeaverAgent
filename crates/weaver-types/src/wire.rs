@@ -1684,9 +1684,14 @@ pub enum EnterBinding {
 impl EnterPayload {
     /// **The SPU instruction agrees with the binding** (`weaver-types-Spec`
     /// section 4.2): absent under `Seeding`, present under `Serving` and
+    /// `Diagnostic`. **The laid loops are of their shape and ride a serving
+    /// enter alone** (section 4, the enter's `loops`): judged by
+    /// [`crate::laid_loop::loops_admitted`], and none under `Seeding` or
     /// `Diagnostic`.
     pub fn well_formed(&self) -> bool {
         matches!(self.binding, EnterBinding::Seeding { .. }) == self.spu_instruction.is_none()
+            && crate::laid_loop::loops_admitted(&self.loops)
+            && (self.loops.is_empty() || matches!(self.binding, EnterBinding::Serving { .. }))
     }
 }
 
