@@ -19,6 +19,9 @@ use weaver_types::{SessionId, TurnKey};
 fn started() -> Option<Payload> {
     Some(Payload::TurnStarted(weaver_trace::TurnStarted {
         request: "the request".into(),
+        source: None,
+        loop_name: None,
+        conversation: None,
     }))
 }
 

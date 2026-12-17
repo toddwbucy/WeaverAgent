@@ -171,6 +171,13 @@ fn channel_origin_licensed(envelope: &Envelope) -> bool {
         | K::SavePoint
         | K::AdminAct
         | K::ModelContext
+        // The five kinds of `state-management-spec-15` are carried by name
+        // as `admin.act` is, and no serving payload licenses them yet.
+        | K::TurnPath
+        | K::Match
+        | K::StateClear
+        | K::StateAppend
+        | K::ConversationSet
         | K::MessageRestored
         | K::MessageSystem => (channel, origin) == (C::Internal, O::Runtime),
     }

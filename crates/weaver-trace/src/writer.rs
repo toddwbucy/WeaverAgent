@@ -25,7 +25,7 @@ use std::sync::{Arc, Condvar, Mutex};
 use std::thread::JoinHandle;
 
 use crate::canonical::{Sequence, render};
-use crate::event::{Event, Kind, Line, Payload, RunRef, SessionRef};
+use crate::event::{Event, Kind, Line, Payload, RunRef, SessionRef, TurnPath};
 use crate::failure::{Failure, FieldName, SubmitRefusal, WriteError};
 use crate::structure::{Record, WorkingStructure};
 use crate::tee::Tee;
@@ -342,6 +342,10 @@ pub struct Recorder {
     /// **Whether this run's turn rule admits a turnless `state.write`**,
     /// fixed at the receive (`weaver-trace-Spec` section 3).
     turnless_writes: TurnlessWrites,
+    /// **Whether the run's one `state.clear` stands**, set once admitted:
+    /// a second is refused, and under [`TurnlessWrites::Tables`] a turnless
+    /// `state.write` is refused before it (`weaver-trace-Spec` section 5).
+    cleared: bool,
 }
 
 /// **Whether the run's turn rule admits a turnless `state.write`**
@@ -349,11 +353,14 @@ pub struct Recorder {
 /// 2026-12-10): `Admitted` for a `Seeding` run alone, whose harness authors one
 /// turnless write per seeded entry, and `Refused` under every other binding.
 /// The rule reads this and nothing in the event, so no event can claim the
-/// exception for itself.
+/// exception for itself. **`Tables`** is a tables-form `Seeding` run's, which
+/// admits turnless writes after its one turnless `state.clear` and alone admits
+/// that clear (`weaver-trace-Spec` section 5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TurnlessWrites {
     Refused,
     Admitted,
+    Tables,
 }
 
 impl Recorder {
@@ -378,6 +385,7 @@ impl Recorder {
             writer: Writer::start(sink),
             tee: None,
             tee_lost: false,
+            cleared: false,
         })
     }
 
@@ -444,7 +452,14 @@ impl Recorder {
     /// never reads the depth meets backpressure as latency rather than as a
     /// value.
     pub fn submit(&mut self, mut event: Event) -> Result<Sequence, Failure> {
-        admit(&event, &self.session, &self.run, self.turnless_writes)?;
+        admit(
+            &event,
+            &self.session,
+            &self.run,
+            self.turnless_writes,
+            self.cleared,
+            Sequence(self.next),
+        )?;
         if let Some(failure) = self.writer.standing_failure() {
             return Err(failure);
         }
@@ -461,6 +476,9 @@ impl Recorder {
             });
         }
         self.next += 1;
+        if event.envelope.kind == Kind::StateClear {
+            self.cleared = true;
+        }
         self.structure.append(Record {
             sequence,
             kind: event.envelope.kind,
@@ -565,6 +583,8 @@ fn admit(
     session: &SessionRef,
     run: &RunRef,
     turnless_writes: TurnlessWrites,
+    cleared: bool,
+    next: Sequence,
 ) -> Result<(), Failure> {
     let refuse = |reason| Err(Failure::RefusedOnSubmit { reason });
     if event.envelope.session != *session || event.envelope.run != *run {
@@ -578,13 +598,24 @@ fn admit(
     // **A `Seeding` run's turnless `state.write`** is the one exception
     // (`weaver-trace-Spec` section 3): the run's receive admitted it, and no
     // other kind's turn rule moves.
-    let seeded_write = kind == Kind::StateWrite && turnless_writes == TurnlessWrites::Admitted;
-    if turn_required(kind) && event.envelope.turn.is_none() && !seeded_write {
+    let seeded_write = kind == Kind::StateWrite
+        && (turnless_writes == TurnlessWrites::Admitted
+            || (turnless_writes == TurnlessWrites::Tables && cleared));
+    // **`turn.path` reads its state for its turn rule**, the one place the rule
+    // reads a payload: every state is turned but `answer_dropped`, which is
+    // turnless (`weaver-trace-Spec` section 5).
+    let dropped = matches!(
+        event.payload,
+        Some(Payload::TurnPath(TurnPath::AnswerDropped { .. }))
+    );
+    let required = turn_required(kind) || (kind == Kind::TurnPath && !dropped);
+    if required && event.envelope.turn.is_none() && !seeded_write {
         return refuse(SubmitRefusal::RequiredFieldAbsent {
             field: FieldName("turn".to_string()),
         });
     }
-    if turn_forbidden(kind) && event.envelope.turn.is_some() {
+    let forbidden = turn_forbidden(kind) || (kind == Kind::TurnPath && dropped);
+    if forbidden && event.envelope.turn.is_some() {
         // A run-level event carrying a turn would be a join key the work never
         // held, a false attribution, refused as a malformed submission - the
         // closest case the contract's vocabulary expresses.
@@ -626,6 +657,62 @@ fn admit(
     {
         return refuse(SubmitRefusal::PayloadMalformed);
     }
+    // **One `state.clear`, in a tables-form `Seeding` run alone, naming the
+    // nine in their order or `routes` alone** (`weaver-trace-Spec` section 5).
+    if let Some(Payload::StateClear(clear)) = &event.payload {
+        let named: Vec<&str> = clear.tables.iter().map(String::as_str).collect();
+        if turnless_writes != TurnlessWrites::Tables
+            || cleared
+            || (named != crate::event::CLEARED_TABLES && named != ["routes"])
+        {
+            return refuse(SubmitRefusal::PayloadMalformed);
+        }
+    }
+    // **An append's values are one object and hold within the write's
+    // bound**, as a write's value does (`weaver-trace-Spec` section 3).
+    if let Some(Payload::StateAppend(appended)) = &event.payload
+        && (appended.values.get().len() > crate::event::STATE_WRITE_VALUE_BOUND
+            || !appended.values.get().trim_start().starts_with('{'))
+    {
+        return refuse(SubmitRefusal::PayloadMalformed);
+    }
+    // **A source in this run is one already recorded, named in record
+    // order** (`weaver-trace-Spec` section 3): a write's or an append's
+    // `derived_from` naming this run at a sequence at or above the line's own,
+    // or this run's references out of record order, is refused before the
+    // line takes a sequence. A source in another run is not this recorder's
+    // to judge.
+    let sources = match &event.payload {
+        Some(Payload::StateWrite(written)) => written.derived_from.as_slice(),
+        Some(Payload::StateAppend(appended)) => appended.derived_from.as_slice(),
+        _ => &[],
+    };
+    let mut own = sources
+        .iter()
+        .filter(|source| source.run == run.0)
+        .map(|source| source.sequence);
+    let mut previous: Option<Sequence> = None;
+    if own.any(|sequence| {
+        let out_of_order = previous.is_some_and(|before| sequence < before);
+        previous = Some(sequence);
+        sequence >= next || out_of_order
+    }) {
+        return refuse(SubmitRefusal::PayloadMalformed);
+    }
+    // **A match's text and its STE hold within the bound, and a
+    // `state_output` match is chained, its `answer_of` present and equal to
+    // its `parent`** (section 3), refused before the line takes a sequence.
+    if let Some(Payload::Match(matched)) = &event.payload {
+        let bound = crate::event::STATE_WRITE_VALUE_BOUND;
+        let ste_over = matches!(&matched.translation,
+            Some(crate::event::Translation::Ste(ste)) if ste.len() > bound);
+        let text_over = matched.text.as_ref().is_some_and(|text| text.len() > bound);
+        let unchained = matched.side == crate::event::Side::StateOutput
+            && (matched.answer_of.is_none() || matched.answer_of != matched.parent);
+        if ste_over || text_over || unchained {
+            return refuse(SubmitRefusal::PayloadMalformed);
+        }
+    }
     // **An `admin.act` payload holds within its bound**, per
     // `weaver-trace-Spec` section 3, refused before the line takes a
     // sequence. The turn is `turn_forbidden`'s above.
@@ -651,6 +738,8 @@ fn turn_forbidden(kind: Kind) -> bool {
             | Kind::Score
             | Kind::SavePoint
             | Kind::AdminAct
+            | Kind::StateClear
+            | Kind::ConversationSet
     )
 }
 
@@ -721,7 +810,12 @@ fn turn_required(kind: Kind) -> bool {
         // Every ask of a pass falls inside its turn, and a write's record
         // with it.
         | Kind::LoopAsk
-        | Kind::StateWrite => true,
+        | Kind::StateWrite
+        | Kind::Match
+        | Kind::StateAppend => true,
+        // **`turn.path` takes its rule from its state** in `admit`, and the
+        // two run-level kinds of `state-management-spec-15` carry no turn.
+        Kind::TurnPath | Kind::StateClear | Kind::ConversationSet => false,
     }
 }
 
@@ -741,7 +835,7 @@ pub struct Pressure {
     pub peak: usize,
 }
 
-/// The total kind-to-payload mapping, twenty-nine kinds and twenty-four
+/// The total kind-to-payload mapping, thirty-five kinds and thirty
 /// dispositions, matching charter section 3.1 whole, enforced here because
 /// the untagged payload leaves serde unable to. **`load` stopped being
 /// payload-free 2026-08-21**: it carries the diagnostic elections of its
@@ -750,8 +844,9 @@ pub struct Pressure {
 /// member stood, the grant surface read back at the leave, so it left the
 /// payload-free set. **`turn.started` carries `TurnStarted` as of
 /// 2026-12-02**, the request the turn was handed, so it left the set too,
-/// `loop.ask` carries `LoopAsk`, `state.write` carries `StateWrite`, and
-/// `admin.act` carries `AdminAct`, spliced.
+/// `loop.ask` carries `LoopAsk`, `state.write` carries `StateWrite`,
+/// `admin.act` carries `AdminAct`, spliced, and the five kinds of
+/// `state-management-spec-15` carry their five own.
 /// This pure shape check grants no recorder admission, sequence or writer access.
 /// Converters may reuse it before mapping an event to another record vocabulary.
 pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
@@ -791,6 +886,11 @@ pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
                 Some(Payload::UnrecoveredCall(_))
             )
             | (Kind::ModelContext, Some(Payload::ModelContext(_)))
+            | (Kind::TurnPath, Some(Payload::TurnPath(_)))
+            | (Kind::Match, Some(Payload::Match(_)))
+            | (Kind::StateClear, Some(Payload::StateClear(_)))
+            | (Kind::StateAppend, Some(Payload::StateAppend(_)))
+            | (Kind::ConversationSet, Some(Payload::ConversationSet(_)))
             | (
                 Kind::ToolCallStarted | Kind::ToolCallCompleted,
                 Some(Payload::Deferred(_))

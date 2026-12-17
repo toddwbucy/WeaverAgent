@@ -3084,6 +3084,15 @@ from: types-envelope-bound-64k
 to: axiom-floor-is-vocabulary-behavior-is-socket
 ```
 
+**A member whose absence and `null` are two values is read by `absent_or_null`**, the
+floor's one deserializer for them (`weaver-trace-Spec` section 3): a reader names it on
+an `Option<Option<T>>` member under `#[serde(default)]`, and absent reads `None`, `null`
+reads `Some(None)` and a value reads `Some(Some(value))`. serde's plain `Option` reads
+absent and `null` alike. `turn.started`'s `conversation` is the first such member:
+absent on a turn written before the store's `turn` table stood, `null` where the channel
+has no conversation set. The record's own types derive no `Deserialize`, so the
+attribute stands on the reader's type, never on the record's.
+
 
 ### 4.4 The token trio
 

@@ -949,3 +949,28 @@ fn a_scale_that_is_not_finite_is_never_written() {
         assert!(text(Some(scale)).is_err(), "{scale} is refused");
     }
 }
+
+/// A reader's type for a member whose absence and `null` are two values.
+#[derive(Debug, serde::Deserialize)]
+struct Keyed {
+    #[serde(default, deserialize_with = "absent_or_null")]
+    conversation: Option<Option<String>>,
+}
+
+/// **`absent_or_null` keeps absent and `null` apart**, per section 4.3:
+/// absent reads `None`, `null` reads `Some(None)` and a name reads
+/// `Some(Some(name))`, where a plain `Option` reads the first two alike.
+///
+/// Perturbation: return the plain `Option` (drop the `map(Some)` and the
+/// outer layer) and `null` reads as absent.
+#[test]
+fn absent_or_null_keeps_the_two_apart() {
+    let read = |text: &str| serde_json::from_str::<Keyed>(text).unwrap().conversation;
+    assert_eq!(read("{}"), None);
+    assert_eq!(read(r#"{"conversation":null}"#), Some(None));
+    assert_eq!(
+        read(r#"{"conversation":"billing"}"#),
+        Some(Some("billing".to_string()))
+    );
+    assert!(serde_json::from_str::<Keyed>(r#"{"conversation":7}"#).is_err());
+}
