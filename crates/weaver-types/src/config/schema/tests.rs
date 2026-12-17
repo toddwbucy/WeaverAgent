@@ -914,3 +914,25 @@ fn loop_names_caps_and_approvals() {
         assert!(!approved_by_admitted(by), "{by:?}");
     }
 }
+
+/// **The nine's shape is judged again on a parsed file**, the state member's
+/// backstop: a parsed `routes` changed after the parse names `routes`, seven
+/// of the eight vocabulary tables name `vocabulary`, the nine in shape name
+/// nothing.
+#[test]
+fn the_nines_shape_is_judged_again_on_a_parsed_file() {
+    let mut file = parse_schema(NINE.as_bytes()).expect("the nine parse");
+    assert_eq!(fixed_tables_refusal(&file), None);
+    let routes = file.table.iter_mut().find(|t| t.name == "routes").unwrap();
+    routes.column[0].required = false;
+    assert_eq!(fixed_tables_refusal(&file).as_deref(), Some("routes"));
+    let mut file = parse_schema(NINE.as_bytes()).expect("the nine parse");
+    let tools = file.table.iter_mut().find(|t| t.name == "tools").unwrap();
+    tools.key = TableKey::One("tool".into());
+    assert_eq!(fixed_tables_refusal(&file).as_deref(), Some("tools"));
+    let mut file = parse_schema(NINE.as_bytes()).expect("the nine parse");
+    file.table.retain(|t| t.name != "settings");
+    assert_eq!(fixed_tables_refusal(&file).as_deref(), Some("vocabulary"));
+    file.table.retain(|t| t.name == "routes");
+    assert_eq!(fixed_tables_refusal(&file), None, "routes alone");
+}

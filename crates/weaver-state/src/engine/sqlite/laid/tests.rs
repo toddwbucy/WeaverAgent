@@ -683,3 +683,5 @@ required = true
     );
     assert_eq!(count(&store, "pairs"), 2);
 }
+
+mod appends;
