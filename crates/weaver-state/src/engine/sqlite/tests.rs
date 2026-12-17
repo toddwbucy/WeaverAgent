@@ -1187,3 +1187,5 @@ fn a_preload_under_another_election_stands_its_indexes_alone() {
     store.retire_and_index("s", &preload).expect("retires");
     assert_eq!(store.schema().expect("reads"), alone);
 }
+
+mod turn;

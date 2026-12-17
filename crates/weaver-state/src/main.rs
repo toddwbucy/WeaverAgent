@@ -414,8 +414,18 @@ fn judge_save_point(
     if save_point.schema_file != schema_file {
         return Err("schema-mismatch");
     }
+    // **A save point taken before the store's `turn` table is judged against
+    // its stamp as taken** (`weaver-state-Spec` section 4): its stamp names
+    // this crate's earlier catalog, the standing one without `turn`, and the
+    // image's own catalog must be that one too, below. The adoption then
+    // stands `turn` empty.
     let standing = store.schema().map_err(|_| "schema unreadable")?;
-    if schema_digest(&standing) != save_point.schema {
+    let before_turn = store
+        .schema_before_turn()
+        .map_err(|_| "schema unreadable")?;
+    if schema_digest(&standing) != save_point.schema
+        && schema_digest(&before_turn) != save_point.schema
+    {
         return Err("schema-mismatch");
     }
     let facts = store

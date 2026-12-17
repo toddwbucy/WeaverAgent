@@ -2258,6 +2258,112 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
     }
 }
 
+/// **A save point taken before the store's `turn` table restores, judged
+/// against its stamp as taken, and its `turn` stands empty**
+/// (`weaver-state-Spec` section 4, the planning seat's note of 2026-12-16): an
+/// image whose catalog is this crate's earlier one, lacking only `turn`,
+/// stamped with that catalog, restores, and a snapshot after it holds the
+/// table with no row. A stamp naming the standing catalog over that image,
+/// and one naming the earlier catalog over an image holding `turn`, are each
+/// refused. Perturbations: compare the stamp with the standing catalog alone
+/// in `judge_save_point` and the older save point is refused; skip standing
+/// `turn` in the adoption and the snapshot holds no `turn`.
+#[test]
+#[ignore = "needs the preload credential; run inside a user namespace by the watch below"]
+fn a_save_point_taken_before_the_turn_table_restores_with_it_empty() {
+    child_entry();
+    let rule = election();
+    let directory = Directory::new();
+    // An image of a store holding one turn's `turn.started` written before
+    // the table stood, so it carries no `conversation`; with `turn` dropped
+    // where `keep_turn` is false, stamped with the standing catalog or the
+    // earlier one.
+    let taken = |name: &str, keep_turn: bool, stamp_standing: bool| -> PathBuf {
+        let mut store = elected_store(&rule);
+        let standing = store.schema().unwrap();
+        let before = store.schema_before_turn().unwrap();
+        for (kind, turn, sequence) in [("load", None, 0), ("turn.started", Some("t-1"), 1)] {
+            store
+                .land(&weaver_state::Distillate {
+                    session: SESSION.into(),
+                    run: "r-older".into(),
+                    turn: turn.map(Into::into),
+                    kind: kind.into(),
+                    sequence,
+                    pairs: vec![("request".into(), "\"hi\"".into())],
+                })
+                .unwrap();
+        }
+        let mut image = store.image().unwrap();
+        if !keep_turn {
+            let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+            connection
+                .deserialize_read_exact(rusqlite::MAIN_DB, &image[..], image.len(), false)
+                .unwrap();
+            connection.execute_batch("DROP TABLE turn").unwrap();
+            image = connection.serialize(rusqlite::MAIN_DB).unwrap().to_vec();
+        }
+        let save_point = SavePoint::take(
+            store.position().unwrap().unwrap(),
+            if stamp_standing { &standing } else { &before },
+            weaver_state::save_point::NO_SCHEMA_FILE,
+            image,
+        );
+        let path = directory.0.join(format!("{name}.save-point"));
+        std::fs::write(&path, save_point.bytes()).unwrap();
+        path
+    };
+    let older = taken("older", false, false);
+    let mut member = Member::new_with(rule.clone(), false, SESSION, Some(&older));
+    let answered: Value = serde_json::from_str(&member.ask("restored", None)).unwrap();
+    assert!(
+        answered["answer"]["restored"]["lineage"].is_object(),
+        "a save point taken before the turn table restores: {answered}"
+    );
+    let snapshot = stamp_of(&member.snapshot(), "snapshot");
+    let bytes = std::fs::read(member.directory.0.join(&snapshot.name)).unwrap();
+    let save_point = SavePoint::parse(&bytes).expect("a sound save point");
+    let mut connection = rusqlite::Connection::open_in_memory().unwrap();
+    connection
+        .deserialize_read_exact(
+            rusqlite::MAIN_DB,
+            &save_point.image[..],
+            save_point.image.len(),
+            true,
+        )
+        .unwrap();
+    let rows: i64 = connection
+        .query_row("SELECT count(*) FROM turn", [], |row| row.get(0))
+        .expect("the restored holdings stand turn");
+    assert_eq!(
+        rows, 0,
+        "and it is empty: no row is derived from older events"
+    );
+    for (name, keep_turn, stamp_standing, what) in [
+        (
+            "standing-stamp",
+            false,
+            true,
+            "the standing catalog over an image without turn",
+        ),
+        (
+            "earlier-stamp",
+            true,
+            false,
+            "the earlier catalog over an image holding turn",
+        ),
+    ] {
+        let path = taken(name, keep_turn, stamp_standing);
+        let mut refused = Member::new_with(rule.clone(), false, SESSION, Some(&path));
+        let answered: Value = serde_json::from_str(&refused.ask("restored", None)).unwrap();
+        assert_eq!(
+            answered["answer"]["restored"],
+            json!({"refused": "schema-mismatch"}),
+            "a stamp naming {what} is refused"
+        );
+    }
+}
+
 /// **The watch for this module's instruments**: re-executes this test binary
 /// inside `unshare --map-root-user`, which gives the preload door its
 /// operator credential with no sudo, and runs every ignored instrument above
@@ -2295,7 +2401,7 @@ fn the_preload_door_instruments_are_watched_inside_a_user_namespace() {
         return;
     }
     assert!(
-        output.status.success() && stdout.contains("test result: ok. 10 passed"),
+        output.status.success() && stdout.contains("test result: ok. 11 passed"),
         "the preload door instruments failed inside the namespace\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
 }

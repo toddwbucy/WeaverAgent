@@ -685,3 +685,55 @@ required = true
 }
 
 mod appends;
+
+/// **A named query reads the store's history, and no other store table**, on
+/// the operator's ruling of 2026-12-16 at 18:43 UTC (`weaver-state-Spec`
+/// section 3): a read of `turn`, `event`, `message` or `part` proves, a read
+/// of `field`, `measurement` or `series` is refused, and only the read of
+/// `part` is recorded for the mark. Perturbations: leave any of the four out
+/// of `HISTORY_TABLES` and its query is refused; admit every store table and
+/// `measurement` proves; record no read of `part` and its flag is false.
+#[test]
+fn a_named_query_reads_the_history_and_no_other_store_table() {
+    let proven = prove(&schema_with(
+        "[[query]]\nname = \"turns\"\nsql = \"SELECT run, turn, conversation FROM turn\"\n\
+         [[query]]\nname = \"events\"\nsql = \"SELECT session, kind FROM event\"\n\
+         [[query]]\nname = \"messages\"\nsql = \"SELECT role FROM message\"\n\
+         [[query]]\nname = \"parts\"\nsql = \"SELECT text FROM part\"",
+    ))
+    .expect("the history proves");
+    let flags: Vec<(&str, bool)> = proven
+        .iter()
+        .map(|query| (query.name.as_str(), query.reads_part))
+        .collect();
+    assert_eq!(
+        flags,
+        [
+            ("turns", false),
+            ("events", false),
+            ("messages", false),
+            ("parts", true)
+        ]
+    );
+    for table in ["measurement", "series"] {
+        refused_named(
+            &format!("[[query]]\nname = \"{table}\"\nsql = \"SELECT event_id FROM {table}\""),
+            table,
+        );
+    }
+}
+
+/// **A query that reads `part` is marked `external`** whatever else it reads
+/// (`weaver-state-Spec` section 4), and one that reads only `turn` carries no
+/// mark. Perturbation: drop the `part` branch from `mark` and the first
+/// answers no mark.
+#[test]
+fn a_query_reading_part_is_marked_external() {
+    let store = stood(
+        "[[query]]\nname = \"spoken\"\n\
+         sql = \"SELECT p.text FROM part p JOIN turn t ON t.event_id = p.event_id\"\n\
+         [[query]]\nname = \"turns\"\nsql = \"SELECT run, turn FROM turn\"",
+    );
+    assert_eq!(store.mark("spoken"), Some("external"));
+    assert_eq!(store.mark("turns"), None);
+}

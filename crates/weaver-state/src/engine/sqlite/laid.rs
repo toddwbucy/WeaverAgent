@@ -146,9 +146,16 @@ pub(crate) fn stand_tables(
 /// scratch connection standing the schema and never the live one, so a proof
 /// touches no holdings. The scratch is a fresh store's, holding the store's
 /// own tables beside the declared ones as the live connection does, so the
-/// authorizer, and not a missing table, is what refuses a read of `event`
-/// or `field`. Answers the proven queries in the file's order, or the first
+/// authorizer, and not a missing table, is what refuses a read of `field`,
+/// `measurement` or `series` and admits the history, `turn`, `event`,
+/// `message` and `part` ([`HISTORY_TABLES`]). Answers the proven queries in the file's order, or the first
 /// that does not prove.
+/// **The store's tables a named query may read**, across every session the
+/// store holds, on the operator's ruling of 2026-12-16 at 18:43 UTC
+/// (`weaver-state-Spec` section 3). The standing asks keep the opener's
+/// session; `field`, `measurement` and `series` stay closed.
+pub(crate) const HISTORY_TABLES: [&str; 4] = ["turn", "event", "message", "part"];
+
 pub(crate) fn prove_queries(
     scratch: &Connection,
     schema: &SchemaFile,
@@ -171,10 +178,17 @@ pub(crate) fn prove_queries(
             AuthAction::Select | AuthAction::Function { .. } | AuthAction::Recursive => true,
             AuthAction::Read { table_name, .. } => {
                 let declared = hook_declared.contains(table_name);
-                if declared && let Ok(mut held) = hook_read.lock() {
+                // **A named query alone reads the store's history across every
+                // session**, on the operator's ruling of 2026-12-16 at 18:43
+                // UTC: `turn`, `event`, `message` and `part`, and no other
+                // store table (`weaver-state-Spec` section 3).
+                let history = HISTORY_TABLES.contains(&table_name);
+                if (declared || history)
+                    && let Ok(mut held) = hook_read.lock()
+                {
                     held.insert(table_name.to_string());
                 }
-                declared || table_name == "json_each" || table_name == "json_tree"
+                declared || history || table_name == "json_each" || table_name == "json_tree"
             }
             _ => false,
         };
@@ -222,6 +236,7 @@ pub(crate) fn prove_queries(
         let mut judged = judge_statement(schema, query, &statement).map_err(refused)?;
         let reads = read.lock().map(|held| held.clone()).unwrap_or_default();
         judged.reads_appended = reads.intersection(&appended).cloned().collect();
+        judged.reads_part = reads.contains("part");
         // **A query that reads a table taking appends selects its `origin`**:
         // one of its result columns originates from that table's `origin`
         // column, for each such table it reads (`weaver-state-Spec` section 3).
@@ -633,6 +648,7 @@ fn judge_statement(
         parameters: declared.into_iter().collect(),
         json_columns,
         reads_appended: Vec::new(),
+        reads_part: false,
     })
 }
 
