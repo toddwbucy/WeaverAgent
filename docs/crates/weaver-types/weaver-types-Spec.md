@@ -20,13 +20,13 @@ elections a builder would otherwise invent. It is derived from `weaver-types-PRD
 from every contract that draws this crate, which is seven: the coordination agreement,
 the residency agreement with its decode and classify siblings, the gate agreement, and
 the two outward boundaries, `weaver-admin-operator-contract` drawing the refusal and the
-trace door's shapes and `weaver-gate-world-contract` drawing the identity pair with the
-gate instruction, `weaver-admin-systemd-contract` having retired with systemd on
-2026-10-03 (#50). **The trace agreement is not among them and an earlier wording counted
-it.** Its vocabulary clause answers `weaver-types` with nothing in as many words, so the
-count stood at six while naming a contract that draws none of this crate and omitting
-three that do, and the identity pair it credited to the operator boundary left that
-clause on 2026-08-05.
+answer, and `weaver-gate-world-contract` drawing the identity pair with the gate
+instruction, `weaver-admin-systemd-contract` having retired with systemd on 2026-10-03
+(#50). **The trace agreement is not among them and an earlier wording counted it.** Its
+vocabulary clause answers `weaver-types` with nothing in as many words, so the count
+stood at six while naming a contract that draws none of this crate and omitting three
+that do, and the identity pair it credited to the operator boundary left that clause on
+2026-08-05.
 
 Level discipline. The charter says what the crate holds and why. This document
 says how it is represented, which for this crate means two representation
@@ -143,13 +143,12 @@ crate reads TOML 1.1, the deploy script and the experiment harness read with Pyt
 others refuse. Admin's parser is the authority on what a declaration says, and syntax
 only 1.1 has, a multiline inline table or a `\e` escape among it, is outside what the
 program guarantees. **A path in a declaration carries no control character**, on the
-operator's ruling of 2026-09-28: the trace sink's `path` is refused by name where one
-does, because admin's parser, the deploy script and the harness must agree on what a
-path is. `loop-file` is
-retired on the operator's ruling of 2026-10-20 (#180), and a configuration carrying it
-refuses as an unknown field, naming the key. JSON stays rejected on the criterion's
-comments clause: it has none, and a trailing-comma error at three in the morning on a
-file that gates a load is a bad way to learn about JSON.
+operator's ruling of 2026-09-28: a path is refused by name where one does, because
+admin's parser, the deploy script and the harness must agree on what a path is.
+`loop-file` is retired on the operator's ruling of 2026-10-20 (#180), and a
+configuration carrying it refuses as an unknown field, naming the key. JSON stays
+rejected on the criterion's comments clause: it has none, and a trailing-comma error at
+three in the morning on a file that gates a load is a bad way to learn about JSON.
 
 ```graph
 node: types-config-format-toml
@@ -209,7 +208,7 @@ pub struct AgentConfig {
     pub tool_set: Vec<ToolName>,
     pub binding_kind: Option<BindingKind>,
     pub gate_instruction: Option<GateInstruction>,
-    pub trace_sink: TraceSink,
+    
     pub state_schema: Option<StateSchema>,
     pub state_store: Option<StateStore>,
     pub lifecycle: Option<Lifecycle>,
@@ -279,11 +278,7 @@ pub struct FieldElection {
     pub depth: u32,
 }
 
-pub enum TraceSink {
-    File { path: PathBuf, create: bool },
-    Pipe { path: PathBuf },
-    Socket { path: PathBuf },
-}
+
 
 pub fn parse(source: &str) -> Result<AgentConfig, ConfigError>
 
@@ -532,15 +527,14 @@ from: weaver-types
 to: types-identity-role-is-system
 ```
 
-**Field names are kebab-case on disk and snake_case in Rust, which takes an
-explicit election rather than a convention.** `#[serde(rename_all = "kebab-case",
+**Field names are kebab-case on disk and snake_case in Rust, which takes an explicit
+election rather than a convention.** `#[serde(rename_all = "kebab-case",
 deny_unknown_fields)]` on the struct, so the operator writes `model-binding` and
-`trace-sink` as the charter's vocabulary names them and the Rust field names stay
+`gate-instruction` as the charter's vocabulary names them and the Rust field names stay
 idiomatic. The `deny_unknown_fields` half is the fixed-surface mechanism of section 2
-and stands until the spec round
-`weaver-types-PRD` section 2.1 names. Without the rename the two spellings diverge,
-which is the collision Document Format section 5 rules against for graph identifiers and
-which reads the same way on a page.
+and stands until the spec round `weaver-types-PRD` section 2.1 names. Without the rename
+the two spellings diverge, which is the collision Document Format section 5 rules
+against for graph identifiers and which reads the same way on a page.
 
 ```graph
 node: types-config-names-kebab
@@ -559,13 +553,13 @@ struct's field list, and the refusal is against that surface rather than against
 type. The property below is unchanged by that and is why the rule exists. Charter
 section 5 rules that absence is never read as a default unless the charter says a field
 is optional and says what its absence means. The fields optional by exactly that rule's
-own terms are named below, each with what its absence means, and two more are options
-at the parse for a different reason, named after them. **The tee's election is the
-schema's and not the declaration's**, on the operator's ruling of 2026-12-11 that the
-tee's filter is part of the schema (section 2.1): `[state-election]` retires from the
+own terms are named below, each with what its absence means, and two more are options at
+the parse for a different reason, named after them. **The tee's election is the schema's
+and not the declaration's**, on the operator's ruling of 2026-12-11 that the tee's
+filter is part of the schema (section 2.1): `[state-election]` retires from the
 declaration, and a declaration carrying it refuses `UnknownField` naming
-`state-election` under the unknown-key rule below, as `[restore]` does. The election
-is the schema file's `[election]`, in the grammar `[state-election]` had, and that table
+`state-election` under the unknown-key rule below, as `[restore]` does. The election is
+the schema file's `[election]`, in the grammar `[state-election]` had, and that table
 may be absent because `weaver-state-PRD` section 4 rules what absence means, the default
 election, the envelope of every kind and nothing more, so a schema that elects nothing
 still holds the session's shape by the charter's sentence rather than by a parser's
@@ -579,30 +573,28 @@ kind but the save-point kinds**, which no election matches, per
 `EnterPayload` carries the election resolved, admin resolving it at inventory from the
 laid file it judged against the declaration's digest and filling that ruled default
 where the file has no `[election]` and for a diagnostic declaration, which names no
-schema, so the worker never re-derives an absence. When `[election]` is present,
-both its members are required, the required-field discipline resuming inside it.
-`state_store` may be absent because `weaver-state-PRD` section 4
-rules what absence means, the embedded engine with the state member standing. Present, its
-`engine` names which port the deployment elects, as of 2026-09-04: `sqlite` the embedded
-engine. **Every agent has a state member, and `none` retires** (the operator's ruling of
+schema, so the worker never re-derives an absence. When `[election]` is present, both
+its members are required, the required-field discipline resuming inside it.
+`state_store` may be absent because `weaver-state-PRD` section 4 rules what absence
+means, the embedded engine with the state member standing. Present, its `engine` names
+which port the deployment elects, as of 2026-09-04: `sqlite` the embedded engine.
+**Every agent has a state member, and `none` retires** (the operator's ruling of
 2026-12-02): an agent's system prompt is state, state is never a flat file, so every
-agent stands a member, and the member stands the agent's schema however little of it
-the loop reads. `none` is not in the
-grammar, so a declaration electing it refuses `BadValue` naming `state-store.engine`, as
-`[restore]` refuses by name (section 2). **An engine
-this build does not provide refuses at the parse**, `BadValue` naming
+agent stands a member, and the member stands the agent's schema however little of it the
+loop reads. `none` is not in the grammar, so a declaration electing it refuses
+`BadValue` naming `state-store.engine`, as `[restore]` refuses by name (section 2). **An
+engine this build does not provide refuses at the parse**, `BadValue` naming
 `state-store.engine`, which admin answers `ConfigInvalid`, so a declaration electing one
 fails naming the field rather than as an unnamed unknown value. No engine is refused by
-its own name: on
-the operator's ruling of 2026-10-05 (#86) another deployment may provide another engine
-behind the same contract, and the service engine, postgres, is simply not provided here
-since the ruling of 2026-10-02 on #1. Its `database` and `role` left the grammar on the
-operator's ruling of 2026-10-08 on #1, so a declaration carrying either refuses at the
-parse as an unknown field, named by its key. The three are the binding's members: they change only
-across the load boundary, they ride the enter directive resolved, and the load event
-records them, per `weaver-trace-PRD` section 3.1. The enum closes at one, the embedded
-engine, once `none` leaves it, and a further engine is a state act before it is a
-variant. `binding_kind` may be absent because
+its own name: on the operator's ruling of 2026-10-05 (#86) another deployment may
+provide another engine behind the same contract, and the service engine, postgres, is
+simply not provided here since the ruling of 2026-10-02 on #1. Its `database` and `role`
+left the grammar on the operator's ruling of 2026-10-08 on #1, so a declaration carrying
+either refuses at the parse as an unknown field, named by its key. The three are the
+binding's members: they change only across the load boundary, they ride the enter
+directive resolved, and the load event records them, per `weaver-trace-PRD` section 3.1.
+The enum closes at one, the embedded engine, once `none` leaves it, and a further engine
+is a state act before it is a variant. `binding_kind` may be absent because
 `weaver-types-PRD` section 2.1 rules what absence means, a serving binding, on the same
 footing as `state_store` above. The enum is closed at two cases because
 `weaver-agent-PRD` section 6 names exactly two kinds, and a third kind is an apex act
@@ -621,39 +613,38 @@ binding's `sha256` is: a diagnostic declaration carrying it refuses `BadValue` n
 `state-schema`. So the schema's judgment is the serving and `Seeding` inventories'
 alone: a diagnostic inventory skips it, and a diagnostic enter names no schema, so a
 diagnostic member stands no declared table, the preload door's opener carrying no schema
-in this act (`weaver-state-Spec` section 4).
-**`trace_sink` is required under either kind**, and
-briefly was not: an act of 2026-08-24 made it conditional on the reading that a
-diagnostic binding authors nothing, and the operator's ruling of the same date replaced
-that reading with a composition, every binding authoring a record and the kind selecting
-the mechanism rather than the presence, per `weaver-agent-PRD` section 6. What the
-declaration names is a sink, and what the run writes into it follows the kind without
-the field moving. **`tool_set` may be absent** because section 2's tool
-paragraph rules what absence means, no tool offered (#29): it defaults to an empty list
-(`#[serde(default)]` above), so an absent field and an empty list are one declaration,
-and the parse never reads an absence as anything wider. Every
-other field is required. The residual-readout election is what a
-builder will reach to default, to off, and it is exactly the one that must not: an
-operator who stated no readout has not thereby declined it, and admin refusing the load
-is how that operator learns the file is incomplete rather than discovering it in a
-record with no reductions in it. This is why `AgentConfig` derives no `Default` and
-`parse` returns no partial value. **`restore` retires from the declaration**, on the operator's answer of 2026-12-02 to the
-survey's sixth choice: a previous state is loaded through admin-con, by a listing of
-the loadable save points and a restore by name (`weaver-admin-operator-contract`
-section 8.12). A declaration carrying `[restore]` refuses `UnknownField` naming
-`restore` under the unknown-key rule below, as the retired identity keys do, so a key
-left behind never names state. A load restores the manifest's latest, the highest ordinal of admin's manifest
-whose file stands and whose digest matches, per `weaver-admin-Spec` sections 4 and 6,
-and the `restore` verb makes a named save point the latest; with none, state is rebuilt
-from the trace offline. A save point the operator built offline from a record names
-that record and cut inside itself, so a branch from a record is the builder's act.
-**`lifecycle` bounds the graceful unload, and its absence leaves it unbounded**, on the
-operator's ruling of 2026-10-09 recorded on #1. The drain and the wind-down of
-`weaver-admin-Spec` section 3's graceful unload (S4 and S5) are unbounded by default,
-`force-unload` being the recourse (I3). An agent may declare either in an optional
-`[lifecycle]` table: `drain-bound`, the seconds the drain may take from the leave's
-arrival, the quiesce's wait and the turn's finish together, and `wind-down-bound`, the seconds the wind-down turn may take, each a whole
-number of seconds above zero, refusing `BadValue` naming `lifecycle.drain-bound` or
+in this act (`weaver-state-Spec` section 4). **`trace-sink` retires from the
+declaration**, on the operator's approval of 2026-12-17: the trace streams to Weaver Web
+through the weaver-admin service, every run's record alike, and no declaration names
+where it lands (`weaver-admin-Spec` section 5). A declaration that still carries
+`trace-sink` refuses `UnknownField` naming `trace-sink` under the unknown-key rule
+below, as a retired `[restore]` does, which admin answers `ConfigInvalid` naming the
+key. **`tool_set` may be absent** because section 2's tool paragraph rules what absence
+means, no tool offered (#29): it defaults to an empty list (`#[serde(default)]` above),
+so an absent field and an empty list are one declaration, and the parse never reads an
+absence as anything wider. Every other field is required. The residual-readout election
+is what a builder will reach to default, to off, and it is exactly the one that must
+not: an operator who stated no readout has not thereby declined it, and admin refusing
+the load is how that operator learns the file is incomplete rather than discovering it
+in a record with no reductions in it. This is why `AgentConfig` derives no `Default` and
+`parse` returns no partial value. **`restore` retires from the declaration**, on the
+operator's answer of 2026-12-02 to the survey's sixth choice: a previous state is loaded
+through admin-con, by a listing of the loadable save points and a restore by name
+(`weaver-admin-operator-contract` section 8.12). A declaration carrying `[restore]`
+refuses `UnknownField` naming `restore` under the unknown-key rule below, as the retired
+identity keys do, so a key left behind never names state. A load restores the manifest's
+latest, the highest ordinal of admin's manifest whose file stands and whose digest
+matches, per `weaver-admin-Spec` sections 4 and 6, and the `restore` verb makes a named
+save point the latest; with none, state is rebuilt from the trace offline. A save point
+the operator built offline from a record names that record and cut inside itself, so a
+branch from a record is the builder's act. **`lifecycle` bounds the graceful unload, and
+its absence leaves it unbounded**, on the operator's ruling of 2026-10-09 recorded on
+#1. The drain and the wind-down of `weaver-admin-Spec` section 3's graceful unload (S4
+and S5) are unbounded by default, `force-unload` being the recourse (I3). An agent may
+declare either in an optional `[lifecycle]` table: `drain-bound`, the seconds the drain
+may take from the leave's arrival, the quiesce's wait and the turn's finish together,
+and `wind-down-bound`, the seconds the wind-down turn may take, each a whole number of
+seconds above zero, refusing `BadValue` naming `lifecycle.drain-bound` or
 `lifecycle.wind-down-bound` otherwise, an unknown key refusing as every table's does.
 Past a declared bound the harness turns the leave forced, with no `forced_by`, the
 leave's `cause` staying the graceful caller's. Admin's wait for `Left` follows: with
@@ -661,14 +652,13 @@ both declared it is their sum and 150 seconds, and with either absent it has no
 deadline, the phase it would cover being unbounded, per `weaver-admin-Spec` section 3's
 bounds. **The bounds cross to the harness on the enter**: admin alone parses the
 declaration, and the harness, which times the drain and the wind-down, holds no
-declaration, so `EnterPayload` carries the two as admin resolved them,
-`drain_bound` and `wind_down_bound`, each absent where the declaration is silent and
-absence meaning unbounded, not a default for an older writer. The harness reads them
-from the enter, its only source, and answers them back on `Observe` (`LoadFacts`, section
-4.2), from which admin's unload reads its own deadline, so the two sides agree by
-construction. The table changes no elected
-behaviour beyond the two bounds and joins no other member; the parser's change and the
-enter's two members are the code act's.
+declaration, so `EnterPayload` carries the two as admin resolved them, `drain_bound` and
+`wind_down_bound`, each absent where the declaration is silent and absence meaning
+unbounded, not a default for an older writer. The harness reads them from the enter, its
+only source, and answers them back on `Observe` (`LoadFacts`, section 4.2), from which
+admin's unload reads its own deadline, so the two sides agree by construction. The table
+changes no elected behaviour beyond the two bounds and joins no other member; the
+parser's change and the enter's two members are the code act's.
 
 **`turn-context` retires**, on the operator's ruling of 2026-12-02: "That's context
 management. And context within the rules of context management is KV cache management.
@@ -716,44 +706,6 @@ kebab-case election above. **A divergence of shape among them is a defect agains
 section** rather than a choice a reader makes, per G5, and unifying the types is not
 owed: it would cost `weaver-trace` a no-dependency property that is load bearing for its
 own reasons in order to buy a name.
-
-**`trace-sink` names a sink and not only a path.** A file, a pipe, or a socket are
-all conforming sinks, per `weaver-admin-operator-contract` section 3, so the field
-carries a discriminated shape and admin opens by the discriminant. A bare path
-would force admin to guess from the filesystem what the operator meant, and the
-guess is wrong exactly when the operator meant a named pipe that does not exist
-yet, which is the discriminant's whole argument. **The sink's directory is the agent's
-territory**, whatever the kind, on the operator's ruling of 2026-10-07 on #1: admin
-refuses a declaration whose sink stands elsewhere, `ConfigInvalid` naming `trace-sink`,
-per `weaver-admin-Spec` section 9.
-
-**Admin is the field's one reader**, per `weaver-admin-Spec` section 5's assertion that
-the sink path dies at its one open site and issue #311: the harness receives the opened
-descriptor over the coordination socket and never the path, so the name this field
-carries reaches no process but admin's, and the harness charter's sentence that the
-agent is never told it is the same fact from the other side.
-
-```graph
-node: types-trace-sink-discriminated
-kind: assertion
-tag: review
-
-edge: asserts
-from: weaver-types
-to: types-trace-sink-discriminated
-
-edge: grounds
-from: types-trace-sink-discriminated
-to: axiom-contract-is-a-complete-interface
-```
-
-**`File` and `Pipe` carry a creation flag and `Socket` does not, and the
-asymmetry has a reason rather than an oversight.** Admin can create either of the
-first two, an empty file or a `mkfifo`, and the charter's validate step reads the
-flag to decide whether a missing sink refuses the load or is made. A socket sink
-is different in kind: admin connects to it and something on the operator's side
-must already be listening, so a creation flag would promise an act admin cannot
-perform. A missing socket sink therefore always refuses.
 
 **`ModelBinding` carries the artifact and the devices it is assigned to, and
 the devices are a set.**
@@ -978,12 +930,12 @@ from: weaver-types
 to: types-config-parse-total
 ```
 
-What admin adds beyond the parse is
-existence where admin holds custody, that the model artifact is named, the sink
-exists or its creation flag is set, and the boundary is as the operator wrote it,
-per `weaver-admin-PRD` section 4.3, whether the artifact resolves being the SPU's
-to answer at admission under the agent's identity. The parse answers well-formed
-and the checks answer real, and this crate owns the first only.
+What admin adds beyond the parse is existence where admin holds custody, that the model
+artifact is named, the weaver-admin service's socket stands for the record's intake, and
+the boundary is as the operator wrote it, per `weaver-admin-PRD` section 4.3, whether
+the artifact resolves being the SPU's to answer at admission under the agent's identity.
+The parse answers well-formed and the checks answer real, and this crate owns the first
+only.
 
 **A field no organ registered refuses rather than being ignored.** Unknown is measured
 against the declared surface, per `weaver-types-PRD` section 2.1. **The derive this
@@ -1626,134 +1578,29 @@ predicate is weakened. The second is named here because the rule is defined here
 and owed by `weaver-gate-Spec`, which is the G7 shape read forward rather than a
 test this crate can pretend to run.
 
-### 3.1 The boundary file, the trace door's wire, and a change's cause
+### 3.1 A change's cause
 
 **Admin's lifecycle has no wire of its own**, on the operator's rulings of 2026-10-03 on
 #50: a caller that is not the operator at the shell reaches the verbs through a sudo
 rule the operator installs, which grants the weaver-admin account the agent's fixed
 `weaver-admin` command lines and reads nothing else from the caller, per
-`weaver-admin-Spec` section 2.
-What crosses is the command line the rule names and the one `lifecycle-answer` or
-`lifecycle-refusal` object it prints, the floor's existing shapes, so this section
-carries no request type for it. **The trace door has one**, and the boundary file and a
-change's cause are the two other shapes the act adds.
+`weaver-admin-Spec` section 2. What crosses is the command line the rule names and the
+one `lifecycle-answer` or `lifecycle-refusal` object it prints, the floor's existing
+shapes, so this section carries no request type for it. A change's cause is the one
+shape it adds.
 
 ```rust
-pub struct BoundaryFile {
-    pub trace_reader: String,
-}
-
-pub struct TraceRequest {
-    pub offset: u64,
-    pub prior_digest: Option<String>,
-}
-
-pub struct TraceHeader {
-    pub device: u64,
-    pub inode: u64,
-    pub length: u64,
-    pub birth_ns: Option<i128>,
-}
-
-pub struct TraceLine {
-    pub trace_stream: TraceControl,
-}
-
-pub enum TraceControl {
-    Header(TraceHeader),
-    Heartbeat { wall_ms: u64 },
-    Truncated { size: u64 },
-}
-
 pub struct Cause {
     pub uid: u32,
 }
 ```
 
-**`BoundaryFile` is the agent's `roles.toml`, and it keeps only the trace door's
-half**, on the operator's rulings of 2026-10-03 on #50 and #63. The lifecycle half
-#63 drafted, a map of role groups to verbs, does not return: who may issue which verb is
-the sudo rule's, the box's own boundary, and never a file admin reads. What stays is the
-one `trace_reader` the trace relay admits, in a root-owned file in the agent's root,
-`/etc/weaver/admin/<agent>/roles.toml`, required, an unknown key refused. **It is read
-by `parse_boundary`**, behind the `config` feature beside `parse`, a total parse like
-the declaration's, `fn parse_boundary(source: &str) -> Result<BoundaryFile,
-ConfigError>`, kept apart from it because the file is boundary and never constitution,
-per `weaver-admin-Spec` section 9. **The trace reader is a user, and only a user**, on
-the operator's ruling of 2026-10-03 on #50: the weaver-admin account `weaver-admin`,
-under which `weaver-admin-service` dials the door for the box's admin-con account, on the
-operator's rulings of 2026-11-26, per `weaver-admin-Spec` section 2 and
-`weaver-admin-operator-contract` section 8.5. A
-group would admit every member of it to the agent's whole record, and a
-bare name that could resolve to a user and a group of the same name is what an explicit
-kind once guarded against, so the kind is fixed instead. The relay admits that uid
-alone. **The name
-resolves at `validate` and `load`**: a reader that is the agent's or its state member's
-account refuses, per `weaver-admin-PRD` section 7's rule that no grant names the agent,
-so the agent never reaches its own record through the boundary, and a reader that does
-not hold the agent's access group `weaver-<agent>-admin`, which the trace socket is
-grouped to, refuses too, a reader the filesystem would turn away before the relay's
-credential check runs being a door that cannot open.
-
-```toml
-trace-reader = "weaver-admin"
-```
-
-**The door's framing is lines on a stream socket.** The reader sends exactly one
-request: one `TraceRequest` as a JSON object on one line ending in a newline, at most
-4096 bytes with the newline, within five seconds of the connection. A request that is
-longer, ends without a newline, does not parse, or arrives late is refused and logged
-and the connection closed, and the relay reads nothing after the newline. Every line
-the relay writes ends in a newline: the header, the trace's own lines, which already
-end in one, and each control line.
-
-**`TraceRequest` names where the stream starts**: a byte offset that falls on a record
-boundary, and the sha256 hex of the record that ends at that offset, the record's bytes
-from the start of its line through its terminating newline, absent only at offset zero.
-The relay refuses a position whose prior record does not hash to the digest, so a reader
-resuming after a rotation or a truncation learns that its position no longer names the
-record it read rather than receiving bytes from another file. **The stream is a
-`TraceHeader` line and then the trace's own lines exactly as written**, on the
-operator's ruling of 2026-10-03 on #63's fourth question: the header names the file's
-identity, its device, inode and birth time in nanoseconds since the epoch, so a reader
-holds what it is reading. **The birth time is absent where the filesystem reports
-none**, on #73's fourth item: never zero, which would let a reused device and inode read
-as the same file, and a reader holding no birth time to compare leans on the position's
-digest, which a different file fails.
-**The header names the file's length at the relay's size read** (#88): `length` is the
-byte offset of the end of the last record complete when the relay read the file's size,
-from the descriptor it holds, once the request's position verified: the byte after the
-last newline before that size. A last line still being written at the read is not
-counted, so the offset stops before it, and an empty file, or one holding no complete
-record, names 0. It is a record boundary like every offset on this wire. Every record
-past it completed at or after the read, and a record in progress at the read lies past
-it. **For a reader it is a lower bound**: a record past `length` may have completed
-before the header reached the reader, or before the reader's next act, since the file
-keeps growing after the read. For the backfill and the replay's boundary (#88's first
-two measures, "everything the file held at that moment"), the read is the moment. A
-reader bounding an act of its own (the third) places the act by the trace's own events,
-the act's event, never by `length` alone. A reader wanting a boundary mid-stream asks
-again: the newest connection replaces the old, so a reconnect yields a fresh header.
-At the end of the file the stream keeps following,
-with a heartbeat line while idle. **Every line the stream adds is a `TraceLine`**, so
-the reader in another repository parses one fixed shape: a JSON object whose one member
-is `trace_stream`, holding a `TraceControl` externally tagged by case, which no trace
-event carries, the envelope having no such member. The three lines are
-`{"trace_stream":{"header":{"device":...,"inode":...,"length":...,"birth_ns":...}}}`
-first,
-`{"trace_stream":{"heartbeat":{"wall_ms":...}}}` while idle, and
-`{"trace_stream":{"truncated":{"size":...}}}` when the run's file shrinks below the
-stream's position, which leaves its identity unchanged. **No line reports the sink's
-path naming another file**: the relay holds the run's file by descriptor and never its
-path, which dies at section 5's open, so it cannot see a rotation, and a rotation
-changes nothing it reads. A reader learns of one at the next run, whose header names the
-new file's identity. **After `truncated` the stream ends**, and the reader resumes with
-a new request from offset zero, so no follower stays positioned past the end of a file
-that was rewritten. The check is the file's size against the stream's position, so a
-file truncated and grown back past that position between two checks goes unseen until
-the reader's next request, whose digest check then refuses the stale position, and that
-regrowth is the check's blind spot, named rather than hidden. Every other line is the
-trace's own, byte for byte.
+**The boundary file and the trace door's wire retire**, on the operator's approval of
+2026-12-17. `BoundaryFile`, the agent's `roles.toml` with its one `trace-reader`,
+`parse_boundary`, and the door's `TraceRequest`, `TraceHeader`, `TraceLine` and
+`TraceControl` leave this crate with the door and its relay: the trace streams to Weaver
+Web through the weaver-admin service, whose feed is `weaver-admin-operator-contract`
+section 8.5's own and draws nothing from this crate.
 
 **`Cause` is who changed the agent, and it is the uid sudo reports and nothing else**,
 on the operator's ruling of 2026-10-03 on #50: admin reads it from sudo's own
@@ -2638,7 +2485,6 @@ pub struct EnterPayload {
     pub reset: Option<Reset>,
     pub stack: BTreeMap<String, String>,
     pub declaration: String,
-    pub boundary: String,
     pub cause: Cause,
     pub operator: u32,
     pub library_path: Option<String>,
@@ -2778,12 +2624,13 @@ that an unclean stop resets to the latest known-good save point and records the 
 admin resolves it from its own clean-unload marker, per `weaver-admin-Spec` section 4,
 naming the prior run and the reason, `NoCleanUnload` where the marker says the run never
 unloaded cleanly, `ForcedUnload` where admin's `force-unload` ended it and its leave
-save point could not be taken (A3.2, and `weaver-admin-Spec` section 3, I4), `UnitFailed` having retired with the unit it read on 2026-10-03 (#50),
-and the harness authors the reset event from it. It never carries the save point's path,
-which admin read under its own custody and the harness has no business holding, on the
-same discipline as the sink. The harness names the save point on the load event, its
-last turn a recorded fact that numbers nothing, a restoring run's turns starting at one
-per `weaver-harness-Spec` section 6.1, without opening anything, the save point having
+save point could not be taken (A3.2, and `weaver-admin-Spec` section 3, I4),
+`UnitFailed` having retired with the unit it read on 2026-10-03 (#50), and the harness
+authors the reset event from it. It never carries the save point's path, which admin
+read under its own custody and the harness has no business holding, on the same
+discipline as the sink. The harness names the save point on the load event, its last
+turn a recorded fact that numbers nothing, a restoring run's turns starting at one per
+`weaver-harness-Spec` section 6.1, without opening anything, the save point having
 reached the member by descriptor at the spawn per `weaver-admin-Spec` section 6. `stack`
 is the digests of the organ binaries admin started and of the agent's SPU and the gate
 it hands the worker to fork, keyed by the binary's name, so the load event names the
@@ -2792,34 +2639,30 @@ beside it, per `weaver-trace-PRD` section 3.1. Both are admin's facts and the ha
 authors them as it authors the store's. **`declaration` rides beside them as of
 2026-09-04**, the digest of the declaration file as admin read it at the inventory, so
 the harness names it on the load event and answers it to an observation without holding
-the file, per issue #435. **`boundary` and `cause` ride beside them as of 2026-10-03**,
-on the operator's rulings on #50 and #63: `boundary` is the sha256 hex of the agent's
-`roles.toml` as admin read it at the inventory, which the harness copies onto the load
-event as a member marked boundary and never constitution, so each run's record declares
-who could read it without the boundary file joining the tuple or the declaration's
-digest. `cause` is section 3.1's `Cause`, which the harness records on the load event,
-as the `Leave` and `Stop` directives' own causes are recorded on the unload and stop
-events. **No prompt rides a load's enter, in bytes or by digest**, on the operator's
-ruling of 2026-10-06 (#1): the system prompt is state, entered through admin's `install-state`
-verb on the operator's ruling of 2026-12-02 (`weaver-admin-Spec`) and held by the
-member, so a load's enter names no file and admin reads none at a load, and the record
-of which prompt was in force is the `message.system` event the `Seeding` run authors, per
-`weaver-trace-Spec` section 3. **`operator` rides the enter as of 2026-10-06**, the uid
-the root's `operator` key names, per `weaver-admin-Spec` section 9; it is admin's
-fact, copied from the root and read from no deployment by
-the harness. **`turn_context` rides the enter as of 2026-11-10** (#423), the
-declaration's election resolved by admin, `continuous` where the declaration is silent,
-and required on the wire, per section 2's `turn-context`. **`wires` rides the enter as
-of 2026-11-26**, the loop admin found standing in the agent's own folder
-(`weaver-admin-Spec` section 4): the wire file's path as admin read it, and `sha256`,
-the lowercase hex sha256 of the bytes it read, which the relay compares with the
-runner's `hello` (`weaver-harness-loop-contract`). It is absent under a diagnostic binding
-alone, never null: a serving binding with no loop folder is refused before the enter. An
-unknown member of it refuses. The interpreter and the grant are not in it: the launcher
-reads them from the grant file the stack laid (`weaver-harness-Spec` section 2.5).
-**`loops` rides the enter from the operator contract's version 10** (`weaver-admin-Spec`
-section 4, several loops, by name), beside `wires`: an array of every laid loop, 1 to
-`LOOPS_LAID` (8), in name order, each a `LaidLoop`,
+the file, per issue #435. **`cause` rides beside them as of 2026-10-03**, on the
+operator's rulings on #50: `cause` is section 3.1's `Cause`, which the harness records
+on the load event, as the `Leave` and `Stop` directives' own causes are recorded on the
+unload and stop events. **No prompt rides a load's enter, in bytes or by digest**, on
+the operator's ruling of 2026-10-06 (#1): the system prompt is state, entered through
+admin's `install-state` verb on the operator's ruling of 2026-12-02
+(`weaver-admin-Spec`) and held by the member, so a load's enter names no file and admin
+reads none at a load, and the record of which prompt was in force is the
+`message.system` event the `Seeding` run authors, per `weaver-trace-Spec` section 3.
+**`operator` rides the enter as of 2026-10-06**, the uid the root's `operator` key
+names, per `weaver-admin-Spec` section 9; it is admin's fact, copied from the root and
+read from no deployment by the harness. **`turn_context` rides the enter as of
+2026-11-10** (#423), the declaration's election resolved by admin, `continuous` where
+the declaration is silent, and required on the wire, per section 2's `turn-context`.
+**`wires` rides the enter as of 2026-11-26**, the loop admin found standing in the
+agent's own folder (`weaver-admin-Spec` section 4): the wire file's path as admin read
+it, and `sha256`, the lowercase hex sha256 of the bytes it read, which the relay
+compares with the runner's `hello` (`weaver-harness-loop-contract`). It is absent under
+a diagnostic binding alone, never null: a serving binding with no loop folder is refused
+before the enter. An unknown member of it refuses. The interpreter and the grant are not
+in it: the launcher reads them from the grant file the stack laid (`weaver-harness-Spec`
+section 2.5). **`loops` rides the enter from the operator contract's version 10**
+(`weaver-admin-Spec` section 4, several loops, by name), beside `wires`: an array of
+every laid loop, 1 to `LOOPS_LAID` (8), in name order, each a `LaidLoop`,
 `{"name","file","sha256","max_decodes"}`, the name under the grammar `[a-z0-9-]{1,64}`
 other than `wires`, `file` the wire file's path as admin read it, as `wires` names it,
 `sha256` the lowercase hex sha256 of the bytes admin read, and `max_decodes` from 1 to
@@ -2901,11 +2744,11 @@ it in the agent's cgroup, are this same case's second fact, widened rather than 
 variant of their own, since the caller's recourse is the same `unload`.
 
 **`State` carries the run's constituents where admin found any**, per
-toddwbucy/WeaverWeb#15: every pid holding the run lock's description, the worker, the
-state member and the relay, which `show` adds from the holder scan the escalation
-already runs, so a caller can check each sits in its own containment. It is admin's
-fact and never the harness's, absent from the observation the harness answers and
-wherever no run holds the lock, and empty is absent on the wire.
+toddwbucy/WeaverWeb#15: every pid holding the run lock's description, the worker and the
+state member, which `show` adds from the holder scan the escalation already runs, so a
+caller can check each sits in its own containment. It is admin's fact and never the
+harness's, absent from the observation the harness answers and wherever no run holds the
+lock, and empty is absent on the wire.
 
 **`InTransition` is an answer, not a state**, on the same ruling: `show` answers it
 where another invocation holds the agent's invocation lock, a load or an unload in
@@ -4079,13 +3922,10 @@ total, so those three ground in nothing. **Thirteen claims grounding in no invar
 the expected result and not a gap**, per Document Format section 4: a floor crate is
 mostly representation, and representation is what the invariants are not about.
 
-The two edges to the contract invariant are the ones worth stating rather than
-leaving to be read. The wire enums are exhaustive so that every case a contract
-can return reaches a match loudly, which is that invariant's completeness enforced
-at the type level rather than asserted in prose. The sink is a discriminated shape
-rather than a bare path for the same reason at the vocabulary layer: a bare path
-is vocabulary without meaning, and the consumer would have to guess what the
-operator meant, which is the guess the discriminant exists to refuse.
+The two edges to the contract invariant are the ones worth stating rather than leaving
+to be read. The wire enums are exhaustive so that every case a contract can return
+reaches a match loudly, which is that invariant's completeness enforced at the type
+level rather than asserted in prose.
 
 **Where the assertion records sit, and which of these this crate declares.**
 The records are at the clauses that argue the claims, across sections 1 through
@@ -4188,9 +4028,6 @@ the claim divides are both open and section 6 carries them together.
 
 ## 6. Open elections
 
-- **The trace door's wire, opened 2026-10-02 on #50 and ruled 2026-10-03 on #50 and
-  #63.** Section 3.1 fixes the boundary file, the stream's framing and its control
-  lines, and the cause. What stays the code act's is the heartbeat's interval.
 - **`Generation`'s shape settled at section 4.4 and this bullet retires with it.**
   What the harness consumes is shaped in the floor, per that section, and the
   measurement splices because nothing
