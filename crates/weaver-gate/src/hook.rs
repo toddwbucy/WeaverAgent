@@ -404,14 +404,23 @@ fn peer_identity(stream: &UnixStream, first: usize, cap: usize) -> Option<PeerId
         nix::sys::socket::getsockopt(&stream.as_fd(), nix::sys::socket::sockopt::PeerCredentials)
             .ok()?;
     let supplementary = peer_groups(stream, first, cap)?;
-    let mut groups = std::collections::BTreeSet::from_iter(supplementary);
-    groups.insert(credential.gid());
     Some(PeerIdentity {
         uid: credential.uid(),
         gid: credential.gid(),
         pid: credential.pid(),
-        groups: groups.into_iter().collect(),
+        groups: identity_groups(credential.gid(), supplementary),
     })
+}
+
+/// The primary gid and the supplementary groups, each once, ascending. The
+/// kernel's supplementary list holds the primary gid only where the process
+/// kept it there: a daemon that drops its supplementary groups and runs under
+/// its primary group G reports none, and is still admitted on G
+/// (`weaver-types-Spec` section 3).
+fn identity_groups(primary: u32, supplementary: Vec<u32>) -> Vec<u32> {
+    let mut groups = std::collections::BTreeSet::from_iter(supplementary);
+    groups.insert(primary);
+    groups.into_iter().collect()
 }
 
 /// The peer's supplementary groups, read with `SO_PEERGROUPS` into a buffer of

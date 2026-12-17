@@ -124,3 +124,13 @@ fn a_failed_groups_read_gives_no_identity() {
     assert!(peer_identity(&near, GROUPS_FIRST, NGROUPS_MAX).is_some());
     assert_eq!(peer_identity(&near, 1, 1), None);
 }
+
+/// **The primary gid is among the groups even where the kernel's list omits
+/// it**, as it does for a process that dropped its supplementary groups, and
+/// each group stands once, ascending. Perturbation: leave the primary gid out
+/// and the first assertion fails; collect without the set and the second does.
+#[test]
+fn the_primary_gid_is_among_the_groups_each_once_ascending() {
+    assert_eq!(identity_groups(7, Vec::new()), vec![7]);
+    assert_eq!(identity_groups(7, vec![9, 3, 7, 3]), vec![3, 7, 9]);
+}
