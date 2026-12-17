@@ -186,7 +186,7 @@ fn row_count(answer: &str) -> usize {
 /// `more` false at the stop.
 #[test]
 fn the_query_answer_stays_inside_its_bound() {
-    let mut store = template_1(&format!(
+    let mut store = template_1(
         r#"
 [[query]]
 name = "crossed"
@@ -195,8 +195,8 @@ sql = "SELECT a.value, b.value FROM entries a, entries b ORDER BY a.key, b.key"
 [[query]]
 name = "first_past"
 sql = "SELECT key AS a, key AS b FROM entries WHERE length(key) = 40000"
-"#
-    ));
+"#,
+    );
     let long = format!("\"{}\"", "v".repeat(1000));
     let keys: Vec<String> = (0..10).map(|n| format!("k{n}")).collect();
     // A `text` column of 40,000 bytes, which `first_past` selects twice.
