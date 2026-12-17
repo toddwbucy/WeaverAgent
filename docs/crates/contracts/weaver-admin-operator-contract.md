@@ -2155,8 +2155,10 @@ version 10 answers an older connection's `install_prompt` and `seed_state`, whic
   append names, in a `FROM` list or after a `JOIN`, and whose select lists hold no
   `origin`, `*` or `t.*`, refuses `SchemaRefused` naming `grammar` with `field`
   `query.<n>`, the query's place (`state-management-spec-15` VB-APPEND,
-  `weaver-admin-Spec` section 4), and the member's proof stays the exact
-  judgment. A laid
+  `weaver-admin-Spec` section 4). The reading leans to refusal, and the member's proof
+  at open stays the final judge: a query the reading admits and the proof refuses lays,
+  then refuses the first load, and the admin Spec names the forms only the proof
+  catches. A laid
   file whose query does not prove refuses the first serving `load` or `install_state`
   that stands the member, the member answering `restored` with
   `query-refused: <name>`, and a laid schema is never replaced. The remedy is a new

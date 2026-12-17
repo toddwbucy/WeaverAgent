@@ -826,47 +826,6 @@ fn ledger_with(queries: &[&str]) -> Vec<u8> {
     source.into_bytes()
 }
 
-/// **A named query that reads a table some named append names selects its
-/// `origin`** (`state-management-spec-15` VB-APPEND, `weaver-admin-Spec`
-/// section 4): admin's reading of the statement's text finds the table in a
-/// `FROM` list or after a `JOIN`, and refuses where no select list holds
-/// `origin`, `*` or `t.*`. A table no append names, a string literal and a
-/// comment are not reads. Perturbations: read no `JOIN`, take `count(*)` for
-/// a star item, or read inside a literal, and its case answers wrong.
-#[test]
-fn a_query_reading_an_appended_table_selects_its_origin() {
-    let hides = |sql: &str| {
-        super::query_hiding_origin(
-            &weaver_types::parse_schema(&ledger_with(&[sql])).expect("the schema parses"),
-        )
-        .is_some()
-    };
-    for sql in [
-        "SELECT body FROM ledger",
-        "SELECT count(*) FROM ledger",
-        "SELECT o.k FROM other o JOIN ledger l ON l.body = o.k",
-        "SELECT o.k FROM other o LEFT JOIN main.ledger l ON 1",
-        "SELECT body FROM \"Ledger\"",
-        "SELECT body FROM other, ledger",
-        "SELECT k FROM other WHERE k IN (SELECT body FROM ledger)",
-    ] {
-        assert!(hides(sql), "refused: {sql}");
-    }
-    for sql in [
-        "SELECT origin, body FROM ledger",
-        "SELECT * FROM ledger",
-        "SELECT l.* FROM ledger l",
-        "SELECT DISTINCT * FROM ledger",
-        "SELECT body AS b, l.origin FROM ledger l",
-        "SELECT k FROM other",
-        "SELECT 'from ledger' AS t",
-        "-- FROM ledger\nSELECT k FROM other",
-        "/* JOIN ledger */ SELECT k FROM other",
-    ] {
-        assert!(!hides(sql), "admitted: {sql}");
-    }
-}
-
 /// **The lay refuses such a query as the grammar refuses a member**, naming
 /// the query's place, nothing written (the planning seat's answer of
 /// 2026-12-17: no new cause). The member's proof at open stays the backstop.

@@ -1,0 +1,54 @@
+# Named queries over schema-query-probes.toml, one a line:
+#   name|member|admin|sql
+# `member` is the state member's proof at open (weaver-state-Spec section 3),
+# the final judge; `admin` is lay-schema's reading of the text
+# (weaver-admin-Spec section 4). Each crate's test asserts its own column.
+# The two agree on every line but a `gap-` one: `gap-admits-` where the
+# reading admits what the proof refuses (the schema lays and its first load
+# refuses), `gap-refuses-` where it refuses what the proof admits (the
+# producer rewrites the query). `\n` in the sql is a line feed.
+plain-origin|admit|admit|SELECT origin, body FROM ledger
+no-origin|refuse|refuse|SELECT body FROM ledger
+count-star|refuse|refuse|SELECT count(*) FROM ledger
+star|admit|admit|SELECT * FROM ledger
+qualified-star|admit|admit|SELECT l.* FROM ledger l
+distinct-star|admit|admit|SELECT DISTINCT * FROM ledger
+qualified-origin|admit|admit|SELECT body AS b, l.origin FROM ledger l
+origin-renamed|admit|admit|SELECT origin AS o FROM ledger
+other-only|admit|admit|SELECT k FROM other
+literal-names-ledger|admit|admit|SELECT 'from ledger' AS t
+line-comment|admit|admit|-- FROM ledger\nSELECT k FROM other
+block-comment|admit|admit|/* JOIN ledger */ SELECT k FROM other
+join-hides|refuse|refuse|SELECT o.k FROM other o JOIN ledger l ON l.body = o.k
+left-join-schema|refuse|refuse|SELECT o.k FROM other o LEFT JOIN main.ledger l ON 1
+quoted-name|refuse|refuse|SELECT body FROM "Ledger"
+backtick-name|refuse|refuse|SELECT body FROM `ledger`
+bracket-name|refuse|refuse|SELECT body FROM [ledger]
+origin-after-from|refuse|refuse|SELECT body FROM ledger WHERE origin = 'operator' ORDER BY origin
+comma-list|refuse|refuse|SELECT body FROM other, ledger
+in-subquery|refuse|refuse|SELECT k FROM other WHERE k IN (SELECT body FROM ledger)
+paren-table|refuse|refuse|SELECT body FROM (ledger)
+paren-in-list|refuse|refuse|SELECT k FROM other, (ledger)
+cte-hides|refuse|refuse|WITH c AS (SELECT * FROM ledger) SELECT body FROM c
+subquery-alias-column|refuse|refuse|SELECT x.body FROM (SELECT * FROM ledger) x
+other-star-join|refuse|refuse|SELECT other.* FROM other JOIN ledger ON 1
+origin-in-function|refuse|refuse|SELECT length(origin) FROM ledger
+literal-as-origin|refuse|refuse|SELECT 1 AS origin, body FROM ledger
+union-second-arm|refuse|refuse|SELECT body FROM ledger UNION SELECT origin FROM ledger
+union-first-arm|admit|admit|SELECT origin FROM ledger UNION SELECT origin FROM ledger
+alias-named-as-table|admit|admit|SELECT k FROM other AS ledger
+bare-alias-named-as-table|admit|admit|SELECT k FROM other ledger
+cte-named-as-table|admit|admit|WITH ledger AS (SELECT 1 AS x) SELECT x FROM ledger
+cte-carries-origin|admit|admit|WITH c AS (SELECT origin, body FROM ledger) SELECT origin, body FROM c
+subquery-carries-origin|admit|admit|SELECT x.origin FROM (SELECT origin FROM ledger) x
+star-over-narrow-subquery|refuse|refuse|SELECT * FROM (SELECT body FROM ledger)
+other-origin|refuse|refuse|SELECT other.origin, k FROM other JOIN ledger ON 1
+negated-origin|refuse|refuse|SELECT -origin FROM ledger
+string-aliased-origin|refuse|refuse|SELECT 'a' origin FROM ledger
+table-function|admit|admit|SELECT value FROM json_each('[1]')
+join-group|refuse|refuse|SELECT k FROM (other JOIN ledger ON 1)
+join-group-star|admit|admit|SELECT * FROM (other JOIN ledger ON 1)
+gap-refuses-scalar-subquery|admit|refuse|SELECT (SELECT origin FROM ledger LIMIT 1) AS origin FROM other
+gap-refuses-star-over-full-subquery|admit|refuse|SELECT * FROM (SELECT * FROM ledger)
+gap-admits-literal-origin-in-subquery|refuse|admit|SELECT origin FROM (SELECT 'x' AS origin, body FROM ledger)
+gap-admits-ambiguous-origin|refuse|admit|SELECT origin FROM other JOIN ledger ON 1

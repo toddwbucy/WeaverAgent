@@ -1330,13 +1330,14 @@ that differs:
   some of them and not all refuses `BadValue` naming `table`. A refusal carries its kind
   and its field and no message, so it does not name the table missing. A file with none
   of them reads, and its loops' lookups find no row.
-- **The parse does not refuse a file that declares no `routes`.** Every laid schema
-  declares it (`state-management-spec-15` VB-ROUTE), but a laid file is parsed at every
-  inventory, and a file laid before `routes` must still read so that its agent can be
-  replaced as a new one. Admin's `lay-schema` refuses such a file where its frame asks
-  for `routes`, on a connection of version 9, and a serving inventory refuses it once
-  D1 lands, each naming `routes` (`weaver-admin-Spec` section 4). The floor holds that
-  judgement too, so both read it alike: `SchemaFile::declares_routes`.
+- **The parse does not refuse a file that declares no `routes`.** Every schema laid
+  from version 9 declares it (`state-management-spec-15` VB-ROUTE), but a laid file is
+  parsed at every inventory, and a file laid without `routes` must still read so that
+  its agent can be replaced as a new one. Admin's `lay-schema` refuses such a file
+  where its frame asks for `routes`, on a connection of version 9, and a serving
+  inventory refuses it once D1 lands, each naming `routes` (`weaver-admin-Spec` section
+  4). The floor holds that judgement too, so both read it alike:
+  `SchemaFile::declares_routes`.
 - **The values in their rows are the laying's checks**, not the parse's
   (`state-management-spec-15` sections 1, 2, 3, 4 and 7). The floor holds those checks
   as one pure module, so admin at the laying and the harness at load run the same ones

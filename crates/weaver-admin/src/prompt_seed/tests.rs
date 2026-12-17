@@ -1218,8 +1218,9 @@ fn a_key_of_two_columns_is_its_two_values_together() {
     );
 }
 
-/// The nine tables, beside a `ledger` table a named append names. The grammar
-/// holds such a table's `origin` a required `text` column.
+/// The nine tables, beside a `ledger` table a named append names, whose
+/// `origin` the grammar holds a required `text` column, and a `plain` table
+/// no append names that has an `origin` column of its own.
 fn nine_and_ledger() -> weaver_types::SchemaFile {
     let mut source =
         include_str!("../../../weaver-types/tests/fixtures/schema-nine-tables.toml").to_string();
@@ -1230,6 +1231,9 @@ fn nine_and_ledger() -> weaver_types::SchemaFile {
         "[[table.column]]\nname = \"body\"\ntype = \"text\"\nrequired = true\n",
         "[[append]]\nname = \"note_it\"\ntable = \"ledger\"\n",
         "binding = [{ column = \"origin\", input = \"origin\" }, { column = \"body\", input = \"received\" }]\n",
+        "[[table]]\nname = \"plain\"\nkey = \"id\"\n",
+        "[[table.column]]\nname = \"id\"\ntype = \"integer\"\nrequired = true\n",
+        "[[table.column]]\nname = \"origin\"\ntype = \"text\"\nrequired = false\n",
     ));
     weaver_types::parse_schema(source.as_bytes()).expect("the nine and the ledger parse")
 }
@@ -1339,17 +1343,25 @@ fn install_state_runs_the_checks_of_the_nine_and_refuses_tables_refused() {
 /// `TablesRefused` naming the table, the row, the check `origin` and the
 /// column `origin`, and the bytes are never rewritten. An absent or `null`
 /// origin refuses first by the rows' own rule, the column being required by
-/// the grammar, `PromptRefused` naming `entries`. Perturbation: admit any
-/// non-empty origin, and the two cases pass.
+/// the grammar, `PromptRefused` naming `entries`. The row is counted across
+/// the table's parts, a value's case counts, and a table no append names is
+/// not judged so, whatever its `origin` holds. Perturbations: admit any
+/// non-empty origin, compare without case, number the rows per part, or
+/// judge every table with an `origin` column, and a case fails.
 #[test]
 fn an_appended_tables_rows_carry_origin_operator() {
     let mut inventory = schema_inventory();
     inventory.schema = Some(nine_and_ledger());
-    let judge = |spelling: &str| {
-        let entries = StateEntries::of(vec![weaver_types::write_grammar::SeedEntry {
-            key: "ledger".into(),
-            spelling: spelling.into(),
-        }]);
+    let judge_entries = |entries: &[(&str, String)]| {
+        let entries = StateEntries::of(
+            entries
+                .iter()
+                .map(|(key, spelling)| weaver_types::write_grammar::SeedEntry {
+                    key: (*key).into(),
+                    spelling: spelling.clone(),
+                })
+                .collect(),
+        );
         judge_table_entries(
             &inventory,
             Some(&entries),
@@ -1357,6 +1369,7 @@ fn an_appended_tables_rows_carry_origin_operator() {
             || Ok(principal()),
         )
     };
+    let judge = |spelling: &str| judge_entries(&[("ledger", spelling.to_string())]);
     let refused = |row: u64| {
         Err(LifecycleRefusal::TablesRefused {
             cause: weaver_types::TablesInput::Check,
@@ -1383,7 +1396,27 @@ fn an_appended_tables_rows_carry_origin_operator() {
     for (row, why) in [
         (r#"{"id":2,"origin":"","body":"b"}"#, "empty"),
         (r#"{"id":2,"origin":"model","body":"b"}"#, "another origin"),
+        (r#"{"id":2,"origin":"Operator","body":"b"}"#, "another case"),
     ] {
         assert_eq!(judge(&format!("[{operator},{row}]")), refused(1), "{why}");
     }
+    assert_eq!(
+        judge_entries(&[
+            ("ledger", format!(r#"{{"parts":2,"rows":[{operator}]}}"#)),
+            (
+                "ledger.2",
+                r#"[{"id":2,"origin":"model","body":"b"}]"#.into()
+            ),
+        ]),
+        refused(1),
+        "the second part's first row is the table's row 1"
+    );
+    assert_eq!(
+        judge_entries(&[(
+            "plain",
+            r#"[{"id":1,"origin":"model"},{"id":2,"origin":""}]"#.into()
+        )]),
+        Ok(()),
+        "a table no append names keeps its origin unjudged"
+    );
 }

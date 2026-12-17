@@ -1993,7 +1993,13 @@ Then, in order:
      is written, and the answer names `again` true.
    - **The file stands with these bytes and the declaration names no schema**, which a
      lay stopped between its two writes leaves: the key is written (step 6), and the
-     file is left as it stood.
+     file is left as it stood. Step 3's judgments come first, so where they now refuse
+     those bytes the lay asked again refuses there and writes nothing, the file standing
+     with no key: a frame asking for `routes` the file lacks, or a named query the
+     reading refuses. A frame without the member, a root shell's or one on a connection
+     of version 8, completes the first. Otherwise no lay completes the file and none
+     replaces it, so the operator takes the agent down and creates it again
+     (`deploy/HowToDeployANewAgent.md` section 7) with a corrected schema.
    - **Any other case** refuses `SchemaRefused` naming `laid` and writes nothing: other
      bytes laid, a declaration naming another schema or other members, or one naming a
      schema where no file stands. A changed schema is a new agent, so nothing is ever
@@ -2164,12 +2170,26 @@ check or read-back fails publishes nothing.
 - **`lay-schema` refuses a named query that reads a table a named append names and
   selects no `origin` column**, `SchemaRefused` naming `grammar` with `field`
   `query.<n>`, the query's place, on the planning seat's answer of 2026-12-17
-  (`state-management-spec-15` VB-APPEND). Admin parses no SQL, so this is a reading of
-  the statement's text: the table named in a `FROM` list or after a `JOIN`, string
-  literals and comments left out, and no select list holding `origin`, `*` or `t.*`.
-  The member's proof at open is the exact judgment and the backstop
-  (`weaver-state-Spec` section 3), so a statement the reading admits and the member
-  refuses refuses the first load.
+  (`state-management-spec-15` VB-APPEND). **The member's proof at open is the final
+  judge** (`weaver-state-Spec` section 3): it asks the engine which table and column
+  each result column comes from. Admin links no engine, since it runs as root and
+  parses a producer's text, so its judgment is a reading of the statement's text, and
+  a schema whose query the reading admits and the proof refuses lays, then refuses its
+  first load, and is never replaced. So the reading leans to refusal. It reads a table
+  wherever a `FROM` list or a `JOIN` names one, a parenthesised one and one inside a
+  subquery or a common table expression included, string literals and comments left
+  out, and never an alias or a name a `WITH` clause binds. It admits the query only
+  where the statement's first select list, the one the engine names its result
+  columns by, holds for each such table an item that is the column `origin` by name,
+  bare or under the table's name, its alias or a subquery's, or a star over the table
+  read in that select's own `FROM`, bare or under the table's name or alias, an alias
+  of the item's own allowed. **The forms only the proof catches** are an `origin` by
+  name that does not come from the table, as a subquery's literal named `origin` or an
+  `origin` two joined tables both hold, and the reading refuses some the proof
+  admits, as a star over a subquery that selects the whole table and a scalar subquery
+  selecting `origin`, which the producer rewrites. The probes both crates' tests read
+  (`crates/weaver-types/tests/fixtures/query-origin-probes.txt`) record each verdict,
+  the gaps named.
 - **`install-state` runs the floor's checks on the nine tables' rows** it carries
   (`weaver-types-Spec` section 4.2, at the laying), after the rows' own judgment and
   before any lock, each table's rows across its parts in order. It refuses

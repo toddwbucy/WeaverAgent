@@ -1206,7 +1206,8 @@ VB-ROUTE):
 - `weaver-admin-Spec` sections 2, 3.0, 4 and 6: the root lines `release-turn`,
   `refuse-turn` and `install-tables`; `install-tables` answered as `install-state` and
   standing the second `Seeding` form; S3's fault cells writing a held turn's `Refused`
-  first; `lay-schema` refusing a schema with no `routes` and a query over an appended
+  first; `lay-schema` refusing a schema with no `routes` under a frame asking for them
+  (version 9) and a query over an appended
   table that selects no `origin`, and, through the floor's parse, a schema with the nine
   tables out of shape or an append naming one; `install-state` running the save-time
   checks; `lay-schema`'s `routes` refusal under a frame asking for them, version 9's,
