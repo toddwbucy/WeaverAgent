@@ -20,13 +20,18 @@ pub(crate) const FILE: &str = "conversations";
 
 /// The temporary a setting is written to before its rename.
 const PARTIAL: &str = "conversations.partial";
-/// **The record an install's `Seeding` run leaves in the run directory**
-/// while a save point it may take could still become the next load's
+/// **The record an install's `Seeding` run leaves in the territory** while a
+/// save point it may take could still become the next load's
 /// (`weaver-admin-Spec` section 4, a channel's conversation): written
 /// directly before the emptying, removed once the install answers or a
 /// serving load has published the room, and judged stale by
 /// `set-conversation` once no run holds the run lock and the room is drained.
+/// It stands beside `conversations` and the member's room, so it survives a
+/// reboot as the room's save point does, where the run directory does not.
 pub(crate) const PENDING: &str = "seeding.pending";
+
+/// The temporary the record is written to before its rename.
+const PENDING_PARTIAL: &str = "seeding.pending.partial";
 
 /// **The file's bound**: [`CONVERSATIONS_HELD`] lines at their longest, 127
 /// bytes and a newline each.
@@ -150,27 +155,65 @@ pub(crate) fn empty(config: &ServiceConfig) -> Result<(), LifecycleRefusal> {
     Ok(())
 }
 
-/// **The record written**, root's and naming the verb, before an install's
-/// `Seeding` run empties the settings. A record that will not write refuses
-/// `BoundaryUnverified` with nothing emptied.
+/// **The record written** in the territory, naming the verb, before an
+/// install's `Seeding` run empties the settings, as `conversations` is
+/// written: a temporary root's, grouped to the access group, mode `0640` and
+/// synced, renamed over the record, and the territory synced. A record that
+/// will not write or sync refuses `BoundaryUnverified` with nothing emptied.
 pub(crate) fn mark_pending(config: &ServiceConfig, verb: &str) -> Result<(), LifecycleRefusal> {
-    let directory = config.run_directory();
-    std::fs::write(directory.join(PENDING), format!("{verb}\n"))
-        .and_then(|()| std::fs::File::open(&directory)?.sync_all())
-        .map_err(|e| {
-            diag!("weaver-admin: {verb}: {PENDING} is not written ({e}); the act changes nothing");
-            LifecycleRefusal::BoundaryUnverified
-        })
+    let refuse = |why: String| {
+        diag!("weaver-admin: {verb}: {why}; the act changes nothing");
+        LifecycleRefusal::BoundaryUnverified
+    };
+    let territory = config.territory_fd()?;
+    crate::schema_lay::write_partial(
+        territory,
+        PENDING_PARTIAL,
+        config.file_owner(),
+        format!("{verb}\n").as_bytes(),
+    )
+    .map_err(&refuse)?;
+    if let Err(e) = nix::fcntl::renameat(territory, PENDING_PARTIAL, territory, PENDING) {
+        let _ = crate::schema_lay::remove_stale(territory, PENDING_PARTIAL);
+        return Err(refuse(format!("{PENDING_PARTIAL} is not renamed: {e}")));
+    }
+    nix::unistd::fsync(territory).map_err(|e| {
+        refuse(format!(
+            "{PENDING} is written, and the territory is not synced: {e}"
+        ))
+    })
 }
 
-/// **The record removed**, once nothing an install's run took can still
-/// become the next load's. A removal that fails is said and left: the record
-/// is judged stale again at the next `set-conversation`, so a missed removal
-/// costs a refusal, never a stale setting.
+/// **An install's `Seeding` run empties the settings, its record first**
+/// (`weaver-admin-Spec` section 4, a channel's conversation): the record
+/// written and synced, then every setting emptied, so no setting is gone
+/// with no record of the run that may bring new routes. A record that will
+/// not write empties nothing.
+pub(crate) fn mark_then_empty(config: &ServiceConfig, verb: &str) -> Result<(), LifecycleRefusal> {
+    mark_pending(config, verb)?;
+    empty(config)
+}
+
+/// **The record removed** from the territory, and the territory synced, once
+/// nothing an install's run took can still become the next load's. A removal
+/// that fails is said and left: the record is judged stale again at the next
+/// `set-conversation`, so a missed removal costs a refusal, never a stale
+/// setting.
 pub(crate) fn settle(config: &ServiceConfig) {
-    match std::fs::remove_file(config.run_directory().join(PENDING)) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+    let territory = match config.territory_fd() {
+        Ok(territory) => territory,
+        Err(_) => {
+            diag!("weaver-admin: {PENDING} is not removed: the territory does not open");
+            return;
+        }
+    };
+    match nix::unistd::unlinkat(territory, PENDING, nix::unistd::UnlinkatFlags::NoRemoveDir) {
+        Ok(()) => {
+            if let Err(e) = nix::unistd::fsync(territory) {
+                diag!("weaver-admin: {PENDING} is removed, and the territory is not synced: {e}");
+            }
+        }
+        Err(nix::errno::Errno::ENOENT) => {}
         Err(e) => diag!("weaver-admin: {PENDING} is not removed ({e})"),
     }
 }
@@ -184,17 +227,17 @@ pub(crate) fn settle(config: &ServiceConfig) {
 /// the room drained is stale and removed. Taken under the invocation lock, so
 /// no verb takes the run lock beside the look.
 fn refuse_unconcluded(config: &ServiceConfig) -> Result<(), LifecycleRefusal> {
-    let directory = config.run_directory();
-    match std::fs::symlink_metadata(directory.join(PENDING)) {
+    let territory = config.territory_fd()?;
+    match nix::sys::stat::fstatat(territory, PENDING, nix::fcntl::AtFlags::AT_SYMLINK_NOFOLLOW) {
         Ok(_) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(nix::errno::Errno::ENOENT) => return Ok(()),
         Err(e) => {
             diag!("weaver-admin: set-conversation: {PENDING} does not read ({e})");
             return Err(LifecycleRefusal::BoundaryUnverified);
         }
     }
-    let held = crate::start::take_run_lock(&directory)?.is_none();
-    let waiting = crate::save_points::room_holds_finished(config.territory_fd()?)?;
+    let held = crate::start::take_run_lock(&config.run_directory())?.is_none();
+    let waiting = crate::save_points::room_holds_finished(territory)?;
     if held || waiting {
         diag!(
             "weaver-admin: set-conversation: an install's Seeding run has not concluded; unload or load the agent first"

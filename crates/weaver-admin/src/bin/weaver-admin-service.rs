@@ -1097,6 +1097,61 @@ fn judge_principal(value: Option<&Value>) -> Option<String> {
     }
 }
 
+/// **Whether every object in `line` names each member once**, at any depth,
+/// for a line that already parsed: each key read as JSON, escapes decoded,
+/// so `"\u0061nswer"` is `answer`, where `serde_json`'s parse keeps the last
+/// of two.
+fn members_once(line: &[u8]) -> bool {
+    // One entry per open container: an object's names, or none for an array.
+    let mut open: Vec<Option<std::collections::HashSet<String>>> = Vec::new();
+    let mut key_next = false;
+    let mut at = 0;
+    while let Some(&byte) = line.get(at) {
+        match byte {
+            b'{' => {
+                open.push(Some(std::collections::HashSet::new()));
+                key_next = true;
+            }
+            b'[' => {
+                open.push(None);
+                key_next = false;
+            }
+            b'}' | b']' => {
+                open.pop();
+                key_next = false;
+            }
+            b',' => key_next = matches!(open.last(), Some(Some(_))),
+            b'"' => {
+                let mut end = at + 1;
+                loop {
+                    match line.get(end) {
+                        Some(b'"') => break,
+                        Some(b'\\') => end += 2,
+                        Some(_) => end += 1,
+                        None => return false,
+                    }
+                }
+                if key_next {
+                    let Ok(name) = serde_json::from_slice::<String>(&line[at..=end]) else {
+                        return false;
+                    };
+                    let Some(Some(names)) = open.last_mut() else {
+                        return false;
+                    };
+                    if !names.insert(name) {
+                        return false;
+                    }
+                    key_next = false;
+                }
+                at = end;
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    true
+}
+
 /// 64 lowercase hex characters, a frame's `sha256` (section 8.9).
 fn hex64(text: &str) -> bool {
     text.len() == 64
@@ -1124,6 +1179,15 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
         Some((tag, Value::Object(body))) if top.len() == 1 => (tag.as_str(), body),
         _ => return Err(malformed("the line is not one member naming an ask")),
     };
+    // **An ask of version 9 names each member once** (section 8.2, the
+    // planning seat's note of 2026-12-17): the parse above keeps the last of
+    // two, so `{"answer":"refuse","answer":"release"}` would run the second.
+    if version >= CONTROL_ASKS
+        && matches!(tag, "held_turn" | "install_tables" | "set_conversation")
+        && !members_once(line)
+    {
+        return Err(malformed("the line names a member twice"));
+    }
     let loop_asks = version >= 2;
     let gate_asks = version >= 3;
     let prompt_asks = version >= 4;

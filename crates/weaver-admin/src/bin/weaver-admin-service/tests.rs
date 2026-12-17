@@ -5067,3 +5067,50 @@ fn a_set_conversation_of_another_shape_is_malformed() {
     }
     assert!(fx.argv().is_empty(), "nothing is read or run");
 }
+
+/// **An ask of version 9 naming a member twice is `ask_malformed` and
+/// closes** (section 8.2, the planning seat's note of 2026-12-17): a
+/// `held_turn` naming `answer` twice, one spelled with an escape, a
+/// `set_conversation` naming `channel` twice, an `install_tables` naming
+/// `length` twice, and a principal naming `kind` twice, each refused before
+/// any grant is read, so `{"answer":"refuse","answer":"release"}` never runs
+/// `release-turn`. The same asks naming each member once are read for their
+/// grant. Perturbation: drop the look, and the first row runs the second
+/// `answer`'s line.
+#[test]
+fn a_version_9_ask_naming_a_member_twice_is_malformed() {
+    let fx = fixture("ask-twice");
+    fx.put("granted", "");
+    let principal = r#""principal":{"kind":"server"}"#;
+    for line in [
+        format!(r#"{{"held_turn":{{"answer":"refuse","answer":"release","run":"r-1","turn":"7",{principal}}}}}"#),
+        format!(r#"{{"held_turn":{{"answer":"refuse","\u0061nswer":"release","run":"r-1","turn":"7",{principal}}}}}"#),
+        format!(r#"{{"set_conversation":{{"channel":1,"channel":2,"conversation":"c-1",{principal}}}}}"#),
+        format!(
+            r#"{{"install_tables":{{"length":3,"length":4,"sha256":"{}",{principal}}}}}"#,
+            "a".repeat(64)
+        ),
+        r#"{"held_turn":{"answer":"refuse","run":"r-1","turn":"7","principal":{"kind":"server","kind":"server"}}}"#.to_string(),
+    ] {
+        let mut c = fx.opened_v9();
+        c.send(&line);
+        let refused = c.value();
+        assert_eq!(word(&refused), "ask_malformed", "{line:.90}");
+        assert_eq!(
+            refused["refused"]["detail"], "the line names a member twice",
+            "{line:.90}"
+        );
+        assert!(c.closed(), "{line:.90}");
+    }
+    assert!(fx.argv().is_empty(), "nothing is read or run");
+    // Each member once, a string holding a quote, a brace and a comma
+    // among them: read for its grant.
+    for line in [
+        format!(r#"{{"held_turn":{{"answer":"refuse","run":"r-\",{{1","turn":"7",{principal}}}}}"#),
+        format!(r#"{{"set_conversation":{{"channel":1,"conversation":"c-1",{principal}}}}}"#),
+    ] {
+        let mut c = fx.opened_v9();
+        c.send(&line);
+        assert_eq!(word(&c.value()), "not_granted", "{line:.90}");
+    }
+}
