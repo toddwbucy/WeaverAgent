@@ -247,7 +247,9 @@ sql = "SELECT e.session, t.turn, t.conversation FROM turn t JOIN event e ON e.id
     let mut store = Sqlite::stand().expect("stands");
     store.stand_schema(&schema).expect("the history proves");
     store.index_election(&Election::default()).expect("indexes");
-    for each in record("old", "r-old").iter().chain(&record("new", "r-new")) {
+    // The running session lands first, so the other session holds the newest
+    // prompt: an `identity` unbounded by session would elect its run.
+    for each in record("new", "r-new").iter().chain(&record("old", "r-old")) {
         store.land(each).expect("lands");
     }
     let sql = &store.proven()[0].sql;
@@ -259,7 +261,7 @@ sql = "SELECT e.session, t.turn, t.conversation FROM turn t JOIN event e ON e.id
         .unwrap()
         .collect::<Result<_, _>>()
         .unwrap();
-    assert_eq!(sessions, ["old", "old", "old", "new", "new", "new"]);
+    assert_eq!(sessions, ["new", "new", "new", "old", "old", "old"]);
 
     let runs = |events: Vec<crate::store::RecalledEvent>| -> BTreeSet<String> {
         events.into_iter().map(|event| event.run).collect()
