@@ -3399,10 +3399,10 @@ to: trace-tee-no-turn-backpressure
   which costs one parse per message per prompt assembly. Reopened by a measurement
   showing that cost material against the decode it precedes, which is the charter's
   staged entry condition read forward.
-- **The queue's high-water mark**, the depth at which pressure is reported rather
-  than the depth of the queue itself. Settled by a measurement against the service's
-  intake at a real rate, which is the same measurement that sets the service's
-  `trace-buffer` default (`weaver-admin-operator-contract` section 8.5.2), and the two
+- **The queue's high-water mark**, the depth at which pressure is reported rather than
+  the depth of the queue itself. Settled by a measurement against the service's intake
+  at a real rate, which is the same measurement that sets the default of the service's
+  `--trace-buffer` ceiling (`weaver-admin-operator-contract` section 8.5.2), and the two
   settle together.
 - **The satellite types.** `Sequence`, `MonotonicNs`, `Subsystem`'s Rust
   spelling, `FieldName`, `WriteError`, `StopReason`, `OwnedFd`'s wrapper if

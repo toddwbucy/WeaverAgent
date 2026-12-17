@@ -1344,11 +1344,11 @@ console does with the report is WeaverWeb's.
 2026-11-15, and on the operator's approval of 2026-12-17 it touches no disk of the
 agent's machine at all. It streams through the weaver-admin service to Weaver Web, which
 stores it and decides what is kept (`weaver-admin-operator-contract` section 8.5). The
-service holds each agent's untaken lines in a fixed buffer in RAM, sized by its own
-configuration `--trace-buffer` (`weaver-admin-Spec` section 1), so the trace takes no
-room on the territory or on either mount. A line not yet taken is lost where the service
-stops or dies or the machine loses power (`weaver-admin-operator-contract` section
-8.5.5).
+service holds each agent's untaken lines in a fixed buffer in RAM, sized for each agent
+by Weaver Web under the ceiling of the service's own configuration `--trace-buffer`
+(`weaver-admin-Spec` section 1), so the trace takes no room on the territory or on
+either mount. A line not yet taken is lost where the service stops or dies or the
+machine loses power (`weaver-admin-operator-contract` section 8.5.5).
 
 ## 8. The operator interface, and the domain that left
 

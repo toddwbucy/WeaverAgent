@@ -24,6 +24,8 @@ traces. This act writes documents only. The code follows in its own act.
 - **The custodian is the weaver-admin service.** It already stands from boot under its
   own account, apart from every agent's, and is already the trace's one reader. It now
   holds each agent's trace in RAM, in a fixed buffer, instead of a relay reading a file.
+  Weaver Web sets each agent's buffer size, under a ceiling the service's own
+  configuration names.
 - **The intake.** Admin's start step, as root, opens a connection to the service's
   socket under a new purpose, `intake`, which the service admits from root alone. It
   hands that connected socket to the worker as the record's sink, where it handed the
@@ -41,8 +43,8 @@ traces. This act writes documents only. The code follows in its own act.
 - **A full buffer.** By default the agent holds: the service tells the worker to take no
   new turn until Weaver Web catches up, and loses nothing. The other setting marks the
   gap and goes on: the lines that do not fit are dropped, and one line says how many.
-  Weaver Web owns the setting for each agent and sends it down through the connector.
-  The agent only obeys it.
+  Weaver Web owns the setting and the buffer's size for each agent and sends them down
+  through the connector. The agent only obeys them.
 - **The unload hash.** The hash of the line that ends a run is the chain's last hash for
   that run, and it joins the hashes Weaver Web records at each unload (the operator's
   ruling of 2026-12-12).

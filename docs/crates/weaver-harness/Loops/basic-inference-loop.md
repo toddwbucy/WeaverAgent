@@ -343,12 +343,14 @@ Each cell names the ruling or measurement it awaits.
   The trace semantics were settled either way and are unchanged, the turn
   closing with the reason marked. Recorded as closed rather than deleted,
   this document's cells naming what settled them.
-- **Tee back-pressure is closed.** The tee has two sinks, the RAM working structure
-  and the output stream, and the RAM copy always lands. Past the sink the election is
-  the weaver-admin service's full-buffer setting, which Weaver Web owns for each agent:
-  `hold`, the default, which holds the worker and loses nothing while the service stands but at an unload that outlasts its deadline, or `mark_gap`, which drops with the gap marked in the stream
-  (`weaver-admin-operator-contract` sections 8.5.2 and 8.5.4), on the operator's
-  approval of 2026-12-17. A silent drop stays impossible. The buffer's size waits on a
+- **Tee back-pressure is closed.** The tee has two sinks, the RAM working structure and
+  the output stream, and the RAM copy always lands. Past the sink the election is the
+  weaver-admin service's full-buffer setting, which Weaver Web owns for each agent:
+  `hold`, the default, which holds the worker and loses nothing while the service stands
+  but at an unload that outlasts its deadline, or `mark_gap`, which drops with the gap
+  marked in the stream (`weaver-admin-operator-contract` sections 8.5.2 and 8.5.4), on
+  the operator's approval of 2026-12-17. A silent drop stays impossible. Weaver Web sets
+  each agent's buffer size under the service's ceiling, whose default waits on a
   measurement at a real rate.
 - **Streaming and partial turns.** Content-shaped and deferred. Carried here so
   the cell has one home, and it awaits the memory round's architecture pass.

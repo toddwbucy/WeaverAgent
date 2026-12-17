@@ -788,6 +788,7 @@ log connection `log_behind` and `ask_malformed` close it.
 | `grant_unread` | control | that grant cannot be read within 10 seconds |
 | `busy` | control | another run of the agent stands, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted. The answer names it as `run` |
 | `not_started` | control | sudo could not be started on the root program's line, or its output could not be read, or an `install_loop`'s, a `gate_adopt`'s, an `install_prompt`'s, a `seed_state`'s, a `lay_schema`'s, an `install_state`'s, an `install_tables`'s, a `restore_named`'s, a `held_turn`'s or a `set_conversation`'s input could not be fed (its feed did not start), so nothing ran |
+| `buffer_refused` | control | a `trace_full`'s `buffer` is not an integer from 33554432 to the service's ceiling (section 8.5.4). The answer names `ceiling`. The connection stands |
 | `log_behind` | log | 1 MiB stands unsent (section 8.6). Best effort: a connector that does not read may never receive it |
 
 **A service answers every version at or below its own as that version was written**,
@@ -1033,7 +1034,7 @@ sent it.
 | Body | Written | Value |
 | --- | --- | --- |
 | `feed` | as line 1 alone | `{"agent":"a1","instance":"<16 hex>"}`: the agent and the service's instance |
-| `run` | where admin's start step opens a run's intake (`weaver-admin-Spec` section 5) | `{"started":"2026-12-17T20:00:00Z","on_full":"hold","buffer":67108864}`: the wall time to the second, the full-buffer setting in force, and the buffer's size in bytes |
+| `run` | where admin's start step opens a run's intake (`weaver-admin-Spec` section 5) | `{"started":"2026-12-17T20:00:00Z","on_full":"hold","buffer":67108864}`: the wall time to the second, the full-buffer setting in force, and the buffer's size in force for the run, in bytes (section 8.5.2) |
 | `event` | for each line the worker writes | the worker's line itself, one JSON object, byte for byte: the record's event in its canonical form (`weaver-trace-Spec` section 2) |
 | `malformed` | for a line the worker writes that is not one JSON object, or that is past 16,777,216 bytes | `{"bytes":17000000,"sha256":"<64 hex>"}`: the line's length and its sha256, without its newline. Its bytes are not carried |
 | `gap` | where lines were dropped under `mark_gap`, once room returns and before the next line kept | `{"lines":3,"bytes":12345}`: how many of the worker's lines were dropped, and their bytes without their newlines |
@@ -1055,10 +1056,15 @@ that loses.
 
 **The service holds each agent's untaken lines in a fixed buffer in RAM**, counted as
 the bytes of the lines held with their newlines. A line is held from the moment it is
-numbered until the connector reports it taken (section 8.5.3). The buffer's size is the
-service's own configuration, `--trace-buffer` (`weaver-admin-Spec` section 1), the same
-for every agent, at least 32 MiB and at most 1 GiB, **64 MiB where it is not set**. The
-default is unmeasured, and the measured run sets it. The reasoning behind it is:
+numbered until the connector reports it taken (section 8.5.3). **Weaver Web sets the
+buffer's size for each agent** (section 8.5.4), on the operator's pick of 2026-12-17, at
+least 32 MiB and at most the service's ceiling. The ceiling is the service's own
+configuration, `--trace-buffer` (`weaver-admin-Spec` section 1), at least 32 MiB and at
+most 1 GiB, **64 MiB where it is not set**, and an agent whose size Weaver Web has not
+set has the ceiling. **A size is in force from the next run's intake**: the service
+fixes it as a run's intake opens and names it on the run's `run` line, and a change
+while a run stands waits for the next. The default ceiling is unmeasured, and the
+measured run sets it. The reasoning behind it is:
 
 - A turn's record is the lines one turn authors. The recorder bounds no line of its own
   but a `loop.ask`, at 1 MiB. The largest line it writes today is a model event that
@@ -1070,8 +1076,10 @@ default is unmeasured, and the measured run sets it. The reasoning behind it is:
   An ordinary line is under 1 KiB.
 - 64 MiB holds the largest line about seven times, and hundreds of ordinary turns. At a
   person's pace that is many minutes of Weaver Web away before the agent holds.
-- Eight agents' buffers full at once are 512 MiB of RAM, which an appliance that holds a
-  model has to spare.
+- Eight agents' buffers full at once at the default ceiling are 512 MiB of RAM, which an
+  appliance that holds a model has to spare. The ceiling bounds every agent's size, so
+  the appliance's operator bounds what the trace can take of its RAM, whatever sizes
+  Weaver Web sets.
 
 **Hold is the default.** When the bytes held pass the buffer's size less 8 MiB, the
 service sends the worker `hold` on its intake (`weaver-admin-harness-contract` section
@@ -1081,7 +1089,9 @@ running. **Where even they fill, the service stops reading the worker**, so the 
 writes wait in the kernel and in the recorder's queue, and the turn waits with them.
 Nothing is lost while the service stands, but at an unload that outlasts its deadline
 (section 8.5.5). **A run whose agent's buffer is already past the mark when its intake
-opens is held from its start**: the service sends `hold` at once. Its load still writes
+opens is held from its start**: the service sends `hold` at once. So is a run whose new,
+smaller size the lines still held already pass, and under `mark_gap` that run's lines
+are dropped until room returns. Its load still writes
 admin's act records, and where the sink does not take them within 10 seconds the load is
 refused `DescriptorsUnusable` (`weaver-admin-harness-contract` section 6), as for any
 sink that does not take them. The minimum of 32 MiB keeps the two marks apart: `hold` at
@@ -1149,21 +1159,29 @@ every line stays held until it is taken.
 `from` or a `taken` of these shapes, names a member twice, or is malformed as above, is
 refused `ask_malformed`, and the connection is closed.
 
-#### 8.5.4 The full-buffer setting
+#### 8.5.4 The full-buffer setting and the buffer's size
 
-**Weaver Web owns the setting for each agent, and the agent only obeys it.** The
-connector sets it, or reads it, on a control connection of version 11 or later:
+**Weaver Web owns the setting and the buffer's size for each agent, and the agent only
+obeys them.** The connector sets them, or reads them, on a control connection of
+version 11 or later:
 
 ```json
-{"trace_full":{"on_full":"mark_gap"}}
+{"trace_full":{"on_full":"mark_gap","buffer":134217728}}
 ```
 
-The service answers `{"trace_full":{"on_full":"mark_gap"}}`, naming the setting now in
-force. An ask with no `on_full`, `{"trace_full":{}}`, reads the setting and changes
-nothing. A change writes one `on_full` line into the agent's feed and takes effect from
-the next line the worker writes. A change from `hold` to `mark_gap` sends the worker
-`go` where it is held. **The setting is held in the service's RAM**: it is `hold` for
-every agent when the service starts, so a connector sends it again whenever it reads a
+The service answers
+`{"trace_full":{"on_full":"mark_gap","buffer":134217728,"ceiling":268435456}}`, naming
+the setting now in force, the size it holds for the agent's next run, and its ceiling
+(section 8.5.2), so Weaver Web can show all three. The size in force for a run standing
+is on that run's `run` line. An ask may carry `on_full`, `buffer`, both or neither, and
+one with neither, `{"trace_full":{}}`, reads them and changes nothing. A `buffer` that
+is not an integer from 33554432 to the ceiling is refused `buffer_refused`, naming the
+ceiling, and changes nothing, `on_full` included. A change of `on_full` writes one
+`on_full` line into the agent's feed and takes effect from the next line the worker
+writes, and a change from `hold` to `mark_gap` sends the worker `go` where it is held. A
+change of `buffer` writes no line and takes effect from the next run's intake, whose
+`run` line names it. **Both are held in the service's RAM**: every agent is `hold` with
+the ceiling when the service starts, so a connector sends them again whenever it reads a
 new `instance`. The ask runs no root line, and no grant names it.
 
 #### 8.5.5 What is lost
@@ -1296,7 +1314,7 @@ service:
 | A line of the feed (section 8.5.1) | the worker's line at most 16,777,216 bytes without its newline, with the three members around it | a longer line is recorded `malformed`, its bytes not carried |
 | A line the service sends on a trace connection | written whole within 10 seconds of its first byte | the connection closed. The feed keeps every line held |
 | `idle` on a trace connection | after 5 seconds with nothing sent | none |
-| An agent's buffer of untaken lines | `--trace-buffer`, 64 MiB where it is not set, at least 32 MiB and at most 1 GiB (section 8.5.2) | `hold`: the worker takes no new turn, and past the last 8 MiB the service stops reading it. `mark_gap`: the line dropped, and a `gap` line once room returns |
+| An agent's buffer of untaken lines | Weaver Web's size for the agent, at least 32 MiB and at most the ceiling, `--trace-buffer`, which is 64 MiB where it is not set, at least 32 MiB and at most 1 GiB; the ceiling where Weaver Web has set none (sections 8.5.2 and 8.5.4) | `hold`: the worker takes no new turn, and past the last 8 MiB the service stops reading it. `mark_gap`: the line dropped, and a `gap` line once room returns |
 | A log line carried | 8 KiB | the `oversized` marker |
 | A log line's delay | 1 second from its append, where the connector takes what is queued ahead of the line within that second | none: the service's promise, which a connector that reads more slowly than lines queue does not receive |
 | A log connection's unsent bytes | 1 MiB | closed, `refused` `log_behind` sent first where the connection takes it |
@@ -1795,10 +1813,11 @@ of the connector account's, and can:
   with `started` and a configured `LoopRemoved`, `NoLoop` or refusal, recording the
   name it carried, refuses it `not_granted` or `busy`, and one whose `name` is out of
   its grammar `ask_malformed` (section 8.9).
-- at version 11, answer the twenty-three grants, and a `trace_full` with the setting it
-  holds, recording each change and writing its `on_full` line into the feed (section
-  8.5.4). It forgets the setting as a restart does, answering `hold` under a new
-  `instance`.
+- at version 11, answer the twenty-three grants, and a `trace_full` with the setting,
+  the size and the ceiling it holds, recording each change, writing an `on_full` line
+  into the feed for each change of the setting, and refusing a size out of range
+  `buffer_refused` (section 8.5.4). It forgets both as a restart does, answering `hold`
+  and the ceiling under a new `instance`.
 
 It reaches no agent and no privileged program.
 

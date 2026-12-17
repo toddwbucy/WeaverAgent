@@ -76,21 +76,23 @@ target, including a library, build script, example or bench.
 **What the service takes from its install, beyond the contract.** It takes its socket
 from systemd at descriptor 3 (`LISTEN_FDS=1`, `LISTEN_PID` its own), judged a listening
 Unix stream socket and kept close-on-exec, and one optional argument its unit passes,
-`--trace-buffer <bytes>`, the size of each agent's buffer of untaken trace lines
-(`weaver-admin-operator-contract` section 8.5.2), 32 MiB to 1 GiB, 67108864 (64 MiB)
-where the unit passes none; a value outside the range refuses the start. It starts on
-nothing else. It refuses to run as root, where every grant read would answer granted. It
-resolves the connector account `weaver-admincon` by name at its start, runs
-`/usr/bin/sudo`, and names the root program by the resolved path of the `weaver-admin`
-beside its own binary, the path `create-agent.sh` writes into each rule. It reads one
-key of an agent's root, `territory`, for `admin.log`, from a root and files that are
-root's and that no other principal can write, under the base `/etc/weaver/admin`. It
-runs sudo with an emptied environment but `PATH`, and no-new-privs unset, since sudo
-gains root by its set-user-id bit. Its own log is one JSON line per event on its
-standard error, which the unit hands the journal. After the root program exits, it waits
-at most one second for a process the root program left holding its output pipes, so such
-a process never holds the run's final line. A comment or alternate TOML spacing cannot
-change the inventory. The reverse relation, that nothing links admin, remains review's.
+`--trace-buffer <bytes>`, the ceiling on each agent's buffer of untaken trace lines:
+Weaver Web sets each agent's size at or under it, and an agent whose size it has not set
+has the ceiling (`weaver-admin-operator-contract` sections 8.5.2 and 8.5.4), 32 MiB to 1
+GiB, 67108864 (64 MiB) where the unit passes none; a value outside the range refuses the
+start. It starts on nothing else. It refuses to run as root, where every grant read
+would answer granted. It resolves the connector account `weaver-admincon` by name at its
+start, runs `/usr/bin/sudo`, and names the root program by the resolved path of the
+`weaver-admin` beside its own binary, the path `create-agent.sh` writes into each rule.
+It reads one key of an agent's root, `territory`, for `admin.log`, from a root and files
+that are root's and that no other principal can write, under the base
+`/etc/weaver/admin`. It runs sudo with an emptied environment but `PATH`, and
+no-new-privs unset, since sudo gains root by its set-user-id bit. Its own log is one
+JSON line per event on its standard error, which the unit hands the journal. After the
+root program exits, it waits at most one second for a process the root program left
+holding its output pipes, so such a process never holds the run's final line. A comment
+or alternate TOML spacing cannot change the inventory. The reverse relation, that
+nothing links admin, remains review's.
 
 ```graph
 node: admin-no-library-surface
@@ -3044,12 +3046,14 @@ to: admin-sink-path-dies-at-open-site
   numbers, chains and holds every line exactly as `weaver-admin-operator-contract`
   section 8.5 states. It reads the worker's lines as they arrive and writes nothing to
   the worker but `hold` and `go`.
-- **Its buffer.** `--trace-buffer` (section 1), 64 MiB where unset, the same for every
-  agent. It sends `hold` when the bytes held pass the buffer less 8 MiB under the `hold`
-  setting, `go` when they fall to half, and stops reading the worker when the buffer is
-  full. Under `mark_gap` it never sends `hold` and drops what does not fit, counting it.
-  Where an agent's buffer is past the mark when a run's intake opens, it sends `hold` at
-  once.
+- **Its buffer.** The size Weaver Web sets for the agent through `trace_full`, at least
+  32 MiB and at most the ceiling `--trace-buffer` (section 1), 64 MiB where unset, and
+  the ceiling where Weaver Web has set none, held in the service's RAM and fixed at each
+  run's intake (`weaver-admin-operator-contract` section 8.5.4). It sends `hold` when
+  the bytes held pass the buffer less 8 MiB under the `hold` setting, `go` when they
+  fall to half, and stops reading the worker when the buffer is full. Under `mark_gap`
+  it never sends `hold` and drops what does not fit, counting it. Where an agent's
+  buffer is past the mark when a run's intake opens, it sends `hold` at once.
 - **Its stop.** On `SIGTERM` it writes `end` `stopping` into every open intake's run and
   closes every intake at once, so it reads no line the worker writes after the `end`:
   that line's write fails, and the run's service ends (`weaver-harness-Spec` section 4).
@@ -5861,6 +5865,13 @@ perturbation-verified:
   are taken down to half. Under `mark_gap` the lines that do not fit are dropped and one
   `gap` line counts them. The perturbation drops lines under `hold`, and the feed loses
   lines with no `gap`.
+- **Weaver Web's size holds from the next run, under the ceiling**, watched by a
+  `trace_full` setting a size while a stand-in run stands: the answer names the size
+  and the ceiling, the standing run's `run` line keeps the old size, and the next run's
+  `run` line names the new one, its `hold` mark moving with it. A size above the
+  ceiling or below 32 MiB is refused `buffer_refused` and changes nothing. The
+  perturbation applies the size at once, and the standing run's marks move under it;
+  a second takes the ceiling as no bound, and a size above it is held.
 - **The run's `end` follows the worker's death**, watched by killing the stand-in worker
   with `SIGKILL`: the service writes `end` `closed` after its last line. The
   perturbation waits for a clean close, and the run never ends in the feed.
