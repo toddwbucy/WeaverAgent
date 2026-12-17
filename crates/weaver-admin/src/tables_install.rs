@@ -9,6 +9,7 @@
 //! `TablesInstalled`. The rest of the agent's state, its prompt included,
 //! stays as the restored save point holds it.
 
+use weaver_types::write_grammar::{EntriesBreak, StateEntriesBreak};
 use weaver_types::{
     AgentName, FIXED_TABLES, LifecycleAnswer, LifecycleRefusal, LoopInput, TablePart, TablesInput,
 };
@@ -37,6 +38,36 @@ fn table_of(key: &str) -> Option<&str> {
         TablePart::None => None,
         TablePart::Part { table, .. } | TablePart::Malformed { table } => Some(table),
     }
+}
+
+/// **The index of the entry a break names**, where it names one: an entry
+/// that does not read strictly, or one out of its shape, its key, its value
+/// or named twice. A break of the whole array names none.
+fn broken_at(why: &StateEntriesBreak) -> Option<usize> {
+    match why {
+        StateEntriesBreak::Entry(at, _)
+        | StateEntriesBreak::Entries(
+            EntriesBreak::Shape(at)
+            | EntriesBreak::Key(at)
+            | EntriesBreak::Value(at, _)
+            | EntriesBreak::KeyTwice(at),
+        ) => Some(*at),
+        StateEntriesBreak::Entries(_) => None,
+    }
+}
+
+/// **The table of the entry at `at`**, read leniently from the frame's
+/// object, so a refused entry names the table its key names (section 8.18,
+/// step 1): absent where the entry holds no string `key`, or its key names
+/// none of the nine.
+fn table_at(bytes: &[u8], at: usize) -> Option<&'static str> {
+    let object: serde_json::Value = serde_json::from_slice(bytes).ok()?;
+    let key = object.get("entries")?.get(at)?.get("key")?.as_str()?;
+    let table = table_of(key)?;
+    FIXED_TABLES
+        .iter()
+        .map(|fixed| fixed.name)
+        .find(|name| *name == table)
 }
 
 /// **`install-tables`**, per section 8.18's order, steps 1 to 6. `entries_laid`
@@ -70,7 +101,10 @@ pub(crate) fn install(
     declared(&judged)?;
     let entries = read.map(StateEntries::of).map_err(|why| {
         diag!("weaver-admin: {verb}: the entries: {why}");
-        refused(TablesInput::Entries, None)
+        refused(
+            TablesInput::Entries,
+            broken_at(&why).and_then(|at| table_at(&frame.bytes, at)),
+        )
     })?;
     judge(agent, &judged, Some(&entries))?;
     // Step 2: the invocation lock; the run lock, the judgment under it, the

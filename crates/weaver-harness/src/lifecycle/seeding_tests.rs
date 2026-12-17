@@ -77,6 +77,9 @@ pub(super) enum ReadBack {
     /// place of this run's, as a member answering a restored event of the
     /// same key would.
     RestoredRun,
+    /// [`ReadBack::Restoring`], with `identity` never answered, as a member
+    /// that restored and then fell silent.
+    RestoredMute,
 }
 
 /// The prompt a restoring double's `identity` answers.
@@ -245,10 +248,12 @@ pub(super) fn seed_carrying(
                         ReadBack::RestoredRefused => {
                             r#"{"answer":{"restored":{"refused":"query-refused: notes"}}}"#
                         }
-                        ReadBack::Restoring | ReadBack::RestoredRun => concat!(
-                            r#"{"answer":{"restored":{"lineage":{"digest":"cd","#,
-                            r#""run":"r-0","sequence":7,"turn":2}}}}"#
-                        ),
+                        ReadBack::Restoring | ReadBack::RestoredRun | ReadBack::RestoredMute => {
+                            concat!(
+                                r#"{"answer":{"restored":{"lineage":{"digest":"cd","#,
+                                r#""run":"r-0","sequence":7,"turn":2}}}}"#
+                            )
+                        }
                         _ => r#"{"answer":{"restored":{}}}"#,
                     }
                 } else if line.starts_with(r#"{"ask":{"identity""#)

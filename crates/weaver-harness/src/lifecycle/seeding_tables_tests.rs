@@ -255,3 +255,33 @@ fn a_tables_form_read_back_refuses_a_restored_write() {
         1
     );
 }
+
+/// **A tables-form run whose restored prompt goes unread refuses
+/// `DescriptorsUnusable` after `load`** (`weaver-harness-Spec` section 6.1,
+/// T1, and `weaver-admin-harness-contract` section 3): a member that answers
+/// `restored` and never `identity` leaves the run no prompt to keep, so the
+/// enter refuses with `load` and its `unload` recorded and no clear, no
+/// write and no `Left`.
+/// Perturbation: go on with an empty held prompt where `identity` is missed,
+/// and the clear is recorded.
+#[test]
+fn a_tables_form_run_whose_identity_goes_unanswered_refuses() {
+    let form = canonical(NINE);
+    let seeded = install(tables_payload(&form, 9), &form, ReadBack::RestoredMute);
+    assert_eq!(seeded.refusal, Some(LifecycleRefusal::DescriptorsUnusable));
+    assert!(seeded.left.is_none(), "the enter never stood");
+    assert_eq!(
+        kinds(&seeded.events),
+        ["load", "unload"],
+        "{:?}",
+        kinds(&seeded.events)
+    );
+    assert!(
+        seeded
+            .member
+            .iter()
+            .any(|line| line.starts_with(r#"{"ask":{"identity""#)),
+        "identity is asked: {:?}",
+        seeded.member
+    );
+}

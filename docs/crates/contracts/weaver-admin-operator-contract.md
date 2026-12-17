@@ -2534,9 +2534,12 @@ to be added by the code act). An operator's rule grants it, and an observer's do
    the frame's rows, keeping every other row, entry and event, and the prompt (below).
 6. **It publishes the run's save point**, which the next load seats. Its manifest line
    keeps its source's `prompt` state, the same digest or `null`, and a run's prompt
-   other than its source's refuses `Malformed` with the save point published. Where
-   the source's line names no prompt, recovered, the line holds the prompt the run
-   read of the restored state (`weaver-admin-Spec` section 4).
+   other than its source's, or entries other than the installed ones, refuse
+   `Malformed` with the save point published. Where the source's line names no
+   prompt, recovered, the line holds the prompt the run read of the restored state
+   (`weaver-admin-Spec` section 4). A run that leaves with no save point, or whose
+   save point's line is not on the manifest holding the tables, refuses
+   `SavePointNotTaken` naming `published`.
 
 **What a refusal leaves.** A refusal at step 1, 2 or 4 leaves the state as it was, with
 the save points step 3 published from S0d standing, and one at step 3 leaves what that
@@ -2603,7 +2606,11 @@ and its writes, and keeps what the install keeps (`weaver-state-Spec` section 3)
   an entry out of the rules above, with `table` where it is one of the nine's, or the
   table and the row a check refuses;
 - `NoSavePoint`, where no save point stands to restore;
-- `SavePointNotTaken` naming `published`, where step 3's publish from S0d fails;
+- `SavePointNotTaken` naming `published`, where step 3's publish from S0d fails, or
+  at step 6 where the run leaves no save point or its line is not on the manifest
+  holding the tables;
+- `Malformed`, at step 6, where the published save point holds a prompt other than
+  its source's or entries other than the installed ones;
 - `AgentRunning` or `InvocationInFlight`.
 
 **The record.** `install-tables` appends one `admin.log` line naming the sha256, the
