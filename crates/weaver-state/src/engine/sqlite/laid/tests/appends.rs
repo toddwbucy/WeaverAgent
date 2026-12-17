@@ -437,7 +437,7 @@ fn an_appends_values_name_each_member_once() {
             1,
             "note_it",
             "ledger",
-            r#"{ "origin" : "model" , "body" : "a,\"b\",{c}[d]\\" }"#,
+            r#"{ "origin" : "model" , "body" : "a\",\"b,{c}[d]\\" }"#,
         ))
         .expect("a string holding commas, braces and escapes lands");
     assert_eq!(count(&store, "ledger"), 1);
