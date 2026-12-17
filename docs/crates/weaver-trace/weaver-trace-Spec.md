@@ -1621,11 +1621,11 @@ counts it (`weaver-harness-loop-contract` section 2.2).
 **A query's `loop.ask` carries its answer whole**, on the operator's ruling of
 2026-12-02 that each ask writes an event with its name and what it returned, so a replay
 answers the query from the record and runs nothing (`weaver-harness-loop-contract`
-version 4, section 2.2). `arguments` are `name` and `params` as the relay parsed them,
+version 5, section 2.2). `arguments` are `name` and `params` as the relay parsed them,
 and the value is the one the relay answered the loop: `null`, the member's refusal, or
 the columns, the rows and `more`, a halted pass's query recording `null`. **Where the
 member named the answer's mark** (`weaver-state-Spec` section 4, a query that reads a
-table taking appends), the payload carries it as `origin`, so a replay gives the answer
+table taking appends or the store's `part`), the payload carries it as `origin`, so a replay gives the answer
 the same origin without running the query. The
 `loop.ask` is authored before the return is sent, as for every ask, so the record holds
 the answer as the relay answered it and never says the loop read it. Where the pass

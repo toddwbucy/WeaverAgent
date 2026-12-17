@@ -11,7 +11,7 @@ use weaver_traits::Message;
 use weaver_types::TurnKey;
 
 use crate::engine::{Decoded, LoopWait, PassEnd, Ports, StepSampling, TurnError, TurnOutcome};
-use crate::state::{ReadAnswer, Recalled, SessionShape};
+use crate::state::{QueryAnswer, ReadAnswer, Recalled, SessionShape};
 
 /// **The seat as a loop composes it**: the reads and asks a loop makes, and
 /// the pass that brackets them, named once so a loop's own suite can drive it
@@ -39,6 +39,10 @@ pub trait Seat {
     /// The read port: the newest value written under `key`, or `None` where
     /// the member did not answer (row 9).
     fn read(&mut self, key: &str) -> Option<ReadAnswer>;
+    /// The query port: a named query of the laid schema, `params` the object
+    /// the relay judged and spelled, or `None` where the member did not
+    /// answer (row 10).
+    fn query(&mut self, name: &str, params: &serde_json::value::RawValue) -> Option<QueryAnswer>;
     /// Opens the pass's turn: `request` is the text the relay received, which
     /// opens the bracket as `turn.started`'s payload.
     fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError>;
@@ -53,8 +57,9 @@ pub trait Seat {
     /// Whether the open pass has halted.
     fn halted(&self) -> bool;
     /// One answered ask's `loop.ask`, each member the raw JSON the relay
-    /// rendered, spliced as it stands, and `written` where it is a found read
-    /// (`weaver-trace-Spec` section 3). Answers whether the record took it:
+    /// rendered, spliced as it stands, `written` where it is a found read, and
+    /// `origin` where it is a query the member marked (`weaver-trace-Spec`
+    /// section 3). Answers whether the record took it:
     /// where it did not, the relay sends the loop nothing more
     /// (`weaver-harness-loop-contract` section 3.2).
     fn record_ask(
@@ -64,6 +69,7 @@ pub trait Seat {
         arguments: &serde_json::value::RawValue,
         value: &serde_json::value::RawValue,
         written: Option<&weaver_trace::Written>,
+        origin: Option<weaver_trace::Origin>,
     ) -> bool;
     /// **The relay's wait on the loop's end**, until `until`. A stand-in
     /// waits on the end alone; [`Ports`] keeps the harness's ear open beside
@@ -118,6 +124,9 @@ impl Seat for Ports<'_> {
     fn read(&mut self, key: &str) -> Option<ReadAnswer> {
         Ports::read(self, key)
     }
+    fn query(&mut self, name: &str, params: &serde_json::value::RawValue) -> Option<QueryAnswer> {
+        Ports::query(self, name, params)
+    }
     fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError> {
         Ports::open_pass(self, request)
     }
@@ -143,8 +152,9 @@ impl Seat for Ports<'_> {
         arguments: &serde_json::value::RawValue,
         value: &serde_json::value::RawValue,
         written: Option<&weaver_trace::Written>,
+        origin: Option<weaver_trace::Origin>,
     ) -> bool {
-        Ports::record_ask(self, ask, tag, arguments, value, written)
+        Ports::record_ask_marked(self, ask, tag, arguments, value, written, origin)
     }
     fn wait_loop(&mut self, end: BorrowedFd<'_>, events: PollFlags, until: Instant) -> LoopWait {
         Ports::wait_loop(self, end, events, until)

@@ -552,6 +552,30 @@ check("a value read back writes again as it was read",
 answer(harness, 4, False)
 board.wait(4)
 
+# 5a. The query (the contract's row 10).
+board, harness = opened()
+harness.sendmsg([b'{"kind":"return","pass":1,"tag":0,"value":{"columns":["value"],"rows":[[{"b":-5,"a":2}]],"more":false}}'])
+got = board.query("entry", {"key": "k", "low": -(1 << 63), "on": True})
+check("a query gives the rows with their integers ints and their members in the order served",
+      got == {"columns": ["value"], "rows": [[{"b": -5, "a": 2}]], "more": False}
+      and list(got["rows"][0][0]) == ["b", "a"] and type(got["rows"][0][0]["b"]) is int)
+check("the query was sent with its name and its params alone, compactly",
+      recv_all(harness) == [b'{"kind":"ask","pass":1,"tag":0,"ask":"query","name":"entry","params":{"key":"k","low":-9223372036854775808,"on":true}}'])
+answer(harness, 1, {"refused": "unknown-query"})
+check("a refused query gives the refusal", board.query("nothing", {}) == {"refused": "unknown-query"})
+recv_all(harness)
+answer(harness, 2, None)
+check("a query the member did not answer gives None", board.query("entry", {"key": "k"}) is None)
+recv_all(harness)
+for name, query, params in [
+        ("an empty name", "", {}), ("a name of 65 bytes", "n" * 65, {}),
+        ("params that are a list", "q", []), ("a null parameter", "q", {"k": None}),
+        ("a nested parameter", "q", {"k": {"a": 1}}), ("a float parameter", "q", {"k": 1.0}),
+        ("an integer past 2^63 - 1", "q", {"k": 1 << 63}),
+        ("params of 4,097 bytes", "q", {"k": "x" * 4089})]:
+    check("a query with %s is a Mistake before the send" % name,
+          raises(wb.Mistake, board.query, query, params) and recv_all(harness) == [])
+
 board, harness = opened()
 deep = 1
 for _ in range(64):

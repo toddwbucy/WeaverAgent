@@ -47,7 +47,7 @@ import socket
 import struct
 import types
 
-VERSION = "weaver-loop/4"
+VERSION = "weaver-loop/5"
 ENVELOPE = 64 * 1024
 TOTAL = 8 * 1024 * 1024
 OUTSTANDING = 4
@@ -58,13 +58,17 @@ KEY_BYTES = 255
 WRITTEN_MIN = -(1 << 63)
 WRITTEN_DEPTH = 64
 WRITTEN_BOUND = 61440
+QUERY_NAME_BYTES = 64
+QUERY_PARAMS_BOUND = 4096
+PARAMETER_MAX = (1 << 63) - 1
 ASKS = ("seated", "first_turn", "fullness", "flush", "recall", "shape", "decode", "write", "read",
-        "end")
+        "query", "end")
 # Read only, so no wire file can loosen the board's own checks between passes.
 ARGUMENTS = types.MappingProxyType({"fullness": ("scale",), "flush": ("keep", "scale"),
                                     "recall": ("last_turns",),
                                     "decode": ("delta", "sampling", "adapter", "scale"),
-                                    "write": ("key", "value"), "read": ("key",), "end": ("reply",)})
+                                    "write": ("key", "value"), "read": ("key",),
+                                    "query": ("name", "params"), "end": ("reply",)})
 _NEGATIVE = re.compile(r"-[1-9][0-9]*\Z")
 
 
@@ -290,6 +294,32 @@ def check_key(key):
         raise Refused("a key that is not a string of 1 to 255 bytes")
 
 
+def check_query_name(name):
+    """A query's name: a string of 1 to 64 bytes (section 2.2). Whether the schema
+    declares it is the state member's to judge."""
+    if not isinstance(name, str) or not 1 <= len(name.encode("utf-8", "surrogatepass")) <= QUERY_NAME_BYTES:
+        raise Refused("a query name that is not a string of 1 to 64 bytes")
+
+
+def check_query_params(params):
+    """A query's params (section 2.2): an object whose members are strings, integers from
+    -2^63 to 2^63 - 1, true or false, at most 4,096 bytes in its spelling, the compact one
+    encode writes. Whether they are the query's declared ones is the member's to judge."""
+    if type(params) is not dict or not all(isinstance(k, str) for k in params):
+        raise Refused("query params that are not an object of strings, integers from -2^63 to"
+                      " 2^63 - 1, true or false")
+    for value in params.values():
+        if isinstance(value, str) or type(value) is bool:
+            continue
+        integer = _written_integer(value)
+        if integer is None or not WRITTEN_MIN <= integer <= PARAMETER_MAX:
+            raise Refused("query params that are not an object of strings, integers from -2^63"
+                          " to 2^63 - 1, true or false")
+    _no_surrogates(params)
+    if len(encode(exact(params))) > QUERY_PARAMS_BOUND:
+        raise Refused("query params whose spelling is past 4,096 bytes")
+
+
 def _written_integer(item):
     """The int an integer of a written value stands for, or None where it is none. Read
     off the wire, a negative integer is a Number holding its literal text; built by the
@@ -415,6 +445,9 @@ def check_loop_frame(frame, open_pass):
             check_written(frame["value"])
         elif name == "read":
             check_key(frame["key"])
+        elif name == "query":
+            check_query_name(frame["name"])
+            check_query_params(frame["params"])
         elif name == "end":
             check_reply(frame["reply"])
     elif kind == "hello":
@@ -570,6 +603,8 @@ class Board:
             # A value read back through ask and wait holds its negative integers as
             # Numbers, which json cannot write: they are sent as the ints they stand for.
             frame = dict(frame, value=exact(frame["value"]))
+        elif frame.get("ask") == "query":
+            frame = dict(frame, params=exact(frame["params"]))
         try:
             send_frame(self._sock, encode(frame))
         except Closed as e:
@@ -578,8 +613,9 @@ class Board:
         if frame["kind"] == "ask":
             self._asked += 1
 
-    def ask(self, name, **arguments):
-        """Send one ask of the closed list and give its tag."""
+    def ask(self, name, /, **arguments):
+        """Send one ask of the closed list and give its tag. name is positional only, so
+        a query's own name member passes as an argument."""
         if self._ended:
             raise Limit("an ask after the pass ended")
         if name == "end":
@@ -689,6 +725,12 @@ class Board:
         """The newest value written under key: None where the state member did not
         answer, {"found": False}, or {"found": True, "value": v} (row 9)."""
         return exact(self.wait(self.ask("read", key=key)))
+
+    def query(self, name, params):
+        """A named query of the agent's laid schema: None where the state member did not
+        answer, {"refused": reason}, or {"columns": [...], "rows": [[...], ...], "more": b}
+        (row 10). The name's and the params' shape is checked before the send."""
+        return exact(self.wait(self.ask("query", name=name, params=params)))
 
     def end(self, reply=None):
         """End the pass with its reply, which the harness answers with no return."""

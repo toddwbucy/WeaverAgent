@@ -429,7 +429,9 @@ stands it empty (section 4), so that save point restores with an empty `turn` an
 history carries no keys. Its rows are never derived from the older events. **The member
 proves each named query at open**: on a scratch connection standing the schema, it
 prepares the query's `sql` under an authorizer (`sqlite3_set_authorizer`) that allows
-the `SQLITE_SELECT`, `SQLITE_FUNCTION` and `SQLITE_RECURSIVE` actions, allows
+the `SQLITE_SELECT` and `SQLITE_RECURSIVE` actions, `SQLITE_FUNCTION` for every function
+but those the live connection refuses (`load_extension`, which the store's connection
+never enables, so a query calling it would prove and then fail on every call), allows
 `SQLITE_READ`
 only of a table the laid schema declares, the eponymous `json_each` and `json_tree`,
 and, on the operator's ruling of 2026-12-16 at 18:43 UTC, the store's `turn`, `event`,
@@ -858,17 +860,18 @@ answers no later `snapshot` (section 3). **A row of a declared table is not foun
 table's name or of a part's key answers that entry's value as written, its rows whole,
 and a row's own key
 names no write. A loop finds a row by the named query ask (`weaver-harness-loop-contract`
-section 2.2, below). So until that ask lands, an existing agent recreated under
-template 1 has its entries installed as keyed entries, keys that name no table, which
-`read` finds as before, and once it lands they may be installed as rows of `entries`,
-found by the template's named query (`weaver-types-Spec` section 2.1). An existing
+section 2.2, below). So an existing agent recreated under template 1 has its entries
+installed as keyed entries, keys that name no table, which `read` finds as before, and
+they are rows of `entries`, found by the template's named query, only where the
+operator or Weaver Web installs them so (`weaver-types-Spec` section 2.1). An existing
 entry whose key is a declared table's name, `entries` under template 1, is judged as that
 table's rows, and admin refuses it `PromptRefused` naming `entries`, before any lock,
 where it is not those rows (`weaver-admin-Spec` section 4), a write of it that reached
 the member landing in the table or rolling back. So an agent holding such an entry is
-not carried under template 1 until the query ask lands, since a loop that reads that key
-by `read` would lose it. Choosing another template, or another key for the entry, is
-the operator's and Weaver Web's. A turnless write whose key names no table lands as
+not carried under template 1, since a loop that reads that key by `read` would lose it.
+Moving such an agent (another key for the entry, another template, or a loop changed to
+find the rows by a named query) is the operator's and Weaver Web's, and admin converts
+nothing. A turnless write whose key names no table lands as
 before, and a loop's `write`, which always carries a turn, never lands in a declared
 table, a cut the operator approved on 2026-12-11. An action row's append is apart from
 it (section 3).
@@ -940,7 +943,22 @@ bound is a time and not a step count**, because a step is not a time. What it do
 cover, the distillates landed ahead of the ask, the steps between two of the handler's
 calls that run past it, and a late answer, is stated in `weaver-harness-loop-contract` section 2.2. The answer a given
 store gives may therefore differ between machines at the bound, and the record holds
-what was answered.
+what was answered. **One function call is one step**, so the handler cannot interrupt
+a call that grows a value: for the run alone, beside the handler, the member holds
+`SQLITE_LIMIT_LENGTH` at `QUERY_LENGTH_BOUND`, 1 MiB, far past any value an answer
+carries, and restores the connection's own limit after, since a landing carries values
+past it. A call growing a string or a blob past it fails at once.
+
+**An error the engine raises while the query runs answers `engine`**, on the planning
+seat's ruling of 2026-12-17 (found in review): a text given to `json()` that is not
+JSON, an integer overflow such as `abs()` of -2^63, a value past the length limit, a
+statement refused at its prepare. The member answers
+`{"answer":{"query":{"refused":"engine"}}}` and stands, and the next ask is answered,
+so a loop's parameter never retires the state seam. The handler's interruption answers
+`interrupted`, and a store that failed (the engine's codes for a full, corrupt,
+unreadable or busy store, or one out of memory) answers nothing, as any ask's
+failure does. **Every answer is one line**, ended by its line feed, since the harness
+reads the seam by lines.
 
 **A `state.append` distillate runs its named append in the same transaction as its event
 row**, per the contract's `append` ask (`weaver-harness-state-contract` section 2). The
@@ -1332,6 +1350,22 @@ the `preload_door` suite beside the room's own unit tests.
   `interrupted` within one second of the ask's send, twice the bound, and the member
   answers the next ask. The test bounds its own wait. The perturbation registers no
   progress handler, and the answer is late.
+- An engine error answers `engine`, per section 4: a laid query `SELECT json(:t)`
+  with `t` `{` and one `SELECT abs(:n)` with `n` -2^63 each answer `engine`, and the
+  next query, and through the member the next `read`, is answered. The perturbation
+  answers the engine's error as the store's fault, and the answer is silence. The
+  member's full frame is a 65,322-octet line, and the harness reads it.
+- The length limit holds one call, per section 4: a laid query
+  `SELECT length(replace(hex(zeroblob(:n)), '00', 'ab'))` with `n` 200,000,000 answers
+  `engine` inside the time bound, and the connection's own limit stands after. The
+  perturbations set no limit, and the call runs past the bound, and leave it set.
+- The proof refuses a function the live connection refuses, per section 3: a laid query
+  `SELECT load_extension('/x')` refuses the schema. The perturbation admits every
+  function at the proof, and the schema stands.
+- The live authorizer holds a run to what the proof admits, per section 4: a statement
+  handed to the run that never proved, reading `field`, answers `engine`. The
+  perturbation allows every action in the run's authorizer, and it answers `field`'s
+  rows.
 - Column names count inside the answer's bound, per section 4: a laid query `SELECT *`
   over thirty-one aliases of a declared table of 32 columns with 63-character names,
   whose 992 names spell 65,508 bytes, past 65280, answers `bound` without stepping the
