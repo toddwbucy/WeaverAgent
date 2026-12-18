@@ -3013,7 +3013,9 @@ lock, before it forks the worker:
    `{"open":{"version":11,"instance":"<16 hex>"}}`, or a `refused` line, which refuses
    the load `DescriptorsUnusable` naming the service's word. The service answers
    `refused` `busy` where an intake of the agent already stands, since one run of an
-   agent stands at a time.
+   agent stands at a time, `stopping` where the service is stopping, and `buffer_full`
+   where the agent's buffer has no room for the run's own lines
+   (`weaver-admin-operator-contract` section 8.5.2).
 3. On `open`, the service writes the run's `run` line into the agent's feed, and the
    start step hands the connected socket to the worker, as the record's sink, by the
    same descriptor passing that `weaver-admin-harness-contract` section 5 names. Its own
@@ -3058,7 +3060,10 @@ to: admin-sink-path-dies-at-open-site
   the bytes held pass the buffer less 8 MiB under the `hold` setting, `go` when they
   fall to half, and stops reading the worker when the buffer is full. Under `mark_gap`
   it never sends `hold` and drops what does not fit, counting it. Where an agent's
-  buffer is past the mark when a run's intake opens, it sends `hold` at once.
+  buffer is past the mark when a run's intake opens, it sends `hold` at once. Its own
+  lines count in the buffer, in a room of 64 KiB above the size, and a run's intake
+  opens only where the run's own lines fit it (`weaver-admin-operator-contract` section
+  8.5.2).
 - **Its stop.** On `SIGTERM` it writes `end` `stopping` into every open intake's run and
   closes every intake at once, so it reads no line the worker writes after the `end`:
   that line's write fails, and the run's service ends (`weaver-harness-Spec` section 4).
