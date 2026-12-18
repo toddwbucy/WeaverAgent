@@ -261,12 +261,33 @@ fn test_exchange() -> ExchangeId {
 }
 
 fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratch) {
+    entered_run_on(turn, false)
+}
+
+/// [`entered_run`] over the record's sink as the enter takes it, a connected
+/// stream socket mirrored to the file at the path answered, with the
+/// service's flow lines read off it (`weaver-harness-Spec` section 4): a
+/// test writes as the service through `crate::scratch::sink_service`.
+fn entered_run_streaming(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratch) {
+    entered_run_on(turn, true)
+}
+
+fn entered_run_on(
+    turn: Option<&str>,
+    streaming: bool,
+) -> (Run, OrganChannel, crate::scratch::Scratch) {
     let path = crate::scratch::Scratch(std::env::temp_dir().join(format!(
         "weaver-harness-stop-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     )));
-    let sink = OwnedFd::from(crate::scratch::exclusive_file(&path));
+    let (sink, flow) = if streaming {
+        let sink = crate::scratch::mirrored_sink(&path);
+        let flow = crate::flow::Flow::start(std::os::fd::AsFd::as_fd(&sink)).expect("the reader");
+        (sink, Some(flow))
+    } else {
+        (OwnedFd::from(crate::scratch::exclusive_file(&path)), None)
+    };
     let session = SessionId("s-1".to_string());
     let mut recorder = crate::record::Record::from(
         Recorder::receive(
@@ -378,6 +399,8 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
             spu_ordinal: 0,
             gate_ordinal: 0,
             held_frames: std::collections::VecDeque::new(),
+            flow,
+            service_held: false,
             turn_ordinal: 0,
             gate_lowered: false,
             lower_refusal: None,
@@ -526,7 +549,7 @@ fn the_declared_election_reaches_the_tee() {
     });
 
     let sink_path = dir.join("trace.ndjson");
-    let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+    let sink = crate::scratch::mirrored_sink(&sink_path);
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
@@ -780,7 +803,7 @@ fn an_enter_naming_a_loop_it_cannot_start_or_a_serving_enter_naming_none_is_refu
             std::thread::current().id()
         ));
         let sink_path = dir.join("trace.ndjson");
-        let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+        let sink = crate::scratch::mirrored_sink(&sink_path);
         let mut harness = loop_harness(&dir, launch);
         match harness.enter(loop_enter(binding, wires), Some(sink), None) {
             Err(EnterFailure::BeforeLoad(refusal)) => assert_eq!(
@@ -794,7 +817,9 @@ fn an_enter_naming_a_loop_it_cannot_start_or_a_serving_enter_naming_none_is_refu
             Ok(_) => panic!("{row}: served"),
         }
         assert_eq!(
-            std::fs::read(&sink_path).expect("the sink"),
+            crate::scratch::read_sink(&sink_path)
+                .map(String::into_bytes)
+                .expect("the sink"),
             Vec::<u8>::new(),
             "{row}"
         );
@@ -819,7 +844,7 @@ fn the_load_names_the_loop_it_composes_with() {
         std::thread::current().id()
     ));
     let sink_path = dir.join("trace.ndjson");
-    let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+    let sink = crate::scratch::mirrored_sink(&sink_path);
     let mut harness = loop_harness(&dir, some_launch());
     match harness.enter(
         loop_enter(serving_binding(), Some(election())),
@@ -832,7 +857,7 @@ fn the_load_names_the_loop_it_composes_with() {
         }
         Ok(_) => panic!("served with no SPU"),
     }
-    let held = std::fs::read_to_string(&sink_path).expect("the sink");
+    let held = crate::scratch::read_sink(&sink_path).expect("the sink");
     let load = held.lines().next().expect("a load");
     assert!(load.contains(r#""kind":"load""#), "{load}");
     assert!(load.contains(&want), "{load}");
@@ -1241,7 +1266,7 @@ fn a_line_to_a_run_holding_no_loop_is_refused_before_the_seat() {
         "the run stands, no turn in flight"
     );
     drop(harness);
-    let kinds: Vec<String> = std::fs::read_to_string(&sink_path)
+    let kinds: Vec<String> = crate::scratch::read_sink(&sink_path)
         .expect("the sink")
         .lines()
         .map(|line| {
@@ -1400,7 +1425,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
         std::thread::current().id()
     ));
     let listener = crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
-    let sink = OwnedFd::from(File::create(dir.join("trace.ndjson")).expect("sink"));
+    let sink = crate::scratch::mirrored_sink(&dir.join("trace.ndjson"));
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
@@ -1574,7 +1599,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
         std::fs::remove_file(&socket).ok();
         let listener = crate::channel::bind_coordination(&socket).expect("bind");
         let sink_path = dir.join("trace.ndjson");
-        let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+        let sink = crate::scratch::mirrored_sink(&sink_path);
         let mut harness = Harness {
             coordination: listener,
             organs: OrganBinaries {
@@ -1683,7 +1708,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
         };
         let _ = leave(&mut run, None, false);
         drop(run);
-        let held = std::fs::read_to_string(&sink_path).expect("the sink reads back");
+        let held = crate::scratch::read_sink(&sink_path).expect("the sink reads back");
         let load: serde_json::Value =
             serde_json::from_str(held.lines().next().expect("a load")).expect("parses");
         assert_eq!(load["kind"], "load");
@@ -1738,7 +1763,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
     std::fs::remove_file(&socket).ok();
     let listener = crate::channel::bind_coordination(&socket).expect("bind");
     let sink_path = dir.join("trace.ndjson");
-    let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+    let sink = crate::scratch::mirrored_sink(&sink_path);
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
@@ -1821,7 +1846,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
         matches!(refusal, LifecycleRefusal::DescriptorsUnusable),
         "{refusal:?}"
     );
-    let held = std::fs::read_to_string(&sink_path).expect("the sink reads back");
+    let held = crate::scratch::read_sink(&sink_path).expect("the sink reads back");
     assert!(held.is_empty(), "the stream stays clean: {held}");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -1984,7 +2009,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
     std::fs::remove_file(&socket).ok();
     let listener = crate::channel::bind_coordination(&socket).expect("bind");
     let sink_path = dir.join("trace.ndjson");
-    let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+    let sink = crate::scratch::mirrored_sink(&sink_path);
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
@@ -2050,7 +2075,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
             field: Some(weaver_types::FieldName("tunable-values.top-p".into())),
         }
     );
-    let held = std::fs::read_to_string(&sink_path).expect("the sink reads back");
+    let held = crate::scratch::read_sink(&sink_path).expect("the sink reads back");
     assert!(held.is_empty(), "the stream stays clean: {held}");
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -2213,7 +2238,7 @@ fn enter_against_a_member_seating(
     ));
     let listener = crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
     let sink_path = dir.join("trace.ndjson");
-    let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+    let sink = crate::scratch::mirrored_sink(&sink_path);
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
@@ -2654,7 +2679,7 @@ fn enter_against_a_member_seating(
     }
     // The member's lines and the gate's marks, in arrival order.
     let read = order.lock().unwrap().clone();
-    let held = std::fs::read_to_string(&sink_path).expect("the sink reads back");
+    let held = crate::scratch::read_sink(&sink_path).expect("the sink reads back");
     let _ = std::fs::remove_dir_all(&dir);
     let events = held
         .lines()
@@ -3599,7 +3624,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
     ));
     let listener = crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
     let sink_path = dir.join("trace.ndjson");
-    let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+    let sink = crate::scratch::mirrored_sink(&sink_path);
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
@@ -3676,7 +3701,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
     let _ = leave(&mut run, None, false);
     drop(run);
 
-    let held = std::fs::read_to_string(&sink_path).expect("the sink reads back");
+    let held = crate::scratch::read_sink(&sink_path).expect("the sink reads back");
     let events: Vec<serde_json::Value> = held
         .lines()
         .map(|line| serde_json::from_str(line).expect("each line parses"))
@@ -3713,7 +3738,7 @@ fn the_declared_elections_reach_the_load_record() {
         let listener =
             crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
         let sink_path = dir.join("trace.ndjson");
-        let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+        let sink = crate::scratch::mirrored_sink(&sink_path);
         let mut harness = Harness {
             coordination: listener,
             organs: OrganBinaries {
@@ -3793,7 +3818,7 @@ fn the_declared_elections_reach_the_load_record() {
         let _ = leave(&mut run, Some(weaver_types::Cause { uid: 1001 }), false);
         drop(run);
 
-        let held = std::fs::read_to_string(&sink_path).expect("the sink reads back");
+        let held = crate::scratch::read_sink(&sink_path).expect("the sink reads back");
         let load: serde_json::Value =
             serde_json::from_str(held.lines().next().expect("the load opens the run"))
                 .expect("the load parses");
@@ -3882,7 +3907,7 @@ fn the_diagnostic_enter_forks_no_gate() {
 
     let scratch = crate::scratch::dir(format!("weaver-diagnostic-{}", std::process::id()));
     let sink_path = scratch.join("diagnostic.ndjson");
-    let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+    let sink = crate::scratch::mirrored_sink(&sink_path);
 
     let (coordination, _coordination_dir) = test_listener();
     let mut harness = Harness {
@@ -4019,7 +4044,7 @@ fn the_turn_rehearses_on_the_device() {
 
     let scratch = crate::scratch::dir(format!("weaver-rehearsal-{}", std::process::id()));
     let sink_path = scratch.join("rehearsal.ndjson");
-    let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+    let sink = crate::scratch::mirrored_sink(&sink_path);
     let gate_socket = scratch.join("gate.sock");
     std::fs::remove_file(&gate_socket).ok();
 
@@ -4171,7 +4196,7 @@ fn the_turn_rehearses_on_the_device() {
 
     // The artifact, read back whole: the first record any human
     // inspects rides exactly this shape in act four.
-    let artifact = std::fs::read_to_string(&sink_path).expect("the artifact reads back");
+    let artifact = crate::scratch::read_sink(&sink_path).expect("the artifact reads back");
     let kinds: Vec<String> = artifact
         .lines()
         .filter_map(|line| {
@@ -5147,7 +5172,7 @@ fn a_leave_against_late_stand_ins(
     let left = admin.recv().expect("the answer").payload;
     drop(harness);
     let cancelled = decode_peer.join().expect("the decode peer");
-    let events = std::fs::read_to_string(&sink_path)
+    let events = crate::scratch::read_sink(&sink_path)
         .expect("the sink")
         .lines()
         .map(|line| serde_json::from_str(line).expect("a record line"))
@@ -5847,7 +5872,7 @@ fn a_join_held_at_the_seal_is_answered_left_after_the_writer_drains() {
             ),
             "{who}: {answer:?}"
         );
-        let stream = std::fs::read_to_string(&sink_path).expect("the sink");
+        let stream = crate::scratch::read_sink(&sink_path).expect("the sink");
         assert!(
             stream
                 .lines()
@@ -5857,7 +5882,7 @@ fn a_join_held_at_the_seal_is_answered_left_after_the_writer_drains() {
         );
     }
     let unload: serde_json::Value = serde_json::from_str(
-        std::fs::read_to_string(&sink_path)
+        crate::scratch::read_sink(&sink_path)
             .expect("the sink")
             .lines()
             .last()
@@ -5981,7 +6006,7 @@ fn dialed_a_join_during_the_drain_turns_the_leave_forced() {
             "{answer:?}"
         );
     }
-    let stream = std::fs::read_to_string(&sink_path).expect("the sink");
+    let stream = crate::scratch::read_sink(&sink_path).expect("the sink");
     assert!(
         !stream.contains("The agent is unloading now"),
         "no wind-down after the join"
@@ -6091,7 +6116,7 @@ fn dialed_a_join_during_the_legs_turns_a_missed_leg_forced() {
             "{answer:?}"
         );
     }
-    let stream = std::fs::read_to_string(&sink_path).expect("the sink");
+    let stream = crate::scratch::read_sink(&sink_path).expect("the sink");
     let unload: serde_json::Value =
         serde_json::from_str(stream.lines().last().expect("a line")).expect("json");
     assert_eq!(unload["payload"]["forced_by"]["uid"], 9, "{unload}");
@@ -6564,7 +6589,7 @@ fn a_leave_whose_gate_dies(
     let left = admin.recv().expect("the leave's answer").payload;
     drop(harness);
     let cancelled = decode_peer.join().expect("the decode peer");
-    let events = std::fs::read_to_string(&sink_path)
+    let events = crate::scratch::read_sink(&sink_path)
         .expect("the sink")
         .lines()
         .map(|line| serde_json::from_str(line).expect("a record line"))
@@ -6752,7 +6777,7 @@ fn a_turn_whose_gate_dies(
         .then(|| admin.recv().ok().map(|envelope| envelope.payload))
         .flatten();
     let cancelled = decode_peer.join().expect("the decode peer");
-    let events = std::fs::read_to_string(&sink_path)
+    let events = crate::scratch::read_sink(&sink_path)
         .expect("the sink")
         .lines()
         .map(|line| serde_json::from_str(line).expect("a record line"))
@@ -6847,7 +6872,7 @@ fn a_rollback_is_written_forced_whatever_the_wire_says() {
         ),
         "Left says forced"
     );
-    let stream = std::fs::read_to_string(&sink_path).expect("the sink");
+    let stream = crate::scratch::read_sink(&sink_path).expect("the sink");
     let unload: serde_json::Value =
         serde_json::from_str(stream.lines().last().expect("a line")).expect("json");
     assert_eq!(unload["payload"]["forced"], true, "{unload}");
@@ -7020,7 +7045,7 @@ fn a_turn_refused_with_the_spu_alive_and_a_leave_held_stays_graceful() {
         ),
         "{left:?}"
     );
-    let stream = std::fs::read_to_string(&sink_path).expect("the sink");
+    let stream = crate::scratch::read_sink(&sink_path).expect("the sink");
     assert!(
         stream.contains("The agent is unloading now"),
         "the wind-down ran"
@@ -7227,7 +7252,7 @@ fn the_gate_dying_at_rest_authors_a_fault_and_serves_on() {
     if let ChannelState::Entered(run) = &mut harness.state {
         run.recorder.drain().expect("drains");
     }
-    let stream = std::fs::read_to_string(&sink_path).expect("the sink");
+    let stream = crate::scratch::read_sink(&sink_path).expect("the sink");
     assert!(stream.contains("\"kind\":\"fault\""), "{stream}");
     assert!(!stream.contains("\"kind\":\"unload\""), "{stream}");
 }
@@ -7252,7 +7277,7 @@ fn the_spu_dying_at_rest_authors_a_fault_and_the_run_stands_with_no_model() {
     if let ChannelState::Entered(run) = &mut harness.state {
         run.recorder.drain().expect("drains");
     }
-    let stream = std::fs::read_to_string(&sink_path).expect("the sink");
+    let stream = crate::scratch::read_sink(&sink_path).expect("the sink");
     assert!(stream.contains("\"kind\":\"fault\""), "{stream}");
     assert!(!stream.contains("\"kind\":\"unload\""), "{stream}");
 }
@@ -7290,13 +7315,13 @@ fn the_serve_loop_serves_on_past_an_organs_death_at_rest() {
     let faults = |stream: &str| stream.matches("\"kind\":\"fault\"").count();
     let read_until = |want: usize| {
         for _ in 0..200 {
-            let stream = std::fs::read_to_string(&sink_path).unwrap_or_default();
+            let stream = crate::scratch::read_sink(&sink_path).unwrap_or_default();
             if faults(&stream) >= want {
                 return stream;
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        std::fs::read_to_string(&sink_path).unwrap_or_default()
+        crate::scratch::read_sink(&sink_path).unwrap_or_default()
     };
     drop(gate_far);
     let stream = read_until(1);
@@ -7305,7 +7330,7 @@ fn the_serve_loop_serves_on_past_an_organs_death_at_rest() {
     let stream = read_until(2);
     assert_eq!(faults(&stream), 2, "the SPU's death: {stream}");
     std::thread::sleep(std::time::Duration::from_millis(50));
-    let stream = std::fs::read_to_string(&sink_path).unwrap_or_default();
+    let stream = crate::scratch::read_sink(&sink_path).unwrap_or_default();
     assert!(
         !stream.contains("\"kind\":\"unload\""),
         "the run serves on: {stream}"
@@ -7442,7 +7467,7 @@ fn closure_from_entered_unwinds_the_run() {
     // The transition alone would pass with an unwind that did nothing, so
     // the effects are read off the sink: the bracket is closed and the
     // drain that closes it ran.
-    let stream = std::fs::read_to_string(&sink_path).expect("the sink");
+    let stream = crate::scratch::read_sink(&sink_path).expect("the sink");
     assert!(
         stream.contains("\"kind\":\"unload\""),
         "the unwind closes the bracket with an unload: {stream}"
@@ -7508,7 +7533,7 @@ fn the_death_account_carries_the_last_word() {
         weaver_types::FaultCase::OrganDeathObserved,
         &ChannelFault::Undecodable,
     );
-    let stream = std::fs::read_to_string(&sink_path).expect("the sink");
+    let stream = crate::scratch::read_sink(&sink_path).expect("the sink");
     assert!(
         stream.contains("last_word") && stream.contains("device lost mid-forward"),
         "the account carries the typed reason: {stream}"
@@ -8208,7 +8233,7 @@ fn a_turn_that_errors_with_a_leave_held_still_answers_left() {
         })
         .expect("the dialer is answered");
     assert!(String::from_utf8_lossy(&answered).contains("stopped"));
-    let stream = std::fs::read_to_string(&sink_path).expect("the sink");
+    let stream = crate::scratch::read_sink(&sink_path).expect("the sink");
     assert!(
         stream.contains(r#""reason":"fault""#),
         "the turn closes failed: {stream}"
@@ -8350,7 +8375,7 @@ fn a_gate_dying_during_a_call_with_a_leave_held_forces_the_leave() {
         1,
         "the standing SPU is released, not taken for dead"
     );
-    let stream = std::fs::read_to_string(&sink_path).expect("the sink");
+    let stream = crate::scratch::read_sink(&sink_path).expect("the sink");
     assert!(
         stream.contains(r#""organ":"gate""#),
         "the gate's death: {stream}"
@@ -8435,7 +8460,7 @@ fn the_spu_dying_mid_turn_fails_the_turn_and_the_run_stands() {
         panic!("the run stands");
     };
     run.recorder.drain().expect("drains");
-    let stream = std::fs::read_to_string(&sink_path).expect("the sink");
+    let stream = crate::scratch::read_sink(&sink_path).expect("the sink");
     assert!(
         stream.contains(r#""reason":"fault""#),
         "the turn closes failed: {stream}"
@@ -9826,7 +9851,7 @@ fn containment_a_gate_dying_with_a_call_open_leaves_tools_empty() {
     );
     drop(harness);
     drop(decode_peer.join());
-    let events: Vec<serde_json::Value> = std::fs::read_to_string(&sink_path)
+    let events: Vec<serde_json::Value> = crate::scratch::read_sink(&sink_path)
         .expect("the sink")
         .lines()
         .map(|line| serde_json::from_str(line).expect("a record line"))
@@ -10157,7 +10182,7 @@ fn a_forced_leave_closes_a_call_its_gate_never_answers_within_the_lower_bound() 
         took < std::time::Duration::from_millis(weaver_types::LOWER_BOUND_MS + 4_000),
         "the leave spent the lower's bound once: {took:?}"
     );
-    let stream = std::fs::read_to_string(&sink_path).expect("the sink");
+    let stream = crate::scratch::read_sink(&sink_path).expect("the sink");
     assert!(
         stream.contains(r#""by":"fault""#),
         "the call the gate never answered closes killed by the fault: {stream}"
@@ -10391,7 +10416,7 @@ fn containment_an_undelivered_unwind_sweep_is_its_own_fault() {
     std::fs::set_permissions(&procs, std::fs::Permissions::from_mode(0o644)).unwrap();
     drop(gate_peer);
     drop(run);
-    let events: Vec<serde_json::Value> = std::fs::read_to_string(&sink_path)
+    let events: Vec<serde_json::Value> = crate::scratch::read_sink(&sink_path)
         .expect("the sink")
         .lines()
         .map(|line| serde_json::from_str(line).expect("a record line"))
@@ -10937,3 +10962,6 @@ fn the_loads_context_follows_load_with_its_scale_and_adapter_alone() {
     );
     assert!(events[1].get("turn").is_none(), "turnless");
 }
+
+#[path = "intake_tests.rs"]
+mod intake;

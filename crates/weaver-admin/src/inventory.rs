@@ -400,7 +400,7 @@ fn judge_config(
     // Custody: the directory is owned by root or by the admin principal. A
     // directory owned by some third principal at mode 0700 satisfies the
     // denial and defeats the custody, because that owner can chmod, replace,
-    // or remove the file admin opened - and custody of where the record leaves
+    // or remove what the directory holds - and custody of where the record leaves
     // the system is admin's by charter. Ownership does not by itself deny a
     // traversal that mode grants, and denial does not by itself establish
     // custody, so both are checked. The directory is the territory, root's at
@@ -933,10 +933,11 @@ fn sink_present_or_creatable(sink: &TraceSink) -> bool {
 
 /// Whether the sink directory is held by a principal whose custody the charter
 /// recognizes: root, or the admin principal itself. Any other owner controls
-/// the file admin opened, whatever the mode currently reads.
-/// **This look is by path, and the sink's open is not**: a file or pipe sink
-/// opens beneath the territory's judged descriptor (`sink::open`, #140), so
-/// the directory judged at the open is the one held, whatever this look read.
+/// what the directory holds, whatever the mode currently reads.
+/// **This look is by path, and nothing opens the declaration's sink**: the
+/// record's sink is the service's intake (`weaver-admin-Spec` section 5), and
+/// every write into the territory goes through its judged descriptor
+/// (section 9).
 pub fn admin_holds_custody(directory: &Path, boundary: &Boundary) -> bool {
     use std::os::unix::fs::MetadataExt;
     let Ok(meta) = std::fs::metadata(directory) else {

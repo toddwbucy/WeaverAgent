@@ -424,35 +424,6 @@ fn a_lock_failure_that_is_not_contention_refuses() {
     drop(held);
 }
 
-/// **The relay serves the run's own file, read-only**, per section 6: the
-/// reopen through `/proc/self/fd` answers a read-only descriptor of the
-/// same device and inode, never the path's. Perturbation: reopen by the
-/// path after renaming another file over it and the identity differs.
-#[test]
-fn the_sink_is_reopened_read_only_and_the_same_file() {
-    let dir = scratch("reopen");
-    let path = dir.0.join("trace.ndjson");
-    let write: OwnedFd = std::fs::File::create(&path).unwrap().into();
-    // Another file now stands at the declaration's path.
-    std::fs::rename(&path, dir.0.join("rotated")).unwrap();
-    std::fs::write(&path, "another").unwrap();
-    let read = reopen_read_only(&write).unwrap();
-    // SAFETY: F_GETFL on the descriptor just reopened.
-    let flags = unsafe { nix::libc::fcntl(read.as_raw_fd(), nix::libc::F_GETFL) };
-    assert_eq!(
-        flags & nix::libc::O_ACCMODE,
-        nix::libc::O_RDONLY,
-        "read-only"
-    );
-    let a = nix::sys::stat::fstat(&write).unwrap();
-    let b = nix::sys::stat::fstat(&read).unwrap();
-    assert_eq!(
-        (a.st_dev, a.st_ino),
-        (b.st_dev, b.st_ino),
-        "the run's own file"
-    );
-}
-
 /// **The run directory is made root's and `0755`, and a link at its name
 /// is refused**, per section 3. Run as the invoking user, so the owner
 /// set is that user's; the mode and the refusal are what is watched.

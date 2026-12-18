@@ -8,6 +8,9 @@
 //! run can be built directly.
 #![cfg(target_os = "linux")]
 
+#[path = "../src/sink_mirror.rs"]
+mod sink_mirror;
+
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 
 use weaver_harness::{CoordinationListener, Harness, OrganBinaries, Outcome, bind_coordination};
@@ -716,7 +719,7 @@ fn the_load_names_what_serve_was_handed_and_what_the_enter_carried() {
         let (peer, handle) =
             Peer::stand_up_with(weaver_harness::LoopIdentity::compiled("pyworker"));
         let sink_path = peer._dir.0.join("trace.ndjson");
-        let sink = OwnedFd::from(std::fs::File::create(&sink_path).expect("sink"));
+        let sink = sink_mirror::mirrored_sink(&sink_path);
         let ends = standing.then(|| std::os::unix::net::UnixStream::pair().expect("pair"));
         let mut descriptors = vec![sink.as_raw_fd()];
         // **The member's end is answered as a member answers** (#99 area 3):
@@ -799,7 +802,7 @@ fn the_load_names_what_serve_was_handed_and_what_the_enter_carried() {
             matches!(outcome, Ok(weaver_harness::Outcome::Left)),
             "service ended on the rollback's leave, not by a panic: {outcome:?} (answered {left:?})"
         );
-        let held = std::fs::read_to_string(&sink_path).expect("the sink reads back");
+        let held = sink_mirror::read_sink(&sink_path).expect("the sink reads back");
         let load: serde_json::Value =
             serde_json::from_str(held.lines().next().expect("a load")).expect("parses");
         assert_eq!(load["kind"], "load");

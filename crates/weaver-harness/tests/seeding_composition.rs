@@ -16,6 +16,9 @@
 //! are killed and the instrument exits failed, as root or in the namespace.
 #![cfg(target_os = "linux")]
 
+#[path = "../src/sink_mirror.rs"]
+mod sink_mirror;
+
 use std::io::{BufRead, BufReader, Write};
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::process::CommandExt;
@@ -349,7 +352,7 @@ fn compose(
     let member = start_member(&territory, &far, None);
     drop(far);
     let sink_path = scratch.0.join("trace.ndjson");
-    let sink = OwnedFd::from(std::fs::File::create(&sink_path).expect("sink"));
+    let sink = sink_mirror::mirrored_sink(&sink_path);
     let peer = dial(&socket);
     let mut descriptors = vec![sink.as_raw_fd(), near.as_raw_fd()];
     descriptors.extend(memfd.as_ref().map(AsRawFd::as_raw_fd));
@@ -401,7 +404,7 @@ fn compose(
     reap(member);
     drop(peer);
 
-    let held = std::fs::read_to_string(&sink_path).expect("the sink reads back");
+    let held = sink_mirror::read_sink(&sink_path).expect("the sink reads back");
     let kinds: Vec<String> = held
         .lines()
         .map(|line| {

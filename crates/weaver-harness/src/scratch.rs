@@ -48,3 +48,5 @@ pub(crate) fn dir(name: String) -> Scratch {
     std::fs::create_dir_all(&dir.0).expect("scratch dir");
     dir
 }
+
+pub(crate) use crate::sink_mirror::{mirrored_sink, read_sink, sink_service};

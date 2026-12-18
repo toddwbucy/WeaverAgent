@@ -135,7 +135,7 @@ pub(super) fn seed_carrying(
     ));
     let listener = crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
     let sink_path = dir.join("trace.ndjson");
-    let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+    let sink = crate::scratch::mirrored_sink(&sink_path);
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
@@ -322,7 +322,7 @@ pub(super) fn seed_carrying(
             .join()
             .expect("the member finishes when the channel closes");
     }
-    let held = std::fs::read_to_string(&sink_path).expect("the sink reads back");
+    let held = crate::scratch::read_sink(&sink_path).expect("the sink reads back");
     let _ = std::fs::remove_dir_all(&dir);
     let member = lines.lock().unwrap().clone();
     Seeded {

@@ -2339,15 +2339,9 @@ fn run_load(
         );
     }
     inventory.lineage = selected.as_ref().map(|selected| selected.lineage.clone());
-    let custody = sink::FileCustody {
-        owners: vec![0, nix::unistd::geteuid().as_raw()],
-        trace_group: format!("{}-trace", inventory::identity_for(agent)),
-    };
-    let sink = sink::open(
-        &inventory.config.trace_sink,
-        &custody,
-        config.territory_fd()?,
-    )?;
+    // **The record's intake is opened before anything forks** (Spec
+    // section 5): no run starts without its custodian, the service.
+    let sink = sink::open(agent)?;
     standing.sink_opened = true;
     let account = AgentAccount::resolve(&inventory.identity)?;
     start::prepare_runtime_directory(
@@ -2413,19 +2407,10 @@ fn run_load(
         cgroup.constituents_procs().as_raw_fd()
     };
 
-    // **The trace door stands only for a file sink**, per Spec section 6: a
-    // stale door is cleared on every load, and for a file sink the relay is
-    // stood before the member and the worker, the lifetime pipe made before
-    // either fork.
+    // **No relay stands**: the record is the service's, which the worker
+    // writes into (Spec section 6). A stale door a previous run left is
+    // still cleared.
     start::clear_trace_door(&config.run_directory())?;
-    let relay_write = match &inventory.config.trace_sink {
-        weaver_types::TraceSink::File { .. } => {
-            let (_relay, write) = stand_relay(config, agent, &sink, &run_lock, constituents_procs)?;
-            standing.forked = true;
-            Some(write)
-        }
-        _ => None,
-    };
     let state_end = stand_state_member(
         config,
         &inventory,
@@ -2480,7 +2465,7 @@ fn run_load(
         library_path: config.library_path.as_deref(),
         log: &worker_log,
         run_lock: &run_lock,
-        relay_write: relay_write.as_ref().map(std::os::fd::AsRawFd::as_raw_fd),
+        relay_write: None,
         placement: {
             use std::os::fd::AsRawFd;
             cgroup.run_procs().as_raw_fd()
@@ -2488,10 +2473,6 @@ fn run_load(
     })
     .map_err(|_| LifecycleRefusal::BindFailed)?;
     standing.forked = true;
-    // **The start step closes its own copy of the write end once both
-    // children hold theirs**, per Spec section 6, so the relay reads
-    // end-of-file at the worker's death and not at this invocation's.
-    drop(relay_write);
     standing.run_lock = Some(run_lock);
 
     let mut coordination = match dial_worker(config) {
@@ -2533,6 +2514,10 @@ fn run_load(
             .filter(|_| acts_named.is_some())
             .map(|handing| handing.canonical.as_str()),
     )?;
+    // **Admin's own copy of the intake closes once the worker holds it**
+    // (Spec section 5 step 3): the descriptor in flight is the worker's, so
+    // the intake ends when the worker's end closes.
+    drop(sink);
     standing.entered = true;
     match coordination.recv_within(config.load_bound) {
         Ok(answer) => match answer.payload {
@@ -3316,75 +3301,6 @@ pub(crate) fn seeding_enter_fits(
     Ok((size, size <= weaver_types::MAX_ENVELOPE_BYTES))
 }
 
-/// **Stands the trace relay for a file sink**, per Spec section 6: the relay
-/// account, its trace group and the agent's access group resolved by name,
-/// each refusing `BoundaryUnverified` where the box does not carry it; the
-/// declared reader's uid; the binary beside the worker's, found as the member's
-/// is; the door bound; the sink reopened read-only and confirmed; the
-/// operations log opened for the relay's lines; and the lifetime pipe made.
-/// Answers the relay and the pipe's write end, which the worker inherits.
-fn stand_relay(
-    config: &ServiceConfig,
-    agent: &AgentName,
-    sink: &std::os::fd::OwnedFd,
-    run_lock: &start::RunLock,
-    placement: std::os::fd::RawFd,
-) -> Result<(std::process::Child, std::os::fd::OwnedFd), LifecycleRefusal> {
-    let base = inventory::identity_for(agent);
-    let missing = |what: &str| {
-        diag!("weaver-admin: {what} is not provisioned, so the trace relay cannot stand");
-        LifecycleRefusal::BoundaryUnverified
-    };
-    let relay_name = format!("{base}-relay");
-    let relay_user = nix::unistd::User::from_name(&relay_name)
-        .ok()
-        .flatten()
-        .ok_or_else(|| missing(&relay_name))?;
-    let trace_name = format!("{base}-trace");
-    let trace_group = nix::unistd::Group::from_name(&trace_name)
-        .ok()
-        .flatten()
-        .ok_or_else(|| missing(&trace_name))?;
-    let access_name = format!("{base}-admin");
-    let access_group = nix::unistd::Group::from_name(&access_name)
-        .ok()
-        .flatten()
-        .ok_or_else(|| missing(&access_name))?;
-    let boundary = config.require_boundary()?;
-    let reader = nix::unistd::User::from_name(&boundary.reader)
-        .ok()
-        .flatten()
-        .ok_or_else(|| missing(&boundary.reader))?;
-    let binary = config
-        .worker
-        .parent()
-        .map(|directory| directory.join("weaver-trace-relay"))
-        .filter(|binary| binary.is_file())
-        .ok_or_else(|| missing("weaver-trace-relay beside the worker binary"))?;
-    let listener = start::bind_trace_door(&config.run_directory(), access_group.gid.as_raw())?;
-    let read_only = start::reopen_read_only(sink)?;
-    let log = log::open_append(&config.admin_log(), Some(config.file_owner()))
-        .map_err(|_| LifecycleRefusal::BoundaryUnverified)?;
-    let (lifetime_read, lifetime_write) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC)
-        .map_err(|_| LifecycleRefusal::DescriptorsUnusable)?;
-    let relay = start::spawn_relay(start::RelayStart {
-        binary: &binary,
-        reader_uid: reader.uid.as_raw(),
-        agent: &agent.0,
-        boundary_digest: &boundary.digest,
-        uid: relay_user.uid.as_raw(),
-        gid: trace_group.gid.as_raw(),
-        listener: &listener,
-        sink: &read_only,
-        log: &log,
-        lifetime_read: &lifetime_read,
-        run_lock,
-        placement,
-    })
-    .map_err(|_| LifecycleRefusal::BindFailed)?;
-    Ok((relay, lifetime_write))
-}
-
 /// **A failed dial is answered from the worker's own exit**, per Spec
 /// section 6: a worker that exited refuses naming its status on standard
 /// error, and one still running with no socket is a bind that failed.
@@ -3401,7 +3317,7 @@ fn refusal_from_worker(worker: &mut std::process::Child) -> LifecycleRefusal {
 /// **Rollback is the reap plus one directive, as data**, per Spec section 3:
 /// leave where a run was entered, then this invocation's own copy of the run
 /// lock's description closed and every constituent it started ended by the
-/// escalation, which never signals this invocation, then the sink closed.
+/// escalation, which never signals this invocation, then the intake closed.
 /// Answers the account, empty where nothing stood.
 fn roll_back(
     config: &ServiceConfig,
@@ -3496,7 +3412,7 @@ fn roll_back_as(
         contained = ended;
     }
     if standing.sink_opened {
-        account.push("sink closed".to_string());
+        account.push("intake closed".to_string());
     }
     (account.join(", "), contained)
 }
