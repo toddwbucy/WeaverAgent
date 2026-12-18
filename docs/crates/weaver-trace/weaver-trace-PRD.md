@@ -331,8 +331,9 @@ its closure.
 | `state.clear` | the clearing of the nine tables an install lays, before it writes their rows |
 | `state.append` | one row an action appended to a table taking appends, with its origin |
 | `conversation.set` | a channel's current conversation as the operator set it through admin, at each serving load's opening and at each change |
+| `state.filtered` | what the operator's rules landed in state and what they refused, after each turn and once in a leave |
 
-Thirty-five kinds. Adding one is an edit to this charter and to every contract whose
+Thirty-six kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position
@@ -380,7 +381,9 @@ twenty-ninth**, each with its charter edit in its own act (`weaver-trace-Spec` s
 operator's approval of 2026-12-15 of `state-management-spec-15` and its rulings of
 2026-12-16. **`conversation.set` is the thirty-fifth**, on the operator's rulings of
 2026-12-16 at 18:42 and 18:43 UTC that only the operator sets a channel's current
-conversation and that it is on the record. Each was named in `weaver-trace-Spec`
+conversation and that it is on the record. **`state.filtered` is the thirty-sixth**, on
+the operator's approval of 2026-12-17 that state fills itself from the trace by rules
+the operator lays (`state-management-spec-16`). Each was named in `weaver-trace-Spec`
 section 3 with its emitter before this table caught up with it, the gap this edit
 closes. `weaver-trace-Spec` section 3 argues each shape.
 

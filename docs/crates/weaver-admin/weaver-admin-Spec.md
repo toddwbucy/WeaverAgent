@@ -1451,39 +1451,40 @@ naming `state-schema` (`weaver-types-Spec` section 2), so a diagnostic inventory
 the schema's judgment, opens no `schema.toml`, resolves the default election below and
 hands an enter naming no `schema`. A diagnostic member stands no declared table and
 proves no named query, the preload door's opener carrying no schema in this act
-(`weaver-state-Spec` section 4). Under a
-serving or `Seeding` binding, the inventory refuses `ConfigInvalid` naming
-`state-schema` where the declaration names no schema, the parse taking one without
-`[state-schema]`, since a new agent's declaration carries none until its schema is laid
-(`weaver-types-Spec` section 2). Where it names one, the inventory opens `schema.toml`
-beneath the territory's descriptor without following a link and without blocking, judges
-it on that descriptor
-as `agent.toml` is judged (section 9), and reads it through that descriptor alone, at
-most one byte past 65536. It refuses `ConfigInvalid` naming `state-schema` where no file
-stands, where the bytes' sha256 is not `[state-schema].sha256`, or where the floor's
-schema grammar refuses them (`weaver-types-Spec` section 2.1), so a
-schema not laid, or another than the one declared, never stands a member. A file that
-stands and does not judge refuses `BoundaryUnverified` naming it, never read as no file.
-So `validate`, `load`, `restore` and `install-state` of a serving agent refuse naming
-`state-schema` until `lay-schema` has laid the schema, and `check-model` and
-`lay-schema`, which take the parse alone, never meet this judgment. A file standing
-where the declaration names no schema, which a lay stopped between its two writes
-leaves, refuses as no schema named,
-and the same lay asked again completes it. **The schema's judgment is the inventory's
-last**, after the loop's (below, the loop folder), so a new agent, which holds neither,
-refuses naming `loop`, the answer `deploy/create-agent.sh`'s closing probe owes a new
-agent's `validate`, and an agent with its loop installed and no schema laid refuses
-naming `state-schema`. `install-state` judges no loop and meets the schema's judgment
-directly.
+(`weaver-state-Spec` section 4). Under a serving or `Seeding` binding, the inventory
+refuses `ConfigInvalid` naming `state-schema` where the declaration names no schema, the
+parse taking one without `[state-schema]`, since a new agent's declaration carries none
+until its schema is laid (`weaver-types-Spec` section 2). Where it names one, the
+inventory opens `schema.toml` beneath the territory's descriptor without following a
+link and without blocking, judges it on that descriptor as `agent.toml` is judged
+(section 9), and reads it through that descriptor alone, at most one byte past 65536. It
+refuses `ConfigInvalid` naming `state-schema` where no file stands, where the bytes'
+sha256 is not `[state-schema].sha256`, or where the floor's schema grammar refuses them
+(`weaver-types-Spec` section 2.1), so a schema not laid, or another than the one
+declared, never stands a member. A file that stands and does not judge refuses
+`BoundaryUnverified` naming it, never read as no file. So `validate`, `load`, `restore`
+and `install-state` of a serving agent refuse naming `state-schema` until `lay-schema`
+has laid the schema, and `check-model` and `lay-schema`, which take the parse alone,
+never meet this judgment. A file standing where the declaration names no schema, which a
+lay stopped between its two writes leaves, refuses as no schema named, and the same lay
+asked again completes it. **The schema's judgment is the inventory's last**, after the
+loop's (below, the loop folder), so a new agent, which holds neither, refuses naming
+`loop`, the answer `deploy/create-agent.sh`'s closing probe owes a new agent's
+`validate`, and an agent with its loop installed and no schema laid refuses naming
+`state-schema`. `install-state` judges no loop and meets the schema's judgment directly.
 **The election the tee applies is resolved from the file's `[election]`**, whose grammar
 is the retired `[state-election]`'s unchanged, and an absent `[election]` resolves to
 every kind with no payload path, `all_kinds` true and the keys empty, as a diagnostic
-binding, which names no schema, resolves. **A serving or `Seeding` enter
-carries the bytes as read and their sha256** (`weaver-admin-harness-contract` section
-3), and the harness hands them to the member in its opener
-(`weaver-harness-state-contract` section 2). **This crate links no engine**, so it
-judges the file's grammar and digest and never the SQL of a named query: the member
-stands each declared table beside `event` and `field` and proves each named query
+binding, which names no schema, resolves. **Beside it the resolution fills `carried`
+from the file's rules** (`state-management-spec-16` TF-CARRY), by the floor's
+`SchemaFile::carried`, the one resolution the parse bounds (`weaver-types-Spec` section
+2.1): each `[[rule]]`'s kind with every payload path its conditions and copies name,
+which the tee carries apart from `keys`, so the operator's election means what it meant.
+**A serving or `Seeding` enter carries the bytes as read and their sha256**
+(`weaver-admin-harness-contract` section 3), and the harness hands them to the member in
+its opener (`weaver-harness-state-contract` section 2). **This crate links no engine**,
+so it judges the file's grammar and digest and never the SQL of a named query: the
+member stands each declared table beside `event` and `field` and proves each named query
 against the stood schema at its open, and a query it cannot prove refuses the enter
 there (`weaver-state-Spec` section 3). The declaration's `[state-election]` retires and
 refuses `UnknownField` naming `state-election`, as `[restore]` does (`weaver-types-Spec`
@@ -2412,7 +2413,11 @@ digest, and the count is the array's length. Then, in order:
    escaped bound of step 1 no prompt reaches the 1 MiB, and the check stands as the
    seam's own. **Then each entry whose key names a table of the laid schema is judged as
    that table's rows**, still before any lock, on the operator's ruling of 2026-12-11
-   that Install state sends each table as one entry, or as parts (below). Its `value` is a JSON array of
+   that Install state sends each table as one entry, or as parts (below). **An entry
+   whose key names a table some `[[rule]]` names, or a part of one, refuses**
+   `PromptRefused` naming `entries`: only the rules write a rule's table, each row
+   naming its event and the member's mark (`state-management-spec-16` TF-ROW). Its
+   `value` is a JSON array of
    objects, one per row, an empty array installing the table with no row. Each object
    holds only the table's columns, each at most once, and every `required` column and
    the key column present and not `null`. A value present is of its column's type: an

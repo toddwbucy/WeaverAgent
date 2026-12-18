@@ -1989,6 +1989,27 @@ joins, is dropped unanswered, admin concluding as for no answer. Met at the seal
 leave's own refusal ends the run. A refusal on submit is this crate's authoring
 defect, and an outage naming a malformed payload is the rule working.
 
+**This crate records what the operator's rules landed** (`state-management-spec-16`
+TF-RECORD). After each serving turn, once the turn's close is authored and sent to the
+dialer and before the serve loop takes the next frame, it sends the `filtered` ask of
+`weaver-harness-state-contract` section 2 for the run, and once more in a leave, before
+the leave's `snapshot` ask, so turnless lines are covered too. A `Seeding` run serves no
+turn, so its leave's ask is its one. The ask carries its ordinal in the run, from 1, and
+`acknowledged`, the highest outcome number this crate has recorded, 0 for none. It
+awaits the answer inside two seconds, as it awaits `query`, so the next frame waits that
+long at most, and drops an answer whose ordinal is not its ask's, a late answer to an
+earlier ask. From an answer it authors one turnless `state.filtered`
+(`weaver-trace-Spec` section 3) carrying `through`, every outcome numbered above
+`acknowledged`, and the gap where it is new, and raises `acknowledged` to the highest
+number it named, the gap's included, once the recorder accepts that record. An answer
+with nothing new authors nothing. Where no answer comes, or the state seam is dead, it
+authors `state.filtered` with `unanswered` true and keeps `acknowledged`, so nothing the
+member holds is lost. **Where the recorder's tee has detached**, the next
+`state.filtered` carries `tee_lost_at`, the first sequence the tee did not carry, and
+this crate sends no further `filtered` ask in the load, since no later line reaches a
+rule. The ask runs between turns, so no turn waits on a rule, and it reads no table and
+judges no row: the rules are the member's.
+
 ## 5. Prompt assembly's deterministic floor
 
 **Assembly reads the message kinds and nothing else, and the discipline is a
@@ -3171,58 +3192,62 @@ loop, and opens no decode session; attaches the state tee, as a serving enter at
 it, before it authors anything, so the prompt reaches state and not the record alone;
 asks the member `restored`, as every serving enter where the member stands asks it
 (below), the answer naming no lineage since no save point is restored, and never
-`identity`, since the run seats nothing; authors `load`; authors
-the prompt, one `system` message of the text verbatim, turnless through the identity
-door, so the record and the tee carry it, the tee carrying it whole under every election
-by the turnless `message.system` floor (`weaver-trace-Spec` section 11); where the
-enter names entries, writes them (below); and answers `Ready`. Admin directs the clean
-leave at once, and the leave is a serving leave with no turn, no drain and no wind-down:
-the save point is taken and the `Left` names it, its `prompt` the text's sha256 and,
-where the enter named entries, its `entries` their count and digest, a count of zero
-included
-(`weaver-admin-harness-contract` section 3). **The prefix the
-next load seats is the member's `identity` answer**, every turnless `message.system` of
-the newest run that holds any, so the `Seeding` run's prompt replaces whatever an
-earlier run held, and it stands alone, since the run seated nothing first. **The prompt
-is bounded by the state seam's answer bound**: an `identity` answer carrying it must fit
-the one-mebibyte frame of `weaver-harness-state-contract` section 3, which admin judges
-before it stands the run and this crate judges again before it authors, refusing the
-enter before `load` where it would not fit, or where the text is empty, holds a control
-character other than tab, line feed and carriage return, or is past 32768 bytes in its
-escaped length (`weaver-types-Spec` section 4.2, #743), so a prompt the next load cannot
-seat never enters state. Within the escaped bound the answer bound is not reached, and
-its check stands as the seam's own. The run makes no generation, so the record holds the
-prompt and no answer to it. **The gate refuses every `system` line**: a request line
-carrying `role`, of any value, from any dialer, is a refused turn, the response frame's
-`refused` kind naming the role, quoted to at most 256 octets of its JSON rendering
-(`ECHO_BOUND`, `weaver-types-Spec` section 4, #504), cut on a character boundary and
-marked with the rendering's full length, and the channel stands. No seeding happens on a
-serving run. A refused open is a refused enter, returned through the fan-out's
-after-load failure so the authored bracket stands for the forced leave of admin's
-rollback to unwind, the aggregate naming the decode seam as where the fan-out stopped.
-**Under a restoring load the store answers from the save point**, per the operator's
-rulings of 2026-10-02 on #58: admin hands the member the save point at spawn, per
-`weaver-admin-Spec`, the member holds what it held, and the open carries the identity
-the member answers and nothing more, the loop composing each turn's context from the
-restored state as it composes it from any held state. The record restore of issue #432,
-which seated a session's conversation as prefix and wrote it as `message.restored`,
-retires with those rulings: a session branches from a record offline, by a rebuild to a
-cut that writes a save point, per `weaver-state-PRD` section 4. **The agent's laid
-schema rides the enter into the opener**, on the operator's rulings of 2026-12-11 that
-the agent owns its schema and nothing on the agent's side changes it: admin reads the
-schema file at the inventory and carries it on the enter in its own sealed memfd, after
-the sink, the state channel's end and a state-form install's entries memfd and before
-the act records' memfd (`weaver-admin-Spec` section 4, `weaver-admin-harness-contract`
-section 3). Before `load` this crate judges the enter's byte count, from 1 to 65536, and the
-memfd's size by `fstat` before reading it, then its four seals, its count and its sha256
-against the enter's, and bytes that are not UTF-8, since they ride the opener as one
-JSON string and the schema grammar admin judged them by never passes such bytes; any
-that fails refuses the enter `Malformed` before `load`, as a diagnostic enter naming
-`schema` does. It parses nothing else in them, and carries the bytes and their sha256
-unchanged in the state channel's opener (`weaver-harness-state-contract` section 2), under the serving and the
-`Seeding` binding alike, holding no opinion about what it says. `Tee::open` sends that
-opener blocking, under a send timeout of ten seconds, before the channel turns
-nonblocking
+`identity`, since the run seats nothing; authors `load`; authors the prompt, one
+`system` message of the text verbatim, turnless through the identity door, so the record
+and the tee carry it, the tee carrying it whole under every election by the turnless
+`message.system` floor (`weaver-trace-Spec` section 11); where the enter names entries,
+writes them (below); and answers `Ready`. Admin directs the clean leave at once, and the
+leave is a serving leave with no turn, no drain and no wind-down: the save point is
+taken and the `Left` names it, its `prompt` the text's sha256 and, where the enter named
+entries, its `entries` their count and digest, a count of zero included
+(`weaver-admin-harness-contract` section 3). **The prefix the next load seats is the
+member's `identity` answer**, every turnless `message.system` of the newest run that
+holds any, so the `Seeding` run's prompt replaces whatever an earlier run held, and it
+stands alone, since the run seated nothing first. **The prompt is bounded by the state
+seam's answer bound**: an `identity` answer carrying it must fit the one-mebibyte frame
+of `weaver-harness-state-contract` section 3, which admin judges before it stands the
+run and this crate judges again before it authors, refusing the enter before `load`
+where it would not fit, or where the text is empty, holds a control character other than
+tab, line feed and carriage return, or is past 32768 bytes in its escaped length
+(`weaver-types-Spec` section 4.2, #743), so a prompt the next load cannot seat never
+enters state. Within the escaped bound the answer bound is not reached, and its check
+stands as the seam's own. The run makes no generation, so the record holds the prompt
+and no answer to it. **The gate refuses every `system` line**: a request line carrying
+`role`, of any value, from any dialer, is a refused turn, the response frame's `refused`
+kind naming the role, quoted to at most 256 octets of its JSON rendering (`ECHO_BOUND`,
+`weaver-types-Spec` section 4, #504), cut on a character boundary and marked with the
+rendering's full length, and the channel stands. No seeding happens on a serving run. A
+refused open is a refused enter, returned through the fan-out's after-load failure so
+the authored bracket stands for the forced leave of admin's rollback to unwind, the
+aggregate naming the decode seam as where the fan-out stopped. **Under a restoring load
+the store answers from the save point**, per the operator's rulings of 2026-10-02 on
+#58: admin hands the member the save point at spawn, per `weaver-admin-Spec`, the member
+holds what it held, and the open carries the identity the member answers and nothing
+more, the loop composing each turn's context from the restored state as it composes it
+from any held state. The record restore of issue #432, which seated a session's
+conversation as prefix and wrote it as `message.restored`, retires with those rulings: a
+session branches from a record offline, by a rebuild to a cut that writes a save point,
+per `weaver-state-PRD` section 4. **The agent's laid schema rides the enter into the
+opener**, on the operator's rulings of 2026-12-11 that the agent owns its schema and
+nothing on the agent's side changes it: admin reads the schema file at the inventory and
+carries it on the enter in its own sealed memfd, after the sink, the state channel's end
+and a state-form install's entries memfd and before the act records' memfd
+(`weaver-admin-Spec` section 4, `weaver-admin-harness-contract` section 3). Before
+`load` this crate judges the enter's byte count, from 1 to 65536, and the memfd's size
+by `fstat` before reading it, then its four seals, its count and its sha256 against the
+enter's, and bytes that are not UTF-8, since they ride the opener as one JSON string and
+the schema grammar admin judged them by never passes such bytes; any that fails refuses
+the enter `Malformed` before `load`, as a diagnostic enter naming `schema` does. **It
+reads one thing more, each `[[rule]]`'s `kind`**, by the floor's `parse_schema`, and
+refuses the enter `Malformed` before `load` where a rule names no kind of the trace's
+vocabulary (`weaver-trace-Spec` section 3, `state-management-spec-16` TF-RULE). The
+parse already judges the kind against the floor's `TRACE_KINDS`, and this is the
+backstop where the two lists could part: this crate links both, and a test here pins
+`TRACE_KINDS` to the trace's kinds. It parses nothing else in them, and carries the
+bytes and their sha256 unchanged in the state channel's opener
+(`weaver-harness-state-contract` section 2), under the serving and the `Seeding` binding
+alike, holding no opinion about what it says. `Tee::open` sends that opener blocking,
+under a send timeout of ten seconds, before the channel turns nonblocking
 (`weaver-trace-Spec` section 11), since the schema grows it by up to 65536 bytes plus
 their escapes. A send that fails, times out or returns short shuts the channel down for
 both directions (`shutdown(2)`), so every clone of the descriptor, the state seam's
@@ -3232,32 +3257,30 @@ the enter refuses before `load`. The ten seconds are spent inside admin's load b
 (`load-bound-seconds`, `weaver-admin-Spec` section 2, 900 by default), and a load bound
 below the opener's timeout is the operator's to avoid. A diagnostic enter names no
 schema (`weaver-admin-harness-contract` section 3), and its opener carries none. **Every
-serving or `Seeding` enter
-where the member stands asks `restored` before it authors `load`**, per
-`weaver-harness-state-contract` section 2 on the ruling of 2026-10-02 on #58's fourth
-review round, the `Seeding` enter since the rulings of 2026-12-11, so a named query of
-the laid schema that does not prove refuses an install as it refuses a load, a
-prompt-form or state-form `Seeding` enter naming no lineage and its answer carrying
-none, and a tables-form one naming the lineage it restores: the answered stamp, the
-save point's digest, run, sequence and last turn,
-must equal the same four members of the enter's `Lineage`, or be absent where the enter
-names none, the other members, `named_at_restore` and `built_from`, being admin's
-resolution and never the member's to answer, and a refusal, a miss, or a disagreement
-refuses the enter before it authors `load`, through the fan-out's before-load refusal
-with the stream still clean, so no `load` event names state the member did not restore.
-**A serving load reads the nine tables, then derives the gate's access rule, before
-the raise** (`weaver-harness-state-contract` section 2, the `tables` ask;
-`state-management-spec-15` VB-TABLES and VB-ROUTE). After `restored` answers, this
-crate asks `tables` once. It runs the floor's checks of that Spec's sections 1, 2, 3, 4
-and 7 on the rows and digests every `tools` row, and a failure refuses the load before
-the raise, naming the table and the row. **It derives the access rule from `routes`**:
-every `uid` row's uid into the allowed uids, every `group` row's gid into the allowed
-gids, and the agent's own uid denied, and hands it in the raise
-(`weaver-harness-gate-contract` section 2). A serving load whose schema declares no
-`routes`, or whose `routes` holds no row, refuses before the raise, since its gate
-would admit no one. So the rule the gate judges is always the routes this load read:
-a restore that brings back older routes brings back their rule. A `Seeding` run asks no
-`tables` and raises no gate.
+serving or `Seeding` enter where the member stands asks `restored` before it authors
+`load`**, per `weaver-harness-state-contract` section 2 on the ruling of 2026-10-02 on
+#58's fourth review round, the `Seeding` enter since the rulings of 2026-12-11, so a
+named query of the laid schema that does not prove refuses an install as it refuses a
+load, a prompt-form or state-form `Seeding` enter naming no lineage and its answer
+carrying none, and a tables-form one naming the lineage it restores: the answered stamp,
+the save point's digest, run, sequence and last turn, must equal the same four members
+of the enter's `Lineage`, or be absent where the enter names none, the other members,
+`named_at_restore` and `built_from`, being admin's resolution and never the member's to
+answer, and a refusal, a miss, or a disagreement refuses the enter before it authors
+`load`, through the fan-out's before-load refusal with the stream still clean, so no
+`load` event names state the member did not restore. **A serving load reads the nine
+tables, then derives the gate's access rule, before the raise**
+(`weaver-harness-state-contract` section 2, the `tables` ask; `state-management-spec-15`
+VB-TABLES and VB-ROUTE). After `restored` answers, this crate asks `tables` once. It
+runs the floor's checks of that Spec's sections 1, 2, 3, 4 and 7 on the rows and digests
+every `tools` row, and a failure refuses the load before the raise, naming the table and
+the row. **It derives the access rule from `routes`**: every `uid` row's uid into the
+allowed uids, every `group` row's gid into the allowed gids, and the agent's own uid
+denied, and hands it in the raise (`weaver-harness-gate-contract` section 2). A serving
+load whose schema declares no `routes`, or whose `routes` holds no row, refuses before
+the raise, since its gate would admit no one. So the rule the gate judges is always the
+routes this load read: a restore that brings back older routes brings back their rule. A
+`Seeding` run asks no `tables` and raises no gate.
 
 **An enter naming a lineage with no member's end refuses the same way** (#99): no member
 stands to have restored it and none can be asked, so the enter refuses before `load`
