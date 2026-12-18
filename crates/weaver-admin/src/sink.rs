@@ -89,10 +89,7 @@ pub(crate) fn open_at(
     bound: Duration,
 ) -> Result<OwnedFd, Unopened> {
     let deadline = Instant::now() + bound;
-    // std's connect creates the socket with `SOCK_CLOEXEC`, so the flag is
-    // set at the socket call and never in a window after it.
-    let mut stream =
-        UnixStream::connect(socket).map_err(|error| Unopened::NoService(error.to_string()))?;
+    let mut stream = connect(socket, bound)?;
     let opening = format!(
         "{{\"weaver_admin\":{{\"version\":{INTAKE_VERSION},\"purpose\":\"intake\",\"agent\":{}}}}}\n",
         serde_json::Value::from(agent.0.as_str())
@@ -110,6 +107,39 @@ pub(crate) fn open_at(
         .and_then(|()| stream.set_write_timeout(None))
         .map_err(|_| Unopened::NoAnswer)?;
     Ok(OwnedFd::from(stream))
+}
+
+/// **The connection, close-on-exec at the socket call and bounded**: a
+/// service that has stopped taking connections fills its listen backlog, and
+/// an unbounded connect would wait on it for ever holding the run lock, so
+/// the send timeout, which a Unix stream connect waits under, is set to the
+/// bound before the connect. A connect that waits it out is no answer.
+fn connect(socket: &Path, bound: Duration) -> Result<UnixStream, Unopened> {
+    use nix::errno::Errno;
+    use nix::sys::socket::{AddressFamily, SockFlag, SockType, UnixAddr, setsockopt, sockopt};
+    let fd = nix::sys::socket::socket(
+        AddressFamily::Unix,
+        SockType::Stream,
+        SockFlag::SOCK_CLOEXEC,
+        None,
+    )
+    .map_err(|errno| Unopened::NoService(errno.desc().to_string()))?;
+    let timeout = nix::sys::time::TimeVal::new(
+        bound.as_secs().try_into().unwrap_or(i64::MAX),
+        bound.subsec_micros().into(),
+    );
+    setsockopt(&fd, sockopt::SendTimeout, &timeout)
+        .map_err(|errno| Unopened::NoService(errno.desc().to_string()))?;
+    let address =
+        UnixAddr::new(socket).map_err(|errno| Unopened::NoService(errno.desc().to_string()))?;
+    loop {
+        match nix::sys::socket::connect(std::os::fd::AsRawFd::as_raw_fd(&fd), &address) {
+            Ok(()) => return Ok(UnixStream::from(fd)),
+            Err(Errno::EINTR) => {}
+            Err(Errno::EAGAIN) => return Err(Unopened::NoAnswer),
+            Err(errno) => return Err(Unopened::NoService(errno.desc().to_string())),
+        }
+    }
 }
 
 /// The time left before `deadline`, none left being no answer.

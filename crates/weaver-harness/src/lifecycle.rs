@@ -72,6 +72,12 @@ enum Wake {
     Flow,
 }
 
+/// Whether a held envelope is a frame, a turn's request, rather than a
+/// report the shelf authors.
+fn is_frame(envelope: &weaver_types::OrganEnvelope) -> bool {
+    matches!(envelope.payload, weaver_types::Payload::Frame(_))
+}
+
 /// **A connected stream socket**, the one sink handle the enter takes
 /// (`weaver-admin-harness-contract` section 6): of stream type, with a peer.
 fn connected_stream(sink: std::os::fd::BorrowedFd<'_>) -> bool {
@@ -1332,12 +1338,21 @@ impl Harness {
         };
         // **A frame the gate admits while the service holds the agent waits
         // as a held frame does** (`weaver-harness-Spec` section 4), served
-        // after `go` in arrival order.
-        if matches!(envelope.payload, weaver_types::Payload::Frame(_)) && self.service_holds()? {
-            if let ChannelState::Entered(run) = &mut self.state {
+        // after `go` in arrival order: so does one admitted while frames the
+        // hold kept still wait, a `go` read just now included, and the shelf
+        // is served from its head.
+        if matches!(envelope.payload, weaver_types::Payload::Frame(_)) {
+            let held = self.service_holds()?;
+            if let ChannelState::Entered(run) = &mut self.state
+                && (held || run.held_frames.iter().any(is_frame))
+            {
                 run.held_frames.push_back(envelope);
+                if held {
+                    return Ok(());
+                }
+                self.serve_shelf(pending)?;
+                return self.carry_out_held_leave().map(|_| ());
             }
-            return Ok(());
         }
         match envelope.payload {
             weaver_types::Payload::Frame(frame) => {
@@ -1648,7 +1663,7 @@ impl Harness {
             // **No turn begins while the service holds the agent**
             // (`weaver-harness-Spec` section 4): the frame goes back to the
             // shelf's head and waits for `go`.
-            if matches!(held.payload, weaver_types::Payload::Frame(_)) && self.service_holds()? {
+            if is_frame(&held) && self.service_holds()? {
                 if let ChannelState::Entered(run) = &mut self.state {
                     run.held_frames.push_front(held);
                 }

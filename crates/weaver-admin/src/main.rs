@@ -2217,8 +2217,8 @@ fn load(config: &ServiceConfig, agent: &AgentName) -> Result<LifecycleAnswer, Li
 }
 
 /// The load's order, per Spec section 3: the run lock taken by this
-/// invocation before anything forks, then the inventory, the sink, the
-/// runtime directory, the member and the worker, each child inheriting the
+/// invocation before anything forks, then the inventory, the record's intake
+/// (section 5), the runtime directory, the member and the worker, each child inheriting the
 /// run lock's description, then the dial and the enter under its bound.
 ///
 /// **`seeding` names the prompt of `seed`'s run** (Spec section 4, the prompt

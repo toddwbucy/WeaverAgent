@@ -55,12 +55,16 @@ fn answered_within(gate: &OrganChannel, ms: u16) -> bool {
 /// section 4). The SPU's double has the service send `hold` while it
 /// generates the first turn, which still closes and is answered; the second
 /// frame is admitted under the hold and answered nothing, held on the shelf;
-/// then the service sends a line that is neither and `go`, and the flow's
-/// wake authors the stray as a `fault` and serves the held frame as its turn.
+/// then the service sends a line that is neither, which the flow's wake
+/// authors as a `fault` while the shelf still waits, and `go`, read as a
+/// third frame arrives: the held frame is served first and the third after
+/// it, in arrival order.
 ///
-/// Perturbation: read no flag at a turn's start (`service_holds` answering
-/// `false` after it applies the lines) and the second frame is answered at
-/// once, the shelf empty.
+/// Perturbations, each watched to fail: read no flag at a turn's start
+/// (`service_holds` answering `false` after it applies the lines) and the
+/// second frame is answered at once; let the shelf serve a frame while held
+/// and the stray's wake serves it; serve a frame admitted after `go` at once
+/// and the third is answered before the second.
 #[test]
 fn the_services_hold_is_read_at_a_turns_start() {
     let (mut run, _spare, sink_path) = entered_run_streaming(None);
@@ -77,7 +81,7 @@ fn the_services_hold_is_read_at_a_turns_start() {
     run.spu.as_mut().expect("the arm").decode = crate::channel::decode_from_owned(near);
     let decode_peer = std::thread::spawn(move || {
         let mut buf = vec![0u8; 65536];
-        for turn in 0..2 {
+        for turn in 0..3 {
             match sock_recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()) {
                 Ok(n) if n > 0 => {}
                 _ => return turn,
@@ -88,7 +92,7 @@ fn the_services_hold_is_read_at_a_turns_start() {
             }
             let _ = sock_send(far.as_raw_fd(), &generated(), MsgFlags::empty());
         }
-        2
+        3
     });
     let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
     run.gate = Some(GateChannel {
@@ -124,21 +128,34 @@ fn the_services_hold_is_read_at_a_turns_start() {
     };
     assert_eq!(shelved(&harness), 1, "the frame waits on the shelf");
 
-    // A stray line and `go`: the wake serves the held frame.
+    // A line that is neither: a fault, and the shelf still waits.
     service
-        .write_all(b"{\"stray\":1}\n{\"go\":{}}\n")
+        .write_all(b"{\"stray\":1}\n")
         .expect("the service writes");
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while shelved(&harness) > 0 && std::time::Instant::now() < deadline {
-        if matches!(harness.wait(None), Ok(Wake::Flow)) {
-            harness.serve_flow_wake(&mut None).expect("the flow serves");
-        }
-    }
+    assert!(matches!(harness.wait(None), Ok(Wake::Flow)));
+    harness.serve_flow_wake(&mut None).expect("the flow serves");
     assert!(
-        answered_within(&gate_peer, 1000),
-        "go serves the held frame"
+        !answered_within(&gate_peer, 300),
+        "the shelf serves no frame while held"
     );
-    gate_peer.recv().expect("the second answer");
+    assert_eq!(shelved(&harness), 1, "the frame still waits");
+
+    // `go`, read before its wake is served, as a frame arrives: the held
+    // frame is served first, then the new one, in arrival order.
+    service
+        .write_all(b"{\"go\":{}}\n")
+        .expect("the service writes");
+    assert!(matches!(harness.wait(None), Ok(Wake::Flow)));
+    gate_peer.send(&frame(3, "third")).expect("the frame sends");
+    harness.serve_gate_wake(&mut None).expect("the wake serves");
+    let ordinals: Vec<u64> = (0..2)
+        .map(|_| {
+            assert!(answered_within(&gate_peer, 1000), "go serves the frames");
+            gate_peer.recv().expect("an answer").exchange.ordinal
+        })
+        .collect();
+    assert_eq!(ordinals, [2, 3], "served in arrival order");
+    assert_eq!(shelved(&harness), 0);
     if let ChannelState::Entered(run) = &mut harness.state {
         run.recorder.drain().expect("drains");
     }
@@ -148,14 +165,14 @@ fn the_services_hold_is_read_at_a_turns_start() {
         .map(|line| serde_json::from_str(line).expect("a record line"))
         .collect();
     drop(harness);
-    assert_eq!(decode_peer.join().expect("the decode peer"), 2);
+    assert_eq!(decode_peer.join().expect("the decode peer"), 3);
     let started: Vec<usize> = events
         .iter()
         .enumerate()
         .filter(|(_, e)| e["kind"] == "turn.started")
         .map(|(at, _)| at)
         .collect();
-    assert_eq!(started.len(), 2, "two turns: {events:?}");
+    assert_eq!(started.len(), 3, "three turns: {events:?}");
     let stray = events
         .iter()
         .position(|e| {
@@ -173,9 +190,10 @@ fn the_services_hold_is_read_at_a_turns_start() {
 /// datagram socket and a stream socket with no peer each refuse
 /// `DescriptorsUnusable` before the load, the file left empty, while a
 /// connected stream socket passes the check and reaches the load (here
-/// refused after it, at the missing SPU).
+/// refused after it, at the missing SPU), its flow lines' reader standing.
 ///
-/// Perturbation: drop the check and the file's row reaches the load.
+/// Perturbations, each watched to fail: drop the check and the file's row
+/// reaches the load; start no reader and the last row finds none.
 #[test]
 fn a_sink_that_is_not_a_connected_stream_socket_refuses_before_the_load() {
     let dir = crate::scratch::dir(format!(
@@ -234,7 +252,9 @@ fn a_sink_that_is_not_a_connected_stream_socket_refuses_before_the_load() {
         Some(crate::scratch::mirrored_sink(&stream_path)),
         None,
     ) {
-        Err(EnterFailure::AfterLoad(..)) => {}
+        Err(EnterFailure::AfterLoad(run, _)) => {
+            assert!(run.flow.is_some(), "a serving run reads the flow lines");
+        }
         Err(EnterFailure::BeforeLoad(refusal)) => {
             panic!("a connected stream socket refused before the load: {refusal:?}")
         }

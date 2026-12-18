@@ -205,3 +205,48 @@ fn an_answer_out_of_shape_refuses() {
         service.join().unwrap();
     }
 }
+
+/// **The connect is bounded**: a service that takes no connection, its
+/// listen backlog full, refuses at the bound rather than holding the load
+/// for ever.
+///
+/// Perturbation: connect with no send timeout and the dial waits until the
+/// stand-in's listener goes.
+#[test]
+fn a_service_taking_no_connection_refuses_at_the_bound() {
+    use nix::sys::socket::{
+        AddressFamily, Backlog, SockFlag, SockType, UnixAddr, bind, listen, socket,
+    };
+    let dir = scratch("backlog");
+    let path = dir.0.join("admin.sock");
+    let listener = socket(
+        AddressFamily::Unix,
+        SockType::Stream,
+        SockFlag::SOCK_CLOEXEC,
+        None,
+    )
+    .unwrap();
+    bind(
+        std::os::fd::AsRawFd::as_raw_fd(&listener),
+        &UnixAddr::new(&path).unwrap(),
+    )
+    .unwrap();
+    listen(&listener, Backlog::new(0).unwrap()).unwrap();
+    // The backlog's one place taken, never accepted.
+    let _queued = UnixStream::connect(&path).expect("the first is queued");
+    let (release_tx, release_rx) = std::sync::mpsc::channel::<()>();
+    let held = std::thread::spawn(move || {
+        let _ = release_rx.recv_timeout(Duration::from_secs(30));
+        drop(listener);
+    });
+    let started = Instant::now();
+    let opened = open_at(&path, &alpha(), Duration::from_millis(300));
+    let waited = started.elapsed();
+    release_tx.send(()).unwrap();
+    held.join().unwrap();
+    assert_eq!(opened.err(), Some(Unopened::NoAnswer));
+    assert!(
+        waited < Duration::from_secs(5),
+        "within the bound: {waited:?}"
+    );
+}
