@@ -605,11 +605,10 @@ pub(super) fn intake(
     let mut agents = service.lock_agents();
     if let Some(trace) = agents.get_mut(agent).map(|a| &mut a.trace)
         && trace.intake.as_ref().is_some_and(|i| i.id == id)
+        && let (Some(mut intake), Some(feed)) = (trace.intake.take(), trace.feed.as_mut())
     {
-        if let (Some(mut intake), Some(feed)) = (trace.intake.take(), trace.feed.as_mut()) {
-            write_gap(&mut intake, feed);
-            feed.push(&member("end", &object(&[("reason", js(reason))])));
-        }
+        write_gap(&mut intake, feed);
+        feed.push(&member("end", &object(&[("reason", js(reason))])));
     }
     drop(agents);
     service.changed.notify_all();
