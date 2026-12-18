@@ -183,6 +183,9 @@ struct Intake {
     /// outside the map's lock: a worker that stops reading holds that writer
     /// alone, never the service.
     flows: mpsc::Sender<&'static str>,
+    /// Set by that writer where a flow line was not taken within its bound
+    /// and it closed the intake, so a line waiting for room ends the run.
+    gave_up: Arc<AtomicBool>,
     /// The service's side of the socket, to close it at the service's stop.
     worker: UnixStream,
 }
@@ -211,6 +214,10 @@ pub(super) struct Trace {
     claimed: u64,
     /// An intake answering `open` outside the lock: the agent is `busy`.
     opening: bool,
+    /// The intake openings judged while an intake of the agent stood, for
+    /// the tests to wait on.
+    #[cfg(test)]
+    met_standing: u64,
 }
 
 impl Default for Trace {
@@ -226,6 +233,8 @@ impl Default for Trace {
             runs: VecDeque::new(),
             claimed: 0,
             opening: false,
+            #[cfg(test)]
+            met_standing: 0,
         }
     }
 }
@@ -296,19 +305,38 @@ fn flow(intake: &mut Intake, word: &'static str) {
 
 /// **The intake's writer**: each flow line in order, blocking on the worker
 /// alone and for no longer than the send's bound, until the intake ends or a
-/// line is not taken within the bound.
-fn write_flows(mut worker: UnixStream, words: mpsc::Receiver<&'static str>, bound: Duration) {
+/// line is not taken within the bound. Giving up calls `wake`, so an intake
+/// waiting for room sees it at once.
+pub(super) fn write_flows(
+    mut worker: UnixStream,
+    words: mpsc::Receiver<&'static str>,
+    bound: Duration,
+    gave_up: &AtomicBool,
+    wake: &dyn Fn(),
+) {
     for word in words {
         // **A flow line not taken within the bound closes the intake**: the
         // service's read of the worker then ends, and the run's `end`
         // follows, so no run stands with its `hold` or `go` lost.
-        let sent = worker.set_write_timeout(Some(bound)).is_ok()
-            && worker
-                .write_all(format!("{{\"{word}\":{{}}}}\n").as_bytes())
-                .is_ok();
-        if !sent {
-            let _ = worker.shutdown(std::net::Shutdown::Both);
-            return;
+        // A write that fails otherwise is a worker whose end is gone: the
+        // read of it ends the run, its written lines kept as they find room.
+        let sent = worker
+            .set_write_timeout(Some(bound))
+            .and_then(|()| worker.write_all(format!("{{\"{word}\":{{}}}}\n").as_bytes()));
+        match sent {
+            Ok(()) => {}
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+                ) =>
+            {
+                gave_up.store(true, Ordering::SeqCst);
+                let _ = worker.shutdown(std::net::Shutdown::Both);
+                wake();
+                return;
+            }
+            Err(_) => return,
         }
     }
 }
@@ -494,7 +522,33 @@ struct WorkerLines {
     failed: Option<std::io::Error>,
 }
 
+/// What became of a worker's line (`Service::take_line`).
+enum Took {
+    /// Kept, or dropped and counted under `mark_gap`.
+    Kept,
+    /// The intake was stopped meanwhile; its `end` is written.
+    Ended,
+    /// The intake's writer closed it while the line waited for room; the
+    /// line is counted, and the run's `end` is the intake's to write.
+    GaveUp,
+}
+
 impl WorkerLines {
+    /// The whole lines read and not yet taken, and their bytes without their
+    /// newlines; a line not wholly read is not counted.
+    fn whole_lines_read(&self) -> (u64, u64) {
+        let rest = self.buf.get(self.at..).unwrap_or_default();
+        let (mut counted, mut from) = ((0, 0), 0);
+        for (at, byte) in rest.iter().enumerate() {
+            if *byte == b'\n' {
+                counted.0 += 1;
+                counted.1 += (at - from) as u64;
+                from = at + 1;
+            }
+        }
+        counted
+    }
+
     /// The next line, `None` at the worker's close. Bytes before a close that
     /// end in no newline are a line, which a cut write leaves `malformed`.
     fn next(&mut self) -> std::io::Result<Option<Got>> {
@@ -621,9 +675,23 @@ pub(super) fn intake(
         let _ = nix::sys::socket::setsockopt(&stream, nix::sys::socket::sockopt::SndBuf, &size);
     }
     let (flows, words) = mpsc::channel();
+    let gave_up = Arc::new(AtomicBool::new(false));
+    let giving_up = Arc::clone(&gave_up);
+    // The writer holds the service weakly: the intake it serves is the
+    // service's, and a strong hold would keep the service past its end.
+    let waker = Arc::downgrade(service);
     let started = std::thread::Builder::new()
         .name("intake-flow".into())
-        .spawn(move || write_flows(writer, words, bound));
+        .spawn(move || {
+            write_flows(writer, words, bound, &giving_up, &|| {
+                if let Some(service) = waker.upgrade() {
+                    // Taken under the lock, so an intake about to wait has
+                    // either read the flag or is waiting already.
+                    drop(service.lock_agents());
+                    service.changed.notify_all();
+                }
+            })
+        });
     if started.is_err() {
         return;
     }
@@ -639,6 +707,29 @@ pub(super) fn intake(
         + closing_bound();
     let judged = {
         let mut agents = service.lock_agents();
+        // **A run whose worker has closed is waited for** (section 8.2),
+        // within its bound: an unload's worker is gone before the service has
+        // read its end, so the next load's intake meets that run ending,
+        // not standing.
+        #[cfg(test)]
+        if let Some(standing) = agents.get_mut(agent)
+            && standing.trace.intake.is_some()
+        {
+            standing.trace.met_standing += 1;
+        }
+        let wait_until = Instant::now() + service.timing.intake_wait;
+        loop {
+            let closing = agents
+                .get(agent)
+                .and_then(|a| a.trace.intake.as_ref())
+                .is_some_and(|intake| hung_up(&intake.worker));
+            match wait_until.checked_duration_since(Instant::now()) {
+                Some(left) if closing && !left.is_zero() => {
+                    agents = service.wait_changed(agents, left);
+                }
+                _ => break,
+            }
+        }
         // **Root's intake keeps its agent's entry**, whether or not the
         // agent's root stands under the base: root's start step names a real
         // agent, and a record kept nowhere would be lost.
@@ -701,6 +792,7 @@ pub(super) fn intake(
         held: false,
         dropped: (0, 0),
         flows,
+        gave_up,
         worker,
     };
     // **A stop while `open` was sent ends the run at once** (section 8.5.5):
@@ -727,16 +819,21 @@ pub(super) fn intake(
         limit: service.sizes.line,
         failed: None,
     };
-    let reason = loop {
+    let (reason, unkept) = loop {
         let got = match lines.next() {
             Ok(Some(got)) => got,
-            Ok(None) => break "closed",
-            Err(_) => break "broken",
+            Ok(None) => break ("closed", (0, 0)),
+            Err(_) => break ("broken", (0, 0)),
         };
         let (body, bytes) = body_of(got);
-        if !service.take_line(agent, id, &body, bytes) {
+        match service.take_line(agent, id, &body, bytes) {
+            Took::Kept => {}
             // The service stopped this intake; its `end` is written.
-            return;
+            Took::Ended => return,
+            // **An intake its writer closed** (section 8.5.2): every whole
+            // line already read and not kept is counted in the `gap` before
+            // the run's `end`, with the line in hand.
+            Took::GaveUp => break ("closed", lines.whole_lines_read()),
         }
     };
     let mut agents = service.lock_agents();
@@ -744,6 +841,8 @@ pub(super) fn intake(
         && trace.intake.as_ref().is_some_and(|i| i.id == id)
         && let Some(mut intake) = trace.intake.take()
     {
+        intake.dropped.0 += unkept.0;
+        intake.dropped.1 += unkept.1;
         trace.close_run(&mut intake, reason);
     }
     drop(agents);
@@ -752,6 +851,22 @@ pub(super) fn intake(
         "intake_ended",
         &[("agent", js(agent)), ("reason", js(reason))],
     );
+}
+
+/// Whether the worker's end of an intake has closed, or the service's has:
+/// a Unix stream socket reports `POLLHUP` once its peer is released or both
+/// its ways are shut, lines still queued or not.
+fn hung_up(worker: &UnixStream) -> bool {
+    use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+    let mut fds = [PollFd::new(
+        std::os::fd::AsFd::as_fd(worker),
+        PollFlags::POLLIN,
+    )];
+    poll(&mut fds, PollTimeout::ZERO).is_ok_and(|_| {
+        fds[0]
+            .revents()
+            .is_some_and(|revents| revents.contains(PollFlags::POLLHUP))
+    })
 }
 
 /// The run's `run` member: its wall time, its setting and its size.
@@ -770,19 +885,20 @@ impl Service {
     /// **One worker's line into the feed** (section 8.5.2). Under `hold` it
     /// waits for room, so the worker's next line stays unread; under
     /// `mark_gap` a line that does not fit is dropped and counted, and the
-    /// next line kept is preceded by one `gap` line. False where the intake
-    /// was stopped meanwhile.
-    fn take_line(&self, agent: &str, id: u64, body: &[u8], bytes: u64) -> bool {
+    /// next line kept is preceded by one `gap` line. `Ended` where the
+    /// intake was stopped meanwhile, its `end` written; `GaveUp` where its
+    /// writer closed it while the line waited for room, the line counted.
+    fn take_line(&self, agent: &str, id: u64, body: &[u8], bytes: u64) -> Took {
         let mut agents = self.lock_agents();
         loop {
             let Some(trace) = agents.get_mut(agent).map(|a| &mut a.trace) else {
-                return false;
+                return Took::Ended;
             };
             let (Some(intake), Some(feed)) = (trace.intake.as_mut(), trace.feed.as_mut()) else {
-                return false;
+                return Took::Ended;
             };
             if intake.id != id {
-                return false;
+                return Took::Ended;
             }
             // The `gap` line a kept line brings with it is counted with it.
             let gap = if intake.dropped.0 > 0 {
@@ -804,9 +920,18 @@ impl Service {
                 OnFull::MarkGap if !fits => {
                     intake.dropped.0 += 1;
                     intake.dropped.1 += bytes;
-                    return true;
+                    return Took::Kept;
                 }
                 OnFull::Hold if !fits => {
+                    // **An intake its writer closed ends now** (section
+                    // 8.5.2): no worker reads the `go` this line waits for,
+                    // so the line is counted for the `gap` before the run's
+                    // `end`, which the intake writes.
+                    if intake.gave_up.load(Ordering::SeqCst) {
+                        intake.dropped.0 += 1;
+                        intake.dropped.1 += bytes;
+                        return Took::GaveUp;
+                    }
                     if !intake.held {
                         intake.held = true;
                         flow(intake, "hold");
@@ -821,7 +946,7 @@ impl Service {
             self.hold_if_past(trace);
             drop(agents);
             self.changed.notify_all();
-            return true;
+            return Took::Kept;
         }
     }
 }
@@ -886,6 +1011,9 @@ pub(super) fn trace(
     let Ok(keep) = stream.try_clone() else {
         return;
     };
+    if let Some(size) = service.trace_send_buffer {
+        let _ = nix::sys::socket::setsockopt(&stream, nix::sys::socket::sockopt::SndBuf, &size);
+    }
     // **One trace connection stands for each name** (sections 8.1 and 8.7):
     // every trace connection keeps its name's entry while it stands, a name
     // of no agent's too, so the newest replaces the older and the feed an
@@ -895,8 +1023,11 @@ pub(super) fn trace(
         let mut agents = service.lock_agents();
         let trace = &mut agents.entry(agent.to_string()).or_default().trace;
         trace.generation += 1;
+        // **The older closes after the line in hand** (section 8.5.3, every
+        // line written whole): only its reading side is shut here, so its
+        // reader ends, and its writer closes between lines.
         if let Some((_, older)) = trace.reader.replace((trace.generation, keep)) {
-            let _ = older.shutdown(std::net::Shutdown::Both);
+            let _ = older.shutdown(std::net::Shutdown::Read);
         }
         trace.generation
     };
@@ -972,16 +1103,19 @@ pub(super) fn trace(
         }
         service.changed.notify_all();
     };
+    // The writer taken first, so a line the sender has in hand finishes,
+    // within the send's bound, before the refusal or the close.
+    let mut out = conn.out.lock().unwrap_or_else(|p| p.into_inner());
     conn.place.lock().unwrap_or_else(|p| p.into_inner()).ended = true;
     if let Some(detail) = refusal {
-        let mut out = conn.out.lock().unwrap_or_else(|p| p.into_inner());
         let _ = send_within(
             &mut out,
             &Refusal::new("ask_malformed", detail).line(),
             bound,
         );
     }
-    let _ = stream.shutdown(std::net::Shutdown::Both);
+    let _ = out.shutdown(std::net::Shutdown::Both);
+    drop(out);
     service.changed.notify_all();
 }
 
@@ -1117,6 +1251,7 @@ pub(super) struct Seen {
     pub(super) held_bytes: u64,
     pub(super) dropped: u64,
     pub(super) intake: bool,
+    pub(super) met_standing: u64,
 }
 
 #[cfg(test)]
@@ -1132,6 +1267,7 @@ impl Service {
                 .and_then(|t| t.intake.as_ref())
                 .map_or(0, |i| i.dropped.0),
             intake: trace.is_some_and(|t| t.intake.is_some()),
+            met_standing: trace.map_or(0, |t| t.met_standing),
         }
     }
 }
