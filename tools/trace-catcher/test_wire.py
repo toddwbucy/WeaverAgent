@@ -18,8 +18,10 @@ import fixture  # noqa: E402
 import wire  # noqa: E402
 
 
-def pair():
+def pair(case):
     near, far = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+    case.addCleanup(near.close)
+    case.addCleanup(far.close)
     rec = fixture.Recorder("X00", "wire", "-")
     return wire.Conn(near, "c1", rec), far, rec
 
@@ -32,7 +34,7 @@ class Lines(unittest.TestCase):
         self.assertEqual(wire.ask("taken", n=17), b'{"taken":{"n":17}}\n')
 
     def test_lines_split_across_reads_and_joined_in_one(self):
-        conn, far, rec = pair()
+        conn, far, rec = pair(self)
         far.sendall(b'{"a":1}\n{"b"')
         self.assertEqual(conn.line(1), b'{"a":1}')
         far.sendall(b':2}\n{"c":3}\n')
@@ -43,14 +45,14 @@ class Lines(unittest.TestCase):
         self.assertEqual([s["dir"] for s in rec.steps], ["recv", "recv", "recv", "eof"])
 
     def test_a_partial_line_before_the_close_is_kept_and_eof_answered(self):
-        conn, far, rec = pair()
+        conn, far, rec = pair(self)
         far.sendall(b'{"partial"')
         far.close()
         self.assertIs(conn.line(1), wire.EOF)
         self.assertEqual(rec.steps[-1]["len"], len(b'{"partial"'))
 
     def test_silence_is_named(self):
-        conn, far, _ = pair()
+        conn, far, _ = pair(self)
         far.sendall(b'{"no newline"')
         with self.assertRaises(wire.Silent):
             conn.line(0.2)
@@ -58,13 +60,13 @@ class Lines(unittest.TestCase):
         self.assertEqual(conn.line(1), b'{"no newline"}')
 
     def test_a_line_past_the_bound(self):
-        conn, far, _ = pair()
+        conn, far, _ = pair(self)
         far.sendall(b"x" * 5000)
         with self.assertRaises(wire.TooLong):
             conn.line(1, bound=4096)
 
     def test_an_8_mib_line_read_whole(self):
-        conn, far, rec = pair()
+        conn, far, rec = pair(self)
         data = b'{"e":"' + fixture.pattern(8 * 1024 * 1024) + b'"}\n'
         writer = threading.Thread(target=far.sendall, args=(data,))
         writer.start()
@@ -73,14 +75,14 @@ class Lines(unittest.TestCase):
         self.assertEqual(fixture.decode(rec.steps[-1]["segments"]), data)
 
     def test_quiet_holds_what_arrived(self):
-        conn, far, _ = pair()
+        conn, far, _ = pair(self)
         self.assertTrue(conn.quiet(0.1))
         far.sendall(b'{"idle":{"next":1}}\n')
         self.assertFalse(conn.quiet(1))
         self.assertEqual(conn.line(1), b'{"idle":{"next":1}}')
 
     def test_send_is_recorded_as_given(self):
-        conn, far, rec = pair()
+        conn, far, rec = pair(self)
         conn.send(b'{"from":{"n":1} \n')
         self.assertEqual(far.recv(100), b'{"from":{"n":1} \n')
         self.assertEqual(fixture.decode(rec.steps[-1]["segments"]), b'{"from":{"n":1} \n')

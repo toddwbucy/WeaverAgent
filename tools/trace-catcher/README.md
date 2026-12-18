@@ -21,7 +21,7 @@ for t in tools/trace-catcher/test_*.py; do python3 "$t" || break; done
 - `fixture.py`: the fixture format, one ndjson file per row under `fixtures/`.
   - Line 1 is a header naming the row, its contract lines and the service's instance.
   - Each further line is one step: a line sent or received, a connection's connect,
-    end or close, or a remark.
+    shut, end or close, or a remark.
   - A line's bytes are kept as segments. A run of the stub SPU's pattern
     (`0123456789abcdef` repeated, byte `i` being `PATTERN[(phase + i) % 16]`) is kept
     by its length, so a line of 8 MiB keeps a few hundred bytes. Each step's length
@@ -42,11 +42,55 @@ for t in tools/trace-catcher/test_*.py; do python3 "$t" || break; done
   - `test_standins.py` needs `gcc`, `readelf` and `ldd`, as the machine that builds the
     set has them.
 
-## What is to come
+## The live rows and the driver
 
-The rows (one named test per row of the clause list, its ID in the name) and the
-driver that runs them. The driver plans by default, and with `--apply` it acts on a
-target host named by a flag or an environment variable, never in this repository. It
-copies the carry set, the stand-ins, the stub SPU (`tools/spu-stub`) and this catcher
-there, places the stand-ins, lays the service with the repository's own scripts, runs
-the rows, brings the fixtures back and tears down at the end, the stand-ins last.
+- `live.py` is the rows' common ground and their runner, run as root on the test
+  machine. Each row is one test method, `test_<ID>_<name>`, with the clause list's ID
+  and name. Its fixture is written whether it passes or fails.
+  - A connection as another uid is made by a child process that takes that uid and its
+    groups, connects, and passes the socket back. The service judges the peer by
+    `SO_PEERCRED`, which the kernel fixes at the connect.
+  - The global checks run at each row's end, over every connection's received bytes:
+    each `refused` is one of section 8.2's words with a `detail`, each trace line after
+    `open` is a feed line, `gone`, `idle` or `refused`, the feed lines pass
+    `feed.check_feed`, and an intake carries `hold` and `go` alone.
+- `rows_service.py` holds the rows on the service alone: A01 to A11 and A13 to A15,
+  F01, E06, E15, T01, T02, T04, T05, the first half of T07, T12, M05 and N01 to N03,
+  with ct-a1 and ct-a2 made and never loaded.
+- `rows_inject.py` holds the injector's rows, I01 to I10. Root's own intake writes a
+  worker's lines under a name of no agent (`ct-i01`, ...), and reads or leaves unread
+  the service's `hold` and `go`. I04 is conditional: it skips, and says so, where the
+  kernel does not fail the service's read.
+- `drive.py` is the driver. It plans by default. With `--apply` it acts on the target
+  named by `--target` or `CT_TARGET`, with the key named by `--key` or `CT_SSH_KEY`.
+  Neither is ever written here, and ssh checks the target's host key strictly.
+  - It takes a carry set already built (`--set`, `--manifest`) and the stub SPU built
+    in release, judges both, and stages a bundle named file by file in
+    `BUNDLE.sha256`.
+  - It makes the run's folder on the target and copies the bundle and the set. It
+    places the stand-ins, installs the set with its own `install-carry.sh`, lays the
+    stub SPU and makes ct-a1 and ct-a2 with the installed `create-agent.sh`.
+  - It runs the rows and brings the fixtures and the console back, failed rows
+    included.
+  - It takes down unless `--keep`: the stack by the set's own `decommission.sh`, the
+    stub SPU, and the stand-ins last. A step that fails stops the run, and the
+    take-down still removes what the run laid.
+
+Build the set at the run's commit, in a clean checkout, with
+`deploy/bootstrap-stack.sh --carry <dir>`, whose last line is the manifest's sha256
+(`deploy/REDEPLOY.md`). Then:
+
+```bash
+python3 tools/trace-catcher/drive.py --set <set> --manifest <sha256> --stub <stub>
+python3 tools/trace-catcher/drive.py --set <set> --manifest <sha256> --stub <stub> \
+    --apply --log <console file>          # with CT_TARGET and CT_SSH_KEY set
+```
+
+Not here yet:
+
+- The loaded rows (A12, F02 to F11, E01 to E05, E07 to E14, E16, M01 to M04, M06,
+  P01, P02, the second half of T07, T03, T06, T08 to T11, N04) need the stub SPU
+  serving, and come in the next child.
+- The B rows and B14, and T13 and N05, which wait for act S's fourth child, come after
+  that.
+- The fixtures come from the first live run.

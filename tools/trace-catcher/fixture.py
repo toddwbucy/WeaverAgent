@@ -11,8 +11,9 @@ Standard library alone. A fixture is `fixtures/<ID>-<name>.ndjson`, one file per
   (`standins.py`) with its sha256, or `{}` where none was;
 - **every other line, one step**: `{"t_ms":<ms since the row began>,"conn":"c1",
   "dir":<dir>, ...}`, where `dir` is `send` or `recv` for one line's bytes (its newline
-  included where it had one), `connect`, `eof` or `close` for a connection's events, or
-  `note` for the row's own remark (`"text":...`).
+  included where it had one), `connect`, `shut` (the row shut its writing side), `eof`
+  or `close` for a connection's events, or `note` for the row's own remark
+  (`"text":...`).
 
 **A line's bytes** are kept as `segments`, a list in order: `{"b64":...}` for bytes kept
 whole, and `{"pattern":<length>,"phase":<0 to 15>}` for a run of the stub SPU's pattern,
@@ -31,7 +32,7 @@ import time
 
 PATTERN = b"0123456789abcdef"
 RUN_MIN = 4096
-DIRS = ("send", "recv", "connect", "eof", "close", "note")
+DIRS = ("send", "recv", "connect", "shut", "eof", "close", "note")
 
 
 class FixtureError(ValueError):
@@ -112,7 +113,7 @@ class Recorder:
                            "segments": encode(data)})
 
     def event(self, conn, direction):
-        if direction not in ("connect", "eof", "close"):
+        if direction not in ("connect", "shut", "eof", "close"):
             raise ValueError(direction)
         self.steps.append({"t_ms": self._ms(), "conn": conn, "dir": direction})
 

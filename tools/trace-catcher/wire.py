@@ -49,6 +49,12 @@ class Conn:
         self.ended = False
 
     @classmethod
+    def connected(cls, sock, label, recorder):
+        """A connection another process dialed and passed here (`live.dial_as`)."""
+        recorder.event(label, "connect")
+        return cls(sock, label, recorder)
+
+    @classmethod
     def dial(cls, label, recorder, path=SOCKET, timeout=10.0):
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC)
         sock.settimeout(timeout)
@@ -109,6 +115,11 @@ class Conn:
             return False
         self.held += chunk
         return False
+
+    def shut(self):
+        """Shut the writing side: the service reads the connection's end."""
+        self.sock.shutdown(socket.SHUT_WR)
+        self.rec.event(self.label, "shut")
 
     def close(self):
         self.sock.close()
