@@ -1962,6 +1962,23 @@ want "W5: the next run finishes the hand-over at the place mounted before" resum
 grep -qx "$S/w/w5r/root/mnt/weaver/models weaver-admincon" "$S/w/w5r/owners" && grep -qx 'models=/mnt/weaver/models' "$S/w/w5r/root/var/lib/weaver-setup/directories" \
     && [ "$(grep -c "^mount -- UUID=.* $S/w/w5r/root/mnt/weaver/models\$" "$S/w/w5r/calls")" = 1 ] \
     && ok "  and the disk is handed over and recorded, mounted once" || bad "the resumed hand-over: $(grep -c '^mount -- ' "$S/w/w5r/calls") mounts"
+# A models folder bound at a place recorded before, and the walk stopped before its
+# hand-over: the next run does not take the place as done, and finishes the hand-over there.
+world w5s; rm -rf "$S/w/w5s/disks/sdc"
+rc=$(rc_of walk root w5s handover-folder-first "State on its disk, the models in a folder on the system's disk." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
+want "W5: the models folder is placed and handed over" handover-folder-first 1 "$rc" '^The models folder /srv/weaver-models is mounted at /mnt/weaver/models\.$'
+sed -i "\|^$S/w/w5s/root/srv/weaver-models weaver-admincon\$|d" "$S/w/w5s/owners"
+rc=$(rc_of walk root w5s handover-folder-resumed "The walk again: the models folder bound at its recorded place, and not handed over." < <(printf %s "$NETY"))
+want "W5: a models place recorded and bound but not handed over is finished, not taken as done" handover-folder-resumed 1 "$rc" \
+    '^The models folder is mounted at /mnt/weaver/models from before\. Setup finishes its step there\.$' "Type its address on the management network"
+lacks "  and the disks are not said to be set up before" handover-folder-resumed 'The disks were set up before'
+grep -qx "$S/w/w5s/root/srv/weaver-models weaver-admincon" "$S/w/w5s/owners" && [ "$(stat -c %a "$S/w/w5s/root/srv/weaver-models")" = 755 ] \
+    && ok "  and the models folder is weaver-admincon's again, 0755" || bad "W5: the resumed folder's hand-over: $(grep weaver-models "$S/w/w5s/owners" | tr '\n' '|')"
+chmod 0700 "$S/w/w5s/root/srv/weaver-models"
+rc=$(rc_of walk root w5s handover-folder-closed "The walk again: the models folder handed over, then closed to 0700." < <(printf %s "$NETY"))
+want "W5: a models place handed over closed is handed over again" handover-folder-closed 1 "$rc" \
+    '^The models folder is mounted at /mnt/weaver/models from before\. Setup finishes its step there\.$'
+[ "$(stat -c %a "$S/w/w5s/root/srv/weaver-models")" = 755 ] && ok "  and the models folder is 0755 again" || bad "W5: the closed folder's mode: $(stat -c %a "$S/w/w5s/root/srv/weaver-models")"
 world w5h; mkdir -p "$S/w/w5h/root/srv/shared"; printf '%s 1000\n' "$S/w/w5h/root/srv/shared" >>"$S/w/w5h/owners"
 rc=$(rc_of walk root w5h refused-place-not-roots "The person types a place inside a folder an account owns." < <(printf %s "${lay}"$'\n/srv/shared/models\n'))
 want "W5: a place an account owns is refused" refused-place-not-roots 1 "$rc" 'cannot hold the disk: /srv/shared belongs to an account, not to root'

@@ -1327,10 +1327,24 @@ mounted_here() {
     else [ "$(findmnt -rn -o UUID -M "$R$2" 2>/dev/null)" = "$(rec_get "$STATE/disk-$1" uuid)" ]
     fi
 }
+# handed_over PLACE: the models place is weaver-admincon's, 0755, as the place step leaves
+# it. A folder's owner and mode are read on the folder, which the bind shows at the place.
+handed_over() {
+    local at=$R$1 f
+    if [ "$(rec_get "$STATE/disk-models" shape)" = folder ]; then
+        f=$(folder_of models) || return 1
+        at=$R$f
+    fi
+    [ "$(stat -c %U -- "$at" 2>/dev/null)" = weaver-admincon ] && [ "$(stat -c %a -- "$at" 2>/dev/null)" = 755 ]
+}
+# place_done ROLE: the role's place is recorded, in fstab and mounted, and the models place
+# is handed over too. A walk that stopped between a new bind or mount at a place recorded
+# before and the hand-over finishes the hand-over in place_disk.
 place_done() {
     local role=$1 p
     p=$(rec_get "$STATE/directories" "$role")
-    disk_done "$role" && [ -n "$p" ] && fstab_has "$role" "$p" && mounted_here "$role" "$p"
+    disk_done "$role" && [ -n "$p" ] && fstab_has "$role" "$p" && mounted_here "$role" "$p" \
+        && { [ "$role" != models ] || handed_over "$p"; }
 }
 place_disk() {
     local role=$1 default=$2 u p why kind=disk f= other_role=models of
