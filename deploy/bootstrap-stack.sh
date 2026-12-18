@@ -508,8 +508,8 @@ trap - EXIT
 # The engine was configured with its OpenSSL lookup off, not by a build
 # before that rule (deploy/engine-libraries.sh).
 engine_without_https "$SYS_OUT"
-SYS_OUT="$SYS_OUT/lib"
-[ -d "$SYS_OUT" ] || die "the engine's output directory names no lib/ at $SYS_OUT, so the build made no engine libraries to install"
+engine_lib_dir "$SYS_OUT"
+SYS_OUT=$ENGINE_LIB
 for b in $MEMBERS; do [ -x "$BUILT/$b" ] || die "$BUILT/$b was not built"; done
 # **The agent's shell, built from its pinned source and configuration** (#29,
 # weaver-gate-Spec 8.1): a static busybox and its applet list, written beside
