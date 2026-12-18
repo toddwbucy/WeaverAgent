@@ -297,6 +297,19 @@ impl Client {
             .write_all(format!("{line}\n").as_bytes())
             .unwrap();
     }
+    /// The next line of a feed, `idle` skipped: a test's tick is short, and
+    /// an `idle` may fall between any two lines. Ten seconds of nothing but
+    /// `idle` fail the test.
+    fn fed(&mut self) -> String {
+        let until = Instant::now() + Duration::from_secs(10);
+        loop {
+            let line = self.line();
+            if !line.starts_with(r#"{"idle":"#) {
+                return line;
+            }
+            assert!(Instant::now() < until, "no line of the feed but idle");
+        }
+    }
     /// The next line, without its newline, or "" at the close.
     fn line(&mut self) -> String {
         let mut line = String::new();
@@ -1006,6 +1019,7 @@ const TEST_SIZES: feed::Sizes = feed::Sizes {
     default_ceiling: 64 * 1024,
     reserve: 8 * 1024,
     line: 16 * 1024,
+    own: 8 * 1024,
 };
 
 fn opening_v11(purpose: &str) -> String {
@@ -1071,7 +1085,7 @@ fn the_feed_numbers_and_chains_every_line() {
     worker.send("not an object");
     worker.send("[1,2]");
     let mut feed = fx.feed_from(1);
-    let lines: Vec<String> = (0..5).map(|_| feed.line()).collect();
+    let lines: Vec<String> = (0..5).map(|_| feed.fed()).collect();
     let mut prev = "0".repeat(64);
     for (i, line) in lines.iter().enumerate() {
         let value: Value = serde_json::from_str(line).unwrap();
@@ -1129,7 +1143,7 @@ fn the_feed_numbers_and_chains_every_line() {
     );
     drop(worker);
     assert_eq!(
-        feed.line(),
+        feed.fed(),
         format!(
             r#"{{"n":6,"prev":"{}","end":{{"reason":"closed"}}}}"#,
             hash(&lines[4])
@@ -1150,7 +1164,7 @@ fn a_line_past_the_limit_is_its_length_and_digest() {
     worker.send(&at);
     worker.send(&past);
     let mut feed = fx.feed_from(3);
-    let whole = feed.line();
+    let whole = feed.fed();
     assert!(
         whole.ends_with(&format!(r#","event":{at}}}"#)),
         "a line at the limit is carried"
@@ -1175,7 +1189,7 @@ fn a_line_taken_is_freed_and_a_later_connection_finds_it_gone() {
     worker.send(r#"{"e":1}"#);
     worker.send(r#"{"e":2}"#);
     let mut feed = fx.feed_from(1);
-    let first: Vec<String> = (0..4).map(|_| feed.line()).collect();
+    let first: Vec<String> = (0..4).map(|_| feed.fed()).collect();
     let before = fx.seen().held_bytes;
     let freed: u64 = first[..3].iter().map(|l| l.len() as u64 + 1).sum();
     feed.send(r#"{"taken":{"n":3}}"#);
@@ -1185,8 +1199,8 @@ fn a_line_taken_is_freed_and_a_later_connection_finds_it_gone() {
     // A taken at or below the last taken changes nothing.
     feed.send(r#"{"taken":{"n":2}}"#);
     let mut later = fx.feed_from(1);
-    assert_eq!(later.line(), r#"{"gone":{"oldest":4}}"#);
-    assert_eq!(later.line(), first[3], "the line held, the same bytes");
+    assert_eq!(later.fed(), r#"{"gone":{"oldest":4}}"#);
+    assert_eq!(later.fed(), first[3], "the line held, the same bytes");
     assert!(feed.closed(), "the newer connection closed the older");
     assert_eq!(fx.seen().held_bytes, before - freed);
     later.send(r#"{"taken":{"n":4}}"#);
@@ -1203,12 +1217,12 @@ fn a_from_again_sends_the_lines_held_again_byte_for_byte() {
     worker.send(r#"{"e":1}"#);
     worker.send(r#"{"e":2}"#);
     let mut feed = fx.feed_from(1);
-    let first: Vec<String> = (0..4).map(|_| feed.line()).collect();
+    let first: Vec<String> = (0..4).map(|_| feed.fed()).collect();
     feed.send(r#"{"from":{"n":2}}"#);
-    let again: Vec<String> = (0..3).map(|_| feed.line()).collect();
+    let again: Vec<String> = (0..3).map(|_| feed.fed()).collect();
     assert_eq!(again, first[1..], "lines 2 to 4 again, byte for byte");
     worker.send(r#"{"e":3}"#);
-    let next: Value = serde_json::from_str(&feed.line()).unwrap();
+    let next: Value = serde_json::from_str(&feed.fed()).unwrap();
     assert_eq!(next["n"], 5, "and then the next line as it is numbered");
 }
 
@@ -1256,7 +1270,7 @@ fn hold_at_the_mark_go_at_half_and_no_read_while_full() {
     let mut last = 0;
     let mut events = 0;
     while events < written {
-        let value: Value = serde_json::from_str(&feed.line()).unwrap();
+        let value: Value = serde_json::from_str(&feed.fed()).unwrap();
         last = value["n"].as_u64().unwrap();
         if value.get("event").is_some() {
             assert_eq!(value["event"]["e"], events, "every line, in order");
@@ -1304,8 +1318,8 @@ fn mark_gap_drops_what_does_not_fit_and_marks_the_gap() {
     worker.stream.set_nonblocking(false).unwrap();
     let mut feed = fx.feed_from(1);
     let run: Value = serde_json::from_str(&{
-        let _ = feed.line();
-        feed.line()
+        let _ = feed.fed();
+        feed.fed()
     })
     .unwrap();
     assert_eq!(
@@ -1314,18 +1328,18 @@ fn mark_gap_drops_what_does_not_fit_and_marks_the_gap() {
     );
     let last = seen.next - 1;
     for _ in 3..=last {
-        let _ = feed.line();
+        let _ = feed.fed();
     }
     feed.send(&format!(r#"{{"taken":{{"n":{last}}}}}"#));
     eventually("the lines are freed", || fx.seen().held_bytes == 0);
     worker.send(r#"{"e":"after"}"#);
-    let gap: Value = serde_json::from_str(&feed.line()).unwrap();
+    let gap: Value = serde_json::from_str(&feed.fed()).unwrap();
     assert_eq!(
         gap["gap"],
         serde_json::json!({"lines": seen.dropped, "bytes": seen.dropped * 1000}),
         "one gap line names what was dropped"
     );
-    let after: Value = serde_json::from_str(&feed.line()).unwrap();
+    let after: Value = serde_json::from_str(&feed.fed()).unwrap();
     assert_eq!(after["event"]["e"], "after", "then the line kept");
 }
 
@@ -1353,54 +1367,253 @@ fn lines_dropped_at_a_runs_close_are_counted_before_its_end() {
     drop(worker);
     eventually("the run ends", || fx.seen().next == next + 2);
     let mut feed = fx.feed_from(next);
-    let gap: Value = serde_json::from_str(&feed.line()).unwrap();
+    let gap: Value = serde_json::from_str(&feed.fed()).unwrap();
     assert_eq!(
         gap["gap"],
         serde_json::json!({"lines": dropped, "bytes": dropped * 1000}),
         "the lines dropped are counted"
     );
-    let end: Value = serde_json::from_str(&feed.line()).unwrap();
+    let end: Value = serde_json::from_str(&feed.fed()).unwrap();
     assert_eq!(end["end"]["reason"], "closed", "then the run's end");
 }
 
 /// **A worker that stops reading holds no one but its own writer** (section
-/// 8.5.2): with its intake's send buffer small and the worker reading
-/// nothing, `hold` and `go` sent a thousand times each still leave every
-/// control ask answered. Perturbation: write the flow line under the map's
-/// lock, and the service stops answering once the buffer fills.
+/// 8.5.2): with its intake's send buffer small, the room for the service's
+/// own lines wide, and the worker reading nothing, `hold` and `go` sent a
+/// thousand times each still leave every control ask answered.
+/// Perturbation: write the flow line under the map's lock, and the service
+/// stops answering once the worker's socket fills.
 #[test]
 fn a_worker_that_stops_reading_holds_no_one_else() {
     let fx = fixture_with("feed-flow-unread", |service| {
         service.intake_send_buffer = Some(4096);
+        service.sizes.own = 1024 * 1024;
     });
-    let mut worker = fx.intake();
-    for i in 0..60 {
-        worker.send(&padded(i, 1000));
-    }
-    eventually("the worker is past the mark", || {
-        fx.seen().held_bytes > TEST_SIZES.default_ceiling - TEST_SIZES.reserve
-    });
+    // Every read of the test's is bounded, so a service that stops
+    // answering fails the test rather than holding it.
     let mut control = fx.control_v11();
     control
         .stream
         .set_read_timeout(Some(Duration::from_secs(5)))
         .unwrap();
+    let mut other = fx.control_v11();
+    other
+        .stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let mut worker = fx.intake();
+    for i in 0..53 {
+        worker.send(&padded(i, 1000));
+    }
+    eventually("the worker is past the mark", || fx.seen().next == 56);
+    // **The flips run apart**, and the test waits for them within a bound:
+    // a service that stops answering fails the test, wherever it holds the
+    // flips' thread.
+    let (done, finished) = mpsc::channel();
+    std::thread::spawn(move || {
+        for _ in 0..1000 {
+            for setting in ["mark_gap", "hold"] {
+                control.send(&format!(r#"{{"trace_full":{{"on_full":"{setting}"}}}}"#));
+                if !control.line().contains(setting) {
+                    return;
+                }
+            }
+        }
+        other.send(r#"{"trace_full":{}}"#);
+        if other.line().starts_with(r#"{"trace_full":"#) {
+            let _ = done.send(());
+        }
+    });
+    assert!(
+        finished.recv_timeout(Duration::from_secs(30)).is_ok(),
+        "every ask, and another connection's, is answered while the worker reads nothing"
+    );
+    drop(worker);
+}
+
+/// **The service's own lines stay within their room** (section 8.5.2): a
+/// thousand flips each way, every one answered, write `on_full` lines until
+/// the room above the size is full, and each change past it is refused
+/// `buffer_full`, the buffer never past its size and the room. The run's
+/// `end` still fits, and the next intake is refused `buffer_full`.
+/// Perturbations: admit a change past the room, and the buffer passes it;
+/// admit an intake past the room, and it opens.
+#[test]
+fn the_services_own_lines_stay_within_their_room() {
+    let fx = fixture("feed-own-room");
+    let mut worker = fx.intake();
+    // Past the mark and within the size, so no line waits in hand and the
+    // worker's close is read.
+    for i in 0..53 {
+        worker.send(&padded(i, 1000));
+    }
+    eventually("the worker is past the mark", || fx.seen().next == 56);
+    let mut control = fx.control_v11();
+    let room = TEST_SIZES.default_ceiling + TEST_SIZES.own;
+    let mut full = 0;
     for _ in 0..1000 {
         for setting in ["mark_gap", "hold"] {
             control.send(&format!(r#"{{"trace_full":{{"on_full":"{setting}"}}}}"#));
+            let answer = control.line();
+            if answer.contains(r#""word":"buffer_full""#) {
+                full += 1;
+            } else {
+                assert!(answer.contains(setting), "every ask is answered");
+            }
             assert!(
-                control.line().contains(setting),
-                "every ask is answered while the worker reads nothing"
+                fx.seen().held_bytes <= room,
+                "the service's own lines stay within the room"
             );
         }
     }
-    let mut other = fx.control_v11();
-    other.send(r#"{"trace_full":{}}"#);
-    assert!(
-        other.line().starts_with(r#"{"trace_full":"#),
-        "and so is another connection's"
-    );
+    assert!(full > 0, "a change past the room is refused");
+    let next = fx.seen().next;
     drop(worker);
+    eventually("the run's end fits", || fx.seen().next == next + 1);
+    assert!(fx.seen().held_bytes <= room);
+    let mut again = fx.client();
+    again.send(&opening_v11("intake"));
+    assert_eq!(word(&again.value()), "buffer_full", "no room for a run");
+    assert!(again.closed());
+}
+
+/// **The flow writer is bounded** (section 8.5.2): a worker that ends its
+/// writes and never reads leaves its `hold` and `go` lines unread, and the
+/// intake's writer gives up within the send's bound, so the service holds
+/// no socket of the run once its intake has ended. Perturbation: no bound on
+/// the writer, and the worker's socket never reads the service's close.
+#[test]
+fn a_flow_writer_that_is_not_read_gives_up_within_its_bound() {
+    use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+    use std::os::fd::AsFd;
+    let fx = fixture_with("feed-flow-bound", |service| {
+        service.intake_send_buffer = Some(4096);
+    });
+    let mut worker = fx.intake();
+    for i in 0..53 {
+        worker.send(&padded(i, 1000));
+    }
+    eventually("the worker is past the mark", || fx.seen().next == 56);
+    let mut control = fx.control_v11();
+    for _ in 0..100 {
+        for setting in ["mark_gap", "hold"] {
+            control.send(&format!(r#"{{"trace_full":{{"on_full":"{setting}"}}}}"#));
+            let _ = control.line();
+        }
+    }
+    let next = fx.seen().next;
+    worker.stream.shutdown(std::net::Shutdown::Write).unwrap();
+    eventually("the intake ends", || fx.seen().next == next + 1);
+    eventually("the service's side of the run closes", || {
+        let mut fds = [PollFd::new(worker.stream.as_fd(), PollFlags::POLLHUP)];
+        poll(&mut fds, PollTimeout::ZERO).unwrap() == 1
+            && fds[0]
+                .revents()
+                .is_some_and(|r| r.contains(PollFlags::POLLHUP))
+    });
+}
+
+/// **A gap is counted with the line it brings** (section 8.5.2): under
+/// `mark_gap`, a line that fits the room left alone, but not with the `gap`
+/// line before it, is dropped too, and the buffer holds no more than its
+/// size. Perturbation: count the line alone, and the two pass the size.
+#[test]
+fn a_gap_is_counted_with_the_line_it_brings() {
+    let fx = fixture("feed-gap-need");
+    let mut control = fx.control_v11();
+    control.send(r#"{"trace_full":{"on_full":"mark_gap"}}"#);
+    let _ = control.line();
+    let mut worker = fx.intake();
+    let written = 80;
+    for i in 0..written {
+        worker.send(&padded(i, 1000));
+    }
+    eventually("every line is kept or dropped", || {
+        let seen = fx.seen();
+        seen.next - 3 + seen.dropped == written as u64
+    });
+    let before = fx.seen();
+    assert!(before.dropped > 0 && before.next < 100);
+    let mut feed = fx.feed_from(1);
+    let freed: u64 = (0..2).map(|_| feed.fed().len() as u64 + 1).sum();
+    feed.send(r#"{"taken":{"n":2}}"#);
+    eventually("the feed's and the run's lines are freed", || {
+        fx.seen().held_bytes == before.held_bytes - freed
+    });
+    // An event line of two-digit number is 92 bytes and the worker's.
+    let room = TEST_SIZES.default_ceiling - (before.held_bytes - freed);
+    worker.send(&padded(99, (room - 92) as usize));
+    eventually("the line is kept or dropped", || {
+        let seen = fx.seen();
+        seen.dropped > before.dropped || seen.next > before.next
+    });
+    let after = fx.seen();
+    assert_eq!(after.dropped, before.dropped + 1, "the line is dropped too");
+    assert!(after.held_bytes <= TEST_SIZES.default_ceiling);
+}
+
+/// **Bytes read before a failed read are a line** (section 8.5.1): a worker
+/// that writes part of a line and closes with the service's `hold` unread
+/// fails the service's next read; the part is carried `malformed` with its
+/// length and digest before the run's `end` `broken`. Perturbation: drop the
+/// part at the failed read, and the `end` follows the last whole line.
+#[test]
+fn bytes_before_a_failed_read_are_a_line() {
+    let fx = fixture("feed-cut-read");
+    let mut worker = fx.intake();
+    // 53 lines of 1092 bytes held, and the feed's and the run's: past the
+    // mark and within the size.
+    for i in 0..53 {
+        worker.send(&padded(i, 1000));
+    }
+    worker
+        .stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    let mut peek = [0u8; 1];
+    let peeked = nix::sys::socket::recv(
+        std::os::fd::AsRawFd::as_raw_fd(&worker.stream),
+        &mut peek,
+        nix::sys::socket::MsgFlags::MSG_PEEK,
+    );
+    assert_eq!(peeked, Ok(1), "hold is sent, and left unread");
+    eventually("every line is read", || fx.seen().next == 56);
+    let next = fx.seen().next;
+    worker.stream.write_all(br#"{"e":"cut"#).unwrap();
+    drop(worker);
+    let mut feed = fx.feed_from(next);
+    let cut: Value = serde_json::from_str(&feed.fed()).unwrap();
+    assert_eq!(
+        cut["malformed"],
+        serde_json::json!({"bytes": 9, "sha256": sha(br#"{"e":"cut"#)}),
+        "the part read is a line"
+    );
+    let end: Value = serde_json::from_str(&feed.fed()).unwrap();
+    assert_eq!(end["end"]["reason"], "broken");
+}
+
+/// **One trace connection stands for a name of no agent too** (sections 8.1
+/// and 8.7): a second closes the first, and the name keeps no entry once the
+/// second goes. Perturbation: number a name of no agent's connections alike,
+/// and the first stands beside the second.
+#[test]
+fn one_trace_connection_stands_for_a_name_of_no_agent() {
+    let fx = fixture("feed-stray");
+    let opening = r#"{"weaver_admin":{"version":11,"purpose":"trace","agent":"a2"}}"#;
+    let mut first = fx.client();
+    first.send(opening);
+    assert_eq!(first.line(), open_v11());
+    first.send(r#"{"from":{"n":1}}"#);
+    let mut second = fx.client();
+    second.send(opening);
+    assert_eq!(second.line(), open_v11());
+    assert!(first.closed(), "the newer closes the older");
+    second.send(r#"{"from":{"n":1}}"#);
+    assert_eq!(second.line(), r#"{"idle":{"next":1}}"#, "the newer stands");
+    drop(second);
+    eventually("the name keeps no entry", || {
+        !fx.service.agents.lock().unwrap().contains_key("a2")
+    });
 }
 
 /// **A trace connection of a name of no agent stands and then carries its
@@ -1477,16 +1690,16 @@ fn trace_full_reads_sets_and_refuses() {
         r#"{"trace_full":{"on_full":"hold","buffer":40000,"ceiling":65536}}"#
     );
     let mut feed = fx.feed_from(2);
-    let run: Value = serde_json::from_str(&feed.line()).unwrap();
+    let run: Value = serde_json::from_str(&feed.fed()).unwrap();
     assert_eq!(run["run"]["buffer"], 65536, "a size waits for the next run");
     drop(worker);
-    let _end = feed.line();
+    let _end = feed.fed();
     let _worker = fx.intake();
-    let run: Value = serde_json::from_str(&feed.line()).unwrap();
+    let run: Value = serde_json::from_str(&feed.fed()).unwrap();
     assert_eq!(run["run"]["buffer"], 40000, "and is in force from it");
     control.send(r#"{"trace_full":{"on_full":"mark_gap"}}"#);
     let _ = control.line();
-    let line: Value = serde_json::from_str(&feed.line()).unwrap();
+    let line: Value = serde_json::from_str(&feed.fed()).unwrap();
     assert_eq!(
         line["on_full"], "mark_gap",
         "a change writes one on_full line"
@@ -1608,10 +1821,10 @@ fn the_stop_ends_every_run_and_waits_for_the_connector() {
     worker.send(r#"{"e":1}"#);
     let mut feed = fx.feed_from(1);
     for _ in 0..3 {
-        let _ = feed.line();
+        let _ = feed.fed();
     }
     fx.service.stop_intakes();
-    let end: Value = serde_json::from_str(&feed.line()).unwrap();
+    let end: Value = serde_json::from_str(&feed.fed()).unwrap();
     assert_eq!(end["end"]["reason"], "stopping");
     assert!(
         (0..50).any(|_| {
@@ -1622,7 +1835,12 @@ fn the_stop_ends_every_run_and_waits_for_the_connector() {
     );
     let mut late = fx.client();
     late.send(&opening_v11("intake"));
-    assert!(late.closed(), "no intake opens after the stop");
+    assert_eq!(
+        word(&late.value()),
+        "stopping",
+        "no intake opens after the stop"
+    );
+    assert!(late.closed());
     assert!(
         !fx.service.drained_by(Duration::from_millis(100)),
         "lines are held"
