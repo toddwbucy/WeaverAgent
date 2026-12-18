@@ -1263,11 +1263,20 @@ new `instance`. The ask runs no root line, and no grant names it.
   refused `DescriptorsUnusable` (`weaver-harness-Spec` section 6, `weaver-trace-Spec`
   section 6). **The operator sees** the `unload` refused `DescriptorsUnusable`. Admin
   publishes nothing, so the leave's save point is not published, the marker stays
-  `Open`, the run's processes are ended, and the next load resets `NoCleanUnload` to the
-  latest save point published before (`weaver-admin-Spec` section 3). The lines the
-  service already holds stay held until Weaver Web takes them, and the feed's `end` says
-  `closed` with no `unload` before it. Setting `mark_gap` before the unload sends the
-  worker `go` and lets the drain finish, at the cost of a marked gap.
+  `Open`, and the run's processes are ended. **Nothing is dropped**, on the operator's
+  ruling of 2026-12-18: the lines the service holds stay held, and the lines the worker
+  wrote stay in the kernel's socket buffer, which the service still reads as room
+  returns. So the run's intake stands until Weaver Web has taken lines enough for the
+  service to keep the run's last lines and read its end, and **the next load is refused
+  `busy`** until then: the service answers its intake `busy` after the 5 seconds it
+  waits for a run whose worker has closed (section 8.2), and the start step refuses the
+  load `DescriptorsUnusable` naming `busy`. Weaver Web's catcher therefore sees loads of
+  that agent refused until it takes lines. Once it has, the feed's `end` says `closed`
+  with no `unload` before it, and a load proceeds and resets `NoCleanUnload` to the
+  latest save point published before (`weaver-admin-Spec` section 3), since the marker
+  stayed `Open`. **`mark_gap` is the setting that lets an unload finish while Weaver Web
+  is away:** set before the unload, it sends the worker `go`, and the drain finishes at
+  the cost of a marked gap.
 - **A line past 16,777,216 bytes**: the feed carries it as `malformed`, its length and
   sha256 and not its bytes (section 8.5.1). The bound is twice the decode seam's 8 MiB,
   so no line the recorder writes today passes it (section 8.5.2). A line that did would
