@@ -3013,7 +3013,8 @@ lock, before it forks the worker:
    `{"open":{"version":11,"instance":"<16 hex>"}}`, or a `refused` line, which refuses
    the load `DescriptorsUnusable` naming the service's word. The service answers
    `refused` `busy` where an intake of the agent already stands, since one run of an
-   agent stands at a time, `stopping` where the service is stopping, and `buffer_full`
+   agent stands at a time, after waiting up to 5 seconds for one whose worker has
+   closed to end, as an unload's has, `stopping` where the service is stopping, and `buffer_full`
    where the agent's buffer has no room for the run's own lines
    (`weaver-admin-operator-contract` section 8.5.2).
 3. On `open`, the service writes the run's `run` line into the agent's feed, and the
