@@ -74,6 +74,7 @@ class Recorder(unittest.TestCase):
         rec = fixture.Recorder("E01", "from_1_replays_then_live", "1132-1139, 1450", clock=clock)
         rec.header["instance"] = "0123456789abcdef"
         rec.header["stand_ins"] = {"libcuda.so.1": "a" * 64}
+        rec.header["kernel"] = "7.3.9-300.fc45.x86_64"
         rec.event("c1", "connect")
         clock.now += 0.25
         rec.bytes("c1", "send", b'{"from":{"n":1}}\n')
@@ -88,6 +89,7 @@ class Recorder(unittest.TestCase):
         header, steps = fixture.read(text)
         self.assertEqual(header["row"], "E01")
         self.assertEqual(header["stand_ins"], {"libcuda.so.1": "a" * 64})
+        self.assertEqual(header["kernel"], "7.3.9-300.fc45.x86_64")
         self.assertEqual([s["dir"] for s in steps], ["connect", "send", "recv", "note", "eof"])
         self.assertEqual([s["t_ms"] for s in steps], [0, 250, 250, 250, 1250])
         self.assertEqual(steps[2]["data"], big)
@@ -114,9 +116,13 @@ class Recorder(unittest.TestCase):
     def test_a_header_of_other_members_is_refused(self):
         with self.assertRaises(fixture.FixtureError):
             fixture.read('{"row":"A01","name":"x","clauses":"1","instance":null,'
-                         '"stand_ins":{},"host":"h"}\n')
+                         '"kernel":null,"stand_ins":{},"host":"h"}\n')
         with self.assertRaises(fixture.FixtureError):
-            fixture.read('{"row":"A01","name":"x","clauses":"1","instance":null}\n')
+            fixture.read('{"row":"A01","name":"x","clauses":"1","instance":null,'
+                         '"stand_ins":{}}\n')
+        with self.assertRaises(fixture.FixtureError):
+            fixture.read('{"row":"A01","name":"x","clauses":"1","instance":null,'
+                         '"kernel":null,"stand_ins":[]}\n')
 
 
 if __name__ == "__main__":

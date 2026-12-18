@@ -4,9 +4,11 @@
 Standard library alone. A fixture is `fixtures/<ID>-<name>.ndjson`, one file per row:
 
 - **line 1, the header**: `{"row":"E01","name":"from_1_replays_then_live",
-  "clauses":"1132-1139, 1450","instance":"<16 hex>","stand_ins":{...}}`, the instance
-  as the service sent it, or null where the row opened no connection, and each stand-in
-  file present on the machine (`standins.py`) with its sha256, or `{}` where none was;
+  "clauses":"1132-1139, 1450","instance":"<16 hex>","kernel":"<release>",
+  "stand_ins":{...}}`: the instance as the service sent it, or null where the row
+  opened no connection; the test machine's kernel release (`uname -r`), since it may
+  differ from the appliance's; and each stand-in file present on the machine
+  (`standins.py`) with its sha256, or `{}` where none was;
 - **every other line, one step**: `{"t_ms":<ms since the row began>,"conn":"c1",
   "dir":<dir>, ...}`, where `dir` is `send` or `recv` for one line's bytes (its newline
   included where it had one), `connect`, `eof` or `close` for a connection's events, or
@@ -94,7 +96,7 @@ class Recorder:
 
     def __init__(self, row, name, clauses, clock=time.monotonic):
         self.header = {"row": row, "name": name, "clauses": clauses, "instance": None,
-                       "stand_ins": {}}
+                       "kernel": None, "stand_ins": {}}
         self.steps = []
         self._clock = clock
         self._start = clock()
@@ -134,9 +136,9 @@ def read(text):
     if not lines:
         raise FixtureError("an empty fixture")
     header, steps = lines[0], lines[1:]
-    if sorted(header) != ["clauses", "instance", "name", "row", "stand_ins"]:
+    if sorted(header) != ["clauses", "instance", "kernel", "name", "row", "stand_ins"]:
         raise FixtureError("the header does not have exactly row, name, clauses, instance, "
-                           "stand_ins")
+                           "kernel, stand_ins")
     if not isinstance(header["stand_ins"], dict):
         raise FixtureError("the header's stand_ins is not an object")
     for at, step in enumerate(steps, start=2):
