@@ -183,6 +183,9 @@ struct Intake {
     /// outside the map's lock: a worker that stops reading holds that writer
     /// alone, never the service.
     flows: mpsc::Sender<&'static str>,
+    /// Set by that writer where a flow line was not taken within its bound
+    /// and it closed the intake, so a line waiting for room ends the run.
+    gave_up: Arc<AtomicBool>,
     /// The service's side of the socket, to close it at the service's stop.
     worker: UnixStream,
 }
@@ -297,7 +300,12 @@ fn flow(intake: &mut Intake, word: &'static str) {
 /// **The intake's writer**: each flow line in order, blocking on the worker
 /// alone and for no longer than the send's bound, until the intake ends or a
 /// line is not taken within the bound.
-fn write_flows(mut worker: UnixStream, words: mpsc::Receiver<&'static str>, bound: Duration) {
+fn write_flows(
+    mut worker: UnixStream,
+    words: mpsc::Receiver<&'static str>,
+    bound: Duration,
+    gave_up: &AtomicBool,
+) {
     for word in words {
         // **A flow line not taken within the bound closes the intake**: the
         // service's read of the worker then ends, and the run's `end`
@@ -307,6 +315,7 @@ fn write_flows(mut worker: UnixStream, words: mpsc::Receiver<&'static str>, boun
                 .write_all(format!("{{\"{word}\":{{}}}}\n").as_bytes())
                 .is_ok();
         if !sent {
+            gave_up.store(true, Ordering::SeqCst);
             let _ = worker.shutdown(std::net::Shutdown::Both);
             return;
         }
@@ -621,9 +630,11 @@ pub(super) fn intake(
         let _ = nix::sys::socket::setsockopt(&stream, nix::sys::socket::sockopt::SndBuf, &size);
     }
     let (flows, words) = mpsc::channel();
+    let gave_up = Arc::new(AtomicBool::new(false));
+    let giving_up = Arc::clone(&gave_up);
     let started = std::thread::Builder::new()
         .name("intake-flow".into())
-        .spawn(move || write_flows(writer, words, bound));
+        .spawn(move || write_flows(writer, words, bound, &giving_up));
     if started.is_err() {
         return;
     }
@@ -701,6 +712,7 @@ pub(super) fn intake(
         held: false,
         dropped: (0, 0),
         flows,
+        gave_up,
         worker,
     };
     // **A stop while `open` was sent ends the run at once** (section 8.5.5):
@@ -735,7 +747,7 @@ pub(super) fn intake(
         };
         let (body, bytes) = body_of(got);
         if !service.take_line(agent, id, &body, bytes) {
-            // The service stopped this intake; its `end` is written.
+            // The service stopped or ended this intake; its `end` is written.
             return;
         }
     };
@@ -771,7 +783,8 @@ impl Service {
     /// waits for room, so the worker's next line stays unread; under
     /// `mark_gap` a line that does not fit is dropped and counted, and the
     /// next line kept is preceded by one `gap` line. False where the intake
-    /// was stopped meanwhile.
+    /// was stopped meanwhile, or ended here because its writer closed it
+    /// while the line waited for room.
     fn take_line(&self, agent: &str, id: u64, body: &[u8], bytes: u64) -> bool {
         let mut agents = self.lock_agents();
         loop {
@@ -807,6 +820,24 @@ impl Service {
                     return true;
                 }
                 OnFull::Hold if !fits => {
+                    // **An intake its writer closed ends now** (section
+                    // 8.5.2): no worker reads the `go` this line waits for,
+                    // so the line is counted in a `gap` before the run's
+                    // `end`.
+                    if intake.gave_up.load(Ordering::SeqCst) {
+                        intake.dropped.0 += 1;
+                        intake.dropped.1 += bytes;
+                        if let Some(mut intake) = trace.intake.take() {
+                            trace.close_run(&mut intake, "closed");
+                        }
+                        drop(agents);
+                        self.changed.notify_all();
+                        self.record(
+                            "intake_ended",
+                            &[("agent", js(agent)), ("reason", js("closed"))],
+                        );
+                        return false;
+                    }
                     if !intake.held {
                         intake.held = true;
                         flow(intake, "hold");
@@ -886,6 +917,9 @@ pub(super) fn trace(
     let Ok(keep) = stream.try_clone() else {
         return;
     };
+    if let Some(size) = service.trace_send_buffer {
+        let _ = nix::sys::socket::setsockopt(&stream, nix::sys::socket::sockopt::SndBuf, &size);
+    }
     // **One trace connection stands for each name** (sections 8.1 and 8.7):
     // every trace connection keeps its name's entry while it stands, a name
     // of no agent's too, so the newest replaces the older and the feed an
@@ -895,8 +929,11 @@ pub(super) fn trace(
         let mut agents = service.lock_agents();
         let trace = &mut agents.entry(agent.to_string()).or_default().trace;
         trace.generation += 1;
+        // **The older closes after the line in hand** (section 8.5.3, every
+        // line written whole): only its reading side is shut here, so its
+        // reader ends, and its writer closes between lines.
         if let Some((_, older)) = trace.reader.replace((trace.generation, keep)) {
-            let _ = older.shutdown(std::net::Shutdown::Both);
+            let _ = older.shutdown(std::net::Shutdown::Read);
         }
         trace.generation
     };
@@ -972,16 +1009,19 @@ pub(super) fn trace(
         }
         service.changed.notify_all();
     };
+    // The writer taken first, so a line the sender has in hand finishes,
+    // within the send's bound, before the refusal or the close.
+    let mut out = conn.out.lock().unwrap_or_else(|p| p.into_inner());
     conn.place.lock().unwrap_or_else(|p| p.into_inner()).ended = true;
     if let Some(detail) = refusal {
-        let mut out = conn.out.lock().unwrap_or_else(|p| p.into_inner());
         let _ = send_within(
             &mut out,
             &Refusal::new("ask_malformed", detail).line(),
             bound,
         );
     }
-    let _ = stream.shutdown(std::net::Shutdown::Both);
+    let _ = out.shutdown(std::net::Shutdown::Both);
+    drop(out);
     service.changed.notify_all();
 }
 

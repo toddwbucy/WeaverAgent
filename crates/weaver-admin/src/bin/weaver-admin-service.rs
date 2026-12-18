@@ -378,6 +378,10 @@ struct Service {
     /// production. A test sets it small, so a worker that stops reading fills
     /// it with few flow lines.
     intake_send_buffer: Option<usize>,
+    /// The send buffer a trace connection is set to, as the log's: `None` in
+    /// production. A test sets it small, so a connector that stops reading
+    /// leaves the sender inside a line.
+    trace_send_buffer: Option<usize>,
     /// The send buffer a control connection is set to, as the log's: `None`
     /// in production. A test sets it, so whether a send can wait on its
     /// connector does not rest on the host's defaults.
@@ -542,6 +546,7 @@ impl Service {
             connections_bound: CONNECTIONS,
             log_send_buffer: None,
             intake_send_buffer: None,
+            trace_send_buffer: None,
             control_send_buffer: None,
             ids: Box::new(|| random::random_hex(8)),
             clock: Box::new(wall_ms),

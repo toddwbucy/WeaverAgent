@@ -68,6 +68,7 @@ impl Service {
             connections_bound: CONNECTIONS,
             log_send_buffer: None,
             intake_send_buffer: None,
+            trace_send_buffer: None,
             control_send_buffer: None,
             ids: Box::new(move || Ok(format!("{:016x}", next.fetch_add(1, Ordering::SeqCst) + 1))),
             clock: Box::new(|| CLOCK_MS),
@@ -1579,6 +1580,50 @@ fn a_flow_line_not_taken_within_its_bound_ends_the_run() {
     drop(worker);
 }
 
+/// **An intake its writer closed ends while a line waits for room**
+/// (section 8.5.2): a worker past the buffer's size under `hold`, its line
+/// waiting for room, that reads none of its flow lines, has its intake closed
+/// by the writer, and the run's `end` `closed` follows at once, the line in
+/// hand counted in a `gap` before it. Perturbation: wait on for room, and the
+/// run stands with no worker to read its `go`.
+#[test]
+fn an_intake_closed_by_its_writer_ends_while_a_line_waits() {
+    let fx = fixture_with("feed-flow-waiting", |service| {
+        service.intake_send_buffer = Some(4096);
+        service.timing.send = Duration::from_secs(5);
+    });
+    let mut worker = fx.intake();
+    for i in 0..53 {
+        worker.send(&padded(i, 1000));
+    }
+    eventually("the worker is past the mark", || fx.seen().next == 56);
+    let mut control = fx.control_v11();
+    for _ in 0..20 {
+        for setting in ["mark_gap", "hold"] {
+            control.send(&format!(r#"{{"trace_full":{{"on_full":"{setting}"}}}}"#));
+            let _ = control.line();
+        }
+    }
+    control.send(r#"{"trace_full":{}}"#);
+    assert!(
+        control.line().contains(r#""on_full":"hold""#),
+        "the run is held"
+    );
+    // Past the size, so the last line read waits for room while the writer
+    // waits on its flow lines.
+    for i in 53..63 {
+        worker.send(&padded(i, 1000));
+    }
+    eventually("the run ends", || !fx.seen().intake);
+    let next = fx.seen().next;
+    let mut feed = fx.feed_from(next - 2);
+    let gap: Value = serde_json::from_str(&feed.fed()).unwrap();
+    assert_eq!(gap["gap"]["lines"], 1, "the line in hand is counted");
+    let end: Value = serde_json::from_str(&feed.fed()).unwrap();
+    assert_eq!(end["end"]["reason"], "closed");
+    drop(worker);
+}
+
 /// **The room counts from the runs whose lines are held** (section 8.5.2):
 /// a run of the ceiling's size, then a smaller size set and a second run
 /// opened while the first's lines are held; once they are taken, the room
@@ -1686,6 +1731,38 @@ fn one_trace_connection_stands_for_a_name_of_no_agent() {
     eventually("the name keeps no entry", || {
         !fx.service.agents.lock().unwrap().contains_key("a2")
     });
+}
+
+/// **A replaced trace connection closes after the line in hand** (section
+/// 8.5.3, every line written whole): the older connection's sender, inside a
+/// line its connector has not read yet, finishes it before the close, so the
+/// older reads whole lines and then its end. Perturbation: shut the older
+/// connection both ways at the replacement, and it reads part of a line.
+#[test]
+fn a_replaced_trace_connection_closes_after_the_line_in_hand() {
+    let fx = fixture_with("feed-replaced-whole", |service| {
+        service.trace_send_buffer = Some(4096);
+        service.timing.send = Duration::from_secs(5);
+    });
+    let mut worker = fx.intake();
+    worker.send(&padded(0, 15_000));
+    eventually("the line is held", || fx.seen().next == 4);
+    let mut older = fx.feed_from(1);
+    // The sender is inside line 3 now: the older's socket holds less.
+    std::thread::sleep(Duration::from_millis(300));
+    let newer = fx.feed_from(1);
+    let mut got = Vec::new();
+    older.reader.read_to_end(&mut got).unwrap();
+    assert!(got.ends_with(b"\n"), "the older reads no part of a line");
+    let numbered: Vec<u64> = got
+        .split(|b| *b == b'\n')
+        .filter(|line| !line.is_empty())
+        .map(|line| serde_json::from_slice::<Value>(line).unwrap())
+        .filter_map(|value| value["n"].as_u64())
+        .collect();
+    assert_eq!(numbered, [1, 2, 3], "the line in hand is finished");
+    drop(newer);
+    drop(worker);
 }
 
 /// **A trace connection of a name of no agent stands and then carries its
