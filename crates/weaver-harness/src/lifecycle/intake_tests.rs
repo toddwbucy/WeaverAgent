@@ -185,6 +185,83 @@ fn the_services_hold_is_read_at_a_turns_start() {
     );
 }
 
+/// **`go` alone serves the held frame** (`weaver-harness-Spec` section 4):
+/// a frame shelved under the service's `hold` is answered when `go`'s wake
+/// is served, with no new frame to carry it, so a held agent's waiting
+/// client is answered once the service lets it go.
+///
+/// Perturbation, watched to fail: serve no shelf on the flow's wake, and the
+/// held frame waits until another frame arrives.
+#[test]
+fn go_alone_serves_the_held_frame() {
+    let (mut run, _spare, sink_path) = entered_run_streaming(None);
+    releasing_spu(&mut run);
+    let mut service = crate::scratch::sink_service(&sink_path);
+    let mut mid_turn = service.try_clone().expect("the service's end");
+    let (near, far) = socketpair(
+        AddressFamily::Unix,
+        SockType::SeqPacket,
+        None,
+        SockFlag::SOCK_CLOEXEC,
+    )
+    .expect("socketpair");
+    run.spu.as_mut().expect("the arm").decode = crate::channel::decode_from_owned(near);
+    let decode_peer = std::thread::spawn(move || {
+        let mut buf = vec![0u8; 65536];
+        for turn in 0..2 {
+            match sock_recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()) {
+                Ok(n) if n > 0 => {}
+                _ => return turn,
+            }
+            if turn == 0 {
+                mid_turn.write_all(b"{\"hold\":{}}\n").expect("hold");
+                std::thread::sleep(std::time::Duration::from_millis(200));
+            }
+            let _ = sock_send(far.as_raw_fd(), &generated(), MsgFlags::empty());
+        }
+        2
+    });
+    let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
+    run.gate = Some(GateChannel {
+        channel: gate_end,
+        pid: nix::unistd::Pid::from_raw(i32::MAX),
+        last_word: crate::spawn::LastWord::quiet(),
+        shell_granted: true,
+    });
+    let gate_peer = gate_peer.into_channel();
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
+    let (mut harness, _dir) = harness_entered(run);
+
+    gate_peer.send(&frame(1, "first")).expect("the frame sends");
+    harness.serve_gate_wake(&mut None).expect("the wake serves");
+    assert!(answered_within(&gate_peer, 1000), "the first turn closes");
+    gate_peer.recv().expect("the first answer");
+
+    gate_peer
+        .send(&frame(2, "second"))
+        .expect("the frame sends");
+    harness.serve_gate_wake(&mut None).expect("the wake serves");
+    assert!(
+        !answered_within(&gate_peer, 300),
+        "the frame waits under the hold"
+    );
+
+    // `go`, and no other frame: its wake alone serves the shelf.
+    service
+        .write_all(b"{\"go\":{}}\n")
+        .expect("the service writes");
+    assert!(matches!(harness.wait(None), Ok(Wake::Flow)));
+    harness.serve_flow_wake(&mut None).expect("the flow serves");
+    assert!(
+        answered_within(&gate_peer, 1000),
+        "go's wake serves the held frame"
+    );
+    assert_eq!(gate_peer.recv().expect("an answer").exchange.ordinal, 2);
+    drop(harness);
+    assert_eq!(decode_peer.join().expect("the decode peer"), 2);
+}
+
 /// **The enter takes only a connected stream socket as the sink**
 /// (`weaver-admin-harness-contract` section 6): a regular file, a pipe, a
 /// datagram socket and a stream socket with no peer each refuse

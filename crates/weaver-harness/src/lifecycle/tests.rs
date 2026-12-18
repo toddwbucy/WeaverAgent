@@ -3980,6 +3980,9 @@ fn the_diagnostic_enter_forks_no_gate() {
     // Ready with the arm never stood: the fan-out ended at the SPU's
     // confirmation, per `weaver-harness-Spec` section 3.
     assert!(run.gate.is_none(), "a diagnostic run stands no gate arm");
+    // Its sink is the intake too, so the service's flow lines are read
+    // (`weaver-harness-Spec` section 4).
+    assert!(run.flow.is_some(), "a diagnostic run reads the flow lines");
 
     // The leave lowers what stands, and the gate arm is not among it.
     leave(&mut run, None, false).expect("the leave unwinds the diagnostic run");

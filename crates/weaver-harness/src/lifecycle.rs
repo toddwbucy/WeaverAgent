@@ -522,9 +522,9 @@ struct Run {
     /// awaited: a client's frame crossing mid-execution is held here by the
     /// turn and served after it, per the one-turn discipline.
     held_frames: std::collections::VecDeque<weaver_types::OrganEnvelope>,
-    /// **The service's two flow lines' reader**, a serving or `Seeding`
-    /// run's (`weaver-harness-Spec` section 4), none under a diagnostic
-    /// binding, whose record is the diagnostic-trace.
+    /// **The service's two flow lines' reader**, every entered run's
+    /// (`weaver-harness-Spec` section 4); none only in a test's run built
+    /// without an enter.
     flow: Option<crate::flow::Flow>,
     /// **The service holds the agent**: set by `hold`, cleared by `go`, and
     /// read at a turn's start. A run starts unheld.
@@ -2766,17 +2766,14 @@ impl Harness {
         // `replay.opened`, the loop's to author, so the load bracket and
         // the seated prefix below are the serving arm's alone.
         let diagnostic = matches!(payload.binding, weaver_types::EnterBinding::Diagnostic);
-        // **The flow lines' reader stands with the serving record** (section
-        // 4), over its own duplicate of the sink, before the sink moves into
-        // the recorder.
-        let flow = if diagnostic {
-            None
-        } else {
-            Some(
-                crate::flow::Flow::start(std::os::fd::AsFd::as_fd(&sink))
-                    .map_err(|_| EnterFailure::BeforeLoad(LifecycleRefusal::DescriptorsUnusable))?,
-            )
-        };
+        // **The flow lines' reader stands with every binding's record**
+        // (section 4): every load's sink is the intake, so `hold` and `go`
+        // may reach any run. It reads its own duplicate of the sink, started
+        // before the sink moves into the recorder.
+        let flow = Some(
+            crate::flow::Flow::start(std::os::fd::AsFd::as_fd(&sink))
+                .map_err(|_| EnterFailure::BeforeLoad(LifecycleRefusal::DescriptorsUnusable))?,
+        );
         let mut recorder = if diagnostic {
             crate::record::Record::from(
                 weaver_diagnostic::Recorder::receive(

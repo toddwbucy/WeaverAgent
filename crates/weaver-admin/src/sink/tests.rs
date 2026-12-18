@@ -105,7 +105,7 @@ fn an_open_answer_hands_the_connected_socket_on() {
 /// Perturbation: judge a `refused` line as out of shape and the word is lost.
 #[test]
 fn each_refusal_refuses_naming_the_services_word() {
-    for word in ["busy", "stopping", "buffer_full"] {
+    for word in ["busy", "stopping", "buffer_full", "full"] {
         let dir = scratch(word);
         let (socket, service) = stand(&dir, move |_, mut stream| {
             let line = format!(
@@ -124,6 +124,55 @@ fn each_refusal_refuses_naming_the_services_word() {
 
 /// **No service standing refuses the load**: no socket at the path, and a
 /// socket whose listener is gone, each answer `NoService`.
+/// **A refusal sent before the opening is read still names its word**: a
+/// service past a bound of `weaver-admin-operator-contract` section 8.1
+/// sends `refused` `full` before it reads the opening line and closes, so
+/// the opening's write fails, and the answer waiting is still read and
+/// judged. A socket the opening did not reach is not handed on, even on an
+/// `open`.
+///
+/// Perturbation: take a failed write as no answer, and `full` is lost.
+#[test]
+fn a_refusal_sent_before_the_opening_is_read_names_its_word() {
+    let deadline = || Instant::now() + Duration::from_secs(5);
+    let (ours, mut service) = UnixStream::pair().expect("a pair");
+    service
+        .write_all(b"{\"refused\":{\"word\":\"full\",\"detail\":\"past the bound\"}}\n")
+        .unwrap();
+    drop(service);
+    assert_eq!(
+        exchange(ours, &alpha(), deadline()).err(),
+        Some(Unopened::Refused("full".into()))
+    );
+    let (ours, mut service) = UnixStream::pair().expect("a pair");
+    service.write_all(OPEN.as_bytes()).unwrap();
+    drop(service);
+    assert_eq!(
+        exchange(ours, &alpha(), deadline()).err(),
+        Some(Unopened::NoAnswer)
+    );
+}
+
+/// **An answer is at most 4096 bytes with its newline**
+/// (`weaver-admin-operator-contract` section 8.2): an `open` padded to 4095
+/// bytes and its newline opens, and one byte more is out of shape.
+///
+/// Perturbation: count the bound without the newline, and the longer opens.
+#[test]
+fn an_answer_is_at_most_4096_bytes_with_its_newline() {
+    let open = OPEN.trim_end();
+    for (length, opens) in [(ANSWER_LINE_MAX - 1, true), (ANSWER_LINE_MAX, false)] {
+        let (ours, mut service) = UnixStream::pair().expect("a pair");
+        let line = format!("{open}{}\n", " ".repeat(length - open.len()));
+        service.write_all(line.as_bytes()).unwrap();
+        let answered = exchange(ours, &alpha(), Instant::now() + Duration::from_secs(5));
+        assert_eq!(answered.is_ok(), opens, "{length} bytes and the newline");
+        if !opens {
+            assert_eq!(answered.err(), Some(Unopened::OutOfShape));
+        }
+    }
+}
+
 #[test]
 fn no_service_standing_refuses() {
     let dir = scratch("absent");

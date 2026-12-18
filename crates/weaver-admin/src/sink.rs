@@ -28,8 +28,10 @@ const INTAKE_VERSION: u64 = 11;
 /// The bound on the service's answer, section 5 step 2.
 const ANSWER_BOUND: Duration = Duration::from_secs(10);
 
-/// The longest answer line read. The service's `open` and `refused` lines are
-/// far shorter, so a line past this is out of shape rather than an answer.
+/// The longest answer line read, its newline counted, as
+/// `weaver-admin-operator-contract` section 8.2 bounds every answer. The
+/// service's `open` and `refused` lines are far shorter, so a line past this
+/// is out of shape rather than an answer.
 const ANSWER_LINE_MAX: usize = 4096;
 
 /// Why the intake did not open, every one of them refusing the load
@@ -89,7 +91,23 @@ pub(crate) fn open_at(
     bound: Duration,
 ) -> Result<OwnedFd, Unopened> {
     let deadline = Instant::now() + bound;
-    let mut stream = connect(socket, bound)?;
+    let stream = connect(socket, bound)?;
+    exchange(stream, agent, deadline)
+}
+
+/// The opening line sent and the answer judged on a connected stream, by
+/// `deadline`.
+///
+/// **The answer is read even where the opening could not be written**: a
+/// service past a bound of `weaver-admin-operator-contract` section 8.1 sends
+/// `refused` `full` before it reads the opening line and closes, so the write
+/// may fail while the service's word waits to be read. A socket the opening
+/// did not reach is never handed on.
+fn exchange(
+    mut stream: UnixStream,
+    agent: &AgentName,
+    deadline: Instant,
+) -> Result<OwnedFd, Unopened> {
     let opening = format!(
         "{{\"weaver_admin\":{{\"version\":{INTAKE_VERSION},\"purpose\":\"intake\",\"agent\":{}}}}}\n",
         serde_json::Value::from(agent.0.as_str())
@@ -97,11 +115,12 @@ pub(crate) fn open_at(
     stream
         .set_write_timeout(Some(left(deadline)?))
         .map_err(|_| Unopened::NoAnswer)?;
-    stream
-        .write_all(opening.as_bytes())
-        .map_err(|_| Unopened::NoAnswer)?;
+    let wrote = stream.write_all(opening.as_bytes()).is_ok();
     let line = read_line(&mut stream, deadline)?;
     judge(&line)?;
+    if !wrote {
+        return Err(Unopened::NoAnswer);
+    }
     stream
         .set_read_timeout(None)
         .and_then(|()| stream.set_write_timeout(None))
@@ -161,7 +180,8 @@ fn read_line(stream: &mut UnixStream, deadline: Instant) -> Result<Vec<u8>, Unop
         match stream.read(&mut byte) {
             Ok(0) => return Err(Unopened::NoAnswer),
             Ok(_) if byte[0] == b'\n' => return Ok(line),
-            Ok(_) if line.len() >= ANSWER_LINE_MAX => return Err(Unopened::OutOfShape),
+            // At most `ANSWER_LINE_MAX` bytes with the newline (section 8.2).
+            Ok(_) if line.len() + 1 >= ANSWER_LINE_MAX => return Err(Unopened::OutOfShape),
             Ok(_) => line.push(byte[0]),
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
             Err(_) => return Err(Unopened::NoAnswer),
