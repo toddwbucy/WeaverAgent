@@ -43,6 +43,7 @@ Setup was started on this machine before. It goes on where it stopped.
 Setup needs two disks besides this system's own.
 The state disk holds what the agent keeps. It must hold at least 10 GiB.
 The models disk holds the model, with 10 GB to spare.
+Attach, detach or change no disk in the hypervisor until setup is done.
 The state disk was chosen before: sdb.
 
 This machine has these disks:

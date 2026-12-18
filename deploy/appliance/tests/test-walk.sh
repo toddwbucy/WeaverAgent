@@ -27,9 +27,12 @@ TRIP=${TRIPWIRE:?set TRIPWIRE to the folder whose bin holds the tripwire}
 [ "$(id -u)" != 0 ] || { echo "test-walk.sh runs as an account, not as root: its unreadable-file cases need an account that mode 000 stops." >&2; exit 2; }
 mkdir -p "$ROOT/runs" && S=$(mktemp -d "$ROOT/runs/test-walk-XXXXXX") && [ -n "$S" ] || { echo "no scratch folder under $ROOT/runs" >&2; exit 2; }
 T=${1:-$S/transcripts}; mkdir -p "$T"; T_GIVEN=${1:+1}
-# The scans at the end read this run's transcripts alone, those written after this mark, so
-# a file left in a folder the caller names is neither read nor counted.
+# The scans at the end read this run's transcripts alone, those it wrote: each file whose
+# name, inode, modification time or size is not as this mark lists it, so a file left in a
+# folder the caller names is neither read nor counted, whatever its time.
 touch "$S/started"
+tx_stat() { find "$T" -maxdepth 1 -type f -name '*.txt' -printf '%f/%i/%T@/%s\n' | LC_ALL=C sort; }
+tx_stat >"$S/tx-before"
 cleanup() { pkill -f "$S/" 2>/dev/null; [ "${KEEP:-0}" = 1 ] || rm -rf -- "$S"; }
 trap cleanup EXIT
 trap 'exit 143' TERM; trap 'exit 130' INT
@@ -38,6 +41,9 @@ TRIPS_BEFORE=$(trips)
 FAILS=0 N=0
 ok() { N=$((N + 1)); printf 'ok    %s\n' "$*"; }
 bad() { N=$((N + 1)); FAILS=$((FAILS + 1)); printf 'FAIL  %s\n' "$*"; }
+# alive PID: PID names a process that has not ended. kill -0 answers for a zombie too,
+# which has ended and waits for its reaper.
+alive() { local st; st=$(cat -- "/proc/$1/stat" 2>/dev/null) || return 1; st=${st##*) }; [ "${st%% *}" != Z ]; }
 
 # ---------------------------------------------------------------- stand-ins
 B=$S/bin G=$S/guard; mkdir -p "$B" "$G"
@@ -1916,8 +1922,8 @@ if [ "$(cat "$S/w/pi/walk-rc" 2>/dev/null)" = 130 ] && ! grep -q '^The code expi
     ok "W7: Ctrl-C at the pairing code ends the walk there"
 else bad "W7: the walk outlived Ctrl-C at the pairing code (exit $(cat "$S/w/pi/walk-rc" 2>/dev/null)), so the call's end proves nothing"; fi
 pp=$(cat "$S/w/pi/pair-pid" 2>/dev/null)
-for i in $(seq 30); do [ -n "$pp" ] && kill -0 "$pp" 2>/dev/null || break; sleep 0.1; done
-if [ -n "$pp" ] && ! kill -0 "$pp" 2>/dev/null; then ok "  and ends the call waiting for it"
+for i in $(seq 30); do [ -n "$pp" ] && alive "$pp" || break; sleep 0.1; done
+if [ -n "$pp" ] && ! alive "$pp"; then ok "  and ends the call waiting for it"
 else bad "W7: the call waiting for the code outlived the walk (${pp:-no pid})"; fi
 rc=$(rc_of walk root pi pair-interrupted-again "The walk typed again after Ctrl-C at the pairing code; stopped at its first question." </dev/null)
 lacks "  and the walk typed again is not held out" pair-interrupted-again 'already running'
@@ -1931,11 +1937,11 @@ world pk; echo hang >"$S/w/pk/web/pair-outcomes"
   for i in $(seq 100); do grep -q '^This screen goes on by itself once the pairing is finalized\.$' "$T/pair-killed.txt" 2>/dev/null && [ -s "$S/w/pk/pair-pid" ] && break; sleep 0.1; done
   kill -KILL -- "-$j"; wait "$j" )
 pp=$(cat "$S/w/pk/pair-pid" 2>/dev/null)
-if [ -n "$pp" ] && kill -0 "$pp" 2>/dev/null; then ok "W7: a walk killed outright leaves the call waiting for the code"
+if [ -n "$pp" ] && alive "$pp"; then ok "W7: a walk killed outright leaves the call waiting for the code"
 else bad "W7: the call did not outlive a walk killed outright (${pp:-no pid}), so the next check proves nothing"; fi
 rc=$(rc_of walk root pk pair-killed-again "The walk typed again after it was killed outright at the pairing code; stopped at its first question." </dev/null)
-for i in $(seq 30); do [ -n "$pp" ] && kill -0 "$pp" 2>/dev/null || break; sleep 0.1; done
-if [ -n "$pp" ] && ! kill -0 "$pp" 2>/dev/null && grep -q "^A command an earlier walk left running, pid $pp, was ended\.$" "$S/w/pk/root/var/lib/weaver-setup/start.log"; then
+for i in $(seq 30); do [ -n "$pp" ] && alive "$pp" || break; sleep 0.1; done
+if [ -n "$pp" ] && ! alive "$pp" && grep -q "^A command an earlier walk left running, pid $pp, was ended\.$" "$S/w/pk/root/var/lib/weaver-setup/start.log"; then
     ok "  and the walk typed again ends it, and logs so"
 else bad "  the walk typed again left the call an earlier walk left (${pp:-no pid})"; fi
 [ -z "$pp" ] || kill "$pp" 2>/dev/null
@@ -1948,7 +1954,7 @@ for i in $(seq 30); do [ "$(awk '{ print $6 }' "/proc/$sp/stat" 2>/dev/null)" = 
 st=$(cat "/proc/$sp/stat" 2>/dev/null); read -ra sf <<<"${st##*) }"
 printf '%s\n%s\n' "${sf[19]:-}" 6f1c2a3e-0000-4000-8000-0000000000ff >"$S/w/pb/root/var/lib/weaver-setup/children/$sp"
 rc=$(rc_of walk root pb pair-other-boot "The walk typed after a reboot, where a pid an earlier walk recorded names another process now; stopped at its first question." </dev/null)
-if kill -0 "$sp" 2>/dev/null && ! grep -q '^A command an earlier walk left running' "$S/w/pb/root/var/lib/weaver-setup/start.log" 2>/dev/null; then
+if alive "$sp" && ! grep -q '^A command an earlier walk left running' "$S/w/pb/root/var/lib/weaver-setup/start.log" 2>/dev/null; then
     ok "W7: a pid recorded in another boot is not signalled, though its start time matches"
 else bad "W7: the walk typed after a reboot signalled pid $sp, recorded in another boot"; fi
 kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
@@ -1985,12 +1991,16 @@ as_fed "$(id -un)" touch "$M" </dev/null >/dev/null; echo "rc=$?"; sleep 0.3; [ 
 [ "$af_out" = "$(printf 'rc=1\nnot run')" ] && ok "W7: a command whose record cannot be written is never run, and the call fails" \
     || bad "W7: as_fed with no record: $(tr '\n' ' ' <<<"$af_out")"
 PATH=$S/af/bin:$PATH CHILDREN=$S/af/rw M=$S/af/ran2 BOOT_ID=/proc/sys/kernel/random/boot_id bash -c "$af_fns"'
-started() { sleep 1; }; echo $$ >"$CHILDREN/walk"; as_fed "$(id -un)" touch "$M" </dev/null' >/dev/null 2>&1 &
+started() { : >"$CHILDREN/forked"; sleep 1; }; echo $$ >"$CHILDREN/walk"; as_fed "$(id -un)" touch "$M" </dev/null' >/dev/null 2>&1 &
 af_bg=$!
-for i in $(seq 50); do [ -s "$S/af/rw/walk" ] && break; sleep 0.05; done; sleep 0.3
-kill -KILL "$(cat "$S/af/rw/walk")" 2>/dev/null; wait "$af_bg" 2>/dev/null; sleep 1.2
-[ ! -e "$S/af/ran2" ] && ok "W7: a walk killed between the fork and the record leaves no command running" \
-    || bad "W7: a walk killed before the record: the command ran"
+# The walk is killed only once it has forked, which started, run after the fork and
+# before the record, says: a kill before the fork would prove nothing.
+for i in $(seq 100); do [ -e "$S/af/rw/forked" ] && [ -s "$S/af/rw/walk" ] && break; sleep 0.05; done
+if [ -e "$S/af/rw/forked" ]; then
+    kill -KILL "$(cat "$S/af/rw/walk")" 2>/dev/null; wait "$af_bg" 2>/dev/null; sleep 1.2
+    [ ! -e "$S/af/ran2" ] && ok "W7: a walk killed between the fork and the record leaves no command running" \
+        || bad "W7: a walk killed before the record: the command ran"
+else kill -KILL "$af_bg" 2>/dev/null; wait "$af_bg" 2>/dev/null; bad "W7: the walk never forked, so a kill before the record proves nothing"; fi
 chmod 0755 "$S/af/ro"
 world p2; printf 'expired\n' >"$S/w/p2/web/pair-outcomes"
 rc=$(rc_of walk root p2 pair-expired-stop "The code expires, and the person stops." < <(printf %s "$DISKS$PAIR"$'stop\n'))
@@ -2229,6 +2239,22 @@ world cf2; printf 'models_dir = "/elsewhere"\n' >"$S/w/cf2/web/adopt-extra"
 rc=$(rc_of walk root cf2 refused-config-models-dir "adopt's config names a models place of its own." < <(printf %s "$DISKS$PAIR"))
 want "W7: a config adopt wrote with a models_dir of its own is not laid" refused-config-models-dir 1 "$rc" "^The config adopt wrote for admin-con is not one setup lays\.$"
 [ ! -e "$S/w/cf2/root/etc/weaver-web/connectors/first/admin/admin-con.toml" ] && ok "  and no config is laid" || bad "a config with its own models_dir was laid"
+# The config is read by its parsed TOML names, so a quoted name is the name it quotes, and
+# the box facts go at the document's root, so a table it ends with never takes them.
+world cf3; printf '"key" = "inline"\n' >"$S/w/cf3/web/adopt-extra"
+rc=$(rc_of walk root cf3 refused-config-quoted-name "adopt's config carries a key of its own, its name quoted." < <(printf %s "$DISKS$PAIR"))
+want "W7: a config adopt wrote with a quoted key of its own is not laid" refused-config-quoted-name 1 "$rc" "^The config adopt wrote for admin-con is not one setup lays\.$"
+[ ! -e "$S/w/cf3/root/etc/weaver-web/connectors/first/admin/admin-con.toml" ] && ok "  and no config is laid" || bad "a config with a quoted key was laid"
+world cf4; printf '[future]\nwhatever = 1\n' >"$S/w/cf4/web/adopt-extra"
+rc=$(rc_of walk root cf4 config-ends-in-table "adopt's config ends with a table of its own." < <(printf %s "$DISKS$PAIR"))
+want "W7: a config adopt wrote that ends with a table is laid" config-ends-in-table 0 "$rc" '== Done =='
+python3 -I -c 'import sys, tomllib
+t = tomllib.load(open(sys.argv[1], "rb"))
+sys.exit(not (t.get("local_address") == "192.0.2.10" and t.get("admin_socket") == "/run/weaver-admin.sock"
+              and t.get("models_dir") == "/mnt/weaver/models" and t.get("future") == {"whatever": 1}))' \
+    "$S/w/cf4/root/etc/weaver-web/connectors/first/admin/admin-con.toml" \
+    && ok "  and the three box facts stand at the document's root, the table keeping its own" \
+    || bad "the box facts of a config ending in a table: $(cat "$S/w/cf4/root/etc/weaver-web/connectors/first/admin/admin-con.toml" 2>&1 | tr '\n' '|')"
 # Root reads the exchange's config by one open that follows no link, and only a regular
 # file with one name: a link, a second name of a file elsewhere, or a FIFO is not laid.
 for how in link hardlink fifo; do
@@ -2727,7 +2753,7 @@ t=$ROOT/walk/weaver-address-issue-tmpfiles.conf
     && ok "Issue: the tmpfiles line makes /run/issue.d, root's, 0755, and nothing else" || { bad "Issue: the tmpfiles line"; sed 's/^/      | /' "$t"; }
 
 # ---------------------------------------------------------------- the words
-mapfile -t TX < <(find "$T" -maxdepth 1 -type f -name '*.txt' -newer "$S/started" | LC_ALL=C sort)
+mapfile -t TX < <(tx_stat | LC_ALL=C comm -13 "$S/tx-before" - | cut -d/ -f1 | LC_ALL=C sort -u | sed "s|^|$T/|")
 # Rule 2: the walk never says these. Read over every transcript and every file of the walk.
 hits=$(grep -rniE 'carry|build box|developer|tuple|stack record' "${TX[@]}" "$ROOT/walk" | head)
 [ -z "$hits" ] && ok "no printed or shipped text says carry, build box, developer, tuple or stack record" || { bad "forbidden words:"; sed 's/^/      | /' <<<"$hits"; }
@@ -2758,6 +2784,18 @@ if [ "$rc" = 1 ] && grep -qxF 'STALE    the wait looks once: its text to change 
     && ! grep -qE '^(CAUGHT|MISSED|NOT RUN) ' <<<"$said"; then
     ok "perturb-walk.sh: a row whose text to change stands twice is refused by name, and no row runs"
 else bad "perturb-walk.sh: a row standing twice: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
+# The same in an ordinary run of that row, which refuses before it, so no row runs: a run
+# past the bound would be the row running.
+said=$(timeout 120 bash "$S/anchors/tests/perturb-walk.sh" "the wait looks once" 2>&1); rc=$?
+if [ "$rc" = 1 ] && grep -qxF 'STALE    the wait looks once: its text to change stands 2 times in walk/weaver-setup' <<<"$said" \
+    && ! grep -qE '^(CAUGHT|MISSED|NOT RUN) ' <<<"$said"; then
+    ok "perturb-walk.sh: an ordinary run of a row whose text stands twice refuses before any row runs"
+else bad "perturb-walk.sh: an ordinary run of a stale row: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
+# A NAME no row has is refused, never read as zero rows checked.
+said=$(PERTURB_ANCHORS_ONLY=1 bash "$S/anchors/tests/perturb-walk.sh" "no such row" 2>&1); rc=$?
+if [ "$rc" = 1 ] && grep -qxF 'STALE    no such row: no row has that name' <<<"$said"; then
+    ok "perturb-walk.sh: a row name no row has is refused by name"
+else bad "perturb-walk.sh: a row name no row has: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
 
 # ---------------------------------------------------------------- no wire tripped
 [ -s "$S/guard.log" ] && { bad "a call slipped past the stand-ins:"; sed 's/^/      | /' "$S/guard.log"; } || ok "no call slipped past the stand-ins"

@@ -1,4 +1,8 @@
 #!/usr/bin/python3 -I
+# Target: the WeaverTools appliance made from Fedora 45, and its making on our build VM,
+# and nothing else. /root and /home are real folders, and the config adopt writes is
+# ours. A machine that is not that is refused, never handled (deploy/appliance/README.md).
+#
 """read-net.py ROUTES < ADDRS: this machine's network cards, as the network step shows them.
 
 ADDRS is what `ip -j addr show` printed, on standard input. ROUTES is what

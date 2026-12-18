@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Target: the WeaverTools appliance made from Fedora 45, and its making on our build VM,
+# and nothing else. /root and /home are real folders, and the config adopt writes is
+# ours. A machine that is not that is refused, never handled (deploy/appliance/README.md).
+#
 # weaver-setup: the setup walk, from the first login to the pairing.
 #
 # The person logs in at the VM's console, where the appliance is set up (the operator's
@@ -1116,6 +1120,10 @@ do_disks() {
     say "Setup needs two disks besides this system's own."
     say "The state disk holds what the agent keeps. It must hold at least $STATE_MIN_GIB GiB."
     say "The models disk holds the model, with 10 GB to spare."
+    # The disks are the operator's, attached in their hypervisor. A disk attached,
+    # detached or changed while setup runs is the operator's act, which this line asks
+    # them not to take, and setup does not guard against it (the target, above).
+    say "Attach, detach or change no disk in the hypervisor until setup is done."
     if disk_done state; then say "The state disk was chosen before: $(rec_get "$STATE/disk-state" name)."
     else choose_disk state state
     fi
@@ -1696,8 +1704,9 @@ adopt_one() {
     esac
 }
 # lay_config CON PLANE AGENT: root lays the adopted file as the connector's config, the one
-# step WeaverWeb's brief of 2026-11-27 asks of the appliance's install by name. It checks
-# the file names the key at its place and carries no key of its own, adds three box facts,
+# step WeaverWeb's brief of 2026-11-27 asks of the appliance's install by name. It checks,
+# by the file's parsed TOML names (with_box_facts), that it names the key at its place and
+# carries no key of its own, and adds three box facts at the document's root,
 # local_address (the management plane's address, so the resident link leaves by it),
 # admin_socket (the weaver-admin service's socket) and models_dir (the models disk's place
 # as recorded, where admin-con writes the model at Confirm), and lays it root's, of the
@@ -1722,14 +1731,51 @@ lay_config() {
     3) rm -f -- "$tmp"; refuse "The config for $con was not written." "Its reason is in /var/lib/weaver-setup/adopt.log. Type $START to try again." ;;
     *) rm -f -- "$tmp"; refuse "The config for $con in the exchange is not a file adopt wrote, so setup does not use it." "Make this machine again from the appliance file, and pair it again." ;;
     esac
-    if ! grep -qxF "key_file = \"${CONNECTORS#"$R"}/$agent/$plane/$con.key\"" -- "$tmp" \
-        || grep -qE '^[[:space:]]*(key|local_address|admin_socket|models_dir)[[:space:]]*=' -- "$tmp"; then
-        rm -f -- "$tmp"; refuse "The config adopt wrote for $con is not one setup lays." "Make this machine again from the appliance file, and pair it again."
-    fi
-    { printf 'local_address = "%s"\nadmin_socket = "%s"\nmodels_dir = "%s"\n' "$m" "$ADMIN_SOCKET" "$models" >>"$tmp"; } 2>/dev/null \
-        && chown root:weaver-admincon -- "$tmp" && chmod 0640 -- "$tmp" && mv -T -- "$tmp" "$to" \
+    with_box_facts "$tmp" "${CONNECTORS#"$R"}/$agent/$plane/$con.key" "$m" "$ADMIN_SOCKET" "$models"; rc=$?
+    case $rc in
+    0) ;;
+    1) rm -f -- "$tmp"; refuse "The config adopt wrote for $con is not one setup lays." "Make this machine again from the appliance file, and pair it again." ;;
+    *) rm -f -- "$tmp"; refuse "Setup cannot write the config for $con." "Type $START to try again." ;;
+    esac
+    chown root:weaver-admincon -- "$tmp" && chmod 0640 -- "$tmp" && mv -T -- "$tmp" "$to" \
         || { rm -f -- "$tmp"; refuse "Setup cannot write the config for $con." "Type $START to try again."; }
     rm -f -- "$from"
+}
+# with_box_facts FILE KEY_FILE ADDRESS SOCKET MODELS: FILE, adopt's config, read as TOML
+# by its parsed names, so a quoted name is the name it quotes: it names KEY_FILE as its
+# key_file, and none of key, local_address, admin_socket or models_dir. The three box
+# facts are then written at the document's root, above its first line, so a table the
+# file ends with never takes them, and the file is read again: they stand at the root
+# with these values, and key_file is still KEY_FILE. 1 where the file is not such a
+# config, 2 where it cannot be written.
+with_box_facts() {
+    python3 -I -c '
+import sys, tomllib
+path, key_file, address, socket, models = sys.argv[1:6]
+try:
+    with open(path, "rb") as f:
+        text = f.read().decode("utf-8")
+    doc = tomllib.loads(text)
+except (UnicodeDecodeError, tomllib.TOMLDecodeError):
+    sys.exit(1)
+except OSError:
+    sys.exit(2)
+if doc.get("key_file") != key_file or any(k in doc for k in ("key", "local_address", "admin_socket", "models_dir")):
+    sys.exit(1)
+facts = {"local_address": address, "admin_socket": socket, "models_dir": models}
+head = "".join("%s = \"%s\"\n" % (k, v) for k, v in facts.items())
+try:
+    again = tomllib.loads(head + text)
+except tomllib.TOMLDecodeError:
+    sys.exit(1)
+if any(again.get(k) != v for k, v in facts.items()) or again.get("key_file") != key_file:
+    sys.exit(1)
+try:
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(head + text)
+except OSError:
+    sys.exit(2)
+' "$@" 2>/dev/null
 }
 # from_exchange NAME: the exchange's file NAME on standard output, read by one open that
 # follows no link, in the exchange opened the same way. The exchange is weaver-pair's, so

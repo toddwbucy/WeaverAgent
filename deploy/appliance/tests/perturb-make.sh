@@ -170,7 +170,9 @@ main=@@check-parts I9: no LLMNR drop-in"
  "fc job reads no key under /var@@$FC_@@KEY_ROOTS=\"/ /root /home /var\"@@KEY_ROOTS=\"/ /root /home\"@@finish-copy job: keys under /home and /var on their own filesystems"
  "2.4 reads / alone@@$C_@@for d in / /root /home /var; do found@@for d in / /root; do found@@check-parts 2.4: a key under /home on its own filesystem"
  "fc job keeps the histories@@$FC_@@find \"\$R\$d\" \\( -name '.*history' -o -name .lesshst -o -name .viminfo \\) -prune -exec rm -rf -- {} + 2>/dev/null@@:@@finish-copy job: a whole copy"
- "fc job keeps the histories under /home@@$FC_@@for d in /root /home; do@@for d in /root; do@@finish-copy job: a whole copy"
+ "fc job keeps the histories under /home@@$FC_@@# Every shell history, at any depth, as 2.12 finds them.
+for d in /root /home; do@@# Every shell history, at any depth, as 2.12 finds them.
+for d in /root; do@@finish-copy job: a whole copy"
  "fc job empties no package cache@@$FC_@@bounded dnf clean all || refuse@@true || refuse@@finish-copy job: a whole copy"
  "fc job goes on when dnf fails@@$FC_@@|| refuse \"dnf did not@@|| true \"dnf did not@@finish-copy job: dnf refusing refuses before the cut"
  "fc job keeps lastlog2 and cloud-init's sshd drop-in@@$FC_@@rm -f -- \"\$R/var/lib/lastlog/lastlog2.db\" \"\$R/etc/ssh/sshd_config.d/50-cloud-init.conf\"@@:@@finish-copy job: a whole copy"
@@ -214,7 +216,7 @@ out=\$(userdel \"\$ACCOUNT\" 2>&1); ust=\$?@@finish-copy job: userdel refusing t
  "fc job runs userdel -r@@$FC_@@out=\$(userdel \"\$ACCOUNT\" 2>&1); ust=\$?@@out=\$(userdel -r \"\$ACCOUNT\" 2>&1); ust=\$?@@finish-copy job: the order of its calls"
  "fc job leaves the preparing account's home@@$FC_@@out=\$(rm -rf -- \"\$R\$HOME_OF\" 2>&1) || refuse@@out=\$(true) || refuse@@finish-copy job: userdel failing partway"
  "fc job leaves the preparing account's mail spool@@$FC_@@out=\$(rm -f -- \"\$R/var/spool/mail/\$ACCOUNT\" 2>&1) || refuse@@out=\$(true) || refuse@@finish-copy job: userdel failing partway"
- "fc job takes any home@@$FC_@@;; *) false ;; esac \\@@;; *) true ;; esac \\@@finish-copy job: home refusing refuses before the cut"
+ "fc job takes any home@@$FC_@@home_sound \"\$HOME_OF\" \\@@true \\@@finish-copy job: home refusing refuses before the cut"
  "fc job takes the connection files before the cut@@$FC_@@parts_read \"\$CUT_PARTS\"
 @@find \"\$R/etc/NetworkManager/system-connections\" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + 2>/dev/null
 parts_read \"\$CUT_PARTS\"
@@ -402,24 +404,23 @@ if@@finish-copy job: nm-stop failing refuses"
  "the cut leaves root's SSH folder@@$FC_@@    out=\$(rm -rf -- \"\$R\$h/.ssh\" 2>&1) || refuse \"\$h/.ssh could not be removed: \$(said \"\$out\" \"\$?\")\"@@    :@@finish-copy job: a whole copy"
  "the anchor check refuses no row@@tests/perturb-make.sh@@        print(\"STALE@@        bad -= 1; print(\"FINE@@perturb-make.sh: a row standing twice"
 
- "2.24 reads root's home alone@@$C_@@    { echo /root; awk -F:@@    { echo /root; true || awk -F:@@check-parts 2.24: a key in the SSH folder of the accounts whose home is / is missing"
+ "2.24 reads root's home alone@@$C_@@({ echo /root; awk -F:@@({ echo /root; true || awk -F:@@check-parts 2.24: a key in the SSH folder of the accounts whose home is / is missing"
  "the cut takes root's SSH folder alone@@$FC_@@    { echo /root; awk -F:@@    { echo /root; true || awk -F:@@finish-copy job: root's home holds"
  "plan takes an SSH folder that is a link@@$FC_@@        [ -L \"\$R\$h/.ssh\" ] || continue@@        continue@@finish-copy: root's SSH folder as a link is refused at plan"
  "2.25 reads root's home as kept@@$C_@@    [ -z \"\$k\" ] || M+=(\"nothing in /root but the skeleton@@    true || M+=(\"nothing in /root but the skeleton@@check-parts 2.25: gh's token in root's home is missing"
  "2.25 takes a skeleton name of any kind@@$C_@@-not -type f -o@@-false -o@@check-parts 2.25: a skeleton name in root's home that is a link is missing"
  "the cut keeps root's credentials@@$FC_@@    out=\$(rm -rf -- \"\$f\" 2>&1) || refuse \"\${f#\"\$R\"} could not be removed: \$(said \"\$out\" \"\$?\")\"@@    :@@finish-copy job: root's home holds"
  "the cut takes root's skeleton@@$FC_@@.bash_logout | .bash_profile | .bashrc | .cshrc | .tcshrc) [ -f \"\$f\" ] && [ ! -L \"\$f\" ] && continue ;;@@.bash_logout) continue ;;@@finish-copy job: root's home holds"
- "2.24 reads no home passwd does not name@@$C_@@      find \"\$R/home/\" -mindepth 1 -maxdepth 1 \\( -type d@@      false \"\$R/home/\" -mindepth 1 -maxdepth 1 \\( -type d@@check-parts 2.24: a key in a home no account names is missing"
- "2.24 reads no hidden home@@$C_@@-printf '/home/%f\n' 2>/dev/null; }@@-not -name '.*' -printf '/home/%f\n' 2>/dev/null; }@@check-parts 2.24: a key in a hidden home no account names is missing"
+ "2.24 reads no home passwd does not name@@$C_@@    scan l /home/ -mindepth 1 -maxdepth 1@@    true l /home/ -mindepth 1 -maxdepth 1@@check-parts 2.24: a key in a home no account names is missing"
+ "2.24 reads no hidden home@@$C_@@-printf '/home/%f\0' || rc=1@@-not -name '.*' -printf '/home/%f\0' || rc=1@@check-parts 2.24: a key in a hidden home no account names is missing"
  "2.24 reads a home that leads out of the root@@$C_@@        if outside \"\$h\"; then M+=@@        if false; then M+=@@check-parts 2.24: a home that leads out of the root read is missing"
  "fc takes a home no account names@@$FC_@@        refuse \"/home/\$d stands@@        continue; refuse \"/home/\$d stands@@finish-copy: a home no account names is refused at plan"
- "fc reads no hidden home@@$FC_@@-maxdepth 1 -print0 2>/dev/null | LC_ALL=C sort -z)@@-maxdepth 1 -not -name '.*' -print0 2>/dev/null | LC_ALL=C sort -z)@@finish-copy: a hidden home no account names is refused at start"
+ "fc reads no hidden home@@$FC_@@    scan_sorted l /home/ -mindepth 1 -maxdepth 1 -print0@@    scan_sorted l /home/ -mindepth 1 -maxdepth 1 -not -name '.*' -print0@@finish-copy: a hidden home no account names is refused at start"
  "fc takes lost+found for a home@@$FC_@@        if [ \"\$d\" = lost+found ] && [ -d@@        if false && [ -d@@finish-copy plan: on a copy"
  "fc takes any lost+found@@$FC_@@            && [ \"\$(stat -c %u -- \"\$p\" 2>/dev/null)\" = 0 ] && [ \"\$(stat -c %a -- \"\$p\" 2>/dev/null)\" = 700 ]; then@@            ; then@@finish-copy: a lost+found open to others is no exemption"
  "fc takes lost+found of any owner@@$FC_@@ && [ \"\$(stat -c %u -- \"\$p\" 2>/dev/null)\" = 0 ] && [@@ && [@@finish-copy: a lost+found not root's is no exemption"
  "fc takes the preparing account's name for its home@@$FC_@@        for h in \"\${named[@]}\"; do@@        [ \"\$d\" = \"\$ACCOUNT\" ] && continue; for h in \"\${named[@]}\"; do@@finish-copy: the preparing account's name is no exemption where its home is another"
- "fc reads folders and links alone in /home@@$FC_@@-mindepth 1 -maxdepth 1 -print0 2>/dev/null | LC_ALL=C sort -z)@@-mindepth 1 -maxdepth 1 \\( -type d -o -type l \\) -print0 2>/dev/null | LC_ALL=C sort -z)@@finish-copy: a file in /home is refused"
- "fc stops at a /home that is a link@@$FC_@@    done < <(find \"\$R/home/\" -mindepth@@    done < <(find \"\$R/home\" -mindepth@@finish-copy: a /home that is a link is read through"
+ "fc reads folders and links alone in /home@@$FC_@@    scan_sorted l /home/ -mindepth 1 -maxdepth 1 -print0@@    scan_sorted l /home/ -mindepth 1 -maxdepth 1 \\( -type d -o -type l \\) -print0@@finish-copy: a file in /home is refused"
  "the cut reads the homes once@@$FC_@@orphan_homes
 ssh_links
 kept_homes
@@ -434,13 +435,13 @@ skeleton_read@@finish-copy job: orphan-late refusing refuses before the cut"
  "the cut keeps a changed skeleton file@@$FC_@@    out=\$(rm -f -- \"\$R\$f\" 2>&1) || refuse \"\$f could not be removed: \$(said \"\$out\" \"\$?\")\"@@    :@@finish-copy job: root's home holds"
  "fc reads no kept home's contents@@$FC_@@        [ -z \"\$e\" ] || refuse \"\$e stands, and it is no copy@@        true || refuse \"\$e stands, and it is no copy@@finish-copy: a kept home holding more than /etc/skel's copies is refused"
  "2.25 reads rpm -V's failure as unchanged@@$C_@@            if [ \"\$vr\" != 0 ] && { [ \"\$vr\" != 1 ] ||@@            if false && { [ \"\$vr\" != 1 ] ||@@check-parts 2.25: rpm -V failing"
- "2.25 reads a kept home's top alone@@$C_@@    done < <(find \"\$R\$h/\" -mindepth 1 -printf@@    done < <(find \"\$R\$h/\" -mindepth 1 -maxdepth 1 -printf@@check-parts 2.25: a file in a kept home's skeleton folder that /etc/skel lacks is missing"
+ "2.25 reads a kept home's top alone@@$C_@@    scan l \"\$h/\" -mindepth 1 -printf@@    scan l \"\$h/\" -mindepth 1 -maxdepth 1 -printf@@check-parts 2.25: a file in a kept home's skeleton folder that /etc/skel lacks is missing"
  "2.25 passes over a home that is a link@@$C_@@        home_sound \"\$h\" || { M+=(@@        home_sound \"\$h\" || continue; true || { M+=(@@check-parts 2.25: a folder in /home that is a link no account names is missing"
  "plan does not read /etc/skel@@$FC_@@! rpm_db || ! command -v rpm >/dev/null || skel_verify
 kept_homes@@kept_homes@@finish-copy: a changed /etc/skel is refused at plan"
- "2.24 reads a line break as two homes@@$C_@@    [ -z \"\$k\" ] || M+=(\"no name in /home holding a line break\")@@    true@@check-parts 2.24: a name in /home holding a line break is missing"
+ "2.24 reads a line break as two homes@@$C_@@*) M+=(\"no name in /home holding a line break\") ;;@@*) ;;@@check-parts 2.24: a name in /home holding a line break is missing"
  "2.25 takes any named home under /home@@$C_@@        home_sound \"\$h\" || { M+=(@@        true || { M+=(@@check-parts 2.25: a named home under /home that is a link is missing"
- "2.25 takes a home by its spelling alone@@$C_@@    [ \"\$p\" = \"\$(realpath -e -- \"\$R/home\" 2>/dev/null)\" ] || [ \"\$p\" = \"\$(realpath -e -- \"\$R/var/home\" 2>/dev/null)\" ]@@    true@@check-parts 2.25: a named home spelled /home/../var is missing"
+ "2.25 takes a home by its spelling alone@@$C_@@    [ \"\${h%/*}\" = /home ] && [ -d@@    [ -d@@check-parts 2.25: a named home spelled /home/../var is missing"
  "2.25 takes . and .. for names@@$C_@@    case \$n in \"\" | . | ..) return 1 ;; esac@@    case \$n in \"\") return 1 ;; esac@@check-parts 2.25: a named home spelled /home/. is missing"
  "2.25 reads histories at any depth@@$C_@@        case \$rel in */*) ;; .*history@@        case \$rel in .*history@@check-parts 2.25: a history below a kept home's top is missing"
  "2.25 reads /etc/skel unowned as owned@@$C_@@            if grep -qF -- \"is not owned by any package\" <<<\"\$v\"; then M+=@@            if false; then M+=@@check-parts 2.25: a file in /etc/skel no package owns is missing"
@@ -449,9 +450,9 @@ kept_homes@@kept_homes@@finish-copy: a changed /etc/skel is refused at plan"
                 U+=(\"/etc/skel@@            if false; then
                 U+=(\"/etc/skel@@check-parts 2.25: rpm -V -f failing"
  "fc takes any named home under /home@@$FC_@@        home_sound \"\$h\" || refuse \"\$h, a home /etc/passwd names@@        true || refuse \"\$h, a home /etc/passwd names@@finish-copy: a named home that is a link is refused"
- "fc takes a home by its spelling alone@@$FC_@@    [ \"\$p\" = \"\$(realpath -e -- \"\$R/home\" 2>/dev/null)\" ] || [ \"\$p\" = \"\$(realpath -e -- \"\$R/var/home\" 2>/dev/null)\" ]@@    true@@finish-copy: a home spelled /home/../var is refused"
+ "fc takes a home by its spelling alone@@$FC_@@    [ \"\${h%/*}\" = /home ] && [ -d@@    [ -d@@finish-copy: a home spelled /home/../var is refused"
  "fc takes . and .. for names@@$FC_@@    case \$n in \"\" | . | ..) return 1 ;; esac@@    case \$n in \"\") return 1 ;; esac@@finish-copy: a home spelled /home/. is refused"
- "fc takes the preparing account's home by its spelling@@$FC_@@case \$HOME_OF in /home/?* | /var/home/?*) home_sound \"\$HOME_OF\" ;;@@case \$HOME_OF in /home/?* | /var/home/?*) true ;;@@finish-copy: the preparing account's home spelled /home/.. is refused"
+ "fc takes the preparing account's home by its spelling@@$FC_@@home_sound \"\$HOME_OF\" \\@@true \\@@finish-copy: the preparing account's home spelled /home/.. is refused"
  "fc reads histories at any depth@@$FC_@@        case \$rel in */*) ;; .*history@@        case \$rel in .*history@@finish-copy: a history below a kept home's top is no exemption"
  "fc reads /etc/skel unowned as owned@@$FC_@@        if grep -qF -- \"is not owned by any package\" <<<\"\$v\"; then@@        if false; then@@finish-copy job: skel-unowned refusing refuses before the cut"
  "fc reads /etc/skel's changes as none@@$FC_@@            case \${flags:0:1}\${flags:2:1} in *[S5?]*)
@@ -465,11 +466,14 @@ skeleton_read@@skeleton_read@@finish-copy job: kept-extra refusing refuses befor
  "the cut leaves an SSH folder it could not remove@@$FC_@@    out=\$(rm -rf -- \"\$R\$h/.ssh\" 2>&1) || refuse \"\$h/.ssh could not be removed: \$(said \"\$out\" \"\$?\")\"@@    rm -rf -- \"\$R\$h/.ssh\" 2>/dev/null@@finish-copy job: a failed removal (ssh)"
  "the cut leaves an entry of root's home it could not remove@@$FC_@@    out=\$(rm -rf -- \"\$f\" 2>&1) || refuse@@    rm -rf -- \"\$f\" 2>/dev/null || true@@finish-copy job: a failed removal (root)"
  "the cut leaves a skeleton file it could not remove@@$FC_@@    out=\$(rm -f -- \"\$R\$f\" 2>&1) || refuse \"\$f could not be removed@@    rm -f -- \"\$R\$f\" 2>/dev/null || true \"\$f could not be removed@@finish-copy job: a failed removal (skel)"
- "fc compares homes by their spelling@@$FC_@@    home=\$(realpath -m -- \"\$R/home\") || home=\$R/home@@    home=\$R/home@@finish-copy plan: the /var/home layout"
  "the cut keeps root's other files@@$FC_@@for f in \"\$R\"/root/* \"\$R\"/root/.[!.]*@@for f in \"\$R\"/root/.[!.]*@@finish-copy job: root's home holds"
  "fc's parts hold no 2.25@@$FC_@@2.21 2.22 2.23 2.24 2.25\"
 # The parts the cut@@2.21 2.22 2.23 2.24\"
 # The parts the cut@@finish-copy plan: on a copy"
+ "2.25 takes a /root or /home that is a link@@$C_@@        [ ! -L \"\$R\$d\" ] || M+=(\"\$d a real folder, but it is a link@@        true || M+=(\"\$d a real folder, but it is a link@@check-parts 2.25: a /root that is a link is missing"
+ "check-parts reads a sorted scan find did not finish as whole@@$C_@@ | LC_ALL=C sort -z); wait \$!@@ | LC_ALL=C sort -z); true@@check-parts 2.25: a /etc/skel scan that did not finish"
+ "fc takes a /root or /home that is a link@@$FC_@@        [ ! -L \"\$R\$d\" ] || refuse \"\$d is a link@@        true || refuse \"\$d is a link@@finish-copy: a /root that is a link is refused before the cut"
+ "fc reads a sorted scan find did not finish as whole@@$FC_@@ | LC_ALL=C sort -z); wait \$!@@ | LC_ALL=C sort -z); true@@finish-copy: a /etc/skel find cannot read whole is refused"
 )
 # One row for each report line: what the part's check found, and what it could not read,
 # is dropped before it is told.
@@ -490,7 +494,8 @@ PYEOF
 )
 # **Every row's text to change stands once**, read as the run below reads it, in the file
 # it perturbs, before any row runs: a row that matches nothing, or two places or more, is
-# refused by name with its count, and no row runs. NAME checks that row alone.
+# refused by name with its count, and no row runs. NAME checks that row alone, and a NAME
+# no row has is refused, so a misspelled row never reads as checked.
 # PERTURB_ANCHORS_ONLY=1 makes the check the whole run: 0 where every row stands once.
 anchors() {
     local spec name rest rel old
@@ -511,9 +516,12 @@ for name, rel, old in zip(f[0::3], f[1::3], f[2::3]):
     if c != 1:
         bad += 1
         print("STALE    %s: its text to change stands %s times in %s" % (name, c, rel))
+if sys.argv[2] and n == 0:
+    bad += 1
+    print("STALE    %s: no row has that name" % sys.argv[2])
 print("== %d rows checked, %d refused" % (n, bad))
 sys.exit(1 if bad else 0)
-' "$ROOT"
+' "$ROOT" "$ONLY"
 }
 anchors_said=$(anchors); anchors_rc=$?
 if [ "$anchors_rc" != 0 ] || [ -n "${PERTURB_ANCHORS_ONLY:-}" ]; then

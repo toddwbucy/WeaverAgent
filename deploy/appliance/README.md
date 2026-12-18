@@ -9,6 +9,18 @@ W9) and the second part (W6 and W7, then the model step, which says the model mo
 Weaver Web's Confirm). Setting up the
 agent's loop comes after and is not here.
 
+## Target
+
+These scripts run on one machine and its making, and nothing else: **the WeaverTools
+appliance made from Fedora 45, and its making on our build VM** (the operator's ruling
+of 2026-12-18). We deploy with Fedora, and use Fedora's tools and command lines, so that
+is the only machine they cover. On it, `/root` and `/home` are real folders, and the
+config `adopt` writes is ours. A machine that is not that is refused with a one-line
+check, never handled: a `/root` or `/home` that is a link, for example. Each script that
+runs as root says so at its head. Its disks are the operator's, attached in their
+hypervisor, and attaching, detaching or changing one while setup runs is the operator's
+act, which the walk's text asks them not to take.
+
 ## Files
 
 | File | What it is |

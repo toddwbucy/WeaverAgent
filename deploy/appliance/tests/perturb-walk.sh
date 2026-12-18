@@ -38,8 +38,8 @@ P=(
  "the survey file is not carried@@$F@@ --box \"\$BOX\" \\
         --report \"\$SURVEY_FILE\")@@ --box \"\$BOX\" \\
         --report \"\$EXCHANGE/survey.json\")@@the report the call carried"
- "local_address is not written@@$F@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"@@printf 'admin_socket = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$ADMIN_SOCKET\" \"\$models\"@@W7: local_address and admin_socket in admin-con's config"
- "admin_socket is not written@@$F@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"@@printf 'local_address = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$m\" \"\$models\"@@W7: local_address and admin_socket in admin-con's config"
+ "local_address is not written@@$F@@facts = {\"local_address\": address, \"admin_socket\": socket, \"models_dir\": models}@@facts = {\"admin_socket\": socket, \"models_dir\": models}@@W7: local_address and admin_socket in admin-con's config"
+ "admin_socket is not written@@$F@@facts = {\"local_address\": address, \"admin_socket\": socket, \"models_dir\": models}@@facts = {\"local_address\": address, \"models_dir\": models}@@W7: local_address and admin_socket in admin-con's config"
  "a code entered wrong three times stops@@$F@@            code_missed) new_code \"The code was entered wrong three times, so it no longer works.\" ;;
 @@@@a code entered wrong three times offers a new one"
  "code_missed is read as other@@walk/read-lines.py@@             \"no_report\", \"code_missed\", \"report_refused\", \"format_refused\"},@@             \"no_report\", \"report_refused\", \"format_refused\"},@@a code entered wrong three times offers a new one"
@@ -334,7 +334,7 @@ check_readers@@check_readers@@the console's kernel messages are quieted at the c
  "a service that does not start goes on@@$F@@|| refuse \"The weaver-admin service's unit, \$u, did not start.\"@@|| say \"The weaver-admin service's unit, \$u, did not start.\"@@W7: a weaver-admin service that does not start is refused"
  "the start does not need the service's units@@$F@@|| missing+=(\"the weaver-admin service's unit, \${UNIT_DIR#\"\$R\"}/\$p\")@@|| :@@W1: an appliance file without the weaver-admin service's unit does not start"
  "the start does not need the service's account@@$F@@    for a in weaver-gatecon weaver-admincon weaver-admin weaver-pair nobody; do@@    for a in weaver-gatecon weaver-admincon weaver-pair nobody; do@@W1: an appliance file without the weaver-admin account does not start"
- "a config with its key inline is laid@@$F@@'^[[:space:]]*(key|local_address|admin_socket|models_dir)[[:space:]]*='@@'^[[:space:]]*(local_address|admin_socket|models_dir)[[:space:]]*='@@W7: a config adopt wrote with a key of its own is not laid"
+ "a config with its key inline is laid@@$F@@(\"key\", \"local_address\", \"admin_socket\", \"models_dir\"))@@(\"local_address\", \"admin_socket\", \"models_dir\"))@@W7: a config adopt wrote with a key of its own is not laid"
  "the config is laid readable by all@@$F@@chown root:weaver-admincon -- \"\$tmp\" && chmod 0640 -- \"\$tmp\"@@chown root:weaver-admincon -- \"\$tmp\" && chmod 0644 -- \"\$tmp\"@@W7: the config's laying"
  "the request names no group@@$F@@request --key-file \"\$key\" --group \"\$group\"@@request --key-file \"\$key\"@@W7: the key's account"
  "the key is copied, not renamed@@$F@@    mv -T --no-copy -- \"\$from\" \"\$to\" ||@@    cp -- \"\$from\" \"\$to\" ||@@W7: the key's move"
@@ -367,10 +367,15 @@ finish@@the model step's place"
  "the state disk is handed over too@@$F@@    if [ \"\$role\" = models ]; then
         chown weaver-admincon@@    if :; then
         chown weaver-admincon@@W5: the models disk's hand-over"
- "models_dir is not written@@$F@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\n' \"\$m\" \"\$ADMIN_SOCKET\"@@W7: models_dir in admin-con's config"
- "models_dir names the default whatever the record@@$F@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$m\" \"\$ADMIN_SOCKET\" \"/mnt/weaver/models\"@@the typed place"
- "models_dir is written unquoted@@$F@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\nmodels_dir = \"%s\"\\n' \"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"@@printf 'local_address = \"%s\"\\nadmin_socket = \"%s\"\\nmodels_dir = %s\\n' \"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"@@today's admin-con on models_dir"
- "a config with a models_dir of its own is laid@@$F@@(key|local_address|admin_socket|models_dir)@@(key|local_address|admin_socket)@@W7: a config adopt wrote with a models_dir of its own is not laid"
+ "models_dir is not written@@$F@@facts = {\"local_address\": address, \"admin_socket\": socket, \"models_dir\": models}@@facts = {\"local_address\": address, \"admin_socket\": socket}@@W7: models_dir in admin-con's config"
+ "models_dir names the default whatever the record@@$F@@\"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"; rc=\$?@@\"\$m\" \"\$ADMIN_SOCKET\" /mnt/weaver/models; rc=\$?@@the typed place"
+ "models_dir is written unquoted@@$F@@% (k, v) for k, v in facts.items())@@% (k, v) for k, v in facts.items()).replace(chr(34), \"\")@@today's admin-con on models_dir"
+ "a config with a models_dir of its own is laid@@$F@@\"admin_socket\", \"models_dir\")):
+    sys.exit(1)
+facts = {\"local_address\": address, \"admin_socket\": socket, \"models_dir\": models}@@\"admin_socket\")):
+    sys.exit(1)
+facts = {\"local_address\": address, \"admin_socket\": socket}
+if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt wrote with a models_dir of its own is not laid"
  "a config is laid with no models place on record@@$F@@[[ \$models =~ ^/[A-Za-z0-9._/-]+\$ ]] || refuse@@[[ \$models =~ ^/[A-Za-z0-9._/-]+\$ ]] || :@@W7: a config is not laid with no models disk's place on record"
  "the last capability row is skipped@@$F@@while IFS= read -r line || [ -n \"\$line\" ]; do@@while IFS= read -r line; do@@W1: a malformed last line with no newline"
  "a connection that does not come up is taken@@$F@@connection up id \"\$name\" >/dev/null 2>>\"\$LOGS/network.log\" || return 2@@connection up id \"\$name\" >/dev/null 2>>\"\$LOGS/network.log\"@@W2: a connection that does not come up"
@@ -424,10 +429,13 @@ finish@@the model step's place"
  "the record of a session carries no boot@@$F@@\"\$(started \"\$p\")\" \"\$(boot_id)\"@@\"\$(started \"\$p\")\" \"\"@@the walk typed again left the call an earlier walk left"
  "a session a killed walk left is not ended@@$F@@            kill -KILL -- \"-\$p\" 2>/dev/null && printf@@            false && printf@@the walk typed again left the call an earlier walk left"
  "a config past 64 KiB is read@@$F@@if len(b) > 65536:@@if False:@@W7: a config in the exchange past 64 KiB is not laid"
+ "a name is read by its spelling, not its parsed name@@$F@@any(k in doc for k in (\"key\", \"local_address\", \"admin_socket\", \"models_dir\"))@@any(l.split(\"=\")[0].strip() in (\"key\", \"local_address\", \"admin_socket\", \"models_dir\") for l in text.splitlines())@@W7: a config adopt wrote with a quoted key of its own is not laid"
+ "the box facts are written after the document@@$F@@        f.write(head + text)@@        f.write(text + head)@@the box facts of a config ending in a table"
 )
 # **Every row's text to change stands once**, read as the run below reads it, in the file
 # it perturbs, before any row runs: a row that matches nothing, or two places or more, is
-# refused by name with its count, and no row runs. NAME checks that row alone.
+# refused by name with its count, and no row runs. NAME checks that row alone, and a NAME
+# no row has is refused, so a misspelled row never reads as checked.
 # PERTURB_ANCHORS_ONLY=1 makes the check the whole run: 0 where every row stands once.
 anchors() {
     local spec name rest rel old
@@ -448,9 +456,12 @@ for name, rel, old in zip(f[0::3], f[1::3], f[2::3]):
     if c != 1:
         bad += 1
         print("STALE    %s: its text to change stands %s times in %s" % (name, c, rel))
+if sys.argv[2] and n == 0:
+    bad += 1
+    print("STALE    %s: no row has that name" % sys.argv[2])
 print("== %d rows checked, %d refused" % (n, bad))
 sys.exit(1 if bad else 0)
-' "$ROOT"
+' "$ROOT" "$ONLY"
 }
 anchors_said=$(anchors); anchors_rc=$?
 if [ "$anchors_rc" != 0 ] || [ -n "${PERTURB_ANCHORS_ONLY:-}" ]; then

@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Target: the WeaverTools appliance made from Fedora 45, and its making on our build VM,
+# and nothing else. /root and /home are real folders, and the config adopt writes is
+# ours. A machine that is not that is refused, never handled (deploy/appliance/README.md).
+#
 # address-issue: the lines the console shows above its login prompt, kept current by
 # NetworkManager. The making's step 14 installs it as
 # /etc/NetworkManager/dispatcher.d/50-weaver-address, root's, 0755. NetworkManager's

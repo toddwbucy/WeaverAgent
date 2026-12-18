@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Target: the WeaverTools appliance made from Fedora 45, and its making on our build VM,
+# and nothing else. /root and /home are real folders, and the config adopt writes is
+# ours. A machine that is not that is refused, never handled (deploy/appliance/README.md).
+#
 # finish-copy VERB ACCOUNT VERSION WEAVERAGENT-COMMIT WEAVERWEB-COMMIT: finishes a copy of the
 # build target as an appliance, with no console (the making's "Finishing a copy"). It runs as
 # root on the copy, started over SSH by ACCOUNT, the preparing account, through sudo.
@@ -227,6 +231,34 @@ parts_read() {
     else say "Before the cut, every part stands but the cut's own and seal's: ${inside:-none is missing}."; fi
 }
 
+# scan VAR DIR FIND-ARGS...: VAR, an array, takes the NUL-separated records find prints
+# for DIR under the copy, in find's order; scan_sorted in byte order. 1 where find could
+# not read DIR whole, so a scan that did not finish is never read as one that found
+# nothing: the records read are the ones whose producer's status is checked. A DIR that
+# does not stand holds nothing.
+scan() {
+    local -n scan_to=$1; local d=$2; shift 2
+    scan_to=()
+    [ -e "$R$d" ] || [ -L "$R$d" ] || return 0
+    mapfile -d '' -t scan_to < <(find "$R$d" "$@" 2>/dev/null); wait $!
+}
+scan_sorted() {
+    local -n scan_to=$1; local d=$2; shift 2
+    scan_to=()
+    [ -e "$R$d" ] || [ -L "$R$d" ] || return 0
+    mapfile -d '' -t scan_to < <(set -o pipefail; find "$R$d" "$@" 2>/dev/null | LC_ALL=C sort -z); wait $!
+}
+# target_real: /root and /home are real folders, as the target holds them (above). find
+# never follows the folder it starts at where that is a link, and the cut removes inside
+# both, so a copy that holds either as a link is no copy of the target, and is refused
+# before anything is read or removed there.
+target_real() {
+    local d
+    for d in /root /home; do
+        [ ! -L "$R$d" ] || refuse "$d is a link to $(readlink -- "$R$d"), and the appliance holds it as a real folder, so this is no copy of it." \
+            "Make $d a real folder on the build target, then make a new copy."
+    done
+}
 # ssh_homes: /root and each home /etc/passwd names, once each, with no trailing /. A
 # folder in /home that no account names is refused before (orphan_homes).
 ssh_homes() {
@@ -237,28 +269,27 @@ ssh_homes() {
 # a key, .netrc or a token among it, would be sealed into the image, where the cut reads no
 # home but an account's. lost+found is the filesystem's own, not a home, where it is a real
 # folder of root's with mode 0700, and only then. The preparing account's folder stands
-# only where /etc/passwd names it as that account's home. /home itself is read through
-# where it is a link, by its trailing slash, and each entry and each named home is
-# compared by the folder it stands in, resolved, and its name, by exact equality: a layout
-# whose /home leads to /var/home, with its homes named under /var/home, reads as one, and a
-# name holding a line break is never read as two.
+# only where /etc/passwd names it as that account's home. /home is a real folder
+# (target_real), and each entry is compared with each named home as /etc/passwd spells
+# it, by exact equality, so a name holding a line break is never read as two.
 orphan_homes() {
-    local p d h home named=()
-    home=$(realpath -m -- "$R/home") || home=$R/home
+    local p d h named=() l
     while IFS= read -r h; do
         h=$(sed 's|/*$||' <<<"$h"); [ -n "${h##*/}" ] || continue
-        named+=("$(realpath -m -- "$R${h%/*}")/${h##*/}")
+        named+=("$h")
     done < <(awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null)
-    while IFS= read -r -d '' p; do
+    scan_sorted l /home/ -mindepth 1 -maxdepth 1 -print0 \
+        || refuse "/home could not be read whole, so a folder in it no account names could stand unread." "Read it on the copy, then run start again."
+    for p in "${l[@]}"; do
         d=${p##*/}
         if [ "$d" = lost+found ] && [ -d "$p" ] && [ ! -L "$p" ] \
             && [ "$(stat -c %u -- "$p" 2>/dev/null)" = 0 ] && [ "$(stat -c %a -- "$p" 2>/dev/null)" = 700 ]; then
             continue
         fi
-        for h in "${named[@]}"; do [ "$h" = "$home/$d" ] && continue 2; done
+        for h in "${named[@]}"; do [ "$h" = "/home/$d" ] && continue 2; done
         refuse "/home/$d stands, and no account names it as its home, so what it holds would be sealed into the image." \
             "Take it out on the build target, then make a new copy."
-    done < <(find "$R/home/" -mindepth 1 -maxdepth 1 -print0 2>/dev/null | LC_ALL=C sort -z)
+    done
 }
 # outside HOME: HOME leads out of the copy, through a link, where MAKE_ROOT names one.
 # The cut would then remove its SSH folder on the machine running the job.
@@ -292,36 +323,26 @@ same_file() {
     [ "$(sha256sum <"$R$1" 2>/dev/null | cut -c1-64)" = "$(sha256sum <"$R$2" 2>/dev/null | cut -c1-64)" ]
 }
 # home_sound HOME: HOME, as /etc/passwd spells it, is a real folder, no link, directly
-# inside the copy's /home or /var/home, both resolved: its name is no . or .., and the
-# folder it stands in resolves to one of them. A home that passes stands at one place, so
-# what the job reads in it and what it removes are that home's alone.
+# inside /home, which the target holds as a real folder: its name is no . or .., and the
+# folder it is spelled in is /home itself. A home that passes stands at one place, so what
+# the job reads in it and what it removes are that home's alone.
 home_sound() {
-    local h n p
+    local h n
     h=$(sed 's|/*$||' <<<"$1"); n=${h##*/}
     case $n in "" | . | ..) return 1 ;; esac
-    [ -d "$R$h" ] && [ ! -L "$R$h" ] || return 1
-    p=$(realpath -e -- "$R${h%/*}" 2>/dev/null) || return 1
-    [ "$p" = "$(realpath -e -- "$R/home" 2>/dev/null)" ] || [ "$p" = "$(realpath -e -- "$R/var/home" 2>/dev/null)" ]
+    [ "${h%/*}" = /home ] && [ -d "$R$h" ] && [ ! -L "$R$h" ]
 }
-# under_homes HOME: HOME is spelled under /home or /var/home, or resolves inside either
-under_homes() {
-    local h=$1 r p
-    case $h in /home/?* | /var/home/?*) return 0 ;; esac
-    r=$(realpath -m -- "$R$h" 2>/dev/null) || return 1
-    for p in "$R/home" "$R/var/home"; do
-        p=$(realpath -m -- "$p" 2>/dev/null) || continue
-        case $r in "$p"/?*) return 0 ;; esac
-    done
-    return 1
-}
+# under_homes HOME: HOME is spelled under /home
+under_homes() { case $1 in /home/?*) return 0 ;; esac; return 1; }
 # skel_extra HOME: the first entry under HOME, at any depth, that is not a copy of
 # /etc/skel's (a folder that /etc/skel holds, or a regular file with the same bytes), but
 # its SSH folder (2.24, which the cut removes) and the shell histories at its top (2.12).
 # Prints nothing where HOME holds no other, and fails where find cannot read HOME whole.
 skel_extra() {
-    local h=$1 t rel
-    find "$R$h/" -mindepth 1 >/dev/null 2>&1 || return 1
-    while IFS= read -r -d '' t && IFS= read -r -d '' rel; do
+    local h=$1 t rel l i
+    scan l "$h/" -mindepth 1 -printf '%y\0%P\0' || return 1
+    for ((i = 0; i + 1 < ${#l[@]}; i += 2)); do
+        t=${l[i]} rel=${l[i + 1]}
         case ${rel%%/*} in .ssh) continue ;; esac
         case $rel in */*) ;; .*history | .lesshst | .viminfo) continue ;; esac
         case $t in
@@ -329,22 +350,22 @@ skel_extra() {
         f) same_file "$h/$rel" "/etc/skel/$rel" && continue ;;
         esac
         printf '%s/%s\n' "$h" "$rel"; return 0
-    done < <(find "$R$h/" -mindepth 1 -printf '%y\0%P\0' 2>/dev/null)
+    done
 }
-# kept_homes: every home /etc/passwd names under /home or /var/home, spelled or resolved
-# there, is a real folder directly inside one of them (home_sound), and every one the job
-# keeps holds nothing but copies of /etc/skel's entries (2.25). A home that is not, or that
-# holds anything else, refuses at every verb, before the cut, naming it, and the person
-# sees to it on the build target, as for a folder in /home no account names. The job
-# removes nothing from a kept home: what it holds is the person's to take out. The
-# preparing account's home is read for soundness alone, since the cut removes it whole.
+# kept_homes: every home /etc/passwd names under /home is a real folder directly inside
+# it (home_sound), and every one the job keeps holds nothing but copies of /etc/skel's
+# entries (2.25). A home that is not, or that holds anything else, refuses at every
+# verb, before the cut, naming it, and the person sees to it on the build target, as for
+# a folder in /home no account names. The job removes nothing from a kept home: what it
+# holds is the person's to take out. The preparing account's home is read for soundness
+# alone, since the cut removes it whole.
 kept_homes() {
     local h e
     while IFS= read -r h; do
         h=$(sed 's|/*$||' <<<"$h")
         under_homes "$h" || continue
         [ -e "$R$h" ] || [ -L "$R$h" ] || continue
-        home_sound "$h" || refuse "$h, a home /etc/passwd names, is not a real folder directly inside /home or /var/home, so what the job reads and removes there would not be that home's." \
+        home_sound "$h" || refuse "$h, a home /etc/passwd names, is not a real folder directly inside /home, so what the job reads and removes there would not be that home's." \
             "See to the account's home on the build target, then make a new copy."
         [ "$h" != "$HOME_OF" ] || continue
         e=$(skel_extra "$h") || refuse "$h could not be read whole, so what it holds could not be read against /etc/skel." "Read it on the copy, then run start again."
@@ -386,8 +407,10 @@ skeleton_read() {
 # /etc/skel/.bashrc would otherwise pass as a copy in every home made from it. Run where
 # skeleton_read has found the rpm database. Refuses before the cut otherwise.
 skel_verify() {
-    local rel v vr flags rest e
-    while IFS= read -r -d '' rel; do
+    local rel v vr flags rest e l
+    scan_sorted l /etc/skel/ -mindepth 1 -printf '%P\0' \
+        || refuse "/etc/skel could not be read whole, so an entry in it could stand unread against its packages." "Read it on the copy, then run start again."
+    for rel in "${l[@]}"; do
         e=$R/etc/skel/$rel
         [ -d "$e" ] && [ ! -L "$e" ] && continue
         [ -f "$e" ] && [ ! -L "$e" ] \
@@ -405,16 +428,17 @@ skel_verify() {
                 refuse "/etc/skel/$rel is not its package's copy (rpm reads $flags), so what was added to it would be sealed into the image and copied into every home made from it." "Put the package's copy back on the build target, then make a new copy." ;;
             esac
         done <<<"$v"
-    done < <(find "$R/etc/skel/" -mindepth 1 -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z)
+    done
 }
 
 accounts
+target_real
 # The preparing account's home, which the cut removes whole as a step of its own, is a
-# real folder directly inside /home or /var/home, so that removal takes that home alone.
+# real folder directly inside /home, so that removal takes that home alone.
 HOME_OF=$(awk -F: -v n="$ACCOUNT" '$1 == n { print $6; exit }' "$R/etc/passwd")
 HOME_OF=$(sed 's|/*$||' <<<"$HOME_OF")
-case $HOME_OF in /home/?* | /var/home/?*) home_sound "$HOME_OF" ;; *) false ;; esac \
-    || refuse "$ACCOUNT's home is ${HOME_OF:-not named}, not a real folder directly inside /home or /var/home, so the cut could not remove it as that home alone." "See to it, then run start again."
+home_sound "$HOME_OF" \
+    || refuse "$ACCOUNT's home is ${HOME_OF:-not named}, not a real folder directly inside /home, so the cut could not remove it as that home alone." "See to it, then run start again."
 orphan_homes
 ssh_links
 # /etc/skel is read against its packages before the kept homes are read against it, at
@@ -526,6 +550,7 @@ bounded systemctl stop '*.timer' || refuse "The timers did not stop, so one coul
 # 4. The reading before the cut: every part stands but what the cut and seal do, so that
 #    seal does not refuse after the cut. The homes are read again first: the preparing
 #    account could make one, or an SSH folder that is a link, while its sessions ran.
+target_real
 orphan_homes
 ssh_links
 kept_homes

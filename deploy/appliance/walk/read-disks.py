@@ -1,3 +1,6 @@
+# Target: the WeaverTools appliance made from Fedora 45, and its making on our build VM,
+# and nothing else. /root and /home are real folders, and the config adopt writes is
+# ours. A machine that is not that is refused, never handled (deploy/appliance/README.md).
 """read-disks.py: lsblk's JSON on standard input, one line per disk on standard output.
 
 Each line holds tab-separated fields:

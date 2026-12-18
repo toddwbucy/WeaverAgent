@@ -1,4 +1,8 @@
 #!/usr/bin/env bash
+# Target: the WeaverTools appliance made from Fedora 45, and its making on our build VM,
+# and nothing else. /root and /home are real folders, and the config adopt writes is
+# ours. A machine that is not that is refused, never handled (deploy/appliance/README.md).
+#
 # check-parts: reads a machine being made by hand against the appliance's list of parts,
 # and changes nothing. One line for each part, A1 to I10, and for each item of list 2, 2.1 to 2.23:
 #
@@ -206,6 +210,23 @@ found() {
     fi
 }
 first_of() { head -n 1 <<<"$1"; }
+# scan VAR DIR FIND-ARGS...: VAR, an array, takes the NUL-separated records find prints
+# for DIR under the root, in find's order; scan_sorted in byte order. 1 where find could
+# not read DIR whole, so a scan that did not finish is never read as one that found
+# nothing: the records read are the ones whose producer's status is checked. A DIR that
+# does not stand holds nothing.
+scan() {
+    local -n scan_to=$1; local d=$2; shift 2
+    scan_to=()
+    [ -e "$R$d" ] || [ -L "$R$d" ] || return 0
+    mapfile -d '' -t scan_to < <(find "$R$d" "$@" 2>/dev/null); wait $!
+}
+scan_sorted() {
+    local -n scan_to=$1; local d=$2; shift 2
+    scan_to=()
+    [ -e "$R$d" ] || [ -L "$R$d" ] || return 0
+    mapfile -d '' -t scan_to < <(set -o pipefail; find "$R$d" "$@" 2>/dev/null | LC_ALL=C sort -z); wait $!
+}
 # The folders systemd reads a system unit's files and drop-ins from.
 UNIT_DIRS="/etc/systemd/system.control /run/systemd/system.control /run/systemd/transient /run/systemd/generator.early /etc/systemd/system /etc/systemd/system.attached /run/systemd/system /run/systemd/system.attached /run/systemd/generator /usr/local/lib/systemd/system /usr/lib/systemd/system /run/systemd/generator.late"
 # unit_alone FILE KEY...: FILE stands alone, as a missing line for each entry that would
@@ -860,9 +881,13 @@ report 2.23
 # known_hosts naming the machines it reached. 2.4 and H3 read authorized keys alone.
 # ssh_homes: /root, each home /etc/passwd names, and each folder in /home, hidden ones
 # too, which an account taken out without its home leaves, once each, with no trailing /.
+# They are left in HOMES. 1 where find could not list /home whole.
 ssh_homes() {
-    { echo /root; awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null
-      find "$R/home/" -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -not -name $'*\n*' -printf '/home/%f\n' 2>/dev/null; } | sed 's|/*$||' | LC_ALL=C sort -u
+    local l rc=0
+    scan l /home/ -mindepth 1 -maxdepth 1 \( -type d -o -type l \) -not -name $'*\n*' -printf '/home/%f\0' || rc=1
+    mapfile -t HOMES < <({ echo /root; awk -F: '$6 ~ /^\// { print $6 }' "$R/etc/passwd" 2>/dev/null
+        [ "${#l[@]}" = 0 ] || printf '%s\n' "${l[@]}"; } | sed 's|/*$||' | LC_ALL=C sort -u)
+    return "$rc"
 }
 # outside HOME: HOME leads out of the root read, through a link, where MAKE_ROOT names one,
 # so what it holds is not the root's to read
@@ -875,16 +900,17 @@ outside() {
 }
 if ! rootonly 2.24 "/root is root's to read."; then
     # A name in /home holding a line break cannot be read as one home, line by line.
-    k=$(find "$R/home/" -mindepth 1 -maxdepth 1 -name $'*\n*' -printf x 2>/dev/null)
-    [ -z "$k" ] || M+=("no name in /home holding a line break")
-    while IFS= read -r h; do
+    k=$(find "$R/home/" -mindepth 1 -maxdepth 1 -name $'*\n*' -printf x 2>/dev/null) || k=unread
+    case $k in "") ;; unread) M+=("no name in /home holding a line break, but find could not read /home whole") ;; *) M+=("no name in /home holding a line break") ;; esac
+    ssh_homes || M+=("each folder in /home read, but find could not read /home whole")
+    for h in "${HOMES[@]}"; do
         if outside "$h"; then M+=("nothing in $h/.ssh, but $h leads out of the root")
         elif [ -L "$R$h/.ssh" ]; then M+=("nothing in $h/.ssh, but it is a link")
         else
             k=$(found "$h/.ssh" -mindepth 1 -maxdepth 1)
             [ -z "$k" ] || M+=("nothing in $h/.ssh, but $(first_of "$k") stands")
         fi
-    done < <(ssh_homes)
+    done
     report 2.24
 fi
 
@@ -897,7 +923,7 @@ fi
 # Each of the five is rootfiles' copy, as rpm -V reads it against the package's record: a
 # token exported from .bashrc is a credential sealed as well. Where rootfiles is not
 # installed, none of the five is its copy.
-# Every other home the job keeps, each under /home or /var/home that /etc/passwd names,
+# Every other home the job keeps, each under /home that /etc/passwd names,
 # holds nothing but copies of /etc/skel's entries, as useradd lays them, at any depth: a
 # folder /etc/skel holds, or a regular file with the same bytes as its /etc/skel copy. rpm
 # that cannot answer leaves the skeleton unread, never read as unchanged.
@@ -909,36 +935,26 @@ same_file() {
     [ "$(sha256sum <"$R$1" 2>/dev/null | cut -c1-64)" = "$(sha256sum <"$R$2" 2>/dev/null | cut -c1-64)" ]
 }
 # home_sound HOME: HOME, as /etc/passwd spells it, is a real folder, no link, directly
-# inside the root's /home or /var/home, both resolved: its name is no . or .., and the
-# folder it stands in resolves to one of them, so it stands at one place.
+# inside /home, which the target holds as a real folder: its name is no . or .., and the
+# folder it is spelled in is /home itself, so it stands at one place.
 home_sound() {
-    local h n p
+    local h n
     h=$(sed 's|/*$||' <<<"$1"); n=${h##*/}
     case $n in "" | . | ..) return 1 ;; esac
-    [ -d "$R$h" ] && [ ! -L "$R$h" ] || return 1
-    p=$(realpath -e -- "$R${h%/*}" 2>/dev/null) || return 1
-    [ "$p" = "$(realpath -e -- "$R/home" 2>/dev/null)" ] || [ "$p" = "$(realpath -e -- "$R/var/home" 2>/dev/null)" ]
+    [ "${h%/*}" = /home ] && [ -d "$R$h" ] && [ ! -L "$R$h" ]
 }
-# under_homes HOME: HOME is spelled under /home or /var/home, or resolves inside either
-under_homes() {
-    local h=$1 r p
-    case $h in /home/?* | /var/home/?*) return 0 ;; esac
-    r=$(realpath -m -- "$R$h" 2>/dev/null) || return 1
-    for p in "$R/home" "$R/var/home"; do
-        p=$(realpath -m -- "$p" 2>/dev/null) || continue
-        case $r in "$p"/?*) return 0 ;; esac
-    done
-    return 1
-}
+# under_homes HOME: HOME is spelled under /home
+under_homes() { case $1 in /home/?*) return 0 ;; esac; return 1; }
 # skel_extra HOME: the first entry under HOME, at any depth, that is not a copy of
 # /etc/skel's, but its SSH folder (2.24) and the shell histories at its top (2.12). Where
 # find cannot read HOME whole it says so, so a scan that did not finish reads as
 # something found.
 skel_extra() {
-    local h=$1 t rel
+    local h=$1 t rel l i
     [ -e "$R$h" ] || return 0
-    find "$R$h/" -mindepth 1 >/dev/null 2>&1 || { printf '%s, which find could not read whole\n' "$h"; return 0; }
-    while IFS= read -r -d '' t && IFS= read -r -d '' rel; do
+    scan l "$h/" -mindepth 1 -printf '%y\0%P\0' || { printf '%s, which find could not read whole\n' "$h"; return 0; }
+    for ((i = 0; i + 1 < ${#l[@]}; i += 2)); do
+        t=${l[i]} rel=${l[i + 1]}
         case ${rel%%/*} in .ssh) continue ;; esac
         case $rel in */*) ;; .*history | .lesshst | .viminfo) continue ;; esac
         case $t in
@@ -946,9 +962,15 @@ skel_extra() {
         f) same_file "$h/$rel" "/etc/skel/$rel" && continue ;;
         esac
         printf '%s/%s\n' "$h" "$rel"; return 0
-    done < <(find "$R$h/" -mindepth 1 -printf '%y\0%P\0' 2>/dev/null)
+    done
 }
 if ! rootonly 2.25 "/root is root's to read."; then
+    # The appliance holds /root and /home as real folders (the target, above). find never
+    # follows the folder it starts at where that is a link, so either as one would read
+    # as holding nothing, whatever it leads to holds.
+    for d in /root /home; do
+        [ ! -L "$R$d" ] || M+=("$d a real folder, but it is a link to $(readlink -- "$R$d")")
+    done
     kept=(); for f in "${ROOT_SKELETON[@]}"; do kept+=(-not -name "$f"); done
     k=$(found /root -mindepth 1 -maxdepth 1 -not -name .ssh -not -name '.*history' -not -name .lesshst -not -name .viminfo \
         \( -not -type f -o \( "${kept[@]}" \) \))
@@ -977,7 +999,8 @@ if ! rootonly 2.25 "/root is root's to read."; then
         esac
         # /etc/skel, the reference, against its packages' record: each entry a folder or
         # a regular file, each file one a package owns and rpm reads unchanged.
-        while IFS= read -r -d '' rel; do
+        scan_sorted sk /etc/skel/ -mindepth 1 -printf '%P\0' || M+=("/etc/skel read against its packages, but find could not read it whole")
+        for rel in "${sk[@]}"; do
             [ -d "$R/etc/skel/$rel" ] && [ ! -L "$R/etc/skel/$rel" ] && continue
             [ -f "$R/etc/skel/$rel" ] && [ ! -L "$R/etc/skel/$rel" ] || { M+=("/etc/skel/$rel a folder or a file, but it is neither"); break; }
             v=$(rpm --root="$ROOTED" -V -f -- "/etc/skel/$rel" 2>&1); vr=$?
@@ -992,19 +1015,20 @@ if ! rootonly 2.25 "/root is root's to read."; then
                 case ${flags:0:1}${flags:2:1} in *[S5?]*) c=$flags ;; esac
             done <<<"$v"
             [ -z "$c" ] || { M+=("/etc/skel/$rel as its package laid it, but rpm reads it changed: $c"); break; }
-        done < <(find "$R/etc/skel/" -mindepth 1 -printf '%P\0' 2>/dev/null | LC_ALL=C sort -z)
+        done
     fi
-    # Every home under /home or /var/home, each /etc/passwd names there, spelled or
-    # resolved, and each folder or link /home holds, is a real folder directly inside one
-    # of them, as the cut reads it, and holds nothing but copies of /etc/skel's entries.
-    while IFS= read -r h; do
+    # Every home /etc/passwd names under /home, and each folder or link /home holds, is a
+    # real folder directly inside it, as the cut reads it, and holds nothing but copies of
+    # /etc/skel's entries.
+    ssh_homes || M+=("each folder in /home read, but find could not read /home whole")
+    for h in "${HOMES[@]}"; do
         under_homes "$h" || continue
         [ -e "$R$h" ] || [ -L "$R$h" ] || continue
         outside "$h" && continue
-        home_sound "$h" || { M+=("$h a real folder directly inside /home or /var/home, but it is not"); break; }
+        home_sound "$h" || { M+=("$h a real folder directly inside /home, but it is not"); break; }
         e=$(skel_extra "$h")
         [ -z "$e" ] || M+=("nothing in $h but copies of /etc/skel's entries, but $e stands")
-    done < <(ssh_homes)
+    done
     report 2.25
 fi
 

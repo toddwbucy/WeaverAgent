@@ -15220,15 +15220,29 @@ class IndexModeTests(unittest.TestCase):
         # verify-lifecycle.sh was recorded 100644 and refused with
         # "Permission denied". A .sh with no `#!` is sourced, never run: the
         # appliance's profile snippet is laid root 0644 and held to it by
-        # check-parts (its G4), so its mode is its own. Perturbation: record
-        # a program 100644 again, and it is named. Outside a git checkout
-        # there is no index to read, and the test is skipped.
+        # check-parts (its G4), so its mode is its own. Each first line is
+        # read from the staged blob, so an edit not staged changes nothing.
+        # Perturbation: record a program 100644 again, and it is named.
+        # Outside a git checkout there is no index to read, and the test is
+        # skipped.
         listed = subprocess.run(["git", "ls-files", "-s", "--", "*.sh"], cwd=DEPLOY,
                                 text=True, capture_output=True)
         if listed.returncode != 0 or not listed.stdout.strip():
             self.skipTest("no git index here")
-        modes = {line.split("\t", 1)[1]: line.split()[0] for line in listed.stdout.splitlines()}
-        programs = {path: mode for path, mode in modes.items() if (DEPLOY / path).read_bytes()[:2] == b"#!"}
+        # Each script's first line is read from the blob the index records, never
+        # from the working tree, so an edit not staged cannot change which scripts
+        # are programs.
+        staged = {line.split("\t", 1)[1]: line.split()[:2] for line in listed.stdout.splitlines()}
+        blobs = subprocess.run(["git", "cat-file", "--batch"], cwd=DEPLOY, capture_output=True,
+                               input="".join(blob + "\n" for _, blob in staged.values()).encode())
+        self.assertEqual(blobs.returncode, 0, blobs.stderr)
+        heads, out = {}, blobs.stdout
+        for path, (_, blob) in staged.items():
+            header, out = out.split(b"\n", 1)
+            size = int(header.split()[2])
+            heads[path], out = out[:2], out[size + 1:]
+        modes = {path: mode for path, (mode, _) in staged.items()}
+        programs = {path: mode for path, mode in modes.items() if heads[path] == b"#!"}
         self.assertIn("verify-lifecycle.sh", programs)
         self.assertIn("appliance/tests/test-make.sh", programs)
         self.assertEqual([path for path, mode in programs.items() if mode != "100755"], [])

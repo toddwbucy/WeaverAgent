@@ -1022,11 +1022,11 @@ mutate 2.25 "root's skeleton with rootfiles not installed is missing" 'sed -i /^
 mutate 2.25 "a credential in a kept home is missing" 'echo "machine example" >root/home/weaver/.netrc' "nothing in /home/weaver but copies of /etc/skel's entries, but /home/weaver/\.netrc stands"
 mutate 2.25 "a skeleton file in a kept home changed from /etc/skel's is missing" 'echo "export GH_TOKEN=x" >>root/home/weaver/.bashrc' "nothing in /home/weaver but copies of /etc/skel's entries, but /home/weaver/\.bashrc stands"
 mutate 2.25 "a file in a kept home's skeleton folder that /etc/skel lacks is missing" 'echo token >root/home/weaver/.config/app/token' "nothing in /home/weaver but copies of /etc/skel's entries, but /home/weaver/\.config/app/token stands"
-mutate 2.25 "a named home under /home that is a link is missing" 'echo "svc:x:985:985::/home/svc:/sbin/nologin" >>root/etc/passwd && mkdir -p root/srv/svc && echo "machine example" >root/srv/svc/.netrc && ln -s ../srv/svc root/home/svc' "/home/svc a real folder directly inside /home or /var/home, but it is not"
-mutate 2.25 "a folder in /home that is a link no account names is missing" 'mkdir -p root/srv/old && echo token >root/srv/old/.netrc && ln -s ../srv/old root/home/old' "/home/old a real folder directly inside /home or /var/home, but it is not"
-mutate 2.25 "a named home spelled /home/../var is missing" 'echo "svc:x:985:985::/home/../var:/sbin/nologin" >>root/etc/passwd' "/home/\.\./var a real folder directly inside /home or /var/home, but it is not"
-mutate 2.25 "a named home spelled /home/. is missing" 'echo "svc:x:985:985::/home/.:/sbin/nologin" >>root/etc/passwd' "/home/\. a real folder directly inside /home or /var/home, but it is not"
-mutate 2.25 "a named home under /home that is a file is missing" 'echo "svc:x:985:985::/home/svc:/sbin/nologin" >>root/etc/passwd && echo x >root/home/svc' "/home/svc a real folder directly inside /home or /var/home, but it is not"
+mutate 2.25 "a named home under /home that is a link is missing" 'echo "svc:x:985:985::/home/svc:/sbin/nologin" >>root/etc/passwd && mkdir -p root/srv/svc && echo "machine example" >root/srv/svc/.netrc && ln -s ../srv/svc root/home/svc' "/home/svc a real folder directly inside /home, but it is not"
+mutate 2.25 "a folder in /home that is a link no account names is missing" 'mkdir -p root/srv/old && echo token >root/srv/old/.netrc && ln -s ../srv/old root/home/old' "/home/old a real folder directly inside /home, but it is not"
+mutate 2.25 "a named home spelled /home/../var is missing" 'echo "svc:x:985:985::/home/../var:/sbin/nologin" >>root/etc/passwd' "/home/\.\./var a real folder directly inside /home, but it is not"
+mutate 2.25 "a named home spelled /home/. is missing" 'echo "svc:x:985:985::/home/.:/sbin/nologin" >>root/etc/passwd' "/home/\. a real folder directly inside /home, but it is not"
+mutate 2.25 "a named home under /home that is a file is missing" 'echo "svc:x:985:985::/home/svc:/sbin/nologin" >>root/etc/passwd && echo x >root/home/svc' "/home/svc a real folder directly inside /home, but it is not"
 mutate 2.25 "a history below a kept home's top is missing" 'mkdir -p root/home/weaver/.config && echo "ls" >root/home/weaver/.config/fish_history' "nothing in /home/weaver but copies of /etc/skel's entries, but /home/weaver/\.config/fish_history stands"
 mutate 2.25 "a file in /etc/skel no package owns is missing" 'echo /etc/skel/.config/app/settings >rpm-unowned' "/etc/skel/\.config/app/settings as a package laid it, but no package owns it"
 mutate 2.25 "a file in /etc/skel its package's record reads changed is missing" 'echo "S.5....T.  c /etc/skel/.bashrc" >>rpm-verify' "/etc/skel/\.bashrc as its package laid it, but rpm reads it changed: S\.5\.\.\.\.T\."
@@ -1035,6 +1035,7 @@ mutate 2.24 "a key in a home no account names is missing" 'mkdir -p root/home/ol
 mutate 2.24 "a key in a hidden home no account names is missing" 'mkdir -p root/home/.olduser/.ssh && echo key >root/home/.olduser/.ssh/id_ed25519' 'nothing in /home/.olduser/.ssh, but /home/.olduser/.ssh/id_ed25519 stands'
 mutate 2.24 "a home that leads out of the root read is missing" 'ln -s /nonexistent-weaver-home root/home/away' 'nothing in /home/away/.ssh, but /home/away leads out of the root'
 mutate 2.12 "a shell history is missing" 'touch root/root/.bash_history' 'shell histories, /root/.bash_history'
+mutate 2.25 "a /root that is a link is missing" 'mv root/root root/root-real && ln -s root-real root/root' '/root a real folder, but it is a link to root-real'
 mutate 2.13 "a log with lines is missing" 'echo line >root/var/log/lastlog' 'empty logs, but /var/log/lastlog holds lines'
 mutate 2.13 "wtmp standing, even empty, is missing" 'touch root/var/log/wtmp' '/var/log/wtmp still stands'
 mutate 2.14 "a package cache is missing" 'touch root/var/cache/libdnf5/repo.solv' 'empty package caches'
@@ -1446,26 +1447,16 @@ fc_refuses c4a fc-home-out root 1 '^Not finished\. /home/svc leads out of the co
 copy c4p; sed -i 's#:/home/maker:#:/home/maker2:#' "$S/w/c4p/root/etc/passwd"; mkdir -p "$S/w/c4p/root/home/maker2"
 fc_refuses c4p fc-orphan-own root 1 '^Not finished\. /home/maker stands, and no account names it as its home' "the preparing account's name is no exemption where its home is another" plan "${FC_ARGS[@]}"
 # lost+found is the filesystem's own only as a real folder of root's with mode 0700. Any
-# other entry in /home, a file among them, is refused, and a /home that is a link is read
-# through.
+# other entry in /home, a file among them, is refused.
 copy c4f; chmod 0755 "$S/w/c4f/root/home/lost+found"
 fc_refuses c4f fc-lost-open root 1 '^Not finished\. /home/lost\+found stands, and no account names it as its home' "a lost+found open to others is no exemption" plan "${FC_ARGS[@]}"
 copy c4e; echo "$S/w/c4e/root/home/lost+found 1000" >>"$S/w/c4e/owners"
 fc_refuses c4e fc-lost-owner root 1 '^Not finished\. /home/lost\+found stands, and no account names it as its home' "a lost+found not root's is no exemption" plan "${FC_ARGS[@]}"
 copy c4t; echo "machine example" >"$S/w/c4t/root/home/.netrc"
 fc_refuses c4t fc-home-file root 1 '^Not finished\. /home/\.netrc stands, and no account names it as its home' "a file in /home is refused" plan "${FC_ARGS[@]}"
+# A /home that is a link is no copy of the target, and is refused before any home is read.
 copy c4j; mkdir -p "$S/w/c4j/root/var"; mv "$S/w/c4j/root/home" "$S/w/c4j/root/var/home"; ln -s var/home "$S/w/c4j/root/home"
-mkdir -p "$S/w/c4j/root/var/home/olduser"
-fc_refuses c4j fc-home-linked root 1 '^Not finished\. /home/olduser stands, and no account names it as its home' "a /home that is a link is read through" plan "${FC_ARGS[@]}"
-# A layout whose /home leads to /var/home, its homes named under /var/home, reads as one:
-# each entry is compared by the folder it stands in, resolved, and its name.
-copy c4v; mkdir -p "$S/w/c4v/root/var"; mv "$S/w/c4v/root/home" "$S/w/c4v/root/var/home"; ln -s var/home "$S/w/c4v/root/home"
-sed -i 's#:/home/maker:#:/var/home/maker:#' "$S/w/c4v/root/etc/passwd"
-rc=$(run_fc c4v fc-var-home root plan "${FC_ARGS[@]}")
-[ "$rc" = 0 ] && grep -q '^Ready\.' "$S/out/fc-var-home.txt" && ok "finish-copy plan: homes named under /var/home, with /home leading there, are named homes" \
-    || { bad "finish-copy plan: the /var/home layout: exit $rc"; sed 's/^/      | /' "$S/out/fc-var-home.txt"; }
-mkdir -p "$S/w/c4v/root/var/home/olduser"
-fc_refuses c4v fc-var-home-stray root 1 '^Not finished\. /home/olduser stands, and no account names it as its home' "and a stray beside them is still refused" plan "${FC_ARGS[@]}"
+fc_refuses c4j fc-home-linked root 1 '^Not finished\. /home is a link to var/home, and the appliance holds it as a real folder, so this is no copy of it\.$' "a /home that is a link is refused" plan "${FC_ARGS[@]}"
 # A name holding a line break is one name, never two lines that might each match a home.
 copy c4w; mkdir "$S/w/c4w/root/home/$(printf 'maker\nx')"
 fc_refuses c4w fc-home-break root 1 '^Not finished\. /home/maker$' "a name in /home holding a line break is one name, and refused" plan "${FC_ARGS[@]}"
@@ -1568,9 +1559,17 @@ fc_refuses c5h fc-kept-history root 1 "^Not finished\. /home/svc/\.config/fish_h
 fc_kept c5d; echo "ls" >"$S/w/c5d/root/home/svc/.bash_history"
 rc=$(run_fc c5d fc-kept-top root plan "${FC_ARGS[@]}")
 [ "$rc" = 0 ] && ok "finish-copy plan: a history at a kept home's top is 2.12's, and passes here" || { bad "finish-copy plan: a top history: exit $rc"; tail -n 3 "$S/out/fc-kept-top.txt" | sed 's/^/      | /'; }
+# A /root that is a link is no copy of the target, and refuses before the cut, which would
+# clear what it leads to.
+copy c5r; mv "$S/w/c5r/root/root" "$S/w/c5r/root/root-real"; ln -s root-real "$S/w/c5r/root/root"
+fc_refuses c5r fc-root-link root 1 '^Not finished\. /root is a link to root-real, and the appliance holds it as a real folder, so this is no copy of it\.$' "a /root that is a link is refused before the cut" plan "${FC_ARGS[@]}"
+# A /etc/skel find cannot read whole refuses: an entry in it could stand unread.
+copy c5u; mkdir -p "$S/w/c5u/root/etc/skel/held"; chmod 000 "$S/w/c5u/root/etc/skel/held"
+fc_refuses c5u fc-skel-unread root 1 '^Not finished\. /etc/skel could not be read whole' "a /etc/skel find cannot read whole is refused" plan "${FC_ARGS[@]}"
+chmod 755 "$S/w/c5u/root/etc/skel/held"
 for spell in "/home/.." "/home/." "/home/../var"; do
     c=c5s$RANDOM; copy "$c"; echo "svc:x:985:985::$spell:/sbin/nologin" >>"$S/w/$c/root/etc/passwd"
-    fc_refuses "$c" "fc-spelled-$c" root 1 "^Not finished\. ${spell//./\\.}, a home /etc/passwd names, is not a real folder directly inside /home or /var/home" "a home spelled $spell is refused before anything reads or removes there" plan "${FC_ARGS[@]}"
+    fc_refuses "$c" "fc-spelled-$c" root 1 "^Not finished\. ${spell//./\\.}, a home /etc/passwd names, is not a real folder directly inside /home" "a home spelled $spell is refused before anything reads or removes there" plan "${FC_ARGS[@]}"
 done
 copy c5l; mkdir -p "$S/w/c5l/root/srv/svc"; ln -s ../srv/svc "$S/w/c5l/root/home/svc"; echo "svc:x:985:985::/home/svc:/sbin/nologin" >>"$S/w/c5l/root/etc/passwd"
 fc_refuses c5l fc-home-is-link root 1 "^Not finished\. /home/svc, a home /etc/passwd names, is not a real folder" "a named home that is a link is refused" plan "${FC_ARGS[@]}"
@@ -1581,7 +1580,7 @@ fc_refuses c5f fc-home-is-file root 1 "^Not finished\. /home/svc, a home /etc/pa
 copy c5x; echo "S.5....T.  c /etc/skel/.bashrc" >"$S/w/c5x/rpm-verify"
 fc_refuses c5x fc-skel-plan root 1 "^Not finished\. /etc/skel/\.bashrc is not its package's copy" "a changed /etc/skel is refused at plan" plan "${FC_ARGS[@]}"
 copy c5m; sed -i 's#:/home/maker:#:/home/..:#' "$S/w/c5m/root/etc/passwd"
-fc_refuses c5m fc-maker-dotdot root 1 "^Not finished\. maker's home is /home/\.\., not a real folder directly inside /home or /var/home" "the preparing account's home spelled /home/.. is refused, so the cut never removes the root" plan "${FC_ARGS[@]}"
+fc_refuses c5m fc-maker-dotdot root 1 "^Not finished\. maker's home is /home/\.\., not a real folder directly inside /home" "the preparing account's home spelled /home/.. is refused, so the cut never removes the root" plan "${FC_ARGS[@]}"
 # A removal in the cut that fails refuses, naming what still stands, so seal is not left to
 # find it after the cut: root's SSH folder, an entry in root's home, and a skeleton file
 # rpm reads as changed, each in a /root the job cannot write.
@@ -1719,7 +1718,7 @@ hosts-read|chmod 0000 root/etc/hosts|chmod 0644 root/etc/hosts|^Not finished\. /
 hosts|chmod 0444 root/etc/hosts|chmod 0644 root/etc/hosts|^Not finished\. /etc/hosts could not be written: .+$
 timers|touch timers-stop-fails|rm timers-stop-fails|^Not finished\. The timers did not stop, so one could write its stamp again after the cut: Failed to stop logrotate\.timer: Transaction is destructive\.$
 timers-hang|echo "systemctl stop *.timer" >hangs|rm hangs|^Not finished\. systemctl stop \*\.timer did not end within 120 seconds\.$
-home|sed -i 's#:/home/maker:#:/srv/maker:#' root/etc/passwd && mkdir -p root/srv && mv root/home/maker root/srv/maker|mv root/srv/maker root/home/maker && sed -i 's#:/srv/maker:#:/home/maker:#' root/etc/passwd|^Not finished\. maker's home is /srv/maker, not a real folder directly inside /home or /var/home, so the cut could not remove it as that home alone\.$
+home|sed -i 's#:/home/maker:#:/srv/maker:#' root/etc/passwd && mkdir -p root/srv && mv root/home/maker root/srv/maker|mv root/srv/maker root/home/maker && sed -i 's#:/srv/maker:#:/home/maker:#' root/etc/passwd|^Not finished\. maker's home is /srv/maker, not a real folder directly inside /home, so the cut could not remove it as that home alone\.$
 reading|mkdir root/root/held && touch root/root/held/.bash_history && chmod 0555 root/root/held|chmod 0755 root/root/held|^  2\.12 
 userdel|touch userdel-fails|rm userdel-fails|^Not finished\. userdel did not take out maker: userdel: user maker is currently used by process 4242$
 ROWS
@@ -1854,6 +1853,21 @@ chmod 0755 "$S/w/m3/root/home/held"
 [ "$rc" = 1 ] && grep -qE '^2\.4 +missing +every authorized key, .*which find could not read whole among them$' "$S/out/parts-unscanned.txt" \
     && ok "check-parts 2.4: a folder find cannot read whole is missing, never read as no key" \
     || { bad "check-parts 2.4: a scan that did not finish: exit $rc"; grep -E '^2\.4 ' "$S/out/parts-unscanned.txt" | sed 's/^/      | /'; }
+# The same for 2.25's reading of /etc/skel against its packages. 2.4's scan of the root
+# meets the folder too, so 2.25's line is read alone.
+complete m5; mkdir -p "$S/w/m5/root/etc/skel/held"; chmod 000 "$S/w/m5/root/etc/skel/held"
+rc=$(run_cp m5 parts-skel-unscanned root)
+chmod 0755 "$S/w/m5/root/etc/skel/held"
+[ "$rc" = 1 ] && grep -qE '^2\.25 +missing +.*/etc/skel read against its packages, but find could not read it whole' "$S/out/parts-skel-unscanned.txt" \
+    && ok "check-parts 2.25: a /etc/skel folder find cannot read whole is missing, never read as unchanged" \
+    || { bad "check-parts 2.25: a /etc/skel scan that did not finish: exit $rc"; grep -E '^2\.25 ' "$S/out/parts-skel-unscanned.txt" | sed 's/^/      | /'; }
+# A /home that is a link is no copy of the target: 2.25 names it. The homes read through
+# it, so 2.25's line is read alone.
+complete m6; mkdir -p "$S/w/m6/root/srv"; mv "$S/w/m6/root/home" "$S/w/m6/root/srv/home"; ln -s srv/home "$S/w/m6/root/home"
+rc=$(run_cp m6 parts-home-link root)
+[ "$rc" = 1 ] && grep -qE '^2\.25 +missing +.*/home a real folder, but it is a link to srv/home' "$S/out/parts-home-link.txt" \
+    && ok "check-parts 2.25: a /home that is a link is missing" \
+    || { bad "check-parts 2.25: a /home that is a link: exit $rc"; grep -E '^2\.25 ' "$S/out/parts-home-link.txt" | sed 's/^/      | /'; }
 
 # ---------------------------------------------------------------- the driver's anchor check
 # perturb-make.sh refuses a row whose text to change does not stand exactly once, by name,
@@ -1866,6 +1880,18 @@ if [ "$rc" = 1 ] && grep -qxF 'STALE    fc takes a relative units folder: its te
     && ! grep -qE '^(CAUGHT|MISSED|NOT RUN) ' <<<"$said"; then
     ok "perturb-make.sh: a row whose text to change stands twice is refused by name, and no row runs"
 else bad "perturb-make.sh: a row standing twice: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
+# The same in an ordinary run of that row, which refuses before it, so no row runs: a run
+# past the bound would be the row running.
+said=$(timeout 120 bash "$S/anchors/tests/perturb-make.sh" "fc takes a relative units folder" 2>&1); rc=$?
+if [ "$rc" = 1 ] && grep -qxF 'STALE    fc takes a relative units folder: its text to change stands 2 times in make/finish-copy' <<<"$said" \
+    && ! grep -qE '^(CAUGHT|MISSED|NOT RUN) ' <<<"$said"; then
+    ok "perturb-make.sh: an ordinary run of a row whose text stands twice refuses before any row runs"
+else bad "perturb-make.sh: an ordinary run of a stale row: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
+# A NAME no row has is refused, never read as zero rows checked.
+said=$(PERTURB_ANCHORS_ONLY=1 bash "$S/anchors/tests/perturb-make.sh" "no such row" 2>&1); rc=$?
+if [ "$rc" = 1 ] && grep -qxF 'STALE    no such row: no row has that name' <<<"$said"; then
+    ok "perturb-make.sh: a row name no row has is refused by name"
+else bad "perturb-make.sh: a row name no row has: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
 
 # ---------------------------------------------------------------- the guard and the tripwire
 if [ -s "$S/guard.log" ]; then bad "a call reached the guard: $(head -n 3 "$S/guard.log" | tr '\n' ' ')"; else ok "no call slipped past a stand-in"; fi
