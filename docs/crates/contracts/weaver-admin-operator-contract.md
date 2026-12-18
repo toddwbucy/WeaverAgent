@@ -1089,7 +1089,9 @@ service sends the worker `hold` on its intake (`weaver-admin-harness-contract` s
 5), and the worker takes no new turn until it reads `go`. The service sends `go` when
 the bytes held fall to half the buffer's size. The 8 MiB are left for the turn already
 running. **Where even they fill, the service stops reading the worker**, so the worker's
-writes wait in the kernel and in the recorder's queue, and the turn waits with them.
+writes wait in the kernel and in the recorder's queue, and the turn waits with them. **A
+flow line the worker does not take within 10 seconds closes its intake**, and the run's
+`end` follows, so no run stands with its `hold` or `go` lost.
 Nothing is lost while the service stands, but at an unload that outlasts its deadline
 (section 8.5.5). **A run whose agent's buffer is already past the mark when its intake
 opens is held from its start**: the service sends `hold` at once. So is a run whose new,
@@ -1108,10 +1110,10 @@ agent never waits.
 **The service's own lines are held in the same buffer**: `feed`, `run`, `on_full`, `gap`
 and `end` count among the bytes held, so the ceiling bounds them too. A worker's line is
 kept only where it fits the buffer's size together with the `gap` line it brings. The
-service's own lines have a fixed room of 64 KiB above the size: above the size of the run
-standing or last stood, or of an earlier run whose lines are still held where that is
-larger. **A run's `run`, `gap` and `end` always fit.** The service opens a run's intake
-only where the feed's first line, the `run`, one `gap` and the `end` fit that room at
+service's own lines have a fixed room of 64 KiB above the size: above the largest size
+among the run standing and the runs whose lines are still held, and 64 KiB alone where
+there are none. **A run's `run`, `gap` and `end` always fit.** The service opens a run's
+intake only where the feed's first line, the `run`, one `gap` and the `end` fit that room at
 their longest, and it holds the room for them from the `open` to the `end`. The worker's
 lines stop at the size, and an `on_full` line is written only where it fits beside what
 is held for them. An intake that would not fit is refused `buffer_full` (section 8.2),

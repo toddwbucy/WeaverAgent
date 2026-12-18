@@ -3065,7 +3065,8 @@ to: admin-sink-path-dies-at-open-site
   opens only where the run's own lines fit it (`weaver-admin-operator-contract` section
   8.5.2).
 - **Its stop.** On `SIGTERM` it writes `end` `stopping` into every open intake's run and
-  closes every intake at once, so it reads no line the worker writes after the `end`:
+  closes every intake at once, an intake answered `open` as the stop begins among them,
+  so it reads no line the worker writes after the `end`:
   that line's write fails, and the run's service ends (`weaver-harness-Spec` section 4).
   It then waits up to 30 seconds for the connector to take every agent's untaken lines
   before it exits. What is not taken then is lost, and the operator contract section
