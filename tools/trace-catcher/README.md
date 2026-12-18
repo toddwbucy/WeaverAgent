@@ -28,11 +28,25 @@ for t in tools/trace-catcher/test_*.py; do python3 "$t" || break; done
     and sha256 prove the bytes regenerated.
   - No host name, path or account goes in a fixture.
 
+- `standins.py` and `stand-ins/`: the two stand-in files a test machine with no NVIDIA
+  driver needs, so `install-carry.sh` installs the real carry set there.
+  - `libcuda.so.1` is built from `stand-ins/libcuda.c`: it defines nothing and carries
+    the soname alone. Plain `ldd` resolves libraries and binds no symbol, so the
+    carried SPU resolves against it. The SPU is placed but never run, because each test
+    agent names the stub SPU.
+  - `nvidia-smi` prints one fixed line, names no driver version and exits 9.
+  - Neither is ever part of a carry set. The driver's place step lays them in
+    `/usr/lib64` and `/usr/local/bin`, refusing where a file stands, and its remove
+    step takes away only a file whose sha256 is the one placed. Each fixture's header
+    names them with their sha256.
+  - `test_standins.py` needs `gcc`, `readelf` and `ldd`, as the machine that builds the
+    set has them.
+
 ## What is to come
 
 The rows (one named test per row of the clause list, its ID in the name) and the
 driver that runs them. The driver plans by default, and with `--apply` it acts on a
 target host named by a flag or an environment variable, never in this repository. It
-copies the built binaries, the stub SPU (`tools/spu-stub`) and this catcher there, lays
-the service with the repository's own scripts, runs the rows, brings the fixtures back
-and tears down at the end.
+copies the carry set, the stand-ins, the stub SPU (`tools/spu-stub`) and this catcher
+there, places the stand-ins, lays the service with the repository's own scripts, runs
+the rows, brings the fixtures back and tears down at the end, the stand-ins last.
