@@ -255,6 +255,10 @@ struct Timing {
     /// The stop's wait for the connector to take every line held: 30 seconds
     /// (`weaver-admin-Spec` section 5).
     stop_wait: Duration,
+    /// An intake's wait for the agent's run whose worker has closed to end
+    /// before `busy` is answered: 5 seconds, inside the start step's 10 for
+    /// its answer (section 8.2).
+    intake_wait: Duration,
     /// A grant's read, or every read of a grants ask, from the ask: 10 seconds.
     grant: Duration,
     /// An `install_loop`'s or a `gate_adopt`'s bytes, from its line: 10
@@ -281,6 +285,7 @@ const PRODUCTION: Timing = Timing {
     trace_from: Duration::from_secs(10),
     idle: Duration::from_secs(5),
     stop_wait: Duration::from_secs(30),
+    intake_wait: Duration::from_secs(5),
     grant: Duration::from_secs(10),
     frame: Duration::from_secs(10),
     send: SEND_BOUND,

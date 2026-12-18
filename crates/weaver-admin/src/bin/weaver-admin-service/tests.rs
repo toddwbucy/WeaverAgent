@@ -58,6 +58,7 @@ impl Service {
                 trace_from: Duration::from_millis(600),
                 idle: Duration::from_millis(300),
                 stop_wait: Duration::from_secs(1),
+                intake_wait: Duration::from_secs(2),
                 grant: Duration::from_millis(1500),
                 frame: Duration::from_millis(600),
                 send: Duration::from_millis(600),
@@ -1583,9 +1584,12 @@ fn a_flow_line_not_taken_within_its_bound_ends_the_run() {
 /// **An intake its writer closed ends while a line waits for room**
 /// (section 8.5.2): a worker past the buffer's size under `hold`, its line
 /// waiting for room, that reads none of its flow lines, has its intake closed
-/// by the writer, and the run's `end` `closed` follows at once, the line in
-/// hand counted in a `gap` before it. Perturbation: wait on for room, and the
-/// run stands with no worker to read its `go`.
+/// by the writer, and the run's `end` `closed` follows at once. The line in
+/// hand and every whole line already read are counted in a `gap` before it:
+/// the ten lines, written in one write and so read in one, are each kept or
+/// counted. Perturbations: wait on for room, and the run stands with no
+/// worker to read its `go`; count the line in hand alone, and the lines read
+/// with it are lost uncounted.
 #[test]
 fn an_intake_closed_by_its_writer_ends_while_a_line_waits() {
     let fx = fixture_with("feed-flow-waiting", |service| {
@@ -1609,19 +1613,103 @@ fn an_intake_closed_by_its_writer_ends_while_a_line_waits() {
         control.line().contains(r#""on_full":"hold""#),
         "the run is held"
     );
-    // Past the size, so the last line read waits for room while the writer
-    // waits on its flow lines.
-    for i in 53..63 {
+    // Past the size in one write, so one read takes all ten and a line
+    // waits for room while the writer waits on its flow lines.
+    let ten: String = (53..63).map(|i| padded(i, 1000) + "\n").collect();
+    worker.stream.write_all(ten.as_bytes()).unwrap();
+    eventually("the run ends", || !fx.seen().intake);
+    let mut feed = fx.feed_from(1);
+    let (mut kept, mut gap) = (0, None);
+    loop {
+        let line: Value = serde_json::from_str(&feed.fed()).unwrap();
+        if line["event"]["e"].as_u64().is_some_and(|e| e >= 53) {
+            kept += 1;
+        }
+        if line.get("gap").is_some() {
+            gap = Some(line["gap"].clone());
+        }
+        if line.get("end").is_some() {
+            assert_eq!(line["end"]["reason"], "closed");
+            break;
+        }
+    }
+    let gap = gap.expect("a gap before the end");
+    let counted = gap["lines"].as_u64().unwrap();
+    assert!(
+        counted >= 2,
+        "the lines read with the one in hand are counted"
+    );
+    assert_eq!(kept + counted, 10, "each line read is kept or counted");
+    assert_eq!(gap["bytes"].as_u64().unwrap(), counted * 1000);
+    drop(worker);
+}
+
+/// **Only a flow line not taken within its bound gives the intake up**
+/// (section 8.5.2): a worker whose end is gone fails the write at once, and
+/// its intake is not given up, so its written lines are kept as room
+/// returns; a worker that reads nothing fails it at the bound, and is.
+/// Perturbation: give up at any failed write, and the first row is given up.
+#[test]
+fn only_a_flow_line_not_taken_gives_the_intake_up() {
+    let (ours, theirs) = UnixStream::pair().unwrap();
+    drop(theirs);
+    let gave_up = AtomicBool::new(false);
+    let (words, read) = mpsc::channel();
+    words.send("go").unwrap();
+    drop(words);
+    feed::write_flows(ours, read, Duration::from_millis(300), &gave_up);
+    assert!(
+        !gave_up.load(Ordering::SeqCst),
+        "a worker gone is not given up"
+    );
+
+    let (ours, theirs) = UnixStream::pair().unwrap();
+    nix::sys::socket::setsockopt(&ours, nix::sys::socket::sockopt::SndBuf, &4096).unwrap();
+    let gave_up = AtomicBool::new(false);
+    let (words, read) = mpsc::channel();
+    for _ in 0..1000 {
+        words.send("hold").unwrap();
+    }
+    drop(words);
+    feed::write_flows(ours, read, Duration::from_millis(300), &gave_up);
+    assert!(
+        gave_up.load(Ordering::SeqCst),
+        "a line not taken gives it up"
+    );
+    drop(theirs);
+}
+
+/// **An intake waits for its agent's run whose worker has closed**
+/// (section 8.2, `busy`): an unloaded worker's lines still wait for room
+/// under `hold`, its socket closed, when the next intake opens; the opening
+/// waits, and once a `taken` lets the old run read on to its `end`, it is
+/// answered `open`. Perturbation: answer `busy` at once, and the next load
+/// is refused for a run already over.
+#[test]
+fn an_intake_waits_for_a_run_whose_worker_has_closed() {
+    let fx = fixture("feed-busy-wait");
+    let mut worker = fx.intake();
+    for i in 0..70 {
         worker.send(&padded(i, 1000));
     }
-    eventually("the run ends", || !fx.seen().intake);
-    let next = fx.seen().next;
-    let mut feed = fx.feed_from(next - 2);
-    let gap: Value = serde_json::from_str(&feed.fed()).unwrap();
-    assert_eq!(gap["gap"]["lines"], 1, "the line in hand is counted");
-    let end: Value = serde_json::from_str(&feed.fed()).unwrap();
-    assert_eq!(end["end"]["reason"], "closed");
+    eventually("the worker waits for room", || {
+        let before = fx.seen().next;
+        std::thread::sleep(Duration::from_millis(100));
+        fx.seen().next == before && before > 3
+    });
     drop(worker);
+    let mut next = fx.client();
+    next.send(&opening_v11("intake"));
+    std::thread::sleep(Duration::from_millis(200));
+    let held = fx.seen().next - 1;
+    let mut feed = fx.feed_from(1);
+    let mut n = 0;
+    while n < held {
+        let value: Value = serde_json::from_str(&feed.fed()).unwrap();
+        n = value["n"].as_u64().unwrap();
+    }
+    feed.send(&format!(r#"{{"taken":{{"n":{held}}}}}"#));
+    assert_eq!(next.line(), open_v11(), "the next intake opens");
 }
 
 /// **The room counts from the runs whose lines are held** (section 8.5.2):
