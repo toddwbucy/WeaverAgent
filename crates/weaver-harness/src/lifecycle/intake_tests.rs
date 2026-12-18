@@ -267,10 +267,12 @@ fn go_alone_serves_the_held_frame() {
 /// datagram socket and a stream socket with no peer each refuse
 /// `DescriptorsUnusable` before the load, the file left empty, while a
 /// connected stream socket passes the check and reaches the load (here
-/// refused after it, at the missing SPU), its flow lines' reader standing.
+/// refused after it, at the missing SPU), its flow lines' reader standing,
+/// under the serving binding and the diagnostic one alike.
 ///
 /// Perturbations, each watched to fail: drop the check and the file's row
-/// reaches the load; start no reader and the last row finds none.
+/// reaches the load; start no reader and the serving row finds none; start
+/// none for the diagnostic binding and its row finds none.
 #[test]
 fn a_sink_that_is_not_a_connected_stream_socket_refuses_before_the_load() {
     let dir = crate::scratch::dir(format!(
@@ -334,6 +336,22 @@ fn a_sink_that_is_not_a_connected_stream_socket_refuses_before_the_load() {
         }
         Err(EnterFailure::BeforeLoad(refusal)) => {
             panic!("a connected stream socket refused before the load: {refusal:?}")
+        }
+        Ok(_) => panic!("served with no SPU"),
+    }
+    // Every binding's sink is the intake, the diagnostic one's too.
+    match harness.enter(
+        loop_enter(weaver_types::EnterBinding::Diagnostic, None),
+        Some(crate::scratch::mirrored_sink(
+            &dir.join("diagnostic.ndjson"),
+        )),
+        None,
+    ) {
+        Err(EnterFailure::AfterLoad(run, _)) => {
+            assert!(run.flow.is_some(), "a diagnostic run reads the flow lines");
+        }
+        Err(EnterFailure::BeforeLoad(refusal)) => {
+            panic!("a diagnostic enter refused before the load: {refusal:?}")
         }
         Ok(_) => panic!("served with no SPU"),
     }
