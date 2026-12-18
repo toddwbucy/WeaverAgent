@@ -103,6 +103,7 @@ mod channel;
 mod contexts;
 mod engine;
 mod failure;
+mod flow;
 mod lifecycle;
 mod lifecycle_table;
 mod loop_arm;
@@ -144,6 +145,9 @@ pub use weaver_trace::LoopIdentity;
 /// a directory behind (#690 item C2.9).
 #[cfg(test)]
 mod scratch;
+
+#[cfg(test)]
+mod sink_mirror;
 
 #[cfg(test)]
 mod test_child;

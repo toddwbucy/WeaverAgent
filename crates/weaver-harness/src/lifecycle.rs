@@ -67,6 +67,24 @@ enum Wake {
     Connection,
     Gate,
     Decode,
+    /// A flow line the service sent on the record's sink
+    /// (`weaver-harness-Spec` section 4).
+    Flow,
+}
+
+/// Whether a held envelope is a frame, a turn's request, rather than a
+/// report the shelf authors.
+fn is_frame(envelope: &weaver_types::OrganEnvelope) -> bool {
+    matches!(envelope.payload, weaver_types::Payload::Frame(_))
+}
+
+/// **A connected stream socket**, the one sink handle the enter takes
+/// (`weaver-admin-harness-contract` section 6): of stream type, with a peer.
+fn connected_stream(sink: std::os::fd::BorrowedFd<'_>) -> bool {
+    use nix::sys::socket::{SockType, SockaddrStorage, getpeername, getsockopt, sockopt};
+    use std::os::fd::AsRawFd;
+    matches!(getsockopt(&sink, sockopt::SockType), Ok(SockType::Stream))
+        && getpeername::<SockaddrStorage>(sink.as_raw_fd()).is_ok()
 }
 
 /// The request's parse, per `weaver-gate-Spec` section 4: one JSON object,
@@ -504,6 +522,13 @@ struct Run {
     /// awaited: a client's frame crossing mid-execution is held here by the
     /// turn and served after it, per the one-turn discipline.
     held_frames: std::collections::VecDeque<weaver_types::OrganEnvelope>,
+    /// **The service's two flow lines' reader**, every entered run's
+    /// (`weaver-harness-Spec` section 4); none only in a test's run built
+    /// without an enter.
+    flow: Option<crate::flow::Flow>,
+    /// **The service holds the agent**: set by `hold`, cleared by `go`, and
+    /// read at a turn's start. A run starts unheld.
+    service_held: bool,
     /// The turn counter loop 0 mints turn keys from, per the gate contract's
     /// rule that the turn does not exist until the harness opens it.
     turn_ordinal: u64,
@@ -1160,6 +1185,15 @@ impl Harness {
                         return Ok(Outcome::Left);
                     }
                 }
+                Ok(Wake::Flow) => {
+                    if let Err(fault) = self.serve_flow_wake(&mut pending) {
+                        self.unwind_if_entered(weaver_types::FaultCase::OrganDeathObserved, &fault);
+                        return Err(fault);
+                    }
+                    if matches!(self.state, ChannelState::Left) {
+                        return Ok(Outcome::Left);
+                    }
+                }
                 Ok(Wake::Decode) => {
                     // One at-rest arrival is legitimate: the cancel race's
                     // residue. A stop whose cancel lost to a natural
@@ -1251,6 +1285,10 @@ impl Harness {
                     fds.push(PollFd::new(spu.decode.as_fd(), PollFlags::POLLIN));
                     wakes.push(Wake::Decode);
                 }
+                if let Some(wake) = run.flow.as_ref().and_then(crate::flow::Flow::wake_fd) {
+                    fds.push(PollFd::new(wake, PollFlags::POLLIN));
+                    wakes.push(Wake::Flow);
+                }
             }
             match poll(&mut fds, PollTimeout::NONE) {
                 Ok(_) => {}
@@ -1298,6 +1336,24 @@ impl Harness {
                 Err(fault) => return Err(fault),
             }
         };
+        // **A frame the gate admits while the service holds the agent waits
+        // as a held frame does** (`weaver-harness-Spec` section 4), served
+        // after `go` in arrival order: so does one admitted while frames the
+        // hold kept still wait, a `go` read just now included, and the shelf
+        // is served from its head.
+        if matches!(envelope.payload, weaver_types::Payload::Frame(_)) {
+            let held = self.service_holds()?;
+            if let ChannelState::Entered(run) = &mut self.state
+                && (held || run.held_frames.iter().any(is_frame))
+            {
+                run.held_frames.push_back(envelope);
+                if held {
+                    return Ok(());
+                }
+                self.serve_shelf(pending)?;
+                return self.carry_out_held_leave().map(|_| ());
+            }
+        }
         match envelope.payload {
             weaver_types::Payload::Frame(frame) => {
                 self.serve_frame(envelope.exchange, frame, pending)?;
@@ -1604,6 +1660,15 @@ impl Harness {
                 };
                 held
             };
+            // **No turn begins while the service holds the agent**
+            // (`weaver-harness-Spec` section 4): the frame goes back to the
+            // shelf's head and waits for `go`.
+            if is_frame(&held) && self.service_holds()? {
+                if let ChannelState::Entered(run) = &mut self.state {
+                    run.held_frames.push_front(held);
+                }
+                return Ok(());
+            }
             match held.payload {
                 weaver_types::Payload::Frame(frame) => {
                     self.serve_one_frame(held.exchange, frame, pending)?;
@@ -1628,6 +1693,52 @@ impl Harness {
                 _ => {}
             }
         }
+    }
+
+    /// A flow wake: **the lines are applied at once**, which also drains
+    /// the wake, and **`go` serves the frames the hold kept**
+    /// (`weaver-harness-Spec` section 4), in arrival order, then a leave a
+    /// turn held.
+    fn serve_flow_wake(&mut self, pending: &mut Option<OrganChannel>) -> Result<(), ChannelFault> {
+        self.service_holds()?;
+        self.serve_shelf(pending)?;
+        self.carry_out_held_leave().map(|_| ())
+    }
+
+    /// **Whether the service holds the agent**, read at a turn's start
+    /// (`weaver-harness-Spec` section 4): every flow line read since the
+    /// last look applied in order, `hold` setting the flag and `go`
+    /// clearing it, and a line that is neither authored as a `fault` that
+    /// changes nothing, the record's latch then read as before a turn.
+    fn service_holds(&mut self) -> Result<bool, ChannelFault> {
+        let ChannelState::Entered(run) = &mut self.state else {
+            return Ok(false);
+        };
+        let Some(flow) = run.flow.as_mut() else {
+            return Ok(false);
+        };
+        for line in flow.take() {
+            match line {
+                crate::flow::FlowLine::Hold => run.service_held = true,
+                crate::flow::FlowLine::Go => run.service_held = false,
+                crate::flow::FlowLine::Stray(text) => {
+                    let account = serde_json::json!({"organ": "harness", "flow_line": text});
+                    // Latched on a failure (#116), read just below.
+                    let _ = run.author.author_fault(
+                        &mut run.recorder,
+                        Subsystem::Harness,
+                        run.turn_in_flight.as_ref(),
+                        &crate::authorship::harness_report(
+                            weaver_types::FaultCase::MessageRecordUndecodable,
+                            &account.to_string(),
+                        ),
+                    );
+                }
+            }
+        }
+        let held = run.service_held;
+        self.record_holds()?;
+        Ok(held)
     }
 
     /// **An organ's death, decided by the lifecycle table** (`weaver-admin-Spec`
@@ -2638,6 +2749,14 @@ impl Harness {
         let sink = sink.ok_or(EnterFailure::BeforeLoad(
             LifecycleRefusal::DescriptorsUnusable,
         ))?;
+        // **The sink is the service's intake, a connected stream socket**
+        // (`weaver-admin-harness-contract` section 6): any other handle
+        // refuses before anything is authored.
+        if !connected_stream(std::os::fd::AsFd::as_fd(&sink)) {
+            return Err(EnterFailure::BeforeLoad(
+                LifecycleRefusal::DescriptorsUnusable,
+            ));
+        }
         let session = payload.session.clone();
         // **The kind selects the record's mechanism**, per apex section 6 as
         // ruled 2026-08-24 and `weaver-harness-Spec` section 9's settled
@@ -2647,6 +2766,14 @@ impl Harness {
         // `replay.opened`, the loop's to author, so the load bracket and
         // the seated prefix below are the serving arm's alone.
         let diagnostic = matches!(payload.binding, weaver_types::EnterBinding::Diagnostic);
+        // **The flow lines' reader stands with every binding's record**
+        // (section 4): every load's sink is the intake, so `hold` and `go`
+        // may reach any run. It reads its own duplicate of the sink, started
+        // before the sink moves into the recorder.
+        let flow = Some(
+            crate::flow::Flow::start(std::os::fd::AsFd::as_fd(&sink))
+                .map_err(|_| EnterFailure::BeforeLoad(LifecycleRefusal::DescriptorsUnusable))?,
+        );
         let mut recorder = if diagnostic {
             crate::record::Record::from(
                 weaver_diagnostic::Recorder::receive(
@@ -3097,6 +3224,8 @@ impl Harness {
             spu_ordinal: 0,
             gate_ordinal: 0,
             held_frames: std::collections::VecDeque::new(),
+            flow,
+            service_held: false,
             // **A restoring run numbers its turns from one**, per
             // `weaver-harness-Spec` section 6.1 on the operator's ruling of
             // 2026-10-02 on #59: a restore is a new branch and so a new run,
