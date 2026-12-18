@@ -1042,6 +1042,8 @@ impl Fixture {
         let mut worker = self.client();
         worker.send(&opening_v11("intake"));
         assert_eq!(worker.line(), open_v11(), "the intake is answered open");
+        // `open` is sent outside the lock, and the run's line follows it.
+        eventually("the run stands", || self.seen().intake);
         worker
     }
     /// A trace connection at version 11, its `open` read and `from` sent.
@@ -1501,9 +1503,8 @@ fn a_flow_writer_that_is_not_read_gives_up_within_its_bound() {
             let _ = control.line();
         }
     }
-    let next = fx.seen().next;
     worker.stream.shutdown(std::net::Shutdown::Write).unwrap();
-    eventually("the intake ends", || fx.seen().next == next + 1);
+    eventually("the intake ends", || !fx.seen().intake);
     eventually("the service's side of the run closes", || {
         let mut fds = [PollFd::new(worker.stream.as_fd(), PollFlags::POLLHUP)];
         poll(&mut fds, PollTimeout::ZERO).unwrap() == 1
@@ -1550,6 +1551,77 @@ fn a_gap_is_counted_with_the_line_it_brings() {
     let after = fx.seen();
     assert_eq!(after.dropped, before.dropped + 1, "the line is dropped too");
     assert!(after.held_bytes <= TEST_SIZES.default_ceiling);
+}
+
+/// **A flow line not taken within its bound ends the run** (section 8.5.2):
+/// a worker that reads nothing and writes on, its socket full of `hold` and
+/// `go`, has its intake closed by the writer, and the run's `end` follows.
+/// Perturbation: the writer gives up without closing the intake, and the
+/// run stands with its flow lines lost.
+#[test]
+fn a_flow_line_not_taken_within_its_bound_ends_the_run() {
+    let fx = fixture_with("feed-flow-ends", |service| {
+        service.intake_send_buffer = Some(4096);
+    });
+    let mut worker = fx.intake();
+    for i in 0..53 {
+        worker.send(&padded(i, 1000));
+    }
+    eventually("the worker is past the mark", || fx.seen().next == 56);
+    let mut control = fx.control_v11();
+    for _ in 0..100 {
+        for setting in ["mark_gap", "hold"] {
+            control.send(&format!(r#"{{"trace_full":{{"on_full":"{setting}"}}}}"#));
+            let _ = control.line();
+        }
+    }
+    eventually("the run ends", || !fx.seen().intake);
+    drop(worker);
+}
+
+/// **The room counts from the runs whose lines are held** (section 8.5.2):
+/// a run of the ceiling's size, then a smaller size set and a second run
+/// opened while the first's lines are held; once they are taken, the room
+/// counts from the second run's size alone. Perturbation: keep every run's
+/// size, and the room stays the first's.
+#[test]
+fn the_room_counts_from_the_runs_whose_lines_are_held() {
+    let fx = fixture("feed-room-span");
+    let mut first = fx.intake();
+    first.send(r#"{"e":1}"#);
+    drop(first);
+    eventually("the first run ends", || !fx.seen().intake);
+    let end = fx.seen().next - 1;
+    let mut control = fx.control_v11();
+    control.send(&format!(
+        r#"{{"trace_full":{{"buffer":{}}}}}"#,
+        TEST_SIZES.floor
+    ));
+    let _ = control.line();
+    let second = fx.intake();
+    let mut feed = fx.feed_from(1);
+    let mut n = 0;
+    while n < end + 1 {
+        let value: Value = serde_json::from_str(&feed.fed()).unwrap();
+        n = value["n"].as_u64().unwrap();
+    }
+    feed.send(&format!(r#"{{"taken":{{"n":{end}}}}}"#));
+    let room = TEST_SIZES.floor + TEST_SIZES.own;
+    let mut full = 0;
+    for _ in 0..1000 {
+        for setting in ["mark_gap", "hold"] {
+            control.send(&format!(r#"{{"trace_full":{{"on_full":"{setting}"}}}}"#));
+            if control.line().contains(r#""word":"buffer_full""#) {
+                full += 1;
+            }
+        }
+    }
+    assert!(full > 0, "a change past the second run's room is refused");
+    assert!(
+        fx.seen().held_bytes <= room,
+        "the room counts from the second run's size"
+    );
+    drop(second);
 }
 
 /// **Bytes read before a failed read are a line** (section 8.5.1): a worker

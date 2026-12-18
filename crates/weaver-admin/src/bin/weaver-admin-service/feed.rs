@@ -201,10 +201,10 @@ pub(super) struct Trace {
     /// newer one closes it.
     reader: Option<(u64, UnixStream)>,
     generation: u64,
-    /// **The room for the service's own lines** (section 8.5.2) is this size
-    /// and the reserve above it: the size of the run standing or last stood,
-    /// or of an earlier run whose lines are still held, where that is larger.
-    span: u64,
+    /// The runs whose lines may still be held, oldest first: each run's size
+    /// and the number of its `end`, none while it stands. The room for the
+    /// service's own lines counts from the largest (section 8.5.2).
+    runs: VecDeque<RunSpan>,
     /// The bytes claimed for the service's own lines yet to come: a run's
     /// closing lines while its intake stands, and its first lines as well
     /// while it opens.
@@ -223,10 +223,43 @@ impl Default for Trace {
             intakes: 0,
             reader: None,
             generation: 0,
-            span: 0,
+            runs: VecDeque::new(),
             claimed: 0,
             opening: false,
         }
+    }
+}
+
+/// A run's size, and the number of its `end` once written.
+struct RunSpan {
+    size: u64,
+    end: Option<u64>,
+}
+
+impl Trace {
+    /// **The size the room for the service's own lines counts from**
+    /// (section 8.5.2): the largest of the run standing's and the sizes of
+    /// the runs whose lines are still held, 0 where there are none, so the
+    /// room is then 64 KiB alone.
+    fn span(&mut self) -> u64 {
+        let oldest = self.feed.as_ref().map_or(1, Feed::oldest);
+        self.runs
+            .retain(|run| run.end.is_none_or(|end| end >= oldest));
+        self.runs.iter().map(|run| run.size).max().unwrap_or(0)
+    }
+
+    /// The run's closing lines written: a `gap` counted, its `end`, the
+    /// run's last number kept, and its claim let go.
+    fn close_run(&mut self, intake: &mut Intake, reason: &str) {
+        if let Some(feed) = self.feed.as_mut() {
+            write_gap(intake, feed);
+            feed.push(&member("end", &object(&[("reason", js(reason))])));
+            let last = feed.next - 1;
+            if let Some(run) = self.runs.back_mut() {
+                run.end = Some(last);
+            }
+        }
+        self.claimed = 0;
     }
 }
 
@@ -262,17 +295,19 @@ fn flow(intake: &mut Intake, word: &'static str) {
 }
 
 /// **The intake's writer**: each flow line in order, blocking on the worker
-/// alone and for no longer than the send's bound, until the intake ends, the
-/// worker's side closes, or a line is not taken within the bound.
+/// alone and for no longer than the send's bound, until the intake ends or a
+/// line is not taken within the bound.
 fn write_flows(mut worker: UnixStream, words: mpsc::Receiver<&'static str>, bound: Duration) {
-    if worker.set_write_timeout(Some(bound)).is_err() {
-        return;
-    }
     for word in words {
-        if worker
-            .write_all(format!("{{\"{word}\":{{}}}}\n").as_bytes())
-            .is_err()
-        {
+        // **A flow line not taken within the bound closes the intake**: the
+        // service's read of the worker then ends, and the run's `end`
+        // follows, so no run stands with its `hold` or `go` lost.
+        let sent = worker.set_write_timeout(Some(bound)).is_ok()
+            && worker
+                .write_all(format!("{{\"{word}\":{{}}}}\n").as_bytes())
+                .is_ok();
+        if !sent {
+            let _ = worker.shutdown(std::net::Shutdown::Both);
             return;
         }
     }
@@ -358,9 +393,10 @@ impl Service {
             // taken. A setting already in force is no change and writes no
             // line; an agent with no feed yet writes none, since its first
             // run's `run` line names the setting in force.
+            let span = trace.span();
             if let (Some(line), Some(feed)) = (line.as_ref(), trace.feed.as_ref())
                 && feed.held_bytes + trace.claimed + feed.size_of(line.len())
-                    > trace.span + self.sizes.own
+                    > span + self.sizes.own
             {
                 return None;
             }
@@ -406,11 +442,7 @@ impl Service {
         for trace in agents.values_mut().map(|a| &mut a.trace) {
             if let Some(mut intake) = trace.intake.take() {
                 let _ = intake.worker.shutdown(std::net::Shutdown::Both);
-                if let Some(feed) = trace.feed.as_mut() {
-                    write_gap(&mut intake, feed);
-                    feed.push(&member("end", r#"{"reason":"stopping"}"#));
-                }
-                trace.claimed = 0;
+                trace.close_run(&mut intake, "stopping");
             }
         }
         drop(agents);
@@ -580,11 +612,20 @@ pub(super) fn intake(
     pending: Vec<u8>,
 ) {
     let bound = service.timing.send;
-    let Ok(worker) = stream.try_clone() else {
+    // **Every step that can fail is taken before `open` is sent**: once the
+    // worker reads `open`, its run's `run` line is written.
+    let (Ok(worker), Ok(writer)) = (stream.try_clone(), stream.try_clone()) else {
         return;
     };
     if let Some(size) = service.intake_send_buffer {
         let _ = nix::sys::socket::setsockopt(&stream, nix::sys::socket::sockopt::SndBuf, &size);
+    }
+    let (flows, words) = mpsc::channel();
+    let started = std::thread::Builder::new()
+        .name("intake-flow".into())
+        .spawn(move || write_flows(writer, words, bound));
+    if started.is_err() {
+        return;
     }
     let first = member(
         "feed",
@@ -604,7 +645,7 @@ pub(super) fn intake(
         let trace = &mut agents.entry(agent.to_string()).or_default().trace;
         let size = service.next_size(trace);
         let held = trace.feed.as_ref().map_or(0, |f| f.held_bytes);
-        let span = if held > 0 { size.max(trace.span) } else { size };
+        let span = size.max(trace.span());
         if service.stopping.load(Ordering::SeqCst) {
             Err(Refusal::new("stopping", "the service is stopping"))
         } else if trace.intake.is_some() || trace.opening {
@@ -620,11 +661,11 @@ pub(super) fn intake(
         } else {
             trace.opening = true;
             trace.claimed = claim;
-            Ok((size, span))
+            Ok(size)
         }
     };
-    let (size, span) = match judged {
-        Ok(judged) => judged,
+    let size = match judged {
+        Ok(size) => size,
         Err(refusal) => {
             service.record(
                 "intake_refused",
@@ -634,43 +675,44 @@ pub(super) fn intake(
         }
     };
     let sent = send_within(&mut stream, &service.open_line(version), bound).is_ok();
-    let (flows, words) = mpsc::channel();
-    let writer = sent.then(|| stream.try_clone().ok()).flatten();
-    let started = writer.is_some_and(|writer| {
-        std::thread::Builder::new()
-            .name("intake-flow".into())
-            .spawn(move || write_flows(writer, words, bound))
-            .is_ok()
-    });
     let mut agents = service.lock_agents();
     let trace = &mut agents.entry(agent.to_string()).or_default().trace;
     trace.opening = false;
-    trace.claimed = 0;
-    // An `open` not sent, or a stop meanwhile, opens no run and writes no
-    // line: the worker reads the close.
-    if !started || service.stopping.load(Ordering::SeqCst) {
+    if !sent {
+        // No `open` reached the worker: no run, and no line.
+        trace.claimed = 0;
         drop(agents);
         service.changed.notify_all();
         return;
     }
     trace.intakes += 1;
     let id = trace.intakes;
-    trace.span = span;
     let feed = trace.feed.get_or_insert_with(|| {
         let mut feed = Feed::new();
         feed.push(&first);
         feed
     });
     feed.push(&run_member(service, trace.on_full, size));
+    trace.runs.push_back(RunSpan { size, end: None });
     trace.claimed = closing_bound();
-    trace.intake = Some(Intake {
+    let mut intake = Intake {
         id,
         size,
         held: false,
         dropped: (0, 0),
         flows,
         worker,
-    });
+    };
+    // **A stop while `open` was sent ends the run at once** (section 8.5.5):
+    // its `run` and its `end` `stopping`, and the intake closed.
+    if service.stopping.load(Ordering::SeqCst) {
+        let _ = intake.worker.shutdown(std::net::Shutdown::Both);
+        trace.close_run(&mut intake, "stopping");
+        drop(agents);
+        service.changed.notify_all();
+        return;
+    }
+    trace.intake = Some(intake);
     // **A run whose agent's buffer is already past the mark is held from its
     // start** (section 8.5.2).
     service.hold_if_past(trace);
@@ -700,11 +742,9 @@ pub(super) fn intake(
     let mut agents = service.lock_agents();
     if let Some(trace) = agents.get_mut(agent).map(|a| &mut a.trace)
         && trace.intake.as_ref().is_some_and(|i| i.id == id)
-        && let (Some(mut intake), Some(feed)) = (trace.intake.take(), trace.feed.as_mut())
+        && let Some(mut intake) = trace.intake.take()
     {
-        write_gap(&mut intake, feed);
-        feed.push(&member("end", &object(&[("reason", js(reason))])));
-        trace.claimed = 0;
+        trace.close_run(&mut intake, reason);
     }
     drop(agents);
     service.changed.notify_all();
@@ -946,8 +986,9 @@ pub(super) fn trace(
 }
 
 /// **A trace connection standing**: as it ends, its name's entry goes where
-/// the connection was the entry's last (no newer connection, no feed, no
-/// intake) and its name is no agent's, as `with_agent` keeps none.
+/// the connection was all the entry held (no newer connection, no feed, no
+/// intake, no run, no control or log connection counted) and its name is no
+/// agent's, as `with_agent` keeps none.
 struct Standing<'a> {
     service: &'a Service,
     agent: &'a str,
@@ -959,7 +1000,14 @@ impl Drop for Standing<'_> {
         let mut agents = self.service.lock_agents();
         let last = agents.get(self.agent).is_some_and(|a| {
             let t = &a.trace;
-            t.generation == self.generation && t.feed.is_none() && t.intake.is_none() && !t.opening
+            t.generation == self.generation
+                && t.feed.is_none()
+                && t.intake.is_none()
+                && !t.opening
+                && a.standing.is_empty()
+                && a.ended.is_none()
+                && a.control == 0
+                && a.log_generation == 0
         });
         if last && !self.service.agent_exists(self.agent) {
             agents.remove(self.agent);
@@ -1068,6 +1116,7 @@ pub(super) struct Seen {
     pub(super) next: u64,
     pub(super) held_bytes: u64,
     pub(super) dropped: u64,
+    pub(super) intake: bool,
 }
 
 #[cfg(test)]
@@ -1082,6 +1131,7 @@ impl Service {
             dropped: trace
                 .and_then(|t| t.intake.as_ref())
                 .map_or(0, |i| i.dropped.0),
+            intake: trace.is_some_and(|t| t.intake.is_some()),
         }
     }
 }
