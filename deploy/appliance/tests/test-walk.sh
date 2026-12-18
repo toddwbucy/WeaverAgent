@@ -1747,6 +1747,31 @@ rc=$(rc_of walk root wfu state-disk-in-use "A resumed walk: the state disk mount
 want "W4: the state disk, mounted at its place, still takes the models in a folder" state-disk-in-use 1 "$rc" \
     '^The models go in a folder on the state disk, \.weaver-models at its place\.'
 lacks "  and is not refused as in use" state-disk-in-use 'Part of that disk is'
+want "  and the disks for the default are said, the state disk counted as the state's" state-disk-in-use 1 "$rc" \
+    '^Setup.s default is a disk for each, and this machine has the disks for it\.$'
+# a use's disk told by its UUID alone: a disk that took the other use's recorded device
+# name after a reboot is another disk, laid as any
+world wfn; echo /mnt/weaver/state >"$S/w/wfn/disks/sdc/inuse"; u=$(cat "$S/w/wfn/disks/sdc/uuid"); mkdir -p "$S/w/wfn/root/var/lib/weaver-setup"
+printf 'name=sdb\nuuid=%s\nsize=%s\n' "$u" $((500 * GIB)) >"$S/w/wfn/root/var/lib/weaver-setup/disk-state"
+rc=$(rc_of walk root wfn state-name-taken "A resumed walk: the state disk is now sdc, and sdb, another disk, is picked for the models." < <(printf %s "$NETY"$'2\n'))
+want "W4: a disk that took the state disk's recorded name is laid as any" state-name-taken 1 "$rc" '^Disk sdb: '
+lacks "  and is not offered as the state disk's folder" state-name-taken 'on the state disk, \.weaver-models'
+want "  and the state disk is named as it stands now" state-name-taken 1 "$rc" '^The state disk was chosen before: sdc\.$'
+world wfm; echo /mnt/weaver/models >"$S/w/wfm/disks/sdc/inuse"; u=$(cat "$S/w/wfm/disks/sdc/uuid"); mkdir -p "$S/w/wfm/root/var/lib/weaver-setup"
+printf 'name=sdb\nuuid=%s\nsize=%s\n' "$u" $((300 * GIB)) >"$S/w/wfm/root/var/lib/weaver-setup/disk-models"
+rc=$(rc_of walk root wfm models-name-taken "A walk again: the models disk is now sdc, and sdb, another disk, is picked for the state." < <(printf %s "$NETY"$'2\n'))
+want "W4: a disk that took the models disk's recorded name is laid as any" models-name-taken 1 "$rc" '^Disk sdb: '
+lacks "  and is not refused as the models disk" models-name-taken 'already the models disk'
+# the disks for the default: a disk in use for something else holds no use
+world wfi; echo /data >"$S/w/wfi/disks/sdb/inuse"
+rc=$(rc_of walk root wfi spare-in-use "One spare disk is in use for something else." < <(printf %s "$NETY"))
+want "W4: a disk in use for something else is not counted for the default" spare-in-use 1 "$rc" \
+    '^This machine has one disk besides this system.s own, so one of the two goes in a folder\.'
+# a free space that cannot be read is said, and asked about as a small one
+world wfd; rm -rf "$S/w/wfd/disks/sdb" "$S/w/wfd/disks/sdc"; echo unknown >"$S/w/wfd/system-avail"
+rc=$(rc_of walk root wfd state-folder-unread "State in a folder on a system disk whose free space cannot be read: said, and passed." < <(printf %s "$NETY"$'1\ngo on\nfolder\n'))
+want "W4: a system disk's free space that cannot be read is said and asked about" state-folder-unread 1 "$rc" \
+    '^Setup cannot read how much this system.s own disk has free\. It may be under the 10 GiB setup suggests for state\.$' '^State goes in a folder\.$'
 # a folder's path that is a link, a part of it that is a link, open, or of a mode unread
 world wfx; rm -rf "$S/w/wfx/disks/sdc"; mkdir -p "$S/w/wfx/root/srv" "$S/w/wfx/elsewhere"; ln -s "$S/w/wfx/elsewhere" "$S/w/wfx/root/srv/weaver-models"
 rc=$(rc_of walk root wfx folder-is-link "The models folder's path stands as a link." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))

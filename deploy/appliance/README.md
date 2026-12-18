@@ -310,8 +310,9 @@ addresses as before, and reads each recorded address on its card again (W9).
 State and the models each go on a disk of their own, or in a folder on a disk the
 machine already uses (the operator's word of 2026-12-12: the layout is the operator's
 choice, and room for the model the only hard floor). Setup's default is a disk for each,
-and the walk says so where two disks besides the system's own stand. Where fewer stand,
-it says one or both go in folders.
+and the walk says so where two disks stand that could hold a use: a disk free to be
+laid, or the disk a use took on an earlier walk. A disk in use otherwise, or the
+system's own, holds none. Where fewer stand, it says one or both go in folders.
 
 - **A spare disk** is erased and formatted, or kept, as before. A kept state disk must
   hold an agent's folder, so a foreign disk is never adopted unformatted.
@@ -321,9 +322,11 @@ it says one or both go in folders.
 - **The state disk, picked for the models**, holds them in a folder on it,
   `.weaver-models` at its place. The leading dot keeps it out of every agent's name. The
   record names that disk's UUID, so the folder is chosen again where that disk is no
-  longer the state disk.
+  longer the state disk. A use's disk is told by its UUID alone, never by a device name
+  another disk may take after a reboot.
 - **State under 10 GiB is a warning**, not a refusal: a disk's size, or the free space
-  of the system's own disk for a folder on it. The person types `go on` or goes back.
+  of the system's own disk for a folder on it. A free space that cannot be read is said
+  and asked about the same way. The person types `go on` or goes back.
 - **Each place is a mount whatever the shape**, so the survey and Weaver Web read it as
   before. A folder is bind-mounted at its place, from fstab as
   `<folder> <place> none bind,nofail 0 0` under its mark. systemd mounts a bind after

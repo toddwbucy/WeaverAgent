@@ -42,7 +42,7 @@ The two planes are on separate cards and networks, as recommended.
 State and the models each go on a disk of their own, or in a folder on a disk this machine already uses.
 State holds what the agent keeps. Setup suggests at least 10 GiB for it.
 The models hold the model, with 10 GB to spare.
-Setup's default is a disk for each, and this machine has the disks for it.
+This machine has one disk besides this system's own, so one of the two goes in a folder. To give each a disk, attach another in the hypervisor first.
 Attach, detach or change no disk in the hypervisor until setup is done.
 
 This machine has these disks:

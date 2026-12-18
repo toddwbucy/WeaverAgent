@@ -10,8 +10,8 @@ ROOT=$(dirname -- "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")")
 F=walk/weaver-setup
 # Fields: name @@ file @@ text to change @@ its replacement @@ the FAIL text that must appear.
 P=(
- "the root disk is not refused@@$F@@        if [ \"\${D_STATUS[\$i]}\" = system ]; then@@        if false; then@@the root disk is refused"
- "one disk serves both uses@@$F@@        if [ -n \"\$other\" ] && {@@        if false && {@@one disk for both uses is refused"
+ "the system's own disk is not told apart@@$F@@        if [ \"\${D_STATUS[\$i]}\" = system ]; then@@        if false; then@@W4: the system's own disk is offered as a folder"
+ "the state disk is not told apart for the models@@$F@@        if [ -n \"\$other\" ] && [@@        if false && [@@W4: the state disk picked for the models holds them in a folder"
  "a disk with a mounted partition is taken@@$F@@        if [ \"\${D_STATUS[\$i]}\" = inuse ]; then@@        if false; then@@a disk with a mounted partition is refused"
  "erasing needs no typed name@@$F@@    if [ \"\$REPLY\" != \"\${D_NAME[\$i]}\" ] && [ \"\$REPLY\" != \"\${D_PATH[\$i]}\" ]; then@@    if false; then@@erasing needs the typed name"
  "the agent's folder is not named before an erase@@$F@@        warn_agents \"\$i\"
@@ -447,6 +447,12 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "state on the system disk is not said to fill it@@$F@@        say \"What state holds can fill this system's own disk, which the machine runs from.\"@@        :@@W4: with no spare disk, both uses go in folders"
  "a folder's path that is a link is taken@@$F@@            why=\$(folder_problem \"\$role\" \"\$f\")@@            why=@@W4: a folder's path that is a link is refused"
  "only the folder's own name is checked@@$F@@    done < <(tr '/' '\\n' <<<\"\${1#/}\")@@    done < <(tr '/' '_' <<<\"\${1#/}\")@@W5: a place an account owns is refused"
+ "an unread free space passes@@$F@@        if ! [[ \$free =~ ^[0-9]+\$ ]]; then@@        if false; then@@W4: a system disk's free space that cannot be read is said"
+ "the state disk is told by its old name@@$F@@        if [ -n \"\$other\" ] && [ \"\${D_UUID[\$i]}\" = \"\$other\" ]; then@@        if [ -n \"\$other\" ] && { [ \"\${D_UUID[\$i]}\" = \"\$other\" ] || [ \"\${D_NAME[\$i]}\" = sdb ]; }; then@@W4: a disk that took the state disk's recorded name is laid as any"
+ "the models disk is told by its old name@@$F@@        if [ -n \"\$mine\" ] && [ \"\${D_UUID[\$i]}\" = \"\$mine\" ]; then@@        if [ -n \"\$mine\" ] && { [ \"\${D_UUID[\$i]}\" = \"\$mine\" ] || [ \"\${D_NAME[\$i]}\" = sdb ]; }; then@@W4: a disk that took the models disk's recorded name is laid as any"
+ "a disk in use counts for the default@@$F@@        if [ \"\${D_STATUS[\$i]}\" != inuse ] ||@@        if true ||@@W4: a disk in use for something else is not counted"
+ "a use's own disk is not counted for the default@@$F@@ && [[ \" \${own[*]} \" == *\" \${D_UUID[\$i]} \"* ]]; }; then@@ && false; }; then@@and the disks for the default are said"
+ "a disk chosen before is named as recorded@@$F@@        i=\$(index_of_uuid \"\$(rec_get \"\$STATE/disk-\$role\" uuid)\") && name=\${D_NAME[\$i]}@@        :@@and the state disk is named as it stands now"
  "a part open to every account is taken@@$F@@        if (( 8#\$m & 8#022 )); then echo@@        if false; then echo@@W4: a folder under a part any account may write in is refused"
  "a mode that cannot be read passes@@$F@@|| { echo \"the mode of \$part cannot be read\"; return; }@@|| m=0@@W4: a part whose mode cannot be read is refused"
  "a part is made under the umask@@$F@@mkdir -m 0755 -- \"\$R\$part\" || return 1@@mkdir -- \"\$R\$part\" || return 1@@W4: the parts the walk made under umask 0077"

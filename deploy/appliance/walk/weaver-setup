@@ -1036,11 +1036,12 @@ folder_of() {
 subject() {
     if [ "$1" = state ]; then echo "State${2:+ goes}"; else echo "The models${2:+ go}"; fi
 }
-# small_state WHAT SIZE: the state use under its suggested floor, said, and the person's
-# word to go on (0) or to choose again (1). The floor is a warning, not a refusal (the
-# operator's word of 2026-12-12: room for the model is the only hard floor).
+# small_state WHAT [SIZE]: the state use under its suggested floor, or a size that cannot
+# be read (WHAT alone), said, and the person's word to go on (0) or to choose again (1).
+# The floor is a warning, not a refusal (the operator's word of 2026-12-12: room for the
+# model is the only hard floor).
 small_state() {
-    say "$1 $2, under the $STATE_MIN_GIB GiB setup suggests for state."
+    if [ -n "${2-}" ]; then say "$1 $2, under the $STATE_MIN_GIB GiB setup suggests for state."; else say "$1"; fi
     say "The save points, the state room, the trace, the logs and the agent's home all go there, so it may fill."
     ask "Type go on to use it, or back to choose again:"
     [ "$REPLY" = "go on" ]
@@ -1056,7 +1057,11 @@ put_folder() {
     if [ "$role" = state ] && [ "$on" = system ]; then
         say "What state holds can fill this system's own disk, which the machine runs from."
         free=$(df -B1 --output=avail -- "$R/" 2>/dev/null | tail -n 1 | tr -d ' ')
-        if [[ $free =~ ^[0-9]+$ ]] && [ "$free" -lt $((STATE_MIN_GIB * 1073741824)) ]; then
+        # A free space that cannot be read is said, and asked about as a small one is, so
+        # the warning never passes on a failed read.
+        if ! [[ $free =~ ^[0-9]+$ ]]; then
+            small_state "Setup cannot read how much this system's own disk has free. It may be under the $STATE_MIN_GIB GiB setup suggests for state." || return 1
+        elif [ "$free" -lt $((STATE_MIN_GIB * 1073741824)) ]; then
             small_state "This system's own disk has" "$(gib "$free") free" || return 1
         fi
     fi
@@ -1069,13 +1074,14 @@ put_folder() {
 # choose ROLE WORDS: one disk for a use, formatted or kept, or a folder on a disk this
 # machine already uses, then recorded
 choose_disk() {
-    local role=$1 words=$2 i n other= mine= mname=
+    local role=$1 words=$2 i n other= mine=
     # The state disk, picked for the models, holds them in a folder on it (put_folder).
     [ "$role" = models ] && [ "$(rec_get "$STATE/disk-state" shape)" != folder ] && other=$(rec_get "$STATE/disk-state" uuid)
     # The models disk, where state is chosen after it (a walk run again), is never the
-    # state disk.
+    # state disk. A use's disk is told by its UUID alone, which record_disk always saves:
+    # a disk that took a recorded device name after a reboot is another disk.
     if [ "$role" = state ] && [ "$(rec_get "$STATE/disk-models" shape)" != folder ]; then
-        mine=$(rec_get "$STATE/disk-models" uuid); mname=$(rec_get "$STATE/disk-models" name)
+        mine=$(rec_get "$STATE/disk-models" uuid)
     fi
     while :; do
         blank; show_disks
@@ -1095,13 +1101,13 @@ choose_disk() {
             put_folder "$role" system && return 0; continue
         fi
         # The state disk before the in-use refusal: on a resumed walk it is mounted at its place.
-        if [ -n "$other" ] && { [ "${D_UUID[$i]}" = "$other" ] || [ "${D_NAME[$i]}" = "$(rec_get "$STATE/disk-state" name)" ]; }; then
+        if [ -n "$other" ] && [ "${D_UUID[$i]}" = "$other" ]; then
             put_folder "$role" state && return 0; continue
         fi
         if [ "${D_STATUS[$i]}" = inuse ]; then
             again "Part of that disk is ${D_DETAIL[$i]}." "Choose another disk, or type stop."; continue
         fi
-        if [ -n "$mine" ] && { [ "${D_UUID[$i]}" = "$mine" ] || [ "${D_NAME[$i]}" = "$mname" ]; }; then
+        if [ -n "$mine" ] && [ "${D_UUID[$i]}" = "$mine" ]; then
             again "That disk is already the models disk." "Choose a different disk for the state, or type stop."; continue
         fi
         if [ "$role" = state ] && [ "${D_SIZE[$i]}" -lt $((STATE_MIN_GIB * 1073741824)) ]; then
@@ -1177,8 +1183,19 @@ lay_disk() {
 record_disk() { rec_put "$STATE/disk-$1" "name=${D_NAME[$2]}" "uuid=$3" "size=${D_SIZE[$2]}" || rec_fail; read_disks; }
 do_disks() {
     heading "The disks"
-    local spare=0 i
-    for i in "${!D_STATUS[@]}"; do [ "${D_STATUS[$i]}" = system ] || spare=$((spare + 1)); done
+    local spare=0 i u own=()
+    # The disks that could hold a use: a disk free to be laid, or the disk a use already
+    # took (on a walk run again it is mounted at its place). A disk in use otherwise, or
+    # this system's own, holds none.
+    for u in state models; do
+        [ "$(rec_get "$STATE/disk-$u" shape)" = folder ] || own+=("$(rec_get "$STATE/disk-$u" uuid)")
+    done
+    for i in "${!D_STATUS[@]}"; do
+        [ "${D_STATUS[$i]}" != system ] || continue
+        if [ "${D_STATUS[$i]}" != inuse ] || { [ -n "${D_UUID[$i]}" ] && [[ " ${own[*]} " == *" ${D_UUID[$i]} "* ]]; }; then
+            spare=$((spare + 1))
+        fi
+    done
     # The layout is the operator's choice, ours the default (the operator's word of
     # 2026-12-12): each use on a disk of its own, or in a folder on a disk the machine uses.
     say "State and the models each go on a disk of their own, or in a folder on a disk this machine already uses."
@@ -1202,7 +1219,13 @@ chosen_before() {
     if ! disk_done "$role"; then choose_disk "$role" "$role"
     elif [ "$(rec_get "$STATE/disk-$role" shape)" = folder ]; then
         say "$(subject "$role" one) in a folder on $([ "$(rec_get "$STATE/disk-$role" on)" = system ] && echo "this system's own disk" || echo "the state disk"), as chosen before."
-    else say "The $role disk was chosen before: $(rec_get "$STATE/disk-$role" name)."
+    else
+        # Named as it stands now, found by its UUID: the recorded name is the one it had
+        # when it was chosen, which another disk may have taken since.
+        local i name
+        name=$(rec_get "$STATE/disk-$role" name)
+        i=$(index_of_uuid "$(rec_get "$STATE/disk-$role" uuid)") && name=${D_NAME[$i]}
+        say "The $role disk was chosen before: $name."
     fi
 }
 

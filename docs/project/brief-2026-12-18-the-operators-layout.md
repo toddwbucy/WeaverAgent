@@ -74,15 +74,17 @@ models, the state disk:
   erased. The walk says the use goes in a folder on it, names the folder, and asks the
   person to type `folder` or `back`.
 
-**The default offered first is unchanged.** Where two spare disks stand, the step says
-so before it asks. Where fewer stand, it says one or both go in folders.
+**The default offered first is unchanged.** Where two disks stand that could hold a
+use (free to be laid, or a use's disk from an earlier walk), the step says so before it
+asks. Where fewer stand, it says one or both go in folders.
 
 ## The floors
 
 - **The state use's 10 GiB becomes a warning.** For a whole disk it reads the disk's
   size. For a folder on the system's own disk it reads that disk's free space. Under 10
-  GiB the walk says how much it holds and what fills it (save points, the state room,
-  the trace, the logs and the agent's home), and asks to go on or choose again.
+  GiB, or where the free space cannot be read, the walk says so and what fills it (save
+  points, the state room, the trace, the logs and the agent's home), and asks to go on
+  or choose again.
 - **State in a folder on the system's own disk** is said to be able to fill the disk the
   machine runs from.
 - **The kept-disk rule** is unchanged for a whole disk and does not apply to a folder.
