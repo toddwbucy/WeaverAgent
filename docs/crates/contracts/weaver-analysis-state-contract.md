@@ -14,8 +14,9 @@ WeaverAnalysis#7.
 ## Parties
 
 - **`weaver-analysis`, the driver and the only sender.** Parses the finished
-  trace outside the agent, as an operator principal over the operator's own
-  storage, and sends across this seam what the parse projects. Decides what to
+  trace outside the agent, read from Weaver Web's store, where every run's record
+  lands per `weaver-admin-operator-contract` section 8.5, and sends across this
+  seam, as an operator principal, what the parse projects. Decides what to
   send from the record's content and the election it declares, and asks
   nothing. It is also what reads the diagnostic-trace the run produces, per
   `weaver-analysis-PRD` section 1, so one crate stands at both ends of the
@@ -208,7 +209,7 @@ direction still has exactly the two ends it had.
 
 - **The parse kept outside.** State never opens a trace file, per its charter
   and the custody rule: what crosses is distillate-shaped already, the
-  driver having read the operator-held record as an operator principal.
+  driver having read the record from Weaver Web's store, outside the agent.
 - **The envelope always.** Every distillate carries all five envelope fields
   as the canonical form spelled them, in the record's sequence order. An
   unattributable distillate is a defect in the sender, on this door as on
@@ -260,7 +261,7 @@ re-preloads from the record it still holds.
 ## 6. What neither party may do
 
 - Neither party writes the trace through this seam, in either direction. The
-  record stays the operator's, read by the driver outside the agent, and
+  record stays in Weaver Web's store, read by the driver outside the agent, and
   `weaver-trace` keeps its write-only pin.
 - Neither party exposes this seam to the model or to the loop's interior.
 - Neither party persists anything across the session through this seam. The

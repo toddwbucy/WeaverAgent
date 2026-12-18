@@ -68,13 +68,13 @@ The operator sequences three acts, and the loop is the third:
    creditor that named the gap: under a diagnostic binding the seat is
    granted once at the run's opening, on the run itself as the work, and
    the two criteria partition by binding with neither widening the other.
-2. **Run the driver.** `weaver-analysis` parses the operator-held record
-   outside the agent, dials the preload door as an operator principal,
+2. **Run the driver.** `weaver-analysis` parses the record from Weaver Web's
+   store, outside the agent, dials the preload door as an operator principal,
    sends the election and the distillates, and seals. **The driver also
    derives the declaration step one loads**, per `weaver-analysis-PRD`
    section 3 as amended 2026-09-01 on issue #394: every source-run fact
    from the record, the analyst declaring only device placement, the
-   readers' elections, the sink, and a distinct diagnostic destination. The
+   readers' elections, and a distinct diagnostic destination. The
    derived declaration and the explicitly diagnostic preload name that same
    destination, while the source facts stay record-derived. Derivation runs before step
    one and the preload after it - one act of the driver's, bracketing the
@@ -256,13 +256,14 @@ The charter's section 4 procedure, as this loop performs it:
 **A failed certification refuses the readout and keeps the run.** What was
 attempted and where it diverged lands in the run's own record, the
 diagnostic-trace this run authors through `weaver-diagnostic`, per
-`weaver-agent-PRD` section 6 as ruled 2026-08-24. `weaver-analysis` reads it
-off the sink and judges there. An earlier form of this paragraph had the run
-authoring nothing and the divergence reaching the driver as an answer, which
-the same date's ruling replaced. The capture artifact act shapes what an
-artifact would have carried. An uncertified replay
-producing no artifact is the no-second-instrument rule's floor case: not
-even the first instrument reads from a replay that did not certify.
+`weaver-agent-PRD` section 6 as ruled 2026-08-24. The record streams to
+Weaver Web as every run's does (`weaver-admin-operator-contract` section 8.5), and
+`weaver-analysis` reads it from Weaver Web's store and judges there. An earlier form of
+this paragraph had the run authoring nothing and the divergence reaching the driver as
+an answer, which the same date's ruling replaced. The capture artifact act shapes what
+an artifact would have carried. An uncertified replay producing no artifact is the
+no-second-instrument rule's floor case: not even the first instrument reads from a
+replay that did not certify.
 
 ## 4. Failure, in the loop's terms
 

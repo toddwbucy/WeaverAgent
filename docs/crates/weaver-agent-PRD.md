@@ -275,11 +275,11 @@ states how it serves this path.
    delivering a turn already closed.
 
 Throughout: each event is emitted **once**, and that single emission feeds both
-the volatile working structure and the outbound NDJSON stream, whose durability is
-the operator's per `weaver-admin-operator-contract` section 3. Not two writes to
-reconcile. The stream is also the program's one fault carrier: a fault the worker
-survives is a `fault` event on it, per the fault-carrier ruling of 2026-08-01,
-and no second alert path exists anywhere in the program.
+the volatile working structure and the outbound NDJSON stream, which the weaver-admin
+service holds until Weaver Web stores it, per `weaver-admin-operator-contract` section
+8.5. Not two writes to reconcile. The stream is also the program's one fault carrier: a
+fault the worker survives is a `fault` event on it, per the fault-carrier ruling of
+2026-08-01, and no second alert path exists anywhere in the program.
 
 The single emission is authored against the **durable event schema**, and that
 schema is the only schema. The working structure holds the same canonical form
@@ -300,10 +300,11 @@ A proto-stateful agent that:
 
 1. completes a turn end to end, through the gate, with a real local model,
 2. emits a trace that is turn-bracketed, contains only events this system
-   authored with nothing leaked in from dependencies, reaches the declared sink,
-   and conforms to its own schema,
-3. hands that trace to a sink the agent cannot reach, durability being the
-   operator's per `weaver-admin-operator-contract` section 3,
+   authored with nothing leaked in from dependencies, reaches the sink admin
+   connects, and conforms to its own schema,
+3. hands that trace to a sink the agent cannot reach, the weaver-admin service's
+   intake, which holds it until Weaver Web stores it, per
+   `weaver-admin-operator-contract` section 8.5,
 4. keeps a hot KV cache across turns, flushed on the harness's terms,
 5. executes a real tool, with the shell (`sh`, a static busybox's POSIX shell, #29) as the reference case, invoked by the loop through
    the gate and bounded by the kernel through the identity it runs as,
@@ -433,8 +434,8 @@ agent's internal operation, it is scoped to the one function that needs it, and 
 kernel secures it. The SPU reading its pinned model artifact and the embedded state
 engine opening its store in a territory only its own account can enter each meet all
 three. A
-descriptor handed over by admin is the preferred form where it fits, as the trace sink
-and the diagnostic record already take it, since an organ that holds a descriptor and no
+descriptor handed over by admin is the preferred form where it fits, as the record's
+sink already takes it under every binding, since an organ that holds a descriptor and no
 path cannot name anything else. The rule is the same one that governs what is compiled
 into a binary: nothing is present unless operation requires it, and a need that arrives
 later is answered by adding it and rebuilding rather than by admitting it in advance.
@@ -714,7 +715,7 @@ The chain, in order:
 
 | Component | Owns |
 |---|---|
-| **weaver-admin** | External authorization, boundary verification, lifecycle direction, custody of the sink, rollback |
+| **weaver-admin** | External authorization, boundary verification, lifecycle direction, custody of the sink and of the record until Weaver Web takes it, rollback |
 | **weaver-harness** | The fan-out inside enter and leave, readiness aggregation, activity control |
 | **weaver-spu** | Model admission, decoder and encoder residency, GPU release |
 | **weaver-gate** | Sole work ingress, and the loop's membrane, raised last and lowered first |
@@ -734,7 +735,7 @@ be a host service able to serve several, per `weaver-harness-Spec` section 2.2.
 
 **Admin is the coordinating center of the load, and the harness is the
 coordinating center of the turn.** Admin authorizes the intent, verifies the
-boundary the operator wrote, opens the sink, starts the worker, and directs
+boundary the operator wrote, connects the sink, starts the worker, and directs
 the transition across its one seam, rolling back its own acts where a directive
 refuses. The harness cannot drive the early steps of its own creation, because
 the worker spawn runs before the harness exists at all, and the acts a verb
@@ -787,8 +788,10 @@ walked positionally under a diagnostic one. What the kind swaps is the
 mechanism the harness authors through. A serving binding composes
 `weaver-trace` and writes a trace, and a diagnostic binding composes
 `weaver-diagnostic` and writes a diagnostic-trace, each into the sink admin
-opened for it. Neither is an absence and neither is a special case in a turn's
-path, the choice being made once at the load and never entered afterward.
+connected for it, the weaver-admin service's intake, through which a diagnostic
+record reaches Weaver Web as a trace does. Neither is an absence and neither is a
+special case in a turn's path, the choice being made once at the load and never entered
+afterward.
 
 **A diagnostic binding writes no trace, and the distinction is not a
 quibble.** A replay performs no cognition of its own: it re-executes a token
@@ -832,11 +835,11 @@ Lifecycle rules:
 - A serving binding starts Gate last and stops Gate first, and a Gate process
   never outlives the worker interior it protects. A diagnostic binding declares
   no Gate, so it holds no such process and the ordering has nothing to order.
-- Every binding declares a sink and the harness authors the run's record into
-  it. Which record it is follows the kind: a serving binding authors a trace
-  through `weaver-trace`, and a diagnostic binding authors a diagnostic-trace
-  through `weaver-diagnostic`. The sink handle crosses the enter under either
-  kind, so its count is one and does not vary.
+- Every binding receives a sink, the intake admin connects for the run, and the
+  harness authors the run's record into it. Which record it is follows the kind: a
+  serving binding authors a trace through `weaver-trace`, and a diagnostic binding
+  authors a diagnostic-trace through `weaver-diagnostic`. The sink handle crosses the
+  enter under either kind, so its count is one and does not vary.
 - No lifecycle verb auto-chains another.
 - A GPU conflict is rejected at model admission, by the SPU, until the operator
   explicitly unloads the occupant. Admission refuses and never evicts, so no load,
@@ -885,8 +888,10 @@ joins it, so that the operator can always choose to give up the thought in fligh
 which has no gate and keeps no state (the operator's ruling of 2026-10-09).
 
 **Failures inside the envelope**, each with an exact outcome:
-- a constituent process dying: the worker, the state member, the SPU, the gate or the
-  trace relay;
+- a constituent process dying: the worker, the state member, the SPU or the gate;
+- the weaver-admin service stopping or dying, which ends every running run's sink and
+  loses every line Weaver Web has not yet taken (`weaver-admin-operator-contract`
+  section 8.5.5);
 - a turn, a drain or a wind-down that does not end, which `force-unload` ends;
 - a save point leg missed, a publication refused, a territory that does not judge;
 - a declared drain or wind-down bound passing;
@@ -1005,13 +1010,13 @@ on the holdings does not, which is the claim-relative rule saying which claim
 such a record is good for rather than failing both.
 
 Custody places the replay driver outside the agent. The agent must not own or
-even read its own trace, so the tool that reads the operator-held stream runs as
-an operator principal, over the operator's own storage. This is structural, not
-policy. **That tool reaches no device.** It preloads what it read across the one
-ruled seam and the interior replays it, per section 6 as ruled 2026-08-24 and
-`weaver-analysis-PRD` section 3. An earlier form of this paragraph had the tool
-driving the SPU, which would have given a crate outside the agent a path across
-a process line into an organ, the arrangement section 5.1 exists to forbid.
+even read its own trace, so the tool that reads the record reads it from Weaver Web's
+store, never from the agent's machine, and runs as an operator principal. This is
+structural, not policy. **That tool reaches no device.** It preloads what it read across
+the one ruled seam and the interior replays it, per section 6 as ruled 2026-08-24 and
+`weaver-analysis-PRD` section 3. An earlier form of this paragraph had the tool driving
+the SPU, which would have given a crate outside the agent a path across a process line
+into an organ, the arrangement section 5.1 exists to forbid.
 
 **The load that carries this arrangement is the diagnostic binding of section
 6.** This section places the driver outside the agent and leaves the agent's
@@ -1278,9 +1283,9 @@ behind it rather than one invented for the purpose.
 
 **The trust model, stated once.** The program secures the agent's record against
 the agent and against nothing stronger. The operator is trusted by construction:
-the operator admits the principal, writes the boundary, declares the sink, and
-holds what accumulates behind it, and every custody argument in this corpus is
-exclusion of the agent rather than evidence against the holder. A charter that
+the operator admits the principal, writes the boundary, runs the service that holds
+the record, and holds what accumulates in Weaver Web, and every custody argument in this
+corpus is exclusion of the agent rather than evidence against the holder. A charter that
 appears to defend an artifact against its operator is misread.
 
 **The process topology, stated once so 5.1's test has something to read.** An agent is

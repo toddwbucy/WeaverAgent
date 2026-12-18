@@ -213,14 +213,14 @@ classifier that adjudicates danger from the model's disposition. The enforceable
 constraint lives in the OS, where it can be checked, rather than in a heuristic,
 where it can only be hoped for.
 
-The agent's reachable world is its own home directory and nothing more. There is
-no architectural reason to grant it any wider access to the host it runs on, and
-as standing doctrine it never holds root on that host, for its own integrity and
-safety. This completes outward what the harness charter already establishes
-inward, where the agent is never told the trace file's name and its tool surface
-cannot reach the file. Confinement is not a policy layered on top. It is the OS
-trust model the agent inherits as an ordinary user, and the home directory is the
-whole of what that user owns.
+The agent's reachable world is its own home directory and nothing more. There is no
+architectural reason to grant it any wider access to the host it runs on, and as
+standing doctrine it never holds root on that host, for its own integrity and safety.
+This completes outward what the harness charter already establishes inward, where the
+record leaves the agent's machine through the weaver-admin service and its tool surface
+cannot reach it. Confinement is not a policy layered on top. It is the OS trust model
+the agent inherits as an ordinary user, and the home directory is the whole of what that
+user owns.
 
 **Two questions hide inside the word tool and they are independent.** Who initiated
 the action, and where it was dispatched. An earlier cut of this section ran them
@@ -498,19 +498,18 @@ section 2). The connector's ceiling is the rule's lines, which it reads with `su
 adds `validate`, `load`, `unload`, `stop`, `save-point`, `restore` and `force-unload`. A
 compromised server or connector reaches no further than the lines the rules grant, at
 most the lifecycle of every agent on its box, which is the console's reach
-(weaver-admin-Spec section 2).
-**The person never reaches admin**: where the connector runs a verb, the cause the
-agent's record carries is the uid sudo reports, the connector's, and which person asked
-stays WeaverWeb's record. gate-con carries no person at all, the gate admitting it like
-any client, by its kernel-checked uid or group against the declaration's allow-list
-(`allowed-uids`, `allowed-gids`). For a file sink, admin-con reads the trace through the
-trace relay admin's start step stands beside it, which admits exactly the one reader the
-agent's `roles.toml` declares, the connector's user, rather than through any grant into
-the territory. **The agent's lifetime is its own, not its connector's**: admin's start
-step moves every constituent into the agent's own root-owned delegated scope, whoever
-invoked the load (`weaver-admin-Spec` section 6.1, #166), so stopping the connector
-leaves its agents running, and an agent stops by admin's `unload` or by stopping its
-scope (the operator contract section 2).
+(weaver-admin-Spec section 2). **The person never reaches admin**: where the connector
+runs a verb, the cause the agent's record carries is the uid sudo reports, the
+connector's, and which person asked stays WeaverWeb's record. gate-con carries no person
+at all, the gate admitting it like any client, by its kernel-checked uid or group
+against the declaration's allow-list (`allowed-uids`, `allowed-gids`). admin-con reads
+the trace from the weaver-admin service, which holds each agent's record until Weaver
+Web takes it (`weaver-admin-operator-contract` section 8.5), rather than through any
+grant into the territory. **The agent's lifetime is its own, not its connector's**:
+admin's start step moves every constituent into the agent's own root-owned delegated
+scope, whoever invoked the load (`weaver-admin-Spec` section 6.1, #166), so stopping the
+connector leaves its agents running, and an agent stops by admin's `unload` or by
+stopping its scope (the operator contract section 2).
 
 **The door contracts carry no principal, and the amendment once predicted here is
 withdrawn.** An earlier form of this section had each connector pass a verified

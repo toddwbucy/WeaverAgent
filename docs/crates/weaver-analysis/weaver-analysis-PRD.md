@@ -19,10 +19,10 @@ same thing.
 
 `weaver-analysis` is **the diagnostic consumer**, a crate outside the agent boundary
 standing in the structural position Weaver Web stands in. It holds both ends of a replay
-and the agent holds neither: it reads a finished record the operator holds, preloads it
-through the state member's second door, and reads the diagnostic-trace the run produces
-off the sink admin opened for the binding. Whether that reading trails the run or runs
-beside it follows the sink's declared shape and is not assumed here, per section 3.
+and the agent holds neither: it reads a finished record from Weaver Web's store,
+preloads it through the state member's second door, and reads the diagnostic-trace the
+run produces from the same store, where it lands as every run's record does. Whether
+that reading trails the run or runs beside it is not assumed here, per section 3.
 Everything downstream of the record is here - the fitting, the projection, the layer
 trajectory, the artifact store, and the reading.
 
@@ -107,13 +107,13 @@ is a different product from a measurement of a run that happened.
 
 ## 3. What it does, in the order it does it
 
-**It reads the operator's record as an operator principal**, over the
-operator's own storage, and parses it. The parse is this crate's, sharing no
-code with the writer, which is the boundary working as intended and is also
-two statements of one shape: `weaver-trace-Spec` section 3 is the authority
-and a divergence is a defect here, per G5. The reader rules of
-`weaver-trace-PRD` section 6 bind this parser in both directions, and section
-6 of that document is where they are argued rather than restated here.
+**It reads the record from Weaver Web's store**, where every run's record lands, per
+`weaver-admin-operator-contract` section 8.5, and parses it. The parse is this crate's,
+sharing no code with the writer, which is the boundary working as intended and is also
+two statements of one shape: `weaver-trace-Spec` section 3 is the authority and a
+divergence is a defect here, per G5. The reader rules of `weaver-trace-PRD` section 6
+bind this parser in both directions, and section 6 of that document is where they are
+argued rather than restated here.
 
 **It derives the diagnostic declaration from the record it parsed, and the
 analyst declares only the diagnostic run's own facts.** Per the operator's
@@ -123,13 +123,14 @@ seed and every tunable the effective sampling and its bounds name, the
 source session's own name - because every value an analyst re-types into a
 declaration is a chance to be correct to memory instead of to the run,
 which is the record-silent-property defect class entering through the
-config file. Four facts stay the analyst's to declare, each for its own
+config file. Three facts stay the analyst's to declare, each for its own
 reason. **Device placement**, because the record deliberately names no
 silicon and a replay on other silicon is a legitimate act the record must
 not forbid. **The readers' elections**, riding the declaration per apex
-section 8, the analyst's question and never the source's property. **The
-diagnostic sink**, the new record's home. **The diagnostic destination session**,
-a name distinct from the source because a new selection creates different holdings.
+section 8, the analyst's question and never the source's property. **The diagnostic
+destination session**, a name distinct from the source because a new selection creates
+different holdings. The new record's home is not the analyst's: the declaration names no
+sink, and the diagnostic-trace streams to Weaver Web's store as every record does.
 The derived declaration and the diagnostic preload name that same destination. A member
 the record does
 not carry and the run under this binding does not read takes the fixed
@@ -157,25 +158,22 @@ the opener can retire any holdings. Missing evidence refuses the claim that need
 never selecting a different rule by default. This crate sends all three and asks nothing
 on this seam.
 
-**It reads the diagnostic-trace off the sink.** The sink is admin's, opened for
-the binding under root by whatever discriminant the declaration named, per
-`weaver-admin-Spec` section 5, and **this charter assumes no discriminant**:
-the operator declares the shape, and whether this crate reads a finished file,
-drains a pipe, or holds a connection follows from that declaration rather than
-from anything here. Whether the reading trails the run or runs beside it
-follows the same way. **No separate diagnostic delivery contract is introduced
-and none is owed**, because a sink's reader is downstream of it rather than a
-party to it, which is the position every consumer of a serving trace already
-occupies, per `weaver-trace-PRD` section 1. **What governs the sink is
-unchanged and reaches both kinds**: the declaration carries `trace-sink` under
-either binding per `weaver-types-Spec` section 2, admin opens it by its
-discriminant and holds its custody per `weaver-admin-Spec` section 5, and
-`weaver-admin-operator-contract` section 3 governs what crosses out and whose
-durability it is. This crate inherits that arrangement rather than standing
-outside it.
+**It reads the diagnostic-trace from Weaver Web's store.** A diagnostic sink is a sink:
+admin's start step hands the worker the weaver-admin service's intake as the sink of
+every run, a diagnostic run's included, per `weaver-admin-Spec` section 5, and the
+service's feed carries the record to Weaver Web, which stores it and decides what is
+kept, per `weaver-admin-operator-contract` section 8.5. **This crate never reads a
+record on the agent's machine.** Whether the reading trails the run or runs beside it
+follows from how Weaver Web serves its store and is not assumed here. **No separate
+diagnostic delivery contract is introduced and none is owed**, because a record's reader
+is downstream of Weaver Web's store rather than a party to the sink, which is the
+position every consumer of a serving trace already occupies, per `weaver-trace-PRD`
+section 1. **What governs the sink is unchanged and reaches both kinds**: the binding's
+kind is no input to the intake, and the operator contract governs what crosses out. This
+crate inherits that arrangement rather than standing outside it.
 
-**Where the sink is a file, the kept record is the capture artifact, and
-this clause is what a kept capture must carry to be one.** Per the cell
+**Where Weaver Web keeps a diagnostic-trace, the kept record is the capture
+artifact, and this clause is what a kept capture must carry to be one.** Per the cell
 this act closes, every member measured before it was papered. **Identity**:
 a capture is a certified diagnostic record, and its identity is the closure
 of what its claim rests on - the source trace it replayed, the declaration
@@ -183,18 +181,18 @@ the driver derived (itself the record's projection plus the analyst's
 three), the device model and code identity the licence clause already
 requires, and the certification outcome in the record's own
 `replay.closed`. An uncertified record is an account and never a capture,
-per the no-second-instrument rule. **Custody**: the operator's, outside the
-agent, on the arrangement the sink already has - admin opens it, the
-operator contract governs what crosses out - and this crate reads it as an
-operator principal like every record. **Dataset shape**: the
+per the no-second-instrument rule. **Custody**: Weaver Web's, outside the
+agent, on the arrangement every record has - the record streams out through the
+weaver-admin service's intake and feed, and the operator contract governs what
+crosses out - and this crate reads it from Weaver Web's store like every record.
+**Dataset shape**: the
 diagnostic-trace's own, per `weaver-diagnostic-Spec`, at whatever density
 the load elected. No second format exists, because a capture is a record
-kept rather than a record converted. **Quota**: the sink shape is the
-operator's retention election - a pipe retains nothing and a file retains
-whole - and this charter adds no ceiling of its own: what bounds keeping is
-the operator's storage, and the discard licence stands wherever
-certification does, a kept capture being the operator declining a licence
-rather than lacking one.
+kept rather than a record converted. **Quota**: what is kept is Weaver Web's
+decision, for a diagnostic-trace as for every record, and this charter adds no
+ceiling of its own: what bounds keeping is Weaver Web's store, and the discard
+licence stands wherever certification does, a kept capture being Weaver Web
+declining a licence rather than lacking one.
 
 **The lens artifact is the fitted transport, versioned against the weights
 it was fitted to and meeting only their captures.** **Identity**: the
@@ -213,12 +211,11 @@ no evaluation number, per the measurement act of 2026-09-01. **Custody**:
 the operator's storage beside the captures, outside the agent, the fit
 never touching the agent at all.
 
-**A pipe-shaped sink retains nothing, and the report is the kept artifact.**
-Per the operator's ruling of 2026-08-30: a diagnostic run whose sink is a pipe
-streams through this crate, the reading is taken as the stream drains, the
-report carries its evidence, and the raw capture is kept nowhere. Retention is
-not this crate's to choose there - the sink's shape made it - so what this
-clause governs is the claim a report may make about what was not kept.
+**A diagnostic-trace that is not kept leaves the report as the kept artifact.**
+Per the operator's ruling of 2026-08-30: where the raw capture is kept nowhere, the
+reading is taken as the record drains, and the report carries its evidence. Retention
+is not this crate's to choose - Weaver Web decides what is kept - so what this clause
+governs is the claim a report may make about what was not kept.
 
 **What licenses the discard is the replay's own certification, stated at the
 exactness the corpus grants each payload and no more.** The token path is
@@ -355,11 +352,11 @@ a sink.
   vocabulary, which `weaver-diagnostic-PRD` section 6 owes to that crate's Spec
   and which is where a terminal event would have to be declared, a serving
   record's `unload` and `session.closed` being that vocabulary's answer rather
-  than a shape this crate may assume carries over. The second is the sink's
-  discriminant, which section 3 states this charter assumes nothing about, so a
-  rule written per shape - what a closed file, a drained pipe, or a dropped
-  connection each mean - would put back the assumption that section withdrew
-  and would make the consumer's reading depend on an operator's declaration.
+  than a shape this crate may assume carries over. The second is how the record
+  reaches this crate from Weaver Web's store, which section 3 assumes nothing
+  about, so a rule written per delivery - what the end of a stored record or of a
+  stream each mean - would put back the assumption that section withdrew and
+  would make the consumer's reading depend on how the record was delivered.
   **The outcomes a marker has to separate are nameable now and are named here
   so the owed act has its criterion**: certified and ended, failed its
   comparison and ended, ended without finishing, and not ended. The first three

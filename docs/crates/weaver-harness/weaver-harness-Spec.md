@@ -563,38 +563,36 @@ still ends it. **The signal follows the thread that forked, not the process**, s
 worker forks its organs from its main thread, which lives for the process, and never
 from a thread that may end while the worker serves. **The worker exits after it answers
 left**, the run being its only purpose, so the run lock admin's `unload` waits on is
-released by its exit together with the member's and the relay's, per `weaver-admin-Spec`
-section 3. **Two descriptors cross the start step's exec into the worker and are the
-worker's to keep**, at the fixed numbers of `weaver-admin-Spec` sections 3 and 6: the
-run lock's open file description at descriptor 9, which it holds for its life and never
-passes on, a description lock being released only when the last descriptor of that
-description closes, and the write end of the trace relay's lifetime pipe at descriptor
-8. **The worker marks both close-on-exec as its first act, before it starts any thread
-or forks anything**, so no organ inherits a writable descriptor to root's lock file or a
-write end that would keep the relay alive, and no window exists in which one could. The
-organs never hold the run lock, being bound to the worker by their death signal instead.
-**The tool executions are bound by the agent's cgroup, not by a death signal**
-(#111): the worker starts in the agent's `run/` cgroup and every organ inherits it, and
-the gate runs each shell in the `tools/` beside it. **`weaver-admin-Spec` section 6.1
-states the mechanism, the containment bound and every path, and this section carries
-only this crate's part**: the worker kills `tools/` when it reads the gate's death and
-again at its unwind, before it answers `Left`, waiting and ending service as 6.1 says,
-a `tools/` that will not empty ending service as an organ death the record cannot hold
-ends it (section 4, a latched record). Its own cgroup it cannot kill, being inside it,
-and admin's run end does.
-**An empty number is skipped and said**: a worker started by hand, or by a stack from
-before the start step, holds nothing at 9 and serves, and it names the absence on its
-standard error, as it names a 9 holding something other than a regular file, so a start
-step that failed to hand the lock across never serves silently. **The instruments are
-perturbation**: an organ stand-in still running after the worker is killed with
-`SIGKILL`, watched to fail when the death signal is not set, and the worker binary
-started with a stand-in lock's description at 9 and a pipe's write end at 8, its
-descriptor table read once it binds, from a user namespace the test owns so the
-non-dumpable worker's table needs no root: the lock is held by the worker alone, both
-numbers carry the close-on-exec flag, and both are released at its death. It is watched
-to fail when the worker closes 9, and the lock frees, and when the first act is dropped,
-and the flags are clear. The worker cannot open root's `0600` file anyway, so the watch
-is on the descriptor it inherited.
+released by its exit together with the member's, per `weaver-admin-Spec` section 3.
+**One descriptor crosses the start step's exec into the worker and is the worker's to
+keep**, at the fixed number of `weaver-admin-Spec` sections 3 and 6: the run lock's open
+file description at descriptor 9, which it holds for its life and never passes on, a
+description lock being released only when the last descriptor of that description
+closes. The trace relay's lifetime pipe at descriptor 8 retired with the relay on the
+operator's approval of 2026-12-17. **The worker marks it close-on-exec as its first act,
+before it starts any thread or forks anything**, so no organ inherits a writable
+descriptor to root's lock file, and no window exists in which one could. The organs
+never hold the run lock, being bound to the worker by their death signal instead. **The
+tool executions are bound by the agent's cgroup, not by a death signal** (#111): the
+worker starts in the agent's `run/` cgroup and every organ inherits it, and the gate
+runs each shell in the `tools/` beside it. **`weaver-admin-Spec` section 6.1 states the
+mechanism, the containment bound and every path, and this section carries only this
+crate's part**: the worker kills `tools/` when it reads the gate's death and again at
+its unwind, before it answers `Left`, waiting and ending service as 6.1 says, a `tools/`
+that will not empty ending service as an organ death the record cannot hold ends it
+(section 4, a latched record). Its own cgroup it cannot kill, being inside it, and
+admin's run end does. **An empty number is skipped and said**: a worker started by hand,
+or by a stack from before the start step, holds nothing at 9 and serves, and it names
+the absence on its standard error, as it names a 9 holding something other than a
+regular file, so a start step that failed to hand the lock across never serves silently.
+**The instruments are perturbation**: an organ stand-in still running after the worker
+is killed with `SIGKILL`, watched to fail when the death signal is not set, and the
+worker binary started with a stand-in lock's description at 9, its descriptor table read
+once it binds, from a user namespace the test owns so the non-dumpable worker's table
+needs no root: the lock is held by the worker alone, 9 carries the close-on-exec flag,
+and the lock is released at its death. It is watched to fail when the worker closes 9,
+and the lock frees, and when the first act is dropped, and the flag is clear. The worker
+cannot open root's `0600` file anyway, so the watch is on the descriptor it inherited.
 
 ```graph
 node: harness-organs-die-with-the-worker
@@ -1494,21 +1492,21 @@ to: harness-decode-end-own-type
 ```
 
 **Enter runs four steps in the charter's order, and the answer is the aggregate.**
-Receive the sink descriptor from the directive's own message and construct the recorder,
-which stands the empty working structure up. The count is one, per the human's ruling of
-2026-08-02: the coordination contract's plural was residue of the retired live view,
-corrected to the singular in the same act as this sentence. **The receive and the
-opening event named here are the serving mechanism's**, `weaver-trace-Spec` section
-5's receive taking the one sink descriptor this Spec builds to and the `load` event
-opening the run and originating its monotonic clock. **The diagnostic mechanism
-presents the same receive and does not reuse that event kind**, per
-`weaver-diagnostic-Spec` sections 5 and 3.2 as of 2026-08-27: the surface
-mirrors, so the descriptor arrives the same way, and the kind set carries no
-`load`, a replay's bracket being its own pair and its clock originating at the
-opening event that pair names. So this paragraph's citation of the serving surface
-reaches the receive under either kind and the event kind under one. What holds under
-either is the count and the descriptor. A serving run opens with load; Diagnostic
-setup stays unrecorded until replay opens its own bracket (section 6.1.1).
+Receive the sink descriptor from the directive's own message, a connection to the
+weaver-admin service's intake (`weaver-admin-Spec` section 5), and construct the
+recorder, which stands the empty working structure up. The count is one, per the human's
+ruling of 2026-08-02: the coordination contract's plural was residue of the retired live
+view, corrected to the singular in the same act as this sentence. **The receive and the
+opening event named here are the serving mechanism's**, `weaver-trace-Spec` section 5's
+receive taking the one sink descriptor this Spec builds to and the `load` event opening
+the run and originating its monotonic clock. **The diagnostic mechanism presents the
+same receive and does not reuse that event kind**, per `weaver-diagnostic-Spec` sections
+5 and 3.2 as of 2026-08-27: the surface mirrors, so the descriptor arrives the same way,
+and the kind set carries no `load`, a replay's bracket being its own pair and its clock
+originating at the opening event that pair names. So this paragraph's citation of the
+serving surface reaches the receive under either kind and the event kind under one. What
+holds under either is the count and the descriptor. A serving run opens with load;
+Diagnostic setup stays unrecorded until replay opens its own bracket (section 6.1.1).
 
 **Which recorder it is follows the kind, and nothing else in the walk does.**
 Both kinds receive a descriptor and author a record into it, per
@@ -1908,26 +1906,26 @@ from: weaver-harness
 to: harness-refused-submission-not-retried
 ```
 
-**Pressure becomes an event, authored by this crate.** The harness reads the
-recorder's queue depth after authoring and, on the crossing of the high-water
-mark, authors the `fault` event naming `FaultCase::RecorderCommitPressure`,
-per `weaver-trace-Spec` section 6, carrying the floor's `fault-report` as
-section 3 states. **The terminal `unload` is the one exception**: the leave reads the
-depth before it authors `unload` and reports any pressure then, and once `unload` is
-authored no event follows, the check after it skipped (`weaver-admin-Spec` section 3,
-I9; section 6 item 6). **After a serving leave's last drain this crate writes one line
-on standard error**, worker.log, a JSON object whose `queue` is `trace`, naming the
-run's peak queue depth as `peak`, the queue's capacity as `depth` and the high-water
-mark as `mark` (`weaver-trace-Spec` section 6, #120). It reaches no event, a diagnostic
-record writes none, and a failed write of it is dropped, never a fault of the leave.
-**The depth is read rather than returned** as of 2026-08-22: it arrived as a `Failure`
-the recorder handed back after the event had already landed, so acting on it meant
-treating a recorded event as a lost one. Nothing on any turn path waits on the sink, per
-`weaver-harness-PRD` section 5, and the working structure's return is the acknowledgment
-the interior proceeds on. The authoring itself is section 3's record and is not restated
-here. **The never-waits property is review's by election,** a double sink that never
-drains reaching it while a turn proceeds, and this suite buying the back-pressure
-measurement section 9 defers instead.
+**Pressure becomes an event, authored by this crate.** The harness reads the recorder's
+queue depth after authoring and, on the crossing of the high-water mark, authors the
+`fault` event naming `FaultCase::RecorderCommitPressure`, per `weaver-trace-Spec`
+section 6, carrying the floor's `fault-report` as section 3 states. **The terminal
+`unload` is the one exception**: the leave reads the depth before it authors `unload`
+and reports any pressure then, and once `unload` is authored no event follows, the check
+after it skipped (`weaver-admin-Spec` section 3, I9; section 6 item 6). **After a
+serving leave's last drain this crate writes one line on standard error**, worker.log, a
+JSON object whose `queue` is `trace`, naming the run's peak queue depth as `peak`, the
+queue's capacity as `depth` and the high-water mark as `mark` (`weaver-trace-Spec`
+section 6, #120). It reaches no event, a diagnostic record writes none, and a failed
+write of it is dropped, never a fault of the leave. **The depth is read rather than
+returned** as of 2026-08-22: it arrived as a `Failure` the recorder handed back after
+the event had already landed, so acting on it meant treating a recorded event as a lost
+one. Nothing on a turn path waits on the sink but at the two points the hold's paragraph
+below names, per `weaver-harness-PRD` section 5, and the working structure's return is
+the acknowledgment the interior proceeds on. The authoring itself is section 3's record
+and is not restated here. **The property is review's by election,** a double sink that
+never drains under `mark_gap` reaching it while a turn proceeds, and this suite buying
+the back-pressure measurement section 9 defers instead.
 
 ```graph
 node: harness-nothing-waits-on-the-sink
@@ -1939,13 +1937,34 @@ from: weaver-harness
 to: harness-nothing-waits-on-the-sink
 ```
 
+**The service's hold is read at a turn's start**, on the operator's approval of
+2026-12-17. The sink is a connection to the weaver-admin service's intake, and the
+service sends on it only `{"hold":{}}` and `{"go":{}}` (`weaver-admin-harness-contract`
+section 5). A run starts unheld. This crate reads the sink on a thread of its own and
+keeps one flag: `hold` sets it and `go` clears it. **Where the flag is set, the serve
+loop begins no new turn**: a frame the gate admits waits as a held frame does and is
+served after `go`, a turn already running goes on to its close, and every directive, a
+leave among them, is heard as before. **A graceful leave's wind-down turn may begin
+while held**: it is the leave's, not new work from the world, and its records wait only
+at the full buffer, under the leave's shared deadline (section 6), so a hold never stops
+an unload. A line that is neither, or that does not parse, is a `fault` record and
+changes nothing. The sink's end, read as the service closing it, changes nothing here
+either: the next record's write fails, and the latch below ends service. **A turn waits
+on the record at two points and no others**: before it begins, while the service holds
+the agent (`hold` until `go`), and inside it, at a record's submit, only where the
+service has stopped reading past its full buffer and the recorder's queue has filled
+behind it (`weaver-trace-Spec` section 6). Both arise under the `hold` setting alone:
+under `mark_gap` the service never holds and never stops reading, and no turn waits
+(`weaver-admin-operator-contract` section 8.5.2). The second is a turn that outruns the
+8 MiB the service leaves for the turn running: it waits there rather than losing a line.
+
 **The record holds, or service ends**, on the Planner's ruling of 2026-10-09 (#116).
 The trace is the deliverable, so a record the run cannot serve on without is authored
 or service ends; a record that is truly best-effort says why at its site; and the
 record's ending is the evidence. **A failed authoring is latched on the record**,
 whatever failed:
-- the writer's failure, met at the next submission or drain, since nothing on a turn
-  path waits on the sink;
+- the writer's failure, met at the next submission or drain, since a submission does not
+  wait for its write;
 - a submission refused on its own (`RefusedOnSubmit`, or an event outside the
   diagnostic vocabulary) with the writer sound;
 - a diagnostic write, whose drain is vacuous;
@@ -3460,17 +3479,16 @@ and no one else does. Neither is read from the deployment, so the record cannot 
 with what ran. A third member that is not an election joins on 2026-09-04: the
 declaration's digest, which admin computed at the inventory and the enter carries, so
 the record names what the run was built from without this crate reading a file, per
-issue #435. The boundary file's digest and the load's cause join as of 2026-10-03
-(#50) by the same route, each copied from the enter and the boundary's marked boundary
-and never constitution, per `weaver-trace-Spec` section 3, which this crate copies and
-does not compute. **No prompt digest joins them**, on the operator's ruling of
-2026-10-06 (#1): the prompt is state, and the record of it is the turnless
-`message.system` event the `Seeding` run authors, the `recall` of the identity ask at
-each load, and the lineage the `load` event names. **The seated prompt's digest is the
-identity recall's `seated`**, on the operator's ruling of 2026-11-18 (#617), and not a
-member of this declaration: every member here is copied from the enter before the
-member is asked what to seat, and the digest is this crate's own, taken from the bytes
-the open seats, per section 6.1.
+issue #435. The load's cause joins as of 2026-10-03 (#50) by the same route, copied from
+the enter, per `weaver-trace-Spec` section 3, which this crate copies and does not
+compute. **No prompt digest joins them**, on the operator's ruling of 2026-10-06 (#1):
+the prompt is state, and the record of it is the turnless `message.system` event the
+`Seeding` run authors, the `recall` of the identity ask at each load, and the lineage
+the `load` event names. **The seated prompt's digest is the identity recall's
+`seated`**, on the operator's ruling of 2026-11-18 (#617), and not a member of this
+declaration: every member here is copied from the enter before the member is asked what
+to seat, and the digest is this crate's own, taken from the bytes the open seats, per
+section 6.1.
 
 **The `Seeding` run's prompt is authored through the identity door, one turnless
 `message.system` of the enter's text**, per section 6.1 and `weaver-trace-PRD` section
@@ -4235,6 +4253,11 @@ latched by a submission refused on its own while the writer is sound. Each test 
 watched to fail when its reader's read is removed. The latch is pinned the same way,
 and fails when it is never set.
 
+**The hold is read at a turn's start** (section 4). A test hands the worker a socket
+pair as its sink, writes `hold` on the far end, and sends a frame through a double gate:
+no turn begins until the test writes `go`, a turn already running closes, and a line
+that is neither is a `fault` record. It is watched to fail when the flag is never read.
+
 **The in-run event table is enforced by a decision function and its table**, on the
 operator's agreement of 2026-10-09 recorded on #1, owed by the lifecycle act's code.
 `weaver-admin-Spec` section 3's transitions for events inside a run (state x dialer
@@ -4547,10 +4570,12 @@ Each names what settles it, and none is this Spec's to settle alone.
   arrived owed its certification. The two criteria partition by binding and
   neither widens the other. `diagnostic-replay-loop` section 2 was the
   creditor and its entry clears with this act.
-- **The tee back-pressure election.** Blocking, shedding marked, or detaching
-  marked, per `weaver-admin-operator-contract` section 3. A measurement
-  against a real consumer at a real rate, taken with the queue's high-water
-  mark of `weaver-trace-Spec` section 12, the two settling together.
+- **The tee back-pressure election, settled 2026-12-17 and recorded here as closed.**
+  The weaver-admin service holds the stream for Weaver Web and, past its buffer, holds
+  new turns or marks the gap, as Weaver Web set it (`weaver-admin-operator-contract`
+  section 8.5.2), and section 4 reads the hold. The buffer's default is unmeasured: a
+  measurement against a real consumer at a real rate stays owed, taken with the queue's
+  high-water mark of `weaver-trace-Spec` section 12.
 - **The fault payload's shape is closed.** The case set closed across all
   three organs on 2026-08-02 and the shape landed at `weaver-trace-PRD`
   section 3.2 as the floor's `fault-report`, so section 3's fault path is
@@ -4570,17 +4595,13 @@ Each names what settles it, and none is this Spec's to settle alone.
   the crate links no parser: admin reads the file at its inventory and what this crate
   receives is the enter, the sink's descriptor, and the loop's path on the worker's
   vector, per `weaver-admin-Spec` section 4. The tool set returns as the shell's grant
-  on the enter (#29), admin reading the declaration, and the permission mode is
-  retired.
-  **The sink half of this item closed the same date, per issue #311**: the config's
-  `trace-sink` field names the sink and the charter has the agent never told the name,
-  and the two never disagreed, because the charter's own descriptor paragraph scopes
-  them. The harness never resolves a trace path, the descriptor is opened by an admin
-  principal and crosses the coordination socket with `SCM_RIGHTS`, and
-  `weaver-admin-Spec` section 5 asserts the one open site the path dies at, so the field
-  is admin's to read and `weaver-types-Spec` section 2 now names it so. The kernel's
-  search-bit lock stands between knowledge and reach either way, and nothing here
-  retains the field because nothing here ever receives it.
+  on the enter (#29), admin reading the declaration, and the permission mode is retired.
+  **The sink half of this item closed the same date, per issue #311**, and the
+  declaration names no sink since the operator's approval of 2026-12-17
+  (`weaver-types-Spec` section 2). The harness never resolves a trace path: the
+  descriptor is a connection admin's start step opens to the weaver-admin service's
+  intake, and it crosses the coordination socket with `SCM_RIGHTS` (`weaver-admin-Spec`
+  section 5).
 - **Registered-service dispatch.** Blocked with `tool-trait`, per `weaver-traits-PRD`
   section 3.1. The shell's dispatch is chartered (section 6) and its election and
   confinement are #29's, and the permission-mode enforcement point is retired with the

@@ -120,16 +120,16 @@ is not, and binds under this member's own territory, the credential judgment of 
 
 **The run lock's description arrives with the process too, and the member keeps it for
 its life**, per `weaver-admin-Spec` section 3 on the Planner's ruling of 2026-10-03 on
-#72: admin takes the run lock before it forks anything, and the member, like the worker
-and the trace relay, inherits that open file description at descriptor 9, the number
-`weaver-admin-Spec` section 3 fixes for every constituent, so the agent counts as
-running while the member lives, and a load killed before its worker starts leaves the
-member findable by the next. **The member marks that descriptor close-on-exec as its
-first act and never closes it or passes it on**: it reads nothing through it and writes
-nothing, holding it being the whole of its use, and it closes no descriptor it was not
-told about, so no sweep of unknown numbers can drop it. Where the number holds no
-descriptor, a hand-run member's case, there is nothing to keep and the member serves
-as it would, naming the absence on its standard error so it is never silent.
+#72: admin takes the run lock before it forks anything, and the member, like the worker,
+inherits that open file description at descriptor 9, the number `weaver-admin-Spec`
+section 3 fixes for every constituent, so the agent counts as running while the member
+lives, and a load killed before its worker starts leaves the member findable by the
+next. **The member marks that descriptor close-on-exec as its first act and never closes
+it or passes it on**: it reads nothing through it and writes nothing, holding it being
+the whole of its use, and it closes no descriptor it was not told about, so no sweep of
+unknown numbers can drop it. Where the number holds no descriptor, a hand-run member's
+case, there is nothing to keep and the member serves as it would, naming the absence on
+its standard error so it is never silent.
 
 A binary built without a compiled store engine performs the run-lock first act,
 then reports StoreUnavailable on standard error and exits unsuccessfully. An absent

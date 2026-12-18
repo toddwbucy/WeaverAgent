@@ -113,14 +113,13 @@ Three levels, strictly nested. Session over run over turn.
 
 A **session** is opened by the load event of its first run, there being no
 `session.started`, per `weaver-trace-PRD` section 3.1. Admin resolves the session
-identity and opens the stream's sink under root before any run
-exists, per `weaver-admin-PRD` section 4.1, and the sink is a connection rather
-than the session. A sink connected and never written was never a session at all. A
-session spans runs in the stream's account, and what a later run holds of it is
-the enter cell `weaver-admin-PRD` section 10 names. `session.closed` is in the
-merged kind set with its shape proposed at `weaver-admin-PRD` section 4.4, its
-ordering is the open cell in section 7, and nothing in the basic loop depends on
-the answer.
+identity and connects the stream's sink, the weaver-admin service's intake, under root
+before any run exists, per `weaver-admin-PRD` section 4.1, and the sink is a connection
+rather than the session. A sink connected and never written was never a session at all.
+A session spans runs in the stream's account, and what a later run holds of it is the
+enter cell `weaver-admin-PRD` section 10 names. `session.closed` is in the merged kind
+set with its shape proposed at `weaver-admin-PRD` section 4.4, its ordering is the open
+cell in section 7, and nothing in the basic loop depends on the answer.
 
 A **run** is the agent's life. The load event opens it and the unload event closes
 it. One run, bookended, with its turns inside. Runs are monotonic under admin's
@@ -199,16 +198,15 @@ declares the whole interior, Gate included, per `weaver-agent-PRD` section 6
 as amended 2026-08-24, and the walk below is that kind's. A diagnostic
 binding runs a different loop, owed to its own document.
 
-**Enter the run.** Admin resolves the session, opens the stream's sink under its
-own principal, and directs the harness to enter, supplying the session identity,
-the run reference, the trace descriptor, the
-model binding, and the gate instruction. The harness never resolves a path and
-never learns a name. It crosses once, in this directive, and is not
-re-sent, revoked, or replaced. The harness stands up an empty working structure,
-authors its load event, which is the run opening, asks the SPU to admit
-the model binding it was handed, and starts Gate last. It answers ready only when
-every step of that fan-out has confirmed, or it refuses naming where the fan-out
-stopped, so that admin rolls back without asking a second question. Per contract
+**Enter the run.** Admin resolves the session, connects the stream's sink, the
+service's intake, under its own principal, and directs the harness to enter, supplying
+the session identity, the run reference, the trace descriptor, the model binding, and
+the gate instruction. The harness never resolves a path and never learns a name. It
+crosses once, in this directive, and is not re-sent, revoked, or replaced. The harness
+stands up an empty working structure, authors its load event, which is the run opening,
+asks the SPU to admit the model binding it was handed, and starts Gate last. It answers
+ready only when every step of that fan-out has confirmed, or it refuses naming where the
+fan-out stopped, so that admin rolls back without asking a second question. Per contract
 section 3 and `weaver-admin-PRD` section 4.1.
 
 **Leave the run.** Admin directs the harness to leave. The harness interrupts a tool
@@ -264,30 +262,33 @@ The trace is a recorder, not a bus. The harness hands it content and nothing
 downstream reads its input out of it. The decoder reads from the harness. The
 trace witnesses the traffic, it does not carry it.
 
-One emission, one rendering, two holders, per `weaver-harness-PRD` section 5 and
-the working-structure ruling of 2026-08-01. The harness authors each event once,
-the durable event schema is the only schema, and the working structure holds the
-same canonical NDJSON the stream carries, so nothing is derived and nothing can
-diverge. Admission precedes the fan-out per
-`weaver-trace-PRD` section 4.2: one rendering reaches both sinks in the same act,
-the working structure lands first and is the acknowledgment, and the stream side
-trails by the writer's queue with no cadence to elect and no window to tune.
-It may never shed silently. Nothing on the turn path waits on the sink, and a slow
-or failing sink never slows the interior read. There is no second representation
-and no view this program takes responsibility for: a consumer who wants rows, an
-index, or a front end
-builds one on the output exiting admin, on the consumer's own compute, and if
-accountability matters to that consumer they hash the stream as it lands, before
-they persist it, on their own hardware.
+One emission, one rendering, two holders, per `weaver-harness-PRD` section 5 and the
+working-structure ruling of 2026-08-01. The harness authors each event once, the durable
+event schema is the only schema, and the working structure holds the same canonical
+NDJSON the stream carries, so nothing is derived and nothing can diverge. Admission
+precedes the fan-out per `weaver-trace-PRD` section 4.2: one rendering reaches both
+sinks in the same act, the working structure lands first and is the acknowledgment, and
+the stream side trails by the writer's queue with no cadence to elect and no window to
+tune. It may never shed silently. A failing sink never slows the interior read, and the
+turn path waits on the sink only under the service's `hold` setting, at two points:
+before a turn, while the service holds the agent, and inside one, where the service has
+stopped reading past its full buffer and the recorder's queue has filled
+(`weaver-harness-Spec` section 4). There is no second representation and no view this
+program takes responsibility for: Weaver Web builds the rows, the index or the front end
+it wants on the output exiting admin, and the service chains each line to the line
+before it by sha256, so Weaver Web checks the stream as it lands
+(`weaver-admin-operator-contract` section 8.5.1).
 
-The record moved, by ruling. Durability is the operator's as of 2026-08-01, the
-program's obligation ending at the tee, per `weaver-admin-operator-contract`
-section 3, and the record is what the stream accumulates on the operator's side of
-the sink. When the memory round comes, memory returns as a new socket peer under
+The record moved, by ruling. The program owns no record as of 2026-08-01, its
+obligation ending at the tee, and on the operator's approval of 2026-12-17 the record is
+what the stream accumulates in Weaver Web: the weaver-admin service holds each line in
+RAM until Weaver Web has stored it, and a line not yet taken is lost where the service
+stops or dies or the machine loses power (`weaver-admin-operator-contract` sections 8.5
+and 8.5.5). When the memory round comes, memory returns as a new socket peer under
 its own contract, per `weaver-agent-PRD` sections 5.1 and 9, and what it consumes is
-that round's question, answered against operator-held storage per the enter cell
+that round's question, answered against the record Weaver Web holds per the enter cell
 `weaver-admin-PRD` section 10 holds. The stream is the framework's obligation.
-Everything after the sink is the consumer's.
+Everything after the service is Weaver Web's.
 
 ## 6. The harness
 
@@ -342,12 +343,14 @@ Each cell names the ruling or measurement it awaits.
   The trace semantics were settled either way and are unchanged, the turn
   closing with the reason marked. Recorded as closed rather than deleted,
   this document's cells naming what settled them.
-- **Tee back-pressure.** The tee has two sinks, the RAM working structure and the
-  output stream, and the RAM copy always lands. The option space narrowed when the
-  tee promise merged: `weaver-admin-operator-contract` section 3 makes a silent
-  drop contractually impossible, so the election is between blocking the emitter,
-  shedding with the gap marked in the stream, and detaching with the detachment
-  marked. Which one is a spec-seat measurement against a real consumer at a real
-  rate.
+- **Tee back-pressure is closed.** The tee has two sinks, the RAM working structure and
+  the output stream, and the RAM copy always lands. Past the sink the election is the
+  weaver-admin service's full-buffer setting, which Weaver Web owns for each agent:
+  `hold`, the default, which holds the worker and loses nothing while the service stands
+  but at an unload that outlasts its deadline, or `mark_gap`, which drops with the gap
+  marked in the stream (`weaver-admin-operator-contract` sections 8.5.2 and 8.5.4), on
+  the operator's approval of 2026-12-17. A silent drop stays impossible. Weaver Web sets
+  each agent's buffer size under the service's ceiling, whose default waits on a
+  measurement at a real rate.
 - **Streaming and partial turns.** Content-shaped and deferred. Carried here so
   the cell has one home, and it awaits the memory round's architecture pass.

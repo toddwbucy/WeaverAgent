@@ -164,12 +164,15 @@ One authored event moves through four steps, in this order, always.
    stream writer in the same act, and the assigned sequence returns to the harness.
 
 **The order is the guarantee.** Admission precedes the fan-out, so neither
-materialization can hold an event the other refused, and the account the operator
+materialization can hold an event the other refused, and the account Weaver Web
 accumulates is the same admitted events the harness reasons over.
 
 The working structure lands first and is the acknowledgment. The stream trails by
 the depth of the writer's queue, per `weaver-trace-PRD` section 4.2, and process
-death forfeits whatever that queue still held.
+death forfeits whatever that queue still held. Past the sink, the weaver-admin service
+holds each line in RAM until Weaver Web takes it, and a line not yet taken is lost where
+the service stops or dies or the machine loses power (`weaver-admin-operator-contract`
+section 8.5.5).
 
 ## 3. What the harness owes
 
@@ -334,9 +337,10 @@ last stream-write error when one exists. The queue depth is reported rather than
 bounded, because the bound is the deployment's and not the recorder's.
 
 **No silent loss.** When the stream cannot keep pace, the recorder surfaces the
-pressure rather than absorbing it, a write that fails under a live process is named,
-and what may happen next is the marked election of `weaver-admin-operator-contract`
-section 3. It never drops an admitted event quietly. A tail forfeited to process
+pressure rather than absorbing it, and a write that fails under a live process is
+named. What happens past the sink under a full buffer is the service's setting,
+`hold` or a `gap` the service marks (`weaver-admin-operator-contract` sections 8.5.2
+and 8.5.4). It never drops an admitted event quietly. A tail forfeited to process
 death is outside this obligation, because the process that would report it is the
 one that died.
 
@@ -359,7 +363,8 @@ crate's Spec.
   conflict with. A duplicate sequence is reachable on read, where section 4 checks
   for it, and that is a different failure.
 - **Commit failed.** The event was admitted and the stream writer could not hand it
-  to the sink. The session is failed rather than continued.
+  to the sink, as where the weaver-admin service stopped or died and ended the run's
+  intake. The session is failed rather than continued.
 **Commit pressure is not among them, as of 2026-08-22.** The stream failing
 to keep pace while the sink stays writable is a condition of the recorder
 rather than an outcome of a submission: the event was admitted, it reached
@@ -376,7 +381,7 @@ failure and stays one, under commit failed.
   the resolution:** fail loudly. It must never continue against a silently stale
   present, and there is no record to rebuild from since the cut of 2026-08-01.
 - **Write target unusable.** A handle is closed, is not writable, or does not
-  satisfy the required flags.
+  satisfy the required flag.
 
 Three entries left this vocabulary with the cut of 2026-08-01, unload divergence,
 record invalid on read, and resume refused, each presupposing a program-owned record
@@ -394,7 +399,9 @@ custody boundary, and its existence is the defect regardless of who calls it.
 
 **The harness may not reach the sink directly.** It writes through the recorder
 and reads through the working structure. It does not open, seek, or inspect what
-stands behind the handle, and it holds no path with which it could.
+stands behind the handle, and it holds no path with which it could. The one thing it
+reads from the sink is the service's two flow lines, `hold` and `go`
+(`weaver-admin-harness-contract` section 5), which carry nothing of the record.
 
 **Neither may write a second authoritative representation.** Derived views are
 permitted when they name the committed source range they represent and do not claim

@@ -208,7 +208,7 @@ became a turn at all.
 
 **They are labels and not keys to anything.** Neither admits a client to any
 seam, every seam authenticating by peer credential and none accepting a name as
-a reason, and neither reaches the record, which is the operator's on the far
+a reason, and neither reaches the record, which streams to Weaver Web on the far
 side of a sink this boundary never touches. What crosses is the ability to
 refer.
 

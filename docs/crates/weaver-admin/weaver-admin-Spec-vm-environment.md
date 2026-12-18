@@ -141,19 +141,21 @@ section 7.
 
 Per `weaver-admin-PRD` sections 2, 4.1 and 7.5.
 
-**Admin opens the sink and hands the descriptor to the worker**, under root, per the
-charter's section 2 and load step 4. `weaver-admin-Spec` section 5 represents the open
-for each kind of sink.
+**Admin hands the worker its record's sink**, under root, per the charter's section 2
+and load step 4. Admin's start step connects to the weaver-admin service's socket under
+the purpose `intake` and hands the connected socket to the worker, per
+`weaver-admin-Spec` section 5. No trace is written to a disk of the machine.
 
-**The trace goes where it is declared**, on the operator's ruling of 2026-11-15, per the
-charter's section 7.5. The operator chooses the destination on Weaver Web's declaration
-page when the agent is created, and it may be `/dev/null`. A file sink's directory stays
-one that no principal of the agent can write or replace, and the open follows no link.
+**The trace streams to Weaver Web**, on the operator's approval of 2026-12-17. The
+service holds each agent's untaken lines in a fixed buffer in RAM, and the admin
+connector carries them to Weaver Web, which decides what is kept. The agent has no
+switch that turns its trace off, no sink that discards it and no retention setting.
+This replaces the ruling of 2026-11-15 that the operator chose the trace's destination
+when the agent was created. `weaver-admin-operator-contract` section 8.5 states the
+feed, the buffer, the full-buffer setting and what is lost when the service or the
+machine stops.
 
-This document elects nothing new for the handoff. `weaver-admin-Spec` sections 5 and 9,
-`weaver-types-Spec` section 2 and `weaver-admin-operator-contract` sections 3 and 5
-still hold the sink to the agent's territory, and the act that changes them, "the trace
-goes where it is declared", is registered in the charter's section 11.
+This document elects nothing new for the handoff.
 
 ## 6. What is enforced, and by which instrument
 

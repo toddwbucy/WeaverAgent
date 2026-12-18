@@ -403,16 +403,14 @@ from: weaver-analysis
 to: analysis-declaration-derives-from-the-record
 ```
 
-**Four members are the analyst's inputs and three take fixed values.**
-Device placement, the readers' elections, the diagnostic sink, and the distinct
-diagnostic destination arrive from the invocation, per the charter's four exceptions.
-**The sink's
-input carries its shape and not only its name**: the charter has this
-crate assume no discriminant, so the analyst who elects a pipe is electing
-that the run retains nothing and the reading is taken as the stream
-drains, and the analyst who elects a file is declining that licence and
-keeping a capture. A derivation that could only write one shape would
-make that election the crate's rather than the operator's. `binding-kind` is
+**Three members are the analyst's inputs and three take fixed values.**
+Device placement, the readers' elections, and the distinct diagnostic destination
+arrive from the invocation, per the charter's three exceptions. **The derivation writes
+no sink**: the declaration's `trace-sink` is retired and a declaration that names it
+refuses `ConfigInvalid`, because every run's record, a diagnostic run's included,
+streams through the weaver-admin service's intake and feed to Weaver Web's store, per
+`weaver-admin-operator-contract` section 8.5, and what is kept is Weaver Web's decision.
+`binding-kind` is
 `diagnostic` by construction, `tool-set` takes the empty list, and
 `permission-mode` takes `ask` - the fixed values for members the record
 does not carry and a run under this binding never reads, stated here so
@@ -681,11 +679,11 @@ from: weaver-analysis
 to: analysis-gates-on-the-stated-outcome
 ```
 
-**Where the sink is a pipe the reading drains it and keeps nothing but the
-report**, per the charter's section 3 as amended on the operator's ruling of
+**Where the record is read as a stream the reading drains it and keeps nothing but
+the report**, per the charter's section 3 as amended on the operator's ruling of
 2026-08-30. The stream is read once in landing order, the report carries the
 evidence it rests on, and no member of this crate retains the drained bytes:
-retention was the sink shape's to give and it did not, and the charter
+retention is Weaver Web's to give and never this crate's, and the charter
 carries the licence, the certification's exactness per payload, and the
 bound. **What the licence's members gate is the claim and never the drain**: the
 report names the device model and the code identity the evidence came from -
@@ -859,7 +857,7 @@ storage.
 
 **On a stream the analyst names the positions, and the default spread is the file's
 alone.** A spread over the whole record cannot be chosen without the whole record, and a
-reader that buffered to find one would have kept what the pipe exists not to keep, so a
+reader that buffered to find one would have kept what a stream is read not to keep, so a
 stream with no named positions refuses rather than silently retaining. **The file's
 default spread is eight positions**, defined here since 2026-09-04 because the clause
 named one and nothing defined it, which left the file branch refusing with an empty
@@ -1075,8 +1073,9 @@ the rest of the code identity are the operator's, per the charter's section 3, w
 already has this crate read the device model from a deposit to bound a licence.
 
 **The deposit is named by the invocation and never found beside the record.** **A rule
-that looked beside the record would name nothing on a pipe**, which section 5 above
-licenses as a sink shape, so the caller names it or names none. **The signals
+that looked beside the record would name nothing on a stream**, which section 5 above
+licenses as an input, nor in Weaver Web's store, where the record lands with no deposit
+beside it, so the caller names it or names none. **The signals
 invocation takes the deposit's path beside the record's**, which is the shape a caller
 names one in, and `src/deposit.rs` reads it. The invocation accepts `--deposit`
 for file and pipe input alike. `tests/driver.rs` watches a valid named deposit
@@ -1116,13 +1115,14 @@ from: weaver-analysis
 to: analysis-summary-reports-the-run-and-its-conditions
 ```
 
-**How this crate reaches the sink follows the operator's declaration and not this
-document.** The charter's section 3 assumes no discriminant, so this crate takes a
-byte stream from its invocation and reads records off it, and whether that stream
-is a finished file, a drained pipe, or a held connection is the operator's
-arrangement. **What this document refuses to do is elect per shape**, which would
-put back the assumption the charter withdrew and make a consumer's reading depend
-on how an operator declared a sink.
+**This crate reads a record from Weaver Web's store and never on the agent's
+machine.** Every run's record, a diagnostic run's included, streams from the worker
+through the weaver-admin service's intake and feed to Weaver Web, which stores it, per
+`weaver-admin-operator-contract` section 8.5. This crate takes a byte stream from its
+invocation and reads records off it, and how that stream is drawn from Weaver Web's
+store is owed to this crate's owner and not elected here. **What this document refuses
+to do is elect per delivery**, which would put back the assumption the charter
+withdrew and make a consumer's reading depend on how a record reached it.
 
 ## 6. What is enforced, and by which instrument
 

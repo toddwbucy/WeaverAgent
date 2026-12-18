@@ -25,14 +25,14 @@ binds no socket, and holds no cognition.
 **It is not a floor crate.** The floor is `weaver-traits` and `weaver-types`, which
 every domain draws from and none contains. This crate has one caller. The harness
 authors every event and no other crate submits one, and a reader of a finished record is
-downstream of a file rather than a party to this crate. An earlier reading grouped it
-with the floor, and that grouping is residue from before sole-writer collapsed the
-five-party trace seam to two. Depending on nothing is what this crate has in common with
-the floor. Being drawn by everything is what it does not. The no-dependency claim
-survives contact with the message kinds only because their payloads are opaque here,
-which section 3 states rather than assumes. It defines what an event is, renders each
-one to canonical form once, holds that rendering in RAM as the working structure,
-and hands the same rendering to the outbound stream.
+downstream of Weaver Web's store rather than a party to this crate. An earlier reading
+grouped it with the floor, and that grouping is residue from before sole-writer
+collapsed the five-party trace seam to two. Depending on nothing is what this crate has
+in common with the floor. Being drawn by everything is what it does not. The
+no-dependency claim survives contact with the message kinds only because their payloads
+are opaque here, which section 3 states rather than assumes. It defines what an event
+is, renders each one to canonical form once, holds that rendering in RAM as the working
+structure, and hands the same rendering to the outbound stream.
 
 ```graph
 node: weaver-trace
@@ -78,7 +78,7 @@ drawn against, as revised on the operator's ruling of 2026-10-02: what carries a
 runs and sessions is state management's holdings, under custody and through save
 points, per `weaver-state-PRD` sections 3 and 4, never the working structure or the hot
 cache, which begin empty at every run. The stream's account of the session accumulates
-on the operator's side, and the holdings are rebuildable from it.
+in Weaver Web, and the holdings are rebuildable from it.
 
 ### 2.2 The session has two materializations
 
@@ -101,19 +101,21 @@ property this crate exists to protect requires that guarantee to be architectura
 not a promise that everyone agreed to keep.
 
 The **stream** is the session's outbound account: the same admitted events in the
-same canonical NDJSON form, one event per line, in order, written to the sink the
-operator declares and `weaver-admin` connects at load. Durability is the operator's,
-per `weaver-admin-operator-contract` section 3, and the program holds nothing of the
-stream once it has left the writer.
+same canonical NDJSON form, one event per line, in order, written to the sink
+`weaver-admin` connects at load, a connected socket into the standing weaver-admin
+service's intake. The service holds each line in RAM until Weaver Web has stored it,
+and the agent's machine keeps no copy on disk, per `weaver-admin-operator-contract`
+section 8.5. The program holds nothing of the stream once it has left the writer.
 
-**The session record is what the stream accumulates, and the operator owns it.**
+**The session record is what the stream accumulates, and Weaver Web keeps it.**
 The name survives the ruling of 2026-08-01 because the thing it names survives: an
 append-only, sequence-faithful, canonical account of the session, outliving process
-and run both. What changed is custody. The record lives on the operator's side of
-the sink, in whatever storage that operator's tooling keeps, and the program neither
-reads it back nor vouches for what stands behind the descriptor. The agent has no
-path to the sink, per `weaver-harness-PRD` section 5, so the custody that matters,
-the agent's exclusion from its own account, does not depend on who persists it.
+and run both. What changed is custody. The record lives past the sink: the service
+holds it only until Weaver Web has taken it, and Weaver Web stores it and decides what
+is kept, on the operator's approval of 2026-12-17. The program neither reads it back
+nor vouches for what stands behind the descriptor. The agent has no path to the sink,
+per `weaver-harness-PRD` section 5, so the custody that matters, the agent's exclusion
+from its own account, does not depend on who persists it.
 
 ```graph
 node: session-record
@@ -471,8 +473,8 @@ the control loop's first act. `fault` is
 the fourteenth, added under that rule by the fault-carrier ruling of 2026-08-01:
 the stream is the program's one fault carrier, so a fault the worker survives is an
 event like every other, recorded whenever it occurs because a fault absent from an
-account would be the silently partial record this charter forbids. The
-operator's tooling keys on it from the stream and comes back through the operator
+account would be the silently partial record this charter forbids. Weaver
+Web keys on it from the stream and comes back through the operator
 surface with a verb. Its payload names the raising organ and carries what that
 organ reported, and the case set behind it is deferred to the token workflow with
 the organs' own charters, per `weaver-spu-PRD` section 10.
@@ -633,16 +635,17 @@ the stack is remembered. The record is the canonical form and a save point is a 
 what its replay produces, so the load event is where the conditions and the lineage of a
 session's state are read.
 
-**The record declares the boundary apart from the constitution, and says who changed the
-agent**, on the operator's rulings of 2026-10-03 on #50 and #63. The constitution, what
-shapes what happens inside the agent, is the declaration and the facts above, and it is
-the tuple. The boundary, who may read the agent from outside, is the agent's boundary
-file, and the `load` event carries its digest as a separate member marked boundary, so
-every run declares the boundary it was loaded under without that file joining the tuple.
-A verb that changes the agent, a load, an unload or a stop that closes a turn, is
-recorded with its cause, the uid sudo reports, and which person asked is WeaverWeb's
-record and never this one. The harness writes all of it from facts admin hands over, and
-boundary activity that changes nothing in the agent stays in admin's operations log.
+**The record says who changed the agent**, on the operator's rulings of 2026-10-03 on
+#50 and #63. The constitution, what shapes what happens inside the agent, is the
+declaration and the facts above, and it is the tuple. No file of the agent's names who
+may read it from outside: the record's one reader on the agent's machine is the
+weaver-admin service, which carries it to Weaver Web (`weaver-admin-operator-contract`
+section 8.5), so the boundary file and the `load` event's digest of it retired on the
+operator's approval of 2026-12-17. A verb that changes the agent, a load, an unload or a
+stop that closes a turn, is recorded with its cause, the uid sudo reports, and which
+person asked is WeaverWeb's record and never this one. The harness writes all of it from
+facts admin hands over, and activity that changes nothing in the agent stays in admin's
+operations log.
 `weaver-trace-Spec` section 3 carries the members.
 
 **The prompt is not such a fact, because it is state**, on the operator's ruling of
@@ -1013,19 +1016,22 @@ protocol is the reserved slot apex section 9 forbids.
 
 ### 4.1 Open
 
-The sink is opened by `weaver-admin` under root, the role's principal, per
-`weaver-admin-operator-contract` section 3, and the descriptor is passed to a worker
-that has held the agent uid from its first instruction, because admin's start step
-drops before the exec and there is no drop of the worker's to order, per
+The sink is connected by `weaver-admin` under root, the role's principal: admin's start
+step connects to the weaver-admin service's socket under the purpose `intake`, per
+`weaver-admin-Spec` section 5, and the connected socket is passed to a worker that has
+held the agent uid from its first instruction, because admin's start step drops before
+the exec and there is no drop of the worker's to order, per
 `weaver-admin-harness-contract` section 2. The receiving uid confers nothing either
 way: a descriptor crossing a Unix socket is a capability and the kernel rechecks no
 permission at receipt. `weaver-admin` resolves which session is being loaded. The
-harness never learns a path or a sink's nature.
+harness never learns a path, and the service sends it nothing on the sink but the two
+flow lines of `weaver-admin-harness-contract` section 5, so the agent cannot read its
+record back.
 
 **Every run begins empty.** The working structure starts with nothing, the run's
-first authored event is its `load`, and the stream continues at whatever sink admin
-connected. There is no resume path, per the cut of 2026-08-01, no projection of
-prior history, and no reconstruction from anything, the enter cell of
+first authored event is its `load`, and the stream continues into the intake admin
+connected for the run. There is no resume path, per the cut of 2026-08-01, no projection
+of prior history, and no reconstruction from anything, the enter cell of
 `weaver-admin-PRD` section 10 holding what continuity may later become.
 
 **This crate's write surface accepts descriptors, never paths.** That is the API
@@ -1036,24 +1042,20 @@ that: a trace-root resolver with zero production callers whose layout described 
 path no artifact ever used, while the security invariant three other documents
 cited was specified against it.
 
-Every descriptor this crate writes through is close-on-exec, and where the sink is
-a file it is append-only as well. The first keeps tool subprocesses from inheriting
-a writable handle. The second makes append-only a property of the handle rather
-than of the writer behaving well, and it applies where the sink has a seek to
-forbid, a pipe or a socket having none.
+Every descriptor this crate writes through is close-on-exec, which keeps tool
+subprocesses from inheriting a writable handle. The sink is a connected socket, which
+has no seek to forbid, so no append-only flag is owed.
 
-**The two flags do not arrive by the same route, and only one of them travels.**
-Append-only rides the open file description, so a descriptor passed over a Unix
-socket carries it and the opener confers it once. Close-on-exec rides the
-descriptor, so it does not cross, and the receiving call is the only place it can be
-supplied. `weaver-admin` opens a file sink append-only and cannot confer
-close-on-exec on a descriptor it hands over. The harness supplies it at the receive,
-and `weaver-admin-harness-contract` section 5 holds that split.
+**Close-on-exec does not travel.** It rides the descriptor rather than the open file
+description, so it does not cross a Unix socket, and the receiving call is the only
+place it can be supplied. `weaver-admin` cannot confer it on a descriptor it hands
+over. The harness supplies it at the receive, and `weaver-admin-harness-contract`
+section 5 holds that.
 
-**What is pinnable at compile time is the shape and not the flags.** A behavior on
-the receive path is not a type property, so no pin reaches either flag. What a pin
+**What is pinnable at compile time is the shape and not the flag.** A behavior on
+the receive path is not a type property, so no pin reaches the flag. What a pin
 does reach is one receive site, taking no flag argument, returning a handle the rest
-of the crate cannot construct another way. The flags themselves take the
+of the crate cannot construct another way. The flag itself takes the
 perturbation-verified test of apex section 11, and the test is confirmed by watching
 it fail when the flag is removed.
 
@@ -1082,24 +1084,33 @@ stream trails. This is a trade the architecture makes deliberately rather than a
 in it.
 
 **The stream trails by the depth of the write queue.** Process death forfeits
-whatever the writer had not yet handed to the sink. On a fast, quiet sink that tail
-is effectively one event. On a saturated, contended, or slow sink the queue is
-deeper and so is the loss. **The bound is a property of the deployment, not of this
-crate.** This crate offers no policy field to tune it and no flush cadence to elect,
-because a periodic flush is an interruption on a path whose purpose is to never have
-one. What may happen under sustained pressure is the marked election of
-`weaver-admin-operator-contract` section 3, and nothing here widens it.
+whatever the writer had not yet handed to the sink. While the service reads the
+intake as fast as the worker writes, that tail is effectively one event. Where the
+service's buffer is full and it stops reading the worker, the queue is deeper and so
+is the loss. **The bound is a property of the deployment, not of this crate.** This
+crate offers no policy field to tune it and no flush cadence to elect, because a
+periodic flush is an interruption on a path whose purpose is to never have one. What
+happens under sustained pressure is the full-buffer setting of
+`weaver-admin-operator-contract` sections 8.5.2 and 8.5.4, which Weaver Web owns and
+the agent obeys, and nothing here widens it.
+
+**Past the writer, a line lives in RAM until Weaver Web takes it.** No copy of the
+record stands on the agent's disk, so every line the worker has written and Weaver
+Web has not yet taken is lost where the weaver-admin service stops or dies or the
+machine loses power, per `weaver-admin-operator-contract` section 8.5.5. That loss is
+the service's and not this crate's, and Weaver Web sees it as a new instance whose
+feed begins again.
 
 **What reaches the sink is whole.** The writer hands the sink complete events and
 never a partial one, so a consumer's account truncates at an event boundary rather
 than holding a corrupted middle.
 
 The three states of the commit boundary describe where an event sits in that
-fan-out. **Committed** has been handed to the sink and is what the operator's
-account holds. **Pending** has been admitted and appended and is still in the
-writer's queue, so it is the loss window, whose depth the deployment sets rather
-than an election. **Failed** is a stream write that errored against a live process,
-and it is surfaced.
+fan-out. **Committed** has been handed to the sink and has left the agent: the
+service holds it until Weaver Web takes it. **Pending** has been admitted and appended
+and is still in the writer's queue, so it is the loss window, whose depth the deployment
+sets rather than an election. **Failed** is a stream write that errored against a live
+process, and it is surfaced.
 
 **Silent shed is forbidden while the process lives.** A stream write that fails
 under a running process is named and surfaced and never swallowed, because the
@@ -1109,9 +1120,15 @@ one. A trace is measurement data, and a silently partial account does not produc
 gap a reader can see. It produces a coherent account of a session that did not
 happen.
 
-**Nothing on the turn path waits on the sink.** The harness reads the working
-structure in RAM. The stream write runs off the hot path, and a slow or failing
-sink never slows the interior read. The two are failure-isolated.
+**The turn path waits on the sink only under the service's `hold` setting.** The harness
+reads the working structure in RAM. The stream write runs off the hot path, and a
+failing sink never slows the interior read. The two are failure-isolated. **A turn waits
+on the record at two points and no others**: before it begins, while the service holds
+the agent (`hold` until `go`), and inside it, at a record's submit, only where the
+service has stopped reading past its full buffer and the recorder's queue has filled
+behind it (`weaver-trace-Spec` section 6; `weaver-harness-Spec` section 4). Both arise
+under the `hold` setting alone: under `mark_gap` the service never holds and never stops
+reading, and no turn waits (`weaver-admin-operator-contract` section 8.5.2).
 
 **Canonical form is one mechanism, used everywhere.** Integer fields that can exceed
 the double-safe range serialize as decimal strings. Nanosecond values exceed it by
@@ -1139,10 +1156,9 @@ tail is forfeited, per section 4.2, and nothing drains it.
 
 That is the whole of maintenance since the cut of 2026-08-01. There is no
 finalization, no checksum, and no manifest, because the program owns no artifact to
-finalize: what shape the account takes at rest, whether one file or many, rotated or
-not, indexed or not, is the operator's tooling's business on the operator's side of
-the sink. `session.closed` is content, authored by the harness like every other
-event, and the stream simply ends where the session did.
+finalize: what shape the account takes at rest, how it is stored, indexed or kept, is
+Weaver Web's business past the sink. `session.closed` is content, authored by the
+harness like every other event, and the stream simply ends where the session did.
 
 ## 5. Instrumentation
 
@@ -1311,7 +1327,9 @@ which is a distinction the flag's presence makes and its absence cannot.
 - An explicit committed boundary, interrogable while the process lives: what was
   handed to the sink, what the queue still holds, and what failed. It is not a
   promise that nothing is lost, because section 4.2 forfeits the writer's queue to
-  process death and bounds that queue by the deployment rather than by this crate.
+  process death and bounds that queue by the deployment rather than by this crate, and
+  a line past the sink lives in the service's RAM until Weaver Web takes it
+  (`weaver-admin-operator-contract` section 8.5.5).
 - Whole events to the sink, never a partial one, so a consumer's account truncates
   at an event boundary.
 - One rendering, held and handed: the working structure and the stream carry the
@@ -1474,14 +1492,15 @@ and pressure surfacing survives at all. **Entry condition:** the Spec pass.
 **Sink durability, owed.** State management's duty starts at the tap. Its residue
 is the admitted material copied there, which the trace also carries. Whether that
 line later lands at the sink belongs to this charter, not to the state-management
-PRD. The trace Spec owes the delivery and durability boundary, the disposition of
-pending writes, and the response to sink failure across the admin handoff. Reason:
-the tap's consumer cannot establish or own delivery after that crossing. This stages
-the trace obligation and does not elect a new sink acknowledgment or persistence
-mechanism. **Entry condition:** the trace Spec pass. Source: second State Management
-PRD review return of 2026-10-16, A5, carried by
-[state management PRD v0.6](../state-management/state-management-primitives-prd-v0_6.md),
-FLOW-6.
+PRD. Past the sink the delivery and durability boundary is the service's, stated in
+`weaver-admin-operator-contract` sections 8.5.2 and 8.5.5: a line is held in RAM until
+Weaver Web reports it taken. The trace Spec owes the disposition of pending writes and
+the response to sink failure across the admin handoff. Reason: the tap's consumer
+cannot establish or own delivery after that crossing. This stages the trace obligation
+and does not elect a new sink acknowledgment or persistence mechanism. **Entry
+condition:** the trace Spec pass. Source: second State Management PRD review return of
+2026-10-16, A5, carried by [state management PRD
+v0.6](../state-management/state-management-primitives-prd-v0_6.md), FLOW-6.
 
 ## 10. Open ruling
 
