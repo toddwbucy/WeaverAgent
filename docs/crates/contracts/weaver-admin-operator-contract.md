@@ -696,7 +696,8 @@ the reason.
   own log names the uid.
 - **Connections are bounded per agent and in all.** For each agent, at most one log
   connection and one trace connection stand: the newest of each replaces the older when
-  it opens, and the service closes the older (section 8.5). At most 8 control
+  it opens, and the service closes the older once the line being written to it
+  finishes, within 10 seconds (section 8.5). At most 8 control
   connections stand for each agent. The service holds at most 1024 connections in all,
   those still awaiting their opening line included. A control connection past 8 for its
   agent, or any connection past 1024, is answered `refused` `full` and closed.
@@ -1041,17 +1042,17 @@ sent it.
 | `run` | where admin's start step opens a run's intake (`weaver-admin-Spec` section 5) | `{"started":"2026-12-17T20:00:00Z","on_full":"hold","buffer":67108864}`: the wall time to the second, the full-buffer setting in force, and the buffer's size in force for the run, in bytes (section 8.5.2) |
 | `event` | for each line the worker writes | the worker's line itself, one JSON object, byte for byte: the record's event in its canonical form (`weaver-trace-Spec` section 2) |
 | `malformed` | for a line the worker writes that is not one JSON object, or that is past 16,777,216 bytes | `{"bytes":17000000,"sha256":"<64 hex>"}`: the line's length and its sha256, without its newline. Its bytes are not carried |
-| `gap` | where lines were dropped under `mark_gap`: before the run's next line of the worker's kept, or before its `end` where none is kept. The count is the run's and never passes to the next run, and neither a `run` nor an `on_full` line is a line kept | `{"lines":3,"bytes":12345}`: how many of the worker's lines were dropped, and their bytes without their newlines |
+| `gap` | where lines were dropped under `mark_gap`, or read and not kept where the service closed the run's intake (section 8.5.2): before the run's next line of the worker's kept, or before its `end` where none is kept. The count is the run's and never passes to the next run, and neither a `run` nor an `on_full` line is a line kept | `{"lines":3,"bytes":12345}`: how many of the worker's lines were dropped, and their bytes without their newlines |
 | `on_full` | where the full-buffer setting changes (section 8.5.4) | `"hold"` or `"mark_gap"`: the setting in force from this line on |
 | `end` | where a run's intake ends | `{"reason":"closed"}` where the intake closed, by the worker's end or by the service's (a flow line not taken, section 8.5.2), `{"reason":"broken"}` where a read of it failed, or `{"reason":"stopping"}` where the service stops with the run's intake open |
 
 **A run's lines lie between its `run` and its `end`**, the worker's own record of the
 run among them in its order, opening with the run's `load` event (`weaver-trace-Spec`
-section 1), or, where `mark_gap` dropped it (section 8.5.2), with the `gap` that counts
-it. An `on_full` may fall inside a run or between runs, and a `gap` falls inside its
-run. One run's
-`end` comes before the next run's `run`, since a run's intake opens only while no other
-run of the agent stands.
+section 1), or, where `mark_gap` dropped it or the service closed the intake before
+keeping it (section 8.5.2), with the `gap` that counts it. An `on_full` may fall inside
+a run or between runs, and a `gap` falls inside its run. One run's `end` comes before
+the next run's `run`, since a run's intake opens only while no other run of the agent
+stands.
 
 **The chain's hash at a run's end is the hash of the run's `end` line.** It joins the
 hashes Weaver Web records at each unload, on the operator's ruling of 2026-12-12. A run
@@ -1136,7 +1137,9 @@ KiB.
 **A trace connection opens as every connection does** (section 8.2), at version 11 or
 later, naming the agent. The service answers `open` at once: no relay is dialed. **One
 trace connection stands for each agent**: the newest replaces the older when it opens,
-and the service closes the older.
+and the service closes the older once the line being written to it finishes, within 10
+seconds. Until then the newer is already sent lines, so for that moment both
+connections receive the feed.
 
 **The connector sends `from` first**, within 10 seconds of `open`, naming the first line
 it wants:
@@ -1263,20 +1266,21 @@ new `instance`. The ask runs no root line, and no grant names it.
   refused `DescriptorsUnusable` (`weaver-harness-Spec` section 6, `weaver-trace-Spec`
   section 6). **The operator sees** the `unload` refused `DescriptorsUnusable`. Admin
   publishes nothing, so the leave's save point is not published, the marker stays
-  `Open`, and the run's processes are ended. **Nothing is dropped**, on the operator's
-  ruling of 2026-12-18: the lines the service holds stay held, and the lines the worker
-  wrote stay in the kernel's socket buffer, which the service still reads as room
-  returns. So the run's intake stands until Weaver Web has taken lines enough for the
-  service to keep the run's last lines and read its end, and **the next load is refused
-  `busy`** until then: the service answers its intake `busy` after the 5 seconds it
-  waits for a run whose worker has closed (section 8.2), and the start step refuses the
-  load `DescriptorsUnusable` naming `busy`. Weaver Web's catcher therefore sees loads of
-  that agent refused until it takes lines. Once it has, the feed's `end` says `closed`
-  with no `unload` before it, and a load proceeds and resets `NoCleanUnload` to the
-  latest save point published before (`weaver-admin-Spec` section 3), since the marker
-  stayed `Open`. **`mark_gap` is the setting that lets an unload finish while Weaver Web
-  is away:** set before the unload, it sends the worker `go`, and the drain finishes at
-  the cost of a marked gap.
+  `Open`, and the run's processes are ended. **The service drops nothing**, on the
+  operator's ruling of 2026-12-18: the lines the service holds stay held, and the lines
+  the worker wrote stay in the kernel's socket buffer, which the service still reads as
+  room returns. So the run's intake stands until Weaver Web has taken lines enough for
+  the service to keep the run's last lines and read its end, and **the next load is
+  refused `busy`** until then: the service answers its intake `busy` after the 5 seconds
+  it waits for a run whose worker has closed (section 8.2), and the start step refuses
+  the load `DescriptorsUnusable` naming `busy`. Weaver Web therefore sees loads of that
+  agent refused until it takes lines. Once it has, the feed's `end` says `closed` with
+  no `unload` before it, and a load proceeds and resets `NoCleanUnload` to the latest
+  save point published before (`weaver-admin-Spec` section 3), since the marker stayed
+  `Open`. A load then can still meet `buffer_full` where the lines taken left no room
+  for the run's own lines (section 8.5.2), until more are taken. **`mark_gap` is the
+  setting that lets an unload finish while Weaver Web is away:** set before the unload,
+  it sends the worker `go`, and the drain finishes at the cost of a marked gap.
 - **A line past 16,777,216 bytes**: the feed carries it as `malformed`, its length and
   sha256 and not its bytes (section 8.5.1). The bound is twice the decode seam's 8 MiB,
   so no line the recorder writes today passes it (section 8.5.2). A line that did would
@@ -1356,7 +1360,7 @@ service:
 | --- | --- | --- |
 | Control connections standing for one agent | 8 | `refused` `full`, closed |
 | Log connections standing for one agent | 1 | the newest replaces the older when it opens, which is closed |
-| Trace connections standing for one agent | 1 | the newest replaces the older when it opens, which is closed |
+| Trace connections standing for one agent | 1 | the newest replaces the older when it opens, which is closed once the line being written to it finishes, within 10 seconds |
 | Connections standing at the service | 1024 | `refused` `full`, closed |
 | The opening line | 4096 bytes with its newline | `refused` `opening_malformed`, closed |
 | The opening's arrival | 10 seconds from the connect | `refused` `opening_late`, closed |
@@ -1427,7 +1431,7 @@ the M events.
 | K0 | V: any other uid | K9, nothing sent, the service's log names the uid |
 | K0 | V: a bound of section 8.1 is met | K9, `refused` `full` |
 | K1 | C: a control or log opening line that judges | K2 or K8 by its purpose, `open` sent |
-| K1 | C: a trace opening line that judges, at version 11 or later | K7, `open` sent. An older trace connection of the agent is closed |
+| K1 | C: a trace opening line that judges, at version 11 or later | K7, `open` sent. An older trace connection of the agent is closed once the line being written to it finishes, within 10 seconds |
 | K1 | C: a trace opening line at a version from 1 to 10 | K9, `refused` `relay_unreachable` |
 | K1 | C: an unknown version or purpose, a refused name, or an unread log | K9, `refused` with its word |
 | K1 | C: a line past 4096 bytes, one that does not parse, or a version that is not a positive integer | K9, `refused` `opening_malformed` |
@@ -1454,7 +1458,7 @@ the M events.
 | K2 | C: `run` | K6 |
 | K2 | C: `trace_full` on a connection of version 11 or later, of its shape (section 8.5.4) | K2, `trace_full` answered at once, or `refused` `buffer_refused` or `buffer_full`. No run of the agent's makes it wait, and it is never `busy` |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
-| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask of version 9 or later that section 8.2 names whose line names a member twice, or a principal of another shape | K9, `refused` `ask_malformed` |
+| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask of version 9 or later that section 8.2 names whose line names a member twice, a principal of another shape, or a `trace_full` with a member other than `on_full` and `buffer` or an `on_full` other than `hold` or `mark_gap` (section 8.5.4) | K9, `refused` `ask_malformed` |
 | K2 | C: close | K9 |
 | K3 | V: the grants of the version opened read | K2, `grants` naming the granted lines |
 | K3 | V: a read fails, or 10 seconds pass | K2, `refused` `grants_unread` |
@@ -1485,7 +1489,7 @@ the M events.
 | K11 | V: 5 seconds pass with nothing sent | K11, `idle` naming the next number |
 | K11 | C: a `from` | K11. The line being written finishes, then the lines from the number named, `gone` first where it is below the oldest held |
 | K11 | C: a `taken` | K11. The lines through its number are freed for the agent, a number below the last `taken` ignored |
-| K7, K11 | V: a newer trace connection of the agent opens | K9, closed |
+| K7, K11 | V: a newer trace connection of the agent opens | K9, closed once the line being written finishes, within 10 seconds |
 | K7, K11 | V: a send not written whole within 10 seconds | K9, closed. The feed keeps every line held |
 | K7, K11 | C: close | K9. The feed keeps every line held |
 | K8 | V: a line appended | K8, `log` with `line` or `text`, or the `oversized` marker past 8 KiB |
