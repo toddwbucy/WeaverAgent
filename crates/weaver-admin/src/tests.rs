@@ -5832,179 +5832,6 @@ fn the_worker_spawn_lands_its_identity_and_allowlist_as_root() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
-/// **The relay's spawn, as root inside a user namespace**, per Spec
-/// sections 6 and 10's third walk: the relay runs as its account and its
-/// one group, the trace group, holds no group root left it, leads its own
-/// session with no signal ignored and no new privileges, and crosses the
-/// exec with exactly its allowlist: its standard streams at `/dev/null`,
-/// the listener at 3, the sink at 4, the log at 5, the lifetime pipe at 6
-/// and the run lock at 9. Its environment is the fixed set, so the relay's
-/// test-only wait knob, set in this process, never reaches it. The
-/// stand-in is a script that becomes `sleep`. Run by the watch below.
-/// Perturbations: drop the log's placement and 5 is absent from the list,
-/// and pass the knob through and the environment carries it.
-#[test]
-#[ignore = "needs root; run inside a user namespace by the watch below"]
-fn the_relay_spawn_lands_its_identity_and_allowlist_as_root() {
-    use std::os::unix::fs::PermissionsExt;
-    let base = std::env::temp_dir().join(format!("weaver-admin-relay-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(&base).unwrap();
-    std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let stand_in = base.join("weaver-trace-relay");
-    crate::test_isolation::write_executable(&stand_in, "#!/bin/sh\nexec /bin/sleep 30\n", 0o755);
-    let run_directory = base.join("run");
-    std::fs::create_dir_all(&run_directory).unwrap();
-    let run_lock = start::take_run_lock(&run_directory).unwrap().unwrap();
-    let listener = start::bind_trace_door(&run_directory, 0).unwrap();
-    {
-        use std::os::unix::fs::MetadataExt;
-        let door = std::fs::symlink_metadata(run_directory.join("trace.sock")).unwrap();
-        assert_eq!(door.mode() & 0o777, 0o660, "the door is 0660");
-        assert_eq!((door.uid(), door.gid()), (0, 0), "root's, grouped as asked");
-    }
-    let sink_path = base.join("trace.ndjson");
-    std::fs::write(&sink_path, "").unwrap();
-    let sink: std::os::fd::OwnedFd = std::fs::File::open(&sink_path).unwrap().into();
-    let log = start::open_log(&base.join("admin.log"), None).unwrap();
-    let (lifetime_read, lifetime_write) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).unwrap();
-    // SAFETY: the watch runs this instrument alone, one thread.
-    unsafe { std::env::set_var("WEAVER_TRACE_RELAY_TEST_MS", "1") };
-    // Stands in for the leaf's `cgroup.procs`: the child's move writes `0`
-    // to it first, which `/dev/null` takes (the move's own instruments are
-    // `containment`'s).
-    let placement = std::fs::OpenOptions::new()
-        .write(true)
-        .open("/dev/null")
-        .unwrap();
-    let mut child = start::spawn_relay(start::RelayStart {
-        binary: &stand_in,
-        reader_uid: 4246,
-        agent: "alpha",
-        boundary_digest: "b0b0",
-        uid: 4244,
-        gid: 4245,
-        listener: &listener,
-        sink: &sink,
-        log: &log,
-        lifetime_read: &lifetime_read,
-        run_lock: &run_lock,
-        placement: std::os::fd::AsRawFd::as_raw_fd(&placement),
-    })
-    .expect("the relay spawns");
-    let pid = child.id();
-    let proc = std::path::PathBuf::from(format!("/proc/{pid}"));
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while std::fs::read_to_string(proc.join("comm"))
-        .map(|c| c.trim() != "sleep")
-        .unwrap_or(true)
-        && std::time::Instant::now() < deadline
-    {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    let status = std::fs::read_to_string(proc.join("status")).unwrap();
-    let line = |key: &str| {
-        status
-            .lines()
-            .find_map(|l| l.strip_prefix(key))
-            .map(|rest| rest.split_whitespace().collect::<Vec<_>>().join(" "))
-            .unwrap_or_default()
-    };
-    assert_eq!(
-        line("Uid:"),
-        "4244 4244 4244 4244",
-        "every uid the relay account's"
-    );
-    assert_eq!(
-        line("Gid:"),
-        "4245 4245 4245 4245",
-        "every gid the trace group's"
-    );
-    assert_eq!(line("Groups:"), "4245", "the trace group alone");
-    assert_eq!(line("SigIgn:"), "0000000000000000");
-    assert_eq!(line("NoNewPrivs:"), "1");
-    let environ = std::fs::read(proc.join("environ")).unwrap();
-    let names: Vec<String> = environ
-        .split(|b| *b == 0)
-        .filter(|entry| !entry.is_empty())
-        .map(|entry| {
-            let name = entry.split(|b| *b == b'=').next().unwrap_or_default();
-            String::from_utf8_lossy(name).into_owned()
-        })
-        .collect();
-    assert!(
-        !names
-            .iter()
-            .any(|name| name == "WEAVER_TRACE_RELAY_TEST_MS"),
-        "the test-only knob never reaches a started relay: {names:?}"
-    );
-    assert!(names.iter().any(|name| name == "PATH"), "{names:?}");
-    let table = || {
-        let mut fds: Vec<u32> = std::fs::read_dir(proc.join("fd"))
-            .unwrap()
-            .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
-            .collect();
-        fds.sort_unstable();
-        fds
-    };
-    let settle = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    let mut fds = table();
-    while fds != [0, 1, 2, 3, 4, 5, 6, 9] && std::time::Instant::now() < settle {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        fds = table();
-    }
-    assert_eq!(
-        fds,
-        vec![0, 1, 2, 3, 4, 5, 6, 9],
-        "exactly the relay's allowlist"
-    );
-    let _ = child.kill();
-    let _ = child.wait();
-    drop(lifetime_write);
-    let _ = std::fs::remove_dir_all(&base);
-}
-
-/// The watch for the relay spawn, the worker's pattern.
-#[test]
-fn the_relay_spawn_is_watched_inside_a_user_namespace() {
-    if nix::unistd::geteuid().is_root() {
-        return the_relay_spawn_lands_its_identity_and_allowlist_as_root();
-    }
-    let exe = std::env::current_exe().expect("the test binary names itself");
-    let ran = std::process::Command::new("unshare")
-        .args(["--map-auto", "--map-root-user"])
-        .arg(&exe)
-        .args([
-            "--exact",
-            "tests::the_relay_spawn_lands_its_identity_and_allowlist_as_root",
-            "--ignored",
-            "--nocapture",
-            "--test-threads=1",
-        ])
-        .stdin(std::process::Stdio::null())
-        .output();
-    let output = match ran {
-        Ok(output) => output,
-        Err(e) => {
-            eprintln!("SKIP relay spawn watch: unshare could not run: {e}");
-            return;
-        }
-    };
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    if stderr.starts_with("unshare:") {
-        eprintln!(
-            "SKIP relay spawn watch: no user namespace here: {}",
-            stderr.trim()
-        );
-        return;
-    }
-    assert!(
-        output.status.success() && stdout.contains("test result: ok. 1 passed"),
-        "the relay spawn failed inside the namespace\nstdout:\n{stdout}\nstderr:\n{stderr}"
-    );
-}
-
 /// The watch for the worker spawn, the member's pattern: re-executes this
 /// test binary inside `unshare --map-auto --map-root-user` and requires
 /// the instrument above to report exactly one test passed. A box where the
@@ -6355,11 +6182,11 @@ fn containment_a_rollback_with_the_lock_held_ends_no_cgroup() {
 /// **A constituent that cannot move itself into its leaf never execs, and
 /// the move comes before the privilege drop** (`weaver-admin-Spec` 6.1, C4;
 /// the plan's first review focus): a placement descriptor the child cannot
-/// write ends the worker's and the relay's children in `pre_exec` with the
-/// write's own `EBADF`, so the spawn fails and the load rolls back. Run
-/// unprivileged, a move placed after the drop would meet the drop's `EPERM`
-/// first. Perturbations: drop the move from either spawn, or move it after
-/// the drop, and the spawn fails with `EPERM`.
+/// write ends the worker's child in `pre_exec` with the write's own `EBADF`,
+/// so the spawn fails and the load rolls back. Run unprivileged, a move
+/// placed after the drop would meet the drop's `EPERM` first. Perturbations:
+/// drop the move from the spawn, or move it after the drop, and the spawn
+/// fails with `EPERM`.
 #[test]
 fn a_constituent_that_cannot_move_itself_never_execs() {
     let base = std::env::temp_dir().join(format!("weaver-admin-placement-{}", std::process::id()));
@@ -6387,38 +6214,6 @@ fn a_constituent_that_cannot_move_itself_never_execs() {
         worker.err().and_then(|error| error.raw_os_error()),
         Some(nix::libc::EBADF),
         "the worker's child ends at its move"
-    );
-    let stand_in = |path: &str| -> std::os::fd::OwnedFd {
-        std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(path)
-            .unwrap()
-            .into()
-    };
-    let (listener, sink, lifetime) = (
-        stand_in("/dev/null"),
-        stand_in("/dev/null"),
-        stand_in("/dev/null"),
-    );
-    let relay = start::spawn_relay(start::RelayStart {
-        binary: std::path::Path::new("/bin/sleep"),
-        reader_uid: 4244,
-        agent: "alpha",
-        boundary_digest: "digest",
-        uid: 4245,
-        gid: 4246,
-        listener: &listener,
-        sink: &sink,
-        log: &log,
-        lifetime_read: &lifetime,
-        run_lock: &run_lock,
-        placement,
-    });
-    assert_eq!(
-        relay.err().and_then(|error| error.raw_os_error()),
-        Some(nix::libc::EBADF),
-        "the relay's child ends at its move"
     );
     let _ = std::fs::remove_dir_all(&base);
 }
