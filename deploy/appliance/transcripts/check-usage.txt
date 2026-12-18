@@ -1,0 +1,5 @@
+## check-usage
+## weaver-setup typed with a word it does not know.
+
+Use: weaver-setup, or weaver-setup --check to read this machine as setup does and change nothing.
+(exit 2)

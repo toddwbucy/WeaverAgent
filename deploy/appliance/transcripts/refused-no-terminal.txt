@@ -1,0 +1,6 @@
+## refused-no-terminal
+## No terminal at all: typed through ssh without -t, or from a script.
+
+
+Setup asks questions, so it needs a terminal.
+Log in at the VM's console or over SSH, then type weaver-setup.

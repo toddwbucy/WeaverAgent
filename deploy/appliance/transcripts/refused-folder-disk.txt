@@ -1,0 +1,7 @@
+## refused-folder-disk
+## The connectors' folder is on a disk of its own.
+
+
+This setup is not complete. It lacks:
+  the folder /etc/weaver-web/connectors, on the same disk as /etc/weaver-web
+Use an appliance file whose setup is complete.

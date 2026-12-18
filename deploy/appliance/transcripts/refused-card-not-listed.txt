@@ -1,0 +1,22 @@
+## refused-card-not-listed
+## A card the list does not name: the walk reads the list, not a list of its own.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+Setup's files and the programs it calls are as this appliance was made.
+
+This machine's network cards:
+  enp1s0  52:54:00:aa:01:01  link up  holds 192.0.2.10/24 and 2001:db8::10/64
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+
+Card: NVIDIA RTX A6000
+
+This appliance cannot use the card NVIDIA RTX A6000.
+Use NVIDIA cards with compute capability 8.9, 12.0.

@@ -1,0 +1,11 @@
+## refused-build-target
+## Setup itself on a machine that holds neither the stamp nor the MANIFEST.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+This setup is not complete. It lacks:
+  /etc/weaver-appliance/MANIFEST, which records the appliance as it was made
+Use an appliance file whose setup is complete.

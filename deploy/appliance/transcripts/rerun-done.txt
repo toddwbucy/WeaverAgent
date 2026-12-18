@@ -1,0 +1,59 @@
+## rerun-done
+## The walk run again on a machine whose disks are set up, not yet paired: the cards confirmed again.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+Setup's files and the programs it calls are as this appliance was made.
+
+This machine's network cards:
+  enp1s0  52:54:00:aa:01:01  link up  holds 192.0.2.10/24 and 2001:db8::10/64
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (the state disk)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label weaver-models)
+
+Card: NVIDIA RTX A6000
+The driver is loaded and answers.
+
+== The network ==
+Weaver Web manages this machine through one card, the management plane.
+The agent reaches the world outside through one card too, the data plane. The two may share a card.
+Setup asks about each card in turn, and gives a card an address where you ask it to.
+This step is safest at the console: changing the card an SSH login came in on ends that login.
+For what this step does not cover, nmtui is on this machine.
+
+  enp1s0  52:54:00:aa:01:01  link up  holds 192.0.2.10/24 and 2001:db8::10/64
+Is this address correct for enp1s0? Type yes, no to give enp1s0 another, or unused to leave it serving neither plane: yes
+Which plane does enp1s0 serve? Type management, data or both, or press Enter for management, as set before: management
+
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+Is this address correct for enp2s0? Type yes, no to give enp2s0 another, or unused to leave it serving neither plane: yes
+The management plane is on enp1s0, so enp2s0 serves the data plane.
+
+Weaver Web reaches this machine at 192.0.2.10, on enp1s0.
+The agent reaches the world outside at 198.51.100.10, on enp2s0.
+The two planes are on separate cards and networks, as recommended.
+
+The disks were set up before. The state disk is at /mnt/weaver/state, the models disk at /mnt/weaver/models.
+
+== The survey ==
+Setup reads this machine's facts for Weaver Web: its CPU, memory, card, disks and network.
+The survey is done. It is kept in /etc/weaver/survey.json, and goes to Weaver Web with the pairing.
+
+== This machine's key ==
+This machine holds a key for its management link to Weaver Web. No key leaves it.
+
+== Pairing with Weaver Web ==
+Setup asks where Weaver Web is on the management network, then this machine's name.
+Then it calls Weaver Web from 192.0.2.10, the management plane's address, and shows a code to enter there.
+
+Where is Weaver Web?
+Type its address on the management network, with no prefix such as /24,
+or its address and port as Weaver Web shows them, such as 192.0.2.5:7443.
+Weaver Web's address: 
+Setup stopped without an answer.
+Type weaver-setup to go on from here.

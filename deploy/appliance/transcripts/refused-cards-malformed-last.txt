@@ -1,0 +1,6 @@
+## refused-cards-malformed-last
+## The list of cards ends in a line that is not a compute capability, with no newline after it.
+
+
+This setup's list of cards holds a line that is not a compute capability: sm_89.
+Use an appliance file whose setup is complete.

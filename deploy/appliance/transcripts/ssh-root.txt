@@ -1,0 +1,32 @@
+## ssh-root
+## Root logs in over SSH and types weaver-setup; stopped at the first question.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+Setup's files and the programs it calls are as this appliance was made.
+
+This machine's network cards:
+  enp1s0  52:54:00:aa:01:01  link up  holds 192.0.2.10/24 and 2001:db8::10/64
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+
+Card: NVIDIA RTX A6000
+The driver is loaded and answers.
+
+== The network ==
+Weaver Web manages this machine through one card, the management plane.
+The agent reaches the world outside through one card too, the data plane. The two may share a card.
+Setup asks about each card in turn, and gives a card an address where you ask it to.
+This step is safest at the console: changing the card an SSH login came in on ends that login.
+For what this step does not cover, nmtui is on this machine.
+
+  enp1s0  52:54:00:aa:01:01  link up  holds 192.0.2.10/24 and 2001:db8::10/64
+Is this address correct for enp1s0? Type yes, no to give enp1s0 another, or unused to leave it serving neither plane: 
+Setup stopped without an answer.
+Type weaver-setup to go on from here.

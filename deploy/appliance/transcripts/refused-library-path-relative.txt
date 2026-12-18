@@ -1,0 +1,10 @@
+## refused-library-path-relative
+## The stack's record of the agent's libraries' folder: relative.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+This appliance's record of where the agent's libraries are, /etc/weaver/stack/library-path, does not name one folder by its full path.
+Make this machine again from the appliance file.

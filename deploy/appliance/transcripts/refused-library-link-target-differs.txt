@@ -1,0 +1,11 @@
+## refused-library-link-target-differs
+## A library in the stack's folder, reached through its link, differs from the appliance's record.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+These files are not as this appliance was made:
+  /opt/weaver/lib/libllama.so.0.0.1  (its contents changed)
+Make this machine again from the appliance file.

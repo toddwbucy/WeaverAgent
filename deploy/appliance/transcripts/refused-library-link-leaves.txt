@@ -1,0 +1,11 @@
+## refused-library-link-leaves
+## A link in the stack's folder names a file outside it.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+
+These files are not as this appliance was made:
+  /opt/weaver/lib/libllama.so.0  (a link in the agent's libraries' folder to a file outside it)
+Make this machine again from the appliance file.

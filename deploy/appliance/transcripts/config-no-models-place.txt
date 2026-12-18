@@ -1,0 +1,12 @@
+## config-no-models-place
+## The walk again, with no models disk's place on record.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+Weaver Web paired this machine before, as the agent first. Setup goes on from there.
+
+== After pairing ==
+
+Setup has no models disk's place on record for the config of admin-con.
+Type weaver-setup to try again.

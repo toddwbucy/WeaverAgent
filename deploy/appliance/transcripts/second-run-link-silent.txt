@@ -1,0 +1,11 @@
+## second-run-link-silent
+## SECOND_RUN=stop on a paired machine whose link Weaver Web does not admit.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, was not running. Setup starts it.
+Setup waits up to 30 seconds for Weaver Web to admit the management link.
+
+Weaver Web did not admit the management link within 30 seconds.
+Its reason is in /var/lib/weaver-setup/link.log, and in the journal: journalctl -u 'weaver-web-admin-con@first.service'. Type weaver-setup to try again.

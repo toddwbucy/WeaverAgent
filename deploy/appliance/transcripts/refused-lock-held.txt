@@ -1,0 +1,6 @@
+## refused-lock-held
+## A second walk while another holds the lock.
+
+
+Setup is already running on this machine.
+Finish it or close it in the other session first.

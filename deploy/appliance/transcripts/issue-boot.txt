@@ -1,0 +1,6 @@
+## issue-boot
+## At boot, before NetworkManager starts, with no card up.
+
+No card has a network address yet.
+Log in here as weaver, then type sudo weaver-setup, which sets the cards' addresses.
+

@@ -1,0 +1,6 @@
+## refused-settings-empty
+## The walk as shipped, with its two unruled settings empty.
+
+
+This setup is not complete. These settings are empty: WALK_RUNNER SECOND_RUN.
+Use an appliance file whose setup is complete.

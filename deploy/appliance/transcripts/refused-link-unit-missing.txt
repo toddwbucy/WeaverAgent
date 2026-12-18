@@ -1,0 +1,7 @@
+## refused-link-unit-missing
+## The appliance file lacks admin-con's unit.
+
+
+This setup is not complete. It lacks:
+  admin-con's unit, /etc/systemd/system/weaver-web-admin-con@.service
+Use an appliance file whose setup is complete.

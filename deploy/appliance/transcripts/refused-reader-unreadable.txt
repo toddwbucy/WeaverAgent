@@ -1,0 +1,6 @@
+## refused-reader-unreadable
+## The walk's reader of what the console sends cannot be read by nobody.
+
+
+This setup is not complete. The account nobody cannot read setup's own files.
+Use an appliance file whose setup is complete.
