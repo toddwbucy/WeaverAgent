@@ -787,7 +787,9 @@ log connection `log_behind` and `ask_malformed` close it.
 | `verb_unknown` | control | the verb is not one of the eight. The connection stands |
 | `not_granted` | control | the grant read of the verb, or of an ask's root line, answers not granted (sections 8.4 and 8.9) |
 | `grant_unread` | control | that grant cannot be read within 10 seconds |
-| `busy` | control | another run of the agent stands, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted. The answer names it as `run` |
+| `busy` | control, opening | another run of the agent stands, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted. The answer names it as `run`. On an `intake` it answers the opening line where an intake of the agent stands, and names no `run`, since an intake has none |
+| `stopping` | opening | the purpose is `intake` and the service is stopping (`weaver-admin-Spec` section 5) |
+| `buffer_full` | opening, control | the purpose is `intake`, or the ask is a `trace_full` that changes `on_full`, and the agent's buffer has no room for the service's own lines until lines are taken (section 8.5.2). On a control connection it changes nothing, `buffer` included, and the connection stands |
 | `not_started` | control | sudo could not be started on the root program's line, or its output could not be read, or an `install_loop`'s, a `gate_adopt`'s, an `install_prompt`'s, a `seed_state`'s, a `lay_schema`'s, an `install_state`'s, an `install_tables`'s, a `restore_named`'s, a `held_turn`'s or a `set_conversation`'s input could not be fed (its feed did not start), so nothing ran |
 | `buffer_refused` | control | a `trace_full`'s `buffer` is not an integer from 33554432 to the service's ceiling (section 8.5.4). The answer names `ceiling`. The connection stands |
 | `log_behind` | log | 1 MiB stands unsent (section 8.6). Best effort: a connector that does not read may never receive it |
@@ -1087,7 +1089,9 @@ service sends the worker `hold` on its intake (`weaver-admin-harness-contract` s
 5), and the worker takes no new turn until it reads `go`. The service sends `go` when
 the bytes held fall to half the buffer's size. The 8 MiB are left for the turn already
 running. **Where even they fill, the service stops reading the worker**, so the worker's
-writes wait in the kernel and in the recorder's queue, and the turn waits with them.
+writes wait in the kernel and in the recorder's queue, and the turn waits with them. **A
+flow line the worker does not take within 10 seconds closes its intake**, and the run's
+`end` follows, so no run stands with its `hold` or `go` lost.
 Nothing is lost while the service stands, but at an unload that outlasts its deadline
 (section 8.5.5). **A run whose agent's buffer is already past the mark when its intake
 opens is held from its start**: the service sends `hold` at once. So is a run whose new,
@@ -1102,6 +1106,21 @@ sink that does not take them. The minimum of 32 MiB keeps the two marks apart: `
 worker's does not fit, the service reads it whole and drops it, counting it. When room
 returns, the next line it keeps is preceded by one `gap` line naming the count. The
 agent never waits.
+
+**The service's own lines are held in the same buffer**: `feed`, `run`, `on_full`, `gap`
+and `end` count among the bytes held, so the ceiling bounds them too. A worker's line is
+kept only where it fits the buffer's size together with the `gap` line it brings. The
+service's own lines have a fixed room of 64 KiB above the size: above the largest size
+among the run standing and the runs whose lines are still held, and 64 KiB alone where
+there are none. **A run's `run`, `gap` and `end` always fit.** The service opens a run's
+intake only where the feed's first line, the `run`, one `gap` and the `end` fit that room at
+their longest, and it holds the room for them from the `open` to the `end`. The worker's
+lines stop at the size, and an `on_full` line is written only where it fits beside what
+is held for them. An intake that would not fit is refused `buffer_full` (section 8.2),
+and the load is refused `DescriptorsUnusable` (`weaver-admin-harness-contract` section
+6). An `on_full` change that would not fit is refused `buffer_full` and changes nothing
+until lines are taken (section 8.5.4). An agent's buffer is so at most its size and 64
+KiB.
 
 #### 8.5.3 The exchange
 
@@ -1179,7 +1198,12 @@ one with neither, `{"trace_full":{}}`, reads them and changes nothing. A `buffer
 is not an integer from 33554432 to the ceiling is refused `buffer_refused`, naming the
 ceiling, and changes nothing, `on_full` included. A change of `on_full` writes one
 `on_full` line into the agent's feed and takes effect from the next line the worker
-writes, and a change from `hold` to `mark_gap` sends the worker `go` where it is held. A
+writes, and a change from `hold` to `mark_gap` sends the worker `go` where it is held.
+An agent with no feed yet has no line written, since its first run's `run` line names the
+setting in force. An `on_full` that names the setting already in force is no change and
+writes no line. A change whose line would not fit the room for the service's own lines
+(section 8.5.2) is refused `buffer_full` and changes nothing, `buffer` included, until
+lines are taken. A
 change of `buffer` writes no line and takes effect from the next run's intake, whose
 `run` line names it. **Both are held in the service's RAM**: every agent is `hold` with
 the ceiling when the service starts, so a connector sends them again whenever it reads a
@@ -1225,8 +1249,12 @@ new `instance`. The ask runs no root line, and no grant names it.
   so no line the recorder writes today passes it (section 8.5.2). A line that did would
   lose its content, though its place and digest stand.
 
-Under `hold`, at most one buffer's bytes per agent, plus the recorder's queue and the
-kernel's socket buffer, are lost at any one of these events. **This is a real limit of a
+Under `hold`, at most one buffer's bytes per agent with the 64 KiB of the service's own
+lines, plus the line the service has read and not yet numbered, the rest of its last
+read, the recorder's queue and the kernel's socket buffer, are lost at any one of these
+events. **The service reads a line whole to learn its length**, so where it stops
+reading the worker it holds that one line in hand, up to 16,777,216 bytes, and up to 64
+KiB of the read that carried it, until the line fits. **This is a real limit of a
 trace with no disk**, and it is the operator's choice. Weaver Web shortens it by taking
 lines promptly.
 
@@ -1316,6 +1344,7 @@ service:
 | A line the service sends on a trace connection | written whole within 10 seconds of its first byte | the connection closed. The feed keeps every line held |
 | `idle` on a trace connection | after 5 seconds with nothing sent | none |
 | An agent's buffer of untaken lines | Weaver Web's size for the agent, at least 32 MiB and at most the ceiling, `--trace-buffer`, which is 64 MiB where it is not set, at least 32 MiB and at most 1 GiB; the ceiling where Weaver Web has set none (sections 8.5.2 and 8.5.4) | `hold`: the worker takes no new turn, and past the last 8 MiB the service stops reading it. `mark_gap`: the line dropped, and a `gap` line once room returns |
+| The service's own lines in an agent's buffer | 64 KiB above the size (section 8.5.2) | an intake, or an `on_full` change, that would pass it refused `buffer_full` |
 | A log line carried | 8 KiB | the `oversized` marker |
 | A log line's delay | 1 second from its append, where the connector takes what is queued ahead of the line within that second | none: the service's promise, which a connector that reads more slowly than lines queue does not receive |
 | A log connection's unsent bytes | 1 MiB | closed, `refused` `log_behind` sent first where the connection takes it |
