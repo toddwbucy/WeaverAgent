@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""One connection to the weaver-admin service, per `weaver-admin-operator-contract`
+section 8.2, every line it sends and receives kept by the row's recorder.
+
+Standard library alone. The socket is the service's, `/run/weaver-admin.sock`, unless
+a row names another (the unit tests name a socket pair's end).
+
+- `opening(version, purpose, agent)` is the opening line's exact bytes.
+- `Conn.send(data)` writes bytes as given, so a row can send a line malformed on purpose.
+- `Conn.line(timeout)` reads one line, without its newline, a byte at a time past what
+  it holds, and answers `EOF` where the service closed first. Bytes after the line stay
+  for the next call. A line longer than `bound` raises `TooLong` and keeps nothing.
+"""
+
+import json
+import socket
+import time
+
+SOCKET = "/run/weaver-admin.sock"
+EOF = None
+READ = 65536
+
+
+class TooLong(ValueError):
+    """A line past the bound the row set."""
+
+
+class Silent(TimeoutError):
+    """No whole line within the row's time."""
+
+
+def opening(version, purpose, agent):
+    body = {"version": version, "purpose": purpose, "agent": agent}
+    return json.dumps({"weaver_admin": body}, separators=(",", ":")).encode() + b"\n"
+
+
+def ask(name, **members):
+    """A connector's line: `ask("from", n=1)` is `{"from":{"n":1}}` and its newline."""
+    return json.dumps({name: members}, separators=(",", ":")).encode() + b"\n"
+
+
+class Conn:
+    def __init__(self, sock, label, recorder):
+        self.sock = sock
+        self.label = label
+        self.rec = recorder
+        self.held = bytearray()
+        self.scanned = 0
+        self.ended = False
+
+    @classmethod
+    def dial(cls, label, recorder, path=SOCKET, timeout=10.0):
+        sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM | socket.SOCK_CLOEXEC)
+        sock.settimeout(timeout)
+        sock.connect(path)
+        recorder.event(label, "connect")
+        return cls(sock, label, recorder)
+
+    def send(self, data):
+        self.sock.settimeout(10.0)
+        self.sock.sendall(data)
+        self.rec.bytes(self.label, "send", data)
+
+    def line(self, timeout=10.0, bound=16 * 1024 * 1024 + 1024 * 1024):
+        """One line without its newline, or EOF."""
+        deadline = time.monotonic() + timeout
+        while (at := self.held.find(b"\n", self.scanned)) < 0:
+            self.scanned = len(self.held)
+            if self.ended:
+                if self.held:
+                    data, self.held, self.scanned = bytes(self.held), bytearray(), 0
+                    self.rec.bytes(self.label, "recv", data)
+                return EOF
+            if len(self.held) > bound:
+                raise TooLong(f"{self.label}: a line past {bound} bytes")
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise Silent(f"{self.label}: no whole line within {timeout} s")
+            self.sock.settimeout(left)
+            try:
+                chunk = self.sock.recv(READ)
+            except socket.timeout:
+                raise Silent(f"{self.label}: no whole line within {timeout} s") from None
+            except ConnectionResetError:
+                chunk = b""
+            if not chunk:
+                self.ended = True
+                self.rec.event(self.label, "eof")
+                continue
+            self.held += chunk
+        data = bytes(self.held[:at + 1])
+        del self.held[:at + 1]
+        self.scanned = 0
+        self.rec.bytes(self.label, "recv", data)
+        return data[:-1]
+
+    def quiet(self, seconds):
+        """True where nothing arrives for `seconds`; the bytes that did stay held."""
+        if self.held or self.ended:
+            return False
+        self.sock.settimeout(seconds)
+        try:
+            chunk = self.sock.recv(READ)
+        except socket.timeout:
+            return True
+        if not chunk:
+            self.ended = True
+            self.rec.event(self.label, "eof")
+            return False
+        self.held += chunk
+        return False
+
+    def close(self):
+        self.sock.close()
+        self.rec.event(self.label, "close")
+
+
+def answer(raw):
+    """Read the service's answer to an opening: ("open", version, instance) or
+    ("refused", word, body)."""
+    value = json.loads(raw)
+    if isinstance(value, dict) and len(value) == 1:
+        (key, body), = value.items()
+        if key == "open" and isinstance(body, dict) and sorted(body) == ["instance", "version"]:
+            return ("open", body["version"], body["instance"])
+        if key == "refused" and isinstance(body, dict) and isinstance(body.get("word"), str):
+            return ("refused", body["word"], body)
+    raise ValueError(f"no answer to an opening: {raw[:200]!r}")
