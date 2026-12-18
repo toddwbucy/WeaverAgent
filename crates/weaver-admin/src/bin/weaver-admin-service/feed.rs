@@ -1,0 +1,904 @@
+//! **The trace's feed**, `weaver-admin-operator-contract` section 8.5 and
+//! `weaver-admin-Spec` section 5: the service is the trace's custodian. Admin's
+//! start step opens a run's intake as root and hands the connected socket to
+//! the worker, which writes its record into it. The service numbers each line
+//! it takes, chains it to the line before by sha256, and holds it in RAM until
+//! the connector reports that Weaver Web has stored it. It writes nothing to
+//! the worker but `hold` and `go`.
+//!
+//! Every agent's feed, setting and buffer live in its entry of the service's
+//! map, under the map's one lock, and every change to them wakes the
+//! service's one condition variable: the intake that waits for room under
+//! `hold`, and the trace connection that waits for a line to send.
+
+use std::collections::VecDeque;
+use std::sync::MutexGuard;
+
+use super::*;
+
+/// A line of the feed carries a worker's line of at most this many bytes
+/// without its newline; a longer one is recorded `malformed` (section 8.5.1).
+const LINE_LIMIT: usize = 16_777_216;
+const MIB: u64 = 1024 * 1024;
+
+/// **The buffer's numbers** (sections 8.5.2 and 8.5.4), fixed in production.
+/// The test constructor shrinks them, so a test fills a buffer in kilobytes.
+#[derive(Clone, Copy)]
+pub(super) struct Sizes {
+    /// The least buffer Weaver Web may set, and the least ceiling: 32 MiB.
+    pub(super) floor: u64,
+    /// The most ceiling the service's configuration may name: 1 GiB.
+    pub(super) top: u64,
+    /// The ceiling where the configuration names none: 64 MiB.
+    pub(super) default_ceiling: u64,
+    /// What `hold` leaves for the turn already running: 8 MiB.
+    pub(super) reserve: u64,
+    /// The longest worker's line carried: 16,777,216 bytes.
+    pub(super) line: usize,
+}
+
+pub(super) const SIZES: Sizes = Sizes {
+    floor: 32 * MIB,
+    top: 1024 * MIB,
+    default_ceiling: 64 * MIB,
+    reserve: 8 * MIB,
+    line: LINE_LIMIT,
+};
+
+/// **The ceiling the service's configuration names** (`weaver-admin-Spec`
+/// section 1): no argument, or `--trace-buffer <bytes>` within the floor and
+/// the top. Anything else refuses the start.
+pub(super) fn ceiling_from(args: &[String], sizes: Sizes) -> Result<u64, String> {
+    match args {
+        [] => Ok(sizes.default_ceiling),
+        [flag, value] if flag == "--trace-buffer" => value
+            .parse::<u64>()
+            .ok()
+            .filter(|v| (sizes.floor..=sizes.top).contains(v))
+            .ok_or_else(|| {
+                format!(
+                    "--trace-buffer is not an integer from {} to {}",
+                    sizes.floor, sizes.top
+                )
+            }),
+        _ => Err("the one argument taken is --trace-buffer <bytes>".into()),
+    }
+}
+
+/// The full-buffer setting (section 8.5.4).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum OnFull {
+    Hold,
+    MarkGap,
+}
+
+impl OnFull {
+    pub(super) fn word(self) -> &'static str {
+        match self {
+            OnFull::Hold => "hold",
+            OnFull::MarkGap => "mark_gap",
+        }
+    }
+    pub(super) fn from_word(word: &str) -> Option<OnFull> {
+        match word {
+            "hold" => Some(OnFull::Hold),
+            "mark_gap" => Some(OnFull::MarkGap),
+            _ => None,
+        }
+    }
+}
+
+/// **One agent's feed**, for the life of the service's instance (section
+/// 8.5.1): the number the next line takes, the hash of the last line, and the
+/// lines held, oldest first, each with its newline.
+struct Feed {
+    next: u64,
+    prev: String,
+    held: VecDeque<Arc<Vec<u8>>>,
+    held_bytes: u64,
+}
+
+impl Feed {
+    fn new() -> Feed {
+        Feed {
+            next: 1,
+            prev: "0".repeat(64),
+            held: VecDeque::new(),
+            held_bytes: 0,
+        }
+    }
+
+    /// The oldest line held, or the next line's number where none is.
+    fn oldest(&self) -> u64 {
+        self.next - self.held.len() as u64
+    }
+
+    /// The bytes a line with a body member of `member` bytes holds, its
+    /// newline counted: `{"n":N,"prev":"<64 hex>",<member>}` and the newline.
+    fn size_of(&self, member: usize) -> u64 {
+        let digits = self.next.to_string().len();
+        (5 + digits + 9 + 64 + 2 + member + 1 + 1) as u64
+    }
+
+    /// **The line numbered, chained and held**: its bytes written once, its
+    /// hash the sha256 of those bytes without the newline.
+    fn push(&mut self, member: &[u8]) {
+        let mut line = Vec::with_capacity(self.size_of(member.len()) as usize);
+        line.extend_from_slice(
+            format!("{{\"n\":{},\"prev\":\"{}\",", self.next, self.prev).as_bytes(),
+        );
+        line.extend_from_slice(member);
+        line.push(b'}');
+        self.prev = format!("{:x}", Sha256::digest(&line));
+        line.push(b'\n');
+        self.held_bytes += line.len() as u64;
+        self.held.push_back(Arc::new(line));
+        self.next += 1;
+    }
+
+    /// Lets go of every line through `n`.
+    fn free_through(&mut self, n: u64) {
+        while self.oldest() <= n {
+            match self.held.pop_front() {
+                Some(line) => self.held_bytes -= line.len() as u64,
+                None => break,
+            }
+        }
+    }
+}
+
+/// A run's intake standing (`weaver-admin-Spec` section 5).
+struct Intake {
+    id: u64,
+    /// The buffer's size in force for the run, fixed as its intake opened.
+    size: u64,
+    /// Whether the worker was last sent `hold`.
+    held: bool,
+    /// The worker's lines dropped under `mark_gap` since the last kept, and
+    /// their bytes without their newlines.
+    dropped: (u64, u64),
+    /// The service's side of the socket, for `hold` and `go`, and to close it
+    /// at the service's stop.
+    worker: UnixStream,
+}
+
+/// **An agent's trace at the service**: its feed, its setting and size as
+/// Weaver Web set them, the intake standing, and the trace connection
+/// standing.
+pub(super) struct Trace {
+    feed: Option<Feed>,
+    on_full: OnFull,
+    /// Weaver Web's size for the agent's next run, the ceiling where unset.
+    buffer: Option<u64>,
+    intake: Option<Intake>,
+    intakes: u64,
+    /// The trace connection standing: its generation and its socket, so a
+    /// newer one closes it.
+    reader: Option<(u64, UnixStream)>,
+    generation: u64,
+}
+
+impl Default for Trace {
+    fn default() -> Trace {
+        Trace {
+            feed: None,
+            on_full: OnFull::Hold,
+            buffer: None,
+            intake: None,
+            intakes: 0,
+            reader: None,
+            generation: 0,
+        }
+    }
+}
+
+/// The run line's wall time to the second, `YYYY-MM-DDTHH:MM:SSZ`.
+fn utc(ms: u64) -> String {
+    let secs = ms / 1000;
+    let (days, rest) = ((secs / 86_400) as i64, secs % 86_400);
+    // The civil date from days since 1970-01-01 (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        rest / 3600,
+        rest % 3600 / 60,
+        rest % 60
+    )
+}
+
+fn member(tag: &str, value: &str) -> Vec<u8> {
+    format!("{}:{value}", js(tag)).into_bytes()
+}
+
+/// Sends the worker one flow line, best effort: a worker gone reads nothing.
+fn flow(intake: &mut Intake, word: &str) {
+    let _ = intake
+        .worker
+        .write_all(format!("{{\"{word}\":{{}}}}\n").as_bytes());
+}
+
+impl Service {
+    fn lock_agents(&self) -> MutexGuard<'_, HashMap<String, Agent>> {
+        self.agents.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    fn wait_changed<'a>(
+        &self,
+        guard: MutexGuard<'a, HashMap<String, Agent>>,
+        timeout: Duration,
+    ) -> MutexGuard<'a, HashMap<String, Agent>> {
+        match self.changed.wait_timeout(guard, timeout) {
+            Ok((guard, _)) => guard,
+            Err(p) => p.into_inner().0,
+        }
+    }
+
+    /// The size Weaver Web set for the agent's next run, or the ceiling.
+    fn next_size(&self, trace: &Trace) -> u64 {
+        trace.buffer.unwrap_or(self.ceiling)
+    }
+
+    /// **`hold` past the mark**: the buffer less the reserve, under `hold`.
+    fn hold_if_past(&self, trace: &mut Trace) {
+        let held = trace.feed.as_ref().map_or(0, |f| f.held_bytes);
+        if trace.on_full != OnFull::Hold {
+            return;
+        }
+        if let Some(intake) = trace.intake.as_mut()
+            && !intake.held
+            && held > intake.size.saturating_sub(self.sizes.reserve)
+        {
+            intake.held = true;
+            flow(intake, "hold");
+        }
+    }
+
+    /// **`go` at half**, or at once where the setting is `mark_gap`.
+    fn go_if_room(trace: &mut Trace) {
+        let held = trace.feed.as_ref().map_or(0, |f| f.held_bytes);
+        let mark_gap = trace.on_full == OnFull::MarkGap;
+        if let Some(intake) = trace.intake.as_mut()
+            && intake.held
+            && (mark_gap || held <= intake.size / 2)
+        {
+            intake.held = false;
+            flow(intake, "go");
+        }
+    }
+
+    /// **The `trace_full` ask** (section 8.5.4), its `buffer` already judged
+    /// within the floor and the ceiling: the answer names the setting in
+    /// force, the size held for the next run, and the ceiling.
+    pub(super) fn trace_full(
+        &self,
+        agent: &str,
+        on_full: Option<OnFull>,
+        buffer: Option<u64>,
+    ) -> String {
+        let (on_full, buffer) = self.with_agent(agent, |a| {
+            let trace = &mut a.trace;
+            if let Some(size) = buffer {
+                trace.buffer = Some(size);
+            }
+            if let Some(setting) = on_full
+                && setting != trace.on_full
+            {
+                trace.on_full = setting;
+                // **A change writes one `on_full` line** where the agent has a
+                // feed. An agent with none yet writes none: its first run's
+                // `run` line names the setting in force.
+                if let Some(feed) = trace.feed.as_mut() {
+                    feed.push(&member("on_full", &js(setting.word())));
+                }
+                match setting {
+                    OnFull::MarkGap => Service::go_if_room(trace),
+                    OnFull::Hold => self.hold_if_past(trace),
+                }
+            }
+            (trace.on_full, self.next_size(trace))
+        });
+        self.changed.notify_all();
+        message(
+            "trace_full",
+            &[
+                ("on_full", js(on_full.word())),
+                ("buffer", buffer.to_string()),
+                ("ceiling", self.ceiling.to_string()),
+            ],
+        )
+    }
+
+    /// **The service's stop** (`weaver-admin-Spec` section 5): `end`
+    /// `stopping` written into every open intake's run, and every intake
+    /// closed at once, so no line the worker writes after the `end` is read.
+    pub(super) fn stop_intakes(&self) {
+        self.stopping.store(true, Ordering::SeqCst);
+        let mut agents = self.lock_agents();
+        for trace in agents.values_mut().map(|a| &mut a.trace) {
+            if let Some(intake) = trace.intake.take() {
+                let _ = intake.worker.shutdown(std::net::Shutdown::Both);
+                if let Some(feed) = trace.feed.as_mut() {
+                    feed.push(&member("end", r#"{"reason":"stopping"}"#));
+                }
+            }
+        }
+        drop(agents);
+        self.changed.notify_all();
+    }
+
+    /// **The stop's wait**: until every agent's lines are taken, or the
+    /// stop's bound passes. True where every line was taken.
+    pub(super) fn drained_by(&self, bound: Duration) -> bool {
+        let until = Instant::now() + bound;
+        let mut agents = self.lock_agents();
+        loop {
+            let held = agents
+                .values()
+                .any(|a| a.trace.feed.as_ref().is_some_and(|f| !f.held.is_empty()));
+            if !held {
+                return true;
+            }
+            let left = until.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            agents = self.wait_changed(agents, left);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The intake
+// ---------------------------------------------------------------------------
+
+/// A worker's line as read: whole, or past the limit, its bytes counted and
+/// hashed and not kept.
+enum Got {
+    Line(Vec<u8>),
+    Over { bytes: u64, sha256: String },
+}
+
+/// **The worker's lines**, read from the bytes after the opening line and
+/// then the socket. A line past the limit is hashed as it arrives, so no more
+/// than the limit is ever kept of it.
+struct WorkerLines {
+    stream: UnixStream,
+    buf: Vec<u8>,
+    at: usize,
+    limit: usize,
+}
+
+impl WorkerLines {
+    /// The next line, `None` at the worker's close. Bytes before a close that
+    /// end in no newline are a line, which a cut write leaves `malformed`.
+    fn next(&mut self) -> std::io::Result<Option<Got>> {
+        let mut line = Vec::new();
+        let mut over: Option<(Sha256, u64)> = None;
+        let mut any = false;
+        loop {
+            if self.at == self.buf.len() {
+                self.buf.resize(64 * 1024, 0);
+                self.at = 0;
+                let n = loop {
+                    match self.stream.read(&mut self.buf) {
+                        Ok(n) => break n,
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+                        Err(e) => {
+                            self.buf.clear();
+                            return Err(e);
+                        }
+                    }
+                };
+                self.buf.truncate(n);
+                if n == 0 {
+                    if !any {
+                        return Ok(None);
+                    }
+                    return Ok(Some(finish(line, over)));
+                }
+            }
+            any = true;
+            let rest = &self.buf[self.at..];
+            let (chunk, ends) = match rest.iter().position(|b| *b == b'\n') {
+                Some(p) => (&rest[..p], true),
+                None => (rest, false),
+            };
+            match over.as_mut() {
+                Some((hash, count)) => {
+                    hash.update(chunk);
+                    *count += chunk.len() as u64;
+                }
+                None => {
+                    line.extend_from_slice(chunk);
+                    if line.len() > self.limit {
+                        let mut hash = Sha256::new();
+                        hash.update(&line);
+                        over = Some((hash, line.len() as u64));
+                        line = Vec::new();
+                    }
+                }
+            }
+            self.at += chunk.len() + usize::from(ends);
+            if ends {
+                return Ok(Some(finish(line, over)));
+            }
+        }
+    }
+}
+
+fn finish(line: Vec<u8>, over: Option<(Sha256, u64)>) -> Got {
+    match over {
+        Some((hash, bytes)) => Got::Over {
+            bytes,
+            sha256: format!("{:x}", hash.finalize()),
+        },
+        None => Got::Line(line),
+    }
+}
+
+/// **The line's body member** (section 8.5.1): `event` for one JSON object,
+/// carried byte for byte, and `malformed` for anything else or a line past
+/// the limit. Returns the member and the worker's bytes without the newline.
+fn body_of(got: Got) -> (Vec<u8>, u64) {
+    match got {
+        Got::Line(line) => {
+            let bytes = line.len() as u64;
+            if serde_json::from_slice::<serde_json::Map<String, Value>>(&line).is_ok() {
+                let mut body = b"\"event\":".to_vec();
+                body.extend_from_slice(&line);
+                (body, bytes)
+            } else {
+                let sha256 = format!("{:x}", Sha256::digest(&line));
+                (malformed(bytes, &sha256), bytes)
+            }
+        }
+        Got::Over { bytes, sha256 } => (malformed(bytes, &sha256), bytes),
+    }
+}
+
+fn malformed(bytes: u64, sha256: &str) -> Vec<u8> {
+    member(
+        "malformed",
+        &object(&[("bytes", bytes.to_string()), ("sha256", js(sha256))]),
+    )
+}
+
+/// **A run's intake** (`weaver-admin-Spec` section 5), opened by root's
+/// uid alone: `refused` `busy` where an intake of the agent stands, else
+/// `open`, the run's `run` line, and the worker's lines until its end closes.
+pub(super) fn intake(
+    service: &Arc<Service>,
+    mut stream: UnixStream,
+    agent: &str,
+    version: u64,
+    pending: Vec<u8>,
+) {
+    let bound = service.timing.send;
+    let Ok(worker) = stream.try_clone() else {
+        return;
+    };
+    let _ = worker.set_write_timeout(Some(bound));
+    let mut agents = service.lock_agents();
+    if service.stopping.load(Ordering::SeqCst) {
+        drop(agents);
+        service.record(
+            "intake_refused",
+            &[
+                ("agent", js(agent)),
+                ("detail", js("the service is stopping")),
+            ],
+        );
+        return;
+    }
+    // **Root's intake keeps its agent's entry**, whether or not the agent's
+    // root stands under the base: root's start step names a real agent, and
+    // a record kept nowhere would be lost.
+    let trace = &mut agents.entry(agent.to_string()).or_default().trace;
+    if trace.intake.is_some() {
+        drop(agents);
+        return refuse_within(
+            stream,
+            Refusal::new("busy", "an intake of the agent already stands"),
+            bound,
+        );
+    }
+    if send_within(&mut stream, &service.open_line(version), bound).is_err() {
+        return;
+    }
+    trace.intakes += 1;
+    let id = trace.intakes;
+    let size = service.next_size(trace);
+    let feed = trace.feed.get_or_insert_with(|| {
+        let mut feed = Feed::new();
+        feed.push(&member(
+            "feed",
+            &object(&[("agent", js(agent)), ("instance", js(&service.instance))]),
+        ));
+        feed
+    });
+    feed.push(&member(
+        "run",
+        &object(&[
+            ("started", js(&utc((service.clock)()))),
+            ("on_full", js(trace.on_full.word())),
+            ("buffer", size.to_string()),
+        ]),
+    ));
+    trace.intake = Some(Intake {
+        id,
+        size,
+        held: false,
+        dropped: (0, 0),
+        worker,
+    });
+    // **A run whose agent's buffer is already past the mark is held from its
+    // start** (section 8.5.2).
+    service.hold_if_past(trace);
+    drop(agents);
+    service.changed.notify_all();
+    service.record("intake_opened", &[("agent", js(agent))]);
+
+    let mut lines = WorkerLines {
+        stream,
+        buf: pending,
+        at: 0,
+        limit: service.sizes.line,
+    };
+    let reason = loop {
+        let got = match lines.next() {
+            Ok(Some(got)) => got,
+            Ok(None) => break "closed",
+            Err(_) => break "broken",
+        };
+        let (body, bytes) = body_of(got);
+        if !service.take_line(agent, id, &body, bytes) {
+            // The service stopped this intake; its `end` is written.
+            return;
+        }
+    };
+    let mut agents = service.lock_agents();
+    if let Some(trace) = agents.get_mut(agent).map(|a| &mut a.trace)
+        && trace.intake.as_ref().is_some_and(|i| i.id == id)
+    {
+        trace.intake = None;
+        if let Some(feed) = trace.feed.as_mut() {
+            feed.push(&member("end", &object(&[("reason", js(reason))])));
+        }
+    }
+    drop(agents);
+    service.changed.notify_all();
+    service.record(
+        "intake_ended",
+        &[("agent", js(agent)), ("reason", js(reason))],
+    );
+}
+
+impl Service {
+    /// **One worker's line into the feed** (section 8.5.2). Under `hold` it
+    /// waits for room, so the worker's next line stays unread; under
+    /// `mark_gap` a line that does not fit is dropped and counted, and the
+    /// next line kept is preceded by one `gap` line. False where the intake
+    /// was stopped meanwhile.
+    fn take_line(&self, agent: &str, id: u64, body: &[u8], bytes: u64) -> bool {
+        let mut agents = self.lock_agents();
+        loop {
+            let Some(trace) = agents.get_mut(agent).map(|a| &mut a.trace) else {
+                return false;
+            };
+            let (Some(intake), Some(feed)) = (trace.intake.as_mut(), trace.feed.as_mut()) else {
+                return false;
+            };
+            if intake.id != id {
+                return false;
+            }
+            let need = feed.size_of(body.len());
+            // A line larger than the whole buffer fits an empty one, so no
+            // size can wait forever.
+            let fits = feed.held_bytes + need <= intake.size || feed.held_bytes == 0;
+            match trace.on_full {
+                OnFull::MarkGap if !fits => {
+                    intake.dropped.0 += 1;
+                    intake.dropped.1 += bytes;
+                    return true;
+                }
+                OnFull::Hold if !fits => {
+                    if !intake.held {
+                        intake.held = true;
+                        flow(intake, "hold");
+                    }
+                    agents = self.wait_changed(agents, Duration::from_secs(1));
+                    continue;
+                }
+                _ => {}
+            }
+            if intake.dropped.0 > 0 {
+                let (lines, dropped) = std::mem::take(&mut intake.dropped);
+                feed.push(&member(
+                    "gap",
+                    &object(&[("lines", lines.to_string()), ("bytes", dropped.to_string())]),
+                ));
+            }
+            feed.push(body);
+            self.hold_if_past(trace);
+            drop(agents);
+            self.changed.notify_all();
+            return true;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The trace connection
+// ---------------------------------------------------------------------------
+
+/// One trace connection's place: where it sends from, the highest line it
+/// sent, whether its reader has ended, and the writer both sides share, so
+/// a refusal never lands inside a line.
+struct Place {
+    cursor: u64,
+    highest: u64,
+    ended: bool,
+}
+
+struct Conn {
+    place: Mutex<Place>,
+    out: Mutex<UnixStream>,
+}
+
+enum Line {
+    From(u64),
+    Taken(u64),
+}
+
+/// **A connector's line on a trace connection** (section 8.5.3):
+/// `{"from":{"n":N}}` or `{"taken":{"n":N}}`, N a positive integer, each
+/// member once.
+fn judge_trace_line(line: &[u8]) -> Option<Line> {
+    if !members_once(line) {
+        return None;
+    }
+    let Ok(Value::Object(top)) = serde_json::from_slice::<Value>(line) else {
+        return None;
+    };
+    let (tag, body) = match top.iter().next() {
+        Some((tag, Value::Object(body))) if top.len() == 1 && body.len() == 1 => (tag, body),
+        _ => return None,
+    };
+    let n = body.get("n").and_then(Value::as_u64).filter(|n| *n >= 1)?;
+    match tag.as_str() {
+        "from" => Some(Line::From(n)),
+        "taken" => Some(Line::Taken(n)),
+        _ => None,
+    }
+}
+
+/// **The trace exchange** (section 8.5.3), at version 11 or later: `open` at
+/// once, the newest connection replacing the older, `from` within its bound,
+/// then the feed from the number named while the connector's `from` and
+/// `taken` lines are read.
+pub(super) fn trace(
+    service: &Arc<Service>,
+    mut stream: UnixStream,
+    agent: &str,
+    version: u64,
+    mut pending: Vec<u8>,
+) {
+    let bound = service.timing.send;
+    let Ok(keep) = stream.try_clone() else {
+        return;
+    };
+    let generation = service.with_agent(agent, |a| {
+        a.trace.generation += 1;
+        if let Some((_, older)) = a.trace.reader.replace((a.trace.generation, keep)) {
+            let _ = older.shutdown(std::net::Shutdown::Both);
+        }
+        a.trace.generation
+    });
+    service.changed.notify_all();
+    if send_within(&mut stream, &service.open_line(version), bound).is_err() {
+        return;
+    }
+    let opened = Instant::now();
+    let malformed = |stream: UnixStream, detail: &str| {
+        refuse_within(stream, Refusal::new("ask_malformed", detail), bound);
+    };
+    let first = match read_line(
+        &mut stream,
+        &mut pending,
+        Some(opened + service.timing.trace_from),
+    ) {
+        Ok(line) => line,
+        Err(LineError::Late) => return malformed(stream, "no from within 10 seconds of open"),
+        Err(LineError::TooLong) => return malformed(stream, "the line is past 4096 bytes"),
+        Err(LineError::Closed) => return,
+    };
+    let Some(Line::From(from)) = judge_trace_line(&first) else {
+        return malformed(stream, "the first line is not a from");
+    };
+    if from > service.next_line(agent) {
+        return malformed(stream, "the from is above the next line's number");
+    }
+    let _ = stream.set_read_timeout(None);
+    let Ok(out) = stream.try_clone() else {
+        return;
+    };
+    let conn = Arc::new(Conn {
+        place: Mutex::new(Place {
+            cursor: from,
+            highest: 0,
+            ended: false,
+        }),
+        out: Mutex::new(out),
+    });
+    let sender = {
+        let (service, conn, agent) = (Arc::clone(service), Arc::clone(&conn), agent.to_string());
+        std::thread::Builder::new()
+            .name("trace-sender".into())
+            .spawn(move || send_feed(&service, &conn, &agent, generation))
+    };
+    if sender.is_err() {
+        return;
+    }
+    let refusal = loop {
+        let line = match read_line(&mut stream, &mut pending, None) {
+            Ok(line) => line,
+            Err(LineError::TooLong) => break Some("the line is past 4096 bytes"),
+            Err(_) => break None,
+        };
+        match judge_trace_line(&line) {
+            Some(Line::From(n)) => {
+                if n > service.next_line(agent) {
+                    break Some("the from is above the next line's number");
+                }
+                conn.place.lock().unwrap_or_else(|p| p.into_inner()).cursor = n;
+            }
+            Some(Line::Taken(n)) => {
+                if !service.taken(agent, &conn, n) {
+                    break Some("the taken is above the highest line sent");
+                }
+            }
+            None => break Some("the line is not a from or a taken"),
+        }
+        service.changed.notify_all();
+    };
+    conn.place.lock().unwrap_or_else(|p| p.into_inner()).ended = true;
+    if let Some(detail) = refusal {
+        let mut out = conn.out.lock().unwrap_or_else(|p| p.into_inner());
+        let _ = send_within(
+            &mut out,
+            &Refusal::new("ask_malformed", detail).line(),
+            bound,
+        );
+    }
+    let _ = stream.shutdown(std::net::Shutdown::Both);
+    service.changed.notify_all();
+}
+
+impl Service {
+    /// The number the agent's next line takes: 1 where it has no feed.
+    fn next_line(&self, agent: &str) -> u64 {
+        let agents = self.lock_agents();
+        agents
+            .get(agent)
+            .and_then(|a| a.trace.feed.as_ref())
+            .map_or(1, |f| f.next)
+    }
+
+    /// **A `taken`** (section 8.5.3): every line through `n` let go, the
+    /// agent's and not the connection's. One at or below the last taken is
+    /// ignored; one above the highest line sent on this connection is false.
+    fn taken(&self, agent: &str, conn: &Conn, n: u64) -> bool {
+        let mut agents = self.lock_agents();
+        let highest = conn.place.lock().unwrap_or_else(|p| p.into_inner()).highest;
+        if n > highest {
+            return false;
+        }
+        if let Some(trace) = agents.get_mut(agent).map(|a| &mut a.trace)
+            && let Some(feed) = trace.feed.as_mut()
+        {
+            feed.free_through(n);
+            Service::go_if_room(trace);
+        }
+        true
+    }
+}
+
+/// What the sender writes next.
+enum Next {
+    Line(Arc<Vec<u8>>),
+    Said(String),
+    Done,
+}
+
+/// **The feed sent** from the connection's place: each line held from there,
+/// whole within the send's bound, `gone` first where the place is below the
+/// oldest line held, and `idle` after 5 seconds with nothing sent.
+fn send_feed(service: &Service, conn: &Conn, agent: &str, generation: u64) {
+    let bound = service.timing.send;
+    let mut last = Instant::now();
+    loop {
+        let next = {
+            let mut agents = service.lock_agents();
+            loop {
+                let trace = agents.get(agent).map(|a| &a.trace);
+                // A missing entry is a name of no agent, whose connection
+                // stands alone with no feed.
+                let mine = trace.is_none_or(|t| t.generation == generation);
+                let mut place = conn.place.lock().unwrap_or_else(|p| p.into_inner());
+                if !mine || place.ended {
+                    break Next::Done;
+                }
+                let feed = trace.and_then(|t| t.feed.as_ref());
+                let (oldest, next) = feed.map_or((1, 1), |f| (f.oldest(), f.next));
+                if place.cursor < oldest {
+                    place.cursor = oldest;
+                    break Next::Said(message("gone", &[("oldest", oldest.to_string())]));
+                }
+                if place.cursor < next
+                    && let Some(feed) = feed
+                {
+                    let n = place.cursor;
+                    place.cursor += 1;
+                    place.highest = place.highest.max(n);
+                    break Next::Line(Arc::clone(&feed.held[(n - oldest) as usize]));
+                }
+                let left = service.timing.idle.saturating_sub(last.elapsed());
+                if left.is_zero() {
+                    break Next::Said(message("idle", &[("next", next.to_string())]));
+                }
+                drop(place);
+                agents = service.wait_changed(agents, left);
+            }
+        };
+        let mut out = conn.out.lock().unwrap_or_else(|p| p.into_inner());
+        let sent = match &next {
+            Next::Done => return,
+            Next::Line(line) => write_within(&mut out, line, bound),
+            Next::Said(line) => send_within(&mut out, line, bound),
+        };
+        drop(out);
+        if sent.is_err() {
+            conn.place.lock().unwrap_or_else(|p| p.into_inner()).ended = true;
+            return;
+        }
+        last = Instant::now();
+    }
+}
+
+/// What a test reads of an agent's feed: the next line's number, the bytes
+/// held, and the worker's lines dropped since the last kept.
+#[cfg(test)]
+pub(super) struct Seen {
+    pub(super) next: u64,
+    pub(super) held_bytes: u64,
+    pub(super) dropped: u64,
+}
+
+#[cfg(test)]
+impl Service {
+    pub(super) fn seen(&self, agent: &str) -> Seen {
+        let agents = self.lock_agents();
+        let trace = agents.get(agent).map(|a| &a.trace);
+        let feed = trace.and_then(|t| t.feed.as_ref());
+        Seen {
+            next: feed.map_or(1, |f| f.next),
+            held_bytes: feed.map_or(0, |f| f.held_bytes),
+            dropped: trace
+                .and_then(|t| t.intake.as_ref())
+                .map_or(0, |i| i.dropped.0),
+        }
+    }
+}
+
+#[cfg(test)]
+pub(super) fn utc_for_test(ms: u64) -> String {
+    utc(ms)
+}
