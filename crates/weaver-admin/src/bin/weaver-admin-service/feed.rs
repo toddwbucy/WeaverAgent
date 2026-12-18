@@ -214,6 +214,10 @@ pub(super) struct Trace {
     claimed: u64,
     /// An intake answering `open` outside the lock: the agent is `busy`.
     opening: bool,
+    /// The intake openings judged while an intake of the agent stood, for
+    /// the tests to wait on.
+    #[cfg(test)]
+    met_standing: u64,
 }
 
 impl Default for Trace {
@@ -229,6 +233,8 @@ impl Default for Trace {
             runs: VecDeque::new(),
             claimed: 0,
             opening: false,
+            #[cfg(test)]
+            met_standing: 0,
         }
     }
 }
@@ -299,12 +305,14 @@ fn flow(intake: &mut Intake, word: &'static str) {
 
 /// **The intake's writer**: each flow line in order, blocking on the worker
 /// alone and for no longer than the send's bound, until the intake ends or a
-/// line is not taken within the bound.
+/// line is not taken within the bound. Giving up calls `wake`, so an intake
+/// waiting for room sees it at once.
 pub(super) fn write_flows(
     mut worker: UnixStream,
     words: mpsc::Receiver<&'static str>,
     bound: Duration,
     gave_up: &AtomicBool,
+    wake: &dyn Fn(),
 ) {
     for word in words {
         // **A flow line not taken within the bound closes the intake**: the
@@ -325,6 +333,7 @@ pub(super) fn write_flows(
             {
                 gave_up.store(true, Ordering::SeqCst);
                 let _ = worker.shutdown(std::net::Shutdown::Both);
+                wake();
                 return;
             }
             Err(_) => return,
@@ -668,9 +677,21 @@ pub(super) fn intake(
     let (flows, words) = mpsc::channel();
     let gave_up = Arc::new(AtomicBool::new(false));
     let giving_up = Arc::clone(&gave_up);
+    // The writer holds the service weakly: the intake it serves is the
+    // service's, and a strong hold would keep the service past its end.
+    let waker = Arc::downgrade(service);
     let started = std::thread::Builder::new()
         .name("intake-flow".into())
-        .spawn(move || write_flows(writer, words, bound, &giving_up));
+        .spawn(move || {
+            write_flows(writer, words, bound, &giving_up, &|| {
+                if let Some(service) = waker.upgrade() {
+                    // Taken under the lock, so an intake about to wait has
+                    // either read the flag or is waiting already.
+                    drop(service.lock_agents());
+                    service.changed.notify_all();
+                }
+            })
+        });
     if started.is_err() {
         return;
     }
@@ -690,6 +711,12 @@ pub(super) fn intake(
         // within its bound: an unload's worker is gone before the service has
         // read its end, so the next load's intake meets that run ending,
         // not standing.
+        #[cfg(test)]
+        if let Some(standing) = agents.get_mut(agent)
+            && standing.trace.intake.is_some()
+        {
+            standing.trace.met_standing += 1;
+        }
         let wait_until = Instant::now() + service.timing.intake_wait;
         loop {
             let closing = agents
@@ -1224,6 +1251,7 @@ pub(super) struct Seen {
     pub(super) held_bytes: u64,
     pub(super) dropped: u64,
     pub(super) intake: bool,
+    pub(super) met_standing: u64,
 }
 
 #[cfg(test)]
@@ -1239,6 +1267,7 @@ impl Service {
                 .and_then(|t| t.intake.as_ref())
                 .map_or(0, |i| i.dropped.0),
             intake: trace.is_some_and(|t| t.intake.is_some()),
+            met_standing: trace.map_or(0, |t| t.met_standing),
         }
     }
 }

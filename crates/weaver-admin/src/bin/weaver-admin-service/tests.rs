@@ -1647,21 +1647,27 @@ fn an_intake_closed_by_its_writer_ends_while_a_line_waits() {
 /// **Only a flow line not taken within its bound gives the intake up**
 /// (section 8.5.2): a worker whose end is gone fails the write at once, and
 /// its intake is not given up, so its written lines are kept as room
-/// returns; a worker that reads nothing fails it at the bound, and is.
-/// Perturbation: give up at any failed write, and the first row is given up.
+/// returns; a worker that reads nothing fails it at the bound, and is, and
+/// the intake waiting for room is woken. Perturbations: give up at any
+/// failed write, and the first row is given up; give up without the wake,
+/// and the second row wakes nothing.
 #[test]
 fn only_a_flow_line_not_taken_gives_the_intake_up() {
     let (ours, theirs) = UnixStream::pair().unwrap();
     drop(theirs);
     let gave_up = AtomicBool::new(false);
+    let woke = std::cell::Cell::new(0);
     let (words, read) = mpsc::channel();
     words.send("go").unwrap();
     drop(words);
-    feed::write_flows(ours, read, Duration::from_millis(300), &gave_up);
+    feed::write_flows(ours, read, Duration::from_millis(300), &gave_up, &|| {
+        woke.set(woke.get() + 1);
+    });
     assert!(
         !gave_up.load(Ordering::SeqCst),
         "a worker gone is not given up"
     );
+    assert_eq!(woke.get(), 0, "nothing given up wakes nothing");
 
     let (ours, theirs) = UnixStream::pair().unwrap();
     nix::sys::socket::setsockopt(&ours, nix::sys::socket::sockopt::SndBuf, &4096).unwrap();
@@ -1671,11 +1677,14 @@ fn only_a_flow_line_not_taken_gives_the_intake_up() {
         words.send("hold").unwrap();
     }
     drop(words);
-    feed::write_flows(ours, read, Duration::from_millis(300), &gave_up);
+    feed::write_flows(ours, read, Duration::from_millis(300), &gave_up, &|| {
+        woke.set(woke.get() + 1);
+    });
     assert!(
         gave_up.load(Ordering::SeqCst),
         "a line not taken gives it up"
     );
+    assert_eq!(woke.get(), 1, "giving up wakes the intake waiting for room");
     drop(theirs);
 }
 
@@ -1700,7 +1709,7 @@ fn an_intake_waits_for_a_run_whose_worker_has_closed() {
     drop(worker);
     let mut next = fx.client();
     next.send(&opening_v11("intake"));
-    std::thread::sleep(Duration::from_millis(200));
+    eventually("the opening meets the run", || fx.seen().met_standing == 1);
     let held = fx.seen().next - 1;
     let mut feed = fx.feed_from(1);
     let mut n = 0;
@@ -1836,11 +1845,20 @@ fn a_replaced_trace_connection_closes_after_the_line_in_hand() {
     worker.send(&padded(0, 15_000));
     eventually("the line is held", || fx.seen().next == 4);
     let mut older = fx.feed_from(1);
-    // The sender is inside line 3 now: the older's socket holds less.
-    std::thread::sleep(Duration::from_millis(300));
-    let newer = fx.feed_from(1);
+    // Lines 1 and 2 and the start of line 3, a byte at a time from the
+    // socket itself, so nothing more is drained: the sender is then inside
+    // line 3, its rest waiting on the older's 4096-byte buffer.
     let mut got = Vec::new();
-    older.reader.read_to_end(&mut got).unwrap();
+    let mut byte = [0u8; 1];
+    let mut newlines = 0;
+    while newlines < 2 || got.len() < 64 + got.iter().rposition(|b| *b == b'\n').unwrap_or(0) {
+        older.stream.read_exact(&mut byte).unwrap();
+        got.push(byte[0]);
+        newlines += usize::from(byte[0] == b'\n');
+    }
+    assert_eq!(newlines, 2, "the start of line 3 read, not its end");
+    let newer = fx.feed_from(1);
+    older.stream.read_to_end(&mut got).unwrap();
     assert!(got.ends_with(b"\n"), "the older reads no part of a line");
     let numbered: Vec<u64> = got
         .split(|b| *b == b'\n')
