@@ -157,8 +157,11 @@ struct Intake {
     /// The worker's lines dropped under `mark_gap` since the last kept, and
     /// their bytes without their newlines.
     dropped: (u64, u64),
-    /// The service's side of the socket, for `hold` and `go`, and to close it
-    /// at the service's stop.
+    /// `hold` and `go` for the intake's own writer, which sends them in order
+    /// outside the map's lock: a worker that stops reading holds that writer
+    /// alone, never the service.
+    flows: mpsc::Sender<&'static str>,
+    /// The service's side of the socket, to close it at the service's stop.
     worker: UnixStream,
 }
 
@@ -218,11 +221,35 @@ fn member(tag: &str, value: &str) -> Vec<u8> {
     format!("{}:{value}", js(tag)).into_bytes()
 }
 
-/// Sends the worker one flow line, best effort: a worker gone reads nothing.
-fn flow(intake: &mut Intake, word: &str) {
-    let _ = intake
-        .worker
-        .write_all(format!("{{\"{word}\":{{}}}}\n").as_bytes());
+/// Hands the intake's writer one flow line: never a write under the lock.
+fn flow(intake: &mut Intake, word: &'static str) {
+    let _ = intake.flows.send(word);
+}
+
+/// **The intake's writer**: each flow line in order, blocking on the worker
+/// alone, until the intake ends or the worker's side closes.
+fn write_flows(mut worker: UnixStream, words: mpsc::Receiver<&'static str>) {
+    for word in words {
+        if worker
+            .write_all(format!("{{\"{word}\":{{}}}}\n").as_bytes())
+            .is_err()
+        {
+            return;
+        }
+    }
+}
+
+/// **The gap counted, as one `gap` line** (sections 8.5.1 and 8.5.5):
+/// before the next line kept, and before the run's `end`, so lines dropped at
+/// a run's close are counted too.
+fn write_gap(intake: &mut Intake, feed: &mut Feed) {
+    if intake.dropped.0 > 0 {
+        let (lines, dropped) = std::mem::take(&mut intake.dropped);
+        feed.push(&member(
+            "gap",
+            &object(&[("lines", lines.to_string()), ("bytes", dropped.to_string())]),
+        ));
+    }
 }
 
 impl Service {
@@ -323,9 +350,10 @@ impl Service {
         self.stopping.store(true, Ordering::SeqCst);
         let mut agents = self.lock_agents();
         for trace in agents.values_mut().map(|a| &mut a.trace) {
-            if let Some(intake) = trace.intake.take() {
+            if let Some(mut intake) = trace.intake.take() {
                 let _ = intake.worker.shutdown(std::net::Shutdown::Both);
                 if let Some(feed) = trace.feed.as_mut() {
+                    write_gap(&mut intake, feed);
                     feed.push(&member("end", r#"{"reason":"stopping"}"#));
                 }
             }
@@ -482,10 +510,19 @@ pub(super) fn intake(
     pending: Vec<u8>,
 ) {
     let bound = service.timing.send;
-    let Ok(worker) = stream.try_clone() else {
+    let (Ok(worker), Ok(writer)) = (stream.try_clone(), stream.try_clone()) else {
         return;
     };
-    let _ = worker.set_write_timeout(Some(bound));
+    if let Some(size) = service.intake_send_buffer {
+        let _ = nix::sys::socket::setsockopt(&stream, nix::sys::socket::sockopt::SndBuf, &size);
+    }
+    let (flows, words) = mpsc::channel();
+    let started = std::thread::Builder::new()
+        .name("intake-flow".into())
+        .spawn(move || write_flows(writer, words));
+    if started.is_err() {
+        return;
+    }
     let mut agents = service.lock_agents();
     if service.stopping.load(Ordering::SeqCst) {
         drop(agents);
@@ -537,6 +574,7 @@ pub(super) fn intake(
         size,
         held: false,
         dropped: (0, 0),
+        flows,
         worker,
     });
     // **A run whose agent's buffer is already past the mark is held from its
@@ -568,8 +606,8 @@ pub(super) fn intake(
     if let Some(trace) = agents.get_mut(agent).map(|a| &mut a.trace)
         && trace.intake.as_ref().is_some_and(|i| i.id == id)
     {
-        trace.intake = None;
-        if let Some(feed) = trace.feed.as_mut() {
+        if let (Some(mut intake), Some(feed)) = (trace.intake.take(), trace.feed.as_mut()) {
+            write_gap(&mut intake, feed);
             feed.push(&member("end", &object(&[("reason", js(reason))])));
         }
     }
@@ -619,13 +657,7 @@ impl Service {
                 }
                 _ => {}
             }
-            if intake.dropped.0 > 0 {
-                let (lines, dropped) = std::mem::take(&mut intake.dropped);
-                feed.push(&member(
-                    "gap",
-                    &object(&[("lines", lines.to_string()), ("bytes", dropped.to_string())]),
-                ));
-            }
+            write_gap(intake, feed);
             feed.push(body);
             self.hold_if_past(trace);
             drop(agents);
@@ -695,13 +727,26 @@ pub(super) fn trace(
     let Ok(keep) = stream.try_clone() else {
         return;
     };
-    let generation = service.with_agent(agent, |a| {
-        a.trace.generation += 1;
-        if let Some((_, older)) = a.trace.reader.replace((a.trace.generation, keep)) {
-            let _ = older.shutdown(std::net::Shutdown::Both);
+    // **A name of no agent keeps no entry** (`with_agent`): its connection
+    // takes generation 0, the generation an entry made later by root's
+    // intake starts at, so that intake's feed reaches it; a newer trace
+    // connection of the agent then replaces it as any other.
+    let generation = {
+        let mut agents = service.lock_agents();
+        if !agents.contains_key(agent) && service.agent_exists(agent) {
+            agents.insert(agent.to_string(), Agent::default());
         }
-        a.trace.generation
-    });
+        match agents.get_mut(agent).map(|a| &mut a.trace) {
+            Some(trace) => {
+                trace.generation += 1;
+                if let Some((_, older)) = trace.reader.replace((trace.generation, keep)) {
+                    let _ = older.shutdown(std::net::Shutdown::Both);
+                }
+                trace.generation
+            }
+            None => 0,
+        }
+    };
     service.changed.notify_all();
     if send_within(&mut stream, &service.open_line(version), bound).is_err() {
         return;
@@ -860,7 +905,12 @@ fn send_feed(service: &Service, conn: &Conn, agent: &str, generation: u64) {
         };
         let mut out = conn.out.lock().unwrap_or_else(|p| p.into_inner());
         let sent = match &next {
-            Next::Done => return,
+            // **A sender that ends closes its connection**, so the connector
+            // reads the close rather than a silence.
+            Next::Done => {
+                let _ = out.shutdown(std::net::Shutdown::Both);
+                return;
+            }
             Next::Line(line) => write_within(&mut out, line, bound),
             Next::Said(line) => send_within(&mut out, line, bound),
         };

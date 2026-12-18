@@ -67,6 +67,7 @@ impl Service {
             },
             connections_bound: CONNECTIONS,
             log_send_buffer: None,
+            intake_send_buffer: None,
             control_send_buffer: None,
             ids: Box::new(move || Ok(format!("{:016x}", next.fetch_add(1, Ordering::SeqCst) + 1))),
             clock: Box::new(|| CLOCK_MS),
@@ -1326,6 +1327,113 @@ fn mark_gap_drops_what_does_not_fit_and_marks_the_gap() {
     );
     let after: Value = serde_json::from_str(&feed.line()).unwrap();
     assert_eq!(after["event"]["e"], "after", "then the line kept");
+}
+
+/// **Lines dropped at a run's close are counted before its `end`** (section
+/// 8.5.5): under `mark_gap` the worker's last lines do not fit and it closes;
+/// the run's `end` follows one `gap` naming them. Perturbation: write the
+/// `end` alone, and no `gap` precedes it.
+#[test]
+fn lines_dropped_at_a_runs_close_are_counted_before_its_end() {
+    let fx = fixture("feed-gap-end");
+    let mut control = fx.control_v11();
+    control.send(r#"{"trace_full":{"on_full":"mark_gap"}}"#);
+    let _ = control.line();
+    let mut worker = fx.intake();
+    let written = 80;
+    for i in 0..written {
+        worker.send(&padded(i, 1000));
+    }
+    eventually("every line is kept or dropped", || {
+        let seen = fx.seen();
+        seen.next - 3 + seen.dropped == written as u64
+    });
+    let dropped = fx.seen().dropped;
+    let next = fx.seen().next;
+    drop(worker);
+    eventually("the run ends", || fx.seen().next == next + 2);
+    let mut feed = fx.feed_from(next);
+    let gap: Value = serde_json::from_str(&feed.line()).unwrap();
+    assert_eq!(
+        gap["gap"],
+        serde_json::json!({"lines": dropped, "bytes": dropped * 1000}),
+        "the lines dropped are counted"
+    );
+    let end: Value = serde_json::from_str(&feed.line()).unwrap();
+    assert_eq!(end["end"]["reason"], "closed", "then the run's end");
+}
+
+/// **A worker that stops reading holds no one but its own writer** (section
+/// 8.5.2): with its intake's send buffer small and the worker reading
+/// nothing, `hold` and `go` sent a thousand times each still leave every
+/// control ask answered. Perturbation: write the flow line under the map's
+/// lock, and the service stops answering once the buffer fills.
+#[test]
+fn a_worker_that_stops_reading_holds_no_one_else() {
+    let fx = fixture_with("feed-flow-unread", |service| {
+        service.intake_send_buffer = Some(4096);
+    });
+    let mut worker = fx.intake();
+    for i in 0..60 {
+        worker.send(&padded(i, 1000));
+    }
+    eventually("the worker is past the mark", || {
+        fx.seen().held_bytes > TEST_SIZES.default_ceiling - TEST_SIZES.reserve
+    });
+    let mut control = fx.control_v11();
+    control
+        .stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    for _ in 0..1000 {
+        for setting in ["mark_gap", "hold"] {
+            control.send(&format!(r#"{{"trace_full":{{"on_full":"{setting}"}}}}"#));
+            assert!(
+                control.line().contains(setting),
+                "every ask is answered while the worker reads nothing"
+            );
+        }
+    }
+    let mut other = fx.control_v11();
+    other.send(r#"{"trace_full":{}}"#);
+    assert!(
+        other.line().starts_with(r#"{"trace_full":"#),
+        "and so is another connection's"
+    );
+    drop(worker);
+}
+
+/// **A trace connection of a name of no agent stands and then carries its
+/// feed** (section 8.5.3): it reads `idle` while no entry stands, and the
+/// entry root's intake makes later is its own, so the feed reaches it.
+/// Perturbation: number the connection's generation from a throwaway entry,
+/// and it closes once the intake makes the real one.
+#[test]
+fn a_trace_connection_before_the_agents_entry_carries_its_feed() {
+    let fx = fixture("feed-no-entry");
+    let a2 = |purpose: &str| {
+        format!(r#"{{"weaver_admin":{{"version":11,"purpose":"{purpose}","agent":"a2"}}}}"#)
+    };
+    let mut feed = fx.client();
+    feed.send(&a2("trace"));
+    assert_eq!(feed.line(), open_v11());
+    feed.send(r#"{"from":{"n":1}}"#);
+    assert_eq!(feed.line(), r#"{"idle":{"next":1}}"#);
+    let mut worker = fx.client();
+    worker.send(&a2("intake"));
+    assert_eq!(worker.line(), open_v11());
+    worker.send(r#"{"e":1}"#);
+    let mut numbered = Vec::new();
+    while numbered.len() < 3 {
+        let line = feed.line();
+        assert!(!line.is_empty(), "the connection stands");
+        let value: Value = serde_json::from_str(&line).unwrap();
+        if value.get("n").is_some() {
+            numbered.push(value);
+        }
+    }
+    assert_eq!(numbered[0]["feed"]["agent"], "a2");
+    assert_eq!(numbered[2]["event"]["e"], 1, "the intake's feed reaches it");
 }
 
 /// **`trace_full` reads, sets and refuses** (section 8.5.4): neither member

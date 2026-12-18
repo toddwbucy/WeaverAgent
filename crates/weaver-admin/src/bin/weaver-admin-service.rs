@@ -374,6 +374,10 @@ struct Service {
     /// where the system's default stands. A test sets it, so how much the
     /// queue holds past the socket does not rest on the host's defaults.
     log_send_buffer: Option<usize>,
+    /// The send buffer an intake is set to, as the log's: `None` in
+    /// production. A test sets it small, so a worker that stops reading fills
+    /// it with few flow lines.
+    intake_send_buffer: Option<usize>,
     /// The send buffer a control connection is set to, as the log's: `None`
     /// in production. A test sets it, so whether a send can wait on its
     /// connector does not rest on the host's defaults.
@@ -537,6 +541,7 @@ impl Service {
             timing: PRODUCTION,
             connections_bound: CONNECTIONS,
             log_send_buffer: None,
+            intake_send_buffer: None,
             control_send_buffer: None,
             ids: Box::new(|| random::random_hex(8)),
             clock: Box::new(wall_ms),
