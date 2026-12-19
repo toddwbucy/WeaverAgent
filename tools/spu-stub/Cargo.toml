@@ -1,0 +1,26 @@
+[package]
+name = "weaver-spu-stub"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "A stand-in SPU for live contract tests: speaks both SPU seams, reads no model"
+
+# Outside the agent workspace, as tools/ste-driver is: its own lock, never
+# built or installed by the deploy scripts.
+[workspace]
+
+[lib]
+path = "src/lib.rs"
+
+[[bin]]
+name = "weaver-spu-stub"
+path = "src/main.rs"
+
+# The floor's wire types by path, so the stub speaks exactly the vocabulary the
+# harness reads. The exact pins match the agent workspace's Cargo.lock.
+[dependencies]
+weaver-types = { path = "../../crates/weaver-types" }
+weaver-traits = { path = "../../crates/weaver-traits" }
+serde_json = { version = "=1.0.151", features = ["raw_value"] }
+nix = { version = "=0.31.3", default-features = false, features = ["socket"] }
+libc = "=0.2.189"

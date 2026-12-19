@@ -699,8 +699,9 @@ the reason.
   it opens, and the service closes the older once the line being written to it
   finishes, within 10 seconds (section 8.5). At most 8 control
   connections stand for each agent. The service holds at most 1024 connections in all,
-  those still awaiting their opening line included. A control connection past 8 for its
-  agent, or any connection past 1024, is answered `refused` `full` and closed.
+  those still awaiting their opening line included. Any connection past 1024 is answered
+  `refused` `full` before its opening line is read, and a control connection past 8 for
+  its agent in answer to the opening line that names the agent. Either is then closed.
 
 ### 8.2 The opening line, and the framing
 
@@ -781,7 +782,7 @@ log connection `log_behind` and `ask_malformed` close it.
 | `name_refused` | opening | the name fails the root program's rule |
 | `log_unread` | opening | the purpose is `log`, and the agent's `admin.log` cannot be opened or judged, or the bytes just before its length cannot be read (section 8.6) |
 | `relay_unreachable` | opening | the purpose is `trace` at a version from 1 to 10, whose relay is retired (section 8.5) |
-| `full` | opening | the connection is past a bound of section 8.1. Sent before the opening line is read |
+| `full` | opening | the connection is past a bound of section 8.1. Past the 1024 in all, sent before the opening line is read. Past the 8 control connections of an agent, sent in answer to the opening line that names the agent |
 | `ask_unknown` | control | the ask's member is not an ask of the version opened. The connection stands, so a newer connector reads it as "not here yet" |
 | `ask_malformed` | control, trace, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), a `held_turn`, an `install_tables` or a `set_conversation` (version 9 or later), or an `install_loop`, a `loop`, a `loops` or a `remove_loop` (version 10 or later), whose line names a member twice in any object, a principal of another shape, any byte sent on a log connection, a `trace_full` with a member other than `on_full` and `buffer`, or an `on_full` other than `hold` or `mark_gap` (section 8.5.4), no `from` within 10 seconds of a trace connection's `open`, or a line on a trace connection that is not a `from` or a `taken` of section 8.5.3's shapes, a `from` above the next line's number, or a `taken` above the highest line sent |
 | `ask_outstanding` | control | a line sent while an ask is outstanding |
