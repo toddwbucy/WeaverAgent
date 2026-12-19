@@ -418,7 +418,6 @@ fn root_plan_actual_admin_process() {
         territory_unjudged: false,
         operator: 0,
         access_gid: 0,
-        boundary: Err("fixture: no role/artifact qualification".into()),
         root: root.join("admin"),
     };
     let dial = || crate::channel::dial(&root.join("admin.sock"), 0, &config.run_directory());

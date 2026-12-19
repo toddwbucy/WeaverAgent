@@ -94,41 +94,32 @@ pub const FIRST_ORGAN_DESCRIPTOR: RawFd = 3;
 /// Where the worker finds the run lock's open file description admin's start
 /// step took before its first fork, per `weaver-admin-Spec` section 3 and
 /// `weaver-harness-Spec` section 2.2: one fixed number for every constituent,
-/// the worker, the state member and the trace relay alike, elected by the act
-/// that lands the start step. An organ child may place its ends over 8 and 9,
+/// the worker and the state member alike, elected by the act that lands the
+/// start step. An organ child may place its ends over 8 and 9,
 /// since `MAX_PLACED_ENDS` reaches 3 to 10, which is harmless: the worker's
 /// own 8 and 9 are close-on-exec, and a placement only replaces the child's
 /// copy of a number the exec would have closed anyway.
 pub const RUN_LOCK_DESCRIPTOR: RawFd = 9;
 
-/// Where the worker finds the write end of the trace relay's lifetime pipe,
-/// per `weaver-admin-Spec` section 6, present only where a file sink stood a
-/// relay.
-pub const RELAY_LIFETIME_DESCRIPTOR: RawFd = 8;
-
-/// **The worker's first act**, per `weaver-harness-Spec` section 2.2: the two
-/// descriptors the start step hands across its exec, the run lock's
-/// description and the relay's lifetime pipe, are marked close-on-exec before
-/// any thread starts or anything forks, so no organ inherits a writable
-/// descriptor to root's lock file or a write end that would keep the relay
-/// alive, and no window exists in which one could.
+/// **The worker's first act**, per `weaver-harness-Spec` section 2.2: the one
+/// descriptor the start step hands across its exec, the run lock's
+/// description, is marked close-on-exec before any thread starts or anything
+/// forks, so no organ inherits a writable descriptor to root's lock file, and
+/// no window exists in which one could. The trace relay's lifetime pipe at 8
+/// retired with the relay on the operator's approval of 2026-12-17.
 ///
-/// **Neither is ever closed.** The run lock is held for the worker's life and
-/// released by its death, and the relay reads end-of-file only when the last
-/// write end is gone. A number holding nothing, a worker started by hand or
-/// by a stack that predates the start step, is skipped: there is nothing to
-/// keep. Answers which of the two were held, and **an error where a present
+/// **It is never closed.** The run lock is held for the worker's life and
+/// released by its death. A number holding nothing, a worker started by hand
+/// or by a stack that predates the start step, is skipped: there is nothing
+/// to keep. Answers whether it was held, and **an error where a present
 /// descriptor could not be marked**, which the worker refuses to start on,
 /// since serving with it inheritable would hand an organ root's lock file.
-pub fn keep_start_step_descriptors() -> std::io::Result<(bool, bool)> {
-    let held = (
-        keep_close_on_exec(RUN_LOCK_DESCRIPTOR)?,
-        keep_close_on_exec(RELAY_LIFETIME_DESCRIPTOR)?,
-    );
+pub fn keep_start_step_descriptors() -> std::io::Result<bool> {
+    let held = keep_close_on_exec(RUN_LOCK_DESCRIPTOR)?;
     // **Said, never silent**: a worker serving without a run lock is one a
     // later load cannot see, so its absence, or a number holding something
     // other than a lock file, is named on stderr, the worker's log.
-    if !held.0 {
+    if !held {
         eprintln!(
             "worker: no run lock at descriptor {RUN_LOCK_DESCRIPTOR}; not started by admin's \
              start step, so no later load can see this worker"

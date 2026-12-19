@@ -2986,10 +2986,11 @@ impl Harness {
                 reason: reset_reason(reset.reason),
             }),
             stack: payload.stack.clone(),
-            // **Boundary, cause and libraries are admin's facts**, per
+            // **Cause and libraries are admin's facts**, per
             // `weaver-trace-Spec` section 3 as of 2026-10-03, copied from the
-            // enter and read from no deployment.
-            boundary: payload.boundary.clone(),
+            // enter and read from no deployment. `boundary` is no longer
+            // written, the boundary file having retired with the trace door.
+            boundary: None,
             cause: crate::engine::trace_cause(payload.cause),
             library_path: payload.library_path.clone(),
             state_store: weaver_trace::StoreIdentity {

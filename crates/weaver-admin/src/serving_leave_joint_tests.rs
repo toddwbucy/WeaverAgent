@@ -65,7 +65,6 @@ fn existing_config(root: &Path, agent: String) -> ServiceConfig {
         territory_unjudged: false,
         operator: 42,
         access_gid: 0,
-        boundary: Err("synthetic root fixture, not role qualification".into()),
         root: root.join("admin"),
     }
 }
@@ -166,10 +165,6 @@ fn publish_seed(root: &Path, config: &ServiceConfig, payload: &EnterPayload) -> 
         tool_set: vec![],
         binding_kind: Some(weaver_types::BindingKind::Serving),
         gate_instruction: Some(gate_instruction.clone()),
-        trace_sink: weaver_types::TraceSink::File {
-            path: config.territory.join("trace.jsonl"),
-            create: true,
-        },
         state_schema: None,
         state_store: Some(payload.state_store.clone()),
         lifecycle: Some(weaver_types::Lifecycle {
@@ -185,10 +180,8 @@ fn publish_seed(root: &Path, config: &ServiceConfig, payload: &EnterPayload) -> 
         .collect::<Vec<_>>()
         .join("\n");
     let draft = weaver_types::parse_serving_draft(&draft_text).unwrap();
-    let trace_path = crate::save_points::serving::trace_path(&agent.trace_sink);
     let scope = LoadScope {
         session: &agent.session,
-        trace_path,
     };
     let image = fs::read(root.join("seed.sqlite")).unwrap();
     let seed_id = "a".repeat(32);
@@ -369,7 +362,6 @@ fn forced_leave_joint_actual_admin() {
                     .unwrap(),
                 &LoadScope {
                     session: &payload.session,
-                    trace_path: &config.territory.join("trace.jsonl"),
                 },
             )
             .unwrap();
@@ -685,14 +677,12 @@ fn forced_leave_joint_actual_admin() {
             0,
         )
         .unwrap();
-        let trace_path = config.territory.join("trace.jsonl");
         assert!(
             repository
                 .load(
                     None,
                     &LoadScope {
                         session: &payload.session,
-                        trace_path: &trace_path
                     }
                 )
                 .is_err(),
@@ -738,13 +728,11 @@ fn forced_leave_joint_actual_admin() {
         0,
     )
     .unwrap();
-    let trace_path = config.territory.join("trace.jsonl");
     let selected = repository
         .load(
             None,
             &LoadScope {
                 session: &payload.session,
-                trace_path: &trace_path,
             },
         )
         .unwrap();

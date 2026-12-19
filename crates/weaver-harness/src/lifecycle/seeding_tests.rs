@@ -30,7 +30,6 @@ pub(super) fn seeding_payload(prompt: &str) -> weaver_types::EnterPayload {
         restore: None,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
         cause: weaver_types::Cause { uid: 0 },
         operator: 1000,
         library_path: None,

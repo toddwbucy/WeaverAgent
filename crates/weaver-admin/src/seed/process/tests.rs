@@ -592,7 +592,6 @@ fn containment_real_seed_member_copies_cleans_and_publishes() {
             None,
             &crate::save_points::serving::repository::LoadScope {
                 session: &draft.agent().session,
-                trace_path: crate::seed::trace_path(&draft.agent().trace_sink),
             },
         )
         .unwrap();

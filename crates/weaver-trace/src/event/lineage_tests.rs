@@ -20,7 +20,7 @@ fn elections(lineage: Option<Box<Lineage>>) -> Elections {
         lineage,
         reset: None,
         stack,
-        boundary: String::new(),
+        boundary: None,
         cause: Cause { uid: 0 },
         library_path: None,
         schema: None,

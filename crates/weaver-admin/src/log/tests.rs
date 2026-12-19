@@ -6,7 +6,6 @@ fn act(verb: &'static str, outcome: &str, spu: Option<&str>) -> Act {
         agent: "karl".into(),
         command: format!("weaver-admin {verb} karl"),
         uid: 1000,
-        boundary: Some("b0b0".into()),
         outcome: outcome.into(),
         spu: spu.map(str::to_string),
         laid: None,
@@ -24,11 +23,11 @@ fn act(verb: &'static str, outcome: &str, spu: Option<&str>) -> Act {
 
 /// **Each line carries Spec section 8's fields, and a load's line names
 /// the agent's SPU**: the wall time, the command line, the caller's uid,
-/// the verb, the boundary digest in force and the outcome. Perturbation:
-/// drop the uid or the boundary from the rendering and the matching
-/// assertion fails.
+/// the verb and the outcome, and no boundary digest, the boundary file
+/// having retired with the trace door (Spec section 9). Perturbation: drop
+/// the uid from the rendering and the matching assertion fails.
 #[test]
-fn a_line_carries_who_asked_what_and_under_which_boundary() {
+fn a_line_carries_who_asked_what() {
     let path = std::env::temp_dir().join(format!("weaver-admin-log-{}.ndjson", std::process::id()));
     let _ = std::fs::remove_file(&path);
     let mut log = OperationsLog::open(&path, None).unwrap();
@@ -43,7 +42,7 @@ fn a_line_carries_who_asked_what_and_under_which_boundary() {
     assert_eq!(lines[0]["spu"], "/opt/weaver/bin/weaver-spu");
     assert_eq!(lines[0]["command"], "weaver-admin load karl");
     assert_eq!(lines[0]["uid"], 1000);
-    assert_eq!(lines[0]["boundary"], "b0b0");
+    assert!(lines[0].get("boundary").is_none(), "{:?}", lines[0]);
     assert!(lines[0]["wall_ms"].as_u64().unwrap() > 0);
     assert!(lines[1].get("spu").is_none(), "{:?}", lines[1]);
     assert!(lines[1].get("sha256").is_none(), "{:?}", lines[1]);

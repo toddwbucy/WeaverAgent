@@ -94,8 +94,8 @@ use weaver_types::{AgentName, FieldName, LifecycleAnswer, LifecycleDirective, Li
 
 /// One agent's operator-installed configuration, read from that agent's own
 /// root, per Spec section 9: the coordination root, the agent's binaries, the
-/// optional values, the agent's territory and the operator's uid, and the
-/// boundary file. **These are deployment facts the operator installs** -
+/// optional values, the agent's territory and the operator's uid. **These
+/// are deployment facts the operator installs** -
 /// crossing no seam, and **none of them discovered at runtime by searching**.
 /// Admin is one agent's organ, on the operator's ruling of 2026-10-01, so it
 /// reads this agent's root and nothing shared.
@@ -151,24 +151,9 @@ struct ServiceConfig {
     /// logs and the published save points take so the operator and the connector read
     /// them and nothing else does, per sections 6 and 8.
     access_gid: u32,
-    /// The boundary file, `roles.toml`, as read: its sha256 hex and its one
-    /// trace reader, or why it did not read. **Required at `validate` and
-    /// `load` alone**, per section 9: a damaged file never takes `unload`,
-    /// `stop` or `show` from a running agent, whose log lines then carry no
-    /// digest.
-    boundary: Result<BoundaryRead, String>,
     /// The agent's config root as judged, where the clean-unload marker is
     /// written under this crate's own custody, per Spec section 4.
     root: PathBuf,
-}
-
-/// A boundary file that read and parsed.
-#[derive(Debug, Clone)]
-struct BoundaryRead {
-    digest: String,
-    reader: String,
-    /// The file's length as read, for the act's record (Spec section 8).
-    bytes: u64,
 }
 
 /// The enter's bound where the root names none, per Spec section 2.
@@ -191,22 +176,6 @@ impl ServiceConfig {
     /// The gate's socket in its door, section 6, which admin hands the worker.
     fn gate_socket(&self) -> PathBuf {
         start::gate_socket(&self.run_directory())
-    }
-
-    /// The boundary file's digest where it read, for the operations log.
-    fn boundary_digest(&self) -> Option<&str> {
-        self.boundary.as_ref().ok().map(|read| read.digest.as_str())
-    }
-
-    /// **The boundary file, required**, at `validate` and `load`: missing or
-    /// malformed refuses `ConfigInvalid` naming `roles.toml`, per section 9.
-    fn require_boundary(&self) -> Result<&BoundaryRead, LifecycleRefusal> {
-        self.boundary.as_ref().map_err(|why| {
-            diag!("weaver-admin: {why}");
-            LifecycleRefusal::ConfigInvalid {
-                field: Some(weaver_types::FieldName(BOUNDARY_FILE.to_string())),
-            }
-        })
     }
 
     /// The operations log, per section 8.
@@ -626,16 +595,6 @@ fn record_final(
     let end = acts::ActEnd::read();
     let command = format!("weaver-admin {verb} {}", config.agent);
     let queued = (!weaver_types::admin_act::READ_VERBS.contains(&verb)).then(|| {
-        let boundary =
-            config
-                .boundary
-                .as_ref()
-                .ok()
-                .map(|read| weaver_types::admin_act::ActInput {
-                    name: "boundary".into(),
-                    sha256: read.digest.clone(),
-                    bytes: read.bytes,
-                });
         let composed = acts::compose(
             verb,
             command.clone(),
@@ -643,7 +602,6 @@ fn record_final(
             act.start,
             &end,
             act.stdin.clone(),
-            boundary,
             outcome,
         );
         match composed {
@@ -1151,8 +1109,11 @@ fn stand_state_member(
     // The member's account, which section 4 required of every agent before
     // this load reached here.
     let member_account = inventory.member_account;
-    let territory_root = inventory::sink_directory(&inventory.config.trace_sink);
-    let territory = prepare_territory(config.territory_fd().ok()?, territory_root, member_account)?;
+    let territory = prepare_territory(
+        config.territory_fd().ok()?,
+        &config.territory,
+        member_account,
+    )?;
     // **The first door is a socketpair this crate creates and speaks on
     // never**, per the operator's ruling of 2026-08-26: both ends
     // close-on-exec atomically at creation like every descriptor this crate
@@ -1572,7 +1533,6 @@ fn take_inventory_seeding(
     }) {
         return Ok(inventory);
     }
-    judge_reader(&config.require_boundary()?.reader, agent)?;
     let inventory = room_inventory(config, agent)?;
     judged_inventory(config, agent, inventory, seeding)
 }
@@ -1768,11 +1728,10 @@ fn shell_grant(
 }
 
 /// **The inventory a verb that starts nothing derives**, `restore`'s
-/// (Codex on #94, at 9fa18b4): the name admitted, the
-/// declaration read and the sink held to the territory, and no boundary
-/// judgment, which Spec section 9 asks of `validate` and `load` alone;
-/// `take_inventory` adds the boundary to this for the two verbs that start a
-/// run. The publication reads no declaration and takes no inventory.
+/// (Codex on #94, at 9fa18b4): the name admitted and the declaration read,
+/// and no loop judgment; `take_inventory` adds that judgment for the verbs
+/// that start a run. The publication reads no declaration and takes no
+/// inventory.
 fn room_inventory(
     config: &ServiceConfig,
     agent: &AgentName,
@@ -1780,12 +1739,6 @@ fn room_inventory(
     admissible(config, agent)?;
     let source = read_declaration(config)?;
     let inventory = take_inventory_from(config, agent, &source)?;
-    // **The sink's directory is the territory** (Codex on #94, round 10),
-    // per Spec section 9: the trace and the member's room are derived from
-    // the declaration's sink, and the territory is the agent whole, so a
-    // declaration naming a sink elsewhere would stand the trace and the room
-    // outside what the territory's custody, group and archive cover.
-    sink_within_territory(&inventory.config.trace_sink, &config.territory)?;
     // **Every inventory that reads a declaration electing `sh` carries its
     // grant** (#29): built here, so no path that takes an inventory, a
     // verb that starts nothing among them, holds a serving binding electing
@@ -1795,29 +1748,7 @@ fn room_inventory(
     Ok(inventory)
 }
 
-/// **A sink outside the territory refuses `ConfigInvalid` naming
-/// `trace-sink`**, per Spec section 9: the sink's directory must be the judged
-/// territory itself.
-fn sink_within_territory(
-    sink: &weaver_types::TraceSink,
-    territory: &std::path::Path,
-) -> Result<(), LifecycleRefusal> {
-    let directory = inventory::sink_directory(sink);
-    if directory == territory {
-        return Ok(());
-    }
-    diag!(
-        "weaver-admin: config invalid: the trace sink's directory {} is not the territory {}",
-        directory.display(),
-        territory.display()
-    );
-    Err(LifecycleRefusal::ConfigInvalid {
-        field: Some(FieldName("trace-sink".into())),
-    })
-}
-
-/// The inventory from the declaration's text, as before the sink's place is
-/// judged against the territory.
+/// The inventory from the declaration's text, before the shell's grant.
 fn take_inventory_from(
     config: &ServiceConfig,
     agent: &AgentName,
@@ -1893,8 +1824,8 @@ fn inventory_boundary(
         .ok_or(LifecycleRefusal::BoundaryUnverified)?;
     let boundary = inventory::Boundary {
         agent_uid: user.uid.as_raw(),
-        // Custody is held by whoever opens the sink, and that is this
-        // invocation under root, the role's principal.
+        // Custody of the territory is held by this invocation under root,
+        // the role's principal.
         admin_uid: nix::unistd::getuid().as_raw(),
         // **Every gid the worker will actually hold, not the passwd primary
         // alone.** The unit sets `Group={identity}`, so the running egid is
@@ -1910,6 +1841,7 @@ fn inventory_boundary(
         // gid too few admits one that does not.
         agent_gids: agent_gids(&user),
         home: user.dir.clone(),
+        territory: config.territory.clone(),
         // The box fact the store rule reads, per Spec section 4: the member's
         // binary beside the worker's.
         member_binary: config
@@ -2408,9 +2340,7 @@ fn run_load(
     };
 
     // **No relay stands**: the record is the service's, which the worker
-    // writes into (Spec section 6). A stale door a previous run left is
-    // still cleared.
-    start::clear_trace_door(&config.run_directory())?;
+    // writes into (Spec section 6).
     let state_end = stand_state_member(
         config,
         &inventory,
@@ -2465,7 +2395,6 @@ fn run_load(
         library_path: config.library_path.as_deref(),
         log: &worker_log,
         run_lock: &run_lock,
-        relay_write: None,
         placement: {
             use std::os::fd::AsRawFd;
             cgroup.run_procs().as_raw_fd()
@@ -3158,10 +3087,9 @@ fn enter_envelope(
                 // point, rides the enter beside the lineage.
                 reset,
                 stack,
-                // The boundary file's digest, the cause and the judged
-                // libraries, per `weaver-types-Spec` section 4 as of
-                // 2026-10-03, which the harness records on the load event.
-                boundary: config.require_boundary()?.digest.clone(),
+                // The cause and the judged libraries, per `weaver-types-Spec`
+                // section 4 as of 2026-10-03, which the harness records on
+                // the load event.
                 cause: invocation_cause(),
                 // The operator's uid, the root's key, per `weaver-types-Spec`
                 // section 4 on the ruling of 2026-10-06.
@@ -4875,8 +4803,8 @@ fn stop(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
 }
 
 /// **One line of the operations log**, per Spec section 8: the wall time,
-/// the command line, the caller's uid, what was asked, the boundary file's
-/// digest in force, and the outcome. A log that cannot open costs the line,
+/// the command line, the caller's uid, what was asked, and the outcome. A
+/// log that cannot open costs the line,
 /// never the verb.
 fn record(config: &ServiceConfig, verb: &'static str, outcome: &str) {
     record_laid(config, verb, outcome, None, None, Vec::new())
@@ -4950,7 +4878,6 @@ fn record_laid_into(
         agent: config.agent.clone(),
         command: format!("weaver-admin {verb} {}", config.agent),
         uid: invocation_cause().uid,
-        boundary: config.boundary_digest().map(str::to_string),
         outcome: outcome.to_string(),
         spu: (verb == "load").then(|| config.spu.display().to_string()),
         laid,
@@ -5116,8 +5043,7 @@ fn load_service_config_judged(
     judge_entries(&root, owner)?;
     let mut config = load_service_config_from(&root, agent).map_err(|failure| {
         diag!("weaver-admin: {failure}");
-        // A value of the root's failing names no field; the boundary file is
-        // named where it is required, at `validate` and `load`.
+        // A value of the root's failing names no field.
         LifecycleRefusal::ConfigInvalid { field: None }
     })?;
     match groups
@@ -5144,62 +5070,6 @@ fn load_service_config_judged(
     }
     Ok(config)
 }
-
-/// **The boundary file's reader, judged at `validate` and `load`**, per Spec
-/// section 9: a user the box carries, never the agent's account or its state
-/// member's, and holding the agent's access group `weaver-<agent>-admin`, so the
-/// agent never reaches its own record through the boundary and the declared
-/// reader can always reach the door. A missing access group is the box's
-/// provisioning and refuses `BoundaryUnverified`; every fault of the reader
-/// itself refuses `ConfigInvalid` naming `roles.toml`.
-fn judge_reader(reader: &str, agent: &AgentName) -> Result<(), LifecycleRefusal> {
-    let group_name = format!("{}-admin", inventory::identity_for(agent));
-    let user = nix::unistd::User::from_name(reader)
-        .ok()
-        .flatten()
-        .map(|user| user.gid.as_raw());
-    let group = nix::unistd::Group::from_name(&group_name)
-        .ok()
-        .flatten()
-        .map(|group| (group.gid.as_raw(), group.mem));
-    reader_verdict(reader, agent, user, group)
-}
-
-/// The reader's verdict over what the box answered, separated so a test
-/// reaches every case without provisioning accounts.
-fn reader_verdict(
-    reader: &str,
-    agent: &AgentName,
-    user_primary_gid: Option<u32>,
-    access_group: Option<(u32, Vec<String>)>,
-) -> Result<(), LifecycleRefusal> {
-    let named = || LifecycleRefusal::ConfigInvalid {
-        field: Some(weaver_types::FieldName(BOUNDARY_FILE.to_string())),
-    };
-    if reader == inventory::identity_for(agent) || reader == inventory::member_identity_for(agent) {
-        diag!("weaver-admin: roles.toml names the agent's own account as its trace reader");
-        return Err(named());
-    }
-    let Some((gid, members)) = access_group else {
-        diag!(
-            "weaver-admin: the access group {}-admin is not provisioned",
-            inventory::identity_for(agent)
-        );
-        return Err(LifecycleRefusal::BoundaryUnverified);
-    };
-    let Some(primary) = user_primary_gid else {
-        diag!("weaver-admin: roles.toml names {reader}, which is no user on this box");
-        return Err(named());
-    };
-    if primary != gid && !members.iter().any(|member| member == reader) {
-        diag!("weaver-admin: the trace reader {reader} does not hold the agent's access group");
-        return Err(named());
-    }
-    Ok(())
-}
-
-/// The boundary file's name in the agent's root, per Spec section 9.
-const BOUNDARY_FILE: &str = "roles.toml";
 
 /// **Every entry of the root is held closed**: a regular file, never a link,
 /// owned by `owner` and writable by no group or other, since the values name
@@ -5722,34 +5592,12 @@ fn judge_library_path(
     judge_ancestors(libraries, &[owner, 0])
 }
 
-/// Reads the boundary file, answering why where it does not read or parse.
-fn read_boundary(root: &std::path::Path) -> Result<BoundaryRead, String> {
-    let bytes = std::fs::read(root.join(BOUNDARY_FILE))
-        .map_err(|e| format!("{BOUNDARY_FILE}: the boundary file does not read: {e}"))?;
-    let text = std::str::from_utf8(&bytes)
-        .map_err(|_| format!("{BOUNDARY_FILE}: the boundary file is not UTF-8"))?;
-    let parsed = weaver_types::parse_boundary(text).map_err(|e| format!("{BOUNDARY_FILE}: {e}"))?;
-    let digest = {
-        use sha2::Digest;
-        sha2::Sha256::digest(&bytes)
-            .iter()
-            .map(|b| format!("{b:02x}"))
-            .collect()
-    };
-    Ok(BoundaryRead {
-        digest,
-        reader: parsed.trace_reader,
-        bytes: bytes.len() as u64,
-    })
-}
-
 /// Reads the root's values, per Spec section 9. Required: `worker-binary`,
 /// `spu-binary`, `gate-binary`, `coordination-root`, `territory`,
-/// `operator` and `roles.toml`. Optional: `headroom-bytes`, `library-path`,
+/// and `operator`. Optional: `headroom-bytes`, `library-path`,
 /// `load-bound-seconds`, `models-root` and `shell-binary`, which the
-/// inventory requires where the declaration elects the shell (#29). A failure names the value,
-/// a failure of the boundary file starts with its name, which the caller
-/// carries as the refusal's field.
+/// inventory requires where the declaration elects the shell (#29). A failure
+/// names the value.
 fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<ServiceConfig, String> {
     // **A required value fails whether absent or unreadable**, and the
     // message says which, per Spec section 9.
@@ -5827,7 +5675,6 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
             ),
         },
     };
-    let boundary = read_boundary(root);
     Ok(ServiceConfig {
         agent: agent.to_string(),
         coordination_root: path("coordination-root")?,
@@ -5845,7 +5692,6 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
         territory_unjudged: false,
         operator,
         access_gid: 0,
-        boundary,
         root: root.to_path_buf(),
     })
 }

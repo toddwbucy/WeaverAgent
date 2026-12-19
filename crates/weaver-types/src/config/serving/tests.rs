@@ -20,9 +20,6 @@ spu-instruction.classify.model-binding.devices = [2]
 gate-instruction.access-rule.allowed-uids = [1000]
 gate-instruction.access-rule.allowed-gids = [1001]
 gate-instruction.access-rule.denied-uids = [1701]
-trace-sink.kind = "file"
-trace-sink.path = "/var/lib/weaver/trace.ndjson"
-trace-sink.create = true
 state-store.engine = "sqlite"
 lifecycle.drain-bound = 5
 lifecycle.wind-down-bound = 6
@@ -623,7 +620,6 @@ fn common_operational_checks_and_inventory_boundaries_are_unchanged() {
             "{ temperature = nan }",
             "tunable-values.temperature",
         ),
-        ("trace-sink.path", r#""/tmp/trace\n""#, "trace-sink.path"),
         ("lifecycle.drain-bound", "0", "lifecycle.drain-bound"),
         (
             "lifecycle.wind-down-bound",
@@ -634,11 +630,15 @@ fn common_operational_checks_and_inventory_boundaries_are_unchanged() {
     ] {
         assert_bad(&replace(&full(), key, value), field);
     }
-    let source = format!("{}\ntrace-sink.extra = true\n", full());
-    assert_eq!(
-        parse_serving_draft(&source).unwrap_err().field,
-        Some(FieldName("trace-sink.extra".into()))
+    // The retired sink refuses by its name on the draft's path as on the
+    // declaration's (`weaver-types-Spec` section 2).
+    let source = format!(
+        "{}\ntrace-sink.kind = \"file\"\ntrace-sink.path = \"/t\"\ntrace-sink.create = true\n",
+        full()
     );
+    let refused = parse_serving_draft(&source).unwrap_err();
+    assert_eq!(refused.kind, ConfigErrorKind::UnknownField);
+    assert_eq!(refused.field, Some(FieldName("trace-sink".into())));
     let source = without(&without(&full(), "binding-kind"), "state-store.engine");
     let source = without(
         &without(

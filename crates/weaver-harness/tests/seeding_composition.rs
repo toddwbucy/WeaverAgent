@@ -231,7 +231,6 @@ fn seeding_enter(
             restore: None,
             reset: None,
             stack: Default::default(),
-            boundary: String::new(),
             cause: weaver_types::Cause { uid: 0 },
             operator: 0,
             library_path: None,

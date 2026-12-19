@@ -9,7 +9,6 @@ use crate::save_points::serving::publication::{self, Publication, ServingImage};
 use crate::save_points::serving::repository::{LoadScope, Repository, VerifiedArtifact};
 use crate::serving_capture_window::CaptureWindows;
 use std::os::fd::{AsFd, OwnedFd};
-use std::path::PathBuf;
 use std::time::Duration;
 use weaver_types::state_flow::capture::{
     CaptureAnswer, CaptureArtifact, CaptureDirective, CaptureEnvelope, CaptureImageChecked,
@@ -46,14 +45,12 @@ pub(crate) enum FailureCause {
 pub(crate) struct Observed {
     facts: Box<LoadFacts>,
     source: VerifiedArtifact,
-    trace_path: PathBuf,
 }
 
 impl Observed {
     pub(crate) fn ask_loaded(
         channel: &mut Coordination,
         repository: &Repository,
-        territory: &std::path::Path,
         graceful: bool,
     ) -> Result<Self, FailureCause> {
         let facts = Self::facts(channel, graceful)?;
@@ -61,7 +58,7 @@ impl Observed {
             unreachable!("facts rejects diagnostic loads")
         };
         let source = repository
-            .verify_loaded(start, &facts.session, &facts.declaration, territory)
+            .verify_loaded(start, &facts.session, &facts.declaration)
             .map_err(|error| FailureCause::Artifact(Box::new(error)))?;
         Self::checked(facts, source)
     }
@@ -128,14 +125,7 @@ impl Observed {
                 "observed settings differ from loaded copy",
             ));
         }
-        let trace_path =
-            crate::save_points::serving::trace_path(&source.declaration().agent().trace_sink)
-                .into();
-        Ok(Self {
-            facts,
-            source,
-            trace_path,
-        })
+        Ok(Self { facts, source })
     }
 }
 
@@ -767,7 +757,6 @@ impl<'repo> Capture<'repo> {
                     self.repository.take().expect("one publication owner"),
                     &LoadScope {
                         session: &self.observed.facts.session,
-                        trace_path: &self.observed.trace_path,
                     },
                     ServingImage {
                         loaded: &self.observed.source.identity(),
