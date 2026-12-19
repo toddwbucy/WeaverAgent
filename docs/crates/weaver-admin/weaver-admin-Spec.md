@@ -3061,7 +3061,8 @@ to: admin-sink-path-dies-at-open-site
   the bytes held pass the buffer less 8 MiB under the `hold` setting, `go` when they
   fall to half, and stops reading the worker when the buffer is full. Under `mark_gap`
   it never sends `hold` and drops what does not fit, counting it. Where an agent's
-  buffer is past the mark when a run's intake opens, it sends `hold` at once. Its own
+  buffer is past the mark when a run's intake opens under the `hold` setting, it sends
+  `hold` at once. Its own
   lines count in the buffer, in a room of 64 KiB above the size, and a run's intake
   opens only where the run's own lines fit it (`weaver-admin-operator-contract` section
   8.5.2). It holds a setting and a size only for an agent whose root stands under the
@@ -3285,8 +3286,9 @@ cgroup (section 6.1), so every process it starts lives there. The invoker's end 
 neither the agent nor a start step already moved, and root stopping the scope stops the
 agent, an unclean stop. **The service's stop or restart is the one invoker's end that
 ends the agent**, on the operator's approval of 2026-12-17: it holds the record of every
-loaded agent, so its end fails each run's next record, and the run ends unclean,
-answering no `Left` (section 5). This reverses #166's guarantee that the service's
+loaded agent, so its end fails each run's next record, or ends at once a run the
+service held, which writes no record until `go` (`weaver-harness-Spec` section 4), and
+the run ends unclean, answering no `Left` (section 5). This reverses #166's guarantee that the service's
 restart ends no agent. This crate asks PID1 for one transient scope per operation that
 stands the start step's containment, the load and `install-state` (section 6.1), and for
 nothing else: no unit per agent, no restart and no supervision. The consequences are
