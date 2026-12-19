@@ -7792,9 +7792,9 @@ esac
         `engine_lib_dir`): since the llama.cpp v1.1.1 pin a Fedora build's
         cmake installs into lib64, and both scripts refused every build there.
         update-stack plans from out/lib64 and its --install places each file
-        from there; bootstrap passes its engine check and stops at the member
-        check after it (`bootstrap`). Perturbation: append /lib alone in
-        either script, as before, and its lib64 build refuses."""
+        from there; bootstrap's carry set is written with the engine's
+        libraries from there. Perturbation: append /lib alone in either
+        script, as before, and its lib64 build refuses."""
         self.env["ENGINE_LIBDIR"] = "lib64"
         target = self.root / 'target with "quotes"'
         out = target / "release" / "build" / "llama-cpp-sys-2-fixture" / "out" / "lib64"
@@ -7810,10 +7810,11 @@ esac
                       self.calls())
         shutil.rmtree(target)
         self.log.unlink(missing_ok=True)
-        result = self.bootstrap()
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertNotIn("names neither lib/", result.stderr)
-        self.assertIn("release/worker was not built", result.stderr)
+        result = self.carry("set-lib64", ENGINE_LIBDIR="lib64")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"engine out    {out}\n", result.stdout)
+        self.assertEqual((self.sets / "set-lib64" / "lib" / "libllama.so.0.0.1").read_text(),
+                         (out / "libllama.so.0.0.1").read_text())
 
     def test_both_scripts_refuse_an_engine_with_both_library_directories_or_neither(self):
         """**Exactly one of out/lib and out/lib64 stands, or both scripts
