@@ -274,7 +274,7 @@ whole agent lives in its territory** (the operator's ruling of 2026-10-07, #1),
 `/var/lib/weaver-agent/weaver-<agent>/`, root-owned, which the root's `territory` key names:
 the declaration `agent.toml` (edited with `sudoedit`), the prompt draft
 `system-prompt.md`, `admin.log`, `worker.log`, `save-points/` with the published save
-points and their manifest, the trace and the member's room. The territory is
+points and their manifest, and the member's room. The territory is
 `root:weaver-<agent>-state 0710`: the member passes to its own room by that group, and
 the operator and the connector join it for passage. The declaration, the prompt draft,
 the logs and `save-points/` are grouped to the access group `weaver-<agent>-admin`, which
