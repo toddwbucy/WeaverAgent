@@ -8,6 +8,13 @@ the run is made on an agent appliance with its cards and the declared model, by 
 who is the operator there. Nothing here runs on the build machine but the comparison's
 and the plan's own tests.
 
+**The identity run stands retired until Weaver Web exports a run record.** Its arms
+were compared record against record, and the fullness reading between turns read the
+record too. The record now streams to Weaver Web and the agent keeps no trace file, so
+`run-arm.sh` refuses `--apply`, no arm copies a record out, and `compare.py`'s command
+line refuses. The tools and this procedure stand unused until Weaver Web can hand a
+run's record back; the sections below describe the run as it was made.
+
 The tools beside this file:
 
 - `run-arm.sh`: one arm, made, driven, copied out and taken down. It plans by default

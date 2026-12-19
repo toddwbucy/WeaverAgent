@@ -146,14 +146,10 @@ fn report(config: &ServiceConfig, loaded: &StartIdentity, mode: &str) -> SavePoi
             loaded,
             &weaver_types::SessionId("fixture-session".into()),
             loaded.config_sha256.as_str(),
-            &config.territory,
         )
         .unwrap();
     let scope = LoadScope {
         session: &source.declaration().agent().session,
-        trace_path: crate::save_points::serving::trace_path(
-            &source.declaration().agent().trace_sink,
-        ),
     };
     let room = config.territory.join("state");
     fs::create_dir(&room).unwrap();
@@ -292,7 +288,6 @@ fn scenario(mode: &str, verb: &str) {
         library_path: None,
         log: &log,
         run_lock: &run_lock,
-        relay_write: None,
         placement: made.run_procs().as_raw_fd(),
     })
     .unwrap();

@@ -140,6 +140,8 @@ DYNAMIC = {
     ("create-agent.sh", '"$ADMIN_BINARY"'): "weaver-admin, the stack's own binary, which the image does not carry",
     ("decommission.sh", '"$ADMIN_BIN"'): "weaver-admin, the stack's own binary, which the image does not carry",
     ("verify-load.sh", '"$ADMIN"'): "weaver-admin, the stack's own binary, which the image does not carry",
+    ("admin-service.sh", '"$ADMIN_PROGRAM"'): "weaver-admin, the stack's own binary, which the image does not "
+                                              "carry, named by loaded_agents' caller",
     ("decommission.sh", '"$NVCC"'): "nvcc as `command -v nvcc` found it, run only when found (GUARDED)",
     ("create-agent.sh", '"$SETFACL"'): "setfacl as `command -v setfacl` found it at the plan, an absolute "
                                        "path, run through sudo by that path",

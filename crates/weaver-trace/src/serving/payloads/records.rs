@@ -183,7 +183,11 @@ pub struct LoadRecord {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reset: Option<Reset>,
     pub stack: std::collections::BTreeMap<String, String>,
-    pub boundary: String,
+    /// No longer written, as the legacy load's member: the boundary file
+    /// retired with the trace door on the operator's approval of 2026-12-17
+    /// (`weaver-trace-Spec` section 3).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub boundary: Option<String>,
     pub cause: Cause,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub library_path: Option<String>,

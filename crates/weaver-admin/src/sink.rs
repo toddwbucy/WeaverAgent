@@ -1,385 +1,221 @@
-//! conforms: admin-sink-file-append-only
-//! conforms: admin-fifo-open-nonblocking-refuses
 //! conforms: admin-sink-path-dies-at-open-site
 //! conforms: admin-cloexec-atomic-at-creation
 //!
-//! The sink, per `weaver-admin-Spec` section 5: opened by the discriminant the
-//! config carries, under admin's own principal, **every descriptor
-//! close-on-exec in the opening call itself**.
+//! The record's sink, per `weaver-admin-Spec` section 5: a connection to the
+//! weaver-admin service's intake, opened by the start step as root before it
+//! forks the worker, **close-on-exec at the socket call itself**.
 //!
-//! **One open site, and the path dies at it.** The sink is resolved and opened
-//! here and the resulting `OwnedFd` is what travels, so no other module holds
-//! a sink path and the worker never sees one at all.
+//! **One open site, and the path dies at it.** The service's socket is named
+//! in this module alone and the connected `OwnedFd` is what travels, so no
+//! other module holds the path for a run and the worker never sees one.
 
-use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
+use std::io::{Read, Write};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
-use weaver_types::{LifecycleRefusal, TraceSink};
+use weaver_types::{AgentName, LifecycleRefusal};
 
-/// **What a file sink's custody is judged against**, supplied by the caller so
-/// a test can present it without provisioning: the uids that may hold the
-/// trace's directory and the trace itself (root and the admin principal), and
-/// the name of the agent's trace group, `weaver-<agent>-trace`, which the
-/// territory's layout groups the trace to (#56).
-#[derive(Debug, Clone)]
-pub struct FileCustody {
-    pub owners: Vec<u32>,
-    pub trace_group: String,
+/// The service's socket, `weaver-admin-Spec` section 5 step 1, which its
+/// socket unit stands.
+const SERVICE_SOCKET: &str = "/run/weaver-admin.sock";
+
+/// The surface version the intake opens at (`weaver-admin-operator-contract`
+/// section 8.5).
+const INTAKE_VERSION: u64 = 11;
+
+/// The bound on the service's answer, section 5 step 2.
+const ANSWER_BOUND: Duration = Duration::from_secs(10);
+
+/// The longest answer line read, its newline counted, as
+/// `weaver-admin-operator-contract` section 8.2 bounds every answer. The
+/// service's `open` and `refused` lines are far shorter, so a line past this
+/// is out of shape rather than an answer.
+const ANSWER_LINE_MAX: usize = 4096;
+
+/// Why the intake did not open, every one of them refusing the load
+/// `DescriptorsUnusable` (section 5): no run starts without its custodian.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Unopened {
+    /// No socket stands, or the connection was refused.
+    NoService(String),
+    /// The service answered `refused`, naming its word: `busy`, `stopping`
+    /// or `buffer_full` (`weaver-admin-operator-contract` section 8.2).
+    Refused(String),
+    /// No whole answer line within the bound, or the service closed first.
+    NoAnswer,
+    /// A line that is neither `open` at this version nor `refused`.
+    OutOfShape,
 }
 
-/// The trace's mode as the territory lays it out: the owner writes, the trace
-/// group reads, and no one else has anything.
-const TRACE_MODE: u32 = 0o640;
-
-/// Opens the sink the config names and yields the descriptor that travels.
-///
-/// `File` is judged before it is opened and after, per Spec section 5 and #62:
-/// its directory is root's (or the admin principal's) and writable by no group
-/// or other, every directory above it held by section 9's rule; the open is
-/// write-only with `O_APPEND`, `O_CLOEXEC`, `O_NOFOLLOW` and `O_NONBLOCK`, so
-/// a link is refused and a FIFO never blocks; the descriptor must be a regular
-/// file; and an existing trace must stand as the territory lays it out, owned
-/// by root, grouped to the trace group, 0640. Where the flag is set and no
-/// trace stands, admin creates it exclusively and gives it that layout.
-/// Append-only rides the open file description, so the worker's duplicate
-/// appends wherever it writes, which is what the recorder relies on from the
-/// far side, and the relay's read-only reopen inherits the judged descriptor.
-///
-/// `Pipe` is created with `mkfifo` at 0640 when the flag is set, then opened
-/// **write-only and nonblocking**, because a blocking open of a reader-less
-/// FIFO hangs the load and the nonblocking form fails loudly instead: the open
-/// returns `ENXIO` when nothing holds the read end, which refuses the load
-/// with the truth, that the operator's tooling is not listening. On success
-/// the nonblocking flag is cleared so the worker's writer sees ordinary
-/// blocking semantics.
-///
-/// `Socket` is a stream connection to the operator's listener, close-on-exec
-/// at the socket call, with no creation flag: something of the operator's must
-/// already be listening, and a connection refused refuses the load.
-///
-/// **A file or a pipe opens beneath `directory`** (#140, the custody audit's
-/// G18), the judged territory's descriptor, per Spec section 9: the sink's
-/// directory is the territory (`sink_within_territory`), and every write
-/// after the judgment goes through its descriptor, never the path again. The
-/// sink's own name is the one component resolved.
-pub fn open(
-    sink: &TraceSink,
-    custody: &FileCustody,
-    directory: BorrowedFd<'_>,
-) -> Result<OwnedFd, LifecycleRefusal> {
-    open_syncing(sink, custody, directory, &sync_directory)
+/// **Opens the record's intake for `agent`**, per Spec section 5: connects
+/// to the service's socket, sends the opening line, and reads the answer
+/// within 10 seconds. On `open` the connected socket is the sink the start
+/// step hands the worker; anything else refuses the load
+/// `DescriptorsUnusable`, the refusal naming the service and, where it
+/// answered `refused`, the service's word.
+pub fn open(agent: &AgentName) -> Result<OwnedFd, LifecycleRefusal> {
+    open_at(Path::new(SERVICE_SOCKET), agent, ANSWER_BOUND).map_err(|unopened| {
+        match &unopened {
+            Unopened::NoService(why) => diag!(
+                "weaver-admin: the weaver-admin service at {SERVICE_SOCKET} did not take the \
+                 record's intake ({why}), so no run starts without its custodian"
+            ),
+            Unopened::Refused(word) => diag!(
+                "weaver-admin: the weaver-admin service refused the record's intake: {word:?}"
+            ),
+            Unopened::NoAnswer => diag!(
+                "weaver-admin: the weaver-admin service gave the record's intake no answer \
+                 within {} seconds",
+                ANSWER_BOUND.as_secs()
+            ),
+            Unopened::OutOfShape => diag!(
+                "weaver-admin: the weaver-admin service answered the record's intake out of shape"
+            ),
+        }
+        LifecycleRefusal::DescriptorsUnusable
+    })
 }
 
-/// [`open`] with the directory's sync a parameter, so a test can count it
-/// and fail it.
-pub(crate) fn open_syncing(
-    sink: &TraceSink,
-    custody: &FileCustody,
-    directory: BorrowedFd<'_>,
-    sync: &dyn Fn(BorrowedFd<'_>) -> nix::Result<()>,
-) -> Result<OwnedFd, LifecycleRefusal> {
-    match sink {
-        TraceSink::File { path, create } => open_file(path, *create, custody, directory, sync),
-        TraceSink::Pipe { path, create } => open_fifo(path, *create, directory),
-        TraceSink::Socket { path } => open_socket(path),
+/// [`open`] at a named socket and bound, so a test can stand a service.
+///
+/// **The answer is read a byte at a time** and nothing past its terminator
+/// is taken: where the agent's buffer is past its mark, the service sends
+/// `hold` directly after `open` (section 5, its buffer), and that line is the
+/// worker's to read. The bound's timeouts are cleared before the socket is
+/// handed on, so the worker's writes and reads meet none.
+pub(crate) fn open_at(
+    socket: &Path,
+    agent: &AgentName,
+    bound: Duration,
+) -> Result<OwnedFd, Unopened> {
+    let deadline = Instant::now() + bound;
+    let stream = connect(socket, bound)?;
+    exchange(stream, agent, deadline)
+}
+
+/// The opening line sent and the answer judged on a connected stream, by
+/// `deadline`.
+///
+/// **The answer is read even where the opening could not be written**: a
+/// service past a bound of `weaver-admin-operator-contract` section 8.1 sends
+/// `refused` `full` before it reads the opening line and closes, so the write
+/// may fail while the service's word waits to be read. A socket the opening
+/// did not reach is never handed on.
+fn exchange(
+    mut stream: UnixStream,
+    agent: &AgentName,
+    deadline: Instant,
+) -> Result<OwnedFd, Unopened> {
+    let opening = format!(
+        "{{\"weaver_admin\":{{\"version\":{INTAKE_VERSION},\"purpose\":\"intake\",\"agent\":{}}}}}\n",
+        serde_json::Value::from(agent.0.as_str())
+    );
+    stream
+        .set_write_timeout(Some(left(deadline)?))
+        .map_err(|_| Unopened::NoAnswer)?;
+    let wrote = stream.write_all(opening.as_bytes()).is_ok();
+    let line = read_line(&mut stream, deadline)?;
+    judge(&line)?;
+    if !wrote {
+        return Err(Unopened::NoAnswer);
     }
+    stream
+        .set_read_timeout(None)
+        .and_then(|()| stream.set_write_timeout(None))
+        .map_err(|_| Unopened::NoAnswer)?;
+    Ok(OwnedFd::from(stream))
 }
 
-/// `fsync` on a directory, retried where a signal interrupted it.
-fn sync_directory(directory: BorrowedFd<'_>) -> nix::Result<()> {
+/// **The connection, close-on-exec at the socket call and bounded**: a
+/// service that has stopped taking connections fills its listen backlog, and
+/// an unbounded connect would wait on it for ever holding the run lock, so
+/// the send timeout, which a Unix stream connect waits under, is set to the
+/// bound before the connect. A connect that waits it out is no answer.
+fn connect(socket: &Path, bound: Duration) -> Result<UnixStream, Unopened> {
+    use nix::errno::Errno;
+    use nix::sys::socket::{AddressFamily, SockFlag, SockType, UnixAddr, setsockopt, sockopt};
+    let fd = nix::sys::socket::socket(
+        AddressFamily::Unix,
+        SockType::Stream,
+        SockFlag::SOCK_CLOEXEC,
+        None,
+    )
+    .map_err(|errno| Unopened::NoService(errno.desc().to_string()))?;
+    let timeout = nix::sys::time::TimeVal::new(
+        bound.as_secs().try_into().unwrap_or(i64::MAX),
+        bound.subsec_micros().into(),
+    );
+    setsockopt(&fd, sockopt::SendTimeout, &timeout)
+        .map_err(|errno| Unopened::NoService(errno.desc().to_string()))?;
+    let address =
+        UnixAddr::new(socket).map_err(|errno| Unopened::NoService(errno.desc().to_string()))?;
     loop {
-        match nix::unistd::fsync(directory) {
-            Err(nix::errno::Errno::EINTR) => {}
-            done => return done,
+        match nix::sys::socket::connect(std::os::fd::AsRawFd::as_raw_fd(&fd), &address) {
+            Ok(()) => return Ok(UnixStream::from(fd)),
+            Err(Errno::EINTR) => {}
+            Err(Errno::EAGAIN) => return Err(Unopened::NoAnswer),
+            Err(errno) => return Err(Unopened::NoService(errno.desc().to_string())),
         }
     }
 }
 
-/// The sink's name within its directory, the one component opened beneath
-/// the directory's descriptor.
-fn sink_name(path: &Path) -> Result<std::ffi::CString, LifecycleRefusal> {
-    match path.file_name() {
-        Some(name) => c_string(Path::new(name)),
-        None => {
-            diag!("weaver-admin: the sink {} names no file", path.display());
-            Err(LifecycleRefusal::BoundaryUnverified)
+/// The time left before `deadline`, none left being no answer.
+fn left(deadline: Instant) -> Result<Duration, Unopened> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .filter(|left| !left.is_zero())
+        .ok_or(Unopened::NoAnswer)
+}
+
+/// One answer line, its terminator consumed and nothing after it.
+fn read_line(stream: &mut UnixStream, deadline: Instant) -> Result<Vec<u8>, Unopened> {
+    let mut line = Vec::new();
+    loop {
+        stream
+            .set_read_timeout(Some(left(deadline)?))
+            .map_err(|_| Unopened::NoAnswer)?;
+        let mut byte = [0u8; 1];
+        match stream.read(&mut byte) {
+            Ok(0) => return Err(Unopened::NoAnswer),
+            Ok(_) if byte[0] == b'\n' => return Ok(line),
+            // At most `ANSWER_LINE_MAX` bytes with the newline (section 8.2).
+            Ok(_) if line.len() + 1 >= ANSWER_LINE_MAX => return Err(Unopened::OutOfShape),
+            Ok(_) => line.push(byte[0]),
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(_) => return Err(Unopened::NoAnswer),
         }
     }
 }
 
-fn open_file(
-    path: &Path,
-    create: bool,
-    custody: &FileCustody,
-    directory: BorrowedFd<'_>,
-    sync: &dyn Fn(BorrowedFd<'_>) -> nix::Result<()>,
-) -> Result<OwnedFd, LifecycleRefusal> {
-    use std::os::unix::fs::MetadataExt;
-    let refuse = |why: &str| {
-        diag!("weaver-admin: the trace {}: {why}", path.display());
-        LifecycleRefusal::BoundaryUnverified
-    };
-    let name = sink_name(path)?;
-    let trace_gid = nix::unistd::Group::from_name(&custody.trace_group)
-        .ok()
-        .flatten()
-        .map(|group| group.gid.as_raw())
-        .ok_or_else(|| {
-            refuse(&format!(
-                "its group {} is not provisioned",
-                custody.trace_group
-            ))
-        })?;
-    judge_trace_directory(directory, &custody.owners, path)?;
-    let flags = nix::libc::O_WRONLY
-        | nix::libc::O_APPEND
-        | nix::libc::O_CLOEXEC
-        | nix::libc::O_NOFOLLOW
-        | nix::libc::O_NONBLOCK;
-    // SAFETY: openat beneath a descriptor the caller holds, with a
-    // NUL-terminated name this frame owns; the returned descriptor is
-    // adopted immediately.
-    let mut fd = unsafe { nix::libc::openat(directory.as_raw_fd(), name.as_ptr(), flags) };
-    let mut created = false;
-    if fd == -1 {
-        let error = std::io::Error::last_os_error();
-        match error.raw_os_error() {
-            Some(nix::libc::ENOENT) if create => {
-                // SAFETY: as above; O_EXCL makes this open the creation, so a
-                // name claimed since the first look refuses rather than opens.
-                fd = unsafe {
-                    nix::libc::openat(
-                        directory.as_raw_fd(),
-                        name.as_ptr(),
-                        flags | nix::libc::O_CREAT | nix::libc::O_EXCL,
-                        TRACE_MODE as nix::libc::c_uint,
-                    )
-                };
-                if fd == -1 {
-                    // A name claimed between the first look and the creation.
-                    return Err(refuse(&format!(
-                        "was claimed while admin created it: {}",
-                        std::io::Error::last_os_error()
-                    )));
-                }
-                created = true;
-            }
-            // **Only an absent trace the declaration does not create is no
-            // trace**; every other failure is the path being something it
-            // must not be, a link, a FIFO, a directory, refused by name
-            // (Codex on #82).
-            Some(nix::libc::ENOENT) => return Err(LifecycleRefusal::DescriptorsUnusable),
-            Some(nix::libc::ELOOP) => {
-                return Err(refuse("is a link, and admin opens no link as the trace"));
-            }
-            Some(nix::libc::ENXIO) => return Err(refuse("is not a regular file")),
-            _ => return Err(refuse(&format!("cannot be opened as the trace: {error}"))),
-        }
-    }
-    // SAFETY: the kernel just created this descriptor and no other owner
-    // exists.
-    let owned = unsafe { OwnedFd::from_raw_fd(fd) };
-    let file = std::fs::File::from(owned);
-    let metadata = file
-        .metadata()
-        .map_err(|_| LifecycleRefusal::DescriptorsUnusable)?;
-    if !metadata.file_type().is_file() {
-        return Err(refuse("is not a regular file"));
-    }
-    if created {
-        // **A trace admin creates takes the territory's layout**, so the next
-        // load finds it as the operator's provisioning laid it out.
-        // SAFETY: fchown and fchmod on the descriptor this frame owns.
-        let laid_out = unsafe {
-            nix::libc::fchown(file.as_raw_fd(), u32::MAX, trace_gid) == 0
-                && nix::libc::fchmod(file.as_raw_fd(), TRACE_MODE as nix::libc::mode_t) == 0
+/// The answer judged: `{"open":{"version":11,"instance":"<16 hex>"}}` opens,
+/// `{"refused":{"word":...}}` refuses naming the word, and nothing else is
+/// an answer.
+fn judge(line: &[u8]) -> Result<(), Unopened> {
+    use serde_json::Value;
+    let value: Value = serde_json::from_slice(line).map_err(|_| Unopened::OutOfShape)?;
+    let object = value
+        .as_object()
+        .filter(|object| object.len() == 1)
+        .ok_or(Unopened::OutOfShape)?;
+    if let Some(open) = object.get("open") {
+        let version = open.get("version").and_then(Value::as_u64);
+        let instance = open.get("instance").and_then(Value::as_str);
+        let hex16 = |text: &str| text.len() == 16 && text.bytes().all(|b| b.is_ascii_hexdigit());
+        return match (version, instance) {
+            (Some(INTAKE_VERSION), Some(instance)) if hex16(instance) => Ok(()),
+            _ => Err(Unopened::OutOfShape),
         };
-        if !laid_out {
-            return Err(refuse("could not be given the territory's layout"));
-        }
-    } else if !custody.owners.contains(&metadata.uid())
-        || metadata.gid() != trace_gid
-        || metadata.mode() & 0o7777 != TRACE_MODE
-    {
-        return Err(refuse(&format!(
-            "stands as uid {} gid {} mode {:o}, not root's, grouped {} and 0640 as the territory \
-             lays it out, so it was replaced or never provisioned and is not appended to",
-            metadata.uid(),
-            metadata.gid(),
-            metadata.mode() & 0o7777,
-            custody.trace_group
-        )));
     }
-    // **And no access entry beyond its mode** (#99 area 2, H5; #107): the
-    // trace is the record the agent cannot reach, and an entry granting the
-    // member read hides under the mask, which still shows 0640.
-    match crate::carries_access_entries_fd(std::os::fd::AsFd::as_fd(&file)) {
-        Ok(false) => {}
-        Ok(true) => return Err(refuse("carries an access-control entry beyond its mode")),
-        Err(_) => {
-            return Err(refuse(
-                "does not say whether it carries an access-control entry",
-            ));
-        }
+    if let Some(refused) = object.get("refused") {
+        let word = refused
+            .get("word")
+            .and_then(Value::as_str)
+            .ok_or(Unopened::OutOfShape)?;
+        return Err(Unopened::Refused(word.to_string()));
     }
-    // **The trace's directory is synced on every open it accepts** (#140,
-    // Codex on #148), the existing trace's as well as a created one's, so a
-    // trace this crate created whose sync failed, left standing, never
-    // passes a later load unsynced. A directory that does not sync refuses.
-    if let Err(e) = sync(directory) {
-        return Err(refuse(&format!("its directory does not sync ({e})")));
-    }
-    let owned = OwnedFd::from(file);
-    clear_nonblocking(&owned)?;
-    Ok(owned)
-}
-
-/// **The trace's directory, judged before the open on its descriptor**: held
-/// by one of the custody's owners and writable by no group or other (the
-/// territory's 0710 passage is no write). In production the descriptor is the
-/// territory's, which section 9's judgment opened with no link followed and
-/// held with every directory above it, so nothing here resolves a path.
-fn judge_trace_directory(
-    directory: BorrowedFd<'_>,
-    owners: &[u32],
-    path: &Path,
-) -> Result<(), LifecycleRefusal> {
-    let stat =
-        nix::sys::stat::fstat(directory).map_err(|_| LifecycleRefusal::BoundaryUnverified)?;
-    let is_dir = nix::sys::stat::SFlag::from_bits_truncate(stat.st_mode)
-        & nix::sys::stat::SFlag::S_IFMT
-        == nix::sys::stat::SFlag::S_IFDIR;
-    if !is_dir || !owners.contains(&stat.st_uid) || stat.st_mode & 0o022 != 0 {
-        diag!(
-            "weaver-admin: the trace {}'s directory is not held closed: owner {}, mode {:o}",
-            path.display(),
-            stat.st_uid,
-            stat.st_mode & 0o7777
-        );
-        return Err(LifecycleRefusal::BoundaryUnverified);
-    }
-    Ok(())
-}
-
-fn open_fifo(
-    path: &Path,
-    create: bool,
-    directory: BorrowedFd<'_>,
-) -> Result<OwnedFd, LifecycleRefusal> {
-    let name = sink_name(path)?;
-    // No link followed, so a dangling link at the name is not taken for an
-    // absence and made through.
-    let created = create
-        && nix::sys::stat::fstatat(
-            directory,
-            name.as_c_str(),
-            nix::fcntl::AtFlags::AT_SYMLINK_NOFOLLOW,
-        )
-        .is_err();
-    if created {
-        // SAFETY: mkfifoat beneath a descriptor the caller holds, with a
-        // NUL-terminated name this frame owns.
-        let rc = unsafe { nix::libc::mkfifoat(directory.as_raw_fd(), name.as_ptr(), 0o640) };
-        if rc == -1 {
-            return Err(LifecycleRefusal::DescriptorsUnusable);
-        }
-    }
-    // **Never through a link at the name** (#98; the custody audit's G6).
-    let flags =
-        nix::libc::O_WRONLY | nix::libc::O_NONBLOCK | nix::libc::O_CLOEXEC | nix::libc::O_NOFOLLOW;
-    // SAFETY: as above.
-    let fd = unsafe { nix::libc::openat(directory.as_raw_fd(), name.as_ptr(), flags) };
-    if fd == -1 {
-        let errno = std::io::Error::last_os_error().raw_os_error();
-        // A link at the name is refused as one, never followed.
-        if errno == Some(nix::libc::ELOOP) {
-            diag!(
-                "weaver-admin: the pipe sink {} is a link, not a FIFO",
-                path.display()
-            );
-            return Err(LifecycleRefusal::BoundaryUnverified);
-        }
-        // ENXIO is the reader-less case, and it maps to the same refusal as
-        // any other unusable descriptor: the load refuses rather than hangs.
-        return Err(LifecycleRefusal::DescriptorsUnusable);
-    }
-    // SAFETY: the kernel just created this descriptor.
-    let owned = unsafe { OwnedFd::from_raw_fd(fd) };
-    // **A FIFO, and nothing else** (#98): a regular file at the name would
-    // hand the worker a write handle at offset 0 over whatever it holds, the
-    // trace included. Judged on the descriptor, and a FIFO this load made is
-    // set `0640` through it, so the invoker's umask does not decide its mode.
-    let stat = nix::sys::stat::fstat(&owned).map_err(|_| LifecycleRefusal::DescriptorsUnusable)?;
-    if nix::sys::stat::SFlag::from_bits_truncate(stat.st_mode) & nix::sys::stat::SFlag::S_IFMT
-        != nix::sys::stat::SFlag::S_IFIFO
-    {
-        diag!(
-            "weaver-admin: the pipe sink {} is not a FIFO",
-            path.display()
-        );
-        return Err(LifecycleRefusal::BoundaryUnverified);
-    }
-    if created {
-        nix::sys::stat::fchmod(&owned, nix::sys::stat::Mode::from_bits_truncate(0o640))
-            .map_err(|_| LifecycleRefusal::DescriptorsUnusable)?;
-    }
-    clear_nonblocking(&owned)?;
-    Ok(owned)
-}
-
-fn clear_nonblocking(fd: &OwnedFd) -> Result<(), LifecycleRefusal> {
-    // SAFETY: fcntl on a descriptor this process owns.
-    let flags = unsafe { nix::libc::fcntl(fd.as_raw_fd(), nix::libc::F_GETFL) };
-    if flags == -1 {
-        return Err(LifecycleRefusal::DescriptorsUnusable);
-    }
-    // SAFETY: as above.
-    let rc = unsafe {
-        nix::libc::fcntl(
-            fd.as_raw_fd(),
-            nix::libc::F_SETFL,
-            flags & !nix::libc::O_NONBLOCK,
-        )
-    };
-    if rc == -1 {
-        return Err(LifecycleRefusal::DescriptorsUnusable);
-    }
-    Ok(())
-}
-
-fn open_socket(path: &Path) -> Result<OwnedFd, LifecycleRefusal> {
-    let stream = UnixStream::connect(path).map_err(|_| LifecycleRefusal::DescriptorsUnusable)?;
-    let owned = OwnedFd::from(stream);
-    set_close_on_exec(&owned)?;
-    Ok(owned)
-}
-
-/// **Close-on-exec is what keeps an exec'd tool process from inheriting the
-/// sink.** If tool processes run as the agent uid, per the cell
-/// `weaver-admin-PRD` section 7 files against the gate charter, this flag is
-/// load-bearing for the custody claim rather than hygiene: an inherited sink
-/// descriptor is a writable handle to the agent's own account, requiring no
-/// path and passing no check.
-///
-/// The standard library's `UnixStream::connect` passes `SOCK_CLOEXEC` in the
-/// `socket(2)` call on Linux, so the descriptor is born flagged and this call
-/// is the backstop that keeps the property true on any platform or library
-/// version that does not. An earlier form of this comment described a window
-/// between creation and flag - measured on 2026-08-05, that window does not
-/// exist, and the flag closes the gap rather than narrowing it.
-fn set_close_on_exec(fd: &OwnedFd) -> Result<(), LifecycleRefusal> {
-    // SAFETY: fcntl on a descriptor this process owns.
-    let rc = unsafe { nix::libc::fcntl(fd.as_raw_fd(), nix::libc::F_SETFD, nix::libc::FD_CLOEXEC) };
-    if rc == -1 {
-        return Err(LifecycleRefusal::DescriptorsUnusable);
-    }
-    Ok(())
-}
-
-fn c_string(path: &Path) -> Result<std::ffi::CString, LifecycleRefusal> {
-    std::ffi::CString::new(path.as_os_str().as_encoded_bytes())
-        .map_err(|_| LifecycleRefusal::DescriptorsUnusable)
+    Err(Unopened::OutOfShape)
 }
 
 #[cfg(test)]

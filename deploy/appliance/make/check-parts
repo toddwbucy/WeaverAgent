@@ -338,7 +338,7 @@ line B waits "the GPU driver and its route are the operator's"
 # The install's own record and members, as WeaverAgent's install drafts of 2026-11-23 lay
 # them (deploy/install-carry.sh at 3a00dc19). These drafts are not merged.
 grep -qE '^carry = .' -- "$R/etc/weaver/stack/install-tuple" 2>/dev/null || M+=("the install's record, /etc/weaver/stack/install-tuple")
-for b in worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state weaver-admin-service busybox; do
+for b in worker weaver-admin weaver-gate weaver-spu weaver-state weaver-admin-service busybox; do
     [ -f "$R/opt/weaver/bin/$b" ] && [ -x "$R/opt/weaver/bin/$b" ] || M+=("/opt/weaver/bin/$b")
 done
 [ -f "$R/opt/weaver/bin/busybox.applets" ] || M+=("/opt/weaver/bin/busybox.applets")

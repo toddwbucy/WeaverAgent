@@ -256,7 +256,7 @@ impl Entered {
         if let ChannelState::Entered(run) = &mut self.harness.state {
             run.recorder.drain().expect("the record drains");
         }
-        std::fs::read_to_string(self.root.0.join("trace.ndjson"))
+        crate::scratch::read_sink(&self.root.0.join("trace.ndjson"))
             .expect("the sink reads back")
             .lines()
             .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("each line parses"))
@@ -323,7 +323,7 @@ fn enter_seated_with(
     std::fs::set_permissions(&spu, std::fs::Permissions::from_mode(0o700)).unwrap();
     let listener =
         crate::channel::bind_coordination(&coordination_dir.0.join("c.sock")).expect("bind");
-    let sink = OwnedFd::from(File::create(root.0.join("trace.ndjson")).expect("sink"));
+    let sink = crate::scratch::mirrored_sink(&root.0.join("trace.ndjson"));
     let mut harness = Harness {
         coordination: listener,
         organs: OrganBinaries {
@@ -373,7 +373,6 @@ fn enter_seated_with(
         restore: None,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
         cause: weaver_types::Cause { uid: 0 },
         operator: 1000,
         library_path: None,
@@ -659,7 +658,7 @@ fn the_loads_context_follows_load_and_admins_acts() {
         run.recorder.drain().expect("the record drains");
     }
     let events: Vec<serde_json::Value> =
-        std::fs::read_to_string(entered.root.0.join("trace.ndjson"))
+        crate::scratch::read_sink(&entered.root.0.join("trace.ndjson"))
             .expect("the sink reads back")
             .lines()
             .map(|line| serde_json::from_str(line).expect("each line parses"))

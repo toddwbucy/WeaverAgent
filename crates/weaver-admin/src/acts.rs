@@ -206,8 +206,7 @@ impl<R: Read> Read for Tallied<R> {
 }
 
 /// **The act's record** (`weaver-trace-Spec` section 3's members): `inputs`
-/// the act's standard input, the declaration it read and the boundary file in
-/// force; `answer` or `refused` its outcome's word; `run` the run it stood or
+/// the act's standard input and the declaration it read; `answer` or `refused` its outcome's word; `run` the run it stood or
 /// directed, noted on the way or named by its answer; `save_point` the save
 /// point it published or named, from its answer. Answers why it cannot be
 /// composed: a clock that did not read, or a record past its bound or its
@@ -220,7 +219,6 @@ pub(crate) fn compose(
     start: &ActStart,
     end: &ActEnd,
     stdin: Option<ActInput>,
-    boundary: Option<ActInput>,
     outcome: &Result<LifecycleAnswer, LifecycleRefusal>,
 ) -> Result<AdminActRecord, String> {
     let captured = take_captured();
@@ -253,7 +251,7 @@ pub(crate) fn compose(
         verb: verb.to_string(),
         command,
         uid,
-        inputs: [stdin, captured.declaration, boundary]
+        inputs: [stdin, captured.declaration]
             .into_iter()
             .flatten()
             .collect(),

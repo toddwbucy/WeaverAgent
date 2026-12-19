@@ -172,7 +172,7 @@ P=(
  "the network is said as needed after a plane differs@@$F@@        if [ -n \"\$PLANES_DIFFER\" ]; then blank;@@        if false; then blank;@@a recorded address gone from its card is named"
  "free space is compared again@@walk/read-lines.py@@DRIVE_MEMBERS = (\"mounted\", \"label\", \"filesystem\", \"bytes\", \"project_quota\")@@DRIVE_MEMBERS = (\"mounted\", \"label\", \"filesystem\", \"bytes\", \"free_bytes\", \"project_quota\")@@names what differs, never the free space"
  "the list of cards is not checked@@$F@@ \"\$SURVEY\" \"\$CARDS_FILE\" \"\$LIBRARY_PATH\")@@ \"\$SURVEY\" \"\$LIBRARY_PATH\")@@a list of cards that differs is refused"
- "the programs beside the worker are not checked@@$F@@    for p in weaver-admin weaver-state weaver-trace-relay; do stack+=@@    for p in; do stack+=@@a program beside the worker that differs is refused"
+ "the programs beside the worker are not checked@@$F@@    for p in weaver-admin weaver-state; do stack+=@@    for p in; do stack+=@@a program beside the worker that differs is refused"
  "the list comes before the fingerprint@@$F@@    blank; say \"In Weaver Web, open the page \\\"\$PAGE_FIRST\\\".\"
     say \"Compare the pane \\\"\$PAGE_FINGERPRINT\\\" with this, four rows of four groups, and tick its box:\"
     blank; grouped \"\$fp\"

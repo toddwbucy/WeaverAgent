@@ -101,7 +101,7 @@ pub(super) fn run(
     )
     .map_err(|error| FailureCause::Artifact(Box::new(error)))?;
     let mut observation = crate::dial_worker(config).map_err(FailureCause::Channel)?;
-    let observed = Observed::ask_loaded(&mut observation, &repository, &config.territory, true)?;
+    let observed = Observed::ask_loaded(&mut observation, &repository, true)?;
     require_open(config, &observed.facts.run)?;
     let member_uid = member(agent)?;
     let room = save_points::open_room(config.territory_fd()?)?

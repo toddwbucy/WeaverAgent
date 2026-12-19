@@ -30,11 +30,6 @@ fn full_config() -> String {
         "allowed-uids = [1000]\n",
         "allowed-gids = []\n",
         "denied-uids = [1701]\n",
-        "\n",
-        "[trace-sink]\n",
-        "kind = \"file\"\n",
-        "path = \"/var/lib/weaver/alpha/trace.ndjson\"\n",
-        "create = true\n",
     )
     .to_string()
 }
@@ -335,41 +330,28 @@ fn diagnostic_binding_electing_the_shell_refuses() {
         .expect("the empty set parses under a diagnostic binding");
 }
 
-/// An unknown key inside the sink refuses, per variant, because the derive's
-/// `deny_unknown_fields` does not compose with an internally tagged enum and
-/// the surface check in `parse` is the mechanism instead.
+/// **`trace-sink` is retired and refuses by its name**, per
+/// `weaver-types-Spec` section 2 on the operator's approval of 2026-12-17: the
+/// trace streams to Weaver Web through the weaver-admin service, and no
+/// declaration names where it lands. Each of the three kinds the sink once
+/// took refuses `UnknownField` naming `trace-sink`, as a retired `[restore]`
+/// does, which admin answers `ConfigInvalid` naming the key.
 ///
-/// Perturbation: remove the `check_trace_sink_surface` call from `parse` and
-/// all three parses succeed with the stray key silently discarded. Watched to
-/// fail under exactly that removal.
+/// Perturbation: give `AgentConfig` back an optional `trace-sink` member and
+/// every case parses.
 #[test]
-fn unknown_key_inside_file_sink_refuses() {
-    let source = full_config().replace("create = true\n", "create = true\nmode = \"append\"\n");
-    let err = parse(&source).expect_err("refuses");
-    assert_eq!(err.kind, ConfigErrorKind::UnknownField);
-    assert_eq!(err.field, Some(FieldName("trace-sink.mode".into())));
-}
-
-#[test]
-fn unknown_key_inside_pipe_sink_refuses() {
-    let source = full_config()
-        .replace("kind = \"file\"\n", "kind = \"pipe\"\n")
-        .replace("create = true\n", "create = true\nbuffered = true\n");
-    let err = parse(&source).expect_err("refuses");
-    assert_eq!(err.kind, ConfigErrorKind::UnknownField);
-    assert_eq!(err.field, Some(FieldName("trace-sink.buffered".into())));
-}
-
-/// The socket surface is two keys, so `create` itself is the stray here: a
-/// creation flag on a socket sink would promise an act admin cannot perform.
-#[test]
-fn unknown_key_inside_socket_sink_refuses() {
-    let source = full_config()
-        .replace("kind = \"file\"\n", "kind = \"socket\"\n")
-        .replace("create = true\n", "linger = false\n");
-    let err = parse(&source).expect_err("refuses");
-    assert_eq!(err.kind, ConfigErrorKind::UnknownField);
-    assert_eq!(err.field, Some(FieldName("trace-sink.linger".into())));
+fn a_declaration_naming_the_retired_trace_sink_refuses_by_name() {
+    for sink in [
+        "kind = \"file\"\npath = \"/var/lib/weaver/alpha/trace.ndjson\"\ncreate = true\n",
+        "kind = \"pipe\"\npath = \"/var/lib/weaver/alpha/trace.pipe\"\ncreate = false\n",
+        "kind = \"socket\"\npath = \"/run/trace.sock\"\n",
+    ] {
+        let source = format!("{}\n[trace-sink]\n{sink}", full_config());
+        let err = parse(&source).expect_err("refuses");
+        assert_eq!(err.kind, ConfigErrorKind::UnknownField, "{sink}");
+        assert_eq!(err.field, Some(FieldName("trace-sink".into())), "{sink}");
+    }
+    parse(&full_config()).expect("the declaration without it parses");
 }
 
 /// **A tunable value that is not finite refuses the load**, per Spec section 2.
@@ -688,32 +670,50 @@ fn a_diagnostic_declaration_parses_and_carries_no_identity() {
 /// **A path carrying a control character refuses, naming its field**, per
 /// `weaver-types-Spec` section 2: every reader in the suite must agree on what
 /// a path is, and a control character is where they part. A trailing newline
-/// is the case that parted them, a shell dropping what this parse keeps.
+/// is the case that parted them, a shell dropping what this parse keeps. The
+/// declaration's paths are the bindings' artifacts: the decoder's base and
+/// adapter and the classifier's base.
 ///
 /// Perturbation: remove the `check_declared_paths` call from `parse` and every
-/// case below parses. Watched under exactly that removal.
+/// refusing case below parses.
 #[test]
 fn a_path_carrying_a_control_character_refuses_by_name() {
-    let sink = "path = \"/var/lib/weaver/alpha/trace.ndjson\"";
+    let base = "artifact = \"qwen3-4b-instruct\"";
+    let adapter = "artifact = \"/models/adapter.gguf\"";
+    let classify = concat!(
+        "\n[spu-instruction.classify.model-binding]\n",
+        "artifact = \"modernbert-base-zeroshot\"\n",
+        "devices = [0]\n",
+    );
+    let declared = format!("{}{}{classify}", full_config(), adapter_table("1.0"));
+    assert_eq!(declared.matches(base).count(), 1);
     for control in ["\\n", "\\u0007", "\\t", "\\u007F"] {
-        let source = full_config().replace(
-            sink,
-            &format!("path = \"/var/lib/weaver/alpha/trace.ndjson{control}\""),
-        );
-        let err = parse(&source).expect_err("refuses");
-        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{control}");
-        assert_eq!(
-            err.field,
-            Some(FieldName("trace-sink.path".into())),
-            "{control}"
-        );
+        for (field, written, plain) in [
+            ("decoder.model-binding.artifact", "qwen3-4b-instruct", base),
+            (
+                "decoder.model-binding.adapter.artifact",
+                "/models/adapter.gguf",
+                adapter,
+            ),
+            (
+                "classify.model-binding.artifact",
+                "modernbert-base-zeroshot",
+                "artifact = \"modernbert-base-zeroshot\"",
+            ),
+        ] {
+            let source = declared.replace(plain, &format!("artifact = \"{written}{control}\""));
+            let err = parse(&source).expect_err("refuses");
+            assert_eq!(err.kind, ConfigErrorKind::BadValue, "{field} {control}");
+            assert_eq!(
+                err.field,
+                Some(FieldName(format!("spu-instruction.{field}"))),
+                "{control}"
+            );
+        }
     }
     // A path with no control character parses as it did: a space, a quote and
     // a non-ASCII character are not control characters.
-    let plain = full_config().replace(
-        sink,
-        "path = \"/var/lib/weaver/a b \\\"c\\\" \u{e9}.ndjson\"",
-    );
+    let plain = declared.replace(adapter, "artifact = \"/models/a b \\\"c\\\" \u{e9}.gguf\"");
     parse(&plain).expect("a path without a control character parses");
 }
 

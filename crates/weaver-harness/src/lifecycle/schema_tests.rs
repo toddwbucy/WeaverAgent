@@ -239,7 +239,7 @@ fn a_diagnostic_enter_naming_a_schema_is_refused() {
             std::process::id()
         ));
         let sink_path = dir.join("trace.ndjson");
-        let sink = OwnedFd::from(std::fs::File::create(&sink_path).expect("sink"));
+        let sink = crate::scratch::mirrored_sink(&sink_path);
         let mut harness = loop_harness(&dir, None);
         let mut payload = loop_enter(weaver_types::EnterBinding::Diagnostic, None);
         assert!(payload.well_formed());
@@ -258,7 +258,7 @@ fn a_diagnostic_enter_naming_a_schema_is_refused() {
         );
         assert_eq!(refused_malformed, naming, "naming a schema: {naming}");
         if naming {
-            let held = std::fs::read_to_string(&sink_path).expect("reads");
+            let held = crate::scratch::read_sink(&sink_path).expect("reads");
             assert!(held.is_empty(), "nothing recorded: {held}");
         }
         drop(entered);

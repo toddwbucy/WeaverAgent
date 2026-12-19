@@ -111,7 +111,6 @@ pub(super) fn prepare(
     seed_id: String,
 ) -> Result<PreparedSeed, PreparationFailure> {
     crate::admissible(config, agent)?;
-    crate::judge_reader(&config.require_boundary()?.reader, agent)?;
     let boundary = crate::inventory_boundary(config, agent)?;
     prepare_against(config, agent, seed_id, &boundary)
 }
@@ -151,7 +150,6 @@ fn prepare_against(
             "this seed path requires a classifier",
         )
     })?;
-    crate::sink_within_territory(&inventory.config.trace_sink, &config.territory)?;
     crate::grant_shell(config, &mut inventory)?;
 
     let checker_path = read_text(root.as_fd(), "ste100-binary", owner, None, None)?;

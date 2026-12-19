@@ -161,7 +161,6 @@ fn copied<'a>(
         repository,
         &LoadScope {
             session: &draft.agent().session,
-            trace_path: trace_path(&draft.agent().trace_sink),
         },
         draft.clone(),
         SeedImage {

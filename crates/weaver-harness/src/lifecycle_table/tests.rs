@@ -61,10 +61,10 @@ cell!(
     SpuFaultServeOnRefuseLater
 );
 cell!(
-    s2_x_relay_dies_serves_on,
+    s2_x_service_dies_ends_service,
     S2(Resident),
-    RelayDies,
-    RelayDeathServeOn
+    ServiceDies,
+    ServiceDeathEndsService
 );
 
 // S2 with the SPU dead (B): later requests refused, the run standing.
@@ -112,10 +112,10 @@ cell!(
     NoCell
 );
 cell!(
-    s2_spu_dead_x_relay_dies_serves_on,
+    s2_spu_dead_x_service_dies_ends_service,
     S2(Dead),
-    RelayDies,
-    RelayDeathServeOn
+    ServiceDies,
+    ServiceDeathEndsService
 );
 
 // **A turn the unload ended closes stopped**, its tool call interrupted
@@ -206,7 +206,12 @@ cell!(
     SpuDies,
     SpuFaultTurnFailed
 );
-cell!(s3_x_relay_dies_serves_on, S3, RelayDies, RelayDeathServeOn);
+cell!(
+    s3_x_service_dies_ends_service,
+    S3,
+    ServiceDies,
+    ServiceDeathEndsService
+);
 
 // S4, graceful: draining.
 cell!(
@@ -264,10 +269,10 @@ cell!(
     SpuFaultTurnFailedAndForce
 );
 cell!(
-    s4_graceful_x_relay_dies_serves_on,
+    s4_graceful_x_service_dies_ends_service,
     S4(Graceful, Serving),
-    RelayDies,
-    RelayDeathServeOn
+    ServiceDies,
+    ServiceDeathEndsService
 );
 
 // S4 with the leave turned forced (a join, a bound, a dead organ).
@@ -326,10 +331,10 @@ cell!(
     SpuFaultTurnFailedAndForce
 );
 cell!(
-    s4_forced_x_relay_dies_serves_on,
+    s4_forced_x_service_dies_ends_service,
     S4(Forced, Serving),
-    RelayDies,
-    RelayDeathServeOn
+    ServiceDies,
+    ServiceDeathEndsService
 );
 
 // S5, graceful: winding down.
@@ -377,7 +382,12 @@ cell!(
     SpuDies,
     SpuFaultWindDownFailedAndForce
 );
-cell!(s5_x_relay_dies_serves_on, S5, RelayDies, RelayDeathServeOn);
+cell!(
+    s5_x_service_dies_ends_service,
+    S5,
+    ServiceDies,
+    ServiceDeathEndsService
+);
 
 // S6, lowering and saving, the leave graceful.
 cell!(
@@ -429,10 +439,10 @@ cell!(
     SpuFaultLegsGoOn
 );
 cell!(
-    s6_graceful_x_relay_dies_serves_on,
+    s6_graceful_x_service_dies_ends_service,
     S6(Graceful),
-    RelayDies,
-    RelayDeathServeOn
+    ServiceDies,
+    ServiceDeathEndsService
 );
 
 // S6, the leave forced.
@@ -480,10 +490,10 @@ cell!(
     SpuFaultLegsGoOn
 );
 cell!(
-    s6_forced_x_relay_dies_serves_on,
+    s6_forced_x_service_dies_ends_service,
     S6(Forced),
-    RelayDies,
-    RelayDeathServeOn
+    ServiceDies,
+    ServiceDeathEndsService
 );
 
 // S7, leaving.
@@ -505,7 +515,12 @@ cell!(
     SpuDies,
     SpuFaultBeforeUnload
 );
-cell!(s7_x_relay_dies_serves_on, S7, RelayDies, RelayDeathServeOn);
+cell!(
+    s7_x_service_dies_ends_service,
+    S7,
+    ServiceDies,
+    ServiceDeathEndsService
+);
 
 // S9, an unload stopped at its save point.
 cell!(
@@ -526,7 +541,12 @@ cell!(
     SpuDies,
     SpuFaultRetriedReleaseUnconfirmed
 );
-cell!(s9_x_relay_dies_serves_on, S9, RelayDies, RelayDeathServeOn);
+cell!(
+    s9_x_service_dies_ends_service,
+    S9,
+    ServiceDies,
+    ServiceDeathEndsService
+);
 
 // S10, forcing.
 cell!(
@@ -579,8 +599,8 @@ cell!(
     SpuFaultForceGoesOn
 );
 cell!(
-    s10_x_relay_dies_serves_on,
+    s10_x_service_dies_ends_service,
     S10,
-    RelayDies,
-    RelayDeathServeOn
+    ServiceDies,
+    ServiceDeathEndsService
 );

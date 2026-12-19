@@ -444,7 +444,6 @@ fn write_root(root: &std::path::Path) -> std::path::PathBuf {
         ("gate-binary", "/opt/weaver/bin/weaver-gate"),
         ("territory", territory_path.as_str()),
         ("operator", operator.as_str()),
-        ("roles.toml", "trace-reader = \"weaver-admin\"\n"),
     ] {
         std::fs::write(root.join(name), text).unwrap();
     }
@@ -465,11 +464,6 @@ fn a_root_naming_two_binaries_under_one_name_fails_the_read() {
     write_root(&root);
     let config = load_service_config_from(&root, "alpha").expect("a sound root reads");
     assert_eq!(config.agent, "alpha");
-    assert_eq!(
-        config.boundary.as_ref().unwrap().digest.len(),
-        64,
-        "the boundary file's sha256 hex"
-    );
     std::fs::write(root.join("gate-binary"), "/opt/other/worker").unwrap();
     let failure = load_service_config_from(&root, "alpha")
         .err()
@@ -683,13 +677,14 @@ fn the_territory_create_agent_lays_out_passes_both_judgments() {
         admin_uid: me,
         agent_gids: vec![mine.wrapping_add(1)],
         home: territory.clone(),
+        territory: territory.clone(),
         member_binary: None,
         member_account: None,
         member_group: None,
     };
     assert!(
         !inventory::agent_can_traverse(&territory, &boundary),
-        "create-agent's mode {mode:o} lets the agent's uid pass to the trace"
+        "create-agent's mode {mode:o} lets the agent's uid pass into the territory"
     );
     assert!(inventory::admin_holds_custody(&territory, &boundary));
     let _ = std::fs::remove_dir_all(&base);
@@ -1045,56 +1040,6 @@ fn a_load_with_save_points_waiting_in_the_room_refuses() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
-/// **The publication does not ask the boundary file** (Codex on #94, at
-/// 9fa18b4), per Spec section 9, which asks it of `validate` and `load`
-/// alone: with `roles.toml` gone, the load's inventory refuses naming it,
-/// and the publication an unload runs over a run already gone, and
-/// `restore`, derive the room without it. This box holds no agent
-/// accounts, so the publication stops at the account lookup either way;
-/// what it must never answer is the boundary's refusal. Perturbation:
-/// derive the publication's inventory through `take_inventory` again and
-/// it refuses naming `roles.toml`.
-#[test]
-fn the_publication_does_not_ask_the_boundary_file() {
-    use std::os::unix::fs::PermissionsExt;
-    let me = nix::unistd::getuid().as_raw();
-    let base = std::env::temp_dir().join(format!("weaver-admin-room-only-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    let root = base.join("alpha");
-    write_root(&root);
-    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
-    std::fs::remove_file(root.join("roles.toml")).unwrap();
-    let config = load_service_config_at(&base, "alpha", me, nix::unistd::getegid().as_raw())
-        .expect("the root reads without its boundary file");
-    let agent = AgentName("alpha".into());
-    let boundary = LifecycleRefusal::ConfigInvalid {
-        field: Some(weaver_types::FieldName("roles.toml".into())),
-    };
-    assert_eq!(
-        take_inventory(&config, &agent).err(),
-        Some(boundary.clone()),
-        "the load's inventory asks the boundary"
-    );
-    assert_ne!(
-        room_inventory(&config, &agent).err(),
-        Some(boundary.clone())
-    );
-    assert_ne!(
-        publish_from_room(&config, &agent, &[]).err(),
-        Some(boundary.clone()),
-        "the publication never refuses for the boundary"
-    );
-    // `restore` asks the room's inventory and not the load's; this box stops
-    // it at the account lookup, so the path past it is pinned by
-    // `restore_recovers_the_room_before_it_names`, without `roles.toml`.
-    assert_ne!(
-        restore(&config, &agent, &b"{\"save_point\":\"x\"}\n"[..]).err(),
-        Some(boundary)
-    );
-    let _ = std::fs::remove_dir_all(&base);
-    let _ = std::fs::remove_dir_all(root.with_extension("territory"));
-}
-
 /// **The publication never reads the declaration** (the #94 survey's
 /// S8): it runs after a run ended, so a declaration saved unparsable
 /// while the run stood must not strand the leave's save point. With
@@ -1134,15 +1079,13 @@ fn the_publication_does_not_read_the_declaration() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
-/// **A missing or malformed boundary file refuses naming it, at the verbs
-/// that require it and no others**, per Spec section 9: the root still
-/// reads, so `unload`, `stop` and `show` keep a running agent's recovery
-/// path with no digest in their log lines, and `require_boundary`, which
-/// `validate` and `load` call, refuses naming `roles.toml`. Every other
-/// value's failure names nothing. Perturbation: refuse the read itself on
-/// a damaged boundary file and the first assertion fails.
+/// **The root reads no boundary file**, per Spec section 9 on the
+/// operator's approval of 2026-12-17: `roles.toml` retired with the trace
+/// door, so a root holding none reads, and a stray one, however damaged, is
+/// read by nothing. Every value's failure names nothing. Perturbation: read
+/// `roles.toml` as a required key again and the first assertion fails.
 #[test]
-fn the_boundary_file_is_required_only_where_named() {
+fn the_root_reads_no_boundary_file() {
     use std::os::unix::fs::PermissionsExt;
     let me = nix::unistd::getuid().as_raw();
     let base = std::env::temp_dir().join(format!("weaver-admin-roles-{}", std::process::id()));
@@ -1150,23 +1093,12 @@ fn the_boundary_file_is_required_only_where_named() {
     let root = base.join("alpha");
     write_root(&root);
     std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let named = Err(LifecycleRefusal::ConfigInvalid {
-        field: Some(weaver_types::FieldName("roles.toml".into())),
-    });
-    for (damage, why) in [
-        (None, "missing"),
-        (Some("trace-reader = \"x\"\nroles = 1\n"), "an unknown key"),
-    ] {
-        match damage {
-            None => std::fs::remove_file(root.join("roles.toml")).unwrap(),
-            Some(text) => std::fs::write(root.join("roles.toml"), text).unwrap(),
-        }
-        let config = load_service_config_at(&base, "alpha", me, nix::unistd::getegid().as_raw())
-            .unwrap_or_else(|e| panic!("{why}: the root still reads, got {e:?}"));
-        assert_eq!(config.boundary_digest(), None, "{why}: no digest to log");
-        assert_eq!(config.require_boundary().map(|_| ()), named, "{why}");
-    }
-    std::fs::write(root.join("roles.toml"), "trace-reader = \"x\"\n").unwrap();
+    assert!(!root.join("roles.toml").exists());
+    load_service_config_at(&base, "alpha", me, nix::unistd::getegid().as_raw())
+        .expect("a root with no boundary file reads");
+    std::fs::write(root.join("roles.toml"), "trace-reader = \"x\"\nroles = 1\n").unwrap();
+    load_service_config_at(&base, "alpha", me, nix::unistd::getegid().as_raw())
+        .expect("a stray boundary file is read by nothing");
     std::fs::remove_file(root.join("spu-binary")).unwrap();
     assert_eq!(
         load_service_config_at(&base, "alpha", me, nix::unistd::getegid().as_raw()).err(),
@@ -1507,11 +1439,6 @@ fn unread_config() -> ServiceConfig {
         territory_unjudged: false,
         operator: 1000,
         access_gid: 1000,
-        boundary: Ok(BoundaryRead {
-            digest: "0".repeat(64),
-            reader: "weaver-admin".into(),
-            bytes: 0,
-        }),
         root: PathBuf::from("/nonexistent/root"),
     }
 }
@@ -3096,54 +3023,6 @@ fn the_gates_door_is_laid_setgid_to_the_gate_group() {
     );
 }
 
-/// **The trace reader is judged at `validate` and `load`**, per Spec
-/// section 9: the agent's own account or its member's refuses naming
-/// `roles.toml`, a reader the box does not carry refuses the same way, a
-/// reader outside the access group refuses too, and a box with no access
-/// group refuses `BoundaryUnverified`. A reader holding the group by its
-/// primary gid or by membership is admitted. Perturbation: drop the
-/// membership test and the outsider is admitted.
-#[test]
-fn the_trace_reader_is_judged() {
-    let agent = AgentName("alpha".into());
-    let named = Err(LifecycleRefusal::ConfigInvalid {
-        field: Some(weaver_types::FieldName("roles.toml".into())),
-    });
-    let group = || Some((5000, vec!["weaver-admin".to_string()]));
-    assert_eq!(
-        reader_verdict("weaver-alpha", &agent, Some(5000), group()),
-        named
-    );
-    assert_eq!(
-        reader_verdict("weaver-alpha-state", &agent, Some(5000), group()),
-        named
-    );
-    assert_eq!(
-        reader_verdict("ghost", &agent, None, group()),
-        named,
-        "no such user"
-    );
-    assert_eq!(
-        reader_verdict("outsider", &agent, Some(100), group()),
-        named,
-        "not in the group"
-    );
-    assert_eq!(
-        reader_verdict("weaver-admin", &agent, Some(100), None),
-        Err(LifecycleRefusal::BoundaryUnverified),
-        "the box carries no access group"
-    );
-    assert_eq!(
-        reader_verdict("weaver-admin", &agent, Some(100), group()),
-        Ok(())
-    );
-    assert_eq!(
-        reader_verdict("primary", &agent, Some(5000), group()),
-        Ok(()),
-        "by primary gid"
-    );
-}
-
 /// A stand-in worker that answers each dial with the next scripted payload:
 /// it accepts, reads the directive, and closes the exchange with the
 /// answer, one connection per answer, as admin dials once per exchange.
@@ -4177,11 +4056,6 @@ fn restore_refuses_while_a_run_holds_the_run_lock() {
 fn restore_recovers_the_room_before_it_names() {
     let agent = AgentName("alpha".into());
     let (config, report, base) = territory_with_one_room_file("restore-recovers");
-    // **Past the inventory, `restore` never asks the boundary file**: the
-    // recovery and the naming derive the room without it, as the
-    // publication does (`the_publication_does_not_ask_the_boundary_file`,
-    // whose box stops at the account lookup before this point).
-    std::fs::remove_file(base.join("alpha").join("roles.toml")).expect("the root holds roles.toml");
     let mine = save_points::Owner {
         uid: nix::unistd::getuid().as_raw(),
         gid: nix::unistd::getgid().as_raw(),
@@ -4852,40 +4726,6 @@ fn a_leave_reporting_another_runs_save_point_leaves_the_marker_open() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
-/// **A sink outside the territory refuses naming `trace-sink`**, per Spec
-/// section 9 (Codex on #94, round 10): the sink's directory must be the
-/// judged territory itself, a file, a pipe or a socket alike.
-/// Perturbation: compare the sink's path prefix instead and a sink in a
-/// subdirectory of the territory passes.
-#[test]
-fn a_sink_outside_the_territory_refuses() {
-    let territory = std::path::Path::new("/var/lib/weaver-agent/weaver-alpha");
-    let file = |path: &str| weaver_types::TraceSink::File {
-        path: path.into(),
-        create: false,
-    };
-    assert!(
-        sink_within_territory(
-            &file("/var/lib/weaver-agent/weaver-alpha/trace.ndjson"),
-            territory
-        )
-        .is_ok()
-    );
-    for elsewhere in [
-        "/var/lib/weaver-agent/weaver-beta/trace.ndjson",
-        "/var/lib/weaver-agent/weaver-alpha/state/trace.ndjson",
-        "/srv/trace.ndjson",
-    ] {
-        assert_eq!(
-            sink_within_territory(&file(elsewhere), territory).err(),
-            Some(LifecycleRefusal::ConfigInvalid {
-                field: Some(FieldName("trace-sink".into()))
-            }),
-            "{elsewhere}"
-        );
-    }
-}
-
 /// **A rollback before `load` is on the trace leaves the marker as the load
 /// found it** (`weaver-admin-Spec` 3.0, the conclusion's row 1; section 4 on
 /// A3.0 item 5): a load that wrote the marker open and failed before its run
@@ -5211,7 +5051,8 @@ fn a_failed_dial_reads_the_worker_exit() {
 }
 
 /// **The reserved suffixes refuse at the name check**, per Spec section
-/// 4: an agent named `x-relay` would share agent `x`'s relay account.
+/// 4: an agent named `x-relay` would share the relay account an agent `x`
+/// laid before the trace streamed to Weaver Web still carries.
 /// Perturbation: drop the suffix check and each name passes.
 #[test]
 fn a_reserved_suffix_refuses() {
@@ -5534,8 +5375,8 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
     let yard = Yard(std::env::temp_dir().join(format!("wt-member-spawn-{}", std::process::id())));
     let _ = std::fs::remove_dir_all(&yard.0);
     let bin = yard.0.join("bin");
-    let sink = yard.0.join("sink");
-    for dir in [&bin, &sink] {
+    let agent_territory = yard.0.join("territory");
+    for dir in [&bin, &agent_territory] {
         std::fs::create_dir_all(dir).expect("the yard's directories");
         std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755))
             .expect("the member can traverse them");
@@ -5560,36 +5401,28 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         0o755,
     );
 
-    let source = format!(
-        concat!(
-            "session = \"s-1\"\n",
-            "tool-set = []\n",
-            "\n",
-            "[spu-instruction.decoder]\n",
-            "residual-readout-election = false\n",
-            "tunable-values = {{}}\n",
-            "\n",
-            "[spu-instruction.decoder.model-binding]\n",
-            "artifact = \"qwen3-4b-instruct\"\n",
-            "devices = [0]\n",
-            "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
-            "file-type = \"bf16\"\n",
-            "\n",
-            "[gate-instruction.access-rule]\n",
-            "allowed-uids = [0]\n",
-            "allowed-gids = []\n",
-            "denied-uids = [1701]\n",
-            "\n",
-            "[trace-sink]\n",
-            "kind = \"file\"\n",
-            "path = \"{}/trace.ndjson\"\n",
-            "create = true\n",
-            "\n",
-            "[state-store]\n",
-            "engine = \"sqlite\"\n",
-        ),
-        sink.display()
-    );
+    let source = String::from(concat!(
+        "session = \"s-1\"\n",
+        "tool-set = []\n",
+        "\n",
+        "[spu-instruction.decoder]\n",
+        "residual-readout-election = false\n",
+        "tunable-values = {}\n",
+        "\n",
+        "[spu-instruction.decoder.model-binding]\n",
+        "artifact = \"qwen3-4b-instruct\"\n",
+        "devices = [0]\n",
+        "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+        "file-type = \"bf16\"\n",
+        "\n",
+        "[gate-instruction.access-rule]\n",
+        "allowed-uids = [0]\n",
+        "allowed-gids = []\n",
+        "denied-uids = [1701]\n",
+        "\n",
+        "[state-store]\n",
+        "engine = \"sqlite\"\n",
+    ));
     let config = weaver_types::parse(&source).expect("the declaration parses");
     let gate_instruction = config
         .gate_instruction
@@ -5621,9 +5454,10 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
     // drop (the custody audit's G11), and the territory's descriptor, as
     // the judgment opens it, through which the room is made.
     service.access_gid = 4244;
-    service.territory_fd = Some(save_points::open_directory(&sink).unwrap());
+    service.territory_fd = Some(save_points::open_directory(&agent_territory).unwrap());
+    service.territory = agent_territory.clone();
     service.worker = bin.join("weaver-worker");
-    let run_directory = sink.join("run");
+    let run_directory = agent_territory.join("run");
     std::fs::create_dir_all(&run_directory).unwrap();
     let run_lock = start::take_run_lock(&run_directory)
         .unwrap()
@@ -5642,7 +5476,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         std::os::fd::AsRawFd::as_raw_fd(&placement),
     );
     assert!(harness_end.is_some(), "the member stands");
-    let territory = sink.join("state");
+    let territory = agent_territory.join("state");
     let status = territory.join("status");
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while !status.exists() && std::time::Instant::now() < deadline {
@@ -5687,13 +5521,15 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
 /// no group root left it, leads its own session with no signal ignored and
 /// no new privileges, carries the fixed environment and nothing else, and
 /// crosses the exec with exactly its allowlist of descriptors: standard
-/// input at `/dev/null`, output and error at the worker log, the run lock
-/// at 9 and the relay's write end at 8. A stand-in worker, `sh -c`,
+/// input at `/dev/null`, output and error at the worker log, and the run
+/// lock at 9, the relay's write end at 8 having retired with the relay. A
+/// stand-in worker, `sh -c`,
 /// records itself and sleeps. Run by the watch below.
 ///
 /// Perturbations: skip the supplementary narrowing and `Groups:` holds
 /// root's; drop the run lock's placement and 9 is absent from the list;
-/// let the caller's environment through and the environment carries more.
+/// keep a second descriptor past the seal and the list carries it; let the
+/// caller's environment through and the environment carries more.
 #[test]
 #[ignore = "needs root; run inside a user namespace by the watch below"]
 fn the_worker_spawn_lands_its_identity_and_allowlist_as_root() {
@@ -5705,14 +5541,14 @@ fn the_worker_spawn_lands_its_identity_and_allowlist_as_root() {
     let run_directory = base.join("run");
     std::fs::create_dir_all(&run_directory).unwrap();
     let run_lock = start::take_run_lock(&run_directory).unwrap().unwrap();
-    let (relay_read, relay_write) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).unwrap();
+    let (leaky_read, _leaky_write) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).unwrap();
     let log = start::open_log(&base.join("worker.log"), None).unwrap();
     // **A descriptor the caller left inheritable**, as a root shell may:
     // without the seal it would cross the worker's exec.
     // SAFETY: F_DUPFD without the flag on a descriptor this test owns.
     let leaked = unsafe {
         nix::libc::fcntl(
-            std::os::fd::AsRawFd::as_raw_fd(&relay_read),
+            std::os::fd::AsRawFd::as_raw_fd(&leaky_read),
             nix::libc::F_DUPFD,
             50,
         )
@@ -5734,7 +5570,6 @@ fn the_worker_spawn_lands_its_identity_and_allowlist_as_root() {
         library_path: Some(std::path::Path::new("/opt/weaver/lib")),
         log: &log,
         run_lock: &run_lock,
-        relay_write: Some(std::os::fd::AsRawFd::as_raw_fd(&relay_write)),
         placement: std::os::fd::AsRawFd::as_raw_fd(&placement),
     })
     .expect("the worker spawns");
@@ -5790,13 +5625,13 @@ fn the_worker_spawn_lands_its_identity_and_allowlist_as_root() {
     };
     let settle = std::time::Instant::now() + std::time::Duration::from_secs(5);
     let mut fds = table();
-    while fds != [0, 1, 2, 8, 9] && std::time::Instant::now() < settle {
+    while fds != [0, 1, 2, 9] && std::time::Instant::now() < settle {
         std::thread::sleep(std::time::Duration::from_millis(20));
         fds = table();
     }
     assert_eq!(
         fds,
-        vec![0, 1, 2, 8, 9],
+        vec![0, 1, 2, 9],
         "exactly the allowlist crosses the exec"
     );
     assert_eq!(
@@ -5828,181 +5663,8 @@ fn the_worker_spawn_lands_its_identity_and_allowlist_as_root() {
     );
     let _ = child.kill();
     let _ = child.wait();
-    drop(relay_read);
+    drop(leaky_read);
     let _ = std::fs::remove_dir_all(&base);
-}
-
-/// **The relay's spawn, as root inside a user namespace**, per Spec
-/// sections 6 and 10's third walk: the relay runs as its account and its
-/// one group, the trace group, holds no group root left it, leads its own
-/// session with no signal ignored and no new privileges, and crosses the
-/// exec with exactly its allowlist: its standard streams at `/dev/null`,
-/// the listener at 3, the sink at 4, the log at 5, the lifetime pipe at 6
-/// and the run lock at 9. Its environment is the fixed set, so the relay's
-/// test-only wait knob, set in this process, never reaches it. The
-/// stand-in is a script that becomes `sleep`. Run by the watch below.
-/// Perturbations: drop the log's placement and 5 is absent from the list,
-/// and pass the knob through and the environment carries it.
-#[test]
-#[ignore = "needs root; run inside a user namespace by the watch below"]
-fn the_relay_spawn_lands_its_identity_and_allowlist_as_root() {
-    use std::os::unix::fs::PermissionsExt;
-    let base = std::env::temp_dir().join(format!("weaver-admin-relay-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(&base).unwrap();
-    std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let stand_in = base.join("weaver-trace-relay");
-    crate::test_isolation::write_executable(&stand_in, "#!/bin/sh\nexec /bin/sleep 30\n", 0o755);
-    let run_directory = base.join("run");
-    std::fs::create_dir_all(&run_directory).unwrap();
-    let run_lock = start::take_run_lock(&run_directory).unwrap().unwrap();
-    let listener = start::bind_trace_door(&run_directory, 0).unwrap();
-    {
-        use std::os::unix::fs::MetadataExt;
-        let door = std::fs::symlink_metadata(run_directory.join("trace.sock")).unwrap();
-        assert_eq!(door.mode() & 0o777, 0o660, "the door is 0660");
-        assert_eq!((door.uid(), door.gid()), (0, 0), "root's, grouped as asked");
-    }
-    let sink_path = base.join("trace.ndjson");
-    std::fs::write(&sink_path, "").unwrap();
-    let sink: std::os::fd::OwnedFd = std::fs::File::open(&sink_path).unwrap().into();
-    let log = start::open_log(&base.join("admin.log"), None).unwrap();
-    let (lifetime_read, lifetime_write) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).unwrap();
-    // SAFETY: the watch runs this instrument alone, one thread.
-    unsafe { std::env::set_var("WEAVER_TRACE_RELAY_TEST_MS", "1") };
-    // Stands in for the leaf's `cgroup.procs`: the child's move writes `0`
-    // to it first, which `/dev/null` takes (the move's own instruments are
-    // `containment`'s).
-    let placement = std::fs::OpenOptions::new()
-        .write(true)
-        .open("/dev/null")
-        .unwrap();
-    let mut child = start::spawn_relay(start::RelayStart {
-        binary: &stand_in,
-        reader_uid: 4246,
-        agent: "alpha",
-        boundary_digest: "b0b0",
-        uid: 4244,
-        gid: 4245,
-        listener: &listener,
-        sink: &sink,
-        log: &log,
-        lifetime_read: &lifetime_read,
-        run_lock: &run_lock,
-        placement: std::os::fd::AsRawFd::as_raw_fd(&placement),
-    })
-    .expect("the relay spawns");
-    let pid = child.id();
-    let proc = std::path::PathBuf::from(format!("/proc/{pid}"));
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
-    while std::fs::read_to_string(proc.join("comm"))
-        .map(|c| c.trim() != "sleep")
-        .unwrap_or(true)
-        && std::time::Instant::now() < deadline
-    {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-    }
-    let status = std::fs::read_to_string(proc.join("status")).unwrap();
-    let line = |key: &str| {
-        status
-            .lines()
-            .find_map(|l| l.strip_prefix(key))
-            .map(|rest| rest.split_whitespace().collect::<Vec<_>>().join(" "))
-            .unwrap_or_default()
-    };
-    assert_eq!(
-        line("Uid:"),
-        "4244 4244 4244 4244",
-        "every uid the relay account's"
-    );
-    assert_eq!(
-        line("Gid:"),
-        "4245 4245 4245 4245",
-        "every gid the trace group's"
-    );
-    assert_eq!(line("Groups:"), "4245", "the trace group alone");
-    assert_eq!(line("SigIgn:"), "0000000000000000");
-    assert_eq!(line("NoNewPrivs:"), "1");
-    let environ = std::fs::read(proc.join("environ")).unwrap();
-    let names: Vec<String> = environ
-        .split(|b| *b == 0)
-        .filter(|entry| !entry.is_empty())
-        .map(|entry| {
-            let name = entry.split(|b| *b == b'=').next().unwrap_or_default();
-            String::from_utf8_lossy(name).into_owned()
-        })
-        .collect();
-    assert!(
-        !names
-            .iter()
-            .any(|name| name == "WEAVER_TRACE_RELAY_TEST_MS"),
-        "the test-only knob never reaches a started relay: {names:?}"
-    );
-    assert!(names.iter().any(|name| name == "PATH"), "{names:?}");
-    let table = || {
-        let mut fds: Vec<u32> = std::fs::read_dir(proc.join("fd"))
-            .unwrap()
-            .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse().ok())
-            .collect();
-        fds.sort_unstable();
-        fds
-    };
-    let settle = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    let mut fds = table();
-    while fds != [0, 1, 2, 3, 4, 5, 6, 9] && std::time::Instant::now() < settle {
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        fds = table();
-    }
-    assert_eq!(
-        fds,
-        vec![0, 1, 2, 3, 4, 5, 6, 9],
-        "exactly the relay's allowlist"
-    );
-    let _ = child.kill();
-    let _ = child.wait();
-    drop(lifetime_write);
-    let _ = std::fs::remove_dir_all(&base);
-}
-
-/// The watch for the relay spawn, the worker's pattern.
-#[test]
-fn the_relay_spawn_is_watched_inside_a_user_namespace() {
-    if nix::unistd::geteuid().is_root() {
-        return the_relay_spawn_lands_its_identity_and_allowlist_as_root();
-    }
-    let exe = std::env::current_exe().expect("the test binary names itself");
-    let ran = std::process::Command::new("unshare")
-        .args(["--map-auto", "--map-root-user"])
-        .arg(&exe)
-        .args([
-            "--exact",
-            "tests::the_relay_spawn_lands_its_identity_and_allowlist_as_root",
-            "--ignored",
-            "--nocapture",
-            "--test-threads=1",
-        ])
-        .stdin(std::process::Stdio::null())
-        .output();
-    let output = match ran {
-        Ok(output) => output,
-        Err(e) => {
-            eprintln!("SKIP relay spawn watch: unshare could not run: {e}");
-            return;
-        }
-    };
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    if stderr.starts_with("unshare:") {
-        eprintln!(
-            "SKIP relay spawn watch: no user namespace here: {}",
-            stderr.trim()
-        );
-        return;
-    }
-    assert!(
-        output.status.success() && stdout.contains("test result: ok. 1 passed"),
-        "the relay spawn failed inside the namespace\nstdout:\n{stdout}\nstderr:\n{stderr}"
-    );
 }
 
 /// The watch for the worker spawn, the member's pattern: re-executes this
@@ -6355,11 +6017,11 @@ fn containment_a_rollback_with_the_lock_held_ends_no_cgroup() {
 /// **A constituent that cannot move itself into its leaf never execs, and
 /// the move comes before the privilege drop** (`weaver-admin-Spec` 6.1, C4;
 /// the plan's first review focus): a placement descriptor the child cannot
-/// write ends the worker's and the relay's children in `pre_exec` with the
-/// write's own `EBADF`, so the spawn fails and the load rolls back. Run
-/// unprivileged, a move placed after the drop would meet the drop's `EPERM`
-/// first. Perturbations: drop the move from either spawn, or move it after
-/// the drop, and the spawn fails with `EPERM`.
+/// write ends the worker's child in `pre_exec` with the write's own `EBADF`,
+/// so the spawn fails and the load rolls back. Run unprivileged, a move
+/// placed after the drop would meet the drop's `EPERM` first. Perturbations:
+/// drop the move from the spawn, or move it after the drop, and the spawn
+/// fails with `EPERM`.
 #[test]
 fn a_constituent_that_cannot_move_itself_never_execs() {
     let base = std::env::temp_dir().join(format!("weaver-admin-placement-{}", std::process::id()));
@@ -6380,45 +6042,12 @@ fn a_constituent_that_cannot_move_itself_never_execs() {
         library_path: None,
         log: &log,
         run_lock: &run_lock,
-        relay_write: None,
         placement,
     });
     assert_eq!(
         worker.err().and_then(|error| error.raw_os_error()),
         Some(nix::libc::EBADF),
         "the worker's child ends at its move"
-    );
-    let stand_in = |path: &str| -> std::os::fd::OwnedFd {
-        std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(path)
-            .unwrap()
-            .into()
-    };
-    let (listener, sink, lifetime) = (
-        stand_in("/dev/null"),
-        stand_in("/dev/null"),
-        stand_in("/dev/null"),
-    );
-    let relay = start::spawn_relay(start::RelayStart {
-        binary: std::path::Path::new("/bin/sleep"),
-        reader_uid: 4244,
-        agent: "alpha",
-        boundary_digest: "digest",
-        uid: 4245,
-        gid: 4246,
-        listener: &listener,
-        sink: &sink,
-        log: &log,
-        lifetime_read: &lifetime,
-        run_lock: &run_lock,
-        placement,
-    });
-    assert_eq!(
-        relay.err().and_then(|error| error.raw_os_error()),
-        Some(nix::libc::EBADF),
-        "the relay's child ends at its move"
     );
     let _ = std::fs::remove_dir_all(&base);
 }
@@ -6639,11 +6268,6 @@ fn only_a_serving_binding_looks_for_the_loop() {
         "allowed-uids = [0]\n",
         "allowed-gids = []\n",
         "denied-uids = [1701]\n",
-        "\n",
-        "[trace-sink]\n",
-        "kind = \"file\"\n",
-        "path = \"/nonexistent/territory/trace.ndjson\"\n",
-        "create = true\n",
     ))
     .expect("the declaration parses");
     let gate_instruction = declaration
@@ -6733,11 +6357,6 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
         "allowed-uids = [0]\n",
         "allowed-gids = []\n",
         "denied-uids = [1701]\n",
-        "\n",
-        "[trace-sink]\n",
-        "kind = \"file\"\n",
-        "path = \"/nonexistent/territory/trace.ndjson\"\n",
-        "create = true\n",
     ))
     .expect("the declaration parses");
     let gate_instruction = declaration
@@ -6828,11 +6447,6 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         "allowed-uids = [0]\n",
         "allowed-gids = []\n",
         "denied-uids = [1701]\n",
-        "\n",
-        "[trace-sink]\n",
-        "kind = \"file\"\n",
-        "path = \"/nonexistent/territory/trace.ndjson\"\n",
-        "create = true\n",
     ))
     .expect("the declaration parses");
     let gate_instruction = declaration
@@ -7020,11 +6634,6 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
             "allowed-uids = [0]\n",
             "allowed-gids = []\n",
             "denied-uids = [1701]\n",
-            "\n",
-            "[trace-sink]\n",
-            "kind = \"file\"\n",
-            "path = \"/nonexistent/territory/trace.ndjson\"\n",
-            "create = true\n",
         ),
         loop_folder::hex_digest(template),
     ))
@@ -7149,7 +6758,7 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
                 "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
                 "file-type = \"bf16\"\n\n",
                 "[gate-instruction.access-rule]\nallowed-uids = [0]\nallowed-gids = []\ndenied-uids = []\n\n",
-                "[trace-sink]\nkind = \"file\"\npath = \"/nonexistent/t.ndjson\"\ncreate = true\n{}",
+                "{}",
             ),
             schema
         ))
@@ -7875,11 +7484,6 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
             "devices = [0]\n",
             "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
             "file-type = \"bf16\"\n",
-            "\n",
-            "[trace-sink]\n",
-            "kind = \"file\"\n",
-            "path = \"/var/lib/weaver-agent/weaver-alpha/trace.ndjson\"\n",
-            "create = true\n",
         ),
         session
     );
@@ -8350,11 +7954,6 @@ fn check_model_declaration(artifact: &str) -> String {
             "allowed-uids = [0]\n",
             "allowed-gids = []\n",
             "denied-uids = [1701]\n",
-            "\n",
-            "[trace-sink]\n",
-            "kind = \"file\"\n",
-            "path = \"/nonexistent/territory/trace.ndjson\"\n",
-            "create = true\n",
         ),
         artifact
     )
@@ -8494,12 +8093,7 @@ fn check_model_reads_beneath_the_configured_models_root() {
 fn check_model_refuses_a_diagnostic_declaration() {
     let declaration = check_model_declaration("/elsewhere/x.gguf");
     let gate = declaration.find("[gate-instruction.access-rule]").unwrap();
-    let sink = declaration.find("[trace-sink]").unwrap();
-    let diagnostic = format!(
-        "binding-kind = \"diagnostic\"\n{}{}",
-        &declaration[..gate],
-        &declaration[sink..]
-    );
+    let diagnostic = format!("binding-kind = \"diagnostic\"\n{}", &declaration[..gate]);
     let (config, _base) = check_model_config("diagnostic", &diagnostic);
     assert_eq!(
         model_check::run(&config, &AgentName("alpha".into())),

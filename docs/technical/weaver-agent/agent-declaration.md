@@ -55,11 +55,6 @@ text = "You are Karl, a small local agent running on this laptop."
 allowed-uids = [1000]
 allowed-gids = []
 denied-uids = []
-
-[trace-sink]
-kind = "file"
-path = "/home/operator/.weaveragent/karl/trace.ndjson"
-create = true
 ```
 
 The top-level keys come first and each section follows as its own table: TOML reads a
@@ -154,15 +149,12 @@ whether one holding it reaches the socket turns on that peer's own
 memberships, so that half rests on the credential check alone. Uid 0 is never
 refused here: root reaches the socket whatever group it holds.
 
-**`trace-sink`** - where the record leaves the program. Three kinds. `file`
-opens append-only, creating when `create` is true. `pipe` creates the FIFO
-when asked, then opens nonblocking so a reader-less pipe refuses the load
-loudly instead of hanging it. `socket` connects to a listener of the
-operator's that must already stand. The sink's directory must deny the agent
-uid traversal and be owned by root or the admin principal - denial and
-custody, two halves, neither implying the other - because the record's
-custody is admin's by charter and the agent must not be able to reach the
-file that testifies about it.
+**`trace-sink`** - retired. The record leaves the program through a connection
+to the weaver-admin service, which admin opens at every load, so the declaration
+names no sink, and a declaration that still names `trace-sink` refuses
+`config_invalid` naming `trace-sink` (weaver-admin-Spec section 5). The
+territory must deny the agent uid traversal and be owned by root or the admin
+principal - denial and custody, two halves, neither implying the other.
 
 **`state-election`** - optional, the tee's election, absence meaning the
 default election per the state charter.
@@ -212,15 +204,20 @@ refusal costs one failed load.
 Three layers judge a declaration, in order, and each refusal is typed:
 
 1. **Parse** (weaver-types): unknown key, missing required field, empty
-   device list, non-finite tunable value, malformed trace-sink surface.
+   device list, non-finite tunable value.
 2. **Inventory** (admin, at validate and load): the agent resolves in the
-   account database and its home exists, the artifact is readable, the sink
-   exists or is creatable, the sink directory's denial and custody both
-   hold, the agent's own configuration root exists and is root-owned, the
+   account database and its home exists, the artifact is readable, the
+   territory's denial and custody both hold, the agent's own configuration root exists and is root-owned, the
    cross-field binding rule.
 3. **The organs** (at load): each may refuse its own instruction, the SPU's
    unsupplied-knob refusal being the one an operator meets first.
 
-A refused load leaves a record: the run's trace carries `load`, the typed
-`refusal`, and `unload`, so the box's history of almost-agents is readable
-after the fact from the sink alone.
+A load refused after the worker has authored its `load` leaves a record: the
+run's trace carries `load`, the typed `refusal`, and `unload`, so the box's
+history of almost-agents is readable after the fact from the record alone. Where
+Weaver Web set `mark_gap` and the agent's buffer is full, the service may drop any of
+the three and carries a `gap` counting it instead (`weaver-admin-operator-contract`
+section 8.5.2). A
+load refused before then, at the parse, at the inventory or because the
+weaver-admin service did not open the record's intake (`DescriptorsUnusable`),
+leaves no trace record: admin's answer is its account.

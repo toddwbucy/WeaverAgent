@@ -208,11 +208,6 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
         "devices = [0]\n",
         "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
         "file-type = \"bf16\"\n",
-        "\n",
-        "[trace-sink]\n",
-        "kind = \"file\"\n",
-        "path = \"/nonexistent/territory/trace.ndjson\"\n",
-        "create = true\n",
     ))
     .expect("the declaration parses");
     let mut inventory = crate::inventory::Inventory {
@@ -810,7 +805,6 @@ pub(crate) fn schema_inventory() -> crate::inventory::Inventory {
             "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
             "file-type = \"bf16\"\n",
             "[gate-instruction.access-rule]\nallowed-uids = [0]\nallowed-gids = []\ndenied-uids = []\n",
-            "[trace-sink]\nkind = \"file\"\npath = \"/nonexistent/t.ndjson\"\ncreate = true\n",
         ))
         .expect("the declaration parses"),
         identity: "weaver-alpha".into(),

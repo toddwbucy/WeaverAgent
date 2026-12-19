@@ -1,0 +1,111 @@
+# The trace catcher
+
+The contract test of `weaver-admin-operator-contract` section 8.5: a catcher that
+speaks to the weaver-admin service as Weaver Web's will, and judges what it receives
+against the contract's text. Python, standard library alone, sharing no type and no
+code with the service (`test_manifest.py` pins that).
+
+It is a live instrument, like `tools/identity-run`. It never runs in the gate. Its own
+unit tests run with no service:
+
+```bash
+bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1; done'
+```
+
+## What is here
+
+- `feed.py`: the feed's shapes and its chain (section 8.5.1). It checks the chain over
+  the bytes received, never a line parsed and written again.
+- `wire.py`: one connection to the service's socket (section 8.2). Every line sent and
+  received is kept by the row's recorder.
+- `fixture.py`: the fixture format, one ndjson file per row under `fixtures/`.
+  - Line 1 is a header naming the row, its contract lines and the service's instance.
+  - Each further line is one step: a line sent or received, a connection's connect,
+    shut, end or close, or a remark.
+  - A line's bytes are kept as segments. A run of the stub SPU's pattern
+    (`0123456789abcdef` repeated, byte `i` being `PATTERN[(phase + i) % 16]`) is kept
+    by its length, so a line of 8 MiB keeps a few hundred bytes. Each step's length
+    and sha256 prove the bytes regenerated.
+  - No host name, path or account goes in a fixture.
+
+- `standins.py` and `stand-ins/`: the two stand-in files a test machine with no NVIDIA
+  driver needs, so `install-carry.sh` installs the real carry set there.
+  - `libcuda.so.1` is built from `stand-ins/libcuda.c`: it defines nothing and carries
+    the soname alone. Plain `ldd` resolves libraries and binds no symbol, so the
+    carried SPU resolves against it. The SPU is placed but never run, because each test
+    agent names the stub SPU.
+  - `nvidia-smi` prints one fixed line, names no driver version and exits 9.
+  - Neither is ever part of a carry set. The driver's place step lays them in
+    `/usr/lib64` and `/usr/local/bin`. It judges both places before it lays either and
+    refuses where a file stands at one. Its remove step takes away only a file whose
+    sha256 is the one placed. Each fixture's header names them with the sha256 that
+    `live.py` measures at their places when the rows begin, and the rows refuse to run
+    where those are not the ones built.
+  - `test_standins.py` needs `gcc`, `readelf` and `ldd`, as the machine that builds the
+    set has them.
+
+## The live rows and the driver
+
+- `live.py` is the rows' common ground and their runner, run as root on the test
+  machine. Each row is one test method, `test_<ID>_<name>`, with the clause list's ID
+  and name. Its fixture is written whether it passes or fails.
+  - A connection as another uid is made by a child process that takes that uid and its
+    groups, connects, and passes the socket back. The service judges the peer by
+    `SO_PEERCRED`, which the kernel fixes at the connect.
+  - The global checks run at each row's end, over every connection's received bytes:
+    each `refused` is one of section 8.2's words with a `detail`, each trace line after
+    `open` is a feed line, `gone`, `idle` or `refused`, no line follows a `refused` on
+    a trace connection, the feed lines pass `feed.check_feed`, and an intake carries
+    `hold` and `go` alone.
+- `rows_service.py` holds the rows on the service alone: A01 to A11 and A13 to A15,
+  F01, E06, E15, T01, T02, T04, T05, the first half of T07, T12, T14, M05 and N01 to
+  N03, with cta1 and cta2 made and never loaded. T14 asks `trace_full` for a name of
+  no agent, which is refused `agent_unknown` (section 8.5.4).
+- `rows_inject.py` holds the injector's rows, I01 to I10. Root's own intake writes a
+  worker's lines under a name of no agent (`ct-i01`, ...), and reads or leaves unread
+  the service's `hold` and `go`. I06, I07 and I10 set `trace_full`, so they write under
+  cta1, each after a restart of the service, which gives each a feed of its own. I04 is conditional: it skips, and says so, where the
+  kernel does not fail the service's read.
+- `drive.py` is the driver. It plans by default. With `--apply` it acts on the target
+  named by `--target` or `CT_TARGET`, with the key named by `--key` or `CT_SSH_KEY`.
+  Neither is ever written here. ssh and scp read no user's ssh configuration
+  (`-F none`) and check the target's host key strictly, and every local path is made
+  absolute, so scp never reads one as a host.
+  - It takes a carry set already built (`--set`, `--manifest`) and the stub SPU built
+    in release, judges both, and stages a bundle named file by file in
+    `BUNDLE.sha256`.
+  - It makes the run's folder on the target, under `/var/tmp`, which names no account,
+    and copies the bundle and the set. It judges both there, the set by its
+    `MANIFEST`, before anything is placed. It places the stand-ins, installs the set
+    with its own `install-carry.sh`, lays the stub SPU where no file stands and makes
+    cta1 and cta2 with the installed `create-agent.sh`.
+  - It runs the rows. It checks that neither the console nor a fixture names the
+    target's account, home, host name or an address of its own, and then brings both
+    back, failed rows included.
+  - It takes down unless `--keep`: the stack by the set's own `decommission.sh`, the
+    stub SPU where it is the one laid, and the stand-ins last. A step that fails stops
+    the run. A part counts as laid from the start of its step, so the take-down
+    removes what a failed step may have laid, each removal guarded by its sha256.
+
+Build the set at the run's commit, in a clean checkout, with
+`deploy/bootstrap-stack.sh --carry <dir>`, whose last line is the manifest's sha256
+(`deploy/REDEPLOY.md`). Then:
+
+```bash
+python3 tools/trace-catcher/drive.py --set <set> --manifest <sha256> --stub <stub>
+python3 tools/trace-catcher/drive.py --set <set> --manifest <sha256> --stub <stub> \
+    --apply --log <console file>          # with CT_TARGET and CT_SSH_KEY set
+```
+
+Not here yet:
+
+- The loaded rows (A12, F02 to F11, E01 to E05, E07 to E14, E16, M01 to M04, M06,
+  P01, P02, the second half of T07, T03, T06, T08 to T11, N04) need the stub SPU
+  serving, and come in the next child.
+- The B rows and B14, and T13 and N05, which wait for act S's fourth child, come after
+  that.
+
+The fixtures under `fixtures/` are the first live run's, 2026-12-19, one per row, 36 of
+its 37 rows passing. That run met the service before `agent_unknown`: I10, under a name
+of no agent then, failed, which led to the refusal. I06, I07 and I10 on cta1 and the new
+row T14 run first in CT3's first live session, whose fixtures replace these.
