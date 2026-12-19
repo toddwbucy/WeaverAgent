@@ -225,7 +225,6 @@ fn recovery(case: Case, marker: Option<save_points::Marker>) {
             library_path: None,
             log: &log,
             run_lock: &lock,
-            relay_write: None,
             placement: made.run_procs().as_raw_fd(),
         })
         .unwrap();

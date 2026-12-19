@@ -29,11 +29,6 @@ const DECLARATION_TEXT: &str = concat!(
     "allowed-uids = [1000]\n",
     "allowed-gids = []\n",
     "denied-uids = []\n",
-    "\n",
-    "[trace-sink]\n",
-    "kind = \"file\"\n",
-    "path = \"/var/lib/weaver/alpha/trace.ndjson\"\n",
-    "create = true\n",
 );
 
 /// Template 1, the floor's fixture.

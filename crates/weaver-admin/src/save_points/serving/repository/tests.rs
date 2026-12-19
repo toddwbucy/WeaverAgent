@@ -4,9 +4,8 @@ use crate::save_points::serving::{codec, declaration};
 use std::fs;
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use weaver_types::TraceSink;
 use weaver_types::state_flow::{
     Confirmation, DecimalU64, PersistenceCause, PersistencePhase, PublicationState,
 };
@@ -24,7 +23,6 @@ struct Fixture {
     path: PathBuf,
     owner: Owner,
     session: SessionId,
-    trace_path: PathBuf,
 }
 
 impl Fixture {
@@ -46,16 +44,10 @@ impl Fixture {
             gid: nix::unistd::getegid().as_raw(),
         };
         let declaration = declaration::tests::fixture();
-        let trace_path = match &declaration.agent().trace_sink {
-            TraceSink::File { path, .. }
-            | TraceSink::Pipe { path, .. }
-            | TraceSink::Socket { path } => path.clone(),
-        };
         Self {
             path,
             owner,
             session: declaration.agent().session.clone(),
-            trace_path,
         }
     }
 
@@ -71,7 +63,6 @@ impl Fixture {
     fn scope(&self) -> LoadScope<'_> {
         LoadScope {
             session: &self.session,
-            trace_path: &self.trace_path,
         }
     }
 
@@ -364,18 +355,7 @@ fn hash_correct_configuration_still_needs_real_parse_and_territory_match() {
     let f = Fixture::new();
     f.seed();
     let foreign = SessionId("another-agent".into());
-    let scope = LoadScope {
-        session: &foreign,
-        trace_path: &f.trace_path,
-    };
-    assert_eq!(
-        f.repository().load(None, &scope).unwrap_err().case,
-        PersistenceCase::ConfigurationMismatch
-    );
-    let scope = LoadScope {
-        session: &f.session,
-        trace_path: Path::new("/wrong/trace"),
-    };
+    let scope = LoadScope { session: &foreign };
     assert_eq!(
         f.repository().load(None, &scope).unwrap_err().case,
         PersistenceCase::ConfigurationMismatch

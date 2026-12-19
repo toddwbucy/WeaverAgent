@@ -5,7 +5,6 @@ use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
 
 use nix::fcntl::OFlag;
 use nix::sys::stat::Mode;
@@ -28,7 +27,6 @@ const BINDING: &str = "binding.json";
 /// Inventory still judges binaries, model artifacts and serving port elections.
 pub(crate) struct LoadScope<'a> {
     pub(crate) session: &'a SessionId,
-    pub(crate) trace_path: &'a Path,
 }
 
 /// Root's published-artifact directory. A path is never resolved after entry.
@@ -190,13 +188,12 @@ impl Repository {
     /// A loaded save is authorized by the authenticated worker's retained
     /// StartIdentity and B, not by a later edit to the territory draft. Keep
     /// the ordinary index/guard/custody/hash checks, then require that exact
-    /// observed identity and a sink in the independently judged territory.
+    /// observed identity and session.
     pub(crate) fn verify_loaded(
         &self,
         expected: &StartIdentity,
         session: &SessionId,
         declaration: &str,
-        territory: &Path,
     ) -> Result<VerifiedArtifact, Fault> {
         if expected.config_sha256.as_str() != declaration {
             return Err(binding_fault("observed declaration differs from loaded B"));
@@ -217,11 +214,9 @@ impl Repository {
             ));
         }
         let agent = artifact.declaration().agent();
-        if agent.session != *session
-            || crate::inventory::sink_directory(&agent.trace_sink) != territory
-        {
+        if agent.session != *session {
             return Err(configuration_fault(
-                "loaded identity or sink disagrees with its observed session and judged territory",
+                "loaded identity disagrees with its observed session",
             ));
         }
         Ok(artifact)
@@ -234,7 +229,6 @@ impl Repository {
         &self,
         report: &weaver_types::state_flow::SavePointReport,
         forced: bool,
-        territory: &Path,
     ) -> Result<(), Fault> {
         let selector = ArtifactId::parse(&report.start.artifact_id)
             .map_err(|_| binding_fault("invalid joined artifact ID"))?;
@@ -261,13 +255,8 @@ impl Repository {
             ));
         }
         let artifact = self.verify_files(entry.clone())?;
-        if artifact.identity() != report.start
-            || crate::inventory::sink_directory(&artifact.declaration().agent().trace_sink)
-                != territory
-        {
-            return Err(binding_fault(
-                "joined artifact differs from the report or territory",
-            ));
+        if artifact.identity() != report.start {
+            return Err(binding_fault("joined artifact differs from the report"));
         }
         Ok(())
     }
@@ -404,10 +393,9 @@ impl Repository {
     ) -> Result<VerifiedArtifact, Fault> {
         let artifact = self.verify_files(entry)?;
         let agent = artifact.declaration.agent();
-        let trace_path = super::trace_path(&agent.trace_sink);
-        if agent.session != *scope.session || trace_path != scope.trace_path {
+        if agent.session != *scope.session {
             return Err(configuration_fault(
-                "agent.toml identity or trace path disagrees with judged territory",
+                "agent.toml identity disagrees with judged territory",
             ));
         }
         Ok(artifact)

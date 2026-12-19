@@ -16,7 +16,6 @@ use std::fs::File;
 use std::io::Read;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
 
 use nix::fcntl::{AtFlags, OFlag};
 use nix::sys::stat::Mode;
@@ -151,7 +150,6 @@ enum Origin {
 pub(crate) struct Publication<'repo> {
     repository: &'repo mut Repository,
     session: SessionId,
-    trace_path: PathBuf,
     prefix: Vec<u8>,
     ordinal: DecimalU64,
     origin: Origin,
@@ -409,7 +407,6 @@ impl<'repo> Publication<'repo> {
                             this.entry.clone().unwrap(),
                             &LoadScope {
                                 session: &this.session,
-                                trace_path: &this.trace_path,
                             },
                         )
                         .map_err(|e| e.to_string())?;
@@ -686,7 +683,6 @@ impl<'repo> Publication<'repo> {
         Ok(Self {
             repository,
             session: scope.session.clone(),
-            trace_path: scope.trace_path.into(),
             prefix,
             ordinal,
             origin,
@@ -1179,8 +1175,7 @@ fn before_io(error: impl std::fmt::Display) -> Failure {
 }
 
 fn check_scope(declaration: &ServingDeclaration, scope: &LoadScope<'_>) -> Result<(), Failure> {
-    let path = super::trace_path(&declaration.agent().trace_sink);
-    if declaration.agent().session != *scope.session || path != scope.trace_path {
+    if declaration.agent().session != *scope.session {
         return Err(Failure::before_work(
             PersistenceCase::ConfigurationMismatch,
             "declaration differs from the judged territory",

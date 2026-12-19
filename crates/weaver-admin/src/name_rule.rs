@@ -6,8 +6,8 @@
 /// are refused. **A name ending in a reserved suffix is refused too**, per
 /// Spec section 4, since the agent's derived accounts and groups append
 /// `-state`, `-trace`, `-relay`, `-admin`, `-admincon` and `-gate` to
-/// `weaver-<name>`, and an agent named `x-relay` would collide with agent
-/// `x`'s relay.
+/// `weaver-<name>`, and an agent named `x-relay` would collide with the relay
+/// account of an agent `x` laid before the trace streamed to Weaver Web.
 /// **The names `gatecon` and `admincon` are refused whole**, on the operator's
 /// ruling of 2026-11-10: `weaver-gatecon` and `weaver-admincon` are the box's
 /// two connector accounts, so an agent of either name would own one of them as

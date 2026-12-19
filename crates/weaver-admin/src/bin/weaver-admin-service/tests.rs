@@ -2158,7 +2158,7 @@ fn the_run_lines_time_is_utc_to_the_second() {
 /// an object carried as written with `through_service` judged from the line
 /// alone, a line that is no object as text, one past 8 KiB as its length, and
 /// a truncation and a replacement as discontinuities. Perturbation: judge
-/// `through_service` from `uid` alone and the relay's line reads false.
+/// every line `through_service` and the other uid's line reads true.
 #[test]
 fn the_log_carries_lines_as_appended() {
     let fx = fixture("log");
@@ -2182,10 +2182,6 @@ fn the_log_carries_lines_as_appended() {
         client.line(),
         format!(r#"{{"log":{{"line":{{"uid":{other},"verb":"show"}},"through_service":false}}}}"#)
     );
-    fx.append(&format!(
-        "{{\"actor\":\"relay\",\"uid\":{other},\"peer_uid\":{uid}}}\n"
-    ));
-    assert_eq!(client.value()["log"]["through_service"], Value::Bool(true));
     fx.append("not an object\n");
     assert_eq!(
         client.line(),

@@ -3314,12 +3314,9 @@ fn log_message(own_uid: u32, bytes: &[u8]) -> String {
     if let Ok(text) = std::str::from_utf8(bytes)
         && let Ok(Value::Object(line)) = serde_json::from_str::<Value>(text)
     {
-        let own = Some(u64::from(own_uid));
-        let through = if line.get("actor").and_then(Value::as_str) == Some("relay") {
-            line.get("peer_uid").and_then(Value::as_u64) == own
-        } else {
-            line.get("uid").and_then(Value::as_u64) == own
-        };
+        // The line's `uid` alone (section 8.6): the relay's lines, judged
+        // by their `peer_uid`, retired with the relay.
+        let through = line.get("uid").and_then(Value::as_u64) == Some(u64::from(own_uid));
         return message(
             "log",
             &[

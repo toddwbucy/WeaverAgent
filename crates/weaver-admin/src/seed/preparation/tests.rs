@@ -117,7 +117,7 @@ pub(crate) fn fixture_with_member(member: inventory::MemberAccount) -> Fixture {
         &serde_json::to_vec(&certificate).unwrap(),
         0o640,
     );
-    let source = draft(&territory, &scheme_digest, &model_digest);
+    let source = draft(&scheme_digest, &model_digest);
     write(&territory.join("agent.toml"), source.as_bytes(), 0o640);
     let uid = nix::unistd::geteuid().as_raw();
     let gid = nix::unistd::getegid().as_raw();
@@ -140,11 +140,6 @@ pub(crate) fn fixture_with_member(member: inventory::MemberAccount) -> Fixture {
         territory_unjudged: false,
         operator: uid,
         access_gid: gid,
-        boundary: Ok(crate::BoundaryRead {
-            digest: "0".repeat(64),
-            reader: "synthetic-reader".into(),
-            bytes: 0,
-        }),
         root,
     };
     let boundary = inventory::Boundary {
@@ -152,6 +147,7 @@ pub(crate) fn fixture_with_member(member: inventory::MemberAccount) -> Fixture {
         admin_uid: uid,
         agent_gids: vec![member.gid.wrapping_add(1)],
         home: base,
+        territory: config.territory.clone(),
         member_binary: Some(config.worker.with_file_name("weaver-state")),
         member_account: Some(member),
         member_group: Some(member.gid),
@@ -219,8 +215,7 @@ fn scheme() -> String {
     .to_string()
 }
 
-fn draft(territory: &Path, scheme: &Digest, checker: &Digest) -> String {
-    let trace = serde_json::to_string(&territory.join("trace.jsonl")).unwrap();
+fn draft(scheme: &Digest, checker: &Digest) -> String {
     format!(
         r#"session = "fixture-session"
 tool-set = []
@@ -237,9 +232,6 @@ spu-instruction.decoder.tunable-values = {{}}
 gate-instruction.access-rule.allowed-uids = [0]
 gate-instruction.access-rule.allowed-gids = []
 gate-instruction.access-rule.denied-uids = []
-trace-sink.kind = "file"
-trace-sink.path = {trace}
-trace-sink.create = true
 state-store.engine = "sqlite"
 state-management.flow.version = 1
 state-management.flow.partition = []
