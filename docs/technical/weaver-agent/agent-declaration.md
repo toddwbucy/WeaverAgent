@@ -214,7 +214,10 @@ Three layers judge a declaration, in order, and each refusal is typed:
 
 A load refused after the worker has authored its `load` leaves a record: the
 run's trace carries `load`, the typed `refusal`, and `unload`, so the box's
-history of almost-agents is readable after the fact from the record alone. A
+history of almost-agents is readable after the fact from the record alone. Where
+Weaver Web set `mark_gap` and the agent's buffer is full, the service may drop any of
+the three and carries a `gap` counting it instead (`weaver-admin-operator-contract`
+section 8.5.2). A
 load refused before then, at the parse, at the inventory or because the
 weaver-admin service did not open the record's intake (`DescriptorsUnusable`),
 leaves no trace record: admin's answer is its account.
