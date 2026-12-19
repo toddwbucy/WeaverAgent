@@ -160,7 +160,7 @@ The speaker of each kind is its meaning:
 | --- | --- | --- |
 | `result` | the program, or the write | it ran to its end, and the account is its own |
 | `refused` | the runner | nothing ran and nothing was written |
-| `errored` | the runner's machinery | nothing ran, because a step before the program failed, or nothing was written |
+| `errored` | the runner's machinery, or the gate for its own words (section 7) | nothing ran, because a step before the program failed, or nothing was written. **The one exception is the gate's `runner_lost`**: the call's outcome is indeterminate, since the program may have run part way or the write may have landed |
 | `killed` | the clock, the cancel or the unload | the program or the write was ended before its own end |
 
 **`result`, for `run_python`:**
@@ -225,9 +225,10 @@ writes much into a false kill.
 sent**: the program's own exit, the clock, the cancel and the unload alike.
 
 1. The runner writes `cgroup.kill` of the request's cgroup.
-2. It waits for the cgroup's `cgroup.events` to read `populated 0`, within the
-   containment bound of 30 seconds (`weaver-admin-Spec` section 6.1, the bound the
-   gate and the worker hold for `tools/`).
+2. It waits for the cgroup's `cgroup.events` to read `populated 0`, within 15
+   seconds, half the containment bound (`weaver-admin-Spec` section 6.1, the bound the
+   gate and the worker hold for `tools/`), so the gate's kill at a loss fits beside it
+   within the call's deadline (section 5).
 3. It empties the private `/tmp` and `/dev/shm`.
 4. It answers.
 
@@ -235,17 +236,18 @@ A program's children and their children are in the cgroup and end with it, a new
 session or a double fork included.
 
 **The runner never answers a request it cannot contain.** Where the write of
-`cgroup.kill` fails, or the cgroup is not empty within the bound, the runner exits with
-the request unanswered. The gate meets the end of the connection and ends the runner
-whole (section 7).
+`cgroup.kill` fails, or the cgroup is not empty within those 15 seconds, the runner
+exits with the request unanswered. The gate meets the end of the connection and ends
+the runner whole (section 7).
 
 ## 4. The bounds
 
 **Each bound is declared**, with a default here, and the operator may set it in the
 agent's declaration within the range given. The declaration's table and its keys are
-`weaver-types-Spec` section 2's, in R2. The defaults let the agent run the benchmark it
-is measured on: the baseline's HumanEval+ runs under a 4 GiB address-space cap, and its
-BigCodeBench under 30 GiB, with 1024 processes and 240 seconds a task (section 9).
+`weaver-types-Spec` section 2's, in R2. The defaults run HumanEval+ as the baseline
+runs it: a 4 GiB address-space cap, 1024 processes and 240 seconds a task. For
+BigCodeBench, which the baseline runs under 30 GiB, the agent's declaration raises the
+address-space bound (section 9).
 
 | Bound | Default | Range | Holds | Instrument |
 | --- | --- | --- | --- | --- |
@@ -253,7 +255,7 @@ BigCodeBench under 30 GiB, with 1024 processes and 240 seconds a task (section 9
 | File | 8 MiB | 1 KiB to 12 MiB | `write_file`'s decoded bytes | the runner's judgment |
 | Request line | derived: six times the code bound or four thirds of the file bound, whichever is larger, and 64 KiB; 10.73 MiB at the defaults | follows the two above | one request line, its newline excluded | the runner's read |
 | Clock | 240 s maximum | 1 s to 3600 s | `timeout_ms`'s largest value | the runner's kill of the request's cgroup |
-| Containment | 30 s | fixed | a kill to an empty cgroup | `cgroup.events` |
+| Containment | 30 s | fixed | a call's ending past its clock: the runner's kill to an empty request cgroup within 15 s, and at a loss the gate's kill to an empty runner cgroup within 10 s, both before the clock plus 30 s (section 5) | `cgroup.events` |
 | Address space | 4 GiB | 256 MiB to 64 GiB | each process of a request, soft and hard alike | `RLIMIT_AS` |
 | Processes | 1024 | 16 to 4096 | every process and thread of the runner's uid at once | `RLIMIT_NPROC`, soft and hard alike |
 | Open files | 1024 | 64 to 65536 | each process's descriptors | `RLIMIT_NOFILE` |
@@ -302,7 +304,7 @@ weaker than it reads:
   answer of 2026-12-19). It is an open question (section 10).
 
 **Where the machine runs out of memory anyway, the request goes first.** The request's
-child sets its `oom_score_adj` to 1000 before its exec (section 8), so the kernel's
+child inherits the runner's `oom_score_adj` of 1000 (section 8.2), so the kernel's
 out-of-memory killer takes a request's process before the state member, the worker or
 any other process of the agent's.
 
@@ -326,8 +328,13 @@ line from the gate, then the runner's one answer line, then the runner's close.
   leaves no program running.
 - **The runner waits for the request line for 10 seconds** from the connect, then
   answers `request_late`.
-- **The gate waits for the answer** for the caller's timeout, the containment bound of
-  30 seconds and 15 seconds more. Past that the runner is lost (section 7).
+- **The call's deadline is the caller's clock plus the containment bound**, the sum
+  `weaver-harness-gate-contract` section 2 promises. The gate waits for the answer
+  until 20 seconds past the clock, or past the cancel where it sent one first. Past
+  that the runner is lost, and the gate's kill takes at most 10 seconds more (section
+  7). The runner's own ending takes at most 15 of the 20 (section 3). So an answered
+  call completes by its deadline, and a gate that cannot contain exits by it, the
+  harness's close then falling within twice the bound, that section's second arm.
 
 ## 6. The runner's folder
 
@@ -391,10 +398,11 @@ and only its leader carries a parent-death signal. So **the gate answers nothing
 everything the runner started is known gone**:
 
 1. The gate writes `cgroup.kill` of the runner's whole cgroup, the runner and the
-   request alike. Admin's start step grants the agent's account that one file
-   (section 8).
-2. It waits for the runner's cgroup to read `populated 0`, within the containment bound
-   of 30 seconds.
+   request alike. Admin's start step gives that one file to the agent's group,
+   `weaver-<agent>`, which the gate's account holds and the runner's does not (section
+   8.1).
+2. It waits for the runner's cgroup to read `populated 0`, within 10 seconds, so the
+   call completes by its deadline (section 5).
 3. Then it answers the call `errored` `runner_lost`. Its outcome is indeterminate: the
    program may have run part way, or the write may have landed. It is never re-run
    automatically.
@@ -485,9 +493,30 @@ Before it binds, the runner checks and refuses to stand where any fails:
   empty, and its secure bits are those of step 3.
 - It is in `serve/`, and `request/` is empty.
 
-The runner then puts itself in its own Landlock domain, which grants it what it serves
-and nothing else: its folder, `/tmp`, `/dev/shm`, `/run/serve`, its cgroup's files and
-the interpreter's tree. Each request's domain stacks beneath it.
+It sets its own `oom_score_adj` to 1000, before its domain. A raise needs no privilege,
+and each request's child inherits the value, so the child writes nothing beneath
+`/proc`. At a shortage the kernel's killer takes the larger process first, the
+request's, and a runner it takes is a lost runner (section 7).
+
+The runner then puts itself in its own Landlock domain. **Each request's domain stacks
+beneath the runner's, so a request holds only what both grant, and the runner's grants
+every right a request's does**, and beyond them only what the runner itself serves:
+
+- every right but execute beneath `/run/work`, `/tmp` and `/dev/shm`, and a
+  pathname-socket connect beneath `/run/work` and `/tmp`;
+- read on the interpreter's tree; execute and read on the interpreter's one file and
+  the ELF loader; read on each shared library of the interpreter's closure, file by
+  file;
+- read and write on `/dev/null`, and read on `/dev/urandom`;
+- making and removing its socket beneath `/run/serve`;
+- write on `request/cgroup.procs` and `request/cgroup.kill`, and read on
+  `request/cgroup.events`, which the request's child and the runner use (section 8.3);
+- TCP bind and connect handled with no port granted, and signal and abstract-socket
+  scoping, as a request's are.
+
+It grants nothing beneath `/proc` and nothing else beneath the cgroup filesystem. A
+right a request's domain grants that the runner's lacked would refuse the request at
+its first use, so the two lists move together.
 
 ### 8.3 The request's child, in this order, before the exec
 
@@ -496,7 +525,8 @@ the interpreter's tree. Each request's domain stacks beneath it.
 2. **Its cgroup.** It writes its own pid to `request/cgroup.procs`. Failing, the request
    is answered `errored` `cgroup_failed`.
 3. **Its session.** `setsid`.
-4. **Its standing at a shortage.** `oom_score_adj` set to 1000.
+4. **Its standing at a shortage**, inherited: the runner's `oom_score_adj` of 1000
+   (section 8.2). Nothing is written beneath `/proc`.
 5. **Its resources.** The rlimits of section 4, soft and hard alike.
 6. **Its descriptors.** Every descriptor closed but standard input on `/dev/null`, the
    two pipes and the status pipe, which closes on the exec.
@@ -625,7 +655,7 @@ sides.
 | R0 | listening; no request runs |
 | R1 | a connection admitted; reading its request line, at most 10 s |
 | R2 | a `run_python` running in the request's cgroup; draining both pipes |
-| R3 | ending: the request's cgroup killed and emptying, at most 30 s; then `/tmp` and `/dev/shm` emptied |
+| R3 | ending: the request's cgroup killed and emptying, at most 15 s; then `/tmp` and `/dev/shm` emptied |
 | R4 | the answer sent; closing |
 
 **The events, and who may cause each:**
@@ -643,7 +673,7 @@ sides.
 | R2 | the clock | the runner | R3, then R4 `killed` `clock` |
 | R2 | a cancel line | gate | R3, then R4 `killed` with its `by` |
 | R2 | the gate's end of the connection | gate | R3, then R0 with no answer |
-| R3 | the cgroup does not empty in 30 s, or its kill cannot be written | the kernel | the runner exits, the request unanswered |
+| R3 | the cgroup does not empty in 15 s, or its kill cannot be written | the kernel | the runner exits, the request unanswered |
 | R4 | a cancel line | gate | dropped |
 | R4 | the close | runner | R0 |
 | any | `SIGTERM` | admin's unload | a running request killed `by` `unload`; R0 refuses with `stopping`; the runner exits |
@@ -685,7 +715,8 @@ sides.
 | the runner's cgroup | the root-owned cgroup admin makes for the runner, with leaves `serve/` and `request/` |
 | the request's cgroup | `request/`, where a `run_python` runs |
 | the clock | the caller's `timeout_ms`, the one kill clock |
-| the containment bound | 30 seconds from a kill to an empty cgroup |
+| the containment bound | 30 seconds, `weaver-admin-Spec` section 6.1's; a call's ending past its clock fits within it |
+| the call's deadline | the caller's clock plus the containment bound (section 5) |
 | a lost runner | a runner whose request the gate cannot read to its answer (section 7) |
 | the pinned interpreter | the interpreter of section 9, at its root-owned path |
 
@@ -697,7 +728,8 @@ Each is a child of this act (R2), after this contract is graded:
   execution exchange resolves `run_python` and `write_file` beside `sh`; and `Errored`
   takes the gate's words `runner_unreachable`, `runner_untrusted` and `runner_lost`,
   where `runner_lost` follows a kill of everything the call started and its outcome is
-  indeterminate, never re-run automatically.
+  indeterminate, never re-run automatically. The completion rule's sum is unchanged: a
+  runner call's ending fits within it (section 5).
 - `weaver-gate-PRD` section 2: which end binds the agent-opened seam is closed, the
   runner binding, and the demand on how a registered tool proves itself is answered by
   section 1's three facts.
