@@ -203,6 +203,10 @@
 {"case":"trace_full read","from":"service","line":"{\"trace_full\":{\"on_full\":\"hold\",\"buffer\":65536,\"ceiling\":65536}}"}
 {"case":"trace_full refused","from":"connector","line":"{\"trace_full\":{\"buffer\":1}}"}
 {"case":"trace_full refused","from":"service","line":"{\"refused\":{\"word\":\"buffer_refused\",\"detail\":\"the buffer is not an integer from 32768 to the ceiling\",\"ceiling\":65536}}"}
+{"case":"trace_full of no agent","from":"connector","line":"{\"weaver_admin\":{\"version\":11,\"purpose\":\"control\",\"agent\":\"nobody\"}}"}
+{"case":"trace_full of no agent","from":"service","line":"{\"open\":{\"version\":11,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"trace_full of no agent","from":"connector","line":"{\"trace_full\":{\"on_full\":\"mark_gap\"}}"}
+{"case":"trace_full of no agent","from":"service","line":"{\"refused\":{\"word\":\"agent_unknown\",\"detail\":\"no agent of this name stands\"}}"}
 {"case":"intake","from":"root","line":"{\"weaver_admin\":{\"version\":11,\"purpose\":\"intake\",\"agent\":\"a1\"}}"}
 {"case":"intake","from":"service","line":"{\"open\":{\"version\":11,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"intake","from":"worker","line":"{\"kind\":\"load\",\"seq\":0}"}
