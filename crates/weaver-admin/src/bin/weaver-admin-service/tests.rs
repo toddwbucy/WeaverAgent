@@ -406,6 +406,25 @@ fn a_peer_of_another_uid_reads_no_byte_and_is_logged() {
     });
 }
 
+/// **main names the limit once the service stands**, before it serves: the
+/// `started` line is the operator's one read of the limit the unit set, so
+/// `main` calls it right after the service is built, ahead of the stopper
+/// thread and the accept loop. Perturbation: drop the call from `main` and
+/// this fails.
+#[test]
+fn main_names_the_open_file_limit_before_it_serves() {
+    let source = include_str!("../weaver-admin-service.rs");
+    let main = &source[source.find("fn main()").expect("main")..];
+    let built = main
+        .find("let service = Arc::new(service);\n    service.started();\n")
+        .expect("started follows the service's build");
+    let stopper = main
+        .find("std::thread::Builder::new()")
+        .expect("the stopper");
+    assert!(built < stopper);
+    assert_eq!(source.matches("service.started();").count(), 1);
+}
+
 /// **The service names its open-file limit once at start**, both halves as
 /// the process holds them, so a unit laid without `LimitNOFILE` shows in the
 /// journal. Perturbation: record the soft limit as the hard one and the line
