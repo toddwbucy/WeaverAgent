@@ -794,6 +794,7 @@ log connection `log_behind` and `ask_malformed` close it.
 | `buffer_full` | opening, control | the purpose is `intake`, or the ask is a `trace_full` that changes `on_full`, and the agent's buffer has no room for the service's own lines until lines are taken (section 8.5.2). On a control connection it changes nothing, `buffer` included, and the connection stands |
 | `not_started` | control | sudo could not be started on the root program's line, or its output could not be read, or an `install_loop`'s, a `gate_adopt`'s, an `install_prompt`'s, a `seed_state`'s, a `lay_schema`'s, an `install_state`'s, an `install_tables`'s, a `restore_named`'s, a `held_turn`'s or a `set_conversation`'s input could not be fed (its feed did not start), so nothing ran |
 | `buffer_refused` | control | a `trace_full`'s `buffer` is not an integer from 33554432 to the service's ceiling (section 8.5.4). The answer names `ceiling`. The connection stands |
+| `agent_unknown` | control | the ask is a `trace_full` and no agent of the name stands: its root is no folder under the base (section 8.5.4). It changes nothing, and the connection stands |
 | `log_behind` | log | 1 MiB stands unsent (section 8.6). Best effort: a connector that does not read may never receive it |
 
 **A service answers every version at or below its own as that version was written**,
@@ -1212,7 +1213,12 @@ version 11 or later:
 The service answers
 `{"trace_full":{"on_full":"mark_gap","buffer":134217728,"ceiling":268435456}}`, naming
 the setting now in force, the size it holds for the agent's next run, and its ceiling
-(section 8.5.2), so Weaver Web can show all three. The size in force for a run standing
+(section 8.5.2), so Weaver Web can show all three. **It names them only for an agent
+that stands**, one whose root is a folder under the base: the service keeps no entry
+for a name of no agent (section 8.5.3), so a `trace_full` for one, a read included, is
+refused `agent_unknown` before its `buffer` is judged, changes nothing, and leaves the
+connection standing. A connector names only agents it made, so it meets the word only
+where an agent was taken down under it. The size in force for a run standing
 is on that run's `run` line. An ask may carry `on_full`, `buffer`, both or neither, and
 one with neither, `{"trace_full":{}}`, reads them and changes nothing. An ask with any
 other member, or an `on_full` other than `"hold"` or `"mark_gap"`, is refused
@@ -1456,7 +1462,7 @@ the M events.
 | K2 | C: `loops` on a connection of version 10 or later, with a principal of its shape | K4. The grant of `read-loop` is read now |
 | K2 | C: `remove_loop` on a connection of version 10 or later, with a `name` and a principal of their shapes | K4. The grant of `remove-loop` is read now |
 | K2 | C: `run` | K6 |
-| K2 | C: `trace_full` on a connection of version 11 or later, of its shape (section 8.5.4) | K2, `trace_full` answered at once, or `refused` `buffer_refused` or `buffer_full`. No run of the agent's makes it wait, and it is never `busy` |
+| K2 | C: `trace_full` on a connection of version 11 or later, of its shape (section 8.5.4) | K2, `trace_full` answered at once, or `refused` `agent_unknown`, `buffer_refused` or `buffer_full`. No run of the agent's makes it wait, and it is never `busy` |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
 | K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask of version 9 or later that section 8.2 names whose line names a member twice, a principal of another shape, or a `trace_full` with a member other than `on_full` and `buffer` or an `on_full` other than `hold` or `mark_gap` (section 8.5.4) | K9, `refused` `ask_malformed` |
 | K2 | C: close | K9 |
@@ -1884,8 +1890,9 @@ of the connector account's, and can:
 - at version 11, answer the twenty-three grants, and a `trace_full` with the setting,
   the size and the ceiling it holds, recording each change, writing an `on_full` line
   into the feed for each change of the setting, and refusing a size out of range
-  `buffer_refused` (section 8.5.4). It forgets both as a restart does, answering `hold`
-  and the ceiling under a new `instance`.
+  `buffer_refused` and one for a name it is told no agent has `agent_unknown` (section
+  8.5.4). It forgets both as a restart does, answering `hold` and the ceiling under a
+  new `instance`.
 
 It reaches no agent and no privileged program.
 
