@@ -676,7 +676,7 @@ the latest.
 
 A declared bound that passes after the leave already turned forced (a join, the other bound, or a dead gate or SPU having turned it first) changes nothing: the leave is forced once, by whichever came first, and a bound's timer that fires late is ignored.
 
-**Transitions: a gate, an SPU or the trace's custodian dying inside a run**, transcribed from the contracts (`weaver-harness-gate-contract` section 5, a gate that dies; `weaver-harness-spu-contract` section 5, an SPU that dies; section 5 here and `weaver-harness-Spec` section 4, the service that holds the record stopping or dying). Six cells the contracts left undefined are filled by the operator's rulings of 2026-10-09 (recorded on #1), named (A) and (B) below the table.
+**Transitions: a gate, an SPU or the weaver-admin service dying inside a run**, transcribed from the contracts (`weaver-harness-gate-contract` section 5, a gate that dies; `weaver-harness-spu-contract` section 5, an SPU that dies; section 5 here and `weaver-harness-Spec` section 4, the service that holds the record stopping or dying). Six cells the contracts left undefined are filled by the operator's rulings of 2026-10-09 (recorded on #1), named (A) and (B) below the table.
 
 | State | The gate dies | The SPU dies | The service stops or dies (the record's intake ends) |
 |---|---|---|---|
