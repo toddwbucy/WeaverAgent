@@ -213,6 +213,9 @@ class Admission(live.Row):
         self.rec.note(f"1024 silent connections stood; the next read full; after one "
                       f"closed, an opening was answered at "
                       f"{int((time.monotonic() - began) * 1000)} ms")
+        limit = live.service_limit()
+        self.rec.note("the service's start line: no line found" if limit is None else
+                      f"the service's start line: nofile soft {limit[0]}, hard {limit[1]}")
 
     def test_A14_control_bound_8_not_trace(self):
         for _ in range(8):

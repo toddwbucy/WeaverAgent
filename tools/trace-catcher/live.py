@@ -247,6 +247,27 @@ def journal_after(cursor):
                            "--no-pager"], capture_output=True, text=True, timeout=30).stdout
 
 
+def started_limit(log):
+    """The open-file limit the service's last start line in `log` names, as its two
+    values, or None where no line of `log` is a start line. The line is the
+    implementation's (the unit's LimitNOFILE, weaver-admin-service's `started`), not
+    the contract's, so a row notes it and asserts nothing on it."""
+    for line in reversed(log.splitlines()):
+        try:
+            value = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(value, dict) and value.get("event") == "started":
+            return value.get("nofile_soft"), value.get("nofile_hard")
+    return None
+
+
+def service_limit():
+    return started_limit(subprocess.run(
+        ["journalctl", "-u", UNIT, "-o", "cat", "--no-pager"],
+        capture_output=True, text=True, timeout=30).stdout)
+
+
 class Row(unittest.TestCase):
     """One row: its recorder, its connections and its global checks."""
 

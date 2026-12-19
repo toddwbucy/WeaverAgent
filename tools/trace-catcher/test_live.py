@@ -7,6 +7,7 @@ Run: `python3 tools/trace-catcher/test_live.py`.
 """
 
 import hashlib
+import json
 import os
 import shutil
 import socket
@@ -168,6 +169,24 @@ class GlobalChecks(unittest.TestCase):
                                             "intake"), [])
         self.assertEqual(len(live.global_faults(joined([OPEN, b'{"idle":{"next":1}}']),
                                                 "intake")), 1)
+
+
+class StartedLimit(unittest.TestCase):
+    """A13 notes the open-file limit from the service's last start line. A journal
+    holds other lines, and a restart leaves more than one start line."""
+
+    def test_the_last_start_line_names_the_limit(self):
+        log = "\n".join([
+            "not json",
+            json.dumps({"event": "started", "nofile_soft": 1024, "nofile_hard": 524288}),
+            json.dumps({"event": "open", "version": 11}),
+            json.dumps({"event": "started", "nofile_soft": 8192, "nofile_hard": 8192}),
+            "[1, 2]",
+        ])
+        self.assertEqual(live.started_limit(log), (8192, 8192))
+
+    def test_no_start_line_is_none(self):
+        self.assertIsNone(live.started_limit('{"event": "open"}\nplain text\n'))
 
 
 class Naming(unittest.TestCase):
