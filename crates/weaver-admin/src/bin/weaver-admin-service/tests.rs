@@ -406,6 +406,77 @@ fn a_peer_of_another_uid_reads_no_byte_and_is_logged() {
     });
 }
 
+/// **main names the limit once the service stands**, before it serves: the
+/// `started` line is the operator's one read of the limit the unit set, so
+/// `main` calls it right after the service is built, ahead of the stopper
+/// thread and the accept loop. Perturbation: drop the call from `main` and
+/// this fails.
+#[test]
+fn main_names_the_open_file_limit_before_it_serves() {
+    let source = include_str!("../weaver-admin-service.rs");
+    let main = &source[source.find("fn main()").expect("main")..];
+    let built = main
+        .find("let service = Arc::new(service);\n    service.started();\n")
+        .expect("started follows the service's build");
+    let stopper = main
+        .find("std::thread::Builder::new()")
+        .expect("the stopper");
+    assert!(built < stopper);
+    assert_eq!(source.matches("service.started();").count(), 1);
+}
+
+/// **The service names its open-file limit once at start**, both halves as
+/// the process holds them, so a unit laid without `LimitNOFILE` shows in the
+/// journal. Perturbation: record the soft limit as the hard one and the line
+/// differs wherever the two differ, which the test makes so.
+#[test]
+fn the_start_names_the_open_file_limit() {
+    let mut limit = nix::libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: getrlimit and setrlimit read and write one rlimit.
+    assert_eq!(
+        unsafe { nix::libc::getrlimit(nix::libc::RLIMIT_NOFILE, &mut limit) },
+        0
+    );
+    // **The two halves differ**, so a swap shows: where they stand equal the
+    // soft one is lowered by one for the read, which is always permitted, and
+    // put back after it. Where they differ already nothing is touched.
+    let soft = if limit.rlim_cur == limit.rlim_max {
+        limit.rlim_max - 1
+    } else {
+        limit.rlim_cur
+    };
+    let lowered = nix::libc::rlimit {
+        rlim_cur: soft,
+        rlim_max: limit.rlim_max,
+    };
+    if soft != limit.rlim_cur {
+        assert_eq!(
+            unsafe { nix::libc::setrlimit(nix::libc::RLIMIT_NOFILE, &lowered) },
+            0
+        );
+    }
+    let fx = fixture("started");
+    fx.service.started();
+    let text = fx.log.text();
+    if soft != limit.rlim_cur {
+        unsafe { nix::libc::setrlimit(nix::libc::RLIMIT_NOFILE, &limit) };
+    }
+    let hard = if limit.rlim_max == nix::libc::RLIM_INFINITY {
+        "\"unlimited\"".to_string()
+    } else {
+        limit.rlim_max.to_string()
+    };
+    assert!(
+        text.contains(&format!(
+            r#""event":"started","nofile_soft":{soft},"nofile_hard":{hard}"#
+        )),
+        "{text}"
+    );
+}
+
 /// **Each opening refusal of section 8.2**, with its word, and the list a
 /// newer connector reads.
 #[test]
@@ -2158,7 +2229,7 @@ fn the_run_lines_time_is_utc_to_the_second() {
 /// an object carried as written with `through_service` judged from the line
 /// alone, a line that is no object as text, one past 8 KiB as its length, and
 /// a truncation and a replacement as discontinuities. Perturbation: judge
-/// `through_service` from `uid` alone and the relay's line reads false.
+/// every line `through_service` and the other uid's line reads true.
 #[test]
 fn the_log_carries_lines_as_appended() {
     let fx = fixture("log");
@@ -2182,10 +2253,6 @@ fn the_log_carries_lines_as_appended() {
         client.line(),
         format!(r#"{{"log":{{"line":{{"uid":{other},"verb":"show"}},"through_service":false}}}}"#)
     );
-    fx.append(&format!(
-        "{{\"actor\":\"relay\",\"uid\":{other},\"peer_uid\":{uid}}}\n"
-    ));
-    assert_eq!(client.value()["log"]["through_service"], Value::Bool(true));
     fx.append("not an object\n");
     assert_eq!(
         client.line(),

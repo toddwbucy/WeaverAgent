@@ -156,7 +156,7 @@ fi
 admin_bin_dir_plain "$PREFIX/bin" \
   || die "the prefix $PREFIX holds a character outside [A-Za-z0-9/._-], which the weaver-admin service's unit cannot name in ExecStart= unquoted: choose a plain prefix"
 
-MEMBERS="worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service"
+MEMBERS="worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service"
 # **The loop runner's folder and its grant** (weaver-harness-Spec section 2.5,
 # deploy/loop-grant.sh): the runner and the board from loop-runner/, and the
 # grant computed here, as the operator, from the interpreter that stands.
@@ -645,7 +645,7 @@ else
   plan "no models-root written: no --models-root, so agents made now read beneath $MODELS_ROOT_DEFAULT"
 fi
 plan "install -d $ADMIN_BASE (root:root 0755): empty; create-agent.sh adds one root per agent"
-plan "install -d $AGENT_DIR (root:root 0755): each agent's folder <name>/, root:root 0755, holding its territory weaver-<name>/ (root:weaver-<name>-state 0710, not setgid, its trace root:weaver-<name>-trace 0640) and its home home/"
+plan "install -d $AGENT_DIR (root:root 0755): each agent's folder <name>/, root:root 0755, holding its territory weaver-<name>/ (root:weaver-<name>-state 0710, not setgid) and its home home/"
 for unit in $ADMIN_UNITS; do
   # Read first, so a read that fails is a refusal naming the unit rather than
   # a blank word inside the plan's line, which set -e does not see.

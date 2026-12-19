@@ -7,8 +7,8 @@
 //! classic POSIX record lock, owned by one process and never inherited by a
 //! fork, so no child of the start step ever holds it. The run lock,
 //! `run.lock`, is an open file description lock, taken before the first fork
-//! and inherited by the worker, the state member and the trace relay, so the
-//! agent counts as running while any of them holds it. Both stand in the
+//! and inherited by the worker and the state member, so the agent counts as
+//! running while either holds it. Both stand in the
 //! agent's root-owned run directory, `<coordination-root>/weaver.run/<agent>/`.
 
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd, RawFd};
@@ -21,9 +21,6 @@ use weaver_types::LifecycleRefusal;
 /// The run lock's number in every constituent, per `weaver-admin-Spec`
 /// section 3.
 pub const RUN_LOCK_FD: RawFd = 9;
-
-/// The relay's lifetime pipe's write end in the worker, per section 6.
-pub const RELAY_LIFETIME_FD: RawFd = 8;
 
 /// How long an exclusive taker waits behind `show`'s shared holds before it
 /// refuses, per section 3: `show`'s own bound, the dial's.
@@ -67,8 +64,8 @@ pub fn prepare_run_directory(
 }
 
 /// **The gate's door**, `<coordination-root>/weaver.run/<agent>/gate/`, per
-/// section 6: the folder the gate binds `gate.sock` in, beside the trace door
-/// in the root-owned run directory.
+/// section 6: the folder the gate binds `gate.sock` in, in the root-owned run
+/// directory.
 pub fn gate_door(run_directory: &Path) -> PathBuf {
     run_directory.join("gate")
 }
@@ -952,8 +949,6 @@ pub struct WorkerStart<'a> {
     /// operations log.
     pub log: &'a std::fs::File,
     pub run_lock: &'a RunLock,
-    /// The relay's lifetime pipe's write end, where a file sink stood a relay.
-    pub relay_write: Option<RawFd>,
     /// `worker/run/cgroup.procs` of the agent's cgroup, opened before the
     /// fork: the child moves itself in first (`weaver-admin-Spec` 6.1).
     pub placement: RawFd,
@@ -964,15 +959,12 @@ pub struct WorkerStart<'a> {
 /// `/dev/null` and its output and error at the worker log, carries the fixed
 /// environment and nothing else, resets the ignored signals, sets
 /// `PR_SET_NO_NEW_PRIVS`, narrows its groups to the agent's own, then its
-/// gid, then its uid, and executes. It carries exactly two descriptors past
-/// its standard streams: the run lock at 9 and, where a relay stands, the
-/// lifetime pipe's write end at 8.
+/// gid, then its uid, and executes. It carries exactly one descriptor past
+/// its standard streams: the run lock at 9.
 pub fn spawn_worker(start: WorkerStart<'_>) -> std::io::Result<std::process::Child> {
     use std::os::unix::process::CommandExt;
     let lock = high(start.run_lock.raw())?;
-    let relay = start.relay_write.map(high).transpose()?;
     let lock_raw = lock.as_raw_fd();
-    let relay_raw = relay.as_ref().map(|fd| fd.as_raw_fd());
     let (uid, gid) = (start.uid, start.gid);
     let placement = start.placement;
     let mut command = std::process::Command::new(start.binary);
@@ -997,12 +989,7 @@ pub fn spawn_worker(start: WorkerStart<'_>) -> std::io::Result<std::process::Chi
             // privilege drop: a failure ends the child before its exec.
             crate::containment::place_self(placement)?;
             place(lock_raw, RUN_LOCK_FD)?;
-            if let Some(raw) = relay_raw {
-                place(raw, RELAY_LIFETIME_FD)?;
-                seal_except(&[RELAY_LIFETIME_FD, RUN_LOCK_FD])?;
-            } else {
-                seal_except(&[RUN_LOCK_FD])?;
-            }
+            seal_except(&[RUN_LOCK_FD])?;
             detach_and_reset()?;
             // **A fixed working directory and file-creation mask**, per Spec
             // section 6: the caller's directory and umask are not the
@@ -1018,17 +1005,6 @@ pub fn spawn_worker(start: WorkerStart<'_>) -> std::io::Result<std::process::Chi
         });
     }
     command.spawn()
-}
-
-/// Removes a `trace.sock` a previous run's relay left, which a relay could
-/// not unlink from root's directory and whose name outlives its listener.
-/// Every load clears it, so no stale door stands.
-pub fn clear_trace_door(run_directory: &Path) -> Result<(), LifecycleRefusal> {
-    let path = run_directory.join("trace.sock");
-    if std::fs::symlink_metadata(&path).is_ok() && std::fs::remove_file(&path).is_err() {
-        return Err(refuse_path("cannot be cleared", &path));
-    }
-    Ok(())
 }
 
 /// The worker's argument vector, per section 6: the coordination socket,

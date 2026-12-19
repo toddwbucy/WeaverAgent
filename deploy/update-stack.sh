@@ -300,10 +300,9 @@ elif not (want == "any" or (want == "table" and isinstance(value, dict))):
 ' "$@"
 }
 
-# **Every read of a declaration or a trace under a territory is the
-# operator's own**, through the state group that passes the territory and the
-# access and trace groups that read in it, which create-agent.sh joins the
-# operator to.
+# **Every read of a declaration under a territory is the operator's own**,
+# through the state group that passes the territory and the access group that
+# reads in it, which create-agent.sh joins the operator to.
 # `declared_in DECL KEY KIND`: the declaration read whole first, so a read that
 # fails is a failure and never an empty document that reads as absence.
 declared_in() {
@@ -331,28 +330,6 @@ for name in ("system.posix_acl_access", "system.posix_acl_default"):
     sys.exit(0)
 sys.exit(1)
 ' "$1"
-}
-
-# Reads a run's new trace lines on stdin and prints what the load event says
-# about the two facts #419 put there. Non-zero where no load event names a
-# composer, which is how the verify step knows the install took.
-weaver_read_load() {
-  python3 -c '
-import sys, json
-for line in sys.stdin:
-    try:
-        e = json.loads(line)
-    except ValueError:
-        continue
-    if e.get("kind") == "load":
-        p = e.get("payload", {})
-        print("  state_member:", json.dumps(p.get("state_member")))
-        print("  composer:    ", json.dumps(p.get("composer")))
-        if p.get("state_store"):
-            print("  state_store: ", json.dumps(p["state_store"]))
-        sys.exit(0 if p.get("composer") else 1)
-sys.exit(1)
-'
 }
 
 # **Every box fact is required, because this script's whole purpose is that
@@ -564,10 +541,13 @@ done
 # validate after it.
 for agent in $AGENTS; do
   decl=$(declaration_of "$agent") || exit 1
-  # loop-file retires with the Python worker on 2026-10-20 (#180).
-  for key in permission-mode loop-file; do
+  # loop-file retires with the Python worker on 2026-10-20 (#180), and
+  # trace-sink with the trace's file, the record streaming to the weaver-admin
+  # service (#837).
+  for key in permission-mode loop-file trace-sink; do
     issue=29
     [ "$key" != loop-file ] || issue=180
+    [ "$key" != trace-sink ] || issue=837
     rc=0
     declared_in "$decl" "$key" any >/dev/null || rc=$?
     case $rc in
@@ -660,17 +640,15 @@ for agent in $AGENTS; do
   done
 done
 
-# **Every agent's territory and sink are judged as the admin this installs
-# judges them, before anything is built** (#99 area 2 review, N1): admin
+# **Every agent's territory is judged as the admin this installs judges it,
+# before anything is built** (#99 area 2 review, N1): admin
 # refuses at every verb a territory that is not root's, grouped to the state
 # group, at exactly 0710 (a setgid bit refuses), with no access entry, under
 # directories root holds closed, holding a `save-points/` root's at the access
-# group, exactly 0750, with no access entry; and it refuses `config_invalid`
-# a sink whose directory is not the canonical territory. Each refuses by name.
-# A territory off that law is not laid to it here: it is an older form, and
-# its agent is recreated (the Planner's ruling of 2026-10-08 on #1). A sink
-# elsewhere is drift and is rewritten by hand. Asked as the operator, who
-# passes the territory by the state group.
+# group, exactly 0750, with no access entry. Each refuses by name. A
+# territory off that law is not laid to it here: it is an older form, and its
+# agent is recreated (the Planner's ruling of 2026-10-08 on #1). Asked as the
+# operator, who passes the territory by the state group.
 for agent in $AGENTS; do
   territory=$(territory_of "$agent") || exit 1
   [ -d "$territory" ] && [ ! -L "$territory" ] \
@@ -718,18 +696,6 @@ for agent in $AGENTS; do
   else
     die "$agent: whether $sp stands cannot be seen by $OPERATOR_NAME, who passes the territory by the state group weaver-$agent-state: join it (create-agent.sh adds the operator to it), and take a new login before it applies."
   fi
-  # The sink's directory, as admin's `sink_within_territory` takes it: the
-  # declared path's parent, compared component by component with the
-  # canonical territory, whatever the sink's kind.
-  decl=$(declaration_of "$agent") || exit 1
-  rc=0
-  sink=$(declared_in "$decl" trace-sink.path string) || rc=$?
-  case $rc in
-    0) python3 -c 'import pathlib, sys; sys.exit(pathlib.PurePosixPath(sys.argv[1]).parent != pathlib.PurePosixPath(sys.argv[2]))' "$sink" "$canonical" \
-         || die "$agent: its trace sink $sink does not stand in its canonical territory $canonical, which admin refuses (config_invalid, naming trace-sink). Rewrite its [trace-sink] path to $canonical/<file> with sudoedit $decl, then rerun." ;;
-    3) ;;
-    *) die "$agent: the declaration's trace-sink.path does not read, see above" ;;
-  esac
   if [ ${#off[@]} -gt 0 ]; then
     why=$(printf '%s, ' "${off[@]}")
     die "$agent: its territory $territory stands ${why%, }, which admin refuses at every verb: it requires root:weaver-$agent-state 0710 with no setgid bit and no access entry, holding save-points/ root:weaver-$agent-admin 0750 with none. $(recreate "$agent")"
@@ -751,8 +717,8 @@ done
 # regular expression does not decode what JSON escapes, so a target directory
 # holding a backslash kept it doubled and one holding a quote truncated at
 # the quote, both giving a non-empty path that is wrong. Measured: a real
-# `/tmp/a"b` came back as `/tmp/a\`. This script already parses the trace
-# with python for the same reason, so the reader is the one it has.
+# `/tmp/a"b` came back as `/tmp/a\`. This script already parses JSON with
+# python for the same reason, so the reader is the one it has.
 # **The refusal below has to be reachable.** Under `pipefail` a failing cargo
 # takes the whole assignment down, and with `set -e` the run ended on cargo's
 # own exit code with nothing said. Measured at 101 and silent. The failure is
@@ -797,7 +763,7 @@ BUILT="$BUILT/release"
 # repository on 2026-09-30. The build below is
 # the whole workspace, the frontend having left the repository on 2026-09-26.
 # A member joins the installed set by being written here.
-MEMBERS="worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service"
+MEMBERS="worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service"
 # **The agent's shell** (#29): the static busybox build-busybox.sh writes
 # beside the members, and its applet list, installed into the members'
 # directory and rolled back with them.
@@ -856,9 +822,9 @@ printf '  built from    %s\n' "$BUILT"
 # **The feature set is a box fact for the same reason the paths are**, and it
 # is printed as what it is. This line runs before the build and before any
 # install, so it is what this run would build with and never a reading of the
-# member already on the box. The outcome is reported where an outcome can be
-# read: step 9 prints the `state_store` the load event names, out of the sink,
-# after the member has served it.
+# member already on the box. The outcome is read at step 9: a member built
+# without an agent's elected engine refuses that agent's load, which the
+# verify reads as a load that did not stand.
 printf '  will build    %s\n' "$FEATURES"
 # **The line names all three things the plan lists and the install moves**:
 # the members, the shell's two files and the engine libraries, as
@@ -933,35 +899,6 @@ for agent in $AGENTS; do
 done
 printf '  elected store every agent under the base elects one this build carries\n'
 
-# **Every file sink's trace stands as the territory lays it out**, root's,
-# grouped `weaver-<agent>-trace`, 0640, which the admin this installs checks at
-# every load (#62). An admin before #62 recreated a lost trace root:root, and
-# `validate` never opens the sink, so such a trace is found here, before the
-# build, refused by name, rather than at the verify step's load after the
-# install (Codex on #82). Asked of the file itself, as the
-# operator, who passes the territory by its group.
-for agent in $AGENTS; do
-  decl=$(declaration_of "$agent") || exit 1
-  rc=0
-  kind=$(declared_in "$decl" trace-sink.kind string) || rc=$?
-  [ "$rc" -eq 0 ] && [ "$kind" = file ] || continue
-  sink=$(declared_in "$decl" trace-sink.path string) || die "$agent: the declaration's trace-sink.path does not read"
-  [ -e "$sink" ] || [ -L "$sink" ] || continue
-  # The type by predicate, never by `%F`'s words, which call a zero-byte file
-  # "regular empty file" (Codex on #82).
-  t_type="regular file"
-  { [ -f "$sink" ] && [ ! -L "$sink" ]; } || t_type="not a regular file"
-  read -r t_owner t_group t_mode < <(stat -c '%u %G %a' -- "$sink" 2>/dev/null) \
-    || die "$agent: cannot read its trace $sink as $OPERATOR_NAME, so whether it stands as #62 requires is unknown"
-  # **The facts, and no command** (the Planner's call on #82): a printed root
-  # command grows a surface with each fix, a link it follows, a path it does
-  # not quote, so the refusal names what stands and what is required, and
-  # the agent is recreated (the operator's ruling of 2026-10-08 on #1).
-  if [ "$t_type" != "regular file" ] || [ "$t_owner" != 0 ] || [ "$t_group" != "weaver-$agent-trace" ] || [ "$t_mode" != 640 ]; then
-    die "$agent: its trace $(printf '%q' "$sink") stands as uid $t_owner, group $t_group, mode $t_mode, $t_type. The admin this installs requires uid 0, group weaver-$agent-trace, mode 640, a regular file and not a link (#62). $(recreate "$agent")"
-  fi
-done
-printf '  traces        every file sink stands as the territory lays it out\n'
 printf '  territories   every territory a root names stands as admin judges it\n'
 
 # --------------------------------------------------------------- 2. update main
@@ -1195,6 +1132,19 @@ for b in $MEMBERS $SHELL_FILES; do
     CHANGED+=("$b")
   fi
 done
+# **A member the stack no longer builds is removed** where the box holds it:
+# weaver-trace-relay retired with the trace file, the record streaming to the
+# weaver-admin service, and a binary left in the bin directory would ship on
+# every image sealed from it (the appliance's make/seal stamps every file
+# there). It is kept in the backup first and put back by a rollback.
+RETIRED_MEMBERS="weaver-trace-relay"
+RETIRED=()
+for b in $RETIRED_MEMBERS; do
+  if [ -e "$BIN_DIR/$b" ] || [ -L "$BIN_DIR/$b" ]; then
+    printf '  %-22s RETIRED  removed: no member of this stack\n' "$b"
+    RETIRED+=("$b")
+  fi
+done
 # **The engine's libraries are planned as the members are**, each versioned
 # file by its digest against the file of its name in the library directory.
 # Before this, an update installed none of them, and a build whose engine
@@ -1370,7 +1320,7 @@ printf '  --install ends, once verified, by writing the install tuple to %s\n' "
 # and an agent that will not load, so an early exit here would refuse to
 # repair exactly the state a failed run leaves behind. Only a plan run stops
 # on this.
-if [ ${#CHANGED[@]} -eq 0 ] && [ ${#LIB_CHANGED[@]} -eq 0 ] && [ ${#LIB_LINKS[@]} -eq 0 ] && [ ${#LIB_STALE[@]} -eq 0 ] \
+if [ ${#CHANGED[@]} -eq 0 ] && [ ${#RETIRED[@]} -eq 0 ] && [ ${#LIB_CHANGED[@]} -eq 0 ] && [ ${#LIB_LINKS[@]} -eq 0 ] && [ ${#LIB_STALE[@]} -eq 0 ] \
   && [ "$LDSO_WRITE" -eq 0 ] && [ ${#LOOP_CHANGED[@]} -eq 0 ] && [ "$LOOP_PYCACHE_NEW" -eq 0 ] \
   && [ ${#UNITS_CHANGED[@]} -eq 0 ]; then
   printf '  every deployed binary, engine library, loop runner file and unit already matches the build\n'
@@ -1404,6 +1354,7 @@ refuse_legacy_units
 
 # ------------------------------------------------------------------ 7. install
 ADDED=()
+REMOVED=()
 LIB_ADDED=()
 LDSO_WRITTEN=0
 LOOP_TOUCHED=0
@@ -1575,6 +1526,11 @@ restore() {
       printf '  removing %s, which the box did not hold before this run\n' "$b" >&2
       sudo rm -f "$BIN_DIR/$b" \
         || { printf '  FAILED to remove %s\n' "$b" >&2; failed=1; }
+    done
+    for b in "${REMOVED[@]}"; do
+      printf '  putting back %s, which this run removed\n' "$b" >&2
+      sudo cp -a --remove-destination -- "$BACKUP/$b" "$BIN_DIR/$b" \
+        || { printf '  FAILED to put back %s\n' "$b" >&2; failed=1; }
     done
     for b in "${CHANGED[@]}"; do
       # Never backed up is never replaced, so there is nothing to put back.
@@ -1892,7 +1848,7 @@ for agent in $AGENTS; do
   printf '  %-12s unloaded\n' "$agent"
 done
 
-if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ] || [ ${#LIB_LINKS[@]} -gt 0 ] || [ ${#LIB_STALE[@]} -gt 0 ] \
+if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ] || [ ${#LIB_LINKS[@]} -gt 0 ] || [ ${#LIB_STALE[@]} -gt 0 ] \
   || [ "$LDSO_WRITE" -eq 1 ] || [ ${#LOOP_CHANGED[@]} -gt 0 ] || [ "$LOOP_PYCACHE_NEW" -eq 1 ] \
   || [ ${#UNITS_CHANGED[@]} -gt 0 ]; then
   say "install"
@@ -1919,6 +1875,12 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ] || [ ${#LIB_LINKS[@]
     [ "$b" = busybox.applets ] && mode=0644
     sudo install -o root -g root -m "$mode" "$BUILT/$b" "$BIN_DIR/$b"
     printf '  installed %s\n' "$b"
+  done
+  for b in "${RETIRED[@]}"; do
+    sudo cp -a "$BIN_DIR/$b" "$BACKUP/$b"
+    REMOVED+=("$b")
+    sudo rm -f "$BIN_DIR/$b"
+    printf '  removed %s, which this stack no longer builds\n' "$b"
   done
   # **The engine's libraries, under the same window and the same backup**:
   # each name this run replaces is kept in the backup's lib/ first, a name
@@ -2173,43 +2135,40 @@ for agent in $AGENTS; do
   rollback "$agent refuses and this script will not guess the fix: $verdict"
 done
 
-# **An agent that has never loaded has no sink yet**, so a count taken before
-# the load is a count of a file that is about to exist. The declaration says
-# `create: true` and admin makes it at the load. Read as zero rather than as
-# an error, the comparison below is unchanged for an agent that has run and
-# is stronger for one that has not, because every line it then holds is new.
-# Both sides of the comparison read through here, so a load that failed to
-# make the sink at all measures no growth and is caught rather than excused.
-# **A sink that is there but is not a file is a different answer from an
-# absent one.** The trace sink elects one of three kinds and the other two
-# name a fifo and a socket, neither of which a line count reads: counted as
-# empty they would refuse a load that in fact wrote, and read with `wc` a
-# fifo would block until something closed it. This answers the caller rather
-# than exiting, because both calls sit inside a command substitution where an
-# exit would leave only the subshell and the install standing.
-sink_lines() {
-  if [ ! -e "$1" ]; then printf '0\n'; return 0; fi
-  [ -f "$1" ] || return 1
-  wc -l -- "$1" | awk '{print $1}'
-}
-
-# **member_said SINK: the state member's last words, beside a load that did
+# **member_said AGENT: the state member's last words, beside a load that did
 # not stand.** Read as the member, whose room it is, never as root: the
 # member can put a link at that name, and root's read would follow it
 # anywhere. Admin creates the log root:<the member's group> 0640 so the
 # member can read it (#99 area 2 review, K12, admin's side in 2fbf439); a
 # read the member is refused prints nothing.
 member_said() {
-  local said
-  said=$(as_account "weaver-$AGENT-state" tail -n 3 "$(dirname "$1")/state/state.log" 2>/dev/null || true)
+  local AGENT=$1 said territory
+  territory=$(territory_of "$AGENT") || return 0
+  said=$(as_account "weaver-$AGENT-state" tail -n 3 "$territory/state/state.log" 2>/dev/null || true)
   [ -n "$said" ] && printf '  the state member last said:\n%s\n' "$said" >&2
   return 0
 }
 
+# **shown_running ANSWER: `show` names a run that stands**, read as JSON:
+# a state other than unloaded, with at least one constituent named
+# (weaver-admin-operator-contract section 2).
+shown_running() {
+  python3 -c 'import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+ok = isinstance(d, dict) and d.get("kind") == "state" and d.get("state") not in (None, "unloaded")
+c = d.get("constituents") if isinstance(d, dict) else None
+sys.exit(0 if ok and isinstance(c, list) and c else 1)' "$1"
+}
+
 # -------------------------------------------------------------------- 9. verify
-# A load that is not read back is an install that was not verified. This reads
-# the event out of the agent's own sink, the only place the claim can be
-# checked from.
+# A load that is not read back is an install that was not verified. **The
+# load is judged by admin's own answer** (the operator's ruling of
+# 2026-12-19): the record streams to the weaver-admin service and on to
+# Weaver Web, out of this script's reach, so the load must answer the idle
+# state and `show` must then name the run and its constituents.
 # **Every agent root under the base, not the first one.** Step 8 reconciles
 # each of them, so verifying one and reporting the box current would leave
 # the others' declarations changed and never loaded.
@@ -2232,65 +2191,26 @@ for AGENT in $AGENTS; do
       printf '  %-12s no schema laid, not verified: a serving load refuses it until its schema is laid\n' "$AGENT"
       continue ;;
   esac
-  rc=0
-  SINK=$(declared_in "$decl" trace-sink.path string) || rc=$?
-  [ "$rc" -eq 0 ] && [ -n "$SINK" ] || rollback "cannot find the trace sink for $AGENT"
-  # **A pipe or a socket sink is verified by the load's answer alone** (#99
-  # area 2 review, K6): neither is a file a line count reads, and refusing
-  # it rolled back every install on a box holding one. The skip is named.
-  rc=0
-  SINK_KIND=$(declared_in "$decl" trace-sink.kind string) || rc=$?
-  [ "$rc" -eq 0 ] || rollback "cannot read the trace sink's kind for $AGENT"
   printf '  %s\n' "$AGENT"
   unload_verified "$AGENT" || rollback "$AGENT: the unload before the verify load did not answer unloaded, so its load would not be this install's"
-  # Counted after the unload, so the unload's own events are never the load's.
-  # **A count never lives in LINES or COLUMNS**: with checkwinsize on (bash's
-  # default since 5.0) and a terminal, bash rewrites both to the terminal's
-  # size after every foreground external command, so the count read back at
-  # the subtraction was the terminal's row count and a load wrote "no events"
-  # wherever the sink held fewer lines than the terminal has rows.
-  SINK_BEFORE=0
-  if [ "$SINK_KIND" = file ]; then
-    SINK_BEFORE=$(sink_lines "$SINK") || rollback "$AGENT: $SINK is not a regular file, and this step reads the load event back out of one"
-  fi
   # Claimed before the load rather than after it, so a load that comes up and
   # then dies on its read-back is still a load the restore knows to undo.
   LOADED_AGENT="$AGENT"
   # **The load's answer is read, and only the idle state is a load** (#99
   # area 2 review, N5): a load admin rolls back after the harness authored
   # `load` (`no_residency` past the load bound, an enter that refuses, a
-  # marker that does not open) leaves a `load` event naming the composer on
-  # the trace and a free run lock, so the sink's growth and the unload below
-  # would both pass a load that never stood.
+  # marker that does not open) answers a refusal and frees the run lock.
   verdict=$(admin_answer load "$AGENT")
   if ! answered_state "$verdict" idle; then
-    member_said "$SINK"
+    member_said "$AGENT"
     rollback "$AGENT: the verify load answered ${verdict:-nothing}, not the idle state, so no load under this install stood"
   fi
-  if [ "$SINK_KIND" != file ]; then
-    printf '  %-12s its %s sink is not a file a line count reads: the load event is not read back, and the load is verified by its answer\n' "$AGENT" "$SINK_KIND"
-    unload_verified "$AGENT" || rollback "$AGENT: the verify load's unload did not answer unloaded"
-    LOADED_AGENT=""
-    VERIFIED=$((VERIFIED + 1))
-    continue
+  shown=$(admin_answer show "$AGENT")
+  if ! shown_running "$shown"; then
+    member_said "$AGENT"
+    rollback "$AGENT: show after the verify load answered ${shown:-nothing}, not a run with its constituents named"
   fi
-  SINK_AFTER=$(sink_lines "$SINK") || rollback "$AGENT: $SINK is not a regular file, and this step reads the load event back out of one"
-  NEW=$(( SINK_AFTER - SINK_BEFORE ))
-  # **A sink that gained nothing points at the sink, and the fault is rarely
-  # there.** A member built without the elected engine answers
-  # `descriptors_unusable` and writes no load event, so this refusal named the
-  # trace sink while the real fault sat in the territory's `state.log`, which
-  # is where the first look at that incident did not go. The refusal carries
-  # the member's own last words rather than sending the reader to the wrong
-  # subsystem. Naming the fault properly is the admin-harness contract's act,
-  # not this script's; pointing at where it is already written is this one's.
-  if [ "$NEW" -le 0 ]; then
-    member_said "$SINK"
-    rollback "$AGENT: the load wrote no events to $SINK"
-  fi
-  if ! tail -n "$NEW" -- "$SINK" | weaver_read_load; then
-    rollback "$AGENT: the load event does not name its composer; the install did not take"
-  fi
+  printf '  %-12s loaded: %s\n' "$AGENT" "$shown"
   unload_verified "$AGENT" || rollback "$AGENT: the verify load's unload did not answer unloaded"
   LOADED_AGENT=""
   VERIFIED=$((VERIFIED + 1))
@@ -2315,8 +2235,10 @@ fi
 # rules are held, so every verb asked meanwhile reads not granted, and a stop
 # would end only its connections. systemd reads the units again, a service
 # that runs is restarted where its binary or a unit changed, and both are
-# enabled and started where their accounts stand. Under KillMode=process the restart ends the service's own process
-# and signals no root program it started (the operator contract section 8.4).
+# enabled and started where their accounts stand. Under KillMode=process the
+# restart ends the service's own process and signals no root program it
+# started (the operator contract section 8.4); a run that stood would still end
+# when its intake ended, which is why no restart comes while one stands.
 # After a settle each unit started or restarted must read active, and the
 # service restarted by systemd no time in it: a new binary that exits at once
 # is a refused step, and the install rolls back: where the step issued its
@@ -2332,6 +2254,15 @@ if admin_systemd; then
   case " ${CHANGED[*]} ${UNITS_CHANGED[*]} " in
     *" weaver-admin-service "* | *" weaver-admin.service "*) RESTARTS+=(weaver-admin.service) ;;
   esac
+  # **No restart while a run stands** (loaded_agents, deploy/admin-service.sh):
+  # every agent was unloaded before the install and the connectors' rules are
+  # held, but a root shell may have loaded one since, and the restart would end
+  # its run. Asked just before the step, and refused naming each.
+  if [ ${#RESTARTS[@]} -gt 0 ]; then
+    standing=$(ADMIN_PROGRAM=$BIN_DIR/weaver-admin; loaded_agents "$AGENTS")
+    [ -z "$standing" ] \
+      || rollback "the weaver-admin service would restart, which ends every loaded run, and $standing, not unloaded: unload each, or read why its show did not answer, then rerun"
+  fi
   # Set before the step, so a refusal part way restarts them on what is put back.
   [ ${#RESTARTS[@]} -eq 0 ] || SERVICE_RESTARTED=1
   enable_admin_service "${RESTARTS[@]}" \

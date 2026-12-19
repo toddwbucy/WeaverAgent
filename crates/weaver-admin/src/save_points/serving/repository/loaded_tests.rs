@@ -1,7 +1,7 @@
 use super::*;
 
 #[test]
-fn loaded_copy_checks_every_observed_identity_field_and_the_judged_territory() {
+fn loaded_copy_checks_every_observed_identity_field() {
     let fixture = Fixture::new();
     let entry = fixture.seed();
     let repository = fixture.repository();
@@ -9,7 +9,6 @@ fn loaded_copy_checks_every_observed_identity_field_and_the_judged_territory() {
         .verify_indexed(&entry.artifact_id, &fixture.scope())
         .unwrap();
     let start = verified.identity();
-    let territory = crate::inventory::sink_directory(&verified.declaration().agent().trace_sink);
     for case in [
         "valid",
         "seed",
@@ -20,12 +19,10 @@ fn loaded_copy_checks_every_observed_identity_field_and_the_judged_territory() {
         "position",
         "declaration",
         "session",
-        "territory",
     ] {
         let mut expected = start.clone();
         let mut session = fixture.session.clone();
         let mut declaration = start.config_sha256.as_str().to_owned();
-        let mut judged = territory.to_path_buf();
         match case {
             "seed" => expected.seed_id = "2".repeat(32),
             "artifact" => expected.artifact_id = format!("{:020}-{}", 2, start.config_sha256),
@@ -44,11 +41,10 @@ fn loaded_copy_checks_every_observed_identity_field_and_the_judged_territory() {
             }
             "declaration" => declaration = "f".repeat(64),
             "session" => session = SessionId("another-session".into()),
-            "territory" => judged = PathBuf::from("/not-the-judged-territory"),
             "valid" => (),
             _ => unreachable!(),
         }
-        let result = repository.verify_loaded(&expected, &session, &declaration, &judged);
+        let result = repository.verify_loaded(&expected, &session, &declaration);
         assert_eq!(result.is_ok(), case == "valid", "{case}: {result:?}");
     }
 }
@@ -70,8 +66,6 @@ fn loaded_copy_retains_index_guard_custody_and_hash_checks() {
             .verify_indexed(&entry.artifact_id, &fixture.scope())
             .unwrap();
         let start = verified.identity();
-        let territory =
-            crate::inventory::sink_directory(&verified.declaration().agent().trace_sink);
         match case {
             "guard" => fixture.guard(&entry, PublicationState::Pending),
             "broken" => fixture.guard(&entry, PublicationState::Broken),
@@ -95,12 +89,7 @@ fn loaded_copy_retains_index_guard_custody_and_hash_checks() {
         }
         assert!(
             repository
-                .verify_loaded(
-                    &start,
-                    &fixture.session,
-                    start.config_sha256.as_str(),
-                    territory
-                )
+                .verify_loaded(&start, &fixture.session, start.config_sha256.as_str())
                 .is_err(),
             "{case}"
         );

@@ -7,7 +7,7 @@ moving target until the repository is locked down (the operator's word of 2026-1
 One agent, on a box that already runs the stack. First written 2026-09-30 from the
 thinkpad redeploy, and rewritten for the start step of #50, which took the agent out of
 systemd on the operator's ruling of 2026-10-03: admin stands the agent itself, holds its
-run by a run lock, and starts a trace relay beside it. The run that proved this
+run by a run lock, and stands its state member beside it. The run that proved this
 layout is logged under `docs/project/`. Standing the stack itself up is `REDEPLOY.md`,
 and this document starts where that one ends.
 
@@ -27,7 +27,10 @@ besides the territory that root names (`WEAVER_ADMIN_CONFIG` names another base,
 delegated invocation under sudo always reads `/etc/weaver/admin`). **The whole agent
 lives in its territory** (the operator's ruling of 2026-10-07 on #1): the declaration,
 the prompt draft, the two logs and the published save points stand in the territory
-beside the state room and the trace, root's, and nothing of the agent is in your home.
+beside the state room, root's, and nothing of the agent is in your home. **The trace is
+no file on the agent's machine**: the worker's record streams to the box's weaver-admin
+service, which holds it for Weaver Web's trace connection (`weaver-admin-operator-contract`
+section 8.5, `weaver-admin-Spec` section 5).
 **Each agent has one folder, named after it** (the operator's ruling of 2026-11-16 on
 the layout, #578): `<agent-directory>/<name>/`, holding the territory `weaver-<name>/`
 and the agent's home `home/` side by side. The base is the stack record's
@@ -46,51 +49,46 @@ table.
 | Agent's folder | `<agent-directory>/<name>/`, the stack record's `agent-directory` (default `/var/lib/weaver-agent`, root 0755) | root:root 0755, made by create-agent before the home, holding the territory and the home side by side (#578) |
 | Agent account, the worker's uid | `weaver-<name>`, home `<agent-directory>/<name>/home` | system user, nologin, home 2750; its group `weaver-<name>` is its own, held by no connector |
 | Member account, the state store's uid (agents with a store) | `weaver-<name>-state`, no home | system user, nologin; its group `weaver-<name>-state`, the state group, is the territory's and stands for every agent, a storeless one included |
-| Trace group | `weaver-<name>-trace`, the trace's readers: the operator and the relay, never the member | system group |
-| Relay account, the trace relay's uid | `weaver-<name>-relay`, no home | system user, nologin, its one group the trace group |
-| Access group, the territory files' and the trace door's | `weaver-<name>-admin` | system group, held by the box's weaver-admin account and the operator, never the member or the agent's uid; it reads and never writes |
+| Access group, the territory files' | `weaver-<name>-admin` | system group, held by the box's weaver-admin account and the operator, never the member or the agent's uid; it reads and never writes |
 | Gate group, the gate's door's | `weaver-<name>-gate` | system group, held by the box's gate-con account alone; admin's load lays `<coordination-root>/weaver.run/<name>/gate/` as `weaver-<name>:weaver-<name>-gate 2750`, and the gate binds `gate.sock` there |
-| The box's gate-con account, gate-con's service user, one per box | `weaver-gatecon`, no home | system user below `UID_MIN`, nologin, its own primary group shared with no other account; laid by the first create-agent run that finds it absent and judged by its shape by every later one; holds each agent's gate group `weaver-<name>-gate` for the gate's door, and no agent's own group and no state, access or trace group; the one uid each new agent's access rule names |
-| The box's weaver-admin account, `weaver-admin-service`'s service user, one per box | `weaver-admin`, no home | system user below `UID_MIN`, nologin, its own primary group shared with no other account; laid and judged as gate-con's is; holds each agent's state group for passage and access group for reading, and no agent's own group or trace group; the account each agent's sudo rule and `roles.toml` name |
+| The box's gate-con account, gate-con's service user, one per box | `weaver-gatecon`, no home | system user below `UID_MIN`, nologin, its own primary group shared with no other account; laid by the first create-agent run that finds it absent and judged by its shape by every later one; holds each agent's gate group `weaver-<name>-gate` for the gate's door, and no agent's own group and no state or access group; the one uid each new agent's access rule names |
+| The box's weaver-admin account, `weaver-admin-service`'s service user, one per box | `weaver-admin`, no home | system user below `UID_MIN`, nologin, its own primary group shared with no other account; laid and judged as gate-con's is; holds each agent's state group for passage and access group for reading, and no agent's own group; the account each agent's sudo rule names; the service it runs is the trace's custodian, holding each agent's record in RAM until Weaver Web has stored it (`weaver-admin-operator-contract` section 8.5) |
 | The box's admin-con account, admin-con's service user, one per box | `weaver-admincon`, no home | system user below `UID_MIN`, nologin, its own primary group shared with no other account; laid and judged as gate-con's is; holds its own group alone, no rule and no reader role; it asks `weaver-admin-service` on the service's socket (`weaver-admin-operator-contract` section 8) |
 | Territory | `<agent-directory>/<name>/weaver-<name>/`, in the agent's folder | root:weaver-<name>-state 0710, not setgid: the state group passes to what stands in it by name, which the member holds as its own and the operator and the box's admin-con account join; the agent's own uid passes not; none lists; the files' own modes are the wall beneath, and no access entry is set |
 | State room (agents with a store) | `<territory>/state/`, where the member writes its save points | member 0700, unreachable by the agent's uid |
-| Trace sink | `<territory>/trace.ndjson` | made by create-agent before the first load, root:weaver-<name>-trace 0640, so the member cannot read it, and admin opens it append-only at load and leaves its owner and mode alone |
 | Declaration | `<territory>/agent.toml` | root:weaver-<name>-admin 0640, written by create-agent as root; you edit it with `sudoedit`, and admin refuses any other owner, group or mode |
 | Prompt draft | `<territory>/system-prompt.md` | root:weaver-<name>-admin 0640, written by create-agent; you read it through the access group and install it from a root shell with admin's `install-state`, while the agent is unloaded (section 4) |
 | Each channel's conversation | `<territory>/conversations` | made by admin's `set-conversation`, root:weaver-<name>-admin 0640, one line per channel, absent where none is set; `install-state`, `install-tables` and `restore` empty it |
 | Install record | `<territory>/seeding.pending` | made by admin's `install-state` or `install-tables` directly before its run empties the conversations, root:weaver-<name>-admin 0640, naming the verb; removed once the install answers or the next serving load publishes the room, and while it stands `set-conversation` refuses beside an unconcluded install |
 | Operations and worker logs | `<territory>/admin.log` and `worker.log` | made by admin at the first verb, root:weaver-<name>-admin 0640 |
 | Published save points and their manifest | `<territory>/save-points/`: `<YYYYMMDDTHHMMSSZ>-<digest>.save-point` and `save-points.manifest` | the directory root:weaver-<name>-admin 0750; each save point root:weaver-<name>-admin 0640, the manifest root 0644, all written by admin |
-| Agent root, which is the admission | `/etc/weaver/admin/<name>/`: `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root` (and `library-path`, `headroom-bytes`, `load-bound-seconds`, `shell-binary` where the stack record has them), copied from the stack record, `gate-con-binary` copied from it too where it names one (written by `bootstrap-stack.sh` or `update-stack.sh` from `--gate-con`) with `gate-con-config` and `gate-con-key` beside it, plus `models-root` (the stack record's, or `/mnt/weaver/models` where it names none), `territory` (the territory's path), `operator` (the operator's uid, 0 where root is the operator) and `roles.toml` (`trace-reader = "weaver-admin"`) | root, directory 0755, files 0644, and admin refuses a root that is not root-owned or is group- or world-writable |
+| Agent root, which is the admission | `/etc/weaver/admin/<name>/`: `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root` (and `library-path`, `headroom-bytes`, `load-bound-seconds`, `shell-binary` where the stack record has them), copied from the stack record, `gate-con-binary` copied from it too where it names one (written by `bootstrap-stack.sh` or `update-stack.sh` from `--gate-con`) with `gate-con-config` and `gate-con-key` beside it, plus `models-root` (the stack record's, or `/mnt/weaver/models` where it names none), `territory` (the territory's path) and `operator` (the operator's uid, 0 where root is the operator) | root, directory 0755, files 0644, and admin refuses a root that is not root-owned or is group- or world-writable |
 | Agent's own folder beside the admin base | `/etc/weaver/<name>/`, the admin base's parent joined with the name; the loop folder `loop/` with up to 8 loops by name, each `<name>.py` beside its cap file `<name>.cap`, goes in it, laid through `weaver-admin install-loop` with the loop the operator builds | root:root 0755, made by create-agent once the agent is admitted, with no loop in it: no loop ships with the stack (the operator's ruling of 2026-12-08); admin's inventory looks in it for `loop/`, and a serving load of an agent without it is refused `ConfigInvalid` naming `loop` (`weaver-admin-Spec` section 4) until the first loop is laid (section 4) |
 | Gate-con's part of the agent's folder | `/etc/weaver/<name>/gate/`: `gate-con.key`, which the root program's `gate-request` has gate-con write, and `gate-con.toml`, which its `gate-adopt` lays, each named by the agent's root's `gate-con-key` and `gate-con-config` | the folder root:weaver-gatecon 0750 with one access entry, weaver-admin's `r-x`, made by create-agent after the agent's folder where the stack record names `gate-con-binary`; the config root:weaver-gatecon 0640 with weaver-admin's one `r--` entry, laid by admin; the key root:weaver-gatecon 0640 with none, read by gate-con's group alone (`weaver-admin-Spec` section 4) |
 | Gate-con's start | `weaver-web-gate-con@<name>.path`, the agent's instance of Weaver Web's `.path` template, which starts `weaver-web-gate-con@<name>.service` once the config stands | enabled and started by create-agent where the stack record names `gate-con-binary` and Weaver Web's install has laid the template, the `.path` unit alone, which only waits; the service starts when `gate-adopt` lays the config. Admin starts no unit, and the units are Weaver Web's |
 | Sudo rule | `/etc/sudoers.d/weaver-<name>` | root 0440, checked by `visudo` |
-| Run directory | `<coordination-root>/weaver.run/<name>/`: `run.lock`, `admin.lock`, `trace.sock` | made by admin, root 0755 |
+| Run directory | `<coordination-root>/weaver.run/<name>/`: `run.lock`, `admin.lock` | made by admin, root 0755 |
 
 **The territory is the state group's and passes it; the access group reads the files**
-(the operator's ruling of 2026-10-08 on #1). The operator joins three groups, except
+(the operator's ruling of 2026-10-08 on #1). The operator joins two groups, except
 root where it is the operator, which reads everything already and joins none:
-`weaver-<name>-trace` to read the trace without sudo, `weaver-<name>-state` to pass the
-territory, and `weaver-<name>-admin` to read the declaration, the draft, the logs and
+`weaver-<name>-state` to pass the territory, and `weaver-<name>-admin` to read the declaration, the draft, the logs and
 the save points without sudo. The operator joins neither `weaver-<name>` nor
 `weaver-<name>-gate`: the gate's caller is the box's gate-con account alone
 (`weaver-gate-world-contract` section 1, the operator's rulings of 2026-11-10). An agent
 laid by an earlier create-agent.sh has no gate group, so its load refuses naming
 `weaver-<name>-gate`: take it down and make it again (no old layout is carried forward,
 the operator's ruling of 2026-10-08). The member holds the state group alone and reaches
-its room by the territory's passage at 0710, which only that group has; it is in neither
-the access group nor the trace group, so it reads neither the logs nor the save points
-nor the trace, whose content it receives only as the tee's distillate. The box's
-weaver-admin account holds the state group for passage and the access group for reading,
-and no group of the agent's or the trace's. The box's admin-con account holds no group
+its room by the territory's passage at 0710, which only that group has; it is not in
+the access group, so it reads neither the logs nor the save points, and the trace,
+whose content it receives only as the tee's distillate, is no file it could reach. The
+box's weaver-admin account holds the state group for passage and the access group for
+reading, and no group of the agent's own. The box's admin-con account holds no group
 of the agent's. The box's gate-con account holds the gate group for the gate's door and
-no group of the agent's own, the territory's or the trace's. The agent's own uid holds
+no group of the agent's own or the territory's. The agent's own uid holds
 neither the state group nor the access group, so it cannot pass the territory. The
 access group reads and never writes: the weaver-admin account cannot rewrite the
-declaration. It reaches the trace through the relay's door alone, by the access group,
-and the relay admits only the reader `roles.toml` names. **The box's accounts reach
+declaration. **The box's accounts reach
 every agent laid with them, and the reach is the design** (`weaver-admin-Spec` section
 2): WeaverWeb is the operator's console and holds every key, so per-agent accounts would
 bound nothing. A session that predates the join needs a fresh login before the groups
@@ -99,7 +97,7 @@ apply: `newgrp` selects one group in one shell.
 ## 1. Before you start
 
 - The stack is installed: `ls /opt/weaver/bin` shows the members (`deploy/REDEPLOY.md`
-  section 1's table, `weaver-trace-relay` beside the worker) and the shell's `busybox` and
+  section 1's table) and the shell's `busybox` and
   `busybox.applets` (#29), `ls /etc/weaver/stack` shows the stack
   record, and `ls /etc/weaver/admin` shows the agents already admitted, one root each.
 - On a box whose stack was installed from a carry set (`deploy/REDEPLOY.md` section
@@ -117,7 +115,9 @@ apply: `newgrp` selects one group in one shell.
 - The name collides with nothing and is neither `gatecon` nor `admincon` nor one
   beginning `admin`, which name the box's accounts and refuse: `id weaver-<name>`, `id
   weaver-<name>-state`, `id weaver-<name>-relay` and `getent group weaver-<name>
-  weaver-<name>-state weaver-<name>-trace weaver-<name>-admin` fail, the agent's folder
+  weaver-<name>-state weaver-<name>-admin weaver-<name>-trace` fail (a relay account or
+  trace group standing is an agent laid before the trace streamed to Weaver Web, taken
+  down first by section 7), the agent's folder
   `<agent-directory>/<name>`, `/etc/weaver/admin/<name>`,
   `/etc/weaver/admin/.<name>.partial` and `/etc/sudoers.d/weaver-<name>` are absent. The
   script checks all of this and refuses rather than merging, because a half-made agent
@@ -303,10 +303,9 @@ access groups, leaves `weaver-admincon` in its own group alone, makes the agent'
 accounts and the territory, writes the declaration and the draft into it as root, then
 stages the agent root under the dot-name `/etc/weaver/admin/.<name>.partial`, which
 admin's name check never admits, and probes the boundary: the member can write its state
-room, the agent's own uid cannot enter it nor pass the territory, the member cannot read
-the trace, the relay holds the trace group alone, the weaver-admin account holds the
-state and access groups and no group of the agent's or the trace's, the gate-con account
-holds the gate group and no agent's own, state, access or trace group, the admin-con
+room, the agent's own uid cannot enter it nor pass the territory, the weaver-admin
+account holds the state and access groups and no group of the agent's own, the gate-con
+account holds the gate group and no agent's own, state or access group, the admin-con
 account holds its own group alone, and the weaver-admin account reads the declaration
 and can write neither it, the draft nor the save points directory. A refusal there is
 the boundary being wrong, not the agent, and leaves the staged root in place to read and
@@ -329,8 +328,9 @@ WeaverWeb restarts it.
 
 The declaration the script writes is a working default: the artifact, the devices and
 the context the options above name (`[0]` and 32768 tokens by default), an empty tool
-set (no tool is offered, #29), surprisal on, the sink in the territory, and the store's
-engine, and its `allowed-uids` names the gate-con account's uid alone. It carries no
+set (no tool is offered, #29), surprisal on, and the store's engine, and no sink, the
+record streaming to the weaver-admin service. Its `allowed-uids` names the gate-con
+account's uid alone. It carries no
 system prompt: the prompt is state, on the operator's ruling of 2026-10-06, and enters
 state through admin's `install-state` verb alone (section 4), the gate refusing every `system`
 line. Beside the declaration the script writes the draft, `<territory>/system-prompt.md`, a plain prompt that is
@@ -491,33 +491,38 @@ systemd's `busctl` at `/usr/bin/busctl`.
 
 `validate` answers `{"kind":"validated"}` or a refusal naming the field or the boundary
 piece. `verify-load.sh` validates, first unloads the agent (taking its leave save
-point where a run stands), then loads, counts the events that arrive in the sink,
-prints their kinds and the load event, and prints the binding's base and adapter as
-declared (`none` for a base-only agent) beside the adapter member of any Open
-measurement the new events carry. The live record does not carry the Open measurement
-yet, and the script says so. It then reads `show`'s constituents and checks each:
-it runs as the agent's, the member's or the relay's account, it sits in the agent's
-cgroup beneath the agent's scope, `weaver.slice/weaver-<name>.scope/weaver-<name>/` (the
-member and the relay in `constituents/`, the worker in `worker/run/`), and a relay
-stands among them for a file sink. It then unloads, and
-checks that every constituent is gone, the agent's cgroup is gone, and `show` reads
-unloaded. A healthy first load writes `load`,
-plus `recall` where the agent has been seeded; a load writes no `message.system`, the
-prompt being on the trace only in the `Seeding` run that entered it. The load event's
-payload names the session, the run, the store, the declaration's hash, the composer
-(`worker`), and the `stack` hashes of the installed members. A load that answers `idle`
-and writes nothing is the failure this step exists to catch, and the worker's own words
-are in `<territory>/worker.log`, the state member's in `<territory>/state/state.log`.
+point where a run stands), then loads, and prints the binding's base and adapter as
+declared (`none` for a base-only agent). **It judges the load by admin's own answer**:
+the load must answer the idle state, and `show` must name the run's constituents. The
+trace is no file it could read: the record streams to the weaver-admin service, and
+Weaver Web reads it there (`weaver-admin-operator-contract` section 8.5), so no
+verifier takes the feed from Weaver Web's trace connection. It reads `show`'s
+constituents and checks each: it runs as the agent's or the member's account, and it
+sits in the agent's cgroup beneath the agent's scope,
+`weaver.slice/weaver-<name>.scope/weaver-<name>/` (the member in `constituents/`, the
+worker in `worker/run/`). It then unloads, and checks that every constituent is gone,
+the agent's cgroup is gone, and `show` reads unloaded. A load that does not answer
+`idle` is refused, and the worker's own words are in `<territory>/worker.log`, the state
+member's in `<territory>/state/state.log`. In the record Weaver Web holds, a healthy
+first load writes `load`, plus `recall` where the agent has been seeded; a load writes
+no `message.system`, the prompt being on the trace only in the `Seeding` run that
+entered it. The load event's payload names the session, the run, the store, the
+declaration's hash, the composer (`worker`), and the `stack` hashes of the installed
+members.
 
 **Then it prints the agent's deployment tuple**, through `deploy/agent_tuple.py` beside
 it, before the constituents are read. The rows are those of the tuple survey of
 2026-11-08 (1, 2, 3, 6, 7, 8 and 9), with the live rows, the state engine and the restore rows.
-Each line ends in one status word: `recorded`, `derivable`, `absent` or `FAULT`.
+Each line ends in one status word: `recorded`, `derivable`, `absent` or `FAULT`. **The
+helper is handed no record**: the trace is no file on the machine, so every row read
+from the load event or a `model.measurement` (row 1 for a base-only agent, the state
+engine, what the load restored, and the record's binding to the box) reads `absent`,
+saying no load event was read, until Weaver Web can hand a run record back.
 - **Row 1, the artifact and its weights hash.** The hash is admission's BLAKE3, which no
   tool on the box computes. For an adapted agent it is the declared `base-blake3`, since
-  admission refuses a base that differs. For a base-only agent it is the sink's latest
+  admission refuses a base that differs. For a base-only agent it is a record's latest
   `model.measurement` naming the path admission resolved (the declared file, or the
-  container a declared directory resolves to), and `absent` where the sink holds none:
+  container a declared directory resolves to), and `absent` where no record is read:
   the load itself records no hash.
 - **Rows 2 and 3, the family, the chat template and the formats**, from the artifact's
   GGUF header. The header is read as the agent's own account, the one admission reads it
@@ -584,7 +589,8 @@ lifecycle end to end on a throwaway agent it creates: create with the box's acco
 load, an unseeded turn through the gate as gate-con, save points, restore by name, a measurement
 with the throwaway agent's rule moved to the operator's uid and back, in which a turn as
 gate-con is refused and an ordinary turn as the operator is answered, force-unload, crash recovery, the refusal by name of a
-root of an older layout, the refusal of a load over an access entry on the trace, and
+root of an older layout, the agent's own uid refused at the weaver-admin service's
+socket, and
 take-down. It plans unless given `--apply`, and `--keep` stops it before the take-down
 so the checks it cannot make are made against the loaded agent.
 
@@ -738,8 +744,9 @@ before version 9 has no `release-turn`, `refuse-turn`, `install-tables` or
 (`weaver-admin-operator-contract` sections 8.17 to 8.19). One made before version 10
 has no `remove-loop` line, so on a connection of version 10 a `remove_loop` answers
 `not_granted`, and it is recreated too (section 8.9). `deploy/prompt-trial.py` drives version 4's four
-asks against the standing service as the connector's account, then reads the next
-load's `seated` from the trace; its header gives both command lines.
+asks against the standing service as the connector's account; its header gives the
+command line. Its `seated` door, which read the next load's `seated` from a trace file,
+refuses as retired until Weaver Web exports a run record.
 
 **The gate refuses every `system` line**, from every dialer, root's and the operator's
 included: the line is answered `{"kind":"refused", ...}` naming the role, and the agent
@@ -814,13 +821,16 @@ the marker stands `Forced`, and the next load restores the latest published save
 and records `ForcedUnload`.
 
 Or `sudo "$PWD"/deploy/verify-load.sh <name> --keep` to load with the read-back and leave
-it serving. No unit file and no service is involved. The worker, the state member and
-the relay are processes admin started, detached from the invoking terminal, holding the
+it serving. No unit file is involved. The worker and the state member are processes
+admin started, detached from the invoking terminal, holding the
 run lock between them, and they live in the agent's cgroup, which admin makes beneath
 the agent's own scope (`weaver-admin-Spec` section 6.1). So logging out, or the end of
 whatever invoked the load, does not end the agent, and root stopping the scope
 (`sudo systemctl stop weaver-<name>.scope`) does, an unclean stop whose next load resets
-to the latest save point. `unload` kills the agent's cgroup whole before it answers
+to the latest save point. **The run stands only as long as the weaver-admin service
+does**, which holds its record: a stop or restart of the service fails the run's next
+record and ends its service unclean, as an organ death does
+(`weaver-admin-operator-contract` section 8.5.5). `unload` kills the agent's cgroup whole before it answers
 `unloaded`, so no process of the run, a tool's command that left its session included,
 outlives it. `unload` asks the agent to leave,
 letting it finish the turn in flight and write a wind-down summary before its save
@@ -849,8 +859,10 @@ alias until the service's version 10. The observer role's rule grants `show`,
 `install-tables`, `set-conversation` or `remove-loop`. Each grant is one fixed command
 line, so the service can pass no argument of its own, and it runs them with `sudo -n`.
 **The `load` line stands as an operator's load does**: admin's start step moves it out
-of the service's unit into the agent's own scope (`weaver-admin-Spec` section 6.1), so
-the service's restart does not end the agent. The other lines start no process.
+of the service's unit into the agent's own scope (`weaver-admin-Spec` section 6.1). The
+service's restart still ends every loaded agent's run, since the service holds each
+run's record (`weaver-admin-operator-contract` section 3). The other lines start no
+process.
 `!pam_session` keeps sudo from opening a session for these lines. Since #166 a session
 could not break the agent's lifetime, the start step leaving any containment, and it
 stays because none is needed and the rule does not change. `sudo -n -l -U
@@ -860,8 +872,7 @@ rule, by design (`weaver-admin-Spec` section 2). An agent laid by an earlier
 themselves, gate-con and admin-con, their services and their containment, are
 WeaverWeb's packaging, and this repository provisions only their two accounts and
 gate-con's place in each agent's gate group. Admin-con reaches an agent through
-`weaver-admin-service`'s socket alone, and the weaver-admin account holds the rule and
-the place in `roles.toml`.
+`weaver-admin-service`'s socket alone, and the weaver-admin account holds the rule.
 
 Two declarations naming one device serve one loaded agent at a time: the SPU refuses a
 conflicted device and never evicts.
@@ -893,8 +904,9 @@ directories, `<coordination-root>/weaver.run/<name>/` and
 `<coordination-root>/weaver-<name>/`, the second holding the gate's and the harness's
 sockets, which `decommission.sh` purges beside the first (both on tmpfs, so a reboot
 also clears them). Archive the territory and remove it: it holds the declaration, the
-prompt draft, the two logs and the published save points beside the state room and the
-trace, the one record of what was done to the agent, and create-agent refuses a
+prompt draft, the two logs and the published save points beside the state room, the
+one record on the machine of what was done to the agent (the trace is Weaver Web's),
+and create-agent refuses a
 territory that stands, so the archive comes first. Remove the agent's `/tmp` entries
 too, while its accounts still resolve, the paths going before the accounts as in the
 purge's order (`deploy/REDEPLOY.md` section 2): once they are gone, an entry's owner
@@ -906,7 +918,9 @@ agent's groups below takes them out of the agent's groups. So do the weaver-admi
 service's units, `weaver-admin.socket` and `weaver-admin.service`, which name two of
 those accounts and serve every agent. `decommission.sh` disables, stops and removes
 them only with the box's accounts (`REDEPLOY.md` section 2). `weaver-<name>-admincon` is
-listed for an agent an earlier `create-agent.sh` laid with one:
+listed for an agent an earlier `create-agent.sh` laid with one, and the relay's account
+`weaver-<name>-relay` and the trace group `weaver-<name>-trace` for an agent laid before
+the trace streamed to Weaver Web:
 
 ```sh
 for u in weaver-<name> weaver-<name>-state weaver-<name>-relay weaver-<name>-admincon; do
@@ -925,7 +939,7 @@ folder carries project 0, the script set no cap, and a limit on that number is
 another's. Never take the project from `lsattr` on the home, which the agent can
 change.
 Then `userdel -r` the agent's account, which removes its home in the agent's folder, and
-`userdel` the member's, the relay's and, where it stands, the per-agent connector's,
+`userdel` the member's and, where they stand, the relay's and the per-agent connector's,
 then delete the groups, which `userdel` leaves while a member remains and which a later
 `useradd --user-group` of the same name would refuse on. **Last, remove the agent's
 folder** `<agent-directory>/<name>/` (#578), which the territory's removal and

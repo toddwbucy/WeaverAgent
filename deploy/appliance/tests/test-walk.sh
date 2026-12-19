@@ -1006,7 +1006,7 @@ world() {
         mkdir -p "$w/units"; : >"$w/units/$u.enabled"; : >"$w/units/$u.active"
     done
     mkdir -p "$w/root/etc/weaver/stack" "$w/root/opt/weaver/bin"
-    for b in worker weaver-spu weaver-gate weaver-admin weaver-state weaver-trace-relay; do printf '#!/bin/sh\nexit 0\n' >"$w/root/opt/weaver/bin/$b"; chmod 0755 "$w/root/opt/weaver/bin/$b"; done
+    for b in worker weaver-spu weaver-gate weaver-admin weaver-state; do printf '#!/bin/sh\nexit 0\n' >"$w/root/opt/weaver/bin/$b"; chmod 0755 "$w/root/opt/weaver/bin/$b"; done
     echo /opt/weaver/bin/worker >"$w/root/etc/weaver/stack/worker-binary"; echo /opt/weaver/bin/weaver-spu >"$w/root/etc/weaver/stack/spu-binary"
     echo /opt/weaver/bin/weaver-gate >"$w/root/etc/weaver/stack/gate-binary"; echo /run >"$w/root/etc/weaver/stack/coordination-root"
     mkdir -p "$w/root/etc/weaver-appliance"; echo "appliance.version = 1.0" >"$w/root/etc/weaver-appliance/stamp"

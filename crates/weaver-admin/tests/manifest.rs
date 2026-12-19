@@ -101,13 +101,14 @@ fn no_runtime_no_bus_no_logging() {
     }
 }
 
-/// Three binaries with integration tests and no library surface, per the
-/// Spec's crate shape. Cargo's inventory covers every explicit and implicit route,
+/// Two binaries with integration tests and no library surface, per the
+/// Spec's crate shape (`weaver-admin-Spec` section 1): the trace relay retired
+/// with the trace door on the operator's approval of 2026-12-17. Cargo's inventory covers every explicit and implicit route,
 /// including a library outside src/lib.rs and a spaced TOML target header.
 /// Perturb with an extra binary, lib, build script, example or bench. A
 /// manifest comment spelling [[bin]] changes no target and must pass.
 #[test]
-fn three_binaries_and_no_library_surface() {
+fn two_binaries_and_no_library_surface() {
     let out = Command::new(env!("CARGO"))
         .args([
             "metadata",
@@ -140,17 +141,13 @@ fn three_binaries_and_no_library_surface() {
             target["name"].as_str(),
             target["kind"].as_array().unwrap().as_slice(),
         ) {
-            (Some("weaver-admin" | "weaver-trace-relay" | "weaver-admin-service"), [kind])
-                if kind == "bin" =>
-            {
-                bins += 1
-            }
+            (Some("weaver-admin" | "weaver-admin-service"), [kind]) if kind == "bin" => bins += 1,
             (_, [kind]) if kind == "test" => {}
             _ => panic!("unexpected admin target: {target}"),
         }
     }
     assert_eq!(
-        bins, 3,
-        "exactly the three binaries, weaver-admin, weaver-trace-relay and weaver-admin-service: {targets:?}"
+        bins, 2,
+        "exactly the two binaries, weaver-admin and weaver-admin-service: {targets:?}"
     );
 }

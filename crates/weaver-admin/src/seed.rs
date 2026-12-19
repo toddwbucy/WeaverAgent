@@ -19,7 +19,6 @@ use weaver_types::{AgentName, LifecycleRefusal};
 use crate::save_points::Owner;
 use crate::save_points::serving::publication::{self, Progress, Publication, SeedImage};
 use crate::save_points::serving::repository::{LoadScope, Repository};
-use crate::save_points::serving::trace_path;
 use crate::{ServiceConfig, start, verb_table};
 
 /// Typed internal outcomes, adapted to the replacement lifecycle surface at
@@ -151,7 +150,6 @@ fn publish_member(
         repository,
         &LoadScope {
             session: &draft.agent().session,
-            trace_path: trace_path(&draft.agent().trace_sink),
         },
         draft.clone(),
         SeedImage {

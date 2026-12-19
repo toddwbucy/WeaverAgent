@@ -65,7 +65,7 @@ class ThePlan(unittest.TestCase):
         self.assertEqual(steps(ran.stdout), ["create the agent",
                                              "admit the operator's uid at the gate, for the seeding turn",
                                              "admin judges the agent"]
-                         + THE_SCRIPT + ["the record, worker.log and the save points copied to %s, with arm.json"
+                         + THE_SCRIPT + ["worker.log and the save points copied to %s, with arm.json"
                                          % self.common[-1], "take the arm's agent off the appliance, the stack left standing"])
         self.assertIn("plan only", ran.stdout)
         self.assertNotIn("/loop", ran.stdout)
@@ -158,23 +158,39 @@ class ThePlan(unittest.TestCase):
                 self.assertEqual(ran.returncode, 2, ran.stdout + ran.stderr)
                 self.assertNotIn("== step", ran.stdout)
 
-    def test_apply_through_sudo_from_another_account_is_refused_before_anything(self):
-        env = dict(os.environ, SUDO_USER="someone")
-        ran = subprocess.run(["bash", SCRIPT, "--arm", "compiled", *self.common, "--apply"],
-                             capture_output=True, text=True, env=env)
-        self.assertEqual(ran.returncode, 2, ran.stdout + ran.stderr)
-        self.assertIn("not sudo from someone: run the identity run from root's own login", ran.stderr)
-        self.assertNotIn("== step", ran.stdout)
-        self.assertFalse(os.path.exists(self.common[-1]))
+    def test_the_plan_reads_no_record(self):
+        # The record streams to Weaver Web and the agent keeps no trace file, so the arm
+        # neither reads the declaration's sink nor copies a record out. Perturbation: put
+        # the trace copy back into copy_out and its `<trace>` line is planned.
+        for arm in (["--arm", "compiled"], ["--arm", "wires", "--wires", self.wires]):
+            with self.subTest(arm=arm[1]):
+                ran = plan(*arm, *self.common)
+                self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                # `shown` quotes with %q, so the copy line is read whole and not by a word.
+                copies = re.findall(r"^\+ cp (.*)$", ran.stdout, re.M)
+                self.assertEqual(copies, [r"\<territory\>/worker.log \<territory\>/save-points/\*.save-point "
+                                          + self.common[-1]], ran.stdout)
+                self.assertNotIn("trace.ndjson", ran.stdout)
+                self.assertIn("retired until Weaver Web exports a run record", ran.stdout)
+        with open(SCRIPT) as f:
+            text = f.read()
+        self.assertNotIn("trace-sink", text)
+        self.assertNotIn("trace.ndjson", text)
 
-    def test_apply_is_roots_and_refused_to_anyone_else_before_it_touches_anything(self):
-        if os.geteuid() == 0:
-            self.skipTest("run as root, where --apply would act")
-        ran = plan("--arm", "compiled", *self.common, "--apply")
-        self.assertEqual(ran.returncode, 2)
-        self.assertIn("--apply is root's", ran.stderr)
-        self.assertFalse(os.path.exists(self.common[-1]))
-
+    def test_apply_stands_retired_and_refuses_before_anything(self):
+        # The run stands retired until Weaver Web exports a run record: --apply refuses
+        # first, as root or not, through sudo or not, before any step or folder.
+        # Perturbation: drop the refusal and the sudo row answers sudo's refusal instead.
+        for row, env in (("root's own login or anyone", {}), ("through sudo", {"SUDO_USER": "someone"})):
+            with self.subTest(row=row):
+                full = {k: v for k, v in os.environ.items() if k != "SUDO_USER"}
+                full.update(env)
+                ran = subprocess.run(["bash", SCRIPT, "--arm", "compiled", *self.common, "--apply"],
+                                     capture_output=True, text=True, env=full)
+                self.assertEqual(ran.returncode, 2, ran.stdout + ran.stderr)
+                self.assertIn("stands retired until Weaver Web exports a run record", ran.stderr)
+                self.assertNotIn("== step", ran.stdout)
+                self.assertFalse(os.path.exists(self.common[-1]))
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

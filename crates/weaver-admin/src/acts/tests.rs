@@ -59,8 +59,7 @@ fn fd(config: &ServiceConfig) -> BorrowedFd<'_> {
 
 /// **An act queues its record by the call that writes its final line**
 /// (Spec section 8): one line in `acts.ndjson` the floor's judgment passes,
-/// naming the verb, the command line, the outcome's word and the boundary
-/// file in force, and the final `admin.log` line carrying the same `act`,
+/// naming the verb, the command line and the outcome's word, and the final `admin.log` line carrying the same `act`,
 /// the start's wall reading as `started_ms`, the duration as `elapsed_ms`
 /// and the end's wall reading as its `wall_ms`. A refusal queues a record
 /// too, its refusal's word in it.
@@ -95,14 +94,7 @@ fn an_act_queues_its_record_beside_its_final_line() {
     for (record, line) in records.iter().zip(&lines[lines.len() - 2..]) {
         assert_eq!(record.verb, "plan-update");
         assert_eq!(record.command, "weaver-admin plan-update alpha");
-        assert_eq!(
-            record.inputs,
-            vec![ActInput {
-                name: "boundary".into(),
-                sha256: "0".repeat(64),
-                bytes: 0,
-            }]
-        );
+        assert_eq!(record.inputs, Vec::<ActInput>::new(), "it read neither");
         assert_eq!(line["act"], record.act.as_str(), "{line}");
         assert_eq!(line["started_ms"], record.started_wall_ms, "{line}");
         assert_eq!(line["wall_ms"], record.ended_wall_ms, "{line}");
@@ -538,8 +530,8 @@ fn a_failing_line_is_logged_unhandled_and_dropped() {
 }
 
 /// **The record names what the act read, its outcome, its run and its save
-/// point** (`weaver-trace-Spec` section 3): `stdin`, `declaration` and
-/// `boundary` in that order; a `Left`'s save point and the run it was taken
+/// point** (`weaver-trace-Spec` section 3): `stdin` and `declaration` in
+/// that order, the boundary file having retired with the trace door; a `Left`'s save point and the run it was taken
 /// in; an install's save point; a noted run over an answer's; and a record past 4096 bytes, or one
 /// whose clock did not read, is not composed.
 ///
@@ -589,7 +581,6 @@ fn the_record_names_its_inputs_outcome_run_and_save_point() {
         &start,
         &end,
         Some(input("stdin", b"x")),
-        Some(input("boundary", b"roles")),
         &left,
     )
     .expect("composes");
@@ -599,7 +590,7 @@ fn the_record_names_its_inputs_outcome_run_and_save_point() {
             .iter()
             .map(|i| i.name.as_str())
             .collect::<Vec<_>>(),
-        ["stdin", "declaration", "boundary"]
+        ["stdin", "declaration"]
     );
     assert_eq!(composed.answer.as_deref(), Some("left"));
     assert_eq!(composed.run.as_deref(), Some("run-left"));
@@ -621,7 +612,6 @@ fn the_record_names_its_inputs_outcome_run_and_save_point() {
         &start,
         &end,
         None,
-        None,
         &installed,
     )
     .expect("composes");
@@ -630,7 +620,7 @@ fn the_record_names_its_inputs_outcome_run_and_save_point() {
         Some("20261217T000000Z-cd.save-point")
     );
     note_run("run-noted");
-    let noted = compose("unload", "c".into(), 0, &start, &end, None, None, &left).unwrap();
+    let noted = compose("unload", "c".into(), 0, &start, &end, None, &left).unwrap();
     assert_eq!(noted.run.as_deref(), Some("run-noted"));
     let long = compose(
         "unload",
@@ -638,7 +628,6 @@ fn the_record_names_its_inputs_outcome_run_and_save_point() {
         0,
         &start,
         &end,
-        None,
         None,
         &left,
     );
@@ -650,7 +639,7 @@ fn the_record_names_its_inputs_outcome_run_and_save_point() {
         boot: Err("the boot identifier did not read: gone".into()),
         ..start.clone()
     };
-    assert!(compose("unload", "c".into(), 0, &unbooted, &end, None, None, &left).is_err());
+    assert!(compose("unload", "c".into(), 0, &unbooted, &end, None, &left).is_err());
     // **A monotonic reading that failed is carried as the failure**, never
     // as zero: no duration from the clock's origin is measured or recorded.
     let unread = Err("the monotonic clock did not read: gone".to_string());
@@ -665,7 +654,7 @@ fn the_record_names_its_inputs_outcome_run_and_save_point() {
     assert_eq!(elapsed_ms(&unstarted, &end), None);
     assert_eq!(elapsed_ms(&start, &unended), None);
     for (first, last) in [(&unstarted, &end), (&start, &unended)] {
-        let refused = compose("unload", "c".into(), 0, first, last, None, None, &left);
+        let refused = compose("unload", "c".into(), 0, first, last, None, &left);
         assert!(
             matches!(refused, Err(ref why) if why.contains("monotonic clock did not read")),
             "{refused:?}"

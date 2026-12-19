@@ -316,7 +316,7 @@ fn entered_run_on(
                 lineage: None,
                 reset: None,
                 stack: Default::default(),
-                boundary: String::new(),
+                boundary: None,
                 cause: weaver_trace::Cause { uid: 0 },
                 library_path: None,
                 state_store: Default::default(),
@@ -599,7 +599,6 @@ fn the_declared_election_reaches_the_tee() {
         restore: None,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
         cause: weaver_types::Cause { uid: 0 },
         operator: 1000,
         library_path: None,
@@ -698,7 +697,6 @@ fn loop_enter(
         restore: None,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
         cause: weaver_types::Cause { uid: 0 },
         operator: 1000,
         library_path: None,
@@ -1475,7 +1473,6 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
         restore: None,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
         cause: weaver_types::Cause { uid: 0 },
         operator: 1000,
         library_path: None,
@@ -1663,7 +1660,6 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
             restore: None,
             reset: None,
             stack: Default::default(),
-            boundary: String::new(),
             cause: weaver_types::Cause { uid: 0 },
             operator: 1000,
             library_path: None,
@@ -1817,7 +1813,6 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
         restore: Some(lineage("ab", "r-0", 5, 1)),
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
         cause: weaver_types::Cause { uid: 0 },
         operator: 1000,
         library_path: None,
@@ -2047,7 +2042,6 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
         restore: None,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
         cause: weaver_types::Cause { uid: 0 },
         operator: 1000,
         library_path: None,
@@ -2292,7 +2286,6 @@ fn enter_against_a_member_seating(
         restore,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
         cause: weaver_types::Cause { uid: 0 },
         operator: 1000,
         library_path: None,
@@ -3674,7 +3667,6 @@ fn an_enter_with_no_member_seats_no_prefix() {
         restore: None,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
         cause: weaver_types::Cause { uid: 0 },
         operator: 1000,
         library_path: None,
@@ -3788,7 +3780,6 @@ fn the_declared_elections_reach_the_load_record() {
             restore: None,
             reset: None,
             stack: Default::default(),
-            boundary: "b0b0".to_string(),
             cause: weaver_types::Cause { uid: 1000 },
             operator: 1000,
             library_path: Some("/opt/weaver/lib".to_string()),
@@ -3823,12 +3814,14 @@ fn the_declared_elections_reach_the_load_record() {
             serde_json::from_str(held.lines().next().expect("the load opens the run"))
                 .expect("the load parses");
         assert_eq!(load["kind"], "load");
-        // **Admin's three facts of 2026-10-03 land as the enter carried
-        // them**, per `weaver-trace-Spec` section 3, with a uid no
-        // fixture's stub could produce, and the leave's own cause lands
-        // on the unload. Perturbation: author the load's cause as uid 0
-        // or the unload's as absent and the matching assertion fails.
-        assert_eq!(load["payload"]["boundary"], "b0b0");
+        // **Admin's facts of 2026-10-03 land as the enter carried them**,
+        // per `weaver-trace-Spec` section 3, with a uid no fixture's stub
+        // could produce, and the leave's own cause lands on the unload.
+        // `boundary` is no longer written, the boundary file having retired
+        // with the trace door. Perturbation: author the load's cause as uid
+        // 0, the unload's as absent, or a boundary, and the matching
+        // assertion fails.
+        assert_eq!(load["payload"].get("boundary"), None);
         assert_eq!(load["payload"]["cause"], serde_json::json!({"uid": 1000}));
         assert_eq!(load["payload"]["library_path"], "/opt/weaver/lib");
         let unload: serde_json::Value = serde_json::from_str(
@@ -3957,7 +3950,6 @@ fn the_diagnostic_enter_forks_no_gate() {
         restore: None,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
         cause: weaver_types::Cause { uid: 0 },
         operator: 1000,
         library_path: None,
@@ -4116,7 +4108,6 @@ fn the_turn_rehearses_on_the_device() {
         restore: None,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
         cause: weaver_types::Cause { uid: 0 },
         operator: 1000,
         library_path: None,

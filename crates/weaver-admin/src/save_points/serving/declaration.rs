@@ -14,7 +14,7 @@ use weaver_types::state_flow::{
 use weaver_types::{
     AccessRule, AdapterBinding, AgentConfig, BaseDigest, BindingKind, ClassifyInstruction,
     DecoderInstruction, FieldElection, GateInstruction, Lifecycle, ModelBinding,
-    ServingDeclaration, SpuInstruction, StateStore, StoreEngine, TraceSink, TurnContext,
+    ServingDeclaration, SpuInstruction, StateStore, StoreEngine, TurnContext,
 };
 
 #[derive(Debug)]
@@ -104,7 +104,6 @@ impl Writer {
             tool_set,
             binding_kind,
             gate_instruction,
-            trace_sink,
             state_schema,
             state_store,
             lifecycle,
@@ -147,32 +146,6 @@ impl Writer {
                 "gate-instruction.access-rule.denied-uids",
                 denied_uids.iter().copied(),
             );
-        }
-        match trace_sink {
-            TraceSink::File { path, create } | TraceSink::Pipe { path, create } => {
-                self.string(
-                    "trace-sink.kind",
-                    if matches!(trace_sink, TraceSink::File { .. }) {
-                        "file"
-                    } else {
-                        "pipe"
-                    },
-                )?;
-                self.string(
-                    "trace-sink.path",
-                    path.to_str()
-                        .ok_or(RenderError::Unsupported("trace-sink.path"))?,
-                )?;
-                self.boolean("trace-sink.create", *create);
-            }
-            TraceSink::Socket { path } => {
-                self.string("trace-sink.kind", "socket")?;
-                self.string(
-                    "trace-sink.path",
-                    path.to_str()
-                        .ok_or(RenderError::Unsupported("trace-sink.path"))?,
-                )?;
-            }
         }
         if let Some(StateStore { engine }) = state_store {
             match engine {

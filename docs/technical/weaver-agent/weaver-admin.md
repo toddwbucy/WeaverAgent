@@ -69,9 +69,10 @@ absent, missing a required field, or leaving the model binding's artifact unname
 fails at the cheapest possible moment, and whether the artifact resolves is the
 SPU's to answer at admission.
 
-**Custody of the sink.** The invocation opens the sink the declaration names,
-under root, and passes the descriptor into the enter directive - so the worker
-writes a stream it could not have opened for itself. A passed descriptor is a
+**Custody of the sink.** The invocation opens the record's intake, a connection to
+the weaver-admin service that the service admits for root alone, and passes the
+descriptor to the worker - so the worker writes a stream it could not have opened for
+itself, and reads back only the service's flow lines (weaver-admin-Spec section 5). A passed descriptor is a
 capability: it installs against the same open file description with no
 permission recheck, which is the whole of the agent's access and is revocable
 by closing it.
@@ -92,7 +93,8 @@ search bit.
 engine binds inward inside its own sandbox and which admits root alone. **And
 one external contract**, the operator surface: the invocation itself - a verb and
 an agent name in, a typed answer or a typed refusal out, the exit status
-agreeing - the sink, and the trace door. The init-system contract retired when the
+agreeing - and the sink, the record's intake on the weaver-admin service's socket. The
+init-system contract retired when the
 agent left systemd on 2026-10-03. Both are on [the contracts page](../contracts.md).
 
 ## How it works
@@ -105,14 +107,14 @@ agent left systemd on 2026-10-03. Both are on [the contracts page](../contracts.
 2. **Validate the declaration.** Before any process exists.
 3. **Verify the boundary the operator wrote.** Refuse or proceed - never
    repair.
-4. **Resolve the session and open the sink.** Which session is being loaded is
-   admin's decision - the engine is structurally unable to make it, never
-   learning a path - and the descriptor is obtained here, under root.
+4. **Resolve the session.** Which session is being loaded is admin's decision - the
+   engine is structurally unable to make it, never learning a path.
 5. **Run the start step**, root's act since 2026-10-03 (#50): under the invocation
    lock, take the run lock before forking anything, make the agent's runtime directory,
-   stand the trace relay and the state member, and start the worker in its own session
-   under the agent's account, every child inheriting the run lock, so the agent runs
-   while any of the three holds it. The worker
+   open the record's intake to the weaver-admin service as root (weaver-admin-Spec
+   section 5), stand the state member, and start the worker in its own session under
+   the agent's account, every child inheriting the run lock, so the agent runs while
+   either holds it. The worker
    starts bare of the sink, and its first act is to bind the coordination socket in
    its runtime directory.
 6. **Dial the channel, direct enter, receive the aggregate.** The directive
@@ -165,9 +167,9 @@ at any point.
 
 **Network ingress.** There is none, here or anywhere in the program. A verb
 arrives as a command line run on the host, never over a socket. Admin listens on
-no socket of its own, and the one socket its start step binds, for a file sink,
-is the trace relay's door, a local socket that binds no port and admits one
-declared reader - and a network-attached surface on the admin side would be the
+no socket of its own, and its start step binds none: the record's intake is a
+connection to the weaver-admin service's local socket, which binds no port - and a
+network-attached surface on the admin side would be the
 first thing in the architecture arguing against the kernel bounding reach.
 
 **Repair.** Admin repairs nothing, adjudicates nothing, and calls nothing

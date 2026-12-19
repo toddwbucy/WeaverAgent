@@ -61,12 +61,8 @@ fn final_left_settles_only_the_pending_tail_cause_and_keeps_artifact_identity() 
             repo.load(None, &fixture.scope()).unwrap().identity(),
             identity
         );
-        repo.verify_completed_leave(&report, forced, fixture.trace_path.parent().unwrap())
-            .unwrap();
-        assert!(
-            repo.verify_completed_leave(&report, !forced, fixture.trace_path.parent().unwrap())
-                .is_err()
-        );
+        repo.verify_completed_leave(&report, forced).unwrap();
+        assert!(repo.verify_completed_leave(&report, !forced).is_err());
     }
 }
 
@@ -85,11 +81,7 @@ fn joined_converted_leave_checks_pending_and_broken_guards_before_cause() {
         drop(publication);
         let before = fixture.index_bytes();
         let error = repo
-            .verify_completed_leave(
-                &report(&identity, 3),
-                true,
-                fixture.trace_path.parent().unwrap(),
-            )
+            .verify_completed_leave(&report(&identity, 3), true)
             .unwrap_err();
         assert_eq!(error.case, PersistenceCase::BrokenSavePoint);
         assert_eq!(fixture.index_bytes(), before);

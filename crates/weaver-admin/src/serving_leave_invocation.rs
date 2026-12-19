@@ -183,7 +183,7 @@ fn run_mode(
         config.access_gid,
     )
     .map_err(|error| FailureCause::Artifact(Box::new(error)))?;
-    let observed = Observed::ask_loaded(&mut observation, &repository, &config.territory, !forced)?;
+    let observed = Observed::ask_loaded(&mut observation, &repository, !forced)?;
     let member_uid = member(agent)?;
     let room = save_points::open_room(config.territory_fd()?)?
         .ok_or(LifecycleRefusal::BoundaryUnverified)?;

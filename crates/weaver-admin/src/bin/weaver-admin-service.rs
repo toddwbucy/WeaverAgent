@@ -440,6 +440,7 @@ fn main() -> std::process::ExitCode {
         }
     };
     let service = Arc::new(service);
+    service.started();
     let stopping = Arc::clone(&service);
     let stopper = std::thread::Builder::new()
         .name("stop".into())
@@ -561,6 +562,35 @@ impl Service {
             agents: Mutex::new(HashMap::new()),
             connections: AtomicUsize::new(0),
         })
+    }
+
+    /// **The open-file limit the service runs under**, one `started` line at
+    /// start: the unit sets `LimitNOFILE=8192:8192` (deploy/units), and a unit
+    /// laid without that line shows here as the kernel's default, under which
+    /// the 1024 connections of section 8.1 cannot all stand.
+    fn started(&self) {
+        let mut limit = nix::libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: getrlimit writes one rlimit into the struct it is handed.
+        let read = unsafe { nix::libc::getrlimit(nix::libc::RLIMIT_NOFILE, &mut limit) } == 0;
+        let named = |value: nix::libc::rlim_t| {
+            if !read {
+                js("unread")
+            } else if value == nix::libc::RLIM_INFINITY {
+                js("unlimited")
+            } else {
+                value.to_string()
+            }
+        };
+        self.record(
+            "started",
+            &[
+                ("nofile_soft", named(limit.rlim_cur)),
+                ("nofile_hard", named(limit.rlim_max)),
+            ],
+        );
     }
 
     /// **The service's own log**: one JSON line per event, to its standard
@@ -3314,12 +3344,9 @@ fn log_message(own_uid: u32, bytes: &[u8]) -> String {
     if let Ok(text) = std::str::from_utf8(bytes)
         && let Ok(Value::Object(line)) = serde_json::from_str::<Value>(text)
     {
-        let own = Some(u64::from(own_uid));
-        let through = if line.get("actor").and_then(Value::as_str) == Some("relay") {
-            line.get("peer_uid").and_then(Value::as_u64) == own
-        } else {
-            line.get("uid").and_then(Value::as_u64) == own
-        };
+        // The line's `uid` alone (section 8.6): the relay's lines, judged
+        // by their `peer_uid`, retired with the relay.
+        let through = line.get("uid").and_then(Value::as_u64) == Some(u64::from(own_uid));
         return message(
             "log",
             &[

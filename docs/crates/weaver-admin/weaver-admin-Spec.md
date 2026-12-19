@@ -172,8 +172,8 @@ Of these, `nix` 0.31 wraps all but the first group's; their move to its wrappers
 open, and this list is its register. `weaver-harness-Spec` asserts the `nix` election
 where it argues it, so this one cites it and adds no second record for one decision. `sha2` joins on 2026-09-04 for
 the declaration file's digest and is the crate's one digest since, sha256 throughout.
-The enter supplies the digests of the declaration, the organ binaries and the boundary
-file, per `weaver-admin-harness-contract` section 5, so the run and the record name what
+The enter supplies the digests of the declaration and the organ binaries, per
+`weaver-admin-harness-contract` section 5, so the run and the record name what
 they were built from without a second reader of any of them. Every other digest this
 crate computes, the save points' among them, uses the same dependency. `toml` joins on
 2026-12-01 for `gate-adopt`'s parse of the config it lays (section 4, the adopt's step
@@ -676,7 +676,7 @@ the latest.
 
 A declared bound that passes after the leave already turned forced (a join, the other bound, or a dead gate or SPU having turned it first) changes nothing: the leave is forced once, by whichever came first, and a bound's timer that fires late is ignored.
 
-**Transitions: a gate, an SPU or the trace's custodian dying inside a run**, transcribed from the contracts (`weaver-harness-gate-contract` section 5, a gate that dies; `weaver-harness-spu-contract` section 5, an SPU that dies; section 5 here and `weaver-harness-Spec` section 4, the service that holds the record stopping or dying). Six cells the contracts left undefined are filled by the operator's rulings of 2026-10-09 (recorded on #1), named (A) and (B) below the table.
+**Transitions: a gate, an SPU or the weaver-admin service dying inside a run**, transcribed from the contracts (`weaver-harness-gate-contract` section 5, a gate that dies; `weaver-harness-spu-contract` section 5, an SPU that dies; section 5 here and `weaver-harness-Spec` section 4, the service that holds the record stopping or dying). Six cells the contracts left undefined are filled by the operator's rulings of 2026-10-09 (recorded on #1), named (A) and (B) below the table.
 
 | State | The gate dies | The SPU dies | The service stops or dies (the record's intake ends) |
 |---|---|---|---|
@@ -2392,7 +2392,7 @@ digest, and the count is the array's length. Then, in order:
    member in the answer is at most about 1640 bytes, and 32 of them about 52.5 KB beside
    the answer's other members.
 2. **The agent is judged** as the load's inventory judges it (this section), its
-   declaration, boundary files, territory and laid schema included, with one exception
+   declaration, territory and laid schema included, with one exception
    named for `install-state`: the loop is not judged, neither the agent's folder beside
    the config base and its ancestors nor `loop/`, since the `Seeding` run stands no loop
    and reads none, so an agent with no loop laid installs its state while its load still
@@ -5460,8 +5460,8 @@ charter claims.
 floor-link under gate H2, and no direct `weaver-traits` line exists, which
 is the charter's declared non-link as a checkable absence. No async runtime,
 no bus crate, and no logging crate in the resolved tree, by the build-time
-`cargo tree` assertion the floor Specs share. Three binaries and no library surface,
-read from Cargo's target inventory by `three_binaries_and_no_library_surface`. The watch requires the three named binaries and permits integration
+`cargo tree` assertion the floor Specs share. Two binaries and no library surface,
+read from Cargo's target inventory by `two_binaries_and_no_library_surface`. The watch requires the two named binaries and permits integration
 test targets alone beside them, as section 1 states. Explicit
 and convention-discovered targets pass through the same check.
 

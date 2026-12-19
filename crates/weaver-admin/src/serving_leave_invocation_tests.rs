@@ -25,7 +25,6 @@ fn seeded_load(fixture: &crate::seed::preparation::tests::Fixture) -> StartIdent
     let draft = weaver_types::parse_serving_draft(&source).unwrap();
     let scope = crate::save_points::serving::repository::LoadScope {
         session: &draft.agent().session,
-        trace_path: crate::save_points::serving::trace_path(&draft.agent().trace_sink),
     };
     let room = fixture.config.root.with_file_name("image-input");
     fs::create_dir(&room).unwrap();
@@ -289,7 +288,6 @@ fn root_case(case: &str) {
             &loaded,
             &weaver_types::SessionId("fixture-session".into()),
             loaded.config_sha256.as_str(),
-            &f.config.territory,
         )
         .unwrap();
     let mut facts = json!({"session":"fixture-session","run":RUN,"declaration":loaded.config_sha256,
@@ -358,7 +356,6 @@ fn root_case(case: &str) {
         library_path: None,
         log: &log,
         run_lock: &run_lock,
-        relay_write: None,
         placement: made.run_procs().as_raw_fd(),
     })
     .unwrap();
@@ -536,9 +533,6 @@ fn root_case(case: &str) {
         None,
         &crate::save_points::serving::repository::LoadScope {
             session: &source.declaration().agent().session,
-            trace_path: crate::save_points::serving::trace_path(
-                &source.declaration().agent().trace_sink,
-            ),
         },
     );
     assert_eq!(

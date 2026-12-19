@@ -1017,12 +1017,12 @@ ACCESS_LOOK = @ACCESS_LOOK@
 def account_answer(identity, flag):
     """What the kernel would answer for `identity` under the fixture: the
     agent's own uid enters neither its state room nor its territory unless
-    WALL_OPEN, the member reads neither the trace nor the declaration unless
-    TRACE_OPEN, the weaver-admin account writes nothing of the territory
+    WALL_OPEN, the member reads not the declaration unless
+    DECLARATION_OPEN, the weaver-admin account writes nothing of the territory
     unless GROUP_WRITES, and the admin connector's account, which holds no
     group of the agent's, reads nothing of it. Every other look passes."""
     if identity == 'weaver-m1': return bool(os.environ.get('WALL_OPEN'))
-    if identity == 'weaver-m1-state' and flag == '-r': return bool(os.environ.get('TRACE_OPEN'))
+    if identity == 'weaver-m1-state' and flag == '-r': return bool(os.environ.get('DECLARATION_OPEN'))
     if identity == 'weaver-admin' and flag == '-w': return bool(os.environ.get('GROUP_WRITES'))
     if identity == 'weaver-admincon': return False
     return True
@@ -1101,7 +1101,6 @@ elif name == 'id':
                   else os.environ.get('ADMIN_GROUPS', 'weaver-admin weaver-m1-state weaver-m1-admin'))
         elif who == 'weaver-admincon':
             print(os.environ.get('ADMINCON_GROUPS', 'weaver-admincon'))
-        elif who.endswith('-relay'): print(os.environ.get('RELAY_GROUPS', who.removesuffix('-relay') + '-trace'))
         elif who.endswith('-admincon'): print(os.environ.get('CONNECTOR_GROUPS', who + ' ' + who.removesuffix('admincon') + 'state ' + who.removesuffix('con')))
         else: print(who)
     elif args[:1] == ['-u'] and len(args) > 1 and 'FIXTURE_ACCOUNT_UID' in os.environ:
@@ -1192,7 +1191,7 @@ elif name == 'cargo':
         target.joinpath('release').mkdir(parents=True)
         if os.environ.get('MOVE_TREE'): (root / 'tree-moved').touch()
         if os.environ.get('TREE_UNTRACKED'): (root / 'tree-untracked').touch()
-        for member in ('worker', 'weaver-admin', 'weaver-trace-relay', 'weaver-gate', 'weaver-spu', 'weaver-state',
+        for member in ('worker', 'weaver-admin', 'weaver-gate', 'weaver-spu', 'weaver-state',
                        'weaver-loop-launch', 'weaver-admin-service'):
             target.joinpath('release', member).write_text('fixture artifact ' + member)
             # CARGO_EXECUTABLE stands for a build whose members are programs,
@@ -1473,6 +1472,18 @@ elif name == 'sudo':
         # (test_create_agent_lays_no_loop_and_says_so).
         assert pathlib.Path(rest[0]).is_relative_to(root), ('an admin outside the fixture', rest)
         sys.exit(subprocess.run(rest, env={**os.environ, 'WEAVER_ADMIN_CONFIG': op.split('=', 1)[1]}).returncode)
+    elif op.startswith('WEAVER_ADMIN_CONFIG=') and rest[1:2] == ['show'] and not os.environ.get('FIXTURE_ADMIN'):
+        # **Root's `show`, unloaded unless LOADED_AGENTS names the agent**
+        # (loaded_agents, deploy/admin-service.sh): the laying scripts ask it
+        # before a restart of the weaver-admin service, which ends every run
+        # that stands.
+        assert pathlib.Path(rest[0]).name == 'weaver-admin', ('admin wrapped', rest)
+        with open(os.path.join(root, 'show-calls'), 'a') as f:
+            f.write(' '.join(rest[2:]) + '\n')
+        if rest[2:3] and rest[2] in os.environ.get('LOADED_AGENTS', '').split():
+            print('{"kind":"state","state":"idle","constituents":[4242]}')
+        else:
+            print('{"kind":"state","state":"unloaded"}')
     elif op.startswith('WEAVER_ADMIN_CONFIG=') and os.environ.get('FIXTURE_ADMIN'):
         # **Admin as a test stands it in** (#99 area 2 review, N5): the
         # verb and the agent handed to the script FIXTURE_ADMIN names. **Every
@@ -1817,11 +1828,11 @@ class PlanTests(unittest.TestCase):
                     # The settle before the units' is-active check, none here.
                     "WEAVER_ADMIN_SETTLE": "0"}
         (self.root / "run-systemd").mkdir()
-        for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "TRACE_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN",
-                     "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "RELAY_GROUPS", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
+        for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "DECLARATION_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN",
+                     "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "LOADED_AGENTS", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
                      "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER", "LAY_SCHEMA_BUSY",
-                     "KEEP_CGROUP", "FIXTURE_ACCOUNT_FOR", "FIXTURE_SKEL_LINK", "SETQUOTA_FAIL", "SETQUOTA_HOLD", "USERADD_FAIL", "STAND_IN_LEAF", "ENGINE_BUILD", "NO_ENGINE_MESSAGE",
+                     "KEEP_CGROUP", "SHOW_ANSWER", "FIXTURE_ACCOUNT_FOR", "FIXTURE_SKEL_LINK", "SETQUOTA_FAIL", "SETQUOTA_HOLD", "USERADD_FAIL", "STAND_IN_LEAF", "ENGINE_BUILD", "NO_ENGINE_MESSAGE",
                      "LDD_MISSING", "CUDA_LIB_DIR", "DECOY_ENGINE", "LDD_ELSEWHERE", "LDD_STATIC",
                      "CMAKE_DISABLE_FIND_PACKAGE_OpenSSL", "STALE_ENGINE",
                      "BOX_PASSWD", "BOX_GROUP", "EXTRA_PASSWD", "STANDING_PASSWD", "GATECON_GROUPS", "ADMINCON_GROUPS",
@@ -1907,19 +1918,14 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         return self.create_naming(*engine, *args)
 
     def install_stack(self):
-        # The installed admin the sudo rule names, and the relay admin starts
-        # from beside the worker, as bootstrap-stack.sh leaves them. The admin
-        # records any `install-loop` call (ADMIN_STAND_IN), which create-agent.sh
-        # never makes.
+        # The installed admin the sudo rule names, as bootstrap-stack.sh leaves
+        # it. The admin records any `install-loop` call (ADMIN_STAND_IN), which
+        # create-agent.sh never makes.
         (self.root / "installed" / "bin").mkdir(parents=True, exist_ok=True)
         admin = self.root / "installed" / "bin" / "weaver-admin"
         if not admin.exists():
             admin.write_text(ADMIN_STAND_IN)
             admin.chmod(0o755)
-        relay = self.root / "installed" / "weaver-trace-relay"
-        if not relay.exists():
-            relay.write_text("#!/bin/sh\nexit 0\n")
-            relay.chmod(0o755)
 
     def install_loop_calls(self):
         """What the stand-in admin was asked to install: each call's
@@ -2005,10 +2011,16 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.assertFalse(any(c[0] == "sudo" for c in self.calls()))
 
     def test_agent_plan_refuses_visible_collisions(self):
-        for collision in ("account", "relay account", "access group", "gate group",
+        """Each name the run makes refuses where it stands, and so do the
+        relay account and the trace group of an agent laid before the trace
+        streamed to Weaver Web, which the run never makes, named as such.
+        Perturbation: drop the stray relay account or trace group from the
+        checks and its case passes the plan."""
+        for collision in ("account", "relay account", "trace group", "access group", "gate group",
                           "agent root", "staged root", "agent's folder", "sudo rule", "territory"):
             with self.subTest(collision=collision):
                 self.env.pop("COLLISION", None)
+                self.env.pop("COLLISION_GROUP", None)
                 for path in (self.config / "m1", self.config / ".m1.partial", self.root / "m1"):
                     if path.exists(): path.rmdir()
                 self.rule.unlink(missing_ok=True)
@@ -2016,6 +2028,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 shutil.rmtree(self.root / "m1", ignore_errors=True)
                 if collision == "account": self.env["COLLISION"] = "weaver-m1-state"
                 elif collision == "relay account": self.env["COLLISION"] = "weaver-m1-relay"
+                elif collision == "trace group": self.env["COLLISION_GROUP"] = "weaver-m1-trace"
                 elif collision == "access group": self.env["COLLISION"] = "weaver-m1-admin"
                 elif collision == "gate group": self.env["COLLISION"] = "weaver-m1-gate"
                 elif collision == "agent root": (self.config / "m1").mkdir()
@@ -2027,7 +2040,13 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                     (self.decl / "agent.toml").write_text("")
                 result = self.create()
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("already", result.stderr)
+                if collision == "relay account":
+                    self.assertIn("the account weaver-m1-relay stands, the relay of an agent laid before", result.stderr)
+                elif collision == "trace group":
+                    self.assertIn("the group weaver-m1-trace stands, the trace group of an agent laid before", result.stderr)
+                else:
+                    self.assertIn("already", result.stderr)
+        self.env.pop("COLLISION_GROUP", None)
         self.assert_unprivileged()
 
     def test_apply_takes_the_credential_without_a_password_where_sudo_grants_one(self):
@@ -2512,8 +2531,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
         folder = str(self.root / "agents" / "m1")
         home = f"the account weaver-m1 with its home {folder}/home"
-        accounts = [f"the folder {folder}", home, "the account weaver-m1-state", "the group weaver-m1-trace",
-                    "the group weaver-m1-admin", "the group weaver-m1-gate", "the account weaver-m1-relay"]
+        accounts = [f"the folder {folder}", home, "the account weaver-m1-state",
+                    "the group weaver-m1-admin", "the group weaver-m1-gate"]
         take_down = "Take m1 down by deploy/HowToDeployANewAgent.md section 7 before creating it again."
         limits = "project 12345's limits on /state"
         cases = {
@@ -2659,8 +2678,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.install_stack()
         folder = str(self.root / "agents" / "m1")
         laid = [f"the folder {folder}", f"the account weaver-m1 with its home {folder}/home",
-                "the account weaver-m1-state", "the group weaver-m1-trace", "the group weaver-m1-admin",
-                "the group weaver-m1-gate", "the account weaver-m1-relay", f"project 12345 on {folder}"]
+                "the account weaver-m1-state", "the group weaver-m1-admin",
+                "the group weaver-m1-gate", f"project 12345 on {folder}"]
         for name, to_group in (("TERM", False), ("HUP", True)):
             with self.subTest(signal=name):
                 self.reset_made()
@@ -2931,7 +2950,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # among them since the operator's ruling of 2026-10-07 on #1.
         self.assertEqual((root / "territory").read_text(), str(self.decl) + "\n")
         self.assertEqual((root / "operator").read_text(), "12345\n")
-        self.assertEqual((root / "roles.toml").read_text(), 'trace-reader = "weaver-admin"\n')
+        # **No boundary file**: the trace door and its reader retired with the
+        # trace's file (weaver-admin-Spec section 9).
+        self.assertFalse((root / "roles.toml").exists())
         # **The models root, the record's or the default** (weaver-admin-Spec
         # section 9): written into every root, so admin reads the root's.
         models = self.stack / "models-root"
@@ -3875,17 +3896,16 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertIn("does not include /etc/sudoers.d", result.stderr)
         self.assertFalse((self.config / "m1").exists())
 
-    def test_the_relay_and_connector_groups_are_checked_before_admission(self):
-        # The relay holds the trace group alone; the weaver-admin account the
-        # state and access groups and never the agent's own group or a trace
-        # group; the gate-con account the agent's gate group and no agent's
+    def test_the_box_accounts_groups_are_checked_before_admission(self):
+        # The weaver-admin account holds the state and access groups and
+        # never the agent's own group or a trace group of an older agent; the
+        # gate-con account the agent's gate group and no agent's
         # own group and no -state, -admin or -trace group of any agent; the
         # admin-con account its own group alone; none another's group
         # (weaver-admin-Spec section 2, weaver-admin-operator-contract section
         # 8). Perturbations: drop any check, and a mis-grouped account is
         # admitted.
-        for env, said in ((dict(RELAY_GROUPS="weaver-m1-trace weaver-m1-state"), "not the trace group alone"),
-                          (dict(ADMIN_GROUPS="weaver-admin weaver-m1-state"), "does not hold weaver-m1-admin"),
+        for env, said in ((dict(ADMIN_GROUPS="weaver-admin weaver-m1-state"), "does not hold weaver-m1-admin"),
                           (dict(ADMIN_GROUPS="weaver-admin weaver-m1-admin"), "does not hold weaver-m1-state"),
                           (dict(ADMIN_GROUPS="weaver-admin weaver-m1-state weaver-m1-admin weaver-m1-trace"),
                            "holds weaver-m1-trace"),
@@ -3934,7 +3954,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 shutil.rmtree(self.config / ".m1.partial", ignore_errors=True)
                 shutil.rmtree(self.folder, ignore_errors=True)
                 shutil.rmtree(self.root / "m1", ignore_errors=True)
-                for name in ("RELAY_GROUPS", "ADMIN_GROUPS", "ADMINCON_GROUPS", "GATECON_GROUPS", "ADMIN_JOINED", "GATECON_JOINED"):
+                for name in ("ADMIN_GROUPS", "ADMINCON_GROUPS", "GATECON_GROUPS", "ADMIN_JOINED", "GATECON_JOINED"):
                     self.env.pop(name, None)
                 (self.root / "laid-box-accounts").unlink(missing_ok=True)
                 (self.root / "joined-box-accounts").unlink(missing_ok=True)
@@ -4187,7 +4207,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # gate-con account joins the gate group alone, the weaver-admin
         # account the state and access groups, and the admin-con account
         # nothing (weaver-admin-Spec section 2).
-        self.assertIn(["sudo", "usermod", "-aG", "weaver-m1-trace,weaver-m1-state,weaver-m1-admin", "fixture-no-home"], calls)
+        self.assertIn(["sudo", "usermod", "-aG", "weaver-m1-state,weaver-m1-admin", "fixture-no-home"], calls)
         self.assertIn(["sudo", "usermod", "-aG", "weaver-m1-gate", "weaver-gatecon"], calls)
         self.assertFalse(any(c[:3] == ["sudo", "usermod", "-aG"] and c[-1] == "weaver-gatecon"
                              and "weaver-m1" in c[3].split(",") for c in calls),
@@ -4588,9 +4608,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def verify_fixture(self):
         """An admitted agent whose admin is a stub: `load` starts a real
         process standing in for the run's constituents, lists it in the agent's
-        cgroup beneath the agent's scope under a stand-in cgroup mount, and writes
-        a load event, `show` names it, `unload` ends it and removes the cgroup
-        unless KEEP_ALIVE is set (or, for the cgroup, KEEP_CGROUP)."""
+        cgroup beneath the agent's scope under a stand-in cgroup mount, `show`
+        names it, `unload` ends it and removes the cgroup unless KEEP_ALIVE is
+        set (or, for the cgroup, KEEP_CGROUP)."""
         # verify-load.sh probes its drop as nobody before anything loads
         # (#590), which the double answers only under ALLOW_APPLY_CHECKS.
         self.env.update(FIXTURE_UID="0", FIXTURE_ACCOUNT_UID=str(os.getuid()), ALLOW_APPLY_CHECKS="1")
@@ -4600,9 +4620,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         root = self.config / "m1"
         root.mkdir()
         self.decl.mkdir(parents=True)
-        sink = self.root / "agents" / "trace.ndjson"
-        sink.write_text("")
-        (self.decl / "agent.toml").write_text(f'[trace-sink]\nkind = "file"\npath = "{sink}"\n')
+        (self.decl / "agent.toml").write_text("")
         (root / "territory").write_text(str(self.decl) + "\n")
         state = self.root / "stub-state"
         state.mkdir()
@@ -4616,7 +4634,6 @@ case "$1" in
         echo $! > {state}/pid
         mkdir -p {agent_cgroup}/constituents {agent_cgroup}/worker/run
         [ -n "$MISPLACED" ] || echo $! > {agent_cgroup}/${{STAND_IN_LEAF:-constituents}}/cgroup.procs
-        echo '{{"kind":"load"}}' >> {sink}
         echo '{{"kind":"state","state":"idle"}}' ;;
   show) if [ -f {state}/pid ]; then
           echo "{{\\"kind\\":\\"state\\",\\"state\\":\\"idle\\",\\"constituents\\":[$(cat {state}/pid)]}}"
@@ -4643,14 +4660,12 @@ esac
 
     def test_verify_load_prints_the_adapter_beside_the_base(self):
         # ADP-5: the declared adapter beside the declared base, `none` where
-        # the table is omitted, and the adapter member of an Open measurement
-        # an event carries beside the base identity it measured. The live
-        # record carries no Open measurement today, and the absence is said.
-        # Perturbations: drop the adapter line, or the measurement scan, and
+        # the table is omitted. What the load measured is in the record, which
+        # this script does not read. Perturbation: drop the adapter line and
         # the reads below fail.
         a = "a" * 64
-        for adapter, evidence in ((False, False), (True, False), (True, True)):
-            with self.subTest(adapter=adapter, evidence=evidence):
+        for adapter in (False, True):
+            with self.subTest(adapter=adapter):
                 shutil.rmtree(self.config / "m1", ignore_errors=True)
                 shutil.rmtree(self.folder, ignore_errors=True)
                 shutil.rmtree(self.root / "m1", ignore_errors=True)
@@ -4664,16 +4679,6 @@ esac
                     text += (f'\n[spu-instruction.decoder.model-binding.adapter]\nartifact = "/m/a.gguf"\n'
                              f'sha256 = "{a}"\nbase-blake3 = "{"b" * 64}"\nscale = 0.7\n')
                 declaration.write_text(text)
-                if evidence:
-                    stub = self.root / "installed" / "bin" / "weaver-admin"
-                    sink = self.root / "agents" / "trace.ndjson"
-                    placement = json.dumps({"kind": "state.placement", "payload": {"open_evidence": {
-                        "request": {}, "measurement": {"model": "/m/base.gguf", "weights_hash": "h",
-                                                       "adapter": {"artifact": "/m/a.gguf", "sha256": a,
-                                                                   "scale": 0.7}}}}})
-                    stub.write_text(stub.read_text().replace(
-                        "echo '{\"kind\":\"load\"}' >>",
-                        f"echo '{placement}' >> {sink}; echo '{{\"kind\":\"load\"}}' >>"))
                 try:
                     result = self.run_script("verify-load.sh", "m1")
                 finally:
@@ -4685,11 +4690,7 @@ esac
                                   result.stdout)
                 else:
                     self.assertIn("adapter     none (declared)", result.stdout)
-                if evidence:
-                    self.assertIn('open measurement: model /m/base.gguf weights_hash h adapter '
-                                  f'{{"artifact": "/m/a.gguf", "sha256": "{a}", "scale": 0.7}}', result.stdout)
-                else:
-                    self.assertIn("open measurement: none in the new events", result.stdout)
+                self.assertNotIn("open measurement", result.stdout)
 
     def test_verify_load_checks_each_constituent_and_that_none_is_left(self):
         # The operator contract section 2: every constituent `show` names runs
@@ -4735,10 +4736,9 @@ esac
     def test_verify_load_checks_the_worker_in_worker_run(self):
         """**The agent's own account is checked in `worker/run/`** (weaver-admin-Spec
         6.1): a stand-in running as the agent's account passes the leaf check
-        in `worker/run/` and refuses in `constituents/`. It stands alone, so
-        the file sink's relay check refuses after it either way.
-        Perturbation: check the worker in `constituents/`, and the first
-        case refuses at the leaf."""
+        in `worker/run/` and refuses in `constituents/`. Perturbation: check
+        the worker in `constituents/`, and the first case refuses at the
+        leaf."""
         for leaf, passes in (("worker/run", True), ("constituents", False)):
             with self.subTest(leaf):
                 for d in (self.config / "m1", self.folder, self.root / "stub-state",
@@ -4752,11 +4752,11 @@ esac
                     for name in ("FIXTURE_ACCOUNT_FOR", "STAND_IN_LEAF"):
                         del self.env[name]
                     self.end_stand_in(state)
-                self.assertNotEqual(result.returncode, 0, result.stdout)
                 if passes:
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                     self.assertIn("weaver-m1  in worker/run beneath the agent's scope", result.stdout)
-                    self.assertIn("no relay stands among the constituents", result.stderr)
                 else:
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
                     self.assertIn("is not in ", result.stderr)
 
     def test_verify_load_refuses_a_drop_that_cannot_run_before_its_first_unload(self):
@@ -4780,17 +4780,16 @@ esac
         self.assertEqual(verbs.read_text().split(), ["validate"])
 
     def test_verify_load_reads_its_unload_and_takes_only_a_load_event(self):
-        """**verify-load reads its first unload's answer, and only `load` is a
-        load event** (#99 area 2 review, K8): a refused unload, the run still
-        standing, refuses before the load, naming the answer; a load that
-        writes only an `unload` event refuses as one that wrote no load
-        event; a refused load refuses naming its answer and shows the state
-        member's log, read as the member (N5's class, K12). Perturbations:
-        ignore the unload's answer again and the run is verified; match
-        "load" as a substring again and the `unload` event passes; drop the
-        load's answer check and the refused load is verified."""
+        """**verify-load reads its first unload's answer and the load's**
+        (#99 area 2 review, K8): a refused unload, the run still standing,
+        refuses before the load, naming the answer; a refused load refuses
+        naming its answer and shows the state member's log from the
+        territory's room, read as the member (N5's class, K12).
+        Perturbations: ignore the unload's answer again and the run is
+        verified; drop the load's answer check and the refused load is
+        verified."""
         stub = self.root / "installed" / "bin" / "weaver-admin"
-        for case in ("refused unload", "unload event", "refused load"):
+        for case in ("refused unload", "refused load"):
             with self.subTest(case):
                 shutil.rmtree(self.config / "m1", ignore_errors=True)
                 shutil.rmtree(self.folder, ignore_errors=True)
@@ -4803,14 +4802,12 @@ esac
                     text = text.replace(
                         """          echo '{"kind":"state","state":"unloaded"}' ;;""",
                         """          echo '{"kind":"refused","reason":"activity_not_at_rest"}' ;;""")
-                elif case == "unload event":
-                    text = text.replace("""echo '{"kind":"load"}' >>""", """echo '{"kind":"unload"}' >>""")
                 else:
                     text = text.replace("""        echo '{"kind":"state","state":"idle"}' ;;""",
                                         """        echo '{"kind":"refused","reason":"descriptors_unusable"}' ;;""")
                     # The member's log, which admin makes root:<member's group>
                     # 0640 for the member to read (K12), read as the member.
-                    room = self.root / "agents" / "state"
+                    room = self.decl / "state"
                     room.mkdir(exist_ok=True)
                     self.env["ALLOW_APPLY_CHECKS"] = "1"
                     (room / "state.log").write_text("no engine named \"x\" in this binary\n")
@@ -4823,29 +4820,41 @@ esac
                 if case == "refused unload":
                     self.assertIn('the unload before the load answered {"kind":"refused"', result.stderr)
                     self.assertNotIn("load        ", result.stdout)
-                elif case == "unload event":
-                    self.assertIn("the new events carry no load event", result.stderr)
                 else:
                     self.assertIn("the load answered {\"kind\":\"refused\"", result.stderr)
                     self.assertIn("the state member last said:", result.stdout)
                     self.assertIn('no engine named "x" in this binary', result.stdout)
 
-    def test_verify_load_counts_no_sink_that_is_not_a_file(self):
-        """**A pipe sink is never opened for a count** (#99 area 2 review,
-        K6): root opening a FIFO with no writer blocks for ever, so a non-file
-        sink skips the line checks, says so, and is verified by the load's
-        answer and its constituents. Perturbation: count whatever stands at
-        the path again and the run hangs past the harness's timeout."""
-        state = self.verify_fixture()
-        fifo = self.root / "agents" / "trace.pipe"
-        os.mkfifo(fifo)
-        (self.decl / "agent.toml").write_text(f'[trace-sink]\nkind = "pipe"\npath = "{fifo}"\n')
-        try:
-            result = self.run_script("verify-load.sh", "m1")
-        finally:
-            self.end_stand_in(state)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        self.assertIn("not counted: a pipe is not a file a line count reads", result.stdout)
+    def test_verify_load_judges_the_load_by_admins_answer_alone(self):
+        """**No record is read** (the operator's ruling of 2026-12-19): the
+        worker's record streams to the weaver-admin service, so a load that
+        answers idle with its constituents named verifies with no trace file
+        anywhere and a declaration naming no sink, and one whose `show` names
+        no constituent refuses. Perturbations: read the declaration's
+        `trace-sink` again and the first case refuses; drop the constituent
+        check and the second verifies."""
+        stub = self.root / "installed" / "bin" / "weaver-admin"
+        for constituents in (True, False):
+            with self.subTest(constituents=constituents):
+                for d in (self.config / "m1", self.folder, self.root / "stub-state",
+                          self.root / "installed", self.root / "cgroup-fs"):
+                    shutil.rmtree(d, ignore_errors=True)
+                state = self.verify_fixture()
+                if not constituents:
+                    stub.write_text(stub.read_text().replace(
+                        '\\"constituents\\":[$(cat ', '\\"none\\":[$(cat '))
+                try:
+                    result = self.run_script("verify-load.sh", "m1")
+                finally:
+                    self.end_stand_in(state)
+                self.assertFalse(list(self.root.rglob("*.ndjson")))
+                if constituents:
+                    self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                    self.assertIn("m1 verified", result.stdout)
+                    self.assertNotIn("events", result.stdout)
+                else:
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn("show names no constituent of a loaded run", result.stderr)
 
     def test_verify_load_prints_the_deployment_tuple(self):
         """**verify-load prints the tuple after the load event**, every row
@@ -4865,36 +4874,14 @@ esac
             self.assertRegex(line, r"\[(recorded|derivable|absent|FAULT): ")
         self.assertIn("m1 verified", result.stdout)
 
-    def test_a_tuple_fault_unloads_the_run(self):
-        """**A FAULT line fails the verification and unloads**, `--keep`
-        included: here the load event's state_store names another engine than
-        the declaration. Perturbation: ignore the helper's status and the run
-        verifies (and under --keep stays serving)."""
-        state = self.verify_fixture()
-        sink = self.root / "agents" / "trace.ndjson"
-        (self.decl / "agent.toml").write_text(
-            f'[trace-sink]\nkind = "file"\npath = "{sink}"\n\n[state-store]\nengine = "sqlite"\n')
-        stub = self.root / "installed" / "bin" / "weaver-admin"
-        stub.write_text(stub.read_text().replace(
-            "echo '{\"kind\":\"load\"}'",
-            "echo '{\"kind\":\"load\",\"payload\":{\"state_store\":{\"engine\":\"none\"}}}'"))
-        try:
-            result = self.run_script("verify-load.sh", "m1", "--keep")
-        finally:
-            self.end_stand_in(state)
-        self.assertNotEqual(result.returncode, 0, result.stdout)
-        self.assertIn("[FAULT: the load event's state_store names 'none'", result.stdout)
-        self.assertIn("the deployment tuple carries a FAULT line, so the run is unloaded", result.stderr)
-        self.assertFalse((state / "pid").exists(), "no run is left")
-
     def tuple_load(self, lines, spu=True):
         """A verify fixture whose stack record holds the install tuple
         `lines` (INSTALL_TUPLE_LINES or EARLIER_TUPLE_LINES, filled from the
-        fixture's own files), whose load event binds the declaration and the
-        worker, and whose agent root names an installed SPU and the library
-        path, as create-agent.sh copies them, unless `spu` is False."""
+        fixture's own files), and whose agent root names an installed SPU and
+        the library path, as create-agent.sh copies them, unless `spu` is
+        False. verify-load hands the helper no record, so no load event is
+        bound."""
         state = self.verify_fixture()
-        decl = (self.decl / "agent.toml").read_bytes()
         runtime = {}
         for key, name in (("cudart", "libcudart.so.99"), ("cublas", "libcublas.so.99"),
                           ("cublaslt", "libcublasLt.so.99"), ("curand", "libcurand.so.99")):
@@ -4907,11 +4894,6 @@ esac
             root = self.config / "m1"
             (root / "spu-binary").write_text(self.stack_keys["spu-binary"] + "\n")
             (root / "library-path").write_text(self.stack_keys["library-path"] + "\n")
-        payload = json.dumps({"declaration": hashlib.sha256(decl).hexdigest(),
-                              "stack": {"worker": "1" * 64}})
-        stub = self.root / "installed" / "bin" / "weaver-admin"
-        stub.write_text(stub.read_text().replace(
-            "echo '{\"kind\":\"load\"}'", "echo '{\"kind\":\"load\",\"payload\":" + payload + "}'"))
         return state
 
     def test_verify_load_binds_the_record_to_the_install_tuple(self):
@@ -4921,7 +4903,9 @@ esac
         each runtime file the install recorded against the file the loader
         resolves for the agent's SPU now, with the agent's library path and
         none of the operator's loader variables. The driver and libcuda are
-        read at this load. Perturbations: drop the install tuple's argument
+        read at this load. **No record is read** (the operator's ruling of
+        2026-12-19): the declaration's binding reads absent, no load event
+        handed in, and no member is bound. Perturbations: drop the install tuple's argument
         in verify-load and the box line reads absent; drop `--live-ldd` and
         every runtime row reads absent; drop the library path from ldd's
         environment and the double resolves the engine from elsewhere."""
@@ -4936,8 +4920,8 @@ esac
             self.end_stand_in(state)
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertRegex(result.stdout, r"box +install tuple +sha256 " + tuple_sha + r" +\[recorded:")
-        self.assertRegex(result.stdout, r"bind +declaration +sha256 [0-9a-f]{64} +\[recorded: equal")
-        self.assertRegex(result.stdout, r"bind +member worker +1{64} +\[recorded:")
+        self.assertRegex(result.stdout, r"bind +declaration +sha256 [0-9a-f]{64} +\[absent: no load event was read")
+        self.assertNotRegex(result.stdout, r"bind +member ")
         for key in ("cudart", "cublas", "cublaslt", "curand"):
             self.assertRegex(result.stdout, r"bind +runtime " + key + r" +[0-9a-f]{64} /\S+ +\[recorded:")
         self.assertRegex(result.stdout, r"live +driver +999\.1\.2 +\[derivable:")
@@ -4991,8 +4975,10 @@ esac
         admin's rule holds closed, and it fails closed**: where it cannot,
         each runtime file the install recorded is a FAULT naming why, and the
         run is unloaded. Admin refuses such an SPU at load, so a loaded agent
-        showing one is not what was installed. `setup` breaks one premise
-        after the fixture stands."""
+        showing one is not what was installed, `--keep` included: no run is
+        left. `setup` breaks one premise after the fixture stands.
+        Perturbation: ignore the helper's status and the run verifies, and
+        under --keep stays serving."""
         state = self.tuple_load(INSTALL_TUPLE_LINES)
         setup()
         try:
@@ -5004,6 +4990,7 @@ esac
         self.assertRegex(result.stdout, r"bind +runtime cudart .*\[FAULT: the install tuple records [0-9a-f]{64} "
                                         r"\S+, and the loader's read cannot be bound to it: .*" + re.escape(said))
         self.assertIn("the deployment tuple carries a FAULT line, so the run is unloaded", result.stderr)
+        self.assertFalse((state / "pid").exists(), "no run is left")
         self.assertFalse([c for c in self.calls() if c[0] == "ldd-env"], "ldd never ran")
 
     def test_verify_load_faults_a_root_naming_no_spu(self):
@@ -5105,47 +5092,6 @@ esac
                                         r"held closed by root")
         self.assertRegex(result.stdout, r"live +libcuda +[0-9a-f]{64} .*\[derivable:")
 
-    def test_verify_load_prints_the_load_event_through_its_stack_map(self):
-        """**The load event's line ends at a member boundary, after the stack
-        map**, and names the members it leaves to the sink. The cut at 600
-        characters fell inside the declaration digest on the live load of
-        2026-11-09 and never reaches the stack once a lineage stands, while
-        verify-lifecycle reads `stack` from this line. The payload below has
-        the live event's members in the live order. Perturbation: put back
-        `json.dumps(keep)[:600]` and the line neither parses nor holds the
-        stack."""
-        state = self.verify_fixture()
-        stack = {name: "1" * 64 for name in ("weaver-gate", "weaver-spu", "weaver-state",
-                                             "weaver-trace-relay", "worker")}
-        declaration = hashlib.sha256((self.decl / "agent.toml").read_bytes()).hexdigest()
-        payload = {"residual_readout": False, "surprisal": True, "state_member": True,
-                   "state_store": {"engine": "sqlite"}, "declaration": declaration,
-                   "composer": {"binary": "worker"},
-                   "tee": {"all_kinds": True, "keys": [{"kind": "message.user", "paths": ["content"]}]},
-                   "lineage": {"save_point": "5" * 64, "run": "r" * 40, "sequence": "7", "turn": "2",
-                               "named_at_restore": True},
-                   "stack": stack,
-                   "boundary": "/fixture/cgroup/weaver-m1", "cause": {"uid": 0}, "library_path": "/fixture/lib"}
-        event = {"session": "m1-001", "run": "r" * 40, "sequence": "0", "kind": "load",
-                 "subsystem": "harness", "payload": payload}
-        stub = self.root / "installed" / "bin" / "weaver-admin"
-        stub.write_text(stub.read_text().replace(
-            "echo '{\"kind\":\"load\"}'", "echo '" + json.dumps(event) + "'"))
-        try:
-            result = self.run_script("verify-load.sh", "m1")
-        finally:
-            self.end_stand_in(state)
-        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
-        lines = result.stdout.splitlines()
-        at = [i for i, line in enumerate(lines) if line.startswith("   load event: ")]
-        self.assertEqual(len(at), 1, result.stdout)
-        printed = json.loads(lines[at[0]].removeprefix("   load event: "))
-        through = list(payload)[:list(payload).index("stack") + 1]
-        self.assertEqual(printed, dict(event, payload={k: payload[k] for k in through}))
-        self.assertGreater(len(lines[at[0]]), 600)
-        self.assertEqual(lines[at[0] + 1],
-                         "   load event cut after its stack map; boundary, cause, library_path are in the sink")
-
     def test_verify_load_refuses_a_constituent_of_another_account(self):
         # Perturbation: drop the account check, and a stranger's process passes.
         state = self.verify_fixture()
@@ -5155,7 +5101,7 @@ esac
         finally:
             self.end_stand_in(state)
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("none of the agent's, its member's or its relay's accounts", result.stderr)
+        self.assertIn("neither the agent's account nor its member's", result.stderr)
 
     def test_a_failed_keep_verification_unloads_the_run(self):
         # Codex on #79: --keep keeps only a run every check passed. A stranger's
@@ -5184,19 +5130,19 @@ esac
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("outlived the unload", result.stderr)
 
-    def test_the_territory_is_passage_for_the_member_and_the_trace_is_not_its_to_read(self):
+    def test_the_territory_is_passage_for_the_member_and_holds_no_trace(self):
         # The operator's ruling of 2026-10-02 (#28) as refined on #56 and by the
         # rulings of 2026-10-07 and 2026-10-08 on #1: the member passes through
         # a root:weaver-<name>-state 0710 territory (no setgid, no listing) to
-        # its 0700 room by its own primary group, and the trace is made before
-        # the first load as root:weaver-<name>-trace 0640, so the member, outside
-        # that group, cannot read it. The operator joins the trace group, the
-        # state group and the access group, and no access entry is set or
+        # its 0700 room by its own primary group. No trace file, trace group or
+        # relay account is laid: the worker's record streams to the
+        # weaver-admin service (weaver-admin-Spec section 4). The operator joins
+        # the state group and the access group, and no access entry is set or
         # probed. The box's two connector accounts are laid where absent, each
         # a system account with no login shell, no home and its own group, and
-        # no per-agent connector account is made. Perturbations: restore setgid (2710 or 2750), group the trace
-        # to the member, or drop the trace group from the operator, and this
-        # fails.
+        # no per-agent connector account is made. Perturbations: restore setgid
+        # (2710 or 2750), lay the trace file, its group or the relay again, or
+        # join the operator to a trace group, and this fails.
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         result = self.create("--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -5219,41 +5165,42 @@ esac
             ["sudo", "install", "-d", "-o", "root", "-g", "weaver-m1-state", "-m", "00710", territory]))
         self.assertIn(f"folder          {folder}        root:root 0755", result.stdout)
         self.assertIn(f"home            {folder}/home        weaver-m1 2750", result.stdout)
-        self.assertIn(["sudo", "install", "-o", "root", "-g", "weaver-m1-trace", "-m", "0640", "/dev/null",
-                       territory + "/trace.ndjson"], calls)
+        # The only names of a trace group or a relay asked are create-agent's
+        # look for an older agent's stray ones, which refuse where they stand.
+        strays = [["getent", "passwd", "weaver-m1-relay"], ["getent", "group", "weaver-m1-trace"]]
+        self.assertFalse([c for c in calls if c not in strays and any("trace" in a or "relay" in a for a in c[1:])],
+                         calls)
+        self.assertNotIn("trace", result.stdout.replace("weaver-trace-", ""))
         self.assertIn(["sudo", "install", "-d", "-o", "weaver-m1-state", "-g", "weaver-m1-state", "-m", "0700",
                        territory + "/state"], calls)
-        self.assertIn(["sudo", "groupadd", "--system", "weaver-m1-trace"], calls)
         self.assertIn(["sudo", "groupadd", "--system", "weaver-m1-admin"], calls)
         self.assertIn(["sudo", "groupadd", "--system", "weaver-m1-gate"], calls)
-        self.assertIn(["sudo", "useradd", "--system", "--shell", "/usr/sbin/nologin", "--no-create-home",
-                       "--no-user-group", "--gid", "weaver-m1-trace", "weaver-m1-relay"], calls)
         for box_account in ("weaver-gatecon", "weaver-admincon", "weaver-admin"):
             self.assertIn(["sudo", "useradd", "--system", "--shell", "/usr/sbin/nologin", "--no-create-home",
                            "--user-group", box_account], calls)
         self.assertFalse([c for c in calls if c[:2] == ["sudo", "useradd"] and c[-1] == "weaver-m1-admincon"], calls)
-        self.assertIn(["sudo", "usermod", "-aG", "weaver-m1-trace,weaver-m1-state,weaver-m1-admin", "fixture-no-home"], calls)
-        self.assertIn(look_as("weaver-m1-state", "-r", territory + "/trace.ndjson"), calls)
+        self.assertIn(["sudo", "usermod", "-aG", "weaver-m1-state,weaver-m1-admin", "fixture-no-home"], calls)
         # The agent's own uid is asked to pass the territory and must not
         # (the #94 survey's S1), and the member to read the declaration.
         self.assertIn(look_as("weaver-m1", "-x", territory), calls)
         self.assertIn(look_as("weaver-m1-state", "-r", territory + "/agent.toml"), calls)
         self.assertFalse([c for c in calls if "setfacl" in c or c[0] == "mktemp"], calls)
 
-    def test_a_trace_the_member_can_read_refuses_before_admission(self):
+    def test_a_declaration_the_member_can_read_refuses_before_admission(self):
         # The probe is what holds the boundary on the box: a member that can read
-        # the trace refuses before the root is moved into place, for either
-        # engine. Perturbation: drop the probe, and the agent is admitted.
+        # the declaration refuses before the root is moved into place (the
+        # trace's own probe retired with the trace file). Perturbation: drop
+        # the probe, and the agent is admitted.
         for engine in ("sqlite",):
             with self.subTest(engine=engine):
                 self.log.unlink(missing_ok=True)
                 shutil.rmtree(self.config / ".m1.partial", ignore_errors=True)
                 shutil.rmtree(self.folder, ignore_errors=True)
                 shutil.rmtree(self.root / "m1", ignore_errors=True)
-                self.env.update(ALLOW_APPLY_CHECKS="1", TRACE_OPEN="1")
+                self.env.update(ALLOW_APPLY_CHECKS="1", DECLARATION_OPEN="1")
                 result = self.create("--engine", engine, "--apply")
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("CAN READ THE TRACE", result.stderr)
+                self.assertIn("THE MEMBER weaver-m1-state CAN READ THE DECLARATION", result.stderr)
                 self.assertFalse((self.config / "m1").exists())
 
     def test_verify_load_reads_no_root_admin_does_not_validate(self):
@@ -5542,8 +5489,11 @@ esac
         the service under the weaver-admin account, handed that socket, its
         binary in the install's bin folder, KillMode=process so a stop ends
         its own process and signals no root program, and no-new-privs left
-        off, since sudo is its whole job. Perturbation: drop KillMode, or
-        group the socket to weaver-admin, and this fails."""
+        off, since sudo is its whole job. Its open-file limit is 8192 for
+        both halves, set once in the unit: under the kernel's default of 1024
+        the service's 1024 connections cannot all stand (contract row A13).
+        Perturbation: drop KillMode, group the socket to weaver-admin, or
+        lower the limit's soft half, and this fails."""
         units = self.repo / "deploy" / "units"
         socket = (units / "weaver-admin.socket.in").read_text().splitlines()
         for line in ("ListenStream=/run/weaver-admin.sock", "SocketUser=weaver-admin",
@@ -5554,6 +5504,7 @@ esac
                      "ExecStart=@BIN_DIR@/weaver-admin-service", "KillMode=process", "WantedBy=multi-user.target"):
             self.assertIn(line, service)
         self.assertFalse([l for l in service if l.startswith("NoNewPrivileges")], service)
+        self.assertEqual([l for l in service if l.startswith("LimitNOFILE")], ["LimitNOFILE=8192:8192"])
 
     def admin_helper(self, script, **env):
         """deploy/admin-service.sh sourced and SCRIPT run after it, in the
@@ -5862,6 +5813,59 @@ esac
             self.assertTrue((units / unit).is_file(), unit)
         self.assertLess(result.stdout.index("\n== the admin service\n"),
                         result.stdout.index("\n== the connector rules, put back\n"))
+
+    def test_the_install_removes_the_retired_relay_and_a_rollback_puts_it_back(self):
+        """**A member the stack no longer builds leaves the bin directory**:
+        weaver-trace-relay retired with the trace file, and one left there
+        would ship on every image sealed from it. The plan names it RETIRED,
+        the install keeps it in the backup and removes it, and a rollback
+        after the install puts it back as it stood. Perturbations: drop the
+        removal and it stands after the install; drop the put-back and the
+        rolled-back box lacks it."""
+        relay = self.root / "installed" / "weaver-trace-relay"
+        for rolled_back in (False, True):
+            with self.subTest(rolled_back=rolled_back):
+                # The rolled-back run's verify load refuses, after the install.
+                self.window_admin('if [ "$1" = load ]; then echo \'{"kind":"refused","reason":"no_residency"}\'; exit 0; fi\n'
+                                  if rolled_back else "")
+                self.env["BOX_PASSWD"] = json.dumps({"weaver-admin": "weaver-admin:x:990:990::/:/usr/sbin/nologin",
+                                                     "weaver-admincon": "weaver-admincon:x:991:991::/:/usr/sbin/nologin"})
+                relay.write_text("the relay an earlier stack installed\n")
+                relay.chmod(0o755)
+                result = self.run_script("update-stack.sh", "--install")
+                self.assertIn("weaver-trace-relay     RETIRED  removed: no member of this stack", result.stdout)
+                if rolled_back:
+                    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn(f"removed weaver-trace-relay, which this stack no longer builds", result.stdout)
+                    self.assertIn("putting back weaver-trace-relay, which this run removed", result.stderr)
+                    self.assertEqual(relay.read_text(), "the relay an earlier stack installed\n")
+                else:
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertFalse(relay.exists(), "the retired relay is removed")
+                    self.assertIn("the box is at", result.stdout)
+
+    def test_the_install_refuses_the_restart_while_a_run_stands(self):
+        """**No restart while a run stands**: a restart of the weaver-admin
+        service ends every loaded run (its intake ends and the worker latches
+        its record), so where `show` names a run standing just before the
+        step, the install rolls back naming the agent, and nothing restarts.
+        A `show` that answers nothing readable counts as standing.
+        Perturbation: drop the check and the service restarts under the run."""
+        for answer in ('{"kind":"state","state":"idle","constituents":[4242]}', "garbage"):
+            with self.subTest(answer=answer):
+                self.window_admin()
+                self.env["BOX_PASSWD"] = json.dumps({"weaver-admin": "weaver-admin:x:990:990::/:/usr/sbin/nologin",
+                                                     "weaver-admincon": "weaver-admincon:x:991:991::/:/usr/sbin/nologin"})
+                self.env["SHOW_ANSWER"] = answer
+                result = self.run_script("update-stack.sh", "--install")
+                self.env.pop("SHOW_ANSWER")
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                said = answer if answer != "garbage" else "garbage"
+                self.assertIn("the weaver-admin service would restart, which ends every loaded run, and existing's "
+                              f"show answered {said}, not unloaded: unload each, or read why its show did not "
+                              "answer, then rerun", result.stderr)
+                self.assertFalse([c for c in self.calls() if c[:3] == ["sudo", "systemctl", "try-restart"]], self.calls())
+                self.assertNotIn("the box is at", result.stdout)
 
     def test_a_changed_binary_under_standing_units_restarts_the_service_alone(self):
         """**Units standing as this run would lay them**: none is laid, the
@@ -6179,6 +6183,38 @@ esac
                 else:
                     self.assertNotIn("under another name", result.stderr)
 
+    def test_create_agent_refuses_while_another_agent_stands_loaded(self):
+        """**create-agent.sh restarts the service only where no run stands**:
+        its service step restarts a running service so it takes the new
+        agent's groups, which would end every loaded run, so where `show`
+        names another agent under the base standing, the plan refuses naming
+        it before anything is made. With no run standing it goes on.
+        It is asked under --apply alone, `show` running as root, and the plan
+        says it is pending. Perturbations: drop the check and the run makes
+        m1 and restarts the service under the standing run; ask it in the plan
+        again and the plan reaches root's `show`."""
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        self.install_units(self.root / "installed" / "bin")
+        other = self.config / "other"
+        other.mkdir(mode=self.config.stat().st_mode & 0o7777)
+        self.env["LOADED_AGENTS"] = "other"
+        plan = self.create()
+        self.assertEqual(plan.returncode, 0, plan.stdout + plan.stderr)
+        self.assertIn("PENDING --apply: no agent under the base stands loaded (admin's show, as root)", plan.stdout)
+        self.assertFalse((self.root / "show-calls").exists(), "the plan asks no show")
+        result = self.create("--apply")
+        self.env.pop("LOADED_AGENTS")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertIn("the weaver-admin service's restart at the end of this run would end every loaded run, and "
+                      "other's show answered {\"kind\":\"state\",\"state\":\"idle\",\"constituents\":[4242]}, "
+                      "not unloaded: unload each, or read why its show did not answer, then rerun", result.stderr)
+        self.assertFalse([c for c in self.calls() if c[:2] in (["sudo", "useradd"], ["sudo", "systemctl"])], self.calls())
+        self.assertTrue((self.root / "show-calls").is_file())
+        self.reset_made()
+        result = self.create("--apply")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(["sudo", "systemctl", "try-restart", "weaver-admin.service"], self.calls())
+
     def test_create_agent_starts_the_admin_units_once_its_accounts_stand(self):
         """**create-agent.sh starts the units the stack laid**, after the
         accounts they name are made and joined to the agent's groups, and
@@ -6256,10 +6292,10 @@ esac
         self.assertIn("--workspace", build)
         self.assertNotIn("--exclude", build)
         self.assertIn("weaver-spu/cuda", build[-1])
-        # The eight members, the shell's busybox and applet list (#29), the
+        # The seven members, the shell's busybox and applet list (#29), the
         # loop runner's two files, the grant and its pycache folder, and the
         # admin service's two units.
-        self.assertEqual(result.stdout.count("NEW"), 16)
+        self.assertEqual(result.stdout.count("NEW"), 15)
         for shell_file in ("busybox ", "busybox.applets "):
             self.assertIn("  " + shell_file, result.stdout)
         self.assertIn("plan only. rerun with --install", result.stdout)
@@ -6375,7 +6411,7 @@ esac
         self.assertEqual(len(calls), 2)
         self.assertLess(calls[0], text.index('cargo test --release --locked'))
         self.assertLess(text.index('{ sudo -n true 2>/dev/null || sudo -v; } || die "--install needs sudo'), calls[1])
-        self.assertLess(calls[1], text.index('if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ]'))
+        self.assertLess(calls[1], text.index('if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ]'))
 
     def test_stack_plans_on_a_box_whose_systemd_is_not_running(self):
         # A systemctl client beside another init reaches no manager, so the box
@@ -6583,51 +6619,35 @@ esac
         install = run("--install")
         self.assertNotIn("sampling default", install.stdout + install.stderr)
 
-    def test_stack_refuses_a_trace_the_old_admin_recreated(self):
-        # Codex on #82: an admin before #62 recreated a lost trace root:root,
-        # which the new admin refuses at load and validate never sees, so the
-        # plan refuses it before the build, and the agent is recreated (the
-        # operator's ruling of 2026-10-08 on #1). Perturbation: drop the
-        # preflight, and the run reaches the build.
+    def test_stack_refuses_a_declaration_naming_the_retired_trace_sink(self):
+        # The trace's file retired with the relay, the record streaming to the
+        # weaver-admin service (#837), and the admin this installs refuses
+        # `trace-sink` as an unknown field at every verb, so the plan refuses
+        # it by name before the build, whatever its kind, naming the agent and
+        # the remedy, the declaration unchanged; the same declaration without
+        # it is not refused for it. Perturbation: drop trace-sink from the
+        # retired keys and the plan runs on to the build.
         decl = self.existing_territory / "agent.toml"
-        # A path holding a space and a substitution, which a TOML string
-        # carries and the printed command must quote, in the territory, where
-        # admin requires the sink (#99 area 2 review, N1).
-        trace = self.existing_territory / "a trace $(id).ndjson"
-        trace.write_text("")
-        trace.chmod(0o640)
-        decl.write_text(f'[state-store]\nengine = "sqlite"\n\n[trace-sink]\nkind = "file"\npath = "{trace}"\ncreate = true\n' + SAMPLING)
-        result = self.run_script("update-stack.sh")
-        self.assertEqual(result.returncode, 1, result.stdout)
-        # The facts and no command (the Planner's call on #82): what stands,
-        # what is required, and the remedy. Perturbation: print a command
-        # again, and a line starts with sudo.
-        for fact in ("uid 0", "group nobody-group", "mode 640", "regular file",
-                     "requires uid 0, group weaver-existing-trace, mode 640, a regular file and not a link",
-                     "Recreate existing with deploy/create-agent.sh after its take-down by "
-                     "deploy/HowToDeployANewAgent.md section 7"):
-            self.assertIn(fact, result.stderr)
-        self.assert_no_printed_root_command(result)
-        self.assertFalse(any(c[:2] == ["cargo", "build"] for c in self.calls()))
+        bare = decl.read_text()
+        self.assertNotIn("trace-sink", bare)
+        for table in ('[trace-sink]\nkind = "file"\npath = "/x/trace.ndjson"\ncreate = true\n',
+                      '[trace-sink]\nkind = "pipe"\npath = "/x/trace.pipe"\n',
+                      'trace-sink = { kind = "socket", path = "/x/trace.sock" }\n'):
+            with self.subTest(table=table):
+                source = table + bare if table.startswith("trace-sink =") else bare + "\n" + table
+                decl.write_text(source)
+                self.log.unlink(missing_ok=True)
+                result = self.run_script("update-stack.sh")
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"existing: its declaration {decl} carries trace-sink, retired by #837", result.stderr)
+                self.assertIn("Recreate existing with deploy/create-agent.sh after its take-down by "
+                              "deploy/HowToDeployANewAgent.md section 7", result.stderr)
+                self.assertEqual(decl.read_text(), source)
+                self.assertFalse(any(c[0] == "cargo" for c in self.calls()))
+        decl.write_text(bare)
         self.log.unlink(missing_ok=True)
-        self.env["TRACE_GROUP_AS"] = "weaver-existing-trace"
-        result = self.run_script("update-stack.sh")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("every file sink stands as the territory lays it out", result.stdout)
-        # The trace is empty, as a freshly provisioned one is, and still passes:
-        # its type is asked by predicate, never by stat's words for it.
-        self.assertEqual(trace.stat().st_size, 0)
-        # A link at the trace's path is given no command, chown and chmod
-        # following a link to whatever it names. Perturbation: give it the
-        # re-lay command, and this fails.
-        target = self.root / "agents" / "elsewhere"
-        target.write_text("")
-        trace.unlink()
-        trace.symlink_to(target)
-        result = self.run_script("update-stack.sh")
-        self.assertEqual(result.returncode, 1, result.stdout)
-        self.assertIn("not a regular file", result.stderr)
-        self.assert_no_printed_root_command(result)
+        control = self.run_script("update-stack.sh")
+        self.assertNotIn("trace-sink", control.stderr)
 
     def test_stack_runs_the_fetched_copy_after_its_fast_forward(self):
         # Codex on #82: the checks run from the copy that started, so a
@@ -7478,26 +7498,12 @@ esac
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("every territory a root names stands as admin judges it", result.stdout)
 
-    def test_the_plan_refuses_a_sink_or_a_link_admin_would_refuse(self):
-        """A sink whose directory is not the canonical territory, and a link
-        at the territory or at `save-points/`, refuse by name before anything
-        is built (#99 area 2 review, N1); the sink is drift, rewritten by hand
-        with sudoedit. Perturbation: drop the sink comparison and the plan
-        runs on."""
+    def test_the_plan_refuses_a_link_admin_would_refuse(self):
+        """A link at the territory or at `save-points/` refuses by name
+        before anything is built (#99 area 2 review, N1). Perturbation: drop
+        either link check and the plan runs on."""
         territory = self.existing_territory
         decl = territory / "agent.toml"
-        link = self.root / "agents-link"
-        link.symlink_to(self.root / "agents")
-        for sink in (self.root / "elsewhere" / "trace.ndjson", link / "weaver-existing" / "trace.ndjson"):
-            with self.subTest(sink=str(sink)):
-                decl.write_text(f'[state-store]\nengine = "sqlite"\n\n[trace-sink]\nkind = "file"\npath = "{sink}"\n' + SAMPLING)
-                self.log.unlink(missing_ok=True)
-                result = self.run_script("update-stack.sh")
-                self.assertEqual(result.returncode, 1, result.stdout)
-                self.assertIn(f"its trace sink {sink} does not stand in its canonical territory {territory.resolve()}",
-                              result.stderr)
-                self.assertIn(f"with sudoedit {decl}", result.stderr)
-                self.assertFalse([c for c in self.calls() if c[:2] == ["cargo", "build"]], self.calls())
         decl.write_text('[state-store]\nengine = "sqlite"\n' + SAMPLING)
         (territory / "save-points").rmdir()
         (territory / "save-points").symlink_to(self.root)
@@ -7515,31 +7521,33 @@ esac
 
     def test_the_verify_load_must_answer_the_idle_state(self):
         """**The verify step reads the load's answer** (#99 area 2 review,
-        N5): a load admin refuses after the harness wrote `load` naming its
-        composer leaves the sink grown and the unload answering unloaded, and
-        still rolls the install back, naming the answer; a load answering
-        idle verifies. Perturbation: call `admin_answer load` without reading
-        its answer again and the refused load reports the box current."""
+        N5): a load admin refuses rolls the install back, naming the answer;
+        a load answering idle verifies. Perturbation: call `admin_answer load`
+        without reading its answer again and the refused load reports the box
+        current."""
         territory = self.existing_territory.resolve()
-        sink = territory / "trace.ndjson"
-        (territory / "agent.toml").write_text(
-            f'[state-store]\nengine = "sqlite"\n\n[trace-sink]\nkind = "file"\npath = "{sink}"\n' + SAMPLING)
+        (territory / "agent.toml").write_text('[state-store]\nengine = "sqlite"\n' + SAMPLING)
         (self.root / "installed").mkdir(exist_ok=True)
         admin = self.root / "fixture-admin"
         for answer, verified in (('{"kind":"refused","reason":"no_residency"}', False),
                                  ('{"kind":"state","state":"idle"}', True)):
             with self.subTest(answer=answer):
+                # `show` names the run only after a load stood it, so the
+                # restart's check before the install finds none standing.
+                loaded = self.root / "admin-loaded"
+                loaded.unlink(missing_ok=True)
+                stands = "touch '%s'; " % loaded if verified else ""
                 admin.write_text(
                     "#!/bin/sh\n"
                     "case \"$1\" in\n"
                     "  validate) echo '{\"kind\":\"validated\"}' ;;\n"
-                    "  unload) echo '{\"kind\":\"state\",\"state\":\"unloaded\"}' ;;\n"
-                    f"  load) echo '{{\"kind\":\"load\",\"payload\":{{\"composer\":\"x\"}}}}' >> '{sink}'\n"
-                    f"        echo '{answer}' ;;\n"
+                    f"  unload) rm -f '{loaded}'; echo '{{\"kind\":\"state\",\"state\":\"unloaded\"}}' ;;\n"
+                    f"  load) {stands}echo '{answer}' ;;\n"
+                    f"  show) if [ -e '{loaded}' ]; then echo '{{\"kind\":\"state\",\"state\":\"idle\",\"constituents\":[4242]}}';\n"
+                    "        else echo '{\"kind\":\"state\",\"state\":\"unloaded\"}'; fi ;;\n"
                     "  *) exit 2 ;;\n"
                     "esac\n")
                 admin.chmod(0o755)
-                sink.unlink(missing_ok=True)
                 self.log.unlink(missing_ok=True)
                 shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
                 self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_ADMIN=str(admin))
@@ -7552,32 +7560,50 @@ esac
                     self.assertIn(f"the verify load answered {answer}, not the idle state", result.stderr)
                     self.assertNotIn("the box is at", result.stdout)
 
-    def test_the_verify_step_reads_no_line_of_a_pipe_sink(self):
-        """**A pipe sink is verified by the load's answer and named as such**
-        (#99 area 2 review, K6): neither a line count nor the load event is
-        read from it, so a box holding one is not rolled back at every
-        install. Perturbation: verify every sink as a file again and the
-        install rolls back on "is not a regular file"."""
+    def test_the_verify_step_judges_the_load_by_show_and_reads_no_record(self):
+        """**The verify load is judged by admin's answer alone** (the
+        operator's ruling of 2026-12-19): the record streams to the
+        weaver-admin service, so no trace file is read and none need stand; a
+        load answering idle whose `show` names its constituents verifies, and
+        one whose `show` names none, or answers unloaded, rolls back naming
+        the answer. Perturbation: drop the `show` check and the second and
+        third cases report the box current."""
         territory = self.existing_territory.resolve()
-        fifo = territory / "trace.pipe"
-        os.mkfifo(fifo)
-        (territory / "agent.toml").write_text(
-            f'[state-store]\nengine = "sqlite"\n\n[trace-sink]\nkind = "pipe"\npath = "{fifo}"\n' + SAMPLING)
+        (territory / "agent.toml").write_text('[state-store]\nengine = "sqlite"\n' + SAMPLING)
         (self.root / "installed").mkdir(exist_ok=True)
         admin = self.root / "fixture-admin"
-        admin.write_text("#!/bin/sh\n"
-                         "case \"$1\" in\n"
-                         "  validate) echo '{\"kind\":\"validated\"}' ;;\n"
-                         "  unload) echo '{\"kind\":\"state\",\"state\":\"unloaded\"}' ;;\n"
-                         "  load) echo '{\"kind\":\"state\",\"state\":\"idle\"}' ;;\n"
-                         "  *) exit 2 ;;\n"
-                         "esac\n")
-        admin.chmod(0o755)
-        self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_ADMIN=str(admin))
-        result = self.run_script("update-stack.sh", "--install")
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("its pipe sink is not a file a line count reads", result.stdout)
-        self.assertIn("the box is at", result.stdout)
+        for shown, verified in (('{"kind":"state","state":"idle","constituents":[4242,4243]}', True),
+                                ('{"kind":"state","state":"idle"}', False),
+                                ('{"kind":"state","state":"unloaded"}', False)):
+            with self.subTest(shown=shown):
+                # `show` answers SHOWN only after the load, and unloaded before
+                # it, so the restart's check before the install finds none.
+                loaded = self.root / "admin-loaded"
+                loaded.unlink(missing_ok=True)
+                admin.write_text("#!/bin/sh\n"
+                                 "case \"$1\" in\n"
+                                 "  validate) echo '{\"kind\":\"validated\"}' ;;\n"
+                                 f"  unload) rm -f '{loaded}'; echo '{{\"kind\":\"state\",\"state\":\"unloaded\"}}' ;;\n"
+                                 f"  load) touch '{loaded}'; echo '{{\"kind\":\"state\",\"state\":\"idle\"}}' ;;\n"
+                                 f"  show) if [ -e '{loaded}' ]; then echo '{shown}';\n"
+                                 "        else echo '{\"kind\":\"state\",\"state\":\"unloaded\"}'; fi ;;\n"
+                                 "  *) exit 2 ;;\n"
+                                 "esac\n")
+                admin.chmod(0o755)
+                self.log.unlink(missing_ok=True)
+                shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+                self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_ADMIN=str(admin))
+                result = self.run_script("update-stack.sh", "--install")
+                self.assertFalse(list(territory.glob("*.ndjson")))
+                if verified:
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn(f"existing     loaded: {shown}", result.stdout)
+                    self.assertIn("the box is at", result.stdout)
+                else:
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn(f"show after the verify load answered {shown}, not a run with its constituents named",
+                                  result.stderr)
+                    self.assertNotIn("the box is at", result.stdout)
 
     def test_stack_updates_a_box_with_no_agent(self):
         """**A stack with no agent root is updated all the same** (#39): the
@@ -7672,7 +7698,7 @@ esac
         # An unchanged engine plans unchanged and the box is current.
         self.install_libraries("a")
         installed = self.root / "installed"
-        for member in ("worker", "weaver-admin", "weaver-trace-relay", "weaver-gate", "weaver-spu", "weaver-state",
+        for member in ("worker", "weaver-admin", "weaver-gate", "weaver-spu", "weaver-state",
                        "weaver-loop-launch", "weaver-admin-service"):
             installed.joinpath(member).write_text("fixture artifact " + member)
         installed.joinpath("busybox").write_text("fixture busybox")
@@ -7698,7 +7724,7 @@ esac
         and the box is not current."""
         self.install_libraries("a")
         installed = self.root / "installed"
-        for member in ("worker", "weaver-admin", "weaver-trace-relay", "weaver-gate", "weaver-spu", "weaver-state",
+        for member in ("worker", "weaver-admin", "weaver-gate", "weaver-spu", "weaver-state",
                        "weaver-loop-launch", "weaver-admin-service"):
             installed.joinpath(member).write_text("fixture artifact " + member)
         installed.joinpath("busybox").write_text("fixture busybox")
@@ -9739,7 +9765,7 @@ esac
                         text.index('lay_loop "$REPO/loop-runner"'))
 
     TUPLE_KEYS = ["commit", "toolchain", "features", "engine", "engine-source", "engine-vendored", "nvcc",
-                  "ccbin", "member.worker", "member.weaver-admin", "member.weaver-trace-relay", "member.weaver-gate",
+                  "ccbin", "member.worker", "member.weaver-admin", "member.weaver-gate",
                   "member.weaver-spu", "member.weaver-state", "member.weaver-loop-launch", "member.weaver-admin-service",
                   "member.busybox", "member.busybox.applets",
                   "library.libggml.so.0.9.1", "library.libllama.so.0.0.1",
@@ -10112,7 +10138,8 @@ esac
     def window_admin(self, extra=""):
         """A stand-in admin for the install window: each verb logged with
         whether the connector's rule stands at its name, unload and load
-        answering their states, validate validated. EXTRA runs first."""
+        answering their states, show a run with one constituent after a load
+        and unloaded otherwise, validate validated. EXTRA runs first."""
         rule = self.root / "etc" / "sudoers.d" / "weaver-existing"
         admin = self.root / "fixture-admin"
         admin.write_text(
@@ -10123,15 +10150,14 @@ esac
             "  validate) echo '{\"kind\":\"validated\"}' ;;\n"
             "  unload) echo \"${UNLOAD_ANSWER:-{\\\"kind\\\":\\\"state\\\",\\\"state\\\":\\\"unloaded\\\"}}\" ;;\n"
             "  load) echo '{\"kind\":\"state\",\"state\":\"idle\"}' ;;\n"
+            "  show) if grep -v '^show ' \"$ADMIN_CALLS\" | tail -n 1 | grep -q '^load '; then\n"
+            "          echo '{\"kind\":\"state\",\"state\":\"idle\",\"constituents\":[4242]}'\n"
+            "        else unloaded='{\"kind\":\"state\",\"state\":\"unloaded\"}'; echo \"${SHOW_ANSWER:-$unloaded}\"; fi ;;\n"
             "  *) exit 2 ;;\n"
             "esac\n")
         admin.chmod(0o755)
         territory = self.existing_territory.resolve()
-        fifo = territory / "trace.pipe"
-        if not fifo.exists():
-            os.mkfifo(fifo)
-        (territory / "agent.toml").write_text(
-            f'[state-store]\nengine = "sqlite"\n\n[trace-sink]\nkind = "pipe"\npath = "{fifo}"\n' + SAMPLING)
+        (territory / "agent.toml").write_text('[state-store]\nengine = "sqlite"\n' + SAMPLING)
         (self.root / "installed").mkdir(exist_ok=True)
         rule.write_text("weaver-existing-admincon ALL=(root) NOPASSWD: /fixture\n")
         self.admin_calls = self.root / "admin-calls"
@@ -10373,7 +10399,7 @@ esac
             f": > '{self.root / 'signalled'}'; "
             "kill -TERM -- -$(ps -o pgid= -p $$ | tr -d ' '); sleep 5; fi\n")
         installed = self.root / "installed"
-        for member in ("worker", "weaver-admin", "weaver-trace-relay", "weaver-gate",
+        for member in ("worker", "weaver-admin", "weaver-gate",
                        "weaver-spu", "weaver-state", "weaver-loop-launch", "weaver-admin-service"):
             installed.joinpath(member).write_text("fixture artifact " + member)
         installed.joinpath("busybox").write_text("fixture busybox")
@@ -10451,7 +10477,8 @@ esac
                       "step 5 (weaver-admin-Spec sections 2 and 4, 3.0 S0 x restore and outcome row 6; weaver-types-Spec section 2)",
                       "step 5b (weaver-admin-Spec section 9; weaver-gate-world-contract sections 1 and 2)",
                       "step 6b (weaver-admin-Spec section 9, 3.0 outcome row 2; #99 K5)",
-                      "step 8 (#99 N1, N5)", "step 8b (#99 H5, closed by #108)",
+                      "step 8 (#99 N1, N5)",
+                      "step 8b (weaver-admin-operator-contract section 8.1; the operator's ruling of 2026-12-19)",
                       "step 9 (HowToDeployANewAgent.md section 7)"):
             self.assertIn(f"== {label}:", result.stdout)
 
@@ -10476,23 +10503,23 @@ esac
     def test_lifecycle_the_sole_force_concludes_by_its_row(self):
         # The healthy sole force (step 6) takes its leave save point, so by
         # weaver-admin-Spec 3.0's outcome row 6 it publishes a line arrived
-        # at the leave, closes the marker Closed, and the next load records
-        # no reset, its lineage the new line; the unload event is forced
-        # (I2). Perturbation: put back step 6's "the marker forced; no new
-        # manifest line", and this fails.
+        # at the leave and closes the marker Closed. The forced unload event
+        # (I2) and the next load's lineage and absent reset are the record's,
+        # which streams to Weaver Web and which no verifier reads (the
+        # operator's ruling of 2026-12-19), so they are said, not checked.
+        # Perturbation: put back step 6's "the marker forced; no new manifest
+        # line", and this fails.
         result = self.lifecycle()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("unloaded; the marker closed; the unload event forced; "
-                      "a manifest line arrived leave (SP_F)", result.stdout)
-        self.assertIn("load idle; no reset; its lineage SP_F", result.stdout)
+        self.assertIn("unloaded; the marker closed; a manifest line arrived leave (SP_F)", result.stdout)
+        self.assertIn("load idle; its lineage (SP_F) and no reset are in the record, not read here", result.stdout)
         self.assertNotIn("the marker forced; the unload event forced; no new manifest line",
                          result.stdout)
         script = (self.repo / "deploy" / "verify-lifecycle.sh").read_text()
         body = script[script.index("step_6() {"):script.index("step_6b() {")]
         for check in ('expect_marker "$RUN" closed',
                       'expect_eq "the line arrived at the leave" leave "$(manifest_field last 2)"',
-                      'expect_eq "the load carries no reset" absent',
-                      'expect_at "the lineage is the new line" "$spf"'):
+                      'in_record "the load\'s lineage naming $spf, with no reset"'):
             self.assertIn(check, body)
         self.assertNotIn("forced-unload", body)
 
@@ -10530,7 +10557,8 @@ esac
         result = self.lifecycle()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("== step 8 (#99 N1, N5): a root naming a declaration-directory", result.stdout)
-        self.assertIn("== step 8b (#99 H5, closed by #108):", result.stdout)
+        self.assertIn("== step 8b (weaver-admin-operator-contract section 8.1; the operator's ruling of 2026-12-19):",
+                      result.stdout)
         self.assertIn("validate refuses config_invalid naming declaration-directory", result.stdout)
         self.assertIn("the plan exits 1 before any build, refusing m1 by name for its declaration-directory",
                       result.stdout)
@@ -10606,7 +10634,7 @@ esac
             ("reserved name gatecon", {}, None, ["--agent", "gatecon"], "'gatecon' is reserved"),
             ("reserved name stack", {}, None, ["--agent", "stack"], "'stack' is reserved"),
             ("existing root", {}, "root", [], "already exists"),
-            ("existing account", {"COLLISION": "weaver-m1-relay"}, None, [], "the account weaver-m1-relay already exists"),
+            ("existing account", {"COLLISION": "weaver-m1-state"}, None, [], "the account weaver-m1-state already exists"),
             ("existing group", {"COLLISION_GROUP": "weaver-m1-admin"}, None, [], "the group weaver-m1-admin already exists"),
             ("existing folder", {}, "folder", [], "already exists"),
             ("root", {"FIXTURE_UID": "0"}, None, [], "not as root"),
@@ -10678,7 +10706,7 @@ esac
         # Both create-agent.sh lines, the plan's and the apply's, carry it.
         self.assertEqual(out.count("$ deploy/create-agent.sh m1 --root-operator --artifact"), 2, out)
         for said in ("operator        root, by --root-operator (#576)",
-                     "root holds none of weaver-m1, weaver-m1-trace, weaver-m1-state, weaver-m1-admin and weaver-m1-gate",
+                     "root holds none of weaver-m1, weaver-m1-state, weaver-m1-admin and weaver-m1-gate",
                      "allowed-uids = [0] in", "root joins no group (#576)",
                      "allowed-uids = [<weaver-admincon's uid>] (the perturbation",
                      "validated, by admin's exemption of uid 0 from the reach judgment",
@@ -10688,7 +10716,7 @@ esac
                      "as root (#576): the refusal reads the root's key"):
             self.assertIn(said, out)
         self.assertNotIn("gpasswd", out)
-        self.assertNotIn("holds weaver-m1-trace, weaver-m1-state and weaver-m1-admin and not", out)
+        self.assertNotIn("root holds weaver-m1-state and weaver-m1-admin and neither", out)
         self.assertNotIn("--system", out)
         self.assertFalse([c for c in self.calls() if c[0] in ("sudo", "runuser", "as-root")], self.calls())
         kept = self.lifecycle("--root-operator", "--keep")
@@ -11105,7 +11133,7 @@ print("Red, yellow and blue.")
                         f'printf \'["tee", "%s"]\\n\' "$l" >> {log}\n'),
                 ("gpasswd", f'#!/bin/sh\nprintf \'["gpasswd", "%s", "%s", "%s"]\\n\' "$1" "$2" "$3" >> {log}\n'),
                 ("id", '#!/bin/sh\ncase "$1 $2" in\n"-u weaver-gatecon") echo 111 ;;\n"-u weaver-admincon") echo 222 ;;\n'
-                       '"-Gn root") echo root ;;\n"-Gn op") echo "op weaver-m1-trace" ;;\n*) exit 1 ;;\nesac\n'),
+                       '"-Gn root") echo root ;;\n"-Gn op") echo "op weaver-m1-state" ;;\n*) exit 1 ;;\nesac\n'),
                 ("weaver-admin", f'#!/bin/sh\nprintf \'["admin", "%s"]\\n\' "$1" >> {log}\n'
                                  f'n=$(grep -c \'"admin", "validate"\' {log})\n'
                                  'case "$1" in\n'
@@ -11128,7 +11156,7 @@ print("Red, yellow and blue.")
         self.functions = lifecycle_functions(
             script, "begin_step", "end_step", "fail", "pass", "measured", "json_at", "json_req", "expect_at",
             "ask", "ask_named", "expect_kind", "answered_state", "holds_group", "restore_rule", "restore_now",
-            "identity_recalls", "turn_as", "turn", "step_5b")
+            "in_record", "turn_as", "turn", "step_5b")
 
     def run_step(self, root_mode):
         self.decl.write_text(self.original)
@@ -11138,14 +11166,12 @@ print("Red, yellow and blue.")
                    + f"ROOT_OPERATOR={1 if root_mode else 0}; APPLY=1; A=m1; AU=weaver-m1; RESTORE=(); RUN=\"\"\n"
                    + "GATECON=weaver-gatecon; ADMINCON=weaver-admincon; SP_A_NAME=spa; SP_A_DIG=DIGA\n"
                    + (f"OPERATOR=root; OPERATOR_UID=0\n" if root_mode else "OPERATOR=op; OPERATOR_UID=12345\n")
-                   + f"DECL={q(self.decl)}; TRACE=/none; CHECKOUT={q(self.root)}; LOGDIR={q(self.root)}\n"
+                   + f"DECL={q(self.decl)}; CHECKOUT={q(self.root)}; LOGDIR={q(self.root)}\n"
                    + f"ADMIN={q(self.bin_dir / 'weaver-admin')}; ADMIN_BASE=/base\n"
                    + 'say() { :; }\nplan() { :; }\nrun_line() { :; }\nwant() { :; }\n'
                    + f'expect_eq() {{ printf \'["check", "%s", "%s", "%s"]\\n\' "$1" "$2" "$3" >> {q(self.calls)}; }}\n'
-                   + 'expect_state() { :; }\nexpect_lay() { :; }\ntrace_lines() { echo 0; }\nmanifest_field() { echo x; }\n'
-                   + "events_since() { echo '{\"kind\":\"message.system\",\"payload\":{}}'; }\n"
-                   + "last_event() { echo '{\"kind\":\"load\",\"run\":\"r1\",\"payload\":{\"declaration\":\"d\","
-                     "\"boundary\":\"b\",\"lineage\":{\"save_point\":\"x\",\"named_at_restore\":false}}}'; }\n"
+                   + 'expect_state() { :; }\nexpect_lay() { :; }\nmanifest_field() { echo x; }\n'
+                   + "marker() { echo '{\"run\":\"r1\",\"state\":\"open\"}'; }\n"
                    + self.functions + "step_5b\necho FINISHED\n")
         env = {**os.environ, "PATH": str(self.bin_dir) + os.pathsep + os.environ["PATH"], "CALLS": str(self.calls),
                "DECL": str(self.decl)}
@@ -11246,13 +11272,13 @@ class LifecycleRootModeGroupsAndShowTests(unittest.TestCase):
         return run, self.calls.read_text().splitlines() if self.calls.exists() else []
 
     def test_root_holds_none_of_the_agent_s_groups(self):
-        # Perturbations: read the operator's three groups in root mode, or
-        # leave one of the five unread, and a case below fails.
+        # Perturbations: read the operator's two groups in root mode, or
+        # leave one of the four unread, and a case below fails.
         run, _ = self.run_fn(True, "expect_operator_groups", root="root")
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
-        for g in ("weaver-m1", "weaver-m1-trace", "weaver-m1-state", "weaver-m1-admin", "weaver-m1-gate"):
+        for g in ("weaver-m1", "weaver-m1-state", "weaver-m1-admin", "weaver-m1-gate"):
             self.assertIn(f"PASS test: root does not hold {g}", run.stdout)
-        for held in ("weaver-m1", "weaver-m1-trace", "weaver-m1-state", "weaver-m1-admin", "weaver-m1-gate"):
+        for held in ("weaver-m1", "weaver-m1-state", "weaver-m1-admin", "weaver-m1-gate"):
             with self.subTest(held=held):
                 run, _ = self.run_fn(True, "expect_operator_groups", root=f"root {held}")
                 self.assertEqual(run.returncode, 1, run.stdout)
@@ -11261,17 +11287,23 @@ class LifecycleRootModeGroupsAndShowTests(unittest.TestCase):
         self.assertEqual(run.returncode, 1, run.stdout)
         self.assertIn("found:    unreadable", run.stderr)
 
-    def test_the_operator_holds_three_groups_and_not_the_agent_s(self):
-        run, _ = self.run_fn(False, "expect_operator_groups", op="op weaver-m1-trace weaver-m1-state weaver-m1-admin")
+    def test_the_operator_holds_two_groups_and_not_the_agent_s(self):
+        # No trace group is laid (weaver-admin-Spec section 4), so the
+        # operator holds the state and access groups. Perturbation: count a
+        # third group again, and the first case fails.
+        run, _ = self.run_fn(False, "expect_operator_groups", op="op weaver-m1-state weaver-m1-admin")
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+        run, _ = self.run_fn(False, "expect_operator_groups", op="op weaver-m1-state")
+        self.assertEqual(run.returncode, 1, run.stdout)
+        self.assertIn("op holds the state and access groups", run.stderr)
         run, _ = self.run_fn(False, "expect_operator_groups",
-                             op="op weaver-m1 weaver-m1-trace weaver-m1-state weaver-m1-admin")
+                             op="op weaver-m1 weaver-m1-state weaver-m1-admin")
         self.assertEqual(run.returncode, 1, run.stdout)
         self.assertIn("op does not hold weaver-m1", run.stderr)
         # The operator does not dial the gate, so it holds no gate group.
         # Perturbation: drop the gate group's check, and this passes.
         run, _ = self.run_fn(False, "expect_operator_groups",
-                             op="op weaver-m1-trace weaver-m1-state weaver-m1-admin weaver-m1-gate")
+                             op="op weaver-m1-state weaver-m1-admin weaver-m1-gate")
         self.assertEqual(run.returncode, 1, run.stdout)
         self.assertIn("op does not hold weaver-m1-gate", run.stderr)
 
@@ -15099,54 +15131,104 @@ class LifecycleOperatorShowTests(unittest.TestCase):
         self.assertIn("show as the operator answers", result.stderr)
 
 
-class LifecycleEnvelopeFieldTests(unittest.TestCase):
-    """**verify-lifecycle.sh reads an envelope field from the envelope** (the
-    full run of 2026-10-13, stopped in step 2): weaver-trace-Spec section 3
-    flattens `Envelope` into the event's top level, so `run`, `session` and
-    the rest stand beside `payload`, never inside it. `json_at` answers
-    `absent` for a missing path, so a read of `payload.run` handed the run
-    marker's check the string `absent`. The envelope's fields are read from
-    the Spec's `Envelope` struct, and every `json_at` read of a load event
-    (`$load` or `$(last_event load)`) is checked for one of them under
-    `payload.`. The pin is scoped to the load event because another kind's
-    payload may carry a field of the same name as its own (a save point's
-    payload carries `run`, `sequence` and `turn`), which a check may read
-    rightly; the load's payload carries none of them. The first load's read
-    of the run is lifted and run against an event of that shape.
-    Perturbation: put `payload.run` back at the six `RUN=` lines and the
-    static pin names them and the lifted read answers `absent`."""
+class LifecycleRecordUnreadTests(unittest.TestCase):
+    """**verify-lifecycle.sh reads no record** (the operator's ruling of
+    2026-12-19): the worker's record streams to the weaver-admin service and
+    on to Weaver Web, and a verifier reading the feed would take Weaver Web's
+    trace connection. No line of code reads a trace file, an event or the
+    feed, every run is read from the run marker admin writes, and what only
+    the record carries is said by `in_record`, a MEASURED line. Perturbation:
+    put a `last_event load` read back in any step, read RUN from anything but
+    the marker, or let `in_record` print a PASS, and a case fails."""
 
     def setUp(self):
         self.script = (DEPLOY / "verify-lifecycle.sh").read_text()
-        spec = (DEPLOY.parent / "docs/crates/weaver-trace/weaver-trace-Spec.md").read_text()
-        body = re.search(r"pub struct Envelope \{(.*?)\n\}", spec, re.S)
-        self.assertIsNotNone(body, "the Spec's Envelope struct")
-        self.fields = re.findall(r"pub (\w+):", body.group(1))
-        self.assertIn("run", self.fields)
-        self.assertIn("monotonic_ns", self.fields)
+        self.code = [l for l in self.script.splitlines() if not l.lstrip().startswith("#")]
 
-    def test_no_read_of_a_load_event_takes_an_envelope_field_from_its_payload(self):
-        reader = (r'(?:json_(?:at|req \w+)|expect_at "[^"]*" "[^"]*")'
-                  r' "(?:\$load|\$\(last_event load\))" ')
-        under = re.compile(reader + r'"?payload\.(' + "|".join(self.fields) + r")\b")
-        reads = [line for line in self.script.splitlines() if re.search(reader, line)]
-        self.assertGreaterEqual(len(reads), 6, "the load event's reads")
-        found = [f"{n}: {line.strip()}" for n, line in enumerate(self.script.splitlines(), 1)
-                 if under.search(line)]
-        self.assertEqual(found, [], "an envelope field read under a load event's payload")
+    def test_no_line_of_code_reads_the_record(self):
+        found = [l.strip() for l in self.code
+                 if re.search(r"\$TRACE\b|events_since|last_event|trace_lines|--sink|unseeded_turn|identity_recalls", l)]
+        self.assertEqual(found, [], "a read of the record")
+        # The trace's file and door are named only to find them absent.
+        named = [l.strip() for l in self.code if "trace.ndjson" in l or "trace.sock" in l]
+        self.assertTrue(named)
+        self.assertEqual([l for l in named if "absent" not in l and "no trace" not in l], [], named)
 
-    def test_the_first_loads_run_is_read_from_the_envelope(self):
-        lines = [line.strip() for line in self.script.splitlines()
-                 if line.strip().startswith('json_req RUN "$load"')]
-        self.assertTrue(lines, "the RUN reads")
-        event = json.dumps({"kind": "load", "run": "r-envelope", "sequence": 0, "session": "s-1",
-                            "subsystem": "admin", "wall_ms": 1, "monotonic_ns": 1,
-                            "payload": {"boundary": "b", "cause": {"uid": 0}, "declaration": "d"}})
+    def test_every_run_is_read_from_the_marker(self):
+        reads = [l.strip() for l in self.code if l.strip().startswith("json_req RUN ")]
+        self.assertGreaterEqual(len(reads), 7, "steps 2, 4, 5, 5b, 6, 6b and 7")
+        self.assertEqual(set(reads), {'json_req RUN "$(marker)" run "the run marker names the load\'s run"'}, reads)
         program = (lifecycle_functions(self.script, "fail", "json_at", "json_req")
-                   + f"load={shlex.quote(event)}\n" + lines[0] + '\nprintf "%s\\n" "$RUN"\n')
+                   + "marker() { printf '%s\\n' '{\"run\":\"r-marker\",\"state\":\"open\"}'; }\n"
+                   + reads[0] + '\nprintf "%s\\n" "$RUN"\n')
         result = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout.strip(), "r-envelope")
+        self.assertEqual(result.stdout.strip(), "r-marker")
+
+    def test_a_fact_of_the_record_is_said_and_not_checked(self):
+        steps = re.findall(r"\nstep_(\w+)\(\) \{(.*?)\n\}\n", self.script, re.S)
+        said = sorted(name for name, body in steps if "in_record " in body)
+        self.assertEqual(said, ["2", "3", "4", "5", "5b", "6", "7"])
+        program = (lifecycle_functions(self.script, "measured", "in_record")
+                   + 'STEP_LABEL="step 4 (test)"\nin_record "the load\'s lineage"\n')
+        result = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout,
+                         "   MEASURED step 4 (test): in the record, which streams to Weaver Web and is not "
+                         "read here: the load's lineage\n")
+
+
+class LifecycleStep2ConstituentTests(unittest.TestCase):
+    """**Step 2 reads verify-load's constituents, not the record** (the
+    operator's ruling of 2026-12-19): verify-load.sh prints each constituent
+    `show` names as `constituent <pid>  <comm>  <account>  in <leaf> beneath
+    the agent's scope`, the worker's leaf worker/run and the member's
+    constituents. Step 2's two checks, lifted from the script, run against
+    that output: both lines pass, and a missing member, a worker in the
+    member's leaf, or a member line read as the worker's fails. Perturbation:
+    drop the leaf from the worker's pattern and the misplaced worker passes;
+    drop the anchor on the account's end and the member's line stands in for
+    the worker's."""
+
+    WORKER = "   constituent 4242  weaver-worker  weaver-m1  in worker/run beneath the agent's scope"
+    MEMBER = "   constituent 4243  weaver-state  weaver-m1-state  in constituents beneath the agent's scope"
+
+    def setUp(self):
+        script = (DEPLOY / "verify-lifecycle.sh").read_text()
+        body = script[script.index("step_2() {"):script.index("\nstep_3() {")]
+        lines = body.splitlines()
+        checks = [lines[i] + "\n" + lines[i + 1] for i, l in enumerate(lines)
+                  if l.strip().startswith('expect_eq "verify-load finds the')]
+        self.assertEqual(len(checks), 2, checks)
+        self.checks = "\n".join(checks)
+        self.functions = lifecycle_functions(script, "fail", "pass", "expect_eq")
+
+    def run_checks(self, *printed):
+        scratch = tempfile.TemporaryDirectory(prefix="weaver-lifecycle-2-")
+        self.addCleanup(scratch.cleanup)
+        out = Path(scratch.name) / "step2-verify-load.log"
+        out.write_text("\n== verify-load m1\n" + "".join(l + "\n" for l in printed) + "\n== m1 verified\n")
+        program = ("set -euo pipefail\n" + 'STEP_LABEL="step 2 (test)"; AU=weaver-m1\n'
+                   + f"out={shlex.quote(str(out))}\n" + self.functions + self.checks + "\necho CHECKED\n")
+        return subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
+
+    def test_the_worker_and_the_member_in_their_leaves_pass(self):
+        result = self.run_checks(self.WORKER, self.MEMBER)
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("CHECKED", result.stdout)
+
+    def test_a_missing_or_misplaced_constituent_fails(self):
+        for case, printed, said in (
+                ("no member", (self.WORKER,), "verify-load finds the member in constituents"),
+                ("the worker in the member's leaf", (self.WORKER.replace("worker/run", "constituents"), self.MEMBER),
+                 "verify-load finds the worker in worker/run"),
+                ("the member's account in the worker's leaf", (self.MEMBER.replace("constituents", "worker/run"),),
+                 "verify-load finds the worker in worker/run")):
+            with self.subTest(case=case):
+                result = self.run_checks(*printed)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(said, result.stderr)
+                self.assertNotIn("CHECKED", result.stdout)
 
 
 class LifecycleRequiredReadTests(unittest.TestCase):
@@ -15311,17 +15393,16 @@ class LifecycleRoomCountTests(unittest.TestCase):
 
 
 class LifecycleForcedLogTests(unittest.TestCase):
-    """**Step 6b reads admin's own writes to admin.log, not the file's
-    growth** (the second full run, 2026-10-13): the force on the drifted
-    territory writes no line of admin's (3.0 outcome row 2), but it ends the
-    worker, and the trace relay, holding the descriptor admin handed it at
-    the judged load, writes its `ended` line (weaver-admin-Spec section 8).
-    The check, lifted from the script as it ships with its helper, runs
-    against a log whose appended tail is (a) the relay's `ended` line alone,
-    which passes, and (b) an admin verb line, which fails naming it.
-    Perturbation: put back the file-size comparison and (a) fails."""
+    """**Step 6b reads every line appended to admin.log** (3.0 outcome row
+    2): the force on the drifted territory writes no line of admin's, and
+    nothing else writes admin.log, no relay standing. The check, lifted from
+    the script as it ships with its helper, runs against a log whose
+    appended tail is (a) nothing, which passes, (b) an admin verb line and
+    (c) a line of the retired relay's shape, each of which fails naming it.
+    Perturbation: let a relay line through again and (c) passes; compare
+    nothing and (b) passes."""
 
-    RELAY = ('{"actor":"relay","agent":"m1","boundary":"b","detail":"the worker exited",'
+    RELAY = ('{"actor":"relay","agent":"m1","detail":"the worker exited",'
              '"event":"ended","wall_ms":2}')
     ADMIN = ('{"agent":"m1","command":"weaver-admin force-unload m1","outcome":"unloaded",'
              '"uid":1000,"verb":"force-unload","wall_ms":3}')
@@ -15346,24 +15427,30 @@ class LifecycleForcedLogTests(unittest.TestCase):
         self.assertEqual(len(checks), 1, checks)
         self.check = checks[0]
         self.functions = lifecycle_functions(script, "fail", "pass", "expect_eq", "file_size",
-                                             "not_relay_lines_since")
+                                             "lines_since")
 
     def run_check(self, appended):
         self.log.write_text(self.before)
         program = ("set -euo pipefail\n" + 'STEP_LABEL="step 6b (test)"\n'
                    + f"T={shlex.quote(str(self.territory))}\n" + self.functions
                    + 'size=$(file_size "$T/admin.log")\n'
-                   + f"printf '%s\\n' {shlex.quote(appended)} >>\"$T/admin.log\"\n"
+                   + (f"printf '%s\\n' {shlex.quote(appended)} >>\"$T/admin.log\"\n" if appended else "")
                    + self.check + "\necho CHECKED\n")
         env = {**os.environ, "PATH": str(self.bin_dir) + os.pathsep + os.environ["PATH"]}
         env.pop("BASH_ENV", None)
         return subprocess.run(["bash", "-c", program], env=env, text=True,
                               capture_output=True, timeout=20)
 
-    def test_the_relays_ended_line_alone_passes(self):
-        result = self.run_check(self.RELAY)
+    def test_no_line_passes(self):
+        result = self.run_check("")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("CHECKED", result.stdout)
+
+    def test_a_line_of_the_relays_shape_fails_naming_it(self):
+        result = self.run_check(self.RELAY)
+        self.assertEqual(result.returncode, 1, result.stdout)
+        self.assertIn("admin wrote no admin.log line", result.stderr)
+        self.assertIn('"actor":"relay"', result.stderr)
 
     def test_an_admin_verb_line_fails_naming_it(self):
         result = self.run_check(self.ADMIN)
@@ -15480,137 +15567,6 @@ class LifecycleBoxGroupsTests(unittest.TestCase):
         self.assertIn('expect_eq "$u holds no group outside what the box\'s account may hold" none', script)
 
 
-class LifecycleUnseededTurnTests(unittest.TestCase):
-    """**An unseeded agent's turn is read by the seeding's mark, not by the
-    kind** (the operator's live run of 2026-11-10 on a throwaway agent, which
-    stopped in step 2): the check refused any `message.system`, and the run's
-    one turn, answered, recorded `turn.started message.system message.user
-    message.assistant turn.closed`, the system message the loop's compiled
-    prompt, led into the first turn because nothing was seated
-    (Loops/basic-inference-loop.md section 6, ADP-4). A seeding is the
-    turnless `message.system` the identity door authors (weaver-harness-Spec
-    section 6.1), so `unseeded_turn` refuses a turnless one and asks the
-    bracket to be led by a `message.system` of the turn. The events are in
-    the envelope shape of the recorded trace
-    `crates/weaver-state/src/engine/recorded-karl.ndjson` (a turnless event
-    carries no `turn` key, sequences as strings), the run's own kinds and
-    order as the run printed them. Steps 4 and 5b asserted a recall after a
-    load, which the harness writes only for an identity answer that returns
-    events (weaver-trace-Spec section 3, `lifecycle.rs` skipping an empty
-    answer), so they now want none, read beside the load event so a read that
-    failed answers `unread` rather than an empty count (the self-check of
-    2026-11-10, which also asked for a broken bracket, an open never closed
-    and messages of a turn the bracket does not name to fail).
-    Perturbation: put back `"message.system" not in ks` and the run's shape
-    fails; drop the turnless test and the seeded shapes pass; drop the lead
-    test and a seated turn passes; drop the open-at-the-end test, the stray
-    close test or the bracket's own turn from the comparison and its case
-    passes; drop the load witness and a failed read answers `none`."""
-
-    def setUp(self):
-        self.script = (DEPLOY / "verify-lifecycle.sh").read_text()
-
-    @staticmethod
-    def event(kind, sequence, turn="t-1", **payload):
-        e = {"session": "s-vtest-1", "run": "2026-11-10T23:00:00.000Z-vtest1-0123456789abcdef",
-             "sequence": str(sequence), "kind": kind, "subsystem": "harness",
-             "wall_ms": 1794351600000 + sequence, "monotonic_ns": str(1000 * sequence)}
-        if turn is not None:
-            e["turn"] = turn
-        if payload:
-            e["payload"] = payload
-        return json.dumps(e, separators=(",", ":"), sort_keys=True)
-
-    def judge(self, name, events):
-        program = lifecycle_functions(self.script, name) + name + "\n"
-        run = subprocess.run(["bash", "-c", program], input="".join(e + "\n" for e in events),
-                             text=True, capture_output=True, timeout=20)
-        self.assertEqual(run.returncode, 0, run.stderr)
-        return run.stdout.strip()
-
-    def test_the_runs_unseeded_turn_reads_as_one(self):
-        ev = self.event
-        the_run = [ev("turn.started", 1), ev("message.system", 2), ev("message.user", 3),
-                   ev("message.assistant", 4), ev("turn.closed", 5)]
-        self.assertEqual(self.judge("unseeded_turn", the_run), "one unseeded turn")
-
-    def test_a_seeding_or_a_wrong_bracket_is_named(self):
-        ev = self.event
-        turn = [ev("turn.started", 5, "t-2"), ev("message.system", 6, "t-2"),
-                ev("message.user", 7, "t-2"), ev("message.assistant", 8, "t-2"),
-                ev("turn.closed", 9, "t-2")]
-        seeding = [ev("message.system", 1, None), ev("turn.started", 2),
-                   ev("message.assistant", 3), ev("turn.closed", 4)]
-        for name, events, found in (
-                ("a seeding, then a turn", seeding + turn,
-                 "message.system(turnless) turn.started message.assistant turn.closed turn.started"
-                 " message.system message.user message.assistant turn.closed"),
-                ("a turnless system message before the turn", [ev("message.system", 1, None)] + turn,
-                 "message.system(turnless) turn.started message.system message.user"
-                 " message.assistant turn.closed"),
-                ("a seated turn, no loop prompt",
-                 [ev("turn.started", 1), ev("message.user", 2), ev("message.assistant", 3),
-                  ev("turn.closed", 4)],
-                 "turn.started message.user message.assistant turn.closed"),
-                ("the loop prompt after the user", [ev("turn.started", 1), ev("message.user", 2),
-                                                    ev("message.system", 3), ev("message.assistant", 4),
-                                                    ev("turn.closed", 5)],
-                 "turn.started message.user message.system message.assistant turn.closed"),
-                ("a system message of another turn",
-                 [ev("turn.started", 1), ev("message.system", 2, "t-9"), ev("message.user", 3),
-                  ev("message.assistant", 4), ev("turn.closed", 5)],
-                 "turn.started message.system message.user message.assistant turn.closed"),
-                ("no answer", [ev("turn.started", 1), ev("message.system", 2), ev("message.user", 3),
-                               ev("turn.closed", 4)],
-                 "turn.started message.system message.user turn.closed"),
-                ("two turns", turn + turn,
-                 " ".join(["turn.started message.system message.user message.assistant turn.closed"] * 2)),
-                ("a turn, then one left open", turn + turn[:3],
-                 "turn.started message.system message.user message.assistant turn.closed"
-                 " turn.started message.system message.user"),
-                ("a close with no open", [ev("turn.closed", 0, "t-0")] + turn,
-                 "turn.closed turn.started message.system message.user message.assistant turn.closed"),
-                ("an open inside an open", turn[:1] + turn,
-                 "turn.started turn.started message.system message.user message.assistant turn.closed"),
-                ("the messages of a turn the bracket does not name",
-                 [ev("turn.started", 1), ev("message.system", 2, "t-9"), ev("message.user", 3, "t-9"),
-                  ev("message.assistant", 4, "t-9"), ev("turn.closed", 5)],
-                 "turn.started message.system message.user message.assistant turn.closed"),
-                ("an event with no kind", turn + [json.dumps({"turn": "t-2"})],
-                 "turn.started message.system message.user message.assistant turn.closed None")):
-            with self.subTest(name):
-                self.assertEqual(self.judge("unseeded_turn", events), found)
-
-    def test_identity_recalls_need_the_load_read_and_count_only_identity(self):
-        ev = self.event
-        load = ev("load", 1, None, declaration="d", boundary="b", cause={"uid": 0})
-        identity = ev("recall", 2, None, ask={"verb": "identity"},
-                      returned=[{"run": "r", "sequence": "1", "kind": "message.system"}])
-        recall = ev("recall", 3, None, ask={"verb": "recall", "last_turns": 4},
-                    returned=[{"run": "r", "turn": "t-1", "sequence": "3", "kind": "message.user"}])
-        for name, events, said in (
-                ("a failed read", [], "unread"),
-                ("recalls with no load read", [recall], "unread"),
-                ("the load alone", [load], "none"),
-                ("the load and a recall of the recall verb", [load, recall], "none"),
-                ("the load and an identity recall", [load, identity, recall], "1"),
-                ("a recall whose payload is null", [load, ev("recall", 4, None).replace(
-                    '"kind":"recall"', '"kind":"recall","payload":null')], "malformed 2"),
-                ("a recall whose ask is a string", [load, ev("recall", 4, None, ask="identity")],
-                 "malformed 2"),
-                ("a line that is not JSON", [load, "{not json"], "malformed 2")):
-            with self.subTest(name):
-                self.assertEqual(self.judge("identity_recalls", events), said)
-
-    def test_the_steps_read_through_them(self):
-        self.assertIn("message.assistant turn.closed | unseeded_turn)", self.script)
-        site = ('expect_eq "the load is read and wrote no identity recall (nothing seated)" none \\\n'
-                '    "$(events_since "$start" load recall | identity_recalls)"')
-        self.assertEqual(self.script.count(site), 2, "steps 4 and 5b")
-        self.assertNotIn('[ -n "$(events_since "$start" recall)" ]', self.script)
-        self.assertNotIn('"message.system" not in ks', self.script)
-
-
 class LifecycleStep5bRestoreTests(unittest.TestCase):
     """**Step 5b's measurement is put back on every exit, the trap
     included** (the Planner's condition on the code act of #533): the
@@ -15701,137 +15657,81 @@ class LifecycleStep5bRestoreTests(unittest.TestCase):
         self.assertNotIn("-d op weaver-m1", self.calls.read_text())
 
 
-# Admin's refusal of a load over a read entry on the trace, as the first live run
-# after #108 met it (2026-10-15, ba3eb4e, the lifecycle run's tee): the cause on
-# stderr, naming the trace, then the answer on stdout.
-H5_CAUSE = "weaver-admin: the trace {trace}: carries an access-control entry beyond its mode"
-H5_ANSWER = '{"kind":"boundary_unverified"}'
-
-
 class LifecycleStep8bTests(unittest.TestCase):
-    """**Step 8b asserts H5 closed** (#99 H5, closed by #108): with a read
-    entry for the member on the trace, a load answers `boundary_unverified`.
-    With the entry removed, the same agent loads, and that control pins the
-    refusal to the entry without reading admin's prose. Admin's cause is
-    recorded as measured, stderr being outside its interface (Codex on #171,
-    round 2). The step runs alone, with sudo, setfacl and admin as stand-ins,
-    admin answering its first load and its second in turn, and calls admin
-    bare (weaver-admin-Spec 6.1).
-    Perturbations: answer anything else with the entry, and the step fails with
-    the entry removed and then the agent force-unloaded, its answer checked;
-    drop the control load, and a refusal that was not the entry's passes."""
+    """**Step 8b: the agent's own uid is refused at the weaver-admin socket**
+    (weaver-admin-operator-contract section 8.1, the operator's ruling of
+    2026-12-19): the service holds the agent's record, so the custody row is
+    that the agent cannot connect to it. The step runs alone, as_account a
+    stand-in that runs the connect as this test's uid, against a real
+    listening socket at mode 0000, which refuses EACCES to a uid that is not
+    root, and against each other answer: a socket that admits, no socket, a
+    socket no one listens on, and a drop that does not run. Only EACCES
+    passes, and the step changes nothing, so show is asked before and after
+    and nothing else. Perturbation: read every errno as EACCES and the
+    absent and unlistened cases pass; drop the check and the admitting case
+    passes."""
 
     def setUp(self):
+        if os.geteuid() == 0:
+            self.skipTest("a socket's mode refuses no connect of root's")
         self.scratch = tempfile.TemporaryDirectory(prefix="weaver-lifecycle-8b-")
         self.addCleanup(self.scratch.cleanup)
-        root = Path(self.scratch.name)
-        self.bin_dir = root / "bin"
-        self.bin_dir.mkdir()
-        self.calls = root / "calls"
+        self.root = Path(self.scratch.name)
+        self.calls = self.root / "calls"
         log = shlex.quote(str(self.calls))
-        for tool, body in (
-                ("sudo", '#!/bin/sh\n[ "$1" = "-n" ] && shift\nexec env "$@"\n'),
-                ("setfacl", f'#!/bin/sh\necho "setfacl $1" >> {log}\n')):
-            stand_in = self.bin_dir / tool
-            stand_in.write_text(body)
-            stand_in.chmod(0o755)
-        self.admin = self.bin_dir / "weaver-admin"
-        self.trace = root / "trace.ndjson"
-        self.trace.write_text("")
         script = (DEPLOY / "verify-lifecycle.sh").read_text()
         self.program = (
             "set -euo pipefail\n"
-            + 'APPLY=1; A=m1; AU=weaver-m1; RESTORE=(); LOGDIR=""\n'
-            + f'ADMIN_BASE=/nonexistent; ADMIN={shlex.quote(str(self.admin))}; TRACE={shlex.quote(str(self.trace))}\n'
+            + 'APPLY=1; A=m1; AU=weaver-m1; ADMINCON=weaver-admincon; RESTORE=(); LOGDIR=""\n'
             + 'say() { printf "\\n== %s\\n" "$*"; }\nplan() { :; }\nrun_line() { :; }\nwant() { :; }\n'
-            + f'expect_unloaded_alone() {{ echo "show alone" >> {log}; }}\nexpect_no_acl() {{ :; }}\nexpect_lay() {{ :; }}\n'
+            + f'expect_unloaded_alone() {{ echo "show alone" >> {log}; }}\n'
             + lifecycle_functions(script, "begin_step", "end_step", "fail", "pass", "measured", "expect_eq",
-                                  "json_at", "json_req", "expect_at", "ask", "expect_kind", "restore_acl",
-                                  "restore_now", "answered_state", "step_8b")
-            + "step_8b\necho FINISHED\n")
+                                  "connect_as", "step_8b")
+            # The drop runs the connect as this test's uid, after account-drop.sh's
+            # own definition, which lifecycle_functions brings.
+            + f'as_account() {{ echo "as $1" >> {log}; [ -z "${{DROP_FAILS:-}}" ] || return 1; shift; "$@"; }}\n'
+            + 'step_8b\necho FINISHED\n')
 
-    def run_step(self, load_answer, load_cause="", control='{"kind":"state","state":"idle"}',
-                 unload='{"kind":"state","state":"unloaded"}'):
-        """Admin answers its first load (the entry on the trace) with
-        LOAD_ANSWER and LOAD_CAUSE on stderr, its second (the control) with
-        CONTROL, and every force-unload with UNLOAD."""
-        log = shlex.quote(str(self.calls))
-        self.admin.write_text(
-            "#!/bin/sh\n"
-            f'loads=$(grep -c "^admin load" {log} 2>/dev/null || true)\n'
-            f'echo "admin $1" >> {log}\n'
-            'case "$1" in\n'
-            '  load)\n'
-            '    if [ "${loads:-0}" = 0 ]; then\n'
-            f"      [ -z {shlex.quote(load_cause)} ] || printf '%s\\n' {shlex.quote(load_cause)} >&2\n"
-            f"      printf '%s\\n' {shlex.quote(load_answer)}\n"
-            f"    else printf '%s\\n' {shlex.quote(control)}; fi ;;\n"
-            f"  force-unload) printf '%s\\n' {shlex.quote(unload)} ;;\n"
-            "esac\n")
-        self.admin.chmod(0o755)
+    def run_step(self, path, **env):
         self.calls.unlink(missing_ok=True)
-        env = {**os.environ, "PATH": str(self.bin_dir) + os.pathsep + os.environ["PATH"]}
-        env.pop("BASH_ENV", None)
-        return subprocess.run(["bash", "-c", self.program], env=env, text=True, capture_output=True, timeout=20)
+        program = f"ADMIN_SOCKET={shlex.quote(str(path))}\n" + self.program
+        environ = {**os.environ, **env}
+        environ.pop("BASH_ENV", None)
+        return subprocess.run(["bash", "-c", program], env=environ, text=True, capture_output=True, timeout=20)
 
-    def calls_made(self):
-        return self.calls.read_text().splitlines()
+    def listening(self, name, mode):
+        path = self.root / name
+        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(server.close)
+        server.bind(str(path))
+        server.listen(1)
+        path.chmod(mode)
+        return path
 
-    def test_a_refusal_with_the_entry_and_a_load_without_it_pass_whatever_the_cause(self):
-        """The live run's refusal, and causes worded otherwise or absent, all
-        pass: the attribution is the control, and the cause is recorded."""
-        for cause in (H5_CAUSE.format(trace=self.trace),
-                      "weaver-admin: the declaration /x/agent.toml: carries an access-control entry beyond its mode",
-                      ""):
-            with self.subTest(cause=cause):
-                result = self.run_step(H5_ANSWER, cause)
-                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("PASS step 8b (#99 H5, closed by #108): load answers boundary_unverified", result.stdout)
-                self.assertIn("PASS step 8b (#99 H5, closed by #108): the same agent loads with the entry removed, "
-                              "so the refusal was the entry's", result.stdout)
-                self.assertIn(f"MEASURED step 8b (#99 H5, closed by #108): admin's cause: {cause or 'nothing'}",
-                              result.stdout)
-                self.assertIn("FINISHED", result.stdout)
-                self.assertEqual(self.calls_made(), ["show alone", "setfacl -m", "admin load", "setfacl -b",
-                                                     "admin load", "admin force-unload", "show alone"])
+    def test_a_refused_connect_passes_and_changes_nothing(self):
+        result = self.run_step(self.listening("closed.sock", 0))
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("PASS", result.stdout)
+        self.assertIn("weaver-m1's connect to", result.stdout)
+        self.assertIn("FINISHED", result.stdout)
+        self.assertEqual(self.calls.read_text().splitlines(), ["show alone", "as weaver-m1", "show alone"])
 
-    def test_a_refusal_without_the_entry_fails(self):
-        """The control: a load that refuses with the entry removed too was not
-        refused for the entry, and is taken down all the same. Perturbation:
-        drop the control load, and this passes."""
-        result = self.run_step(H5_ANSWER, H5_CAUSE.format(trace=self.trace), control=H5_ANSWER)
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("the same agent loads with the entry removed, so the refusal was the entry's", result.stderr)
-        self.assertIn("found:    " + H5_ANSWER, result.stderr)
-        self.assertIn("admin force-unload", self.calls_made())
-        self.assertNotIn("FINISHED", result.stdout)
-
-    def test_a_control_that_does_not_come_down_says_the_agent_may_stand(self):
-        result = self.run_step(H5_ANSWER, unload='{"kind":"agent_running"}')
-        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("so the agent may still stand: take it down with --cleanup", result.stderr)
-        self.assertNotIn("FINISHED", result.stdout)
-
-    def test_a_load_that_stands_fails_with_the_entry_removed_then_the_agent_down(self):
-        """Anything but the refusal with the entry: the entry goes, then the
-        agent is force-unloaded, its answer checked (Codex on #171, round 1).
-        Where it answers unloaded the agent is read down and the step fails
-        saying so; where it does not, the step fails saying the agent may still
-        stand, for --cleanup. Perturbation: drop the check of force-unload's
-        answer, and a take-down that did not take is reported as down."""
-        for answer in ('{"kind":"state","state":"idle"}', '{"kind":"in_transition","constituents":[7]}'):
-            for unload, said, after in (
-                    ('{"kind":"state","state":"unloaded"}', "and the agent is down", ["show alone"]),
-                    ('{"kind":"agent_running"}', "so the agent may still stand: take it down with --cleanup", [])):
-                with self.subTest(answer=answer, unload=unload):
-                    result = self.run_step(answer, unload=unload)
-                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-                    self.assertIn("load over an access entry on the trace refuses", result.stdout)
-                    self.assertIn(f"then force-unload answered {unload}, {said}", result.stderr)
-                    self.assertEqual(self.calls_made(),
-                                     ["show alone", "setfacl -m", "admin load", "setfacl -b", "admin force-unload"]
-                                     + after, "the entry goes before the take-down, checked after it")
-                    self.assertNotIn("FINISHED", result.stdout)
+    def test_every_other_answer_fails_naming_it(self):
+        unlistened = self.root / "unlistened.sock"
+        gone = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        gone.bind(str(unlistened))
+        gone.close()
+        for case, path, env, found in (
+                ("an admitting socket", self.listening("open.sock", 0o666), {}, "connected"),
+                ("no socket", self.root / "absent.sock", {}, "ENOENT"),
+                ("no listener", unlistened, {}, "ECONNREFUSED"),
+                ("a drop that does not run", self.listening("closed2.sock", 0), {"DROP_FAILS": "1"}, "refused")):
+            with self.subTest(case=case):
+                result = self.run_step(path, **env)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("refused EACCES", result.stderr)
+                self.assertIn(f"found:    {found}", result.stderr)
+                self.assertNotIn("FINISHED", result.stdout)
 
 
 class IndexModeTests(unittest.TestCase):
@@ -19630,7 +19530,7 @@ class RoundOneOf79Tests(unittest.TestCase):
         script = (DEPLOY / "update-stack.sh").read_text()
         take = script.index('{ sudo -n true 2>/dev/null || sudo -v; } || die "--install needs sudo')
         self.assertLess(script.index('say "plan only. rerun with --install"; exit 0; }'), take)
-        self.assertLess(take, script.index('if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ]'))
+        self.assertLess(take, script.index('if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ]'))
         self.assertEqual(script.count("sudo -v;"), 1)
 
 
@@ -21190,7 +21090,7 @@ class AgentTupleRowTests(unittest.TestCase):
         seen = self.tuple.artifact_rows(self.declaration(), self.header, None,
                                         {"weights_hash": "c" * 64, "line": 7})
         self.assertIn("c" * 64, seen[1])
-        self.assertIn("[recorded: the latest model.measurement in the sink naming "
+        self.assertIn("[recorded: the latest model.measurement in the record naming "
                       "/models/granite.gguf, line 7]", seen[1])
 
     def test_a_contested_architecture_is_not_printed_as_derivable(self):
@@ -21303,7 +21203,9 @@ class AgentTupleRowTests(unittest.TestCase):
         (Codex on #514; residency.rs Resident.artifact, main.rs
         render_measurement), so the rows door matches the header door's
         `resolved`, and the declared directory stays row 1's artifact.
-        Perturbation: match the declared path and the hash reads absent."""
+        No record is read, so the hash reads absent naming the container.
+        Perturbation: match the declared path and the absent line names the
+        directory."""
         import contextlib
         import io
         model = self.dir / "granite"
@@ -21311,23 +21213,17 @@ class AgentTupleRowTests(unittest.TestCase):
         declaration = self.dir / "agent.toml"
         declaration.write_text('[spu-instruction.decoder.model-binding]\n'
                                f'artifact = "{model}"\ndevices = [0]\n')
-        sink = self.dir / "trace.ndjson"
-        measurement = {"kind": "model.measurement", "run": "r-1", "sequence": 3,
-                       "payload": {"model": str(container), "weights_hash": "c" * 64,
-                                   "adapter": None}}
-        sink.write_text(json.dumps({"kind": "load", "run": "r-1", "sequence": 0, "payload": {}})
-                        + "\n" + json.dumps(measurement) + "\n")
         header = json.dumps({"refused": "no GGUF magic", "container": "safetensors",
                              "resolved": str(container)})
         printed = io.StringIO()
         with contextlib.redirect_stdout(printed):
-            self.tuple.main(["rows", "--declaration", str(declaration), "--header-json", header,
-                             "--sink", str(sink)])
+            self.tuple.main(["rows", "--declaration", str(declaration), "--header-json", header])
         out = printed.getvalue()
         self.assertRegex(out, r"row 1 +artifact +" + re.escape(str(model)) + r" +\[recorded:")
         self.assertRegex(out, r"row 1 +container +" + re.escape(str(container)) + r" +\[derivable:")
-        self.assertIn("c" * 64 + "  [recorded: the latest model.measurement in the sink naming "
-                      + str(container) + ", line 2]", out)
+        self.assertIn("[absent: the load records no weights_hash, and the record, whose "
+                      "model.measurement naming " + str(container) + " each generation's carries, "
+                      "streams to Weaver Web and is not read here]", out)
         self.assertRegex(out, r"row 9 +cpu offload +- +\[absent: the native path")
 
     LINEAGE = {"save_point": "e" * 64, "run": "r-0", "sequence": 5, "turn": 1,
@@ -21386,67 +21282,16 @@ class AgentTupleRowTests(unittest.TestCase):
         self.assertEqual(faulted, 3)
 
 
-class AgentTupleRecordReadTests(unittest.TestCase):
-    """**The record reads take the trace's line shape**: the envelope
-    flattened, the payload under `payload` (weaver-trace event.rs), the
-    measurement spliced there whole. Perturbations: read the first
-    measurement rather than the last, or keep one naming another artifact,
-    and the hash printed is not this binding's."""
+class AgentTupleLiveListTests(unittest.TestCase):
+    """**The live list is nvidia-smi's lines, sorted**, and no record is read
+    (the record streams to Weaver Web): the rows door takes no sink.
+    Perturbations: sort by name and the order is not PCI bus order; accept
+    `--sink` again and the second test fails."""
 
     def setUp(self):
         self.tuple = _agent_tuple()
-        self.dir = Path(tempfile.mkdtemp())
-        self.addCleanup(shutil.rmtree, self.dir)
 
-    def test_the_latest_measurement_of_the_declared_artifact(self):
-        sink = self.dir / "trace.ndjson"
-        lines = [
-            {"kind": "load", "payload": {"state_store": {"engine": "sqlite"}}},
-            {"kind": "model.measurement", "payload": {"model": "/m.gguf", "weights_hash": "1" * 64}},
-            {"kind": "model.output", "payload": {"finish": "stop"}},
-            {"kind": "model.measurement", "payload": {"model": "/m.gguf", "weights_hash": "2" * 64}},
-        ]
-        sink.write_text("".join(json.dumps(line) + "\n" for line in lines) + "not json\n")
-        self.assertEqual(self.tuple.latest_measurement(sink, "/m.gguf"),
-                         {"weights_hash": "2" * 64, "line": 4})
-        self.assertIsNone(self.tuple.latest_measurement(sink, "/other.gguf"))
-        empty = self.dir / "empty.ndjson"
-        empty.write_text("")
-        self.assertIsNone(self.tuple.latest_measurement(empty, "/m.gguf"))
-
-    def test_the_sink_is_read_only_as_a_regular_file_never_through_a_link(self):
-        """**A link or a FIFO at the sink's name is refused at the open**, not
-        followed or blocked on: the shell's look and the helper's open are two
-        moments. Perturbation: open with plain `open()` and the link is
-        followed (and the FIFO blocks past the timeout)."""
-        real = self.dir / "real.ndjson"
-        real.write_text(json.dumps({"kind": "model.measurement",
-                                    "payload": {"model": "/m.gguf", "weights_hash": "3" * 64}}) + "\n")
-        link = self.dir / "link.ndjson"
-        link.symlink_to(real)
-        with self.assertRaises(OSError):
-            self.tuple.latest_measurement(link, "/m.gguf")
-        fifo = self.dir / "fifo.ndjson"
-        os.mkfifo(fifo)
-        with self.assertRaises(OSError):
-            self.tuple.latest_measurement(fifo, "/m.gguf")
-        self.assertEqual(self.tuple.latest_measurement(real, "/m.gguf")["weights_hash"], "3" * 64)
-
-    def test_a_measurement_hash_of_another_shape_is_not_taken(self):
-        sink = self.dir / "trace.ndjson"
-        sink.write_text(json.dumps({"kind": "model.measurement",
-                                    "payload": {"model": "/m.gguf", "weights_hash": "\x1b[2Jzz"}}) + "\n")
-        self.assertIsNone(self.tuple.latest_measurement(sink, "/m.gguf"))
-
-    def test_the_load_payload_and_the_live_list(self):
-        events = self.dir / "trace.ndjson"
-        events.write_text(json.dumps({"kind": "load", "payload": {"declaration": "0" * 64}}) + "\n"
-                          + json.dumps({"kind": "unload"}) + "\n"
-                          + json.dumps({"kind": "load", "payload": {"declaration": "d" * 64}}) + "\n")
-        # The load's own events start after the earlier run's: an earlier
-        # load is never taken for this one.
-        self.assertEqual(self.tuple.load_payload(events, 2), {"declaration": "d" * 64})
-        self.assertIsNone(self.tuple.load_payload(events, 4))
+    def test_the_live_list(self):
         smi = ("00000000:C1:00.0,  NVIDIA RTX 2000 Ada Generation, 16380 MiB\n"
                "00000000:01:00.0, NVIDIA RTX A6000 ,49140 MiB\n")
         self.assertIsNone(self.tuple.live_gpus("fixture-driver\n"))
@@ -21457,6 +21302,14 @@ class AgentTupleRecordReadTests(unittest.TestCase):
         self.assertEqual(self.tuple.live_gpus(smi),
                          ["00000000:01:00.0, NVIDIA RTX A6000, 49140 MiB",
                           "00000000:C1:00.0, NVIDIA RTX 2000 Ada Generation, 16380 MiB"])
+
+    def test_the_rows_door_reads_no_record(self):
+        import contextlib
+        import io
+        for gone in ("open_sink", "scan_sink", "latest_measurement", "load_payload"):
+            self.assertFalse(hasattr(self.tuple, gone), gone)
+        with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+            self.tuple.main(["rows", "--declaration", "/x.toml", "--sink", "/x.ndjson"])
 
 
 class TupleQueryMirrorTests(unittest.TestCase):
@@ -21504,7 +21357,6 @@ INSTALL_TUPLE_LINES = [
     "ccbin = /usr/bin/g++-15 g++ (GCC) 15.2.1",
     "member.worker = " + "1" * 64,
     "member.weaver-admin = " + "2" * 64,
-    "member.weaver-trace-relay = " + "3" * 64,
     "member.weaver-gate = " + "4" * 64,
     "member.weaver-spu = " + "5" * 64,
     "member.weaver-state = " + "6" * 64,
@@ -22257,7 +22109,7 @@ class PromptTrialTests(unittest.TestCase):
         self.assertEqual(self.fed, self.PROMPT)
         self.assertEqual(self.asks[6]["restore_named"]["save_point"], self.save_point)
         self.assertEqual(self.asks[8]["verb"]["verb"], "load")
-        self.assertIn(f"seated <trace> {self.sha}", out)
+        self.assertNotIn("seated", out)
 
     def test_a_seed_that_refuses_fails_the_first_check(self):
         # A seed whose leave refuses after the after-left bound, which a kept
@@ -22327,29 +22179,19 @@ class PromptTrialTests(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("FAIL 3: prompt names", out)
 
-    def test_seated_reads_the_latest_loads_identity_recall(self):
-        # The trace's latest load and the identity recall after it, in the
-        # line shape the harness writes (lifecycle tests' `seated` reader):
-        # its seated must be the sha256 alone. Perturbations: read the first
-        # load's recall, or accept a list holding the sha256 among others,
-        # and a row passes that must fail.
-        def recall(seated):
-            return {"kind": "recall", "payload": {"ask": {"verb": "identity"}, "returned": [],
-                                                  "seated": seated}}
-        other = "0" * 64
-        rows = [
-            ([{"kind": "load"}, recall([other]), {"kind": "load"}, recall([self.sha])], 0),
-            ([{"kind": "load"}, recall([self.sha]), {"kind": "load"}, recall([other])], 1),
-            ([{"kind": "load"}, recall([other, self.sha])], 1),
-            ([{"kind": "load"}, {"kind": "recall", "payload": {"ask": {"verb": "recall"}}}], 1),
-            ([recall([self.sha])], 1),
-            ([{"kind": "load"}, recall([self.sha]), recall([other])], 0),
-        ]
-        for events, want in rows:
-            trace = self.dir / "trace.ndjson"
-            trace.write_text("".join(json.dumps(e) + "\n" for e in events) + "not json\n")
-            result = self.trial("seated", str(trace), self.sha)
-            self.assertEqual(result.returncode, want, (events, result.stdout))
+    def test_seated_stands_retired_and_reads_nothing(self):
+        # The record streams to Weaver Web and no agent writes a trace file,
+        # so `seated` refuses at its door, exit 4, whatever it is handed, and
+        # reads no file it names. Perturbation: put the trace reader back
+        # behind the door and the readable trace below passes.
+        trace = self.dir / "trace.ndjson"
+        trace.write_text(json.dumps({"kind": "load"}) + "\n" + json.dumps(
+            {"kind": "recall", "payload": {"ask": {"verb": "identity"}, "seated": [self.sha]}}) + "\n")
+        for argv in (("seated", str(trace), self.sha), ("seated",)):
+            result = self.trial(*argv)
+            self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+            self.assertIn(b"stands retired until Weaver Web exports a run record", result.stderr)
+            self.assertNotIn(b"PASS", result.stdout)
 
     def test_usage_and_an_empty_prompt_exit_2(self):
         self.assertEqual(self.trial().returncode, 2)

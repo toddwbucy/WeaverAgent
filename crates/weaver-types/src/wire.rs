@@ -1479,10 +1479,6 @@ pub struct EnterPayload {
     /// same section. Admin's fact, authored by the harness as it authors the
     /// store's.
     pub stack: std::collections::BTreeMap<String, String>,
-    /// The sha256 hex of the agent's `roles.toml` as admin read it at the
-    /// inventory, per `weaver-types-Spec` section 4, which the harness copies
-    /// onto the load event as boundary and never constitution.
-    pub boundary: String,
     /// Who asked for this load, section 3.1's `Cause`, recorded on the load
     /// event.
     pub cause: crate::Cause,

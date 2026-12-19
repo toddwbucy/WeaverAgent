@@ -611,9 +611,9 @@ fn rename_and_index_checkpoints_observe_both_sides_of_the_actual_change() {
 }
 
 #[test]
-fn draft_cannot_change_the_judged_session_or_trace_territory() {
+fn draft_cannot_change_the_judged_session() {
     for rebind in [false, true] {
-        for bad_session in [false, true] {
+        {
             let fixture = Fixture::new();
             let mut repo = fixture.repository();
             if rebind {
@@ -622,11 +622,7 @@ fn draft_cannot_change_the_judged_session_or_trace_territory() {
             let previous = fixture.index_bytes();
             let names = fixture.names();
             let original = declaration::render(&declaration::tests::fixture()).unwrap();
-            let text = if bad_session {
-                original.replace("fixture-session", "other-session")
-            } else {
-                original.replace("/fixture/trace.jsonl", "/another/trace.jsonl")
-            };
+            let text = original.replace("fixture-session", "other-session");
             let draft = parse_serving_draft(&text).unwrap();
             let error = if rebind {
                 Publication::rebind(&mut repo, &fixture.scope(), None, draft, &mut alive)

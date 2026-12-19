@@ -18,8 +18,7 @@ use std::os::fd::{FromRawFd, OwnedFd};
 use std::path::Path;
 
 /// One supervisory act, per `weaver-admin-Spec` section 8: the command line,
-/// the caller's uid, what was asked, the boundary file's digest in force, and
-/// the outcome, the wall time added at the write. The field set is this
+/// the caller's uid, what was asked, and the outcome, the wall time added at the write. The field set is this
 /// crate's own and deliberately not the event envelope, because a shared
 /// schema is how a second author drifts into the first's record.
 #[derive(Debug, Clone)]
@@ -30,8 +29,6 @@ pub struct Act {
     pub command: String,
     /// The uid sudo reported, or 0 at a root shell.
     pub uid: u32,
-    /// The sha256 hex of `roles.toml` in force, absent where none was read.
-    pub boundary: Option<String>,
     pub outcome: String,
     /// For a load's line: the agent's SPU path, per sections 8 and 9, which
     /// SPU admin handed the worker being supervision.
@@ -239,9 +236,6 @@ impl OperationsLog {
         line.insert("uid".into(), act.uid.into());
         line.insert("verb".into(), act.verb.into());
         line.insert("agent".into(), act.agent.clone().into());
-        if let Some(boundary) = &act.boundary {
-            line.insert("boundary".into(), boundary.clone().into());
-        }
         line.insert("outcome".into(), act.outcome.clone().into());
         if let Some(spu) = &act.spu {
             line.insert("spu".into(), spu.clone().into());
