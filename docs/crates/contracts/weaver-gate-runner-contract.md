@@ -474,7 +474,9 @@ stays inside every layer below: measured on 2026-12-19, it was refused a socket,
    drop clears the permitted and effective sets, the inheritable set is empty, and no
    later `exec` can raise one.
 4. **The start.** Admin starts the runner in `serve/` with `PR_SET_NO_NEW_PRIVS` and
-   holds a pipe on its standard output (section 8.4). The declared bounds of section 4
+   holds a pipe on its standard output (section 8.4). Its standard error is
+   `runner.log` in the agent's territory, which admin opens and the runner only
+   appends to (`weaver-admin-Spec` section 8). The declared bounds of section 4
    reach it on its argument vector (`weaver-admin-Spec` section 6).
 
 Where any step fails, the runner is not stood, its cgroup is killed, and the load rolls

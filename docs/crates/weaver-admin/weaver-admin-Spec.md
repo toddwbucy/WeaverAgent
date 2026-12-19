@@ -3148,7 +3148,8 @@ gate serves a call:
 3. **Its child**, after the fork and as root, places itself in the runner's `serve/`,
    unshares a mount namespace and lays it, clears and locks its capabilities, drops to
    the runner's account and execs `runner-binary` with no-new-privs, its standard output
-   a pipe the start step holds, in the steps and the order of contract section 8.1.
+   a pipe the start step holds and its standard error `runner.log` (section 8), in the
+   steps and the order of contract section 8.1.
    **The declared bounds reach the runner on its argument vector**, as the worker's
    socket reaches the worker as `--gate-socket`: the start step renders each value of
    the validated declaration's `[runner]` table, its default where the key is absent,
@@ -4911,7 +4912,18 @@ before a line is written, so a FIFO planted at
 the name neither holds the verb nor takes a line. `worker.log` is opened and owned the
 same way, and the member's `state.log` in its own room is opened without following a
 link and judged a regular file, and set to root and the member's group, `0640`, so the
-member reads what it wrote. **Every log is judged on its descriptor for one link and
+member reads what it wrote. **The runner's standard error is `runner.log`**, where
+`tool-set` elects the runner (section 6, `weaver-gate-runner-contract` section 8),
+in the territory beside `worker.log` and opened, owned and judged as `worker.log` is,
+root's, grouped to the access group, `0640`: the runner holds an append descriptor and
+never the path, so a runner that dies leaves its reason where the operator reads the
+worker's. It is not the runner's folder, which a request writes, and not `admin.log`,
+which no agent process holds. **It is bounded as the member's log is, by what writes
+it**: the runner writes there at its start and at its end, never once per request, and
+a request's own output goes to its pipes, never to the runner's standard error
+(contract section 8.3), so no request can grow it. A refused `runner.log` leaves the
+runner standing with standard error at `/dev/null`, the refusal named, as a refused
+`state.log` leaves the member. **Every log is judged on its descriptor for one link and
 its owner** (#98): `O_NOFOLLOW` refuses a symbolic link and not a hard one, so a log
 with a second link, or owned by any uid but this crate's or the owner it is set to,
 is refused. The member's refused log leaves the member standing with no log, the
@@ -5192,7 +5204,8 @@ edits with `sudoedit`, and into which `lay-schema` alone of the verbs writes, ap
 one edits; `prompts/`, the copies of the prompts `install-state` entered, which this
 crate alone writes and `read-prompt` reads, per section 4; `conversations`, each
 channel's current conversation, which `set-conversation` alone writes and the acts that
-may change the routes empty, per section 4; `admin.log` and `worker.log`, per section 8;
+may change the routes empty, per section 4; `admin.log` and `worker.log`, and
+`runner.log` where the runner is elected, per section 8;
 `save-points/`, holding the published save points and `save-points.manifest`, which this
 crate alone writes, per section 6; the trace, per section 5; and the member's room
 `state/`, per section 6. One ownership: root reads and writes root's files in root's
@@ -5517,10 +5530,10 @@ and nothing else:
   at 3, the run lock's description at 9 and, under a restore, the save point
   at 4.
 - **the runner**, where it is elected (section 6, `weaver-gate-runner-contract`
-  section 8.1): standard input and standard error at `/dev/null`, standard output the
-  readiness pipe the start step holds, and nothing else. It holds no run lock, no door,
-  no intake and no descriptor of the territory, so its readiness word is its one
-  account of a failed start.
+  section 8.1): standard input at `/dev/null`, standard output the readiness pipe the
+  start step holds, standard error at `runner.log` (section 8), and nothing else. It
+  holds no run lock, no door and no intake, and of the territory only that one
+  append descriptor, so a runner that dies leaves its reason behind.
 
 The test spawns each child on its real path, enumerates its descriptors and
 requires exactly its allowlist, watched to fail when a gift's placement is
