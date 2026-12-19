@@ -1017,12 +1017,12 @@ ACCESS_LOOK = @ACCESS_LOOK@
 def account_answer(identity, flag):
     """What the kernel would answer for `identity` under the fixture: the
     agent's own uid enters neither its state room nor its territory unless
-    WALL_OPEN, the member reads neither the trace nor the declaration unless
-    TRACE_OPEN, the weaver-admin account writes nothing of the territory
+    WALL_OPEN, the member reads not the declaration unless
+    DECLARATION_OPEN, the weaver-admin account writes nothing of the territory
     unless GROUP_WRITES, and the admin connector's account, which holds no
     group of the agent's, reads nothing of it. Every other look passes."""
     if identity == 'weaver-m1': return bool(os.environ.get('WALL_OPEN'))
-    if identity == 'weaver-m1-state' and flag == '-r': return bool(os.environ.get('TRACE_OPEN'))
+    if identity == 'weaver-m1-state' and flag == '-r': return bool(os.environ.get('DECLARATION_OPEN'))
     if identity == 'weaver-admin' and flag == '-w': return bool(os.environ.get('GROUP_WRITES'))
     if identity == 'weaver-admincon': return False
     return True
@@ -1828,7 +1828,7 @@ class PlanTests(unittest.TestCase):
                     # The settle before the units' is-active check, none here.
                     "WEAVER_ADMIN_SETTLE": "0"}
         (self.root / "run-systemd").mkdir()
-        for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "TRACE_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN",
+        for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "DECLARATION_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN",
                      "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "LOADED_AGENTS", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
                      "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER", "LAY_SCHEMA_BUSY",
@@ -5165,7 +5165,11 @@ esac
             ["sudo", "install", "-d", "-o", "root", "-g", "weaver-m1-state", "-m", "00710", territory]))
         self.assertIn(f"folder          {folder}        root:root 0755", result.stdout)
         self.assertIn(f"home            {folder}/home        weaver-m1 2750", result.stdout)
-        self.assertFalse([c for c in calls if any("trace" in a or "relay" in a for a in c[1:])], calls)
+        # The only names of a trace group or a relay asked are create-agent's
+        # look for an older agent's stray ones, which refuse where they stand.
+        strays = [["getent", "passwd", "weaver-m1-relay"], ["getent", "group", "weaver-m1-trace"]]
+        self.assertFalse([c for c in calls if c not in strays and any("trace" in a or "relay" in a for a in c[1:])],
+                         calls)
         self.assertNotIn("trace", result.stdout.replace("weaver-trace-", ""))
         self.assertIn(["sudo", "install", "-d", "-o", "weaver-m1-state", "-g", "weaver-m1-state", "-m", "0700",
                        territory + "/state"], calls)
@@ -5182,20 +5186,21 @@ esac
         self.assertIn(look_as("weaver-m1-state", "-r", territory + "/agent.toml"), calls)
         self.assertFalse([c for c in calls if "setfacl" in c or c[0] == "mktemp"], calls)
 
-    def test_a_trace_the_member_can_read_refuses_before_admission(self):
+    def test_a_declaration_the_member_can_read_refuses_before_admission(self):
         # The probe is what holds the boundary on the box: a member that can read
-        # the trace refuses before the root is moved into place, for either
-        # engine. Perturbation: drop the probe, and the agent is admitted.
+        # the declaration refuses before the root is moved into place (the
+        # trace's own probe retired with the trace file). Perturbation: drop
+        # the probe, and the agent is admitted.
         for engine in ("sqlite",):
             with self.subTest(engine=engine):
                 self.log.unlink(missing_ok=True)
                 shutil.rmtree(self.config / ".m1.partial", ignore_errors=True)
                 shutil.rmtree(self.folder, ignore_errors=True)
                 shutil.rmtree(self.root / "m1", ignore_errors=True)
-                self.env.update(ALLOW_APPLY_CHECKS="1", TRACE_OPEN="1")
+                self.env.update(ALLOW_APPLY_CHECKS="1", DECLARATION_OPEN="1")
                 result = self.create("--engine", engine, "--apply")
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("CAN READ THE TRACE", result.stderr)
+                self.assertIn("THE MEMBER weaver-m1-state CAN READ THE DECLARATION", result.stderr)
                 self.assertFalse((self.config / "m1").exists())
 
     def test_verify_load_reads_no_root_admin_does_not_validate(self):
@@ -7654,7 +7659,7 @@ esac
         # An unchanged engine plans unchanged and the box is current.
         self.install_libraries("a")
         installed = self.root / "installed"
-        for member in ("worker", "weaver-admin", "weaver-trace-relay", "weaver-gate", "weaver-spu", "weaver-state",
+        for member in ("worker", "weaver-admin", "weaver-gate", "weaver-spu", "weaver-state",
                        "weaver-loop-launch", "weaver-admin-service"):
             installed.joinpath(member).write_text("fixture artifact " + member)
         installed.joinpath("busybox").write_text("fixture busybox")
@@ -7680,7 +7685,7 @@ esac
         and the box is not current."""
         self.install_libraries("a")
         installed = self.root / "installed"
-        for member in ("worker", "weaver-admin", "weaver-trace-relay", "weaver-gate", "weaver-spu", "weaver-state",
+        for member in ("worker", "weaver-admin", "weaver-gate", "weaver-spu", "weaver-state",
                        "weaver-loop-launch", "weaver-admin-service"):
             installed.joinpath(member).write_text("fixture artifact " + member)
         installed.joinpath("busybox").write_text("fixture busybox")
@@ -9721,7 +9726,7 @@ esac
                         text.index('lay_loop "$REPO/loop-runner"'))
 
     TUPLE_KEYS = ["commit", "toolchain", "features", "engine", "engine-source", "engine-vendored", "nvcc",
-                  "ccbin", "member.worker", "member.weaver-admin", "member.weaver-trace-relay", "member.weaver-gate",
+                  "ccbin", "member.worker", "member.weaver-admin", "member.weaver-gate",
                   "member.weaver-spu", "member.weaver-state", "member.weaver-loop-launch", "member.weaver-admin-service",
                   "member.busybox", "member.busybox.applets",
                   "library.libggml.so.0.9.1", "library.libllama.so.0.0.1",
@@ -10355,7 +10360,7 @@ esac
             f": > '{self.root / 'signalled'}'; "
             "kill -TERM -- -$(ps -o pgid= -p $$ | tr -d ' '); sleep 5; fi\n")
         installed = self.root / "installed"
-        for member in ("worker", "weaver-admin", "weaver-trace-relay", "weaver-gate",
+        for member in ("worker", "weaver-admin", "weaver-gate",
                        "weaver-spu", "weaver-state", "weaver-loop-launch", "weaver-admin-service"):
             installed.joinpath(member).write_text("fixture artifact " + member)
         installed.joinpath("busybox").write_text("fixture busybox")
@@ -21313,7 +21318,6 @@ INSTALL_TUPLE_LINES = [
     "ccbin = /usr/bin/g++-15 g++ (GCC) 15.2.1",
     "member.worker = " + "1" * 64,
     "member.weaver-admin = " + "2" * 64,
-    "member.weaver-trace-relay = " + "3" * 64,
     "member.weaver-gate = " + "4" * 64,
     "member.weaver-spu = " + "5" * 64,
     "member.weaver-state = " + "6" * 64,
