@@ -477,4 +477,9 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # **Run as the module the rows import.** Run as a script, this file is
+    # `__main__`, and `import live` in the rows loads it again as a second module:
+    # main would fill `__main__`'s OUT while every row read the other's, empty, and
+    # no fixture would be written (the first live session's rows, 2026-12-19).
+    import live
+    sys.exit(live.main())

@@ -12,6 +12,7 @@ import os
 import shutil
 import socket
 import struct
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -169,6 +170,38 @@ class GlobalChecks(unittest.TestCase):
                                             "intake"), [])
         self.assertEqual(len(live.global_faults(joined([OPEN, b'{"idle":{"next":1}}']),
                                                 "intake")), 1)
+
+
+class RunAsTheRowsModule(unittest.TestCase):
+    """Run as a script, live.py fills the OUT the rows read: the folder their
+    fixtures are written to. Perturbation: run main in `__main__` again and the rows'
+    OUT names no folder."""
+
+    def test_the_rows_read_the_folder_main_was_given(self):
+        scratch = tempfile.mkdtemp(prefix="ct-live-run-")
+        self.addCleanup(shutil.rmtree, scratch)
+        sums = os.path.join(scratch, "SUMS.json")
+        with open(sums, "w") as f:
+            f.write("{}")
+        out = os.path.join(scratch, "fixtures")
+        here = os.path.dirname(os.path.abspath(__file__))
+        code = (
+            "import os, runpy, sys\n"
+            f"sys.path.insert(0, {here!r})\n"
+            "import live\n"
+            "os.geteuid = lambda: 0\n"
+            "live.stand_ins_placed = lambda built: {'libcuda.so.1': 'placed'}\n"
+            f"sys.argv = ['live.py', '--out', {out!r}, '--stand-ins', {sums!r}, 'Z99']\n"
+            "try:\n"
+            f"    runpy.run_path({os.path.join(here, 'live.py')!r}, run_name='__main__')\n"
+            "except SystemExit as e:\n"
+            "    print('exit', e.code)\n"
+            "print('dir', live.OUT['dir'], live.OUT['stand_ins'])\n")
+        said = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True,
+                              text=True, timeout=60)
+        self.assertIn("exit 0", said.stdout, said.stdout + said.stderr)
+        self.assertIn(f"dir {out} {{'libcuda.so.1': 'placed'}}", said.stdout,
+                      said.stdout + said.stderr)
 
 
 class StartedLimit(unittest.TestCase):
