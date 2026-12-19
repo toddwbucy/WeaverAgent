@@ -14,10 +14,11 @@ neither. So:
 - `stand-ins/nvidia-smi` prints one fixed line, names no driver version, and exits 9.
 
 Neither is ever part of a carry set. The driver's `place` step lays each one where the
-checks look (the loader's default directory, and a directory on `PATH`). It refuses
-where a file already stands there, so a real driver is never overwritten. Its `remove`
-step takes away only the files whose sha256 is the one placed. Each run's fixture
-header names them with their sha256.
+checks look (the loader's default directory, and a directory on `PATH`). It judges
+both places before it lays either and refuses where a file already stands at one, so a
+real driver is never overwritten. Its `remove` step takes away only the files whose
+sha256 is the one placed. Each run's fixture header names them with the sha256
+measured at their places when the rows begin.
 
 Standard library alone. The build needs `gcc`, on the machine that builds the set.
 """
@@ -60,21 +61,36 @@ def build(out):
 
 def place_step(sums, src, root="/"):
     """The shell text that lays each stand-in from the directory `src` where the checks
-    look, under `root`, refusing where a file stands there already."""
+    look, under `root`. Every place and every built file is judged before any is laid,
+    so a file standing at either place refuses the step with nothing placed."""
     lines = ["set -eu"]
     for name, target in PLACES.items():
         dest = os.path.join(root, target.lstrip("/"))
         q, s = shlex.quote(dest), shlex.quote(os.path.join(src, name))
         lines += [
             f"if [ -e {q} ] || [ -L {q} ]; then",
-            f"  echo 'a file stands at {target} already: the stand-in is not placed' >&2",
+            f"  echo 'a file stands at {target} already: no stand-in is placed' >&2",
             "  exit 1",
             "fi",
             f"[ \"$(sha256sum < {s} | cut -d' ' -f1)\" = {sums[name]} ] "
             f"|| {{ echo 'the {name} stand-in is not the one built' >&2; exit 1; }}",
-            f"install -m {MODES[name]} {s} {q}",
         ]
+    for name, target in PLACES.items():
+        dest = os.path.join(root, target.lstrip("/"))
+        q, s = shlex.quote(dest), shlex.quote(os.path.join(src, name))
+        lines.append(f"install -m {MODES[name]} {s} {q}")
     return "\n".join(lines) + "\n"
+
+
+def measured(root="/"):
+    """Each stand-in's file as it stands at its place under `root`: {name: sha256},
+    for the names whose place holds a regular file."""
+    out = {}
+    for name, target in PLACES.items():
+        dest = os.path.join(root, target.lstrip("/"))
+        if os.path.isfile(dest) and not os.path.islink(dest):
+            out[name] = sha256(dest)
+    return out
 
 
 def remove_step(sums, root="/"):

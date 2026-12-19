@@ -240,8 +240,17 @@ class Inject(live.Row):
             end = trace.until("end", timeout=40)[-1][3]
         took = time.monotonic() - began
         self.assertTrue(end.endswith(b'"end":{"reason":"closed"}}'), end[-80:])
+        # The changes fill the intake's socket within a few seconds, and the flow line
+        # that does not fit is given 10 seconds (8.5.2): the end follows well inside 20.
+        self.assertLess(took, 20.0, f"end closed only {took:.1f} s after the first change")
+        # The service closed the intake: its unread flow lines are each hold or go, and
+        # then the intake reads EOF.
+        flows = 0
+        while (raw := intake.conn.line(timeout=10)) is not wire.EOF:
+            self.assertIn(raw, (HOLD, GO))
+            flows += 1
         self.rec.note(f"end closed {int(took * 1000)} ms after the first change; the "
-                      f"intake read nothing")
+                      f"intake then read {flows} flow lines and EOF")
         control.trace_full(on_full="hold")
         trace.drain(quiet=0.5)
         trace.take_all()
@@ -262,9 +271,12 @@ class Inject(live.Row):
             written.append(line)
         self.assertTrue(stalled, "the service read every line")
         trace.drain(quiet=1.0)
+        # The stall comes past the mark, with `hold` sent there and not yet read, and
+        # within the buffer and the service's own room.
+        self.assertGreater(trace.held(), MARK)
         self.assertLessEqual(trace.held(), CEILING + OWN_ROOM)
         self.rec.note(f"the service stopped reading with {trace.held()} bytes held")
-        self.assertTrue(intake.flow(0.5) in (HOLD, None))
+        self.assertEqual(intake.flow(2.0), HOLD)
         trace.take_all()
         self.assertTrue(intake.write_within(None, 10.0), "the write did not resume")
         for i in range(len(written) + 1, len(written) + 3):

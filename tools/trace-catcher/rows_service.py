@@ -19,6 +19,7 @@ Run only through `live.py`, as root on the test machine.
 import grp
 import os
 import pwd
+import re
 import stat
 import time
 
@@ -70,14 +71,17 @@ class Admission(live.Row):
         except (BrokenPipeError, ConnectionResetError):
             self.rec.note("the opening's write failed: the service had closed")
         self.ends(conn)
+        # 8.1 says only that the service's own log names the uid, so the row looks for
+        # the number standing alone in the unit's journal after the cursor, and for no
+        # key of the implementation's.
+        names = re.compile(rf"(?<![0-9]){STRANGER}(?![0-9])")
         deadline, log = time.monotonic() + 10, ""
         while time.monotonic() < deadline:
             log = live.journal_after(cursor)
-            if f'"peer_uid":{STRANGER}' in log:
+            if names.search(log):
                 break
             time.sleep(0.5)
-        self.assertIn('"event":"refused_peer"', log)
-        self.assertIn(f'"peer_uid":{STRANGER}', log)
+        self.assertRegex(log, names)
         self.rec.note("a uid in the group but not the connector's: no byte, EOF; the "
                       "service's log names the uid")
 
@@ -213,8 +217,11 @@ class Admission(live.Row):
     def test_A14_control_bound_8_not_trace(self):
         for _ in range(8):
             self.opened("control", AGENT1)
+        # The per-agent bound is judged once the opening names the agent, so the
+        # ninth sends its opening and reads `full` in answer to it.
         conn = self.dial(purpose="control")
-        self.refused(conn, "full", timeout=5)
+        conn.send(wire.opening(VERSION, "control", AGENT1))
+        self.refused(conn, "full", timeout=10)
         self.ends(conn)
         self.opened("trace", AGENT1)
 

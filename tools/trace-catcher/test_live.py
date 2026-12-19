@@ -8,6 +8,7 @@ Run: `python3 tools/trace-catcher/test_live.py`.
 
 import hashlib
 import os
+import shutil
 import socket
 import struct
 import sys
@@ -20,6 +21,7 @@ sys.dont_write_bytecode = True
 import live  # noqa: E402
 import rows_inject  # noqa: E402
 import rows_service  # noqa: E402
+import standins  # noqa: E402
 
 ZEROS = "0" * 64
 # The rows this child carries: the clause list's rows on the service alone, and the
@@ -89,6 +91,31 @@ class DialAs(unittest.TestCase):
             live.dial_as(1, None, self.path + "-none")
 
 
+class StandIns(unittest.TestCase):
+    def test_the_header_names_the_files_measured_at_their_places(self):
+        with tempfile.TemporaryDirectory() as d:
+            src, root = os.path.join(d, "src"), os.path.join(d, "root")
+            os.makedirs(src)
+            built = {}
+            for name, target in standins.PLACES.items():
+                body = f"the {name} stand-in\n".encode()
+                with open(os.path.join(src, name), "wb") as f:
+                    f.write(body)
+                built[name] = hashlib.sha256(body).hexdigest()
+                os.makedirs(os.path.join(root, os.path.dirname(target).lstrip("/")))
+            with self.assertRaises(ValueError):
+                live.stand_ins_placed(built, root)
+            for name, target in standins.PLACES.items():
+                shutil.copyfile(os.path.join(src, name),
+                                os.path.join(root, target.lstrip("/")))
+            self.assertEqual(live.stand_ins_placed(built, root), built)
+            with open(os.path.join(root, standins.PLACES["nvidia-smi"].lstrip("/")),
+                      "ab") as f:
+                f.write(b"changed\n")
+            with self.assertRaises(ValueError):
+                live.stand_ins_placed(built, root)
+
+
 class GlobalChecks(unittest.TestCase):
     def test_a_clean_trace(self):
         got = joined([OPEN] + FEED[:2] + [b'{"idle":{"next":3}}'] + FEED[2:])
@@ -101,6 +128,15 @@ class GlobalChecks(unittest.TestCase):
         self.assertEqual(len(live.global_faults(got, "trace")), 1)
         got = joined([b'{"refused":{"word":"full","detail":"past the bound"}}'])
         self.assertEqual(live.global_faults(got, None), [])
+
+    def test_a_line_after_a_refusal_on_an_opened_trace(self):
+        refusal = b'{"refused":{"word":"ask_malformed","detail":"x"}}'
+        got = joined([OPEN] + FEED[:1] + [refusal])
+        self.assertEqual(live.global_faults(got, "trace"), [])
+        got = joined([OPEN] + FEED[:1] + [refusal] + FEED[1:2])
+        faults = live.global_faults(got, "trace")
+        self.assertEqual(len(faults), 1, faults)
+        self.assertIn("after a refusal", faults[0])
 
     def test_a_line_after_a_refused_opening(self):
         got = joined([b'{"refused":{"word":"full","detail":"x"}}', b'{"idle":{"next":1}}'])

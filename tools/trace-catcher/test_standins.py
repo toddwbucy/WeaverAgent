@@ -124,6 +124,30 @@ class Steps(unittest.TestCase):
         with open(self.target("libcuda.so.1")) as f:
             self.assertEqual(f.read(), "a real driver")
 
+    def test_place_lays_nothing_where_the_second_place_stands(self):
+        # A file at the second place refuses the step before the first stand-in is
+        # laid, so no stand-in is left where the remove step would not run.
+        last = list(standins.PLACES)[-1]
+        with open(self.target(last), "w") as f:
+            f.write("a real one\n")
+        placed = self.sh(standins.place_step(self.sums, self.src, self.root))
+        self.assertEqual(placed.returncode, 1)
+        for name in standins.PLACES:
+            if name != last:
+                self.assertFalse(os.path.lexists(self.target(name)), name)
+        with open(self.target(last)) as f:
+            self.assertEqual(f.read(), "a real one\n")
+
+    def test_measured_hashes_the_files_at_their_places(self):
+        self.assertEqual(standins.measured(self.root), {})
+        placed = self.sh(standins.place_step(self.sums, self.src, self.root))
+        self.assertEqual(placed.returncode, 0, placed.stderr)
+        self.assertEqual(standins.measured(self.root), self.sums)
+        with open(self.target("nvidia-smi"), "a") as f:
+            f.write("changed\n")
+        self.assertNotEqual(standins.measured(self.root)["nvidia-smi"],
+                            self.sums["nvidia-smi"])
+
     def test_place_refuses_a_stand_in_not_the_one_built(self):
         with open(os.path.join(self.src, "nvidia-smi"), "a") as f:
             f.write("# changed\n")

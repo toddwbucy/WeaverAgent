@@ -6,8 +6,10 @@ live rows there and brings their fixtures back. It plans by default and acts onl
 Standard library alone. It runs where the carry set was built, as the operator, and
 reaches the test machine by ssh alone: the target is named by `--target` or
 `CT_TARGET` (`user@host`), and its key by `--key` or `CT_SSH_KEY`. Neither is ever
-written into this repository. ssh is run with `StrictHostKeyChecking=yes`, so the
-target's host key must already be known, checked by hand at the first connect.
+written into this repository. ssh and scp run with `-F none`, so no user's ssh
+configuration applies, and with `StrictHostKeyChecking=yes`, so the target's host key
+must already be known, checked by hand at the first connect. Every local path is made
+absolute, so scp never reads one as a host.
 
 The steps, in order, each named for what it does:
 
@@ -16,24 +18,31 @@ The steps, in order, each named for what it does:
    stands.
 2. **build the stand-ins** (`standins.py`) and **stage the bundle**: the stand-ins,
    their sums, the stub SPU and the catcher's modules, every file named with its
-   sha256 in `BUNDLE.sha256`. The carry set travels beside it, judged by its own
-   manifest at the install.
-3. **make the run's folder** on the target, `ct-run-<UTC time>` in its user's home,
-   refused where it stands, and **copy the bundle and the set** into it.
-4. **check the bundle** there against `BUNDLE.sha256`.
-5. **place the stand-ins**: root lays them where the install's checks look, refusing
-   where a file stands.
+   sha256 in `BUNDLE.sha256`. The carry set travels beside it.
+3. **make the run's folder** on the target, `/var/tmp/ct-run-<UTC time>`, a neutral
+   place that names no account, refused where it stands, and **copy the bundle and
+   the set** into it.
+4. **check the bundle and the set** there: the bundle against `BUNDLE.sha256`, and the
+   set's `MANIFEST` against `--manifest`, before anything is placed.
+5. **place the stand-ins**: root judges both places before it lays either, refusing
+   where a file stands at one.
 6. **install the carry set** with the set's own `install-carry.sh`.
-7. **lay the stub SPU** as root's, outside the prefix, and **make the agents** `ct-a1`
+7. **lay the stub SPU** as root's, outside the prefix, refused where a file stands
+   there, and **make the agents** `ct-a1`
    and `ct-a2` with the installed `create-agent.sh`, naming the stub as their SPU and
    a placeholder model no row reads.
 8. **run the rows** (`live.py`, as root), their console kept as `rows.log`.
-9. **bring the fixtures back** into `--fixtures`, and the console into `--log`.
+9. **check what comes back**: neither the console nor a fixture names the target's
+   account, home, host name or an address of its own, else both stay there; then
+   **bring the fixtures back** into `--fixtures`, and the console into `--log`.
 10. **take down**, unless `--keep`: the stack by the set's own `decommission.sh`
-    (archive, then purge), the stub SPU, and **the stand-ins last**. The run's folder,
+    (archive, then purge), the stub SPU where its sha256 is the one laid, and **the
+    stand-ins last**, each where its sha256 is the one placed. The run's folder,
     with the archive and the console, stays for the machine's rollback.
 
-A step that fails stops the run, and the take-down still removes what this run laid.
+A step that fails stops the run, and the take-down still removes what this run laid. A
+part counts as laid from the moment its step starts, so a step that fails part way is
+taken down too; each removal is guarded by the sha256 laid.
 """
 
 import argparse
@@ -54,17 +63,28 @@ sys.dont_write_bytecode = True
 import standins  # noqa: E402
 
 CATCHER = ("feed.py", "fixture.py", "wire.py", "live.py", "rows_service.py",
-           "rows_inject.py")
+           "rows_inject.py", "standins.py")
 TARGET = re.compile(r"\A[a-z_][a-z0-9_-]{0,31}@[A-Za-z0-9.:-]{1,253}\Z")
 SHA = re.compile(r"\A[0-9a-f]{64}\Z")
 PREFIX = "/opt/weaver"
 STUB_DIR = "/usr/local/libexec/weaver-ct"
 STUB = STUB_DIR + "/weaver-spu-stub"
+# The run's folder on the target: a neutral place, so no path the console or a
+# traceback names carries the target's account.
+RUN_PARENT = "/var/tmp"
 AGENTS = ("ct-a1", "ct-a2")
 # A placeholder model binding: no row of this child loads, and a load names no model
 # file the stub reads.
 PLACEHOLDER = PREFIX + "/models/ct-placeholder.gguf"
 PLACEHOLDER_SHA = hashlib.sha256(b"").hexdigest()
+
+
+# The console and the fixtures leave the target only where neither names its account,
+# its host name or an address of its own.
+CLEAN = ("for w in \"$(id -un)\" \"$HOME\" \"$(hostname)\" \"$(hostname -s)\" "
+         "$(hostname -I); do if grep -rqF -- \"$w\" rows.log fixtures; then "
+         "echo 'what comes back names the target account, host or address: it stays "
+         "there' >&2; exit 1; fi; done")
 
 
 def execute(argv):
@@ -73,7 +93,9 @@ def execute(argv):
 
 
 def ssh_base(target, key):
-    return ["-i", key, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
+    # `-F none`: no user's ssh configuration applies, so the target named is the host
+    # reached.
+    return ["-F", "none", "-i", key, "-o", "BatchMode=yes", "-o", "IdentitiesOnly=yes",
             "-o", "StrictHostKeyChecking=yes"]
 
 
@@ -163,30 +185,63 @@ def steps(args, run, sums):
     ids = " ".join(q(i) for i in args.ids)
     rows = (f"set -o pipefail; cd {run} && sudo python3 -I catcher/live.py --out fixtures "
             f"--stand-ins stand-ins/SUMS.json {ids} 2>&1 | tee rows.log")
+    lay_stub = lay_stub_step(getattr(args, "stub_sha", None) or "<sha256>")
     return [
-        ("make the run's folder", "lay", ssh(t, k, f"mkdir {run}")),
+        ("make the run's folder", "lay", ssh(t, k, f"mkdir -m 0700 {run}")),
         ("copy the bundle", "lay", scp_to(t, k, [os.path.join(args.stage, x)
                                                 for x in sorted(os.listdir(args.stage))]
                                           if os.path.isdir(args.stage) else ["<bundle>"],
                                           run + "/")),
         ("copy the set", "lay", scp_to(t, k, [args.set.rstrip("/")], run + "/set")),
-        ("check the bundle", "lay",
-         ssh(t, k, f"cd {run} && sha256sum --quiet --strict -c BUNDLE.sha256")),
+        ("check the bundle and the set", "lay",
+         ssh(t, k, f"cd {run} && {check_step(args.manifest)}")),
         ("place the stand-ins", "stand-ins",
          ssh(t, k, f"cd {run} && sudo sh stand-ins/place.sh")),
         ("install the carry set", "stack",
          ssh(t, k, f"cd {run} && set/deploy/install-carry.sh set {args.manifest} --install")),
-        ("lay the stub SPU", "stub",
-         ssh(t, k, f"cd {run} && sudo install -D -o root -g root -m 0755 spu-stub {STUB}")),
+        ("lay the stub SPU", "stub", ssh(t, k, f"cd {run} && sudo sh -c {q(lay_stub)}")),
         *[("make the agent " + a, "stack", ssh(t, k, c)) for a, c in zip(AGENTS, agents)],
         ("run the rows", "rows", ssh(t, k, f"bash -c {q(rows)}")),
         ("own the fixtures", "back",
          ssh(t, k, f"cd {run} && sudo chown -R \"$(id -u):$(id -g)\" fixtures")),
+        ("check what comes back", "back", ssh(t, k, f"cd {run} && {CLEAN}")),
         ("bring the fixtures back", "back",
          scp_from(t, k, f"{run}/fixtures", os.path.join(args.stage, "back"))),
         ("bring the console back", "back", scp_from(t, k, f"{run}/rows.log", args.log or
                                                     "<log>")),
     ]
+
+
+def check_step(manifest):
+    """The shell text, run in the run's folder, that judges the bundle against
+    `BUNDLE.sha256` and the copied set's `MANIFEST` against `manifest`."""
+    return (f"sha256sum --quiet --strict -c BUNDLE.sha256 && "
+            f"{{ [ \"$(sha256sum < set/MANIFEST | cut -d' ' -f1)\" = {shlex.quote(manifest)} ] "
+            f"|| {{ echo 'the set copied is not the one --manifest names' >&2; exit 1; }}; }}")
+
+
+def lay_stub_step(sha, stub=None, owner="-o root -g root "):
+    """The shell text, run as root in the run's folder, that lays the staged stub SPU at
+    `stub`: refused where a file stands there, or where the staged file is not `sha`."""
+    stub = shlex.quote(stub or STUB)
+    return (f"if [ -e {stub} ] || [ -L {stub} ]; then echo 'a file stands at the stub "
+            f"SPU place already: it is not laid' >&2; exit 1; fi; "
+            f"[ \"$(sha256sum < spu-stub | cut -d' ' -f1)\" = {sha} ] || "
+            f"{{ echo 'the stub SPU is not the one staged' >&2; exit 1; }}; "
+            f"install -D {owner}-m 0755 spu-stub {stub}")
+
+
+def remove_stub_step(sha, stub=None):
+    """The shell text, run as root, that removes the stub SPU and its folder where the
+    file at `stub` is the one laid (`sha`); nothing there is no fault, and any other
+    file is left and named."""
+    stub = stub or STUB
+    q, d = shlex.quote(stub), shlex.quote(os.path.dirname(stub))
+    return (f"if [ ! -e {q} ] && [ ! -L {q} ]; then exit 0; fi; "
+            f"if [ -f {q} ] && [ ! -L {q} ] && "
+            f"[ \"$(sha256sum < {q} | cut -d' ' -f1)\" = {sha} ]; then "
+            f"rm -f {q} && rmdir {d}; else echo 'the file at the stub SPU place is not "
+            f"the stub SPU laid: left' >&2; exit 1; fi")
 
 
 def take_down(args, run, sums, laid):
@@ -198,8 +253,8 @@ def take_down(args, run, sums, laid):
             t, k, f"cd {run} && sudo set/deploy/decommission.sh --archive archive && "
                   f"sudo set/deploy/decommission.sh --purge archive")))
     if "stub" in laid:
-        out.append(("remove the stub SPU", ssh(t, k, f"sudo rm -f {STUB} && sudo rmdir "
-                                                    f"{STUB_DIR}")))
+        remove = remove_stub_step(getattr(args, "stub_sha", None) or "<sha256>")
+        out.append(("remove the stub SPU", ssh(t, k, f"sudo sh -c {shlex.quote(remove)}")))
     if "stand-ins" in laid:
         out.append(("remove the stand-ins", ssh(
             t, k, f"cd {run} && sudo sh stand-ins/remove.sh")))
@@ -225,17 +280,22 @@ def main(argv=None):
     parser.add_argument("--apply", action="store_true")
     parser.add_argument("ids", nargs="*", help="rows to run, every row where none")
     args = parser.parse_args(argv)
-    run = "ct-run-" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
+    # Local paths made absolute, so scp never reads one with a colon as a host.
+    for name in ("set", "stub", "fixtures", "log", "key"):
+        if getattr(args, name):
+            setattr(args, name, os.path.abspath(getattr(args, name)))
+    run = RUN_PARENT + "/ct-run-" + time.strftime("%Y%m%dT%H%M%SZ", time.gmtime())
     reasons = judge(args)
     print(f"target    {args.target or '(none named)'}")
     print(f"set       {args.set}  manifest {args.manifest}")
     print(f"rows      {' '.join(args.ids) or 'every row'}")
-    print(f"run       ~/{run} on the target")
+    print(f"run       {run} on the target")
     with tempfile.TemporaryDirectory(prefix="ct-bundle-") as stage_dir:
         args.stage = stage_dir
         sums = {}
         if not reasons:
             try:
+                args.stub_sha = sha256(args.stub)
                 sums = stage(stage_dir, args.stub)
             except (OSError, subprocess.CalledProcessError) as err:
                 reasons.append(f"the bundle could not be staged: {err}")
@@ -262,6 +322,10 @@ def main(argv=None):
         laid, failed, rows_rc = set(), None, None
         for name, part, argv_ in plan:
             print(f"== {name}", flush=True)
+            # A part is laid before its step runs, so a step that fails part way
+            # still has its take-down, which removes only what it laid.
+            if part in ("stand-ins", "stack", "stub"):
+                laid.add(part)
             code = execute(argv_).returncode
             if part == "rows":
                 # A row that fails is the run's result, not the driver's: the
@@ -271,8 +335,6 @@ def main(argv=None):
             if code != 0:
                 failed = name
                 break
-            if part in ("stand-ins", "stack", "stub"):
-                laid.add(part)
         back = os.path.join(stage_dir, "back")
         if os.path.isdir(back):
             os.makedirs(args.fixtures, exist_ok=True)
@@ -294,8 +356,8 @@ def main(argv=None):
         if failed:
             print(f"refused: the step '{failed}' failed", file=sys.stderr)
         for name in down_failed:
-            print(f"refused: the take-down step '{name}' failed; it stands on the target",
-                  file=sys.stderr)
+            print(f"refused: the take-down step '{name}' failed; what it removes may "
+                  f"stand on the target", file=sys.stderr)
         return 1 if failed or down_failed or rows_rc != 0 else 0
 
 

@@ -9,6 +9,7 @@ import contextlib
 import hashlib
 import io
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -123,6 +124,9 @@ class Driver(unittest.TestCase):
         argv = drive.ssh("ct@test", self.key, "true")
         self.assertIn("StrictHostKeyChecking=yes", argv)
         self.assertIn("BatchMode=yes", argv)
+        self.assertEqual(argv[1:3], ["-F", "none"])
+        self.assertEqual(drive.scp_to("ct@test", self.key, ["/a"], "/b")[3:5],
+                         ["-F", "none"])
 
     def test_a_clean_run_takes_down_the_stand_ins_last(self):
         self.answer()
@@ -140,13 +144,149 @@ class Driver(unittest.TestCase):
         self.assertTrue(os.path.isfile(os.path.join(self.fixtures, "A01-x.ndjson")))
         self.assertIn("== remove the stand-ins", out)
 
+    def done(self, out):
+        return [line[3:] for line in out.splitlines() if line.startswith("== ")]
+
     def test_a_failed_install_takes_down_only_what_was_laid(self):
+        # The stack counts from its step's start, so a part-made install is taken
+        # down; the stub, never begun, is not.
         self.answer(fail=("install-carry.sh",))
         code, out, err = self.main(self.args(apply=True))
         self.assertEqual(code, 1)
-        done = [line[3:] for line in out.splitlines() if line.startswith("== ")]
-        self.assertEqual(done[-2:], ["install the carry set", "remove the stand-ins"])
+        self.assertEqual(self.done(out)[-3:], ["install the carry set",
+                                               "take the stack down",
+                                               "remove the stand-ins"])
+        self.assertNotIn("remove the stub SPU", self.done(out))
         self.assertIn("'install the carry set' failed", err)
+
+    def test_a_failed_stand_in_step_still_removes_the_stand_ins(self):
+        # place.sh lays one file at a time, so a step that fails may leave one laid.
+        self.answer(fail=("stand-ins/place.sh",))
+        code, out, err = self.main(self.args(apply=True))
+        self.assertEqual(code, 1)
+        self.assertEqual(self.done(out)[-2:], ["place the stand-ins",
+                                               "remove the stand-ins"])
+        self.assertNotIn("take the stack down", self.done(out))
+
+    def test_a_failed_stub_step_still_removes_the_stub(self):
+        self.answer(fail=("spu-stub",))
+        code, out, _ = self.main(self.args(apply=True))
+        self.assertEqual(code, 1)
+        self.assertEqual(self.done(out)[-4:], ["lay the stub SPU", "take the stack down",
+                                               "remove the stub SPU",
+                                               "remove the stand-ins"])
+
+    def test_ssh_and_scp_read_no_user_config_and_reach_only_the_target(self):
+        # A local path with a colon would be a host to scp: each is made absolute.
+        here = os.getcwd()
+        os.chdir(self.scratch.name)
+        try:
+            os.rename(self.set, os.path.join(self.scratch.name, "h:set"))
+            self.answer()
+            argv = ["--set", "h:set", "--manifest", self.sha, "--stub", self.stub,
+                    "--fixtures", "h:fixtures", "--apply", "--target", "ct@test",
+                    "--key", "key", "--log", "h:rows.log"]
+            code, _, err = self.main(argv)
+            self.assertEqual(code, 0, err)
+        finally:
+            os.chdir(here)
+        for call in self.calls:
+            self.assertIn(call[0], ("ssh", "scp"))
+            at = call.index("-F")
+            self.assertEqual(call[at + 1], "none", call)
+            if call[0] == "ssh":
+                self.assertEqual(call[-2], "ct@test")
+                continue
+            ends = [a for a in call[call.index("StrictHostKeyChecking=yes") + 1:]]
+            for end in ends:
+                self.assertTrue(end.startswith(("/", "ct@test:")), end)
+        self.assertTrue(any(os.path.join(self.scratch.name, "h:set") in c for c in self.calls))
+
+    def test_the_run_folder_is_neutral(self):
+        self.answer()
+        _, out, _ = self.main(self.args())
+        self.assertRegex(out, r"mkdir -m 0700 /var/tmp/ct-run-\d{8}T\d{6}Z")
+        self.assertNotIn("~", out)
+
+    def sh(self, text, cwd):
+        return subprocess.run(["sh", "-c", text], cwd=cwd, capture_output=True, text=True)
+
+    def test_the_set_is_judged_on_the_target_before_anything_is_placed(self):
+        run = os.path.join(self.scratch.name, "run")
+        os.makedirs(os.path.join(run, "set"))
+        with open(os.path.join(run, "set", "MANIFEST"), "w") as f:
+            f.write("a carry set's manifest\n")
+        with open(os.path.join(run, "BUNDLE.sha256"), "w") as f:
+            f.write(f"{self.sha}  set/MANIFEST\n")
+        self.assertEqual(self.sh(drive.check_step(self.sha), run).returncode, 0)
+        # A set whose manifest is not the one named is refused, though the bundle
+        # passes.
+        said = self.sh(drive.check_step("0" * 64), run)
+        self.assertEqual(said.returncode, 1)
+        self.assertIn("not the one --manifest names", said.stderr)
+        self.answer()
+        _, out, _ = self.main(self.args())
+        names = self.names(out)
+        self.assertLess(names.index("check the bundle and the set"),
+                        names.index("place the stand-ins"))
+
+    def test_the_stub_is_laid_on_an_empty_place_and_removed_only_where_its_own(self):
+        run = os.path.join(self.scratch.name, "run")
+        os.makedirs(run)
+        with open(os.path.join(run, "spu-stub"), "w") as f:
+            f.write("the stub\n")
+        sha = hashlib.sha256(b"the stub\n").hexdigest()
+        stub = os.path.join(self.scratch.name, "libexec", "weaver-ct", "weaver-spu-stub")
+        lay = drive.lay_stub_step(sha, stub, owner="")
+        remove = drive.remove_stub_step(sha, stub)
+        self.assertEqual(self.sh(lay, run).returncode, 0)
+        # A second lay finds the file standing and changes nothing.
+        said = self.sh(lay, run)
+        self.assertEqual(said.returncode, 1)
+        self.assertIn("stands", said.stderr)
+        # A file that is not the stub laid is left, and named.
+        with open(stub, "a") as f:
+            f.write("changed\n")
+        said = self.sh(remove, run)
+        self.assertEqual(said.returncode, 1)
+        self.assertTrue(os.path.isfile(stub))
+        os.remove(stub)
+        self.assertEqual(self.sh(lay, run).returncode, 0)
+        self.assertEqual(self.sh(remove, run).returncode, 0)
+        self.assertFalse(os.path.lexists(os.path.dirname(stub)))
+        # Nothing there is no fault.
+        self.assertEqual(self.sh(remove, run).returncode, 0)
+        # A staged file that is not the one hashed is not laid.
+        with open(os.path.join(run, "spu-stub"), "a") as f:
+            f.write("changed\n")
+        self.assertEqual(self.sh(lay, run).returncode, 1)
+        self.assertFalse(os.path.lexists(stub))
+
+    def test_what_comes_back_names_no_account_host_or_address(self):
+        run = os.path.join(self.scratch.name, "run")
+        os.makedirs(os.path.join(run, "fixtures"))
+        with open(os.path.join(run, "rows.log"), "w") as f:
+            f.write("ok A01\n")
+        with open(os.path.join(run, "fixtures", "A01-x.ndjson"), "w") as f:
+            f.write("{}\n")
+        self.assertEqual(self.sh(drive.CLEAN, run).returncode, 0)
+        me = subprocess.run(["id", "-un"], capture_output=True, text=True).stdout.strip()
+        home = os.path.expanduser("~")
+        host = subprocess.run(["hostname"], capture_output=True, text=True).stdout.strip()
+        for where, word in (("rows.log", f'File "{home}/x.py"'),
+                            ("fixtures/A01-x.ndjson", me), ("rows.log", host)):
+            with open(os.path.join(run, where), "a") as f:
+                f.write(word + "\n")
+            said = self.sh(drive.CLEAN, run)
+            self.assertEqual(said.returncode, 1, where)
+            self.assertNotIn(word, said.stderr)
+            with open(os.path.join(run, where), "w") as f:
+                f.write("{}\n")
+        self.answer()
+        _, out, _ = self.main(self.args())
+        names = self.names(out)
+        self.assertEqual(names.index("check what comes back") + 1,
+                         names.index("bring the fixtures back"))
 
 
 if __name__ == "__main__":

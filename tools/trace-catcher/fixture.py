@@ -7,8 +7,9 @@ Standard library alone. A fixture is `fixtures/<ID>-<name>.ndjson`, one file per
   "clauses":"1132-1139, 1450","instance":"<16 hex>","kernel":"<release>",
   "stand_ins":{...}}`: the instance as the service sent it, or null where the row
   opened no connection; the test machine's kernel release (`uname -r`), since it may
-  differ from the appliance's; and each stand-in file present on the machine
-  (`standins.py`) with its sha256, or `{}` where none was;
+  differ from the appliance's; and each stand-in file present at its place on the
+  machine (`standins.py`) with its sha256 as hashed there when the rows began, or `{}`
+  where none was;
 - **every other line, one step**: `{"t_ms":<ms since the row began>,"conn":"c1",
   "dir":<dir>, ...}`, where `dir` is `send` or `recv` for one line's bytes (its newline
   included where it had one), `connect`, `shut` (the row shut its writing side), `eof`

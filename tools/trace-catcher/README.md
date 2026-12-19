@@ -36,9 +36,11 @@ for t in tools/trace-catcher/test_*.py; do python3 "$t" || break; done
     agent names the stub SPU.
   - `nvidia-smi` prints one fixed line, names no driver version and exits 9.
   - Neither is ever part of a carry set. The driver's place step lays them in
-    `/usr/lib64` and `/usr/local/bin`, refusing where a file stands, and its remove
-    step takes away only a file whose sha256 is the one placed. Each fixture's header
-    names them with their sha256.
+    `/usr/lib64` and `/usr/local/bin`. It judges both places before it lays either and
+    refuses where a file stands at one. Its remove step takes away only a file whose
+    sha256 is the one placed. Each fixture's header names them with the sha256 that
+    `live.py` measures at their places when the rows begin, and the rows refuse to run
+    where those are not the ones built.
   - `test_standins.py` needs `gcc`, `readelf` and `ldd`, as the machine that builds the
     set has them.
 
@@ -52,8 +54,9 @@ for t in tools/trace-catcher/test_*.py; do python3 "$t" || break; done
     `SO_PEERCRED`, which the kernel fixes at the connect.
   - The global checks run at each row's end, over every connection's received bytes:
     each `refused` is one of section 8.2's words with a `detail`, each trace line after
-    `open` is a feed line, `gone`, `idle` or `refused`, the feed lines pass
-    `feed.check_feed`, and an intake carries `hold` and `go` alone.
+    `open` is a feed line, `gone`, `idle` or `refused`, no line follows a `refused` on
+    a trace connection, the feed lines pass `feed.check_feed`, and an intake carries
+    `hold` and `go` alone.
 - `rows_service.py` holds the rows on the service alone: A01 to A11 and A13 to A15,
   F01, E06, E15, T01, T02, T04, T05, the first half of T07, T12, M05 and N01 to N03,
   with ct-a1 and ct-a2 made and never loaded.
@@ -63,18 +66,24 @@ for t in tools/trace-catcher/test_*.py; do python3 "$t" || break; done
   kernel does not fail the service's read.
 - `drive.py` is the driver. It plans by default. With `--apply` it acts on the target
   named by `--target` or `CT_TARGET`, with the key named by `--key` or `CT_SSH_KEY`.
-  Neither is ever written here, and ssh checks the target's host key strictly.
+  Neither is ever written here. ssh and scp read no user's ssh configuration
+  (`-F none`) and check the target's host key strictly, and every local path is made
+  absolute, so scp never reads one as a host.
   - It takes a carry set already built (`--set`, `--manifest`) and the stub SPU built
     in release, judges both, and stages a bundle named file by file in
     `BUNDLE.sha256`.
-  - It makes the run's folder on the target and copies the bundle and the set. It
-    places the stand-ins, installs the set with its own `install-carry.sh`, lays the
-    stub SPU and makes ct-a1 and ct-a2 with the installed `create-agent.sh`.
-  - It runs the rows and brings the fixtures and the console back, failed rows
-    included.
+  - It makes the run's folder on the target, under `/var/tmp`, which names no account,
+    and copies the bundle and the set. It judges both there, the set by its
+    `MANIFEST`, before anything is placed. It places the stand-ins, installs the set
+    with its own `install-carry.sh`, lays the stub SPU where no file stands and makes
+    ct-a1 and ct-a2 with the installed `create-agent.sh`.
+  - It runs the rows. It checks that neither the console nor a fixture names the
+    target's account, home, host name or an address of its own, and then brings both
+    back, failed rows included.
   - It takes down unless `--keep`: the stack by the set's own `decommission.sh`, the
-    stub SPU, and the stand-ins last. A step that fails stops the run, and the
-    take-down still removes what the run laid.
+    stub SPU where it is the one laid, and the stand-ins last. A step that fails stops
+    the run. A part counts as laid from the start of its step, so the take-down
+    removes what a failed step may have laid, each removal guarded by its sha256.
 
 Build the set at the run's commit, in a clean checkout, with
 `deploy/bootstrap-stack.sh --carry <dir>`, whose last line is the manifest's sha256

@@ -43,6 +43,7 @@ sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
 import feed  # noqa: E402
 import fixture  # noqa: E402
+import standins  # noqa: E402
 import wire  # noqa: E402
 
 VERSION = 11
@@ -165,7 +166,7 @@ def global_faults(received, purpose):
     lines = received.split(b"\n")
     tail = lines.pop()
     faults = [f"a partial line at the end: {len(tail)} bytes"] if tail else []
-    opened = False
+    opened, refused = False, False
     stretch, first, seen = [], None, {}
 
     def close_stretch():
@@ -181,6 +182,9 @@ def global_faults(received, purpose):
         if not opened:
             faults.append(f"line {at + 1} after a refused opening")
             continue
+        if refused:
+            faults.append(f"line {at + 1} after a refusal closed the connection")
+            continue
         if purpose == "intake":
             if raw not in FLOWS:
                 faults.append(f"an intake line that is not hold or go: {raw[:200]!r}")
@@ -190,6 +194,8 @@ def global_faults(received, purpose):
             except feed.Bad as err:
                 faults.append(f"trace line {at + 1}: {err}")
                 continue
+            # A refusal on a trace connection closes it: no line follows one.
+            refused = kind == "refused"
             if kind != "feed":
                 continue
             # A rewind (a `from` below the last line) starts a new stretch; a number
@@ -404,6 +410,16 @@ class Trace:
             self.take(max(self.lines))
 
 
+def stand_ins_placed(built, root="/"):
+    """The header's stand-ins: each as it stands at its place under `root`, hashed
+    there. Raises ValueError where those are not the ones built."""
+    placed = standins.measured(root)
+    if placed != built:
+        raise ValueError(f"the stand-ins at their places are not the ones built: placed "
+                         f"{placed}, built {built}")
+    return placed
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", required=True)
@@ -415,7 +431,13 @@ def main(argv=None):
         return 2
     os.makedirs(args.out, exist_ok=True)
     with open(args.stand_ins) as f:
-        OUT.update(dir=args.out, kernel=os.uname().release, stand_ins=json.load(f))
+        built = json.load(f)
+    try:
+        placed = stand_ins_placed(built)
+    except ValueError as err:
+        print(err, file=sys.stderr)
+        return 2
+    OUT.update(dir=args.out, kernel=os.uname().release, stand_ins=placed)
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
     want = 4096
     resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, want), max(hard, want)))
