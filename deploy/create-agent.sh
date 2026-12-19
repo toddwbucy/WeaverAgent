@@ -65,7 +65,7 @@
 # Admin reads that directory and nothing shared, so this script writes every
 # key admin requires into it, copied from the stack record `bootstrap-stack.sh`
 # wrote at `/etc/weaver/stack/` (which admin never reads), plus the agent's own
-# `territory`, `operator` and `roles.toml`, per weaver-admin-Spec section 9.
+# `territory` and `operator`, per weaver-admin-Spec section 9.
 # The root is staged under a dot-name admin's name check refuses, and moved
 # into place last, so a run that stops part way leaves no root admin would
 # admit.
@@ -82,8 +82,9 @@
 # operator edits with `sudoedit`), the prompt draft `system-prompt.md`
 # (root:weaver-<name>-admin 0640), admin's own
 # `admin.log` and `worker.log` once a verb has run, `save-points/` for the
-# published save points and their manifest, beside the state room and the
-# trace. Root reads and writes root's files in root's directory, so no file
+# published save points and their manifest, beside the state room. The trace
+# is not here: the worker's record streams to the weaver-admin service and on
+# to Weaver Web. Root reads and writes root's files in root's directory, so no file
 # admin writes stands where another principal could choose it. The territory
 # itself is the state group's, `weaver-<name>-state` at 0710, which gives
 # passage and lists nothing (the operator's ruling of 2026-10-08 on #1). The
@@ -103,12 +104,13 @@
 # the operator installs from a root shell (deploy/HowToDeployANewAgent.md section
 # 4), and never opens the gate.
 #
-# **Two accounts and two groups beyond the agent's own**, per
+# **One account and two groups beyond the agent's own**, per
 # weaver-admin-Spec sections 4, 6 and 9: the state member
-# `weaver-<name>-state`, the trace relay `weaver-<name>-relay` whose one group
-# is the trace group `weaver-<name>-trace`, the access group
-# `weaver-<name>-admin` the trace door is grouped to, and the gate group
-# `weaver-<name>-gate` the gate's door is grouped to.
+# `weaver-<name>-state`, the access group `weaver-<name>-admin` that groups the
+# territory's files, and the gate group `weaver-<name>-gate` the gate's door
+# is grouped to. No relay account and no trace group are laid (section 4); a
+# stray of either name, left by an agent laid before the trace streamed to
+# Weaver Web, refuses the creation until decommission.sh takes it down.
 #
 # **The box's three accounts** (weaver-admin-Spec section 2,
 # weaver-gate-world-contract section 1 and weaver-admin-operator-contract
@@ -117,8 +119,8 @@
 #   access rule names, joins the agent's gate group, through which the gate's
 #   door admits it, and never the agent's own group.
 # - `weaver-admin`, the weaver-admin account, which runs the service
-#   `weaver-admin-service`, joins the state and access groups, is the boundary
-#   file's `trace-reader`, and is the one user the sudo rule names.
+#   `weaver-admin-service`, joins the state and access groups, and is the one
+#   user the sudo rule names.
 # - `weaver-admincon`, which runs WeaverWeb's admin-con, holds its own group
 #   alone: no rule, no group of an agent's and no reader role. It asks the
 #   service on its socket, whose group is its own.
@@ -486,9 +488,9 @@ fi
 AGENT_USER="weaver-$NAME"          # the agent's own uid: the worker's identity
 MEMBER_USER="weaver-$NAME-state"   # the member's uid: owns the state room
 STATE_GROUP="$MEMBER_USER"         # the member's primary group: the territory's, passage alone
-TRACE_GROUP="weaver-$NAME-trace"   # the trace's readers: the operator and the relay, never the member
-RELAY_USER="weaver-$NAME-relay"    # the trace relay's uid, its one group the trace group
-ACCESS_GROUP="weaver-$NAME-admin"  # the territory's files' group and the trace door's: reads, never writes
+STRAY_TRACE_GROUP="weaver-$NAME-trace"   # never laid: one standing, an older agent's, refuses
+STRAY_RELAY_USER="weaver-$NAME-relay"    # never laid: one standing, an older agent's, refuses
+ACCESS_GROUP="weaver-$NAME-admin"  # the territory's files' group: reads, never writes
 GATE_GROUP="weaver-$NAME-gate"     # the gate's door's group: gate-con holds it, never the agent
 GATECON_USER=weaver-gatecon        # the box's gate-con account: the one uid the access rule names
 ADMINCON_USER=weaver-admincon      # the box's admin-con account: its own group alone, it asks the service
@@ -698,11 +700,6 @@ bad=$(held_closed "$ADMIN_BINARY") || die "weaver-admin at $ADMIN_BINARY is not 
 # ruling of 2026-12-08): an agent is admitted with none, and the operator
 # builds its first in Weaver Web, which lays it through `install-loop`.
 command -v python3 >/dev/null || die "python3 is not on PATH, and this script judges the box and the declaration with it"
-# **Admin starts the relay from beside the worker for a file sink**
-# (weaver-admin-Spec section 9), so a box without it is refused here rather
-# than at the first load.
-RELAY_BINARY="$(dirname -- "$(stack_key worker-binary required)")/weaver-trace-relay"
-[ -x "$RELAY_BINARY" ] || die "no weaver-trace-relay beside the worker at $RELAY_BINARY: update-stack.sh installs it"
 # **The stack's file names are judged as admin judges them, before anything is
 # provisioned.** Admin keys the load record's stack by file name, and
 # weaver-admin's `stack::judge_names` refuses every verb on a root where the
@@ -730,14 +727,13 @@ judge_names || exit 1
 # in it, since the agent's folder is a new name there (#578). Each territory is root-owned,
 # grouped to the state group, 0710: the state group passes and none lists, the
 # agent's own uid passes not, and the files' own modes are the wall beneath
-# (the operator's ruling of 2026-10-08 on #1); the trace has a group of its
-# own (below). No ACL is asked of the
+# (the operator's ruling of 2026-10-08 on #1). No ACL is asked of the
 # filesystem, so a box whose datasets carry none deploys as any other.
 [ -d "$AGENT_DIR" ] || die "the stack record's agent-directory $AGENT_DIR does not stand: bootstrap-stack.sh makes it, root 0755"
 bad=$(creatable_in "$AGENT_DIR") || die "the stack record's agent-directory $AGENT_DIR is not a root-held base no other principal can make a name in ($bad)"
-# **The territory's path is canonical** (the #94 survey's S23): admin
-# compares the declaration's sink directory with the canonical territory, so
-# a link in the base's path written here would refuse every verb.
+# **The territory's path is canonical** (the #94 survey's S23): admin judges
+# the territory the root names, every directory above it held closed, so the
+# base's own path is resolved before it is written.
 AGENT_DIR=$(realpath -e -- "$AGENT_DIR") || die "the stack record's agent-directory $AGENT_DIR does not resolve"
 # **A base whose inheritance would make a territory admin refuses is refused
 # here, before anything is made** (#99 area 2 review, K4): a territory made in
@@ -938,11 +934,6 @@ file-type = "$FILE_TYPE"$ADAPTER_TABLE
 allowed-uids = [${GATECON_UID:-65534}]
 allowed-gids = []
 denied-uids = []
-
-[trace-sink]
-kind = "file"
-path = "$HOME_DIR/trace.ndjson"
-create = true
 
 # **The engine is a member of the binding**, per weaver-state-PRD section 4:
 # declared here, changing only across the load boundary, and named on the load
@@ -1151,20 +1142,18 @@ box_account_plan() { # box_account_plan LINE: the account's passwd line as read 
 say "plan for agent '$NAME'"
 plan "agent account   $AGENT_USER      (system, nologin, the worker's uid)"
 plan "member account  $MEMBER_USER     (system, nologin, owns the state room, passes the territory by its own group $STATE_GROUP)"
-plan "trace group     $TRACE_GROUP     (system group: the trace's readers, never the member)"
-plan "relay account   $RELAY_USER      (system, nologin, no home, its one group $TRACE_GROUP)"
-plan "access group    $ACCESS_GROUP    (system group: the territory's files' and the trace door's, reads and never writes)"
+plan "access group    $ACCESS_GROUP    (system group: the territory's files', reads and never writes)"
 plan "gate group      $GATE_GROUP     (system group: the gate's door's, which gate-con holds and the agent does not)"
 plan "gate-con        $GATECON_USER  the box's, $(box_account_plan "$GATECON_LINE")"
 plan "                joins $GATE_GROUP, the gate's door's group: the one caller the access rule names, never $AGENT_USER"
 plan "admin-con       $ADMINCON_USER  the box's, $(box_account_plan "$ADMINCON_LINE")"
 plan "                joins no group of $NAME's: it asks weaver-admin-service on its socket"
 plan "weaver-admin    $ADMIN_USER     the box's, $(box_account_plan "$ADMIN_LINE")"
-plan "                joins $STATE_GROUP and $ACCESS_GROUP: the service's account, the trace reader and the sudo rule's user"
+plan "                joins $STATE_GROUP and $ACCESS_GROUP: the service's account and the sudo rule's user"
 if [ "$ROOT_OPERATOR" -eq 1 ]; then
   plan "operator        root (--root-operator), which reads everything already and joins no group"
 else
-  plan "operator        $OPERATOR joins groups $TRACE_GROUP, $STATE_GROUP and $ACCESS_GROUP, never $AGENT_USER"
+  plan "operator        $OPERATOR joins groups $STATE_GROUP and $ACCESS_GROUP, never $AGENT_USER"
 fi
 plan "folder          $AGENT_FOLDER        root:root 0755, the territory and the home side by side"
 plan "home            $AGENT_HOME        $AGENT_USER 2750, the agent's own, where its tools run"
@@ -1174,7 +1163,6 @@ else
   plan "home quota      none: no --home-quota, so the home is not capped"
 fi
 plan "territory       $HOME_DIR        root:$STATE_GROUP 0710, passage for the state group alone"
-plan "trace           $HOME_DIR/trace.ndjson  root:$TRACE_GROUP 0640, made before the first load"
 plan "state room      $STATE_DIR       $MEMBER_USER 0700, which the agent's uid cannot enter"
 plan "store           sqlite in memory, its save points in the state room"
 plan "save points     $SAVE_POINTS     root:$ACCESS_GROUP 0750, the published copies and their manifest"
@@ -1213,7 +1201,6 @@ else
   plan "schema          $SCHEMA_FILE, $SCHEMA_BYTES bytes, sha256 $SCHEMA_SHA256, version $SCHEMA_VERSION, origin $SCHEMA_ORIGIN$( [ "$SCHEMA_GIVEN" -eq 3 ] || printf ' (template 1, no --schema given)' ); laid by lay-schema as the run's last step"
 fi
 plan "models root     $MODELS_ROOT$( [ -e "$STACK/models-root" ] || printf '  (the default: the stack record names none)' ); check-model reads the artifact beneath it or $PREFIX/models"
-plan "roles.toml      trace-reader = $ADMIN_USER"
 plan "access rule     allowed-uids = [$GATECON_UID_SHOWN] ($GATECON_USER alone)"
 plan "declaration     $DECLARATION     root:$ACCESS_GROUP 0640, session $SESSION, artifact $ARTIFACT; edited with sudoedit"
 plan "decoder         devices [$DEVICES_TOML], context-capacity $CONTEXT_CAPACITY, turn-context $TURN_CONTEXT_SHOWN"
@@ -1232,25 +1219,49 @@ fi
 # What must not already be there. Creation is refused rather than merged,
 # because a half-made agent that looks whole is worse than an absent one.
 say "checks"
-for u in "$AGENT_USER" "$MEMBER_USER" "$RELAY_USER"; do
+for u in "$AGENT_USER" "$MEMBER_USER" "$STRAY_RELAY_USER"; do
   if getent passwd "$u" >/dev/null; then
+    [ "$u" != "$STRAY_RELAY_USER" ] \
+      || die "the account $u stands, the relay of an agent laid before the trace streamed to Weaver Web: take that agent down with decommission.sh, then rerun"
     die "the account $u already exists"
   else
     account_status=$?
     [ "$account_status" -eq 2 ] || die "cannot read account $u"
   fi
 done
-# The groups this run makes, the trace, access and gate groups and the
-# same-named group `useradd --user-group` makes for the agent and the member,
-# each checked before anything is provisioned (Codex on #79).
-for g in "$TRACE_GROUP" "$ACCESS_GROUP" "$GATE_GROUP" "$AGENT_USER" "$MEMBER_USER"; do
+# The groups this run makes, the access and gate groups and the same-named
+# group `useradd --user-group` makes for the agent and the member, each checked
+# before anything is provisioned (Codex on #79), and the trace group of an
+# agent laid before the trace streamed to Weaver Web, which this run never
+# makes.
+for g in "$ACCESS_GROUP" "$GATE_GROUP" "$AGENT_USER" "$MEMBER_USER" "$STRAY_TRACE_GROUP"; do
   if getent group "$g" >/dev/null; then
+    [ "$g" != "$STRAY_TRACE_GROUP" ] \
+      || die "the group $g stands, the trace group of an agent laid before the trace streamed to Weaver Web: take that agent down with decommission.sh, then rerun"
     die "the group $g already exists"
   else
     group_status=$?
     [ "$group_status" -eq 2 ] || die "cannot read group $g"
   fi
 done
+# **No agent under the base stands loaded where the service would restart**
+# (loaded_agents, deploy/admin-service.sh): the service step below restarts a
+# running service so it takes this agent's groups, and a restart ends every
+# run that stands. Asked here, before anything is made, of every agent root
+# the base holds.
+if [ "$ADMIN_BASE" = "$ADMIN_SERVED_BASE" ] && service_step_applies; then
+  others=""
+  for other in "$ADMIN_BASE"/*/; do
+    other=${other%/}
+    [ -d "$other" ] && [ ! -L "$other" ] || continue
+    other=${other##*/}
+    agent_name_ok "$other" || continue
+    others="${others:+$others }$other"
+  done
+  standing=$(ADMIN_PROGRAM=$ADMIN_BINARY; loaded_agents "$others")
+  [ -z "$standing" ] \
+    || die "$standing stands loaded, and the weaver-admin service's restart at the end of this run would end every loaded run: unload each, then rerun"
+fi
 # **A box account that is absent has no group of its name either**: apply
 # lays it with its own group, which useradd refuses to make over a standing
 # one, so the plan refuses here rather than stop part way.
@@ -1503,19 +1514,11 @@ fi
 laying "the account $MEMBER_USER"
 root useradd --system --shell /usr/sbin/nologin --no-create-home --user-group "$MEMBER_USER"
 laid
-laying "the group $TRACE_GROUP"
-root groupadd --system "$TRACE_GROUP"
-laid
 laying "the group $ACCESS_GROUP"
 root groupadd --system "$ACCESS_GROUP"
 laid
 laying "the group $GATE_GROUP"
 root groupadd --system "$GATE_GROUP"
-laid
-# **The relay's one group is the trace group**, primary and alone, which is
-# what admin's start step sets at its spawn (weaver-admin-Spec section 6).
-laying "the account $RELAY_USER"
-root useradd --system --shell /usr/sbin/nologin --no-create-home --no-user-group --gid "$TRACE_GROUP" "$RELAY_USER"
 laid
 GATECON_LINE=$(account_line "$GATECON_USER") || exit 1
 [ -n "$GATECON_LINE" ] || die "$GATECON_USER does not stand after it was laid"
@@ -1528,8 +1531,8 @@ ADMIN_UID=$(uid_in "$ADMIN_LINE") || exit 1
 # by (weaver-gate-Spec section 3, weaver-admin-Spec section 6), and never the
 # agent's own group, so it reaches neither the agent's home nor its runtime
 # directory. **The weaver-admin account joins the state group for passage and
-# the access group for reading**, never the agent's own group or the trace
-# group: it reaches the trace through the relay's door alone. **The admin-con
+# the access group for reading**, never the agent's own group: the worker's
+# record reaches it on the service's intake, not through a group. **The admin-con
 # account joins nothing** (weaver-admin-operator-contract section 8).
 root usermod -aG "$GATE_GROUP" "$GATECON_USER"
 root usermod -aG "$STATE_GROUP,$ACCESS_GROUP" "$ADMIN_USER"
@@ -1538,14 +1541,14 @@ root usermod -aG "$STATE_GROUP,$ACCESS_GROUP" "$ADMIN_USER"
 # passes to its own room by it, and the access group, which reads admin.log,
 # worker.log, the declaration, the draft and the published save points, is
 # not the member's.
-# **The operator reads without sudo through its groups**: the trace by its
-# group, and the declaration, the draft, the logs and the save points by the
-# access group, past the territory, which the state group passes. The state
+# **The operator reads without sudo through its groups**: the declaration,
+# the draft, the logs and the save points by the access group, past the
+# territory, which the state group passes. The state
 # group buys the operator passage of the territory and nothing more, the
 # state room being the member's alone. The operator does not join the agent's
 # own group: it does not dial the gate (weaver-gate-world-contract section 1).
 # Root reads everything already, so root joins no group (#576).
-[ "$ROOT_OPERATOR" -eq 1 ] || root usermod -aG "$TRACE_GROUP,$STATE_GROUP,$ACCESS_GROUP" "$OPERATOR"
+[ "$ROOT_OPERATOR" -eq 1 ] || root usermod -aG "$STATE_GROUP,$ACCESS_GROUP" "$OPERATOR"
 root chmod 2750 "$AGENT_HOME"
 # **The home is capped before anything of the agent's runs** (#585). First the
 # mark: the agent's folder, root's, takes the project without the inherit
@@ -1579,10 +1582,9 @@ if [ -n "${HOME_QUOTA+given}" ]; then
   laid
   printf '   %s capped at %s and %s files: project %s on %s\n' "$AGENT_HOME" "$HOME_QUOTA" "$HOME_QUOTA_INODES" "$HOME_PROJECT" "$QUOTA_MOUNT"
 fi
-printf '   %s uid %s, %s uid %s, %s uid %s, %s uid %s, %s uid %s\n' \
+printf '   %s uid %s, %s uid %s, %s uid %s, %s uid %s\n' \
   "$AGENT_USER" "$(id -u "$AGENT_USER")" "$MEMBER_USER" "$(id -u "$MEMBER_USER")" \
-  "$RELAY_USER" "$(id -u "$RELAY_USER")" "$GATECON_USER" "$GATECON_UID" \
-  "$ADMIN_USER" "$ADMIN_UID"
+  "$GATECON_USER" "$GATECON_UID" "$ADMIN_USER" "$ADMIN_UID"
 # **The declaration is rendered again with the uid the gate-con account
 # holds**, and parse-checked again, before it is written.
 DECLARATION_TEXT=$(render_declaration)
@@ -1610,18 +1612,11 @@ say "territory"
 # stands in it by name and lists nothing. The member holds that group as its
 # primary group, and the operator and the weaver-admin account join it for
 # passage. The
-# agent's own uid holds it not, so it cannot pass to the trace, which is the
-# denial admin's load asks of the sink's directory. Nothing written here
-# takes the territory's group. Admin makes the member's room at
-# `<sink directory>/state`, and the protection beneath sits on each file's
-# own mode, the trace's first:
-# made here, before the first load, root:$TRACE_GROUP 0640, the layout admin
-# checks at every load (#62): admin opens it append-only, never through a
-# link, and refuses a trace that stands otherwise, so the member, outside that
-# group, cannot read it, and the operator reads it through the group. Were the
-# file ever removed, admin recreates it at this same layout where the
-# declaration elects creation. The agent's uid, in no group of either, cannot
-# enter. The state room is the member's own. The published save points go in
+# agent's own uid holds it not, so it cannot pass the territory, which is the
+# denial admin's load asks of it. Nothing written here takes the territory's
+# group. Admin makes the member's room at `<territory>/state`, and the
+# protection beneath sits on each file's own mode. The agent's uid, in no
+# group of either, cannot enter. The state room is the member's own. The published save points go in
 # `save-points/`, root:$ACCESS_GROUP 0750, where admin writes each copy 0640
 # to the group and the manifest root 0644, so the group reads a save point and
 # rewrites none.
@@ -1630,7 +1625,6 @@ say "territory"
 laying "the territory $HOME_DIR"
 root install -d -o root -g "$STATE_GROUP" -m 00710 "$HOME_DIR"
 laid
-root install -o root -g "$TRACE_GROUP" -m 0640 /dev/null "$HOME_DIR/trace.ndjson"
 root install -d -o "$MEMBER_USER" -g "$MEMBER_USER" -m 0700 "$STATE_DIR"
 root install -d -o root -g "$ACCESS_GROUP" -m 00750 "$SAVE_POINTS"
 
@@ -1654,7 +1648,7 @@ say "agent root, staged"
 # **Root-owned and not group- or world-writable, or admin refuses it**, so it
 # is made by root at 0755 with its files 0644. Every key the stack record
 # holds is copied as written. `spu-binary` is this agent's `--spu` where given,
-# and `territory`, `operator` and `roles.toml` are the agent's own.
+# and `territory` and `operator` are the agent's own.
 laying "the staged agent root $STAGE"
 root install -d -o root -g root -m 0755 "$STAGE"
 laid
@@ -1676,10 +1670,6 @@ if [ -n "$GATE_CON_BINARY" ]; then
   printf '%s\n' "$GATE_CONFIG" | root tee "$STAGE/gate-con-config" >/dev/null
   printf '%s\n' "$GATE_KEY" | root tee "$STAGE/gate-con-key" >/dev/null
 fi
-# **The boundary file names the trace door's one reader**, the weaver-admin
-# account, in the shape of weaver-types-Spec section 3.1 and
-# nothing else.
-printf 'trace-reader = "%s"\n' "$ADMIN_USER" | root tee "$STAGE/roles.toml" >/dev/null
 root chmod 0644 "$STAGE"/*
 printf '   staged at %s\n' "$STAGE"
 
@@ -1699,25 +1689,18 @@ else
   printf "   the agent's own uid cannot enter the state room, which is the wall the charter asks for\n"
 fi
 
-# **The member cannot read the trace**: its ingress is the
-# tee's distillate and nothing more (weaver-state-PRD).
-if allows "$MEMBER_USER" -r "$HOME_DIR/trace.ndjson"; then
-  die "THE MEMBER $MEMBER_USER CAN READ THE TRACE $HOME_DIR/trace.ndjson: the trace's group or mode is open"
-else
-  printf "   the member cannot read the trace, which is the boundary the state charter asks for\n"
-fi
 # **The member reads none of the access group's files**: it passes the
 # territory by its own group and holds not the access group.
 if allows "$MEMBER_USER" -r "$DECLARATION"; then
   die "THE MEMBER $MEMBER_USER CAN READ THE DECLARATION $DECLARATION: it holds the access group, or the file's mode is open"
 fi
 # **The agent's own uid cannot pass the territory** (the #94 survey's S1):
-# admin's load refuses a sink whose directory the agent's uid can traverse,
-# so a territory it could pass would refuse every load.
+# admin's load refuses a territory the agent's uid can traverse, so one it
+# could pass would refuse every load.
 if allows "$AGENT_USER" -x "$HOME_DIR"; then
   die "THE AGENT'S UID CAN PASS THE TERRITORY $HOME_DIR: its group or mode is open, and admin would refuse every load"
 else
-  printf "   the agent's own uid cannot pass the territory, which is the trace's denial admin checks\n"
+  printf "   the agent's own uid cannot pass the territory, which is the denial admin checks\n"
 fi
 
 # **The access group reads and never writes** (the operator's ruling of
@@ -1734,18 +1717,15 @@ for f in "$DECLARATION" "$PROMPT" "$SAVE_POINTS"; do
 done
 printf '   %s reads the declaration and writes nothing of the territory\n' "$ADMIN_USER"
 
-# **The relay and the three box accounts hold exactly their groups of this
-# agent**: the relay the trace group alone; the weaver-admin account the state
-# group for passage and the access group for reading, never the agent's own
-# group or the trace group; the gate-con account the gate group, for the
+# **The three box accounts hold exactly their groups of this agent**: the
+# weaver-admin account the state group for passage and the access group for
+# reading, never the agent's own group; the gate-con account the gate group, for the
 # gate's door; the admin-con account none. **No box account holds a group
 # outside what it may hold**, of this agent, of any other or outside the
 # weaver- namespace (weaver-admin-Spec section 2), by the same allow-list as
 # the judge above.
-relay_groups=$(id -Gn "$RELAY_USER")
-[ "$relay_groups" = "$TRACE_GROUP" ] || die "the relay account $RELAY_USER holds '$relay_groups', not the trace group alone"
 admin_groups=" $(id -Gn "$ADMIN_USER") "
-[[ "$admin_groups" == *" $ACCESS_GROUP "* ]] || die "the weaver-admin account $ADMIN_USER does not hold $ACCESS_GROUP, so the trace door would turn it away"
+[[ "$admin_groups" == *" $ACCESS_GROUP "* ]] || die "the weaver-admin account $ADMIN_USER does not hold $ACCESS_GROUP, so it cannot read the agent's log or its declaration"
 [[ "$admin_groups" == *" $STATE_GROUP "* ]] || die "the weaver-admin account $ADMIN_USER does not hold $STATE_GROUP, so it cannot pass the territory"
 gatecon_groups=" $(id -Gn "$GATECON_USER") "
 [[ "$gatecon_groups" == *" $GATE_GROUP "* ]] || die "the gate-con account $GATECON_USER does not hold $GATE_GROUP, so the gate's door would turn it away"
@@ -1754,7 +1734,7 @@ for box_account in "$GATECON_USER" "$ADMINCON_USER" "$ADMIN_USER"; do
   crossed=$(door_crossings "$box_account") || exit 1
   [ -z "$crossed" ] || die "the account $box_account holds $crossed, outside what the box's account may hold (weaver-admin-Spec section 2)"
 done
-printf '   %s holds %s alone, %s holds%s, %s holds%s, %s holds%s\n' "$RELAY_USER" "$TRACE_GROUP" \
+printf '   %s holds%s, %s holds%s, %s holds%s\n' \
   "$ADMIN_USER" "${admin_groups% }" "$GATECON_USER" "${gatecon_groups% }" "$ADMINCON_USER" "${admincon_groups% }"
 
 say "sudo rule"
@@ -1807,12 +1787,12 @@ say "made"
 # the account and not a process already running (#673, measured on the W4a
 # run of 2026-09-25): a gate-con already running under the gate-con account
 # cannot reach this agent's socket, nor a weaver-admin-service this agent's
-# trace door or log, until it starts again, and an operator's shell takes its
+# log, until it starts again, and an operator's shell takes its
 # groups at a new login.
 printf '   %s joined %s, and %s joined %s and %s: a gate-con or weaver-admin-service already running\n' "$GATECON_USER" "$GATE_GROUP" "$ADMIN_USER" "$STATE_GROUP" "$ACCESS_GROUP"
 printf '   under either account takes the groups only when it starts again\n'
 if [ "$ROOT_OPERATOR" -eq 0 ]; then
-  printf '   %s joined groups %s, %s and %s: a session that predates this run needs a new\n' "$OPERATOR" "$TRACE_GROUP" "$STATE_GROUP" "$ACCESS_GROUP"
+  printf '   %s joined groups %s and %s: a session that predates this run needs a new\n' "$OPERATOR" "$STATE_GROUP" "$ACCESS_GROUP"
   printf '   login before the groups apply (`newgrp` selects one group in one shell)\n'
 fi
 if [ "$ROOT_OPERATOR" -eq 1 ]; then
@@ -1865,8 +1845,10 @@ fi
 # stack laid and enabled them, and starts them itself only where both accounts
 # stood, which they do from the first agent. The weaver-admin account has just
 # joined this agent's groups, and a process's groups are fixed at its start, so
-# a service started before this run reads none of this agent's log or trace
-# until it restarts. Under KillMode=process the restart ends no run it started
+# a service started before this run reads none of this agent's log until it
+# restarts, and **a restart ends every run that stands** (loaded_agents,
+# deploy/admin-service.sh), so the plan refuses while any agent under the
+# base is loaded, before anything is made. Under KillMode=process the restart ends no run it started
 # (the operator contract section 8.4). A start already standing changes
 # nothing. After the settle both units must read active, and systemd must
 # have restarted the service no time in it (deploy/admin-service.sh).

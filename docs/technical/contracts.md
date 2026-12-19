@@ -95,8 +95,8 @@ drafted.
 ### weaver-admin-operator-contract
 
 The agent's account to the operator. What crosses inward is nothing. What crosses
-outward is the NDJSON stream, one event per line, to a sink the operator declares
-and owns. Bounded loss is named twice and never silent. Read-out not drafted.
+outward is the NDJSON stream, one event per line, to the weaver-admin service, the
+trace's custodian, which holds it until Weaver Web has stored it (section 8.5). Bounded loss is named twice and never silent. Read-out not drafted.
 
 ## The system contract
 

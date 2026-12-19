@@ -440,6 +440,7 @@ fn main() -> std::process::ExitCode {
         }
     };
     let service = Arc::new(service);
+    service.started();
     let stopping = Arc::clone(&service);
     let stopper = std::thread::Builder::new()
         .name("stop".into())
@@ -567,6 +568,35 @@ impl Service {
     /// error, which the unit hands the journal. It names refused peers, keeps
     /// sudo's standard error for every grant read that did not answer granted,
     /// and holds one line per run with its principal (section 8.4).
+    /// **The open-file limit the service runs under**, one `started` line at
+    /// start: the unit sets `LimitNOFILE=8192:8192` (deploy/units), and a unit
+    /// laid without that line shows here as the kernel's default, under which
+    /// the 1024 connections of section 8.1 cannot all stand.
+    fn started(&self) {
+        let mut limit = nix::libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: getrlimit writes one rlimit into the struct it is handed.
+        let read = unsafe { nix::libc::getrlimit(nix::libc::RLIMIT_NOFILE, &mut limit) } == 0;
+        let named = |value: nix::libc::rlim_t| {
+            if !read {
+                js("unread")
+            } else if value == nix::libc::RLIM_INFINITY {
+                js("unlimited")
+            } else {
+                value.to_string()
+            }
+        };
+        self.record(
+            "started",
+            &[
+                ("nofile_soft", named(limit.rlim_cur)),
+                ("nofile_hard", named(limit.rlim_max)),
+            ],
+        );
+    }
+
     fn record(&self, event: &str, fields: &[(&str, String)]) {
         let mut pairs = vec![
             ("wall_ms", wall_ms().to_string()),

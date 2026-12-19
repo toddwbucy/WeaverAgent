@@ -28,9 +28,11 @@ the trial where it fails:
      still names the same sha256;
   6. the verb `load` is answered, the agent left loaded.
 
-`seated` runs as root, or as any reader of the trace sink, after step 6: the
-latest load's identity recall must name the sha256 alone in `seated`
-(weaver-trace-Spec section 3). Every line goes to standard output; tee it to
+`seated` runs as root after step 6, on a file of the record: the latest
+load's identity recall must name the sha256 alone in `seated`
+(weaver-trace-Spec section 3). The record streams to the weaver-admin service
+and on to Weaver Web, and no agent writes a trace file, so `seated` stands
+unused until Weaver Web exports a run record. Every line goes to standard output; tee it to
 a file from the first run. Exit 0 is a pass, 1 a failed step, 2 a usage error.
 """
 import hashlib
