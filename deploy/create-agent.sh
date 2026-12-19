@@ -1454,7 +1454,7 @@ standing_note() {
     [ -z "$LAYING" ] || printf 'MAY STAND: %s, which this run was laying when it stopped.\n' "$LAYING" >&2
     [ "$SCHEMA_PENDING" -eq 0 ] || printf 'NO SCHEMA: this run stopped before its last step laid %s, so every validate, load, restore and install-state refuses naming state-schema until it is laid with the lay-schema verb as root (deploy/HowToDeployANewAgent.md section 4).\n' "$SCHEMA_FILE" >&2
     if service_step_applies; then
-      printf 'The weaver-admin service'"'"'s state is not verified. As root, run systemctl enable weaver-admin.socket weaver-admin.service, then systemctl restart weaver-admin.socket weaver-admin.service, then systemctl is-active weaver-admin.socket weaver-admin.service, which must print active twice.\n' >&2
+      printf 'The weaver-admin service'"'"'s state is not verified. As root, run systemctl enable weaver-admin.socket weaver-admin.service, then, %s systemctl restart weaver-admin.socket weaver-admin.service, then systemctl is-active weaver-admin.socket weaver-admin.service, which must print active twice.\n' "once every agent under $ADMIN_BASE is unloaded (a restart ends every run that stands, and each one's show must answer unloaded)," >&2
     fi
     return 0
   fi
@@ -1873,14 +1873,26 @@ elif service_step_applies; then
   # so its recovery names the agent's path unit too.
   GATE_PATH_RECOVERY=""
   ! gate_path_step_applies || GATE_PATH_RECOVERY=", then systemctl enable --now $GATE_PATH_UNIT"
+  UNLOADED_FIRST="once every agent under $ADMIN_BASE is unloaded (a restart ends every run that stands, and each one's show must answer unloaded),"
+  # **Asked again just before the restart** (CodeRabbit on #844): a load that
+  # began while this run made the agent would be ended by the restart, so
+  # every agent the first check asked is asked again here. This narrows the
+  # window to the steps between the ask and the restart; it does not close
+  # it, since a load is still admitted meanwhile. A run that stands leaves the
+  # agent made and the service unrestarted, with the restart to run by hand.
+  standing=$(ADMIN_PROGRAM=$ADMIN_BINARY; loaded_agents "${others-}")
+  if [ -n "$standing" ]; then
+    trap - EXIT
+    die "$NAME stands made, but the weaver-admin service's restart, which ends every loaded run, is not run, since $standing, not unloaded. The service holds none of $NAME's groups until it restarts: $UNLOADED_FIRST run as root systemctl enable weaver-admin.socket weaver-admin.service and systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY$SCHEMA_RECOVERY"
+  fi
   if ! { root systemctl enable weaver-admin.socket weaver-admin.service && root systemctl try-restart weaver-admin.service \
     && root systemctl start weaver-admin.socket weaver-admin.service; }; then
     trap - EXIT
-    die "$NAME stands made, but systemctl refused to enable, restart or start the weaver-admin service. Read why with journalctl -u weaver-admin.service, then run as root systemctl enable weaver-admin.socket weaver-admin.service and systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY$SCHEMA_RECOVERY"
+    die "$NAME stands made, but systemctl refused to enable, restart or start the weaver-admin service. Read why with journalctl -u weaver-admin.service, then run as root systemctl enable weaver-admin.socket weaver-admin.service and, $UNLOADED_FIRST systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY$SCHEMA_RECOVERY"
   fi
   if ! admin_settled weaver-admin.socket weaver-admin.service; then
     trap - EXIT
-    die "$NAME stands made, but the weaver-admin service is not active, or systemd restarted it in the settle, named above. Read why with journalctl -u weaver-admin.service, and once it is put right run as root systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY$SCHEMA_RECOVERY"
+    die "$NAME stands made, but the weaver-admin service is not active, or systemd restarted it in the settle, named above. Read why with journalctl -u weaver-admin.service, and once it is put right, $UNLOADED_FIRST run as root systemctl restart weaver-admin.socket weaver-admin.service$GATE_PATH_RECOVERY$SCHEMA_RECOVERY"
   fi
   printf '   enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s, both active after %s seconds and the service restarted by systemd no time\n' "$NAME" "$ADMIN_SETTLE"
 fi
