@@ -158,16 +158,22 @@ laid. In this order, as root:
 4. **The staged tree is read again and checked against the manifest**: its rows equal
    the manifest's exactly, every file's sha256 included, so an extra, missing or changed
    entry refuses.
-5. **The staged tree is put in place.** With no tree standing, `renameat` moves it to
+5. **The new manifest is written first**, as a temporary beside the manifest's place,
+   whole and synced, before anything standing moves.
+6. **The staged tree is put in place.** With no tree standing, `renameat` moves it to
    the tree's path. With one standing, `renameat2` with `RENAME_EXCHANGE` swaps the two
-   in one step, since a rename onto a standing folder fails, and the old tree, now in
-   the staging folder, is removed with it. The manifest is then written beside the tree
-   as a temporary and renamed over the old one. The install runs in the stack's install
-   window, with every agent unloaded (`deploy/update-stack.sh`), so no runner starts
-   between the two renames.
+   in one step, since a rename onto a standing folder fails, and the old tree is then
+   in the staging folder.
+7. **The temporary manifest is renamed over the old one**, straight after the swap.
+   Where that rename fails, `RENAME_EXCHANGE` swaps the old tree back, or, with none
+   having stood, `renameat` moves the new tree back into the staging folder, so the
+   tree and its manifest never disagree. Only then is the staging folder removed,
+   with the old tree in it.
 
-A refusal at any step removes the staging folder and everything in it, and leaves any
-standing tree and manifest as they were.
+The install runs in the stack's install window, with every agent unloaded
+(`deploy/update-stack.sh`), so no runner starts between steps 6 and 7. A refusal at
+any step removes the staging folder and the temporary manifest, and leaves any standing
+tree and manifest as they were.
 
 **The runner checks the tree's shape at each start, not its bytes** (section 4, step 7):
 it reads the manifest whole and takes its sha256, checks the tree's root, which has no
