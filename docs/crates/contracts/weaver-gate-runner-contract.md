@@ -1,9 +1,9 @@
 # weaver-gate / weaver-runner - contract
 
 **Status:** DRAFT, in act `act/runner` (the brief of 2026-12-19). The runner's account,
-`weaver-<agent>-runner`, is pending the operator's ruling: it adds a seventh account to
-the accounts ruling of 2026-11-26. Every section that names the account depends on that
-ruling.
+`weaver-<agent>-runner`, is a seventh account for each agent, on the operator's ruling
+of 2026-12-19: `create-agent.sh` makes it, admin stands the runner under it as it
+stands the state member, and it is in no other account's group and has no sudo.
 
 **Date filed:** 2026-12-19
 **Document ID:** `weaver-gate-runner-contract`
@@ -36,7 +36,7 @@ document.
 | Party | Runs as | Does |
 | --- | --- | --- |
 | `weaver-gate` | the agent's uid, `weaver-<agent>` | dials the runner for each request the harness hands it, judges the runner's uid, and carries the answer back on the execution exchange (`weaver-harness-gate-contract` section 2) |
-| `weaver-runner` | its own uid, `weaver-<agent>-runner` (pending the operator's ruling) | binds the socket, admits the gate's uid alone, runs each request inside its layers, and answers it |
+| `weaver-runner` | its own uid, `weaver-<agent>-runner` (the operator's ruling of 2026-12-19) | binds the socket, admits the gate's uid alone, runs each request inside its layers, and answers it |
 
 **What crosses:** two requests, `run_python` and `write_file`, their answers, and the
 gate's cancel. Nothing else. A new request arrives only by an amendment of this
@@ -350,7 +350,7 @@ every layer below: measured on 2026-12-19, it was refused a socket, refused
 
 | Layer | Primitive | What it holds | Evidence |
 | --- | --- | --- | --- |
-| identity | the runner's own uid, in no group of the agent's, the territory's, state's or admin's, with no sudo | what the account may touch at all | the account's provisioning (R2) |
+| identity | the runner's own uid, in no other account's group, with no sudo (the operator's ruling of 2026-12-19) | what the account may touch at all | the account's provisioning by `create-agent.sh` (R2) |
 | privilege | `PR_SET_NO_NEW_PRIVS` | no setuid or file capability raises the program; both filters below need it | the kernel refuses each filter without it |
 | containment | the request's cgroup | every process of the request ends at the request's end | the runner's kill at every end (section 3) |
 | the wall | Landlock, ABI 6 or later, handling every filesystem right the kernel offers: every right but execute beneath `/work`, `/tmp` and `/dev/shm`; read on the interpreter's tree; execute and read on the interpreter's one file and the ELF loader alone; read on each shared library of the interpreter's closure, file by file, never a library root; read and write on `/dev/null`, read on `/dev/urandom`; where the kernel offers `RESOLVE_UNIX` (ABI 9), connect to a pathname socket granted beneath `/work` and `/tmp` alone; TCP bind and connect handled with no port granted; signal and abstract-socket scoping | which files the request reads and writes, which programs start, which sockets it can reach by path, which processes it signals | measured with the machine's interpreter on 2026-12-19: start with execute on two files, a library left out failing its import, writes and reads outside refused. `RESOLVE_UNIX`'s grant is to be measured in R3 |
@@ -394,8 +394,6 @@ runner matches the baseline's lock, not that image.
 
 ## 10. Open questions
 
-- **The account.** `weaver-<agent>-runner` is pending the operator's ruling
-  (2026-12-19).
 - **A memory controller.** A cgroup `memory.max` and `pids.max` on the runner's
   cgroups would bound a request's sum, which `RLIMIT_AS` and `RLIMIT_NPROC` do not
   (section 4). Electing it means enabling the controllers on a delegated subtree, which
