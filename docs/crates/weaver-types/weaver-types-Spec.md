@@ -866,8 +866,10 @@ grouping survives the loss: `gate_instruction` stays a named group rather than
 collapsing to a bare rule, on the same pattern `spu_instruction` takes, so a
 field the gate workflow adds later has somewhere to land.
 
-**`tool-set` elects registered tools, and `sh` is the one registered name** (#29, the
-operator's rulings of 2026-10-15). The parse refuses a name it does not register,
+**`tool-set` elects registered tools, and `sh`, `run_python` and `write_file` are the
+registered names** (#29, the operator's rulings of 2026-10-15;
+`weaver-gate-runner-contract` section 2 for the two runner tools). The parse refuses a
+name it does not register,
 `BadValue` naming the field, so a typo or a tool this build holds none of refuses at
 `validate` rather than offering the model nothing silently. **Absent or empty is no
 tool**: nothing is offered to the model and nothing runs, the default being `[]`.
@@ -903,6 +905,60 @@ builds, which the gate sets `PATH` to (`weaver-admin-Spec` sections 4, 6 and 9,
 here or nowhere. **A diagnostic binding with `tool-set` electing `sh` refuses at the
 parse**, `BadValue` naming `tool-set`: a diagnostic binding raises no gate, so a shell
 elected there would be a declaration that says nothing true.
+
+**The runner's grant crosses beside the shell's**, `runner: Option<RunnerGrant>` in the
+enter's serving binding and the gate's raise (section 4.2), present exactly where
+`tool-set` elects `run_python` or `write_file` (`weaver-gate-runner-contract` section
+9, `weaver-gate-Spec` section 8.2):
+
+```rust
+pub struct RunnerGrant {
+    pub socket: PathBuf,
+    pub uid: u32,
+    pub interpreter: PathBuf,
+    pub capture_bytes: u64,
+}
+```
+
+The grant's presence is the operator's election, `tool-set`. The four members are
+deployment facts admin authors at inventory and the start step: the runner's socket in
+the run directory's `runner/` (`weaver-gate-runner-contract` section 1), the uid of the
+account `weaver-<agent>-runner`, the pinned interpreter's path, and the capture bound
+below, from which the gate derives the answer bound. **The gate does not use
+`interpreter`**: it is the record's. The gate authors no trace event
+(`weaver-harness-gate-contract` section 6), so the harness, which carries the grant to
+the raise, records it with the raise, and the record names the interpreter every runner
+call of the run ran under. Contract section 9 places it in the grant. **A diagnostic
+binding with
+`tool-set` electing either refuses at the parse**, `BadValue` naming `tool-set`, as `sh`
+does.
+
+**The runner's bounds are the declaration's `[runner]` table**
+(`weaver-gate-runner-contract` section 4). Each key is optional, its default the
+contract's, and a value outside its range refuses `BadValue` naming the key:
+
+| Key | Default | Range |
+| --- | --- | --- |
+| `code-bytes` | 1048576 (1 MiB) | 1024 to 4194304 |
+| `file-bytes` | 8388608 (8 MiB) | 1024 to 12582912 |
+| `clock-max-seconds` | 240 | 1 to 3600 |
+| `address-space-bytes` | 4294967296 (4 GiB) | 268435456 to 68719476736 |
+| `processes` | 1024 | 16 to 4096 |
+| `open-files` | 1024 | 64 to 65536 |
+| `file-size-bytes` | 1073741824 (1 GiB) | 1048576 to 17179869184 |
+| `tmp-bytes` | 1073741824 (1 GiB) | 67108864 to 34359738368 |
+| `shm-bytes` | 1073741824 (1 GiB) | 67108864 to 34359738368 |
+| `folder-bytes` | 4294967296 (4 GiB) | 67108864 to 1099511627776 |
+| `folder-files` | 100000 | 1000 to 10000000 |
+| `capture-bytes` | 1048576 (1 MiB) | 65536 to 16777216 |
+
+The contract's fixed bounds (the containment bound, no core) and its derived bounds
+(the request line, the answer line) are not keys: a key for a fixed bound would be a
+control nothing reads, and a derived one could disagree with what it derives from.
+**A `[runner]` table where `tool-set` elects neither tool refuses**, `BadValue` naming
+`runner`, a bound declared for a tool nothing offers being a declaration that says
+nothing true. A key the table does not name refuses as an unknown field, by the derive
+below.
 
 **`SpuInstruction` and `GateInstruction` are defined here and are the same types the
 wire carries, and the feature gate never reaches them.** The `config` feature gates the
@@ -1997,7 +2053,12 @@ pub enum LifecycleDirective {
     Observe,
     Admit { instruction: SpuInstruction },
     Release,
-    Raise { instruction: GateInstruction, socket: PathBuf, shell: Option<ShellGrant> },
+    Raise {
+        instruction: GateInstruction,
+        socket: PathBuf,
+        shell: Option<ShellGrant>,
+        runner: Option<RunnerGrant>,
+    },
     Quiesce,
     Lower,
     Load { agent: AgentName },
@@ -2670,7 +2731,11 @@ pub enum ResetReason {
 }
 
 pub enum EnterBinding {
-    Serving { gate_instruction: GateInstruction, shell: Option<ShellGrant> },
+    Serving {
+        gate_instruction: GateInstruction,
+        shell: Option<ShellGrant>,
+        runner: Option<RunnerGrant>,
+    },
     Diagnostic,
     Seeding { prompt: Option<String>, entries: Option<SeedEntries> },
 }

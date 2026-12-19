@@ -374,13 +374,14 @@ Whether the folder is kept across loads or emptied at each load is open (section
 The folder shares its drive with the member's room and the save points, so a request
 that fills it must not fill theirs.
 
-- `create-agent.sh` sets the quota on the folder as it sets one on the agent's home
-  (`--home-quota`, #585), with a project of the folder's own.
+- `create-agent.sh` lays the folder with a project of its own, and sets no limit.
 - `create-agent.sh` refuses to make the folder where its drive offers no project
   quota, naming the drive.
-- At every load admin's inventory reads the folder's project id and its limits. A
-  folder with no project id, or a project with no limit of bytes and files, refuses
-  the load `BoundaryUnverified`, naming the folder.
+- At every load admin's start step sets the project's limits of bytes and files from
+  the declaration's folder bound (section 4), as root and before the runner stands,
+  and reads them back (the planning seat's ruling of 2026-12-19). A folder with no
+  project id, or a limit that cannot be set, refuses the load `BoundaryUnverified`,
+  naming the folder. So a changed bound takes effect at the next load.
 - The runner's seccomp filter refuses every file attribute change, as the shell's does
   (`weaver-gate-Spec` section 8.1), so a request cannot move its writes out of the
   project.
@@ -473,7 +474,10 @@ stays inside every layer below: measured on 2026-12-19, it was refused a socket,
    drop clears the permitted and effective sets, the inheritable set is empty, and no
    later `exec` can raise one.
 4. **The start.** Admin starts the runner in `serve/` with `PR_SET_NO_NEW_PRIVS` and
-   holds a pipe on its standard output (section 8.4).
+   holds a pipe on its standard output (section 8.4). Its standard error is
+   `runner.log` in the agent's territory, which admin opens and the runner only
+   appends to (`weaver-admin-Spec` section 8). The declared bounds of section 4
+   reach it on its argument vector (`weaver-admin-Spec` section 6).
 
 Where any step fails, the runner is not stood, its cgroup is killed, and the load rolls
 back naming the step.
@@ -592,7 +596,8 @@ on its standard output. Where a check of section 8.2 fails, it writes the check'
 in place of `ready`, and exits. Admin's start step waits for the line for 30 seconds.
 `ready` stands the runner, and the load goes on. A word, the runner's exit or the
 bound's end kills the runner's cgroup and refuses the load: `BoundaryUnverified` for a
-check of section 8.2, naming the check, and a fault naming the runner otherwise.
+check of section 8.2, naming the check, and `BoundaryUnverified` naming the runner
+otherwise, `admin.log` saying which end it met (`weaver-admin-Spec` section 6).
 
 ## 9. The interpreter
 
@@ -744,13 +749,15 @@ Each is a child of this act (R2), after this contract is graded:
   named `x-runner` refuses. Without it, an agent named `foo-runner` would own
   `weaver-foo-runner`: agent `foo`'s runner uid, the owner of `foo`'s folder, and the
   uid `foo`'s gate admits as its runner.
-- `weaver-admin-Spec` sections 6 and 6.1: the runner stood at load (section 8.1), its
-  readiness (section 8.4), `runner/` in the run directory, the runner's cgroup and its
+- `weaver-admin-Spec` sections 6 and 6.1: the runner stood at load (section 8.1), the
+  declared bounds carried on its argument vector (section 4), its readiness (section
+  8.4), `runner/` in the run directory, the runner's cgroup and its
   grants, the worker's kill and wait reaching the runner's cgroup at the gate's death,
   and the unload's kill of the runner's cgroup.
-- `weaver-admin-Spec` section 9: the folder, its inventory and its quota check.
+- `weaver-admin-Spec` section 9: the folder, its inventory, and its quota set from
+  the declaration at every load.
 - The runner's own PRD and Spec, under `docs/crates/weaver-runner/`.
-- `create-agent.sh`: the account, the folder and its project quota, its refusal where
+- `create-agent.sh`: the account, the folder and its project, its refusal where
   the drive has none, and `-runner` in its name rule.
 - `decommission.sh`: the account and the folder removed with the agent.
 - `HowToDeployANewAgent.md`, in the code act that lays the account and the folder.
