@@ -105,7 +105,7 @@ pub struct Made {
 }
 
 impl Made {
-    /// `constituents/cgroup.procs`: the state member and the trace relay.
+    /// `constituents/cgroup.procs`: the state member.
     pub fn constituents_procs(&self) -> BorrowedFd<'_> {
         self.constituents.as_fd()
     }

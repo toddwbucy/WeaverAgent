@@ -21,8 +21,6 @@ const USAGE: &str = "weaver-ste-driver evaluate --config FILE --output DIRECTORY
 One frozen kit evaluation. All input paths and R0 caps are required in FILE.\n\
 Exit 0: complete evaluation, 1: command failure, 2: void evaluation.\n\
 A completed evaluation can include shape drops or language failures.";
-const TRACE_USAGE: &str = "weaver-ste-driver trace-report --trace FILE --journal FILE --output DIRECTORY\n\
-Offline trace evidence in a new directory. Exit 0: complete, 2: incomplete, 1: command failure.";
 const PREPARE_USAGE: &str = "weaver-ste-driver prepare-kit --config FILE --output DIRECTORY\n\
 Retain source and mask tables. Exit 0: prepared, 1: command failure. No row qualification.";
 const SPLIT_USAGE: &str = "weaver-ste-driver split-kit --config FILE --output DIRECTORY\n\
@@ -100,23 +98,9 @@ impl Config {
 
 enum Arguments {
     Help,
-    Evaluate {
-        config: PathBuf,
-        output: PathBuf,
-    },
-    PrepareKit {
-        config: PathBuf,
-        output: PathBuf,
-    },
-    SplitKit {
-        config: PathBuf,
-        output: PathBuf,
-    },
-    TraceReport {
-        trace: PathBuf,
-        journal: PathBuf,
-        output: PathBuf,
-    },
+    Evaluate { config: PathBuf, output: PathBuf },
+    PrepareKit { config: PathBuf, output: PathBuf },
+    SplitKit { config: PathBuf, output: PathBuf },
 }
 
 fn arguments(args: impl Iterator<Item = OsString>) -> Result<Arguments> {
@@ -125,26 +109,16 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Arguments> {
     if first == "--help" && args.next().is_none() {
         return Ok(Arguments::Help);
     }
-    if first != "evaluate"
-        && first != "trace-report"
-        && first != "prepare-kit"
-        && first != "split-kit"
-    {
+    if first != "evaluate" && first != "prepare-kit" && first != "split-kit" {
         return Err(USAGE.into());
     }
     let mut config = None;
     let mut output = None;
-    let mut trace = None;
-    let mut journal = None;
     while let Some(flag) = args.next() {
         let slot = if flag == "--config"
             && (first == "evaluate" || first == "prepare-kit" || first == "split-kit")
         {
             &mut config
-        } else if flag == "--trace" && first == "trace-report" {
-            &mut trace
-        } else if flag == "--journal" && first == "trace-report" {
-            &mut journal
         } else if flag == "--output" {
             &mut output
         } else {
@@ -158,13 +132,6 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Arguments> {
             return Err("missing command option value".into());
         }
         *slot = Some(PathBuf::from(value));
-    }
-    if first == "trace-report" {
-        return Ok(Arguments::TraceReport {
-            trace: trace.ok_or("missing --trace")?,
-            journal: journal.ok_or("missing --journal")?,
-            output: output.ok_or("missing --output")?,
-        });
     }
     if first == "prepare-kit" {
         return Ok(Arguments::PrepareKit {
@@ -188,17 +155,8 @@ fn arguments(args: impl Iterator<Item = OsString>) -> Result<Arguments> {
 pub(crate) fn execute(args: impl Iterator<Item = OsString>) -> Result<u8> {
     match arguments(args)? {
         Arguments::Help => {
-            println!("{USAGE}\n\n{TRACE_USAGE}\n\n{PREPARE_USAGE}\n\n{SPLIT_USAGE}");
+            println!("{USAGE}\n\n{PREPARE_USAGE}\n\n{SPLIT_USAGE}");
             Ok(0)
-        }
-        Arguments::TraceReport {
-            trace,
-            journal,
-            output,
-        } => {
-            let complete = weaver_ste_driver::trace_report::collect(&trace, &journal, &output)?;
-            println!("{}", json!({"complete":complete,"output":output}));
-            Ok(if complete { 0 } else { 2 })
         }
         Arguments::Evaluate { config, output } => evaluate(config, output),
         Arguments::SplitKit { config, output } => {

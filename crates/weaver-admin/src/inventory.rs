@@ -15,8 +15,7 @@
 use std::path::Path;
 
 use weaver_types::{
-    AgentConfig, AgentName, BindingKind, ConfigErrorKind, EnterBinding, FieldName,
-    LifecycleRefusal, TraceSink,
+    AgentConfig, AgentName, BindingKind, ConfigErrorKind, EnterBinding, FieldName, LifecycleRefusal,
 };
 
 /// What the boundary check needs to know about the host, supplied by the
@@ -26,12 +25,17 @@ use weaver_types::{
 pub struct Boundary {
     /// The agent's uid, resolved from the validated name.
     pub agent_uid: u32,
-    /// The admin principal's uid, for the custody half of the sink boundary.
+    /// The admin principal's uid, for the custody half of the territory's
+    /// boundary.
     pub admin_uid: u32,
     /// The agent's groups, for the search-bit reasoning below.
     pub agent_gids: Vec<u32>,
     /// The agent's home, which must exist.
     pub home: std::path::PathBuf,
+    /// **The agent's territory**, the root's `territory` key as judged, per
+    /// `weaver-admin-Spec` section 9: the directory whose denial and custody
+    /// the boundary check below reads.
+    pub territory: std::path::PathBuf,
     /// The state member's binary where the box carries one beside the
     /// worker's, per `weaver-admin-Spec` section 4 as of 2026-09-04: every
     /// agent requires it, so its absence is the box's fault
@@ -245,7 +249,7 @@ pub(crate) fn take_seed_inventory(
 
 /// The shared operational judgments for a parsed serving authoring draft.
 /// Offline restore and bind start no agent member and need no seed certificate.
-/// The caller still judges the declaration's custody, sink and shell grant.
+/// The caller still judges the declaration's custody and shell grant.
 pub(crate) fn take_serving_inventory(
     name: &AgentName,
     source: &str,
@@ -387,12 +391,8 @@ fn judge_config(
         return Err(LifecycleRefusal::BoundaryUnverified);
     }
 
-    // The sink exists or its creation flag is set.
-    if !sink_present_or_creatable(&config.trace_sink) {
-        return Err(LifecycleRefusal::BoundaryUnverified);
-    }
-
-    // **The sink boundary has two halves and neither implies the other.**
+    // **The territory's boundary has two halves and neither implies the
+    // other**, per `weaver-admin-Spec` section 10's second walk.
     //
     // Denial: the containing directory denies the agent uid the search bit, so
     // the kernel refuses the lookup before any mode on the file is consulted.
@@ -400,13 +400,13 @@ fn judge_config(
     // Custody: the directory is owned by root or by the admin principal. A
     // directory owned by some third principal at mode 0700 satisfies the
     // denial and defeats the custody, because that owner can chmod, replace,
-    // or remove the file admin opened - and custody of where the record leaves
-    // the system is admin's by charter. Ownership does not by itself deny a
+    // or remove what the directory holds - and custody of the agent's
+    // territory is admin's by charter. Ownership does not by itself deny a
     // traversal that mode grants, and denial does not by itself establish
     // custody, so both are checked. The directory is the territory, root's at
     // `0710` under the state group, which the agent's uid does not hold (the
     // operator's ruling of 2026-10-08 on #1).
-    let directory = sink_directory(&config.trace_sink);
+    let directory = boundary.territory.as_path();
     if agent_can_traverse(directory, boundary) {
         return Err(LifecycleRefusal::BoundaryUnverified);
     }
@@ -535,7 +535,7 @@ fn judge_config(
         // `allowed-uids` - which makes validate pass and breaks the connector
         // for good, the credential check then denying it at `accept` with
         // nothing saying why. This is the same fault an unprovisioned home or
-        // sink is, and it answers as they do.
+        // territory is, and it answers as they do.
         //
         // **The remedy comes from the case and not from this call site.** The
         // two refusals want different instructions, and a single sentence
@@ -911,32 +911,12 @@ fn unreachable_peer_against(
     None
 }
 
-pub(crate) fn sink_directory(sink: &TraceSink) -> &Path {
-    let path = match sink {
-        TraceSink::File { path, .. }
-        | TraceSink::Pipe { path, .. }
-        | TraceSink::Socket { path } => path,
-    };
-    path.parent().unwrap_or(Path::new("/"))
-}
-
-fn sink_present_or_creatable(sink: &TraceSink) -> bool {
-    match sink {
-        TraceSink::File { path, create } | TraceSink::Pipe { path, create } => {
-            *create || path.exists()
-        }
-        // No creation flag exists for a socket sink: something of the
-        // operator's must already be listening.
-        TraceSink::Socket { path } => path.exists(),
-    }
-}
-
-/// Whether the sink directory is held by a principal whose custody the charter
+/// Whether the territory is held by a principal whose custody the charter
 /// recognizes: root, or the admin principal itself. Any other owner controls
-/// the file admin opened, whatever the mode currently reads.
-/// **This look is by path, and the sink's open is not**: a file or pipe sink
-/// opens beneath the territory's judged descriptor (`sink::open`, #140), so
-/// the directory judged at the open is the one held, whatever this look read.
+/// what the directory holds, whatever the mode currently reads.
+/// **This look is by path**: the record's sink is the service's intake
+/// (`weaver-admin-Spec` section 5), and every write into the territory goes
+/// through its judged descriptor (section 9).
 pub fn admin_holds_custody(directory: &Path, boundary: &Boundary) -> bool {
     use std::os::unix::fs::MetadataExt;
     let Ok(meta) = std::fs::metadata(directory) else {
@@ -953,10 +933,9 @@ pub fn admin_holds_custody(directory: &Path, boundary: &Boundary) -> bool {
 pub fn agent_can_traverse(directory: &Path, boundary: &Boundary) -> bool {
     use std::os::unix::fs::MetadataExt;
     // **A path this crate cannot resolve yields no boundary evidence**, so it
-    // is treated as traversable rather than as safe. A relative sink path's
-    // parent is the empty path, whose metadata lookup fails, and reading that
-    // failure as "not traversable" would admit a configuration nothing
-    // verified.
+    // is treated as traversable rather than as safe. A relative path's
+    // metadata lookup reads against the working directory, and reading such a
+    // path as "not traversable" would admit a configuration nothing verified.
     if !directory.is_absolute() {
         return true;
     }

@@ -152,7 +152,7 @@ pub use config::{
     ConfigError, ConfigErrorKind, DecoderInstruction, DeviceOrdinal, ElectedKindConfig,
     FieldElection, FieldName, FileType, GateInstruction, Lifecycle, ModelBinding, REGISTERED_TOOLS,
     SAMPLING_DEFAULT_NAMES, SHELL_TOOL, ShellGrant, SpuInstruction, StateElection, StateStore,
-    StoreEngine, ToolName, TraceSink, TurnContext,
+    StoreEngine, ToolName, TurnContext,
 };
 pub use config::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, FIXED_TABLES,
@@ -171,12 +171,10 @@ pub use config::{
 #[cfg(feature = "config")]
 pub use config::{
     DraftStateManagement, ServingDeclaration, ServingDraft, check_identity_roles,
-    fixed_tables_refusal, parse, parse_boundary, parse_schema, parse_serving_declaration,
-    parse_serving_draft,
+    fixed_tables_refusal, parse, parse_schema, parse_serving_declaration, parse_serving_draft,
 };
 pub use identity::{
-    AccessRule, BoundaryFile, Cause, GROUP_ROUTES_BOUND, PeerIdentity, TraceControl, TraceHeader,
-    TraceLine, TraceRequest, authorized, dialer_groups,
+    AccessRule, Cause, GROUP_ROUTES_BOUND, PeerIdentity, authorized, dialer_groups,
 };
 pub use wire::absent_or_null;
 pub use wire::{

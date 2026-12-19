@@ -1,11 +1,11 @@
-{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":11,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 10\",\"versions\":[1,2,3,4,5,6,7,8,9,10]}}"}
+{"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":12,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 11\",\"versions\":[1,2,3,4,5,6,7,8,9,10,11]}}"}
 {"case":"opening refused: purpose","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"pairing\",\"agent\":\"a1\"}}"}
 {"case":"opening refused: purpose","from":"service","line":"{\"refused\":{\"word\":\"purpose_unknown\",\"detail\":\"the purpose is not one of version 1's\",\"purposes\":[\"control\",\"trace\",\"log\"]}}"}
 {"case":"opening refused: name","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"admin\"}}"}
 {"case":"opening refused: name","from":"service","line":"{\"refused\":{\"word\":\"name_refused\",\"detail\":\"the name fails the root program's rule\"}}"}
 {"case":"opening refused: relay","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"trace\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: relay","from":"service","line":"{\"refused\":{\"word\":\"relay_unreachable\",\"detail\":\"no relay answers at the agent's door: No such file or directory (os error 2)\"}}"}
+{"case":"opening refused: relay","from":"service","line":"{\"refused\":{\"word\":\"relay_unreachable\",\"detail\":\"the relay is retired: the trace is the feed of version 11\"}}"}
 {"case":"control","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
 {"case":"control","from":"service","line":"{\"open\":{\"version\":1,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"grants","from":"connector","line":"{\"grants\":{}}"}
@@ -199,3 +199,28 @@
 {"case":"loop to remove not laid","from":"service","line":"{\"ran\":{\"run\":\"000000000000001d\",\"verb\":\"remove-loop\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"no_loop\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"loop installed malformed","from":"connector","line":"{\"install_loop\":{\"length\":41,\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"name\":\"TRIAGE\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"loop installed malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the loop's name is not 1 to 64 bytes of a to z, 0 to 9 and -, other than wires\"}}"}
+{"case":"trace_full read","from":"connector","line":"{\"trace_full\":{}}"}
+{"case":"trace_full read","from":"service","line":"{\"trace_full\":{\"on_full\":\"hold\",\"buffer\":65536,\"ceiling\":65536}}"}
+{"case":"trace_full refused","from":"connector","line":"{\"trace_full\":{\"buffer\":1}}"}
+{"case":"trace_full refused","from":"service","line":"{\"refused\":{\"word\":\"buffer_refused\",\"detail\":\"the buffer is not an integer from 32768 to the ceiling\",\"ceiling\":65536}}"}
+{"case":"trace_full of no agent","from":"connector","line":"{\"weaver_admin\":{\"version\":11,\"purpose\":\"control\",\"agent\":\"nobody\"}}"}
+{"case":"trace_full of no agent","from":"service","line":"{\"open\":{\"version\":11,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"trace_full of no agent","from":"connector","line":"{\"trace_full\":{\"on_full\":\"mark_gap\"}}"}
+{"case":"trace_full of no agent","from":"service","line":"{\"refused\":{\"word\":\"agent_unknown\",\"detail\":\"no agent of this name stands\"}}"}
+{"case":"intake","from":"root","line":"{\"weaver_admin\":{\"version\":11,\"purpose\":\"intake\",\"agent\":\"a1\"}}"}
+{"case":"intake","from":"service","line":"{\"open\":{\"version\":11,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"intake","from":"worker","line":"{\"kind\":\"load\",\"seq\":0}"}
+{"case":"feed","from":"connector","line":"{\"weaver_admin\":{\"version\":11,\"purpose\":\"trace\",\"agent\":\"a1\"}}"}
+{"case":"feed","from":"service","line":"{\"open\":{\"version\":11,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"feed","from":"connector","line":"{\"from\":{\"n\":1}}"}
+{"case":"feed","from":"service","line":"{\"n\":1,\"prev\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"feed\":{\"agent\":\"a1\",\"instance\":\"0123456789abcdef\"}}"}
+{"case":"feed","from":"service","line":"{\"n\":2,\"prev\":\"10d66a9ee68b85b11ee106faba4cc1578e0ab222505e73dc67a7fe1074040925\",\"run\":{\"started\":\"2026-11-26T00:00:00Z\",\"on_full\":\"hold\",\"buffer\":65536}}"}
+{"case":"feed","from":"service","line":"{\"n\":3,\"prev\":\"f497e5f1cb78238976ea08aa6c80a67b5053730563b51f3d7b6fa128ace7edbd\",\"event\":{\"kind\":\"load\",\"seq\":0}}"}
+{"case":"feed taken","from":"connector","line":"{\"taken\":{\"n\":3}}"}
+{"case":"feed idle","from":"service","line":"{\"idle\":{\"next\":4}}"}
+{"case":"feed end","from":"service","line":"{\"n\":4,\"prev\":\"ce8e209223012c2eb5312c602860d498b5c0cbf946f2dde9862ddca44f09b5e5\",\"end\":{\"reason\":\"closed\"}}"}
+{"case":"feed again","from":"connector","line":"{\"from\":{\"n\":1}}"}
+{"case":"feed again","from":"service","line":"{\"gone\":{\"oldest\":4}}"}
+{"case":"feed again","from":"service","line":"{\"n\":4,\"prev\":\"ce8e209223012c2eb5312c602860d498b5c0cbf946f2dde9862ddca44f09b5e5\",\"end\":{\"reason\":\"closed\"}}"}
+{"case":"feed taken malformed","from":"connector","line":"{\"taken\":{\"n\":9}}"}
+{"case":"feed taken malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the taken is above the highest line sent\"}}"}

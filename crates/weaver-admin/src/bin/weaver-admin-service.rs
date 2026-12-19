@@ -1,8 +1,8 @@
 //! The service, `weaver-admin-service`, per `weaver-admin-operator-contract`
 //! section 8 and `weaver-admin-Spec` sections 1 and 2: admin's third binary,
 //! kept standing by systemd under the weaver-admin account, which holds every
-//! agent's sudo rule and the trace reader's role. It answers the admin
-//! connector on one local socket. Version 1 carries four exchanges: the
+//! agent's sudo rule and is every agent's trace's custodian. It answers the
+//! admin connector on one local socket. Version 1 carries four exchanges: the
 //! grants, a verb, the trace from a position, and the agent's `admin.log`
 //! lines. Version 2 adds two, the loop in and out on a control connection
 //! (section 8.9): `install_loop` and `loop`, each run as a fixed root line,
@@ -42,14 +42,23 @@
 //! `remove_loop` removes one laid loop, run as `remove-loop` with its name's
 //! line on standard input; its grants name twenty-three, `remove-loop` after
 //! version 9's, and below it the unnamed `install_loop` and `loop` answer as
-//! for the loop `default`. It runs the
+//! for the loop `default`. Version 11 replaces the trace connection with the
+//! feed (section 8.5, module `feed`): the service takes each run's record from
+//! an intake that root's uid alone opens, numbers and chains its lines, holds
+//! them in RAM until the connector reports them taken, and sends them from the
+//! number the connector names; `trace_full` sets the full-buffer setting and
+//! the buffer's size, and its grants name the same twenty-three. At versions 1
+//! to 10 a trace opening is refused `relay_unreachable`. It runs the
 //! root program `weaver-admin` only through sudo, one fixed line per verb or
 //! root line, and reads that line's grant with `sudo -n -l` in every request. It shares two
 //! files with the root program, the name rule and the random source, and
 //! links nothing else of it.
 //!
 //! **What systemd hands it**: the listening socket at descriptor 3, by socket
-//! activation (`LISTEN_FDS=1`, `LISTEN_PID` its own). **It runs without
+//! activation (`LISTEN_FDS=1`, `LISTEN_PID` its own), and one optional
+//! argument, `--trace-buffer <bytes>`, the ceiling on each agent's buffer. On
+//! `SIGTERM` it ends every open intake's run and waits up to 30 seconds for
+//! the connector to take every line held. **It runs without
 //! no-new-privs**, since sudo gains root by its set-user-id bit, and it
 //! refuses to run as root, where every grant read would answer granted.
 
@@ -72,11 +81,14 @@ mod name_rule;
 #[path = "../random.rs"]
 mod random;
 
+#[path = "weaver-admin-service/feed.rs"]
+mod feed;
+
 const LISTENER_FD: RawFd = 3;
 
 /// The contract version this service speaks, section 8.2, and every version
 /// at or below it, each answered as it was written.
-const VERSION: u64 = 10;
+const VERSION: u64 = 11;
 
 /// The first version whose `ran` and `fault` carry the run's time,
 /// `started_ms` and `elapsed_ms` (section 8.15).
@@ -88,6 +100,11 @@ fn versions() -> String {
     format!("[{}]", spoken.join(","))
 }
 const PURPOSES: [&str; 3] = ["control", "trace", "log"];
+
+/// **The first version with the feed** (section 8.5): a trace opening below
+/// it is refused `relay_unreachable`, and root's `intake` and the control ask
+/// `trace_full` are of it.
+const FEED: u64 = 11;
 
 /// **Version 2's two root lines** (section 8.9), named after the eight in a
 /// grants answer of a version 2 connection: the lines `install_loop` and
@@ -228,10 +245,20 @@ const PIPE_DRAIN: Duration = Duration::from_secs(1);
 struct Timing {
     /// The opening line's arrival, from the connect: 10 seconds.
     opening: Duration,
-    /// The log's judging or the relay's dial, from the opening line: 8 seconds.
+    /// The log's judging, from the opening line: 8 seconds.
     judge_cut: Duration,
-    /// A trace's `open`, from the dial's connect: 1 second.
-    open_after_connect: Duration,
+    /// A trace connection's `from`, from its `open`: 10 seconds (section 8.7).
+    trace_from: Duration,
+    /// A trace connection's `idle`, after this long with nothing sent: 5
+    /// seconds (section 8.5.3).
+    idle: Duration,
+    /// The stop's wait for the connector to take every line held: 30 seconds
+    /// (`weaver-admin-Spec` section 5).
+    stop_wait: Duration,
+    /// An intake's wait for the agent's run whose worker has closed to end
+    /// before `busy` is answered: 5 seconds, inside the start step's 10 for
+    /// its answer (section 8.2).
+    intake_wait: Duration,
     /// A grant's read, or every read of a grants ask, from the ask: 10 seconds.
     grant: Duration,
     /// An `install_loop`'s or a `gate_adopt`'s bytes, from its line: 10
@@ -255,7 +282,10 @@ struct Timing {
 const PRODUCTION: Timing = Timing {
     opening: Duration::from_secs(10),
     judge_cut: Duration::from_secs(8),
-    open_after_connect: Duration::from_secs(1),
+    trace_from: Duration::from_secs(10),
+    idle: Duration::from_secs(5),
+    stop_wait: Duration::from_secs(30),
+    intake_wait: Duration::from_secs(5),
     grant: Duration::from_secs(10),
     frame: Duration::from_secs(10),
     send: SEND_BOUND,
@@ -280,6 +310,9 @@ struct Agent {
     ended: Option<Ended>,
     control: usize,
     log_generation: u64,
+    /// The agent's feed, its setting and size, its intake and its trace
+    /// connection (section 8.5).
+    trace: feed::Trace,
 }
 
 /// **A run's final line as each version renders it** (section 8.15): with
@@ -323,8 +356,18 @@ struct Service {
     base: PathBuf,
     /// The owner the agent's root, its keys and its `admin.log` must have: root.
     root_owner: u32,
-    /// The one uid admitted, the connector account's.
+    /// The connector account's uid, which opens `control`, `trace` and `log`.
     connector_uid: u32,
+    /// Root's uid, which opens `intake` alone (section 8.1): 0 in production.
+    intake_uid: u32,
+    /// The ceiling on every agent's buffer, `--trace-buffer` (section 8.5.2).
+    ceiling: u64,
+    /// The buffer's numbers, `feed::SIZES` in production.
+    sizes: feed::Sizes,
+    /// Woken at every change to a feed, its setting or its connections.
+    changed: std::sync::Condvar,
+    /// Set at `SIGTERM`: no intake opens after it.
+    stopping: AtomicBool,
     /// The service's own uid, the weaver-admin account's, which section 8.6's
     /// `through_service` reads.
     own_uid: u32,
@@ -336,6 +379,14 @@ struct Service {
     /// where the system's default stands. A test sets it, so how much the
     /// queue holds past the socket does not rest on the host's defaults.
     log_send_buffer: Option<usize>,
+    /// The send buffer an intake is set to, as the log's: `None` in
+    /// production. A test sets it small, so a worker that stops reading fills
+    /// it with few flow lines.
+    intake_send_buffer: Option<usize>,
+    /// The send buffer a trace connection is set to, as the log's: `None` in
+    /// production. A test sets it small, so a connector that stops reading
+    /// leaves the sender inside a line.
+    trace_send_buffer: Option<usize>,
     /// The send buffer a control connection is set to, as the log's: `None`
     /// in production. A test sets it, so whether a send can wait on its
     /// connector does not rest on the host's defaults.
@@ -364,6 +415,16 @@ fn wall_ms() -> u64 {
 }
 
 fn main() -> std::process::ExitCode {
+    // **`SIGTERM` is blocked in every thread before any starts**, and one
+    // thread takes it (`weaver-admin-Spec` section 5). A root program started
+    // through sudo does not inherit the mask: the standard library empties it
+    // in every child.
+    let mut term = nix::sys::signal::SigSet::empty();
+    term.add(nix::sys::signal::Signal::SIGTERM);
+    if let Err(e) = term.thread_block() {
+        eprintln!("weaver-admin-service: SIGTERM cannot be blocked: {e}");
+        return std::process::ExitCode::FAILURE;
+    }
     let listener = match take_listener() {
         Ok(listener) => listener,
         Err(detail) => {
@@ -378,7 +439,23 @@ fn main() -> std::process::ExitCode {
             return std::process::ExitCode::FAILURE;
         }
     };
-    let error = serve(Arc::new(service), listener);
+    let service = Arc::new(service);
+    service.started();
+    let stopping = Arc::clone(&service);
+    let stopper = std::thread::Builder::new()
+        .name("stop".into())
+        .spawn(move || {
+            while term.wait() != Ok(nix::sys::signal::Signal::SIGTERM) {}
+            stopping.stop_intakes();
+            let taken = stopping.drained_by(stopping.timing.stop_wait);
+            stopping.record("stopped", &[("all_taken", taken.to_string())]);
+            std::process::exit(0);
+        });
+    if let Err(e) = stopper {
+        eprintln!("weaver-admin-service: the stop's thread does not start: {e}");
+        return std::process::ExitCode::FAILURE;
+    }
+    let error = serve(service, listener);
     eprintln!("weaver-admin-service: the socket stopped accepting: {error}");
     std::process::ExitCode::FAILURE
 }
@@ -456,17 +533,26 @@ impl Service {
             )
         })?;
         let instance = random::random_hex(8).map_err(|e| format!("no instance is drawn: {e}"))?;
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        let ceiling = feed::ceiling_from(&args, feed::SIZES)?;
         Ok(Service {
             sudo: PathBuf::from(SUDO),
             admin,
             base: PathBuf::from(DEFAULT_BASE),
             root_owner: 0,
             connector_uid,
+            intake_uid: 0,
+            ceiling,
+            sizes: feed::SIZES,
+            changed: std::sync::Condvar::new(),
+            stopping: AtomicBool::new(false),
             own_uid,
             instance,
             timing: PRODUCTION,
             connections_bound: CONNECTIONS,
             log_send_buffer: None,
+            intake_send_buffer: None,
+            trace_send_buffer: None,
             control_send_buffer: None,
             ids: Box::new(|| random::random_hex(8)),
             clock: Box::new(wall_ms),
@@ -476,6 +562,35 @@ impl Service {
             agents: Mutex::new(HashMap::new()),
             connections: AtomicUsize::new(0),
         })
+    }
+
+    /// **The open-file limit the service runs under**, one `started` line at
+    /// start: the unit sets `LimitNOFILE=8192:8192` (deploy/units), and a unit
+    /// laid without that line shows here as the kernel's default, under which
+    /// the 1024 connections of section 8.1 cannot all stand.
+    fn started(&self) {
+        let mut limit = nix::libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: getrlimit writes one rlimit into the struct it is handed.
+        let read = unsafe { nix::libc::getrlimit(nix::libc::RLIMIT_NOFILE, &mut limit) } == 0;
+        let named = |value: nix::libc::rlim_t| {
+            if !read {
+                js("unread")
+            } else if value == nix::libc::RLIM_INFINITY {
+                js("unlimited")
+            } else {
+                value.to_string()
+            }
+        };
+        self.record(
+            "started",
+            &[
+                ("nofile_soft", named(limit.rlim_cur)),
+                ("nofile_hard", named(limit.rlim_max)),
+            ],
+        );
     }
 
     /// **The service's own log**: one JSON line per event, to its standard
@@ -781,8 +896,11 @@ fn serve(service: Arc<Service>, listener: UnixListener) -> std::io::Error {
             }
             Err(e) => return e,
         };
-        match peer_uid(&stream) {
-            Some(uid) if uid == service.connector_uid => {}
+        let peer = match peer_uid(&stream) {
+            Some(uid) if uid == service.connector_uid || uid == service.intake_uid => Peer {
+                connector: uid == service.connector_uid,
+                root: uid == service.intake_uid,
+            },
             Some(uid) => {
                 service.record("refused_peer", &[("peer_uid", uid.to_string())]);
                 continue;
@@ -794,7 +912,7 @@ fn serve(service: Arc<Service>, listener: UnixListener) -> std::io::Error {
                 );
                 continue;
             }
-        }
+        };
         let Some(slot) = Slot::take(&service) else {
             refuse(
                 stream,
@@ -807,12 +925,34 @@ fn serve(service: Arc<Service>, listener: UnixListener) -> std::io::Error {
             .name("connection".into())
             .spawn(move || {
                 let service = Arc::clone(&slot.0);
-                connection(&service, stream, accepted);
+                connection(&service, stream, accepted, peer);
                 drop(slot);
             });
         if let Err(e) = spawned {
             service.record("thread_refused", &[("detail", js(&e.to_string()))]);
         }
+    }
+}
+
+/// **Who the peer is** (section 8.1): the connector's uid opens `control`,
+/// `trace` and `log`, root's opens `intake` alone. A test's one uid is both.
+#[derive(Clone, Copy)]
+struct Peer {
+    connector: bool,
+    root: bool,
+}
+
+impl Peer {
+    /// The purposes this peer may open at `version`.
+    fn purposes(self, version: u64) -> Vec<&'static str> {
+        let mut list = Vec::new();
+        if self.connector {
+            list.extend(PURPOSES);
+        }
+        if self.root && version >= FEED {
+            list.push("intake");
+        }
+        list
     }
 }
 
@@ -824,8 +964,9 @@ struct Opening {
 
 /// **The opening line judged**, section 8.2, in the order of its table:
 /// shape and version, then a version above this one, then the purpose, then
-/// the name.
-fn judge_opening(line: &[u8]) -> Result<Opening, Refusal> {
+/// the name. Each uid's opening of another's purpose is `purpose_unknown`
+/// (section 8.1), its `purposes` the peer's own at the version named.
+fn judge_opening(line: &[u8], peer: Peer) -> Result<Opening, Refusal> {
     let malformed = |detail: &str| Refusal::new("opening_malformed", detail);
     let value: Value =
         serde_json::from_slice(line).map_err(|_| malformed("the line does not parse"))?;
@@ -857,12 +998,13 @@ fn judge_opening(line: &[u8]) -> Result<Opening, Refusal> {
         refusal.extra = Some(("versions", versions()));
         return Err(refusal);
     }
-    let Some(purpose) = PURPOSES.iter().find(|p| **p == purpose) else {
+    let purposes = peer.purposes(version);
+    let Some(purpose) = purposes.iter().copied().find(|p| *p == purpose) else {
         let mut refusal = Refusal::new(
             "purpose_unknown",
             format!("the purpose is not one of version {version}'s"),
         );
-        let list: Vec<String> = PURPOSES.iter().map(|p| js(p)).collect();
+        let list: Vec<String> = purposes.iter().map(|p| js(p)).collect();
         refusal.extra = Some(("purposes", format!("[{}]", list.join(","))));
         return Err(refusal);
     };
@@ -879,7 +1021,7 @@ fn judge_opening(line: &[u8]) -> Result<Opening, Refusal> {
     })
 }
 
-fn connection(service: &Arc<Service>, mut stream: UnixStream, accepted: Instant) {
+fn connection(service: &Arc<Service>, mut stream: UnixStream, accepted: Instant, peer: Peer) {
     let mut pending = Vec::new();
     let line = match read_line(
         &mut stream,
@@ -910,7 +1052,7 @@ fn connection(service: &Arc<Service>, mut stream: UnixStream, accepted: Instant)
         }
     };
     let arrived = Instant::now();
-    let opening = match judge_opening(&line) {
+    let opening = match judge_opening(&line, peer) {
         Ok(opening) => opening,
         Err(refusal) => return refuse(stream, refusal),
     };
@@ -925,13 +1067,16 @@ fn connection(service: &Arc<Service>, mut stream: UnixStream, accepted: Instant)
             pending,
             arrived,
         ),
-        _ => trace(
-            service,
+        "intake" => feed::intake(service, stream, &opening.agent, opening.version, pending),
+        _ if opening.version >= FEED => {
+            feed::trace(service, stream, &opening.agent, opening.version, pending)
+        }
+        _ => refuse(
             stream,
-            &opening.agent,
-            opening.version,
-            pending,
-            arrived,
+            Refusal::new(
+                "relay_unreachable",
+                "the relay is retired: the trace is the feed of version 11",
+            ),
         ),
     }
 }
@@ -1042,6 +1187,13 @@ enum Ask {
         line: &'static str,
         said: String,
         principal: String,
+    },
+    /// Version 11's `trace_full` (section 8.5.4): the setting and the size
+    /// asked, each optional, the size judged against the ceiling where the
+    /// ceiling is known. It runs no root line, and no grant names it.
+    TraceFull {
+        on_full: Option<feed::OnFull>,
+        buffer: Option<Value>,
     },
 }
 
@@ -1221,7 +1373,8 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
     if ((version >= CONTROL_ASKS
         && matches!(tag, "held_turn" | "install_tables" | "set_conversation"))
         || (version >= NAMED_LOOPS
-            && matches!(tag, "install_loop" | "loop" | "loops" | "remove_loop")))
+            && matches!(tag, "install_loop" | "loop" | "loops" | "remove_loop"))
+        || (version >= FEED && tag == "trace_full"))
         && !members_once(line)
     {
         return Err(malformed("the line names a member twice"));
@@ -1469,6 +1622,27 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                 principal,
             })
         }
+        // **`trace_full` reads or sets the agent's trace setting and size**
+        // (section 8.5.4, version 11): `on_full`, `buffer`, both or neither.
+        "trace_full" if version >= FEED => {
+            if body.keys().any(|k| k != "on_full" && k != "buffer") {
+                return Err(malformed(
+                    "the trace_full names a member other than on_full and buffer",
+                ));
+            }
+            let on_full = match body.get("on_full") {
+                None => None,
+                Some(word) => Some(
+                    word.as_str()
+                        .and_then(feed::OnFull::from_word)
+                        .ok_or_else(|| malformed("the on_full is not hold or mark_gap"))?,
+                ),
+            };
+            Ok(Ask::TraceFull {
+                on_full,
+                buffer: body.get("buffer").cloned(),
+            })
+        }
         "check_model" if check_asks => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
@@ -1673,6 +1847,46 @@ fn control(
         let flow = match ask {
             Ask::Run => {
                 match send_within(&mut stream, &service.run_answer(agent, version), bound) {
+                    Ok(()) => Flow::Stands,
+                    Err(_) => Flow::Ends,
+                }
+            }
+            // **A `trace_full` is answered at once** (section 8.5.4): for a
+            // name of no agent it is `agent_unknown`, since the service holds
+            // no setting for a name it keeps no entry for, and an answer
+            // would name a setting in force for nothing; a `buffer` outside
+            // the floor and the ceiling is `buffer_refused`, naming the
+            // ceiling. Either changes nothing, and the connection stands.
+            Ask::TraceFull { .. } if !service.agent_exists(agent) => {
+                let line = Refusal::new("agent_unknown", "no agent of this name stands").line();
+                match send_within(&mut stream, &line, bound) {
+                    Ok(()) => Flow::Stands,
+                    Err(_) => Flow::Ends,
+                }
+            }
+            Ask::TraceFull { on_full, buffer } => {
+                let size = match buffer {
+                    None => Some(None),
+                    Some(size) => size
+                        .as_u64()
+                        .filter(|b| (service.sizes.floor..=service.ceiling).contains(b))
+                        .map(Some),
+                };
+                let line = match size {
+                    Some(size) => service.trace_full(agent, on_full, size),
+                    None => {
+                        let mut refusal = Refusal::new(
+                            "buffer_refused",
+                            format!(
+                                "the buffer is not an integer from {} to the ceiling",
+                                service.sizes.floor
+                            ),
+                        );
+                        refusal.extra = Some(("ceiling", service.ceiling.to_string()));
+                        refusal.line()
+                    }
+                };
+                match send_within(&mut stream, &line, bound) {
                     Ok(()) => Flow::Stands,
                     Err(_) => Flow::Ends,
                 }
@@ -3076,178 +3290,6 @@ fn utc_second(text: &str) -> bool {
 }
 
 // ---------------------------------------------------------------------------
-// The trace
-// ---------------------------------------------------------------------------
-
-/// **The trace**, section 8.5: the agent's relay dialled before the opening
-/// is answered, `open` within 1 second of the dial's connect, then the bytes
-/// each way forwarded as they arrive, the service holding none.
-fn trace(
-    service: &Arc<Service>,
-    mut stream: UnixStream,
-    agent: &str,
-    version: u64,
-    pending: Vec<u8>,
-    arrived: Instant,
-) {
-    let unreachable = |detail: String| Refusal::new("relay_unreachable", detail);
-    let root = match service.agent_key(agent, "coordination-root") {
-        Ok(root) => root,
-        Err(detail) => return refuse(stream, unreachable(detail)),
-    };
-    let door = root.join("weaver.run").join(agent).join("trace.sock");
-    let (relay, connected) = match dial_by(&door, arrived + service.timing.judge_cut) {
-        Ok(Dialled::Connected(relay, at)) => (relay, at),
-        Ok(Dialled::Late) => {
-            return refuse(
-                stream,
-                unreachable("the relay's dial did not connect before 8 seconds had passed".into()),
-            );
-        }
-        Err(e) => {
-            return refuse(
-                stream,
-                unreachable(format!("no relay answers at the agent's door: {e}")),
-            );
-        }
-    };
-    let window = service.timing.open_after_connect;
-    match window.checked_sub(connected.elapsed()) {
-        Some(left) if !left.is_zero() => {
-            let _ = stream.set_write_timeout(Some(left));
-        }
-        _ => {
-            drop(relay);
-            return refuse(
-                stream,
-                unreachable("open could not be sent within 1 second of the connect".into()),
-            );
-        }
-    }
-    if send(&mut stream, &service.open_line(version)).is_err() {
-        return;
-    }
-    let _ = stream.set_write_timeout(None);
-    splice(stream, relay, pending);
-}
-
-enum Dialled {
-    /// The relay's connection, and the moment its connect completed.
-    Connected(UnixStream, Instant),
-    Late,
-}
-
-/// **The relay dialled by `deadline`**, in the calling thread and without
-/// blocking: a relay whose queue is full refuses a connect that does not
-/// wait, and the dial tries again until the deadline, then closes its
-/// socket. No dial outlives its connection, and the instant of the connect
-/// is the one section 8.5's 1 second runs from.
-fn dial_by(door: &Path, deadline: Instant) -> std::io::Result<Dialled> {
-    use nix::errno::Errno;
-    use nix::sys::socket::{AddressFamily, SockFlag, SockType, UnixAddr, connect, socket};
-    let address = UnixAddr::new(door).map_err(std::io::Error::from)?;
-    let fd = socket(
-        AddressFamily::Unix,
-        SockType::Stream,
-        SockFlag::SOCK_NONBLOCK | SockFlag::SOCK_CLOEXEC,
-        None,
-    )
-    .map_err(std::io::Error::from)?;
-    loop {
-        match connect(fd.as_raw_fd(), &address) {
-            Ok(()) => break,
-            Err(Errno::EINTR) => continue,
-            Err(Errno::EAGAIN) => {
-                let left = deadline.saturating_duration_since(Instant::now());
-                if left.is_zero() {
-                    return Ok(Dialled::Late);
-                }
-                std::thread::sleep(left.min(Duration::from_millis(20)));
-                // **No connect is issued after the sleep reaches the
-                // deadline**: the sleep can end on it, and a connect then
-                // would land in the relay's queue as a connection the dial
-                // drops at once. This narrows that case and does not close
-                // it: a connect issued in the microseconds between this read
-                // of the clock and the deadline, and found late below, still
-                // leaves a closed connection in the relay's queue, which the
-                // relay reads as a dialer gone before its first byte.
-                if Instant::now() >= deadline {
-                    return Ok(Dialled::Late);
-                }
-            }
-            Err(Errno::EINPROGRESS) => {
-                loop {
-                    let left = deadline.saturating_duration_since(Instant::now());
-                    let mut pfd = nix::libc::pollfd {
-                        fd: fd.as_raw_fd(),
-                        events: nix::libc::POLLOUT,
-                        revents: 0,
-                    };
-                    let wait = i32::try_from(left.as_millis()).unwrap_or(i32::MAX);
-                    // SAFETY: poll on one pollfd this frame owns, for a descriptor it owns.
-                    match unsafe { nix::libc::poll(&mut pfd, 1, wait) } {
-                        1.. => break,
-                        -1 if Errno::last() == Errno::EINTR && !left.is_zero() => continue,
-                        _ => return Ok(Dialled::Late),
-                    }
-                }
-                let error =
-                    nix::sys::socket::getsockopt(&fd, nix::sys::socket::sockopt::SocketError)
-                        .map_err(std::io::Error::from)?;
-                if error != 0 {
-                    return Err(std::io::Error::from_raw_os_error(error));
-                }
-                break;
-            }
-            Err(e) => return Err(e.into()),
-        }
-    }
-    // **A connect observed at or after the deadline is late** (#667's review):
-    // the retry after `EAGAIN` sleeps up to the deadline and connects once more,
-    // and the `EINPROGRESS` wait breaks on readiness, so either success can land
-    // past it. Checked once here, where every success arrives, so the dial's
-    // bound holds and the caller's 1 second for `open` never starts late.
-    let connected = Instant::now();
-    if connected >= deadline {
-        return Ok(Dialled::Late);
-    }
-    let relay = UnixStream::from(fd);
-    relay.set_nonblocking(false)?;
-    Ok(Dialled::Connected(relay, connected))
-}
-
-fn forward(mut from: UnixStream, mut to: UnixStream) {
-    let mut chunk = vec![0_u8; 64 * 1024];
-    loop {
-        match from.read(&mut chunk) {
-            Ok(0) => break,
-            Ok(n) => {
-                if to.write_all(&chunk[..n]).is_err() {
-                    break;
-                }
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(_) => break,
-        }
-    }
-    let _ = from.shutdown(std::net::Shutdown::Both);
-    let _ = to.shutdown(std::net::Shutdown::Both);
-}
-
-/// Forwards each way until either side closes, then closes the other.
-fn splice(client: UnixStream, mut relay: UnixStream, pending: Vec<u8>) {
-    if !pending.is_empty() && relay.write_all(&pending).is_err() {
-        return;
-    }
-    let (Ok(client_in), Ok(relay_out)) = (client.try_clone(), relay.try_clone()) else {
-        return;
-    };
-    let up = std::thread::spawn(move || forward(client_in, relay_out));
-    forward(relay, client);
-    let _ = up.join();
-}
-
-// ---------------------------------------------------------------------------
 // The log
 // ---------------------------------------------------------------------------
 
@@ -3312,12 +3354,9 @@ fn log_message(own_uid: u32, bytes: &[u8]) -> String {
     if let Ok(text) = std::str::from_utf8(bytes)
         && let Ok(Value::Object(line)) = serde_json::from_str::<Value>(text)
     {
-        let own = Some(u64::from(own_uid));
-        let through = if line.get("actor").and_then(Value::as_str) == Some("relay") {
-            line.get("peer_uid").and_then(Value::as_u64) == own
-        } else {
-            line.get("uid").and_then(Value::as_u64) == own
-        };
+        // The line's `uid` alone (section 8.6): the relay's lines, judged
+        // by their `peer_uid`, retired with the relay.
+        let through = line.get("uid").and_then(Value::as_u64) == Some(u64::from(own_uid));
         return message(
             "log",
             &[

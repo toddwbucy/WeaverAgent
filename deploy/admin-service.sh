@@ -172,6 +172,35 @@ admin_settled() {
   return "$bad"
 }
 
+# **loaded_agents NAMES: each agent of NAMES whose run may stand**, by
+# admin's own `show` asked as root, each named with what its `show` answered
+# ("m1's show answered ...", or "answered nothing"), joined by "; ", or
+# nothing where every one answered unloaded: the caller's admin,
+# ADMIN_PROGRAM, over its config base, ADMIN_BASE, both set by the caller
+# before the call (a program handed as an argument would make this a
+# wrapper the program check cannot read). **A
+# restart of the weaver-admin service ends every run that stands**: the
+# service holds the record's intake, and a worker whose intake ends latches
+# its record and ends service (weaver-admin-Spec section 3.0, the third
+# column), so the laying scripts restart it only where none stands. A `show`
+# that does not answer the unloaded state, a refusal or no answer among them,
+# names the agent with that answer, since a run that cannot be read is not
+# judged safe to end, and the operator reads which it was.
+loaded_agents() {
+  local name said loaded=""
+  for name in $1; do
+    said=$(admin_root env WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$ADMIN_PROGRAM" show "$name" 2>/dev/null | tail -n 1) || said=""
+    python3 -c 'import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if isinstance(d, dict) and d.get("kind") == "state" and d.get("state") == "unloaded" else 1)' "$said" \
+      || loaded="${loaded:+$loaded; }$name's show answered ${said:-nothing}"
+  done
+  printf '%s' "$loaded"
+}
+
 # **lay_admin_unit UNITS BIN_DIR UNIT**: written beside its name as
 # `.<unit>.new`, made root's 0644, then renamed over the name, so the name is
 # never a half-written unit.

@@ -103,6 +103,7 @@ mod channel;
 mod contexts;
 mod engine;
 mod failure;
+mod flow;
 mod lifecycle;
 mod lifecycle_table;
 mod loop_arm;
@@ -120,8 +121,8 @@ pub use assembly::{Prompt, assemble};
 pub use authorship::{Author, licensed};
 pub use channel::{
     ChildEnd, CoordinationListener, DecodeChannel, FIRST_ORGAN_DESCRIPTOR, OrganChannel,
-    RELAY_LIFETIME_DESCRIPTOR, RUN_LOCK_DESCRIPTOR, bind_coordination, keep_close_on_exec,
-    keep_start_step_descriptors, place_child_ends,
+    RUN_LOCK_DESCRIPTOR, bind_coordination, keep_close_on_exec, keep_start_step_descriptors,
+    place_child_ends,
 };
 pub use engine::{
     Decoded, Delivered, Generated, Halt, LoopWait, PassEnd, Ports, StepSampling, TurnError,
@@ -144,6 +145,9 @@ pub use weaver_trace::LoopIdentity;
 /// a directory behind (#690 item C2.9).
 #[cfg(test)]
 mod scratch;
+
+#[cfg(test)]
+mod sink_mirror;
 
 #[cfg(test)]
 mod test_child;

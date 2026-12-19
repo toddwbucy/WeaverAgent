@@ -22,8 +22,8 @@ use weaver_harness::{Harness, LoopLaunch, OrganBinaries, OrganParameters, bind_c
 
 fn main() -> ExitCode {
     // **The first act, before any thread or fork**, per `weaver-harness-Spec`
-    // section 2.2: the run lock and the relay's lifetime pipe the start step
-    // handed across the exec are marked close-on-exec and kept for life.
+    // section 2.2: the run lock the start step handed across the exec is
+    // marked close-on-exec and kept for life.
     if let Err(error) = weaver_harness::keep_start_step_descriptors() {
         eprintln!("worker: an inherited descriptor could not be made close-on-exec: {error}");
         return ExitCode::FAILURE;

@@ -485,7 +485,7 @@ complete() {
     printf 'sudo\ncoreutils\nrootfiles\n' >"$w/packages"
     # part C, as the install drafts lay it
     mkdir -p "$r/opt/weaver/bin" "$r/opt/weaver/lib" "$r/opt/weaver/deploy" "$r/etc/weaver/stack" "$r/etc/weaver/admin"
-    for p in worker weaver-admin weaver-trace-relay weaver-gate weaver-spu weaver-state busybox weaver-admin-service; do
+    for p in worker weaver-admin weaver-gate weaver-spu weaver-state busybox weaver-admin-service; do
         printf '#!/bin/sh\nexit 0\n' >"$r/opt/weaver/bin/$p"; chmod 0755 "$r/opt/weaver/bin/$p"
     done
     echo "sh ls" >"$r/opt/weaver/bin/busybox.applets"

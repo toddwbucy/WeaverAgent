@@ -226,16 +226,19 @@ class TheRun(unittest.TestCase):
         self.assertEqual(difference["window"], [left[661:741], right[661:741]])
         self.assertIn("cAreful", difference["window"][1])
 
-    def test_the_command_line_answers_its_verdict_as_its_status(self):
+    def test_the_command_line_stands_retired_whatever_it_is_given(self):
+        # The record streams to Weaver Web, so the command refuses even four arms the
+        # comparison would answer identical. Perturbation: answer through the arms again
+        # and the identical arms exit 0.
         folders = self.arms()
-        ran = subprocess.run([sys.executable, "-I", os.path.join(HERE, "compare.py"), "run"] + folders,
-                             capture_output=True, text=True)
-        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
-        self.assertEqual(json.loads(ran.stdout)["verdict"], "identical")
-        ran = subprocess.run([sys.executable, "-I", os.path.join(HERE, "compare.py"), "run"] + folders[:3],
-                             capture_output=True, text=True)
-        self.assertEqual(ran.returncode, compare.UNREADABLE)
-        self.assertIn("compare.py run", ran.stderr)
+        for args in (["run"] + folders, ["run"] + folders[:3], ["pair"] + folders[:2], []):
+            with self.subTest(args=len(args)):
+                ran = subprocess.run([sys.executable, "-I", os.path.join(HERE, "compare.py"), *args],
+                                     capture_output=True, text=True)
+                self.assertEqual(ran.returncode, compare.UNREADABLE, ran.stdout + ran.stderr)
+                self.assertEqual(ran.stdout, "")
+                self.assertIn("stands retired until Weaver Web exports a run record", ran.stderr)
+        self.assertEqual(compare.run(folders)[0], compare.IDENTICAL)
 
     # -- the first negative control: the comparison turns red ---------------------------
 
@@ -470,10 +473,7 @@ class TheRun(unittest.TestCase):
                 self.assertEqual(body["images"]["compared"], [])
                 self.assertIn("no save point's image was compared", body["images"]["words"])
                 self.assertIsInstance(json.loads(json.dumps(body)), dict)
-                ran = subprocess.run([sys.executable, "-I", os.path.join(HERE, "compare.py"), "run", *folders],
-                                     capture_output=True, text=True)
-                self.assertNotIn("Traceback", ran.stderr)
-                self.assertIn(words, json.loads(ran.stdout)["reason"])
+                self.assertIn(words, json.loads(json.dumps(body))["reason"])
 
     # -- the timing paths outside the comparison ------------------------------------------
 
