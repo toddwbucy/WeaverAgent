@@ -6411,7 +6411,7 @@ esac
         self.assertEqual(len(calls), 2)
         self.assertLess(calls[0], text.index('cargo test --release --locked'))
         self.assertLess(text.index('{ sudo -n true 2>/dev/null || sudo -v; } || die "--install needs sudo'), calls[1])
-        self.assertLess(calls[1], text.index('if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ]'))
+        self.assertLess(calls[1], text.index('if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ]'))
 
     def test_stack_plans_on_a_box_whose_systemd_is_not_running(self):
         # A systemctl client beside another init reaches no manager, so the box
@@ -19530,7 +19530,7 @@ class RoundOneOf79Tests(unittest.TestCase):
         script = (DEPLOY / "update-stack.sh").read_text()
         take = script.index('{ sudo -n true 2>/dev/null || sudo -v; } || die "--install needs sudo')
         self.assertLess(script.index('say "plan only. rerun with --install"; exit 0; }'), take)
-        self.assertLess(take, script.index('if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ]'))
+        self.assertLess(take, script.index('if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ]'))
         self.assertEqual(script.count("sudo -v;"), 1)
 
 
