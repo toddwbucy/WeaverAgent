@@ -20,8 +20,11 @@ The steps, in order, each named for what it does:
    their sums, the stub SPU and the catcher's modules, every file named with its
    sha256 in `BUNDLE.sha256`. The carry set travels beside it.
 3. **make the run's folder** on the target, `/var/tmp/ct-run-<UTC time>`, a neutral
-   place that names no account, refused where it stands, and **copy the bundle and
-   the set** into it.
+   place that names no account, refused where it stands, **copy the bundle and the
+   set** into it, and **unpack the set** there. The set travels as one tar file,
+   built beside it under `--apply` alone, because `scp -r` follows a link and writes
+   the file it names: the set's library links would arrive as files, and the set's
+   own install would refuse them.
 4. **check the bundle and the set** there: the bundle against `BUNDLE.sha256`, and the
    set's `MANIFEST` against `--manifest`, before anything is placed.
 5. **place the stand-ins**: root judges both places before it lays either, refusing
@@ -54,6 +57,7 @@ import shlex
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 
@@ -105,6 +109,19 @@ def ssh(target, key, command):
 
 def scp_to(target, key, sources, dest):
     return ["scp", "-r", "-q", *ssh_base(target, key), *sources, f"{target}:{dest}"]
+
+
+def set_archive(set_dir, dest):
+    """Write the carry set at `set_dir` to the tar file `dest`, every link as a link
+    and every mode as it stands, rooted at `.`."""
+    with tarfile.open(dest, "w") as tar:
+        tar.add(set_dir, arcname=".", recursive=True)
+
+
+def unpack_step():
+    """The shell text, run in the run's folder, that unpacks `set.tar` into `set` and
+    removes the tar file."""
+    return "mkdir set && tar -xf set.tar -C set --no-same-owner && rm -f set.tar"
 
 
 def scp_from(target, key, source, dest):
@@ -192,7 +209,9 @@ def steps(args, run, sums):
                                                 for x in sorted(os.listdir(args.stage))]
                                           if os.path.isdir(args.stage) else ["<bundle>"],
                                           run + "/")),
-        ("copy the set", "lay", scp_to(t, k, [args.set.rstrip("/")], run + "/set")),
+        ("copy the set", "lay", scp_to(t, k, [getattr(args, "set_tar", None) or "<set.tar>"],
+                                        run + "/set.tar")),
+        ("unpack the set", "lay", ssh(t, k, f"cd {run} && {unpack_step()}")),
         ("check the bundle and the set", "lay",
          ssh(t, k, f"cd {run} && {check_step(args.manifest)}")),
         ("place the stand-ins", "stand-ins",
@@ -301,6 +320,15 @@ def main(argv=None):
                 reasons.append(f"the bundle could not be staged: {err}")
         if not sums:
             sums = {name: "<sha256>" for name in standins.PLACES}
+        # Beside the set, on its own disk: the tar file is as large as the set.
+        set_dir = tempfile.TemporaryDirectory(prefix="ct-set-",
+                                              dir=os.path.dirname(args.set.rstrip("/")))
+        if args.apply and not reasons:
+            try:
+                args.set_tar = os.path.join(set_dir.name, "set.tar")
+                set_archive(args.set, args.set_tar)
+            except (OSError, tarfile.TarError) as err:
+                reasons.append(f"the set could not be packed: {err}")
         plan = steps(args, run, sums)
         down = take_down(args, run, sums, {"stack", "stub", "stand-ins"})
         print("stand-ins " + ", ".join(f"{n} {s}" for n, s in sorted(sums.items())))
@@ -314,51 +342,62 @@ def main(argv=None):
             print("".join(f"    | {line}\n" for line in text.splitlines()), end="")
         for reason in reasons:
             print(f"refused: {reason}", file=sys.stderr)
+        if reasons or not args.apply:
+            set_dir.cleanup()
         if reasons:
             return 1
         if not args.apply:
             print("plan only: rerun with --apply to act")
             return 0
-        laid, failed, rows_rc = set(), None, None
-        for name, part, argv_ in plan:
-            print(f"== {name}", flush=True)
-            # A part is laid before its step runs, so a step that fails part way
-            # still has its take-down, which removes only what it laid.
-            if part in ("stand-ins", "stack", "stub"):
-                laid.add(part)
-            code = execute(argv_).returncode
-            if part == "rows":
-                # A row that fails is the run's result, not the driver's: the
-                # fixtures still come back.
-                rows_rc = code
-                continue
-            if code != 0:
-                failed = name
-                break
-        back = os.path.join(stage_dir, "back")
-        if os.path.isdir(back):
-            os.makedirs(args.fixtures, exist_ok=True)
-            for name in sorted(os.listdir(back)):
-                if name.endswith(".ndjson"):
-                    shutil.copyfile(os.path.join(back, name),
-                                    os.path.join(args.fixtures, name))
-                    print(f"fixture   {name}")
-        if rows_rc is not None:
-            print(f"rows      exit {rows_rc}")
-        if args.keep and failed is None:
-            print("kept: the stack, the stub SPU and the stand-ins stand on the target")
-            return 0 if rows_rc == 0 else 1
-        down_failed = []
-        for name, argv_ in take_down(args, run, sums, laid):
-            print(f"== {name}", flush=True)
-            if execute(argv_).returncode != 0:
-                down_failed.append(name)
-        if failed:
-            print(f"refused: the step '{failed}' failed", file=sys.stderr)
-        for name in down_failed:
-            print(f"refused: the take-down step '{name}' failed; what it removes may "
-                  f"stand on the target", file=sys.stderr)
-        return 1 if failed or down_failed or rows_rc != 0 else 0
+        try:
+            return act(args, run, sums, plan)
+        finally:
+            set_dir.cleanup()
+
+
+def act(args, run, sums, plan):
+    """Run `plan`, bring the fixtures back and take down what was laid."""
+    stage_dir = args.stage
+    laid, failed, rows_rc = set(), None, None
+    for name, part, argv_ in plan:
+        print(f"== {name}", flush=True)
+        # A part is laid before its step runs, so a step that fails part way
+        # still has its take-down, which removes only what it laid.
+        if part in ("stand-ins", "stack", "stub"):
+            laid.add(part)
+        code = execute(argv_).returncode
+        if part == "rows":
+            # A row that fails is the run's result, not the driver's: the
+            # fixtures still come back.
+            rows_rc = code
+            continue
+        if code != 0:
+            failed = name
+            break
+    back = os.path.join(stage_dir, "back")
+    if os.path.isdir(back):
+        os.makedirs(args.fixtures, exist_ok=True)
+        for name in sorted(os.listdir(back)):
+            if name.endswith(".ndjson"):
+                shutil.copyfile(os.path.join(back, name),
+                                os.path.join(args.fixtures, name))
+                print(f"fixture   {name}")
+    if rows_rc is not None:
+        print(f"rows      exit {rows_rc}")
+    if args.keep and failed is None:
+        print("kept: the stack, the stub SPU and the stand-ins stand on the target")
+        return 0 if rows_rc == 0 else 1
+    down_failed = []
+    for name, argv_ in take_down(args, run, sums, laid):
+        print(f"== {name}", flush=True)
+        if execute(argv_).returncode != 0:
+            down_failed.append(name)
+    if failed:
+        print(f"refused: the step '{failed}' failed", file=sys.stderr)
+    for name in down_failed:
+        print(f"refused: the take-down step '{name}' failed; what it removes may "
+              f"stand on the target", file=sys.stderr)
+    return 1 if failed or down_failed or rows_rc != 0 else 0
 
 
 if __name__ == "__main__":

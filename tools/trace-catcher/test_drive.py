@@ -200,7 +200,10 @@ class Driver(unittest.TestCase):
             ends = [a for a in call[call.index("StrictHostKeyChecking=yes") + 1:]]
             for end in ends:
                 self.assertTrue(end.startswith(("/", "ct@test:")), end)
-        self.assertTrue(any(os.path.join(self.scratch.name, "h:set") in c for c in self.calls))
+        # The set travels as its tar file, packed beside it, by an absolute path.
+        self.assertTrue(any(c[0] == "scp" and c[-1].endswith("/set.tar")
+                            and c[-2].startswith(self.scratch.name + os.sep)
+                            for c in self.calls), self.calls)
 
     def test_the_run_folder_is_neutral(self):
         self.answer()
@@ -229,6 +232,57 @@ class Driver(unittest.TestCase):
         names = self.names(out)
         self.assertLess(names.index("check the bundle and the set"),
                         names.index("place the stand-ins"))
+
+    def test_the_set_travels_with_its_links(self):
+        """`scp -r` follows a link and writes the file it names, so a set copied that
+        way reaches the target with its library links as files, and the set's own
+        install refuses it (the first live session, 2026-12-19). The set travels as
+        one tar file instead, unpacked by the target's tar. Perturbation: pack it
+        with `dereference=True` and the link arrives as a file."""
+        lib = os.path.join(self.set, "lib")
+        os.makedirs(lib)
+        with open(os.path.join(lib, "libx.so.1.2"), "w") as f:
+            f.write("the library\n")
+        os.chmod(os.path.join(lib, "libx.so.1.2"), 0o755)
+        os.symlink("libx.so.1.2", os.path.join(lib, "libx.so.1"))
+        run = os.path.join(self.scratch.name, "run")
+        os.makedirs(run)
+        drive.set_archive(self.set, os.path.join(run, "set.tar"))
+        said = self.sh(drive.unpack_step(), run)
+        self.assertEqual(said.returncode, 0, said.stderr)
+        link = os.path.join(run, "set", "lib", "libx.so.1")
+        self.assertTrue(os.path.islink(link))
+        self.assertEqual(os.readlink(link), "libx.so.1.2")
+        self.assertEqual(os.stat(os.path.join(run, "set", "lib", "libx.so.1.2")).st_mode & 0o777,
+                         0o755)
+        with open(os.path.join(run, "set", "MANIFEST")) as f:
+            self.assertEqual(f.read(), "a carry set's manifest\n")
+        self.assertFalse(os.path.exists(os.path.join(run, "set.tar")))
+
+    def test_the_set_is_copied_as_its_tar_and_unpacked_before_its_check(self):
+        self.answer()
+        _, out, _ = self.main(self.args())
+        names = self.names(out)
+        self.assertLess(names.index("copy the set"), names.index("unpack the set"))
+        self.assertLess(names.index("unpack the set"), names.index("check the bundle and the set"))
+        # The plan packs nothing: no tar file stands beside the set.
+        self.assertEqual(sorted(os.listdir(self.scratch.name)),
+                         sorted(["set", "weaver-spu-stub", "key"]))
+        self.answer()
+        packed = []
+
+        def run(argv, inner=drive.execute):
+            if argv[0] == "scp" and argv[-1].endswith("/set.tar"):
+                packed.append((argv[-2], os.path.isfile(argv[-2])))
+            return inner(argv)
+        drive.execute = run
+        code, _, err = self.main(self.args(apply=True))
+        self.assertEqual(code, 0, err)
+        self.assertEqual(len(packed), 1)
+        source, stood = packed[0]
+        self.assertTrue(source.endswith(os.sep + "set.tar") and stood, packed)
+        # The tar file goes with the run.
+        self.assertFalse(os.path.exists(source))
 
     def test_the_stub_is_laid_on_an_empty_place_and_removed_only_where_its_own(self):
         run = os.path.join(self.scratch.name, "run")
