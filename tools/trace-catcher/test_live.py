@@ -21,10 +21,12 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
+import fixture  # noqa: E402
 import live  # noqa: E402
 import rows_inject  # noqa: E402
 import rows_service  # noqa: E402
 import standins  # noqa: E402
+import wire  # noqa: E402
 
 ZEROS = "0" * 64
 # The rows this child carries: the clause list's rows on the service alone, and the
@@ -120,6 +122,12 @@ class StandIns(unittest.TestCase):
 
 
 class GlobalChecks(unittest.TestCase):
+    def test_agent_unknown_is_a_word_of_the_table(self):
+        """The service's `agent_unknown` (#855) is a refusal word, not a fault.
+        Perturbation: drop it from WORDS, and T14's refusals fault."""
+        got = joined([b'{"refused":{"word":"agent_unknown","detail":"x"}}'])
+        self.assertEqual(live.global_faults(got, None), [])
+
     def test_a_clean_trace(self):
         got = joined([OPEN] + FEED[:2] + [b'{"idle":{"next":3}}'] + FEED[2:])
         self.assertEqual(live.global_faults(got, "trace"), [])
@@ -200,9 +208,32 @@ class RunAsTheRowsModule(unittest.TestCase):
             "print('dir', live.OUT['dir'], live.OUT['stand_ins'])\n")
         said = subprocess.run([sys.executable, "-I", "-c", code], capture_output=True,
                               text=True, timeout=60)
-        self.assertIn("exit 0", said.stdout, said.stdout + said.stderr)
+        # Z99 is no row: refused, with nothing run (CodeRabbit on #844).
+        # Perturbation: let an unknown row through, and the empty suite exits 0.
+        self.assertIn("exit 2", said.stdout, said.stdout + said.stderr)
+        self.assertIn("no row Z99", said.stderr)
         self.assertIn(f"dir {out} {{'libcuda.so.1': 'placed'}}", said.stdout,
                       said.stdout + said.stderr)
+
+
+class PartWritten(unittest.TestCase):
+    """A line left part written when its row ends is recorded as far as it was
+    sent (CodeRabbit on #844). Perturbation: flush records nothing, and the
+    fixture's last step is the line before it."""
+
+    def test_the_part_sent_is_recorded(self):
+        near, far = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(near.close)
+        self.addCleanup(far.close)
+        rec = fixture.Recorder("X00", "part", "-")
+        intake = rows_inject.Intake.__new__(rows_inject.Intake)
+        intake.conn = wire.Conn(near, "i1", rec)
+        intake.pending = [b"0123456789\n", 4]
+        intake.flush()
+        self.assertIsNone(intake.pending)
+        self.assertEqual(fixture.decode(rec.steps[-1]["segments"]), b"0123")
+        intake.flush()
+        self.assertEqual(len(rec.steps), 1, "a second flush records nothing")
 
 
 class BigLines(unittest.TestCase):

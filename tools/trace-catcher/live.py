@@ -59,7 +59,7 @@ WORDS = ("opening_malformed", "opening_late", "version_unknown", "purpose_unknow
          "name_refused", "log_unread", "relay_unreachable", "full", "ask_unknown",
          "ask_malformed", "ask_outstanding", "grants_unread", "verb_unknown", "not_granted",
          "grant_unread", "busy", "stopping", "buffer_full", "not_started", "buffer_refused",
-         "log_behind")
+         "agent_unknown", "log_behind")
 FLOWS = (b'{"hold":{}}', b'{"go":{}}')
 ROW = re.compile(r"\Atest_([A-Z][0-9]{2})_([a-z0-9_]+)\Z")
 OUT = {"dir": None, "kernel": None, "stand_ins": {}}
@@ -466,12 +466,19 @@ def main(argv=None):
     import rows_service
     suite = unittest.TestSuite()
     loader = unittest.TestLoader()
-    for module in (rows_service, rows_inject):
-        for test in loader.loadTestsFromModule(module):
-            for case in test:
-                row = ROW.match(case._testMethodName).group(1)
-                if not args.ids or row in args.ids:
-                    suite.addTest(case)
+    cases = [(ROW.match(case._testMethodName).group(1), case)
+             for module in (rows_service, rows_inject)
+             for test in loader.loadTestsFromModule(module) for case in test]
+    # **A row asked for that does not exist is refused** (CodeRabbit on #844):
+    # an empty suite passes with nothing run and no fixture written.
+    unknown = sorted(set(args.ids) - {row for row, _ in cases})
+    if unknown:
+        print(f"no row {', '.join(unknown)}: the rows are {' '.join(sorted({r for r, _ in cases}))}",
+              file=sys.stderr)
+        return 2
+    for row, case in cases:
+        if not args.ids or row in args.ids:
+            suite.addTest(case)
     result = unittest.TextTestRunner(verbosity=2, stream=sys.stdout).run(suite)
     return 0 if result.wasSuccessful() else 1
 

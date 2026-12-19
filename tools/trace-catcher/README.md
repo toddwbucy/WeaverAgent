@@ -9,7 +9,7 @@ It is a live instrument, like `tools/identity-run`. It never runs in the gate. I
 unit tests run with no service:
 
 ```bash
-for t in tools/trace-catcher/test_*.py; do python3 "$t" || break; done
+bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1; done'
 ```
 
 ## What is here

@@ -119,6 +119,7 @@ class BrokenFeed(unittest.TestCase):
             ("run", b'{"started":"2026-12-18T21:00:00Z","on_full":"hold","buffer":33554431}', "buffer"),
             ("run", b'{"started":"2026-12-18T21:00:00Z","on_full":"hold","buffer":true}', "buffer"),
             ("event", b'[1,2]', "event is not one JSON object"),
+            ("event", b'{"v":NaN}', "not JSON: NaN"),
             ("malformed", b'{"bytes":1}', "exactly the members"),
             ("gap", b'{"lines":0,"bytes":0}', "gap's lines"),
             ("on_full", b'"hold "', "on_full is not"),

@@ -94,6 +94,11 @@ class Conn:
                 self.rec.event(self.label, "eof")
                 continue
             self.held += chunk
+        # A line that came whole is judged too, not only one still arriving
+        # (CodeRabbit on #844): its newline can come in the read that passed
+        # the bound, or behind an earlier line.
+        if at > bound:
+            raise TooLong(f"{self.label}: a line past {bound} bytes")
         data = bytes(self.held[:at + 1])
         del self.held[:at + 1]
         self.scanned = 0

@@ -65,6 +65,15 @@ class Lines(unittest.TestCase):
         with self.assertRaises(wire.TooLong):
             conn.line(1, bound=4096)
 
+    def test_a_whole_line_past_the_bound(self):
+        """A line whose newline came in the read that passed the bound is too
+        long as well. Perturbation: judge only a line still arriving, and it
+        is returned."""
+        conn, far, _ = pair(self)
+        far.sendall(b"x" * 5000 + b"\n")
+        with self.assertRaises(wire.TooLong):
+            conn.line(1, bound=4096)
+
     def test_an_8_mib_line_read_whole(self):
         conn, far, rec = pair(self)
         data = b'{"e":"' + fixture.pattern(8 * 1024 * 1024) + b'"}\n'

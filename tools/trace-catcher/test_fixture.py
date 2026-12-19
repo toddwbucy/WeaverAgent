@@ -35,6 +35,25 @@ class Pattern(unittest.TestCase):
 
 
 class Segments(unittest.TestCase):
+    def test_a_byte_that_starts_no_run_costs_a_short_compare(self):
+        """Bytes of the pattern's alphabet that start no run are not each met
+        with a 64 KiB pattern (CodeRabbit on #844). Perturbation: compare a
+        64 KiB block from the start, and the bytes asked pass 64 a byte."""
+        asked = []
+        real = fixture.pattern
+
+        def counting(n, phase=0):
+            asked.append(n)
+            return real(n, phase)
+
+        fixture.pattern = counting
+        try:
+            data = b"a" * 262144
+            self.assertEqual(fixture.decode(fixture.encode(data)), data)
+        finally:
+            fixture.pattern = real
+        self.assertLess(sum(asked), 64 * len(data))
+
     def round_trip(self, data):
         segs = fixture.encode(data)
         self.assertEqual(fixture.decode(segs), data)

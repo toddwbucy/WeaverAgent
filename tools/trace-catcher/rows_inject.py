@@ -52,6 +52,18 @@ class Intake:
         self.row = row
         self.conn = row.opened("intake", agent, who="root")
         self.pending = None
+        # **A line left part written is recorded at the row's end** (CodeRabbit
+        # on #844): cleanups run last in, first out, so this runs before the
+        # row's finish writes the fixture, which then holds the bytes sent.
+        row.addCleanup(self.flush)
+
+    def flush(self):
+        """Record the part of a pending line already sent, and drop the rest."""
+        if self.pending is not None:
+            data, sent = self.pending
+            self.pending = None
+            if sent:
+                self.conn.rec.bytes(self.conn.label, "send", data[:sent])
 
     def write(self, line):
         self.conn.send(line + b"\n")
@@ -65,7 +77,8 @@ class Intake:
 
     def write_within(self, line, seconds):
         """Write as much of the line as the service reads within `seconds`; answers
-        True once the whole line is written. The rest stays pending for `finish`."""
+        True once the whole line is written. The rest stays pending for the next
+        call, and a part still pending at the row's end is recorded by `flush`."""
         if self.pending is None:
             self.pending = [line + b"\n", 0]
         data, sent = self.pending
