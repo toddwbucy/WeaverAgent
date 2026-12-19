@@ -1244,24 +1244,6 @@ for g in "$ACCESS_GROUP" "$GATE_GROUP" "$AGENT_USER" "$MEMBER_USER" "$STRAY_TRAC
     [ "$group_status" -eq 2 ] || die "cannot read group $g"
   fi
 done
-# **No agent under the base stands loaded where the service would restart**
-# (loaded_agents, deploy/admin-service.sh): the service step below restarts a
-# running service so it takes this agent's groups, and a restart ends every
-# run that stands. Asked here, before anything is made, of every agent root
-# the base holds.
-if [ "$ADMIN_BASE" = "$ADMIN_SERVED_BASE" ] && service_step_applies; then
-  others=""
-  for other in "$ADMIN_BASE"/*/; do
-    other=${other%/}
-    [ -d "$other" ] && [ ! -L "$other" ] || continue
-    other=${other##*/}
-    agent_name_ok "$other" || continue
-    others="${others:+$others }$other"
-  done
-  standing=$(ADMIN_PROGRAM=$ADMIN_BINARY; loaded_agents "$others")
-  [ -z "$standing" ] \
-    || die "$standing stands loaded, and the weaver-admin service's restart at the end of this run would end every loaded run: unload each, then rerun"
-fi
 # **A box account that is absent has no group of its name either**: apply
 # lays it with its own group, which useradd refuses to make over a standing
 # one, so the plan refuses here rather than stop part way.
@@ -1304,11 +1286,36 @@ refuse_existing "$SUDO_RULE" "sudo rule"
 if [ "$APPLY" -eq 0 ]; then
   printf '   no collision found in accounts and paths visible to this uid\n'
   printf '   PENDING --apply: privileged collision checks\n'
+  if [ "$ADMIN_BASE" = "$ADMIN_SERVED_BASE" ] && service_step_applies; then
+    printf "   PENDING --apply: no agent under the base stands loaded (admin's show, as root), since the service's restart would end its run\n"
+  fi
   printf '   PENDING --apply: authentication paths, the sudoers include, visudo, %s as other accounts\n' \
     "$( [ "$ROOT_OPERATOR" -eq 1 ] && printf runuser || printf "the operator's sudo" )"
   say "plan only"
   printf '   no provisioning performed; rerun with --apply to check and make it\n'
   exit 0
+fi
+
+# **No agent under the base stands loaded where the service would restart**
+# (loaded_agents, deploy/admin-service.sh): the service step below restarts a
+# running service so it takes this agent's groups, and a restart ends every
+# run that stands. Asked under --apply alone, since `show` is asked as root,
+# before anything is made, of every agent root the base holds; the plan says
+# it is pending.
+if [ "$ADMIN_BASE" = "$ADMIN_SERVED_BASE" ] && service_step_applies; then
+  say "loaded agents, checked before anything is made"
+  others=""
+  for other in "$ADMIN_BASE"/*/; do
+    other=${other%/}
+    [ -d "$other" ] && [ ! -L "$other" ] || continue
+    other=${other##*/}
+    agent_name_ok "$other" || continue
+    others="${others:+$others }$other"
+  done
+  standing=$(ADMIN_PROGRAM=$ADMIN_BINARY; loaded_agents "$others")
+  [ -z "$standing" ] \
+    || die "the weaver-admin service's restart at the end of this run would end every loaded run, and $standing, not unloaded: unload each, or read why its show did not answer, then rerun"
+  printf '   none stands loaded under %s\n' "$ADMIN_BASE"
 fi
 
 say "sudo, checked before anything is made"
@@ -1847,10 +1854,11 @@ fi
 # joined this agent's groups, and a process's groups are fixed at its start, so
 # a service started before this run reads none of this agent's log until it
 # restarts, and **a restart ends every run that stands** (loaded_agents,
-# deploy/admin-service.sh), so the plan refuses while any agent under the
-# base is loaded, before anything is made. Under KillMode=process the restart ends no run it started
-# (the operator contract section 8.4). A start already standing changes
-# nothing. After the settle both units must read active, and systemd must
+# deploy/admin-service.sh), so --apply refuses while any agent under the
+# base is loaded, before anything is made. Under KillMode=process the restart
+# signals no root program the service started (the operator contract section
+# 8.4), so those processes are left; a run still ends when its intake ends with
+# the service. A start already standing changes nothing. After the settle both units must read active, and systemd must
 # have restarted the service no time in it (deploy/admin-service.sh).
 # A refused step or a unit not active stops the run with a refusal that says
 # the agent stands made: the agent is whole and needs no take-down, so the

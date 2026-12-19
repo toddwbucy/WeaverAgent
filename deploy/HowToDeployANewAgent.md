@@ -744,8 +744,9 @@ before version 9 has no `release-turn`, `refuse-turn`, `install-tables` or
 (`weaver-admin-operator-contract` sections 8.17 to 8.19). One made before version 10
 has no `remove-loop` line, so on a connection of version 10 a `remove_loop` answers
 `not_granted`, and it is recreated too (section 8.9). `deploy/prompt-trial.py` drives version 4's four
-asks against the standing service as the connector's account, then reads the next
-load's `seated` from the trace; its header gives both command lines.
+asks against the standing service as the connector's account; its header gives the
+command line. Its `seated` door, which read the next load's `seated` from a trace file,
+refuses as retired until Weaver Web exports a run record.
 
 **The gate refuses every `system` line**, from every dialer, root's and the operator's
 included: the line is answered `{"kind":"refused", ...}` naming the role, and the agent

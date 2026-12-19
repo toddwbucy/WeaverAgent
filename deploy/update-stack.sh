@@ -1132,6 +1132,19 @@ for b in $MEMBERS $SHELL_FILES; do
     CHANGED+=("$b")
   fi
 done
+# **A member the stack no longer builds is removed** where the box holds it:
+# weaver-trace-relay retired with the trace file, the record streaming to the
+# weaver-admin service, and a binary left in the bin directory would ship on
+# every image sealed from it (the appliance's make/seal stamps every file
+# there). It is kept in the backup first and put back by a rollback.
+RETIRED_MEMBERS="weaver-trace-relay"
+RETIRED=()
+for b in $RETIRED_MEMBERS; do
+  if [ -e "$BIN_DIR/$b" ] || [ -L "$BIN_DIR/$b" ]; then
+    printf '  %-22s RETIRED  removed: no member of this stack\n' "$b"
+    RETIRED+=("$b")
+  fi
+done
 # **The engine's libraries are planned as the members are**, each versioned
 # file by its digest against the file of its name in the library directory.
 # Before this, an update installed none of them, and a build whose engine
@@ -1307,7 +1320,7 @@ printf '  --install ends, once verified, by writing the install tuple to %s\n' "
 # and an agent that will not load, so an early exit here would refuse to
 # repair exactly the state a failed run leaves behind. Only a plan run stops
 # on this.
-if [ ${#CHANGED[@]} -eq 0 ] && [ ${#LIB_CHANGED[@]} -eq 0 ] && [ ${#LIB_LINKS[@]} -eq 0 ] && [ ${#LIB_STALE[@]} -eq 0 ] \
+if [ ${#CHANGED[@]} -eq 0 ] && [ ${#RETIRED[@]} -eq 0 ] && [ ${#LIB_CHANGED[@]} -eq 0 ] && [ ${#LIB_LINKS[@]} -eq 0 ] && [ ${#LIB_STALE[@]} -eq 0 ] \
   && [ "$LDSO_WRITE" -eq 0 ] && [ ${#LOOP_CHANGED[@]} -eq 0 ] && [ "$LOOP_PYCACHE_NEW" -eq 0 ] \
   && [ ${#UNITS_CHANGED[@]} -eq 0 ]; then
   printf '  every deployed binary, engine library, loop runner file and unit already matches the build\n'
@@ -1341,6 +1354,7 @@ refuse_legacy_units
 
 # ------------------------------------------------------------------ 7. install
 ADDED=()
+REMOVED=()
 LIB_ADDED=()
 LDSO_WRITTEN=0
 LOOP_TOUCHED=0
@@ -1512,6 +1526,11 @@ restore() {
       printf '  removing %s, which the box did not hold before this run\n' "$b" >&2
       sudo rm -f "$BIN_DIR/$b" \
         || { printf '  FAILED to remove %s\n' "$b" >&2; failed=1; }
+    done
+    for b in "${REMOVED[@]}"; do
+      printf '  putting back %s, which this run removed\n' "$b" >&2
+      sudo cp -a --remove-destination -- "$BACKUP/$b" "$BIN_DIR/$b" \
+        || { printf '  FAILED to put back %s\n' "$b" >&2; failed=1; }
     done
     for b in "${CHANGED[@]}"; do
       # Never backed up is never replaced, so there is nothing to put back.
@@ -1829,7 +1848,7 @@ for agent in $AGENTS; do
   printf '  %-12s unloaded\n' "$agent"
 done
 
-if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ] || [ ${#LIB_LINKS[@]} -gt 0 ] || [ ${#LIB_STALE[@]} -gt 0 ] \
+if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ] || [ ${#LIB_LINKS[@]} -gt 0 ] || [ ${#LIB_STALE[@]} -gt 0 ] \
   || [ "$LDSO_WRITE" -eq 1 ] || [ ${#LOOP_CHANGED[@]} -gt 0 ] || [ "$LOOP_PYCACHE_NEW" -eq 1 ] \
   || [ ${#UNITS_CHANGED[@]} -gt 0 ]; then
   say "install"
@@ -1856,6 +1875,12 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ] || [ ${#LIB_LINKS[@]
     [ "$b" = busybox.applets ] && mode=0644
     sudo install -o root -g root -m "$mode" "$BUILT/$b" "$BIN_DIR/$b"
     printf '  installed %s\n' "$b"
+  done
+  for b in "${RETIRED[@]}"; do
+    sudo cp -a "$BIN_DIR/$b" "$BACKUP/$b"
+    REMOVED+=("$b")
+    sudo rm -f "$BIN_DIR/$b"
+    printf '  removed %s, which this stack no longer builds\n' "$b"
   done
   # **The engine's libraries, under the same window and the same backup**:
   # each name this run replaces is kept in the backup's lib/ first, a name
@@ -2210,8 +2235,10 @@ fi
 # rules are held, so every verb asked meanwhile reads not granted, and a stop
 # would end only its connections. systemd reads the units again, a service
 # that runs is restarted where its binary or a unit changed, and both are
-# enabled and started where their accounts stand. Under KillMode=process the restart ends the service's own process
-# and signals no root program it started (the operator contract section 8.4).
+# enabled and started where their accounts stand. Under KillMode=process the
+# restart ends the service's own process and signals no root program it
+# started (the operator contract section 8.4); a run that stood would still end
+# when its intake ended, which is why no restart comes while one stands.
 # After a settle each unit started or restarted must read active, and the
 # service restarted by systemd no time in it: a new binary that exits at once
 # is a refused step, and the install rolls back: where the step issued its
@@ -2234,7 +2261,7 @@ if admin_systemd; then
   if [ ${#RESTARTS[@]} -gt 0 ]; then
     standing=$(ADMIN_PROGRAM=$BIN_DIR/weaver-admin; loaded_agents "$AGENTS")
     [ -z "$standing" ] \
-      || rollback "the weaver-admin service would restart while $standing stands loaded, and a restart ends every loaded run: unload each, then rerun"
+      || rollback "the weaver-admin service would restart, which ends every loaded run, and $standing, not unloaded: unload each, or read why its show did not answer, then rerun"
   fi
   # Set before the step, so a refusal part way restarts them on what is put back.
   [ ${#RESTARTS[@]} -eq 0 ] || SERVICE_RESTARTED=1

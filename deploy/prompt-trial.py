@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """The prompt's trial on the run machine (act 5): admin-con's four version 4 asks
-against the standing service, then the load's record of what it seated.
+against the standing service. The load's record of what it seated streams to
+Weaver Web, and the door that read it from a trace file stands retired.
 
     sudo -u weaver-admincon python3 -I -c "$(cat deploy/prompt-trial.py)" service AGENT < PROMPT
-    sudo python3 -I deploy/prompt-trial.py seated TRACE SHA256
+    python3 -I deploy/prompt-trial.py seated   (retired: refuses, exit 4)
 
 `service` runs as the connector's account, the one uid the service admits
 (weaver-admin-operator-contract section 8.1), with the agent unloaded and its
@@ -28,12 +29,12 @@ the trial where it fails:
      still names the same sha256;
   6. the verb `load` is answered, the agent left loaded.
 
-`seated` runs as root after step 6, on a file of the record: the latest
-load's identity recall must name the sha256 alone in `seated`
+`seated` read a trace file after step 6 for the latest load's identity recall
 (weaver-trace-Spec section 3). The record streams to the weaver-admin service
-and on to Weaver Web, and no agent writes a trace file, so `seated` stands
-unused until Weaver Web exports a run record. Every line goes to standard output; tee it to
-a file from the first run. Exit 0 is a pass, 1 a failed step, 2 a usage error.
+and on to Weaver Web, and no agent writes a trace file, so `seated` refuses at
+its door, exit 4, and stands unused until Weaver Web exports a run record.
+Every line goes to standard output; tee it to a file from the first run. Exit 0
+is a pass, 1 a failed step, 2 a usage error, 4 the retired door.
 """
 import hashlib
 import json
@@ -173,36 +174,11 @@ def service(agent, prompt, path):
     read_prompt(c, sha, named.get("name"), "5")
     loaded = ran_answer(c.run({"verb": {"verb": "load", "principal": PRINCIPAL}})[0], "load")
     say(f"PASS 6: load answered {json.dumps(loaded, separators=(',', ':'))}")
-    say(f"next, as a reader of the trace: python3 -I deploy/prompt-trial.py seated <trace> {sha}")
 
 
-def seated(trace, sha):
-    """The trace read once, a line at a time, holding only what the latest
-    load's first identity recall seated, so a long trace costs no memory."""
-    loaded, found = False, None
-    with open(trace, "rb") as f:
-        for raw in f:
-            try:
-                e = json.loads(raw)
-            except ValueError:
-                continue
-            if not isinstance(e, dict):
-                continue
-            if e.get("kind") == "load":
-                loaded, found = True, None
-                continue
-            payload = e.get("payload")
-            ask = payload.get("ask") if isinstance(payload, dict) else None
-            if loaded and found is None and e.get("kind") == "recall" \
-                    and isinstance(ask, dict) and ask.get("verb") == "identity":
-                found = [payload.get("seated")]
-    if not loaded:
-        raise Failed("the trace holds no load event")
-    if found is None:
-        raise Failed("the latest load has no identity recall in the trace")
-    if found[0] != [sha]:
-        raise Failed(f"the latest load's identity recall seated {found[0]}, not [{sha}]")
-    say(f"PASS seated: the latest load's identity recall seated {sha} alone")
+SEATED_RETIRED = ("prompt-trial.py seated: stands retired until Weaver Web exports a run "
+                  "record: the record now streams to the weaver-admin service and on to Weaver "
+                  "Web, and no agent writes a trace file to read\n")
 
 
 def main(argv):
@@ -213,11 +189,13 @@ def main(argv):
                 say("no prompt on standard input")
                 return 2
             service(argv[1], prompt, argv[2] if len(argv) == 3 else SOCKET)
-        elif len(argv) == 3 and argv[0] == "seated":
-            seated(argv[1], argv[2])
+        elif argv[:1] == ["seated"]:
+            sys.stderr.write(SEATED_RETIRED)
+            return 4
         else:
-            say(__doc__.strip().splitlines()[3].strip())
-            say(__doc__.strip().splitlines()[4].strip())
+            for line in __doc__.splitlines():
+                if "deploy/prompt-trial.py" in line:
+                    say(line.strip())
             return 2
     except (Failed, OSError, ValueError, KeyError, TypeError, AttributeError) as e:
         say(f"FAIL {e}")

@@ -5814,6 +5814,36 @@ esac
         self.assertLess(result.stdout.index("\n== the admin service\n"),
                         result.stdout.index("\n== the connector rules, put back\n"))
 
+    def test_the_install_removes_the_retired_relay_and_a_rollback_puts_it_back(self):
+        """**A member the stack no longer builds leaves the bin directory**:
+        weaver-trace-relay retired with the trace file, and one left there
+        would ship on every image sealed from it. The plan names it RETIRED,
+        the install keeps it in the backup and removes it, and a rollback
+        after the install puts it back as it stood. Perturbations: drop the
+        removal and it stands after the install; drop the put-back and the
+        rolled-back box lacks it."""
+        relay = self.root / "installed" / "weaver-trace-relay"
+        for rolled_back in (False, True):
+            with self.subTest(rolled_back=rolled_back):
+                # The rolled-back run's verify load refuses, after the install.
+                self.window_admin('if [ "$1" = load ]; then echo \'{"kind":"refused","reason":"no_residency"}\'; exit 0; fi\n'
+                                  if rolled_back else "")
+                self.env["BOX_PASSWD"] = json.dumps({"weaver-admin": "weaver-admin:x:990:990::/:/usr/sbin/nologin",
+                                                     "weaver-admincon": "weaver-admincon:x:991:991::/:/usr/sbin/nologin"})
+                relay.write_text("the relay an earlier stack installed\n")
+                relay.chmod(0o755)
+                result = self.run_script("update-stack.sh", "--install")
+                self.assertIn("weaver-trace-relay     RETIRED  removed: no member of this stack", result.stdout)
+                if rolled_back:
+                    self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertIn(f"removed weaver-trace-relay, which this stack no longer builds", result.stdout)
+                    self.assertIn("putting back weaver-trace-relay, which this run removed", result.stderr)
+                    self.assertEqual(relay.read_text(), "the relay an earlier stack installed\n")
+                else:
+                    self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    self.assertFalse(relay.exists(), "the retired relay is removed")
+                    self.assertIn("the box is at", result.stdout)
+
     def test_the_install_refuses_the_restart_while_a_run_stands(self):
         """**No restart while a run stands**: a restart of the weaver-admin
         service ends every loaded run (its intake ends and the worker latches
@@ -5830,8 +5860,10 @@ esac
                 result = self.run_script("update-stack.sh", "--install")
                 self.env.pop("SHOW_ANSWER")
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn("the weaver-admin service would restart while existing stands loaded, and a restart "
-                              "ends every loaded run: unload each, then rerun", result.stderr)
+                said = answer if answer != "garbage" else "garbage"
+                self.assertIn("the weaver-admin service would restart, which ends every loaded run, and existing's "
+                              f"show answered {said}, not unloaded: unload each, or read why its show did not "
+                              "answer, then rerun", result.stderr)
                 self.assertFalse([c for c in self.calls() if c[:3] == ["sudo", "systemctl", "try-restart"]], self.calls())
                 self.assertNotIn("the box is at", result.stdout)
 
@@ -6157,18 +6189,25 @@ esac
         agent's groups, which would end every loaded run, so where `show`
         names another agent under the base standing, the plan refuses naming
         it before anything is made. With no run standing it goes on.
-        Perturbation: drop the check and the run makes m1 and restarts the
-        service under the standing run."""
+        It is asked under --apply alone, `show` running as root, and the plan
+        says it is pending. Perturbations: drop the check and the run makes
+        m1 and restarts the service under the standing run; ask it in the plan
+        again and the plan reaches root's `show`."""
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         self.install_units(self.root / "installed" / "bin")
         other = self.config / "other"
         other.mkdir(mode=self.config.stat().st_mode & 0o7777)
         self.env["LOADED_AGENTS"] = "other"
+        plan = self.create()
+        self.assertEqual(plan.returncode, 0, plan.stdout + plan.stderr)
+        self.assertIn("PENDING --apply: no agent under the base stands loaded (admin's show, as root)", plan.stdout)
+        self.assertFalse((self.root / "show-calls").exists(), "the plan asks no show")
         result = self.create("--apply")
         self.env.pop("LOADED_AGENTS")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
-        self.assertIn("other stands loaded, and the weaver-admin service's restart at the end of this run would end "
-                      "every loaded run: unload each, then rerun", result.stderr)
+        self.assertIn("the weaver-admin service's restart at the end of this run would end every loaded run, and "
+                      "other's show answered {\"kind\":\"state\",\"state\":\"idle\",\"constituents\":[4242]}, "
+                      "not unloaded: unload each, or read why its show did not answer, then rerun", result.stderr)
         self.assertFalse([c for c in self.calls() if c[:2] in (["sudo", "useradd"], ["sudo", "systemctl"])], self.calls())
         self.assertTrue((self.root / "show-calls").is_file())
         self.reset_made()
@@ -10113,7 +10152,7 @@ esac
             "  load) echo '{\"kind\":\"state\",\"state\":\"idle\"}' ;;\n"
             "  show) if grep -v '^show ' \"$ADMIN_CALLS\" | tail -n 1 | grep -q '^load '; then\n"
             "          echo '{\"kind\":\"state\",\"state\":\"idle\",\"constituents\":[4242]}'\n"
-            "        else echo \"${SHOW_ANSWER:-{\\\"kind\\\":\\\"state\\\",\\\"state\\\":\\\"unloaded\\\"}}\"; fi ;;\n"
+            "        else unloaded='{\"kind\":\"state\",\"state\":\"unloaded\"}'; echo \"${SHOW_ANSWER:-$unloaded}\"; fi ;;\n"
             "  *) exit 2 ;;\n"
             "esac\n")
         admin.chmod(0o755)
@@ -22070,7 +22109,7 @@ class PromptTrialTests(unittest.TestCase):
         self.assertEqual(self.fed, self.PROMPT)
         self.assertEqual(self.asks[6]["restore_named"]["save_point"], self.save_point)
         self.assertEqual(self.asks[8]["verb"]["verb"], "load")
-        self.assertIn(f"seated <trace> {self.sha}", out)
+        self.assertNotIn("seated", out)
 
     def test_a_seed_that_refuses_fails_the_first_check(self):
         # A seed whose leave refuses after the after-left bound, which a kept
@@ -22140,29 +22179,19 @@ class PromptTrialTests(unittest.TestCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("FAIL 3: prompt names", out)
 
-    def test_seated_reads_the_latest_loads_identity_recall(self):
-        # The trace's latest load and the identity recall after it, in the
-        # line shape the harness writes (lifecycle tests' `seated` reader):
-        # its seated must be the sha256 alone. Perturbations: read the first
-        # load's recall, or accept a list holding the sha256 among others,
-        # and a row passes that must fail.
-        def recall(seated):
-            return {"kind": "recall", "payload": {"ask": {"verb": "identity"}, "returned": [],
-                                                  "seated": seated}}
-        other = "0" * 64
-        rows = [
-            ([{"kind": "load"}, recall([other]), {"kind": "load"}, recall([self.sha])], 0),
-            ([{"kind": "load"}, recall([self.sha]), {"kind": "load"}, recall([other])], 1),
-            ([{"kind": "load"}, recall([other, self.sha])], 1),
-            ([{"kind": "load"}, {"kind": "recall", "payload": {"ask": {"verb": "recall"}}}], 1),
-            ([recall([self.sha])], 1),
-            ([{"kind": "load"}, recall([self.sha]), recall([other])], 0),
-        ]
-        for events, want in rows:
-            trace = self.dir / "trace.ndjson"
-            trace.write_text("".join(json.dumps(e) + "\n" for e in events) + "not json\n")
-            result = self.trial("seated", str(trace), self.sha)
-            self.assertEqual(result.returncode, want, (events, result.stdout))
+    def test_seated_stands_retired_and_reads_nothing(self):
+        # The record streams to Weaver Web and no agent writes a trace file,
+        # so `seated` refuses at its door, exit 4, whatever it is handed, and
+        # reads no file it names. Perturbation: put the trace reader back
+        # behind the door and the readable trace below passes.
+        trace = self.dir / "trace.ndjson"
+        trace.write_text(json.dumps({"kind": "load"}) + "\n" + json.dumps(
+            {"kind": "recall", "payload": {"ask": {"verb": "identity"}, "seated": [self.sha]}}) + "\n")
+        for argv in (("seated", str(trace), self.sha), ("seated",)):
+            result = self.trial(*argv)
+            self.assertEqual(result.returncode, 4, result.stdout + result.stderr)
+            self.assertIn(b"stands retired until Weaver Web exports a run record", result.stderr)
+            self.assertNotIn(b"PASS", result.stdout)
 
     def test_usage_and_an_empty_prompt_exit_2(self):
         self.assertEqual(self.trial().returncode, 2)

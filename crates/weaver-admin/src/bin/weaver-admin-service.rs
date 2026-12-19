@@ -564,10 +564,6 @@ impl Service {
         })
     }
 
-    /// **The service's own log**: one JSON line per event, to its standard
-    /// error, which the unit hands the journal. It names refused peers, keeps
-    /// sudo's standard error for every grant read that did not answer granted,
-    /// and holds one line per run with its principal (section 8.4).
     /// **The open-file limit the service runs under**, one `started` line at
     /// start: the unit sets `LimitNOFILE=8192:8192` (deploy/units), and a unit
     /// laid without that line shows here as the kernel's default, under which
@@ -597,6 +593,10 @@ impl Service {
         );
     }
 
+    /// **The service's own log**: one JSON line per event, to its standard
+    /// error, which the unit hands the journal. It names refused peers, keeps
+    /// sudo's standard error for every grant read that did not answer granted,
+    /// and holds one line per run with its principal (section 8.4).
     fn record(&self, event: &str, fields: &[(&str, String)]) {
         let mut pairs = vec![
             ("wall_ms", wall_ms().to_string()),
