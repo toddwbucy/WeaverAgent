@@ -40,23 +40,24 @@ The two planes are on separate cards and networks, as recommended.
 Setup was started on this machine before. It goes on where it stopped.
 
 == The disks ==
-Setup needs two disks besides this system's own.
-The state disk holds what the agent keeps. It must hold at least 10 GiB.
-The models disk holds the model, with 10 GB to spare.
+State and the models each go on a disk of their own, or in a folder on a disk this machine already uses.
+State holds what the agent keeps. Setup suggests at least 10 GiB for it.
+The models hold the model, with 10 GB to spare.
+Setup's default is a disk for each, and this machine has the disks for it.
 Attach, detach or change no disk in the hypervisor until setup is done.
 The state disk was chosen before: sdb.
 The models disk was chosen before: sdc.
 
 == Where the disks are mounted ==
-Each disk is mounted at its own place, and again at every start of the machine.
-The state disk is mounted at /mnt/weaver/state, as set before.
+Each disk or folder is mounted at its own place, and again at every start of the machine.
+State is mounted at /mnt/weaver/state, as set before.
 
 The models disk is mounted at /mnt/weaver/models from before. Setup finishes its step there.
 The models disk is mounted at /mnt/weaver/models.
 
 == The disks are ready ==
-The state disk is mounted at /mnt/weaver/state.
-The models disk is mounted at /mnt/weaver/models. It holds 500 GiB.
+State is mounted at /mnt/weaver/state.
+The models are mounted at /mnt/weaver/models. Their disk holds 500 GiB.
 It must hold the model with 10 GB to spare. Weaver Web checks this when you pick the model.
 
 == The survey ==

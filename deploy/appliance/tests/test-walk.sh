@@ -128,8 +128,18 @@ EOF
 cat >"$B/mount" <<'EOF'
 #!/bin/bash
 echo "mount $*" >>"$WALK_WORLD/calls"
-args=(); ro=0; while [ $# -gt 0 ]; do case $1 in -o) case $2 in ro | ro,*) ro=1 ;; esac; shift ;; --) ;; *) args+=("$1") ;; esac; shift; done
+args=(); ro=0 bind=0; while [ $# -gt 0 ]; do case $1 in -o) case $2 in ro | ro,*) ro=1 ;; esac; shift ;; --bind) bind=1 ;; --) ;; *) args+=("$1") ;; esac; shift; done
 src=${args[0]} dir=${args[1]}
+# --bind SRC DIR: DIR becomes a link to SRC, so the two read as one file, and the mount is
+# recorded with the UUID of the disk whose place holds SRC, or the system disk's
+if [ "$bind" = 1 ]; then
+    [ -e "$WALK_WORLD/mount-fails" ] && exit 32
+    [ -d "$src" ] || exit 32
+    on=$(awk -F'\t' -v t="$src" 'index(t "/", $1 "/") == 1 && length($1) >= b { b = length($1); u = $2 } END { print u }' "$WALK_WORLD/mounts" 2>/dev/null)
+    rmdir -- "$dir" && ln -s -- "$src" "$dir" || exit 32
+    printf '%s\t%s\n' "$dir" "${on:-system}" >>"$WALK_WORLD/mounts"
+    exit 0
+fi
 if [ "$ro" = 1 ]; then
     d=$WALK_WORLD/disks/$(basename -- "$src"); mkdir -p "$d/content"; rmdir -- "$dir" && ln -s "$d/content" "$dir"; exit
 fi
@@ -573,20 +583,26 @@ EOF
 cat >"$B/stat" <<'STATEOF'
 #!/bin/bash
 # stand-in stat: the owner the world names for a path, else root's, and the filesystem
-# the world names for it, else one for every path. Any other format is the real stat's.
+# the world names for it, else one for every path. A mode is the real stat's, but fails
+# for a path the world's modeless file names. Any other format is the real stat's.
 case "$1 $2" in
 "-c %u") f=owners d=0 ;;
+"-c %U") f=owners d=root ;;
+"-c %a") grep -qxF -- "${@: -1}" "$WALK_WORLD/modeless" 2>/dev/null && exit 1; exec /usr/bin/stat "$@" ;;
 "-c %d") f=devices d=2049 ;;
 *) exec /usr/bin/stat "$@" ;;
 esac
-p=${@: -1}; u=$(awk -v p="$p" '$1 == p { print $2 }' "$WALK_WORLD/$f" 2>/dev/null)
+p=${@: -1}; u=$(awk -v p="$p" '$1 == p { u = $2 } END { print u }' "$WALK_WORLD/$f" 2>/dev/null)
 [ -e "$p" ] || exit 1
 echo "${u:-$d}"
 STATEOF
 cat >"$B/df" <<'DFEOF'
 #!/bin/bash
-# stand-in df -B1 --output=avail DIR: the free bytes the world names for the disk seen there
-d=$(realpath -- "${@: -1}"); d=${d%/content}; [ -f "$d/size" ] || exit 1
+# stand-in df -B1 --output=avail DIR: the free bytes the world names for the disk seen there.
+# A place on no disk of the world's is on the system's own disk, whose free bytes the
+# world's system-avail names, 100 GiB where it names none.
+d=$(realpath -- "${@: -1}"); d=${d%/content}
+if [ ! -f "$d/size" ]; then echo "     Avail"; cat "$WALK_WORLD/system-avail" 2>/dev/null || echo 107374182400; exit 0; fi
 echo "     Avail"; cat "$d/avail" 2>/dev/null || cat "$d/size"
 DFEOF
 cat >"$B/id" <<'EOF'
@@ -659,7 +675,10 @@ cat >"$B/chown" <<'CHOWNEOF'
 # the next call fail, and goes.
 echo "chown $*" >>"$WALK_WORLD/calls"
 if [ -e "$WALK_WORLD/chown-fails-once" ]; then rm -f "$WALK_WORLD/chown-fails-once"; echo "chown: changing ownership: Operation not permitted" >&2; exit 1; fi
-printf '%s %s\n' "${@: -1}" "${1%%:*}" >>"$WALK_WORLD/owners"
+# A place bound from a folder (the stand-in mount's link) is the folder: the folder's owner
+# changes, and the folder under the bind stays as it was.
+p=${@: -1}; [ ! -L "$p" ] || p=$(readlink -- "$p")
+printf '%s %s\n' "$p" "${1%%:*}" >>"$WALK_WORLD/owners"
 CHOWNEOF
 cat >"$B/ldd" <<'LDDEOF'
 #!/bin/bash
@@ -1092,7 +1111,7 @@ want "the clean pass runs from start to end" clean-pass 0 "$rc" \
     '^Weaver Web reaches this machine at 192\.0\.2\.10, on enp1s0\.$' '^The agent reaches the world outside at 198\.51\.100\.10, on enp2s0\.$' \
     '^The two planes are on separate cards and networks, as recommended\.$' 'Card: NVIDIA RTX A6000' 'The state disk is formatted' \
     'holds ext4, label old' 'Type erase to erase it' 'The models disk is formatted' \
-    'The state disk is mounted at /mnt/weaver/state' 'The models disk is mounted at /mnt/weaver/models. It holds 500 GiB' \
+    'The state disk is mounted at /mnt/weaver/state' 'The models are mounted at /mnt/weaver/models. Their disk holds 500 GiB' \
     'with 10 GB to spare' '^Setup calls Weaver Web at weaver-web\.example, port 7443, from 192\.0\.2\.10\.$' \
     '^In Weaver Web, open the page "New agent"\.$' \
     '^Compare the pane "Weaver Web.s fingerprint" with this, four rows of four groups, and tick its box:$' \
@@ -1635,13 +1654,40 @@ rc=$(rc_of walk root w3e refused-card-kind "A card of a generation the engine is
 want "W3: a card the engine is not built for is refused, by its name" refused-card-kind 1 "$rc" 'cannot use the card Tesla T4' '8.6, 8.9, 12.0, 12.1'
 
 # ---------------------------------------------------------------- W4: the disks
+# fstab_of WORLD: the world's fstab
+fstab_of() { cat "$S/w/$1/root/etc/fstab" 2>/dev/null; }
 world w4a; rm -rf "$S/w/w4a/disks/sdc"
-rc=$(rc_of walk root w4a refused-one-disk "Only one disk besides the system's own." < <(printf %s "$NETY"))
-want "W4: fewer than two spare disks is refused" refused-one-disk 1 "$rc" 'needs two more disks'
+rc=$(rc_of walk root w4a one-disk "Only one disk besides the system's own: state on it, the models in a folder on the system's disk." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
+want "W4: with one spare disk, one use goes in a folder, which is bind-mounted at its place" one-disk 1 "$rc" \
+    '^This machine has one disk besides this system.s own, so one of the two goes in a folder\.' \
+    '^The models go in a folder on this system.s own disk, /srv/weaver-models\. That disk is never erased\.$' \
+    '^The models folder /srv/weaver-models is mounted at /mnt/weaver/models\.$'
+fstab_of w4a | grep -qxF '/srv/weaver-models /mnt/weaver/models none bind,nofail 0 0' && fstab_of w4a | grep -qxF '# weaver-setup: the models folder' \
+    && [ "$(stat -c %a "$S/w/w4a/root/srv/weaver-models")" = 755 ] \
+    && ok "  and fstab binds the folder with bind,nofail under its mark, and the folder is made 0755" || bad "W4: the folder's fstab line: $(fstab_of w4a | tr '\n' '|')"
+[ "$(calls w4a mkfs.ext4)" = 1 ] && ok "  and only the state disk is formatted" || bad "the folder's disk was formatted"
 world w4b
-rc=$(rc_of walk root w4b refused-system-disk "The person picks the system's own disk." < <(printf %s "$NETY"$'1\n'))
-want "W4: the root disk is refused" refused-system-disk 1 "$rc" '^That disk holds this system\.$'
-[ "$(calls w4b mkfs)" = 0 ] && [ "$(calls w4b wipefs)" = 0 ] && ok "  and nothing is erased" || bad "the root disk was touched"
+rc=$(rc_of walk root w4b system-disk-back "The person picks the system's own disk for state, then goes back." < <(printf %s "$NETY"$'1\nback\n'))
+want "W4: the system's own disk is offered as a folder, never erased" system-disk-back 1 "$rc" \
+    '^State goes in a folder on this system.s own disk, /srv/weaver-state\. That disk is never erased\.$' '^Type folder to use it, or back to choose again:'
+[ "$(calls w4b mkfs)" = 0 ] && [ "$(calls w4b wipefs)" = 0 ] && [ ! -e "$S/w/w4b/root/var/lib/weaver-setup/disk-state" ] \
+    && ok "  and nothing is erased or recorded" || bad "the root disk was touched, or the folder recorded on back"
+world wfp; rm -rf "$S/w/wfp/disks/sdb" "$S/w/wfp/disks/sdc"
+rc=$(rc_of walk root wfp no-disk "No disk besides the system's own: both uses in folders on it." < <(printf %s "$NETY"$'1\nfolder\n1\nfolder\n\n\n'))
+want "W4: with no spare disk, both uses go in folders on the system's own disk" no-disk 1 "$rc" \
+    '^This machine has no disk besides this system.s own, so both go in folders on it\.' \
+    '^What state holds can fill this system.s own disk, which the machine runs from\.$' \
+    '^The state folder /srv/weaver-state is mounted at /mnt/weaver/state\.$' '^The models folder /srv/weaver-models is mounted at /mnt/weaver/models\.$'
+[ "$(calls wfp mkfs)" = 0 ] && [ "$(calls wfp wipefs)" = 0 ] && fstab_of wfp | grep -qxF '/srv/weaver-state /mnt/weaver/state none bind,nofail 0 0' \
+    && ok "  and nothing is erased, and both binds are in fstab" || bad "W4: no-disk's fstab: $(fstab_of wfp | tr '\n' '|')"
+[ "$(stat -c %a "$S/w/wfp/root/srv/weaver-state")" = 755 ] && ok "  and the state folder is 0755, as the models step leaves it alone" || bad "W4: the state folder's mode: $(stat -c %a "$S/w/wfp/root/srv/weaver-state")"
+rc=$(rc_of walk root wfp no-disk-again "The walk again, after both folders are mounted: the cards confirmed again." < <(printf %s "$NETY"))
+want "W4: a walk resumed after the folders finds them set up" no-disk-again 1 "$rc" '^The disks were set up before\. State is at /mnt/weaver/state, the models at /mnt/weaver/models\.$'
+[ "$(calls wfp 'mount --bind')" = 2 ] && ok "  and binds nothing again" || bad "W4: the folders were bound again: $(calls wfp 'mount --bind')"
+world wfq; rm -rf "$S/w/wfq/disks/sdb" "$S/w/wfq/disks/sdc"; echo $((5 * GIB)) >"$S/w/wfq/system-avail"
+rc=$(rc_of walk root wfq state-folder-small "State in a folder on a system disk with 5 GiB free: warned, and passed." < <(printf %s "$NETY"$'1\ngo on\nfolder\n'))
+want "W4: state in a folder under 10 GiB free is a warning the person may pass" state-folder-small 1 "$rc" \
+    '^This system.s own disk has 5\.0 GiB free, under the 10 GiB setup suggests for state\.$' '^State goes in a folder\.$'
 world w4c; disk w4c sdd 300 drive-scsi3 inuse=/data
 rc=$(rc_of walk root w4c refused-in-use "The person picks a disk with a mounted partition." < <(printf %s "$NETY"$'4\n'))
 want "W4: a disk with a mounted partition is refused" refused-in-use 1 "$rc" 'Part of that disk is in use, mounted at /data'
@@ -1653,12 +1699,128 @@ world w4n; disk w4n sdd 300 drive-scsi3 nested=/srv/data
 rc=$(rc_of walk root w4n refused-in-use-nested "The person picks a disk whose volume, inside a group inside a partition, is mounted." < <(printf %s "$NETY"$'4\n'))
 want "W4: a disk mounted two levels down is in use" refused-in-use-nested 1 "$rc" '^Part of that disk is in use, mounted at /srv/data\.$'
 world w4d
-rc=$(rc_of walk root w4d refused-same-disk "The person picks the state disk again for the models." < <(printf %s "$NETY"$'2\nsdb\n2\n'))
-want "W4: one disk for both uses is refused" refused-same-disk 1 "$rc" '^That disk is already the state disk\.$'
-[ "$(calls w4d mkfs.ext4)" = 1 ] && ok "  and it is not formatted twice" || bad "one disk formatted for both"
+rc=$(rc_of walk root w4d same-disk "The person picks the state disk again for the models: a folder on it." < <(printf %s "$NETY"$'2\nsdb\n2\nfolder\n\n\n'))
+want "W4: the state disk picked for the models holds them in a folder on it" same-disk 1 "$rc" \
+    '^The models go in a folder on the state disk, \.weaver-models at its place\. The state disk is not erased\.$' \
+    '^The models folder /mnt/weaver/state/\.weaver-models is mounted at /mnt/weaver/models\.$'
+[ "$(calls w4d mkfs.ext4)" = 1 ] && fstab_of w4d | grep -qxF '/mnt/weaver/state/.weaver-models /mnt/weaver/models none bind,nofail 0 0' \
+    && ok "  and it is not formatted twice, and fstab binds the folder" || bad "W4: same-disk: $(fstab_of w4d | tr '\n' '|')"
+n1=$(fstab_of w4d | grep -n '^UUID=.* /mnt/weaver/state ' | cut -d: -f1); n2=$(fstab_of w4d | grep -n ' /mnt/weaver/models none bind' | cut -d: -f1)
+[ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && ok "  and the state disk's line comes first" || bad "W4: the order in fstab: $n1 $n2"
 world w4e; disk w4e sdb 8 drive-scsi1
-rc=$(rc_of walk root w4e refused-state-small "The person picks an 8 GiB disk for state." < <(printf %s "$NETY"$'2\n'))
-want "W4: a state disk below 10 GiB is refused" refused-state-small 1 "$rc" 'at least 10 GiB. This one holds 8.0 GiB'
+rc=$(rc_of walk root w4e state-small "The person picks an 8 GiB disk for state, is warned, and goes back." < <(printf %s "$NETY"$'2\nback\n'))
+want "W4: a state disk below 10 GiB is a warning, and back chooses again" state-small 1 "$rc" \
+    '^This disk holds 8\.0 GiB, under the 10 GiB setup suggests for state\.$' '^Type go on to use it, or back to choose again:'
+[ "$(calls w4e mkfs)" = 0 ] && ok "  and nothing is formatted" || bad "a small disk was formatted on back"
+[ "$(grep -o 'Which disk is the state disk' "$T/state-small.txt" | wc -l)" = 2 ] && ok "  and back shows the disks again" || bad "W4: back after the warning does not choose again"
+# the folder's place, mounted with something else: not taken for the folder bound there
+world wft; rm -rf "$S/w/wft/disks/sdb" "$S/w/wft/disks/sdc"
+rc=$(rc_of walk root wft moved-first "Both uses in folders, then the models place's bind is lost and another mount stands there." < <(printf %s "$NETY"$'1\nfolder\n1\nfolder\n\n\n'))
+rm -f -- "$S/w/wft/root/mnt/weaver/models"; mkdir -p "$S/w/wft/root/mnt/weaver/models"
+rc=$(rc_of walk root wft moved-again "The walk again, with another mount at the models place." < <(printf %s "$NETY"$'\n'))
+want "W4: a place where the folder is not bound is not taken as set up" moved-again 1 "$rc" \
+    '^Setup was started on this machine before\. It goes on where it stopped\.$' '^The models folder will be mounted at /mnt/weaver/models\.$'
+# the models' bind gone, as an unmount leaves it: the folder, handed over before, is bound again
+world wfb; rm -rf "$S/w/wfb/disks/sdb" "$S/w/wfb/disks/sdc"
+rc=$(rc_of walk root wfb unbound-first "Both uses in folders, then the models place is unmounted." < <(printf %s "$NETY"$'1\nfolder\n1\nfolder\n\n\n'))
+rm -f -- "$S/w/wfb/root/mnt/weaver/models"; mkdir -p "$S/w/wfb/root/mnt/weaver/models"
+grep -v "^$S/w/wfb/root/mnt/weaver/models	" "$S/w/wfb/mounts" >"$S/w/wfb/mounts.new"; mv "$S/w/wfb/mounts.new" "$S/w/wfb/mounts"
+grep -qx "$S/w/wfb/root/srv/weaver-models weaver-admincon" "$S/w/wfb/owners" && ok "W4: the models folder is handed over with its place" || bad "W4: the models folder's owner: $(grep srv "$S/w/wfb/owners" | tr '\n' '|')"
+rc=$(rc_of walk root wfb unbound-again "The walk again, with nothing mounted at the models place." < <(printf %s "$NETY"$'\n'))
+want "W4: the models folder, handed over before, is bound again" unbound-again 1 "$rc" '^The models folder /srv/weaver-models is mounted at /mnt/weaver/models\.$'
+# the other use's folder typed as a place
+world wfv; rm -rf "$S/w/wfv/disks/sdb" "$S/w/wfv/disks/sdc"
+rc=$(rc_of walk root wfv other-folder-as-place "Both uses in folders on the system's disk, and the models folder typed as state's place." < <(printf %s "$NETY"$'1\nfolder\n1\nfolder\n/srv/weaver-models\n\n\n'))
+want "W4: a place is never the other use's folder, nor inside it" other-folder-as-place 1 "$rc" \
+    '^That place cannot hold the folder: it is the models folder, or inside it\.' '^The state folder /srv/weaver-state is mounted at /mnt/weaver/state\.$'
+# a models folder recorded on a state disk that is no longer the state disk
+world wfw; u=$(cat "$S/w/wfw/disks/sdc/uuid"); mkdir -p "$S/w/wfw/root/var/lib/weaver-setup"
+printf 'name=sdc\nuuid=%s\nsize=%s\n' "$u" "$(cat "$S/w/wfw/disks/sdc/size")" >"$S/w/wfw/root/var/lib/weaver-setup/disk-state"
+printf 'shape=folder\non=state\nhost=0000ffff-0000-4000-8000-00000000dead\n' >"$S/w/wfw/root/var/lib/weaver-setup/disk-models"
+rc=$(rc_of walk root wfw folder-host-gone "The models' folder names a state disk that is no longer the state disk." < <(printf %s "$NETY"))
+want "W4: a folder on a disk that is no longer the state disk is chosen again" folder-host-gone 1 "$rc" \
+    '^The state disk was chosen before: sdc\.$' 'Which disk is the models disk'
+# the state disk, mounted at its place on a resumed walk, picked for the models
+world wfu; echo /mnt/weaver/state >"$S/w/wfu/disks/sdc/inuse"; u=$(cat "$S/w/wfu/disks/sdc/uuid"); mkdir -p "$S/w/wfu/root/var/lib/weaver-setup"
+printf 'name=sdc\nuuid=%s\nsize=%s\n' "$u" $((500 * GIB)) >"$S/w/wfu/root/var/lib/weaver-setup/disk-state"
+rc=$(rc_of walk root wfu state-disk-in-use "A resumed walk: the state disk mounted at its place, and picked for the models." < <(printf %s "$NETY"$'3\n'))
+want "W4: the state disk, mounted at its place, still takes the models in a folder" state-disk-in-use 1 "$rc" \
+    '^The models go in a folder on the state disk, \.weaver-models at its place\.'
+lacks "  and is not refused as in use" state-disk-in-use 'Part of that disk is'
+want "  and the disks for the default are said, the state disk counted as the state's" state-disk-in-use 1 "$rc" \
+    '^Setup.s default is a disk for each, and this machine has the disks for it\.$'
+# a use's disk told by its UUID alone: a disk that took the other use's recorded device
+# name after a reboot is another disk, laid as any
+world wfn; echo /mnt/weaver/state >"$S/w/wfn/disks/sdc/inuse"; u=$(cat "$S/w/wfn/disks/sdc/uuid"); mkdir -p "$S/w/wfn/root/var/lib/weaver-setup"
+printf 'name=sdb\nuuid=%s\nsize=%s\n' "$u" $((500 * GIB)) >"$S/w/wfn/root/var/lib/weaver-setup/disk-state"
+rc=$(rc_of walk root wfn state-name-taken "A resumed walk: the state disk is now sdc, and sdb, another disk, is picked for the models." < <(printf %s "$NETY"$'2\n'))
+want "W4: a disk that took the state disk's recorded name is laid as any" state-name-taken 1 "$rc" '^Disk sdb: '
+lacks "  and is not offered as the state disk's folder" state-name-taken 'on the state disk, \.weaver-models'
+want "  and the state disk is named as it stands now" state-name-taken 1 "$rc" '^The state disk was chosen before: sdc\.$'
+world wfm; echo /mnt/weaver/models >"$S/w/wfm/disks/sdc/inuse"; u=$(cat "$S/w/wfm/disks/sdc/uuid"); mkdir -p "$S/w/wfm/root/var/lib/weaver-setup"
+printf 'name=sdb\nuuid=%s\nsize=%s\n' "$u" $((300 * GIB)) >"$S/w/wfm/root/var/lib/weaver-setup/disk-models"
+rc=$(rc_of walk root wfm models-name-taken "A walk again: the models disk is now sdc, and sdb, another disk, is picked for the state." < <(printf %s "$NETY"$'2\n'))
+want "W4: a disk that took the models disk's recorded name is laid as any" models-name-taken 1 "$rc" '^Disk sdb: '
+lacks "  and is not refused as the models disk" models-name-taken 'already the models disk'
+# the disks for the default: a disk in use for something else holds no use
+world wfi; echo /data >"$S/w/wfi/disks/sdb/inuse"
+rc=$(rc_of walk root wfi spare-in-use "One spare disk is in use for something else." < <(printf %s "$NETY"))
+want "W4: a disk in use for something else is not counted for the default" spare-in-use 1 "$rc" \
+    '^This machine has one disk besides this system.s own, so one of the two goes in a folder\.'
+# a free space that cannot be read is said, and asked about as a small one
+world wfd; rm -rf "$S/w/wfd/disks/sdb" "$S/w/wfd/disks/sdc"; echo unknown >"$S/w/wfd/system-avail"
+rc=$(rc_of walk root wfd state-folder-unread "State in a folder on a system disk whose free space cannot be read: said, and passed." < <(printf %s "$NETY"$'1\ngo on\nfolder\n'))
+want "W4: a system disk's free space that cannot be read is said and asked about" state-folder-unread 1 "$rc" \
+    '^Setup cannot read how much this system.s own disk has free\. It may be under the 10 GiB setup suggests for state\.$' '^State goes in a folder\.$'
+# a folder's path that is a link, a part of it that is a link, open, or of a mode unread
+world wfx; rm -rf "$S/w/wfx/disks/sdc"; mkdir -p "$S/w/wfx/root/srv" "$S/w/wfx/elsewhere"; ln -s "$S/w/wfx/elsewhere" "$S/w/wfx/root/srv/weaver-models"
+rc=$(rc_of walk root wfx folder-is-link "The models folder's path stands as a link." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
+want "W4: a folder's path that is a link is refused" folder-is-link 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: /srv/weaver-models is a link\.$'
+[ "$(calls wfx 'mount --bind')" = 0 ] && ok "  and nothing is bound" || bad "W4: a link was bound"
+world wfy; rm -rf "$S/w/wfy/disks/sdc"; mkdir -p "$S/w/wfy/elsewhere"; rm -rf "$S/w/wfy/root/srv"; ln -s "$S/w/wfy/elsewhere" "$S/w/wfy/root/srv"
+rc=$(rc_of walk root wfy folder-parent-link "The models folder's parent, /srv, stands as a link." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
+want "W4: a folder whose parent is a link is refused" folder-parent-link 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: /srv is a link\.$'
+[ ! -e "$S/w/wfy/elsewhere/weaver-models" ] && ok "  and nothing is made through the link" || bad "W4: a folder was made through a link"
+world wfz; rm -rf "$S/w/wfz/disks/sdc"; mkdir -p "$S/w/wfz/root/srv"; chmod 1777 "$S/w/wfz/root/srv"
+rc=$(rc_of walk root wfz folder-parent-open "The models folder's parent, /srv, is writable by every account." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
+want "W4: a folder under a part any account may write in is refused" folder-parent-open 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: accounts other than root can write in /srv\.$'
+[ ! -e "$S/w/wfz/root/srv/weaver-models" ] && ok "  and the folder is not made" || bad "W4: a folder was made under an open part"
+chmod 0755 "$S/w/wfz/root/srv"
+world wfk; rm -rf "$S/w/wfk/disks/sdc"; mkdir -p "$S/w/wfk/root/srv"; echo "$S/w/wfk/root/srv" >"$S/w/wfk/modeless"
+rc=$(rc_of walk root wfk folder-mode-unread "The mode of the models folder's parent, /srv, cannot be read." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
+want "W4: a part whose mode cannot be read is refused" folder-mode-unread 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: the mode of /srv cannot be read\.$'
+# under umask 0000, every part the walk makes, and its record, are open to no account
+world wfo; rm -rf "$S/w/wfo/disks/sdb" "$S/w/wfo/disks/sdc" "$S/w/wfo/root/srv" "$S/w/wfo/root/mnt"
+rc=$(umask 0000; rc_of walk root wfo umask-open "Both uses in folders on the system's disk, the walk started under umask 0000." < <(printf %s "$NETY"$'1\nfolder\n1\nfolder\n\n\n'))
+want "W4: under a permissive umask the walk still sets both folders up" umask-open 1 "$rc" '^The models folder /srv/weaver-models is mounted at /mnt/weaver/models\.$'
+m=$(stat -c %a "$S/w/wfo/root/srv" "$S/w/wfo/root/mnt" "$S/w/wfo/root/mnt/weaver" 2>&1 | tr '\n' ' ')
+[ "$m" = "755 755 755 " ] && ok "  and every part it made is 0755" || bad "W4: the parts the walk made under umask 0000: $m"
+m=$(stat -c %a "$S/w/wfo/root/var/lib/weaver-setup" "$S/w/wfo/root/var/lib/weaver-setup/disk-models" 2>&1 | tr '\n' ' ')
+[ "$m" = "755 644 " ] && ok "  and its record is open to no account's writing" || bad "W4: the walk's record under umask 0000: $m"
+# a state folder an account owns, the management link's account among them, is refused
+world wfj; rm -rf "$S/w/wfj/disks/sdb" "$S/w/wfj/disks/sdc"; mkdir -p "$S/w/wfj/root/srv/weaver-state"
+printf '%s weaver-admincon\n' "$S/w/wfj/root/srv/weaver-state" >>"$S/w/wfj/owners"
+rc=$(rc_of walk root wfj folder-not-roots "The state folder stands, the management link's account's." < <(printf %s "$NETY"$'1\nfolder\n1\nfolder\n\n'))
+want "W4: a state folder an account owns is refused" folder-not-roots 1 "$rc" '^Setup cannot use the folder /srv/weaver-state: /srv/weaver-state belongs to an account, not to root\.$'
+[ "$(calls wfj 'mount --bind')" = 0 ] && ok "  and nothing is bound" || bad "W4: an account's state folder was bound"
+world wfg; rm -rf "$S/w/wfg/disks/sdc"; mkdir -p "$S/w/wfg/root/srv/weaver-models"; chmod 1777 "$S/w/wfg/root/srv/weaver-models"
+rc=$(rc_of walk root wfg folder-open "The models folder stands, open to every account's writing." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
+want "W4: a folder open to every account's writing is refused" folder-open 1 "$rc" '^Setup cannot use the folder /srv/weaver-models: accounts other than root can write in /srv/weaver-models\.$'
+chmod 0755 "$S/w/wfg/root/srv/weaver-models"
+# under umask 0077, every part the walk makes is still 0755, so the agent can pass them
+world wfc; rm -rf "$S/w/wfc/disks/sdb" "$S/w/wfc/disks/sdc" "$S/w/wfc/root/srv" "$S/w/wfc/root/mnt"
+rc=$(umask 0077; rc_of walk root wfc umask-closed "Both uses in folders on the system's disk, the walk started under umask 0077." < <(printf %s "$NETY"$'1\nfolder\n1\nfolder\n\n\n'))
+want "W4: under a closed umask the walk still sets both folders up" umask-closed 1 "$rc" '^The models folder /srv/weaver-models is mounted at /mnt/weaver/models\.$'
+m=$(stat -c %a "$S/w/wfc/root/srv" "$S/w/wfc/root/mnt" "$S/w/wfc/root/mnt/weaver" 2>&1 | tr '\n' ' ')
+[ "$m" = "755 755 755 " ] && ok "  and every part it made is 0755" || bad "W4: the parts the walk made under umask 0077: $m"
+# the folder typed as its own place
+world wfs; rm -rf "$S/w/wfs/disks/sdc"
+rc=$(rc_of walk root wfs folder-as-place "The models in a folder on the system's disk, and the folder typed as their place." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n/srv/weaver-models\n\n'))
+want "W4: a folder's place is never the folder, nor inside it" folder-as-place 1 "$rc" \
+    '^That place cannot hold the folder: it is the models folder, or inside it\.' '^The models folder /srv/weaver-models is mounted at /mnt/weaver/models\.$'
+world wfr; disk wfr sdb 8 drive-scsi1
+rc=$(rc_of walk root wfr state-small-passed "The person picks an 8 GiB disk for state, and goes on." < <(printf %s "$NETY"$'2\ngo on\nsdb\n'))
+want "W4: a state disk below 10 GiB is used when the person goes on" state-small-passed 1 "$rc" '^The state disk is formatted\.$'
 world w4f
 rc=$(rc_of walk root w4f refused-wrong-name "The person types another name where the disk's name is asked." < <(printf %s "$NETY"$'3\nerase\nsdb\n'))
 want "W4: erasing needs the typed name" refused-wrong-name 1 "$rc" "^That is not this disk's name, so nothing was changed\.$"
@@ -1800,9 +1962,30 @@ want "W5: the next run finishes the hand-over at the place mounted before" resum
 grep -qx "$S/w/w5r/root/mnt/weaver/models weaver-admincon" "$S/w/w5r/owners" && grep -qx 'models=/mnt/weaver/models' "$S/w/w5r/root/var/lib/weaver-setup/directories" \
     && [ "$(grep -c "^mount -- UUID=.* $S/w/w5r/root/mnt/weaver/models\$" "$S/w/w5r/calls")" = 1 ] \
     && ok "  and the disk is handed over and recorded, mounted once" || bad "the resumed hand-over: $(grep -c '^mount -- ' "$S/w/w5r/calls") mounts"
+# A models folder bound at a place recorded before, and the walk stopped before its
+# hand-over: the next run does not take the place as done, and finishes the hand-over there.
+world w5s; rm -rf "$S/w/w5s/disks/sdc"
+rc=$(rc_of walk root w5s handover-folder-first "State on its disk, the models in a folder on the system's disk." < <(printf %s "$NETY"$'2\nsdb\n1\nfolder\n\n\n'))
+want "W5: the models folder is placed and handed over" handover-folder-first 1 "$rc" '^The models folder /srv/weaver-models is mounted at /mnt/weaver/models\.$'
+sed -i "\|^$S/w/w5s/root/srv/weaver-models weaver-admincon\$|d" "$S/w/w5s/owners"
+rc=$(rc_of walk root w5s handover-folder-resumed "The walk again: the models folder bound at its recorded place, and not handed over." < <(printf %s "$NETY"))
+want "W5: a models place recorded and bound but not handed over is finished, not taken as done" handover-folder-resumed 1 "$rc" \
+    '^The models folder is mounted at /mnt/weaver/models from before\. Setup finishes its step there\.$' "Type its address on the management network"
+lacks "  and the disks are not said to be set up before" handover-folder-resumed 'The disks were set up before'
+grep -qx "$S/w/w5s/root/srv/weaver-models weaver-admincon" "$S/w/w5s/owners" && [ "$(stat -c %a "$S/w/w5s/root/srv/weaver-models")" = 755 ] \
+    && ok "  and the models folder is weaver-admincon's again, 0755" || bad "W5: the resumed folder's hand-over: $(grep weaver-models "$S/w/w5s/owners" | tr '\n' '|')"
+chmod 0700 "$S/w/w5s/root/srv/weaver-models"
+rc=$(rc_of walk root w5s handover-folder-closed "The walk again: the models folder handed over, then closed to 0700." < <(printf %s "$NETY"))
+want "W5: a models place handed over closed is handed over again" handover-folder-closed 1 "$rc" \
+    '^The models folder is mounted at /mnt/weaver/models from before\. Setup finishes its step there\.$'
+[ "$(stat -c %a "$S/w/w5s/root/srv/weaver-models")" = 755 ] && ok "  and the models folder is 0755 again" || bad "W5: the closed folder's mode: $(stat -c %a "$S/w/w5s/root/srv/weaver-models")"
 world w5h; mkdir -p "$S/w/w5h/root/srv/shared"; printf '%s 1000\n' "$S/w/w5h/root/srv/shared" >>"$S/w/w5h/owners"
 rc=$(rc_of walk root w5h refused-place-not-roots "The person types a place inside a folder an account owns." < <(printf %s "${lay}"$'\n/srv/shared/models\n'))
 want "W5: a place an account owns is refused" refused-place-not-roots 1 "$rc" 'cannot hold the disk: /srv/shared belongs to an account, not to root'
+world w5o; mkdir -p "$S/w/w5o/root/srv/shared"; chmod 1777 "$S/w/w5o/root/srv/shared"
+rc=$(rc_of walk root w5o refused-place-open "The person types a place inside a folder every account may write in." < <(printf %s "${lay}"$'\n/srv/shared/models\n'))
+want "W5: a place under a part any account may write in is refused" refused-place-open 1 "$rc" 'cannot hold the disk: accounts other than root can write in /srv/shared'
+chmod 0755 "$S/w/w5o/root/srv/shared"
 
 
 # ---------------------------------------------------------------- W6 and W7: the survey and the pairing

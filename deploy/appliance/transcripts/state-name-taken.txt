@@ -1,5 +1,5 @@
-## refused-one-disk
-## Only one disk besides the system's own.
+## state-name-taken
+## A resumed walk: the state disk is now sdc, and sdb, another disk, is picked for the models.
 
 
 Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
@@ -14,6 +14,7 @@ This machine's network cards:
 This machine has these disks:
   1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
   2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (the state disk)
 
 Card: NVIDIA RTX A6000
 The driver is loaded and answers.
@@ -36,8 +37,24 @@ The management plane is on enp1s0, so enp2s0 serves the data plane.
 Weaver Web reaches this machine at 192.0.2.10, on enp1s0.
 The agent reaches the world outside at 198.51.100.10, on enp2s0.
 The two planes are on separate cards and networks, as recommended.
+Setup was started on this machine before. It goes on where it stopped.
 
 == The disks ==
+State and the models each go on a disk of their own, or in a folder on a disk this machine already uses.
+State holds what the agent keeps. Setup suggests at least 10 GiB for it.
+The models hold the model, with 10 GB to spare.
+Setup's default is a disk for each, and this machine has the disks for it.
+Attach, detach or change no disk in the hypervisor until setup is done.
+The state disk was chosen before: sdc.
 
-This machine needs two more disks: one for state and one for the models.
-Attach them in the hypervisor, then type weaver-setup again.
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (the state disk)
+Which disk is the models disk? Type its number: 2
+
+Disk sdb: 120 GiB QEMU HARDDISK, serial drive-scsi1, empty.
+Formatting prepares this disk for its use.
+To go on, type the disk's name, sdb: 
+Setup stopped without an answer.
+Type weaver-setup to go on from here.
