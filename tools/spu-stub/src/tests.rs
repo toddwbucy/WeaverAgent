@@ -54,3 +54,44 @@ fn sizes_default_cap_and_share_the_budget() {
     let two = sizes(&[user("size:10"), user("size:30")]);
     assert_eq!(two.emission, 30);
 }
+
+/// **A turn too large to answer within the bound still answers** (CodeRabbit
+/// on #844): with the pad and the emission spent, a rendering that alone
+/// passes `DECODE_MESSAGE_BOUND` comes back as it is, its send faulting
+/// `Truncated`, rather than the frame being built again for ever.
+/// Perturbation: drop the spent-sizes return, and the call never returns.
+#[test]
+fn a_frame_past_the_bound_with_nothing_to_shrink_comes_back() {
+    let (done, finished) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let delta = [user(&"x".repeat(DECODE_MESSAGE_BOUND - 100))];
+        let sampling = weaver_types::Sampling {
+            temperature: 0.0,
+            top_k: 1,
+            top_p: 1.0,
+            repetition_penalty: 1.0,
+            repetition_window: 0,
+            seed: 0,
+        };
+        let frame = generated(
+            &delta,
+            &sampling,
+            1,
+            0,
+            0,
+            1,
+            Sizes {
+                emission: 64,
+                pad: 0,
+            },
+        );
+        let _ = done.send(frame.len());
+    });
+    let len = finished
+        .recv_timeout(std::time::Duration::from_secs(30))
+        .expect("the frame comes back");
+    assert!(
+        len > DECODE_MESSAGE_BOUND,
+        "past the bound, for its send to fault"
+    );
+}

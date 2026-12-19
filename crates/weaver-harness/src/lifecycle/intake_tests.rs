@@ -50,6 +50,24 @@ fn answered_within(gate: &OrganChannel, ms: u16) -> bool {
     poll(&mut fds, ms).unwrap_or(0) > 0
 }
 
+/// **Whether the flow's reader has handed the serve loop its line**, within
+/// 5 seconds: the flag already set, or the wake readable. A poll takes no
+/// byte, so the next frame's look still applies the line. It replaces a
+/// fixed sleep, which a starved reader could outlast (CodeRabbit on #844).
+fn flow_ready(harness: &Harness) -> bool {
+    let ChannelState::Entered(run) = &harness.state else {
+        return false;
+    };
+    if run.service_held {
+        return true;
+    }
+    let Some(wake) = run.flow.as_ref().and_then(|f| f.wake_fd()) else {
+        return false;
+    };
+    let mut fds = [PollFd::new(wake, PollFlags::POLLIN)];
+    poll(&mut fds, 5000u16).unwrap_or(0) > 0
+}
+
 /// **A hold arriving while a turn runs lets that turn close, and a frame
 /// the gate admits while held waits until `go`** (`weaver-harness-Spec`
 /// section 4). The SPU's double has the service send `hold` while it
@@ -88,7 +106,6 @@ fn the_services_hold_is_read_at_a_turns_start() {
             }
             if turn == 0 {
                 mid_turn.write_all(b"{\"hold\":{}}\n").expect("hold");
-                std::thread::sleep(std::time::Duration::from_millis(200));
             }
             let _ = sock_send(far.as_raw_fd(), &generated(), MsgFlags::empty());
         }
@@ -112,6 +129,7 @@ fn the_services_hold_is_read_at_a_turns_start() {
     harness.serve_gate_wake(&mut None).expect("the wake serves");
     assert!(answered_within(&gate_peer, 1000), "a running turn closes");
     gate_peer.recv().expect("the first answer");
+    assert!(flow_ready(&harness), "the flow's reader has the hold");
 
     // The second frame, admitted under the hold: no turn begins.
     gate_peer
@@ -215,7 +233,6 @@ fn go_alone_serves_the_held_frame() {
             }
             if turn == 0 {
                 mid_turn.write_all(b"{\"hold\":{}}\n").expect("hold");
-                std::thread::sleep(std::time::Duration::from_millis(200));
             }
             let _ = sock_send(far.as_raw_fd(), &generated(), MsgFlags::empty());
         }
@@ -237,6 +254,7 @@ fn go_alone_serves_the_held_frame() {
     harness.serve_gate_wake(&mut None).expect("the wake serves");
     assert!(answered_within(&gate_peer, 1000), "the first turn closes");
     gate_peer.recv().expect("the first answer");
+    assert!(flow_ready(&harness), "the flow's reader has the hold");
 
     gate_peer
         .send(&frame(2, "second"))
@@ -260,6 +278,81 @@ fn go_alone_serves_the_held_frame() {
     assert_eq!(gate_peer.recv().expect("an answer").exchange.ordinal, 2);
     drop(harness);
     assert_eq!(decode_peer.join().expect("the decode peer"), 2);
+}
+
+/// **A held run whose sink ends ends service** (`weaver-harness-Spec`
+/// section 4, CodeRabbit on #844): with the flag set no `go` can follow the
+/// sink's end, and a held run writes no record that would meet the latch, so
+/// the flow's wake that reads the end answers the fault, which the serve loop
+/// unwinds. Perturbation: read the end as before, and the wake serves Ok, the
+/// run standing held with its frame on the shelf.
+#[test]
+fn a_held_run_whose_sink_ends_ends_service() {
+    let (mut run, _spare, sink_path) = entered_run_streaming(None);
+    releasing_spu(&mut run);
+    let service = crate::scratch::sink_service(&sink_path);
+    let mut mid_turn = service.try_clone().expect("the service's end");
+    let (near, far) = socketpair(
+        AddressFamily::Unix,
+        SockType::SeqPacket,
+        None,
+        SockFlag::SOCK_CLOEXEC,
+    )
+    .expect("socketpair");
+    run.spu.as_mut().expect("the arm").decode = crate::channel::decode_from_owned(near);
+    let decode_peer = std::thread::spawn(move || {
+        let mut buf = vec![0u8; 65536];
+        match sock_recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()) {
+            Ok(n) if n > 0 => {}
+            _ => return (0, far),
+        }
+        mid_turn.write_all(b"{\"hold\":{}}\n").expect("hold");
+        let _ = sock_send(far.as_raw_fd(), &generated(), MsgFlags::empty());
+        // Its end handed back and kept, so no hangup of the decode channel
+        // wakes the wait below.
+        (1, far)
+    });
+    let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
+    run.gate = Some(GateChannel {
+        channel: gate_end,
+        pid: nix::unistd::Pid::from_raw(i32::MAX),
+        last_word: crate::spawn::LastWord::quiet(),
+        shell_granted: true,
+    });
+    let gate_peer = gate_peer.into_channel();
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
+    let (mut harness, _dir) = harness_entered(run);
+
+    gate_peer.send(&frame(1, "first")).expect("the frame sends");
+    harness.serve_gate_wake(&mut None).expect("the wake serves");
+    assert!(answered_within(&gate_peer, 1000), "the first turn closes");
+    gate_peer.recv().expect("the first answer");
+    assert!(flow_ready(&harness), "the flow's reader has the hold");
+    gate_peer
+        .send(&frame(2, "second"))
+        .expect("the frame sends");
+    harness.serve_gate_wake(&mut None).expect("the wake serves");
+    assert!(
+        !answered_within(&gate_peer, 300),
+        "the frame waits under the hold"
+    );
+    let (turns, _decode_far) = decode_peer.join().expect("the decode peer");
+    assert_eq!(turns, 1);
+
+    // The service goes, the agent still held: shut, not dropped, since a
+    // mirror of the sink may hold the far end open.
+    service
+        .shutdown(std::net::Shutdown::Both)
+        .expect("the service's end shuts");
+    assert!(matches!(harness.wait(None), Ok(Wake::Flow)));
+    assert!(
+        matches!(
+            harness.serve_flow_wake(&mut None),
+            Err(ChannelFault::Closed)
+        ),
+        "the held run's service is gone"
+    );
 }
 
 /// **The enter takes only a connected stream socket as the sink**

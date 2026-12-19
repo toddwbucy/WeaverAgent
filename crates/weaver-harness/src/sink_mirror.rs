@@ -23,7 +23,21 @@ pub fn mirrored_sink(path: &std::path::Path) -> std::os::fd::OwnedFd {
         .lock()
         .expect("the mirrors")
         .insert(path.to_path_buf(), std::sync::Arc::clone(&mirror));
-    std::thread::spawn(move || mirror.copy());
+    // **The entry goes when the copy ends** (CodeRabbit on #844), every byte
+    // copied by then, so the mirror's socket and file are let go rather than
+    // held until the test process exits. A path made again since names a new
+    // mirror, which stays.
+    let at = path.to_path_buf();
+    std::thread::spawn(move || {
+        mirror.copy();
+        let mut mirrors = mirrors().lock().expect("the mirrors");
+        if mirrors
+            .get(&at)
+            .is_some_and(|m| std::sync::Arc::ptr_eq(m, &mirror))
+        {
+            mirrors.remove(&at);
+        }
+    });
     std::os::fd::OwnedFd::from(near)
 }
 

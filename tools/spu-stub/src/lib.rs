@@ -389,9 +389,13 @@ impl Decode {
     }
 }
 
-/// One `Generated` frame, within [`DECODE_MESSAGE_BOUND`]. Where the turn's
-/// rendering is so large that the capped sizes would still pass the bound,
-/// the pad and then the emission shrink by the overshoot until it fits.
+/// One `Generated` frame, within [`DECODE_MESSAGE_BOUND`] wherever it can be.
+/// Where the turn's rendering is so large that the capped sizes would still
+/// pass the bound, the pad and then the emission shrink by the overshoot until
+/// it fits. **Where both are spent and it still passes**, the frame comes back
+/// as it is, and its send faults `Truncated`, this side's fault past the total
+/// bound, rather than the frame being built again for ever (CodeRabbit on
+/// #844).
 fn generated(
     delta: &[Message],
     sampling: &weaver_types::Sampling,
@@ -445,7 +449,7 @@ fn generated(
             scale: None,
             invalid_utf8: Vec::new(),
         }));
-        if frame.len() <= DECODE_MESSAGE_BOUND {
+        if frame.len() <= DECODE_MESSAGE_BOUND || sizes.pad == 0 && sizes.emission == 0 {
             return frame;
         }
         let mut over = frame.len() - DECODE_MESSAGE_BOUND;
