@@ -489,8 +489,10 @@ resolves by path again, the territory's descriptor route (`weaver-admin-Spec` se
 9). It crosses the gate's exec as the ends do, its flag cleared by the same placement,
 and beneath it the gate opens `tools/`'s files, each shell's child moving itself into
 `tools/` through it before its exec (`weaver-gate-Spec` section 8). **Where the enter
-carries the runner's grant, a second handle follows at 5**: the runner's cgroup
-`runner/` (`weaver-admin-Spec` section 6.1, `weaver-gate-runner-contract` section 7),
+carries the runner's grant, a second handle follows at 5**: the runner's cgroup,
+`runner/` beneath the agent's cgroup, never the run directory's socket folder or the
+territory's folder of the same name (`weaver-admin-Spec` section 6.1,
+`weaver-gate-runner-contract` section 7),
 opened and judged the same way, beneath which the gate kills the runner whole at a loss
 (`weaver-gate-Spec` section 8.2), and the worker kills it beside `tools/` when it reads
 the gate's death. **A worker that cannot open or judge either stands no gate**: the
@@ -934,7 +936,9 @@ election is a manifest property and the record is this crate's,**
 `weaver-spu-Spec` section 1 each inheriting these grounds rather than re-arguing
 them: the manifest carries one OS crate and no `libc` or `rustix` line of this
 crate's own. **The containment of #111 adds** `openat` beneath a directory descriptor,
-`fstat`, `fstatfs` (the handle on the `cgroup2` filesystem), and `read` and `write` on the agent's `tools/` cgroup files, all `nix`'s
+`fstat`, `fstatfs` (the handle on the `cgroup2` filesystem), and `read` and `write` on
+the agent's `tools/` cgroup files, and on the runner's cgroup's
+`cgroup.kill` and `cgroup.events` where the runner is granted, all `nix`'s
 (`weaver-admin-Spec` section 6.1), and **one stated exception to "no raw `libc`"**: the
 worker's pinned fallback makes `pidfd_open` and `pidfd_send_signal` as raw system calls
 by number (`SYS_pidfd_open`, `SYS_pidfd_send_signal`) through `nix`'s re-exported

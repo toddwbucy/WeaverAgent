@@ -3134,24 +3134,43 @@ Landlock ruleset, which grants execute on `shell-binary` alone.
 member and before the worker, holding both locks, so the runner stands ready before the
 gate serves a call:
 
-1. **`runner/` in the run directory**, `<coordination-root>/weaver.run/<agent>/runner/`
+1. **`runner/` in the run directory**, the socket's folder and neither the runner's
+   cgroup (section 6.1) nor its folder in the territory (section 9),
+   `<coordination-root>/weaver.run/<agent>/runner/`
    on tmpfs, is laid empty: a stale one a crash left is removed first, and the directory
    is made afresh, owned by the runner's account and grouped to the agent's own group
    `weaver-<agent>`, mode `2750`, so the socket the runner binds there takes the agent's
    group and only root and the runner's uid can make an entry in it (contract section
    1). The run end removes it after the agent's cgroup (section 6.1), a rollback's
    included.
-2. **Its cgroup** is made beneath the agent's cgroup (section 6.1).
+2. **Its cgroup** is made beneath the agent's cgroup (section 6.1), and **the folder's
+   quota** is set from the declaration (section 9).
 3. **Its child**, after the fork and as root, places itself in the runner's `serve/`,
    unshares a mount namespace and lays it, clears and locks its capabilities, drops to
    the runner's account and execs `runner-binary` with no-new-privs, its standard output
    a pipe the start step holds, in the steps and the order of contract section 8.1.
+   **The declared bounds reach the runner on its argument vector**, as the worker's
+   socket reaches the worker as `--gate-socket`: the start step renders each value of
+   the validated declaration's `[runner]` table, its default where the key is absent,
+   as a decimal integer behind its own flag, `--code-bytes`, `--file-bytes`,
+   `--clock-max-seconds`, `--address-space-bytes`, `--processes`, `--open-files`,
+   `--file-size-bytes` and `--capture-bytes`, with `--interpreter`, the root's
+   `runner-interpreter`, and `--agent-uid`, the agent's uid the runner admits at its
+   socket (contract section 1). The vector reads the validated declaration and the
+   root's installed values and nothing the invocation composes, as the worker's does.
+   The four values the runner does not apply itself are applied here: `tmp-bytes` and
+   `shm-bytes` are the `size=` of the namespace's two tmpfs mounts (contract section
+   8.1), and `folder-bytes` and `folder-files` are the folder's quota (section 9). A
+   vector the runner cannot read ends it before `ready`, and the load refuses as at
+   readiness (item 4).
 4. **Readiness** (contract section 8.4): the start step waits 30 seconds for one line on
    the pipe. `ready` stands the runner, and the load goes on. The word of a check of
-   contract section 8.2 refuses the load `BoundaryUnverified`, naming the check; the
-   runner's exit, a line out of shape or the bound's end refuses it with a fault naming
-   the runner. Either way the start step kills the runner's cgroup, and the load rolls
-   back.
+   contract section 8.2 refuses the load `BoundaryUnverified`, naming the check. The
+   runner's exit, a line out of shape or the bound's end refuses it
+   `BoundaryUnverified` too, naming the runner, and `admin.log` says which of the three
+   it was, with the exit status where there is one: the runner is part of the boundary
+   the load stands, and no new refusal case is needed. Either way the start step kills
+   the runner's cgroup, and the load rolls back.
 
 Where any step fails, the runner is not stood, its cgroup is killed, and the load rolls
 back naming the step. **The runner is observed, not reaped**, as the state member is:
@@ -3955,7 +3974,10 @@ rulings of 2026-11-07 and 2026-11-09 on #166).
   crash leaves the old record, the new one, or none, never a partial one. A load that
   meets a temporary left behind removes it. **The record holds the cgroup directory's
   identity beside its path** (Codex on #161): the device and inode the loader's `fstat`
-  read on the directory it made. **It names the run the load made it for**, the run
+  read on the directory it made. **It names the agent's cgroup alone, and nothing new
+  for the runner**: the runner's cgroup is beneath it, so the run end's kill and
+  removal through the record reach the runner as they reach every other constituent.
+  **It names the run the load made it for**, the run
   reference that load minted, so the record says whose cgroup it is. A later verb opens
   the recorded path and compares the identity. **A recorded cgroup absent at its path is
   A0, already removed** (Codex on #161): a `load`, an `unload` or a `force-unload`, the
@@ -4086,7 +4108,9 @@ weaver-<agent>/      root's; the agent's cgroup
 **The runner's cgroup** (`weaver-gate-runner-contract` sections 7 and 8.1), made where
 `tool-set` elects `run_python` or `write_file`, sits beside `worker/` and never beneath
 it, so no kill the agent's account writes on `worker/` or `tools/` reaches it and no
-process of the worker can move into it:
+process of the worker can move into it. **Three things are named `runner/`**: the socket
+folder in the run directory (section 6), this cgroup, and the folder in the territory
+(section 9). In this section `runner/` is the cgroup, beneath `weaver-<agent>/`:
 
 - **Every directory is root's, `0755`**, set through its descriptor as the others are.
   The runner's account owns the `cgroup.procs` of all three, the one write the kernel
@@ -4138,12 +4162,14 @@ process of the worker can move into it:
   `constituents/`. `cgroup.kill` signals without a per-process permission check, so a
   kill the agent's account could write over it would be a kill over state's store. No
   file of `constituents/` is the agent's.
-- **Processes are placed only in leaves**, `constituents/`, `run/` and `tools/`. The
+- **Processes are placed only in leaves**, `constituents/`, `run/` and `tools/`, and,
+  where the runner is elected, the runner cgroup's `serve/` and `request/`. The
   agent's account can still move one of its processes into `worker/` itself (C1's first
   exception, below). No controller is enabled on any of them, so cgroup v2's rule against
   processes in an inner cgroup does not bind today.
-- **Root places every constituent itself.** The start step makes the cgroups, sets the
-  three files' owner and writes the record before it forks any constituent, holding both
+- **Root places every constituent itself, the runner among them.** The start step
+  makes the cgroups, sets the delegated files' owners and writes the record before it
+  forks any constituent, holding both
   locks (section 3, the order within a load). Each constituent is placed by its own
   child writing `0` to its leaf's `cgroup.procs`, through a descriptor opened before the
   fork, after the fork and before the privilege drop and the exec. So no constituent
@@ -4249,8 +4275,9 @@ process of the worker can move into it:
   - **Never lock-free:** the escalation's lock-free phase ends the run lock's holders
     and never writes a cgroup.
   - **The kill and the removal:** admin writes `cgroup.kill` on `weaver-<agent>/` and
-    waits for it to empty. It then removes `run/`, `tools/`, `worker/`, `constituents/`
-    and `weaver-<agent>/`, deepest first, an `ENOENT` read as removed, then the record,
+    waits for it to empty. It then removes `run/`, `tools/`, `worker/`, `constituents/`,
+    the runner cgroup's `request/`, `serve/` and `runner/` where they stand, and
+    `weaver-<agent>/`, deepest first, an `ENOENT` read as removed, then the record,
     then the run directory's `commands/` where it stands (#29, section 6),
     and only then publishes, writes the marker and prints.
   - **The record:** a kill that found processes still standing is said in `admin.log`
@@ -5418,20 +5445,27 @@ inventory resolves the account `weaver-<agent>-runner` and judges its shape as t
 member's is, a system account with no login shell and a primary group of its own; a
 missing account refuses `BoundaryUnverified` by name, as a missing member account does.
 
-**The folder** is `runner/` in the territory, beside the member's room `state/` and
+**The folder** is `runner/` in the territory, neither the socket's folder in the run
+directory nor the runner's cgroup (section 6), beside the member's room `state/` and
 never beneath it (`weaver-gate-runner-contract` section 6). The inventory opens it
 beneath the territory's descriptor with no link followed, and judges it on that
 descriptor: a directory owned by the runner's account, mode `0700`, carrying no
-access-control entry. **Its quota is judged at every load**: the inventory reads the
-folder's project id by `FS_IOC_FSGETXATTR` on the descriptor, and the project's limits
-of bytes and files by `quotactl`. A folder out of shape, a project id of 0, or a project
-with no hard limit of bytes or of files refuses the load `BoundaryUnverified`, naming
-the
-folder. A limit above the declaration's `folder-bytes` or `folder-files`
-(`weaver-types-Spec` section 2) refuses the same way, so the declared bound is the
-ceiling the quota holds. The folder is laid by `deploy/create-agent.sh` with a project
-of its own, as `--home-quota` sets the home's (#585), and no verb of this crate makes,
-repairs or empties it.
+access-control entry, and a folder out of that shape refuses the load
+`BoundaryUnverified`, naming the folder. **Its quota is set from the declaration at
+every load** (the planning seat's ruling of 2026-12-19 on #862): the inventory reads the
+folder's project id by `FS_IOC_FSGETXATTR` on the descriptor, and a project id of 0, or
+a drive that offers no project quota, refuses the same way. The start step then sets,
+as root and before the runner stands (section 6), the project's hard limits of bytes and
+of files by `quotactl` to the declaration's `folder-bytes` and `folder-files`
+(`weaver-types-Spec` section 2), their defaults where the keys are absent, and reads
+them back. A limit it cannot set, or one that reads back otherwise, refuses the load
+`BoundaryUnverified`, naming the folder. So raising or lowering a bound in the
+declaration takes effect at the next load, and nothing is fixed by hand. Lowering a
+bound below what the folder already holds leaves the folder over its quota: every
+write a request makes then refuses `folder_full` (contract section 3) until the operator
+empties what is kept or raises the bound. The folder and its project are laid by
+`deploy/create-agent.sh`, which sets no limit, and no verb of this crate makes, repairs
+or empties the folder.
 
 ## 10. What is enforced, and by which instrument
 
@@ -5482,6 +5516,11 @@ and nothing else:
 - **the state member**: its standard streams, its own end of the first door
   at 3, the run lock's description at 9 and, under a restore, the save point
   at 4.
+- **the runner**, where it is elected (section 6, `weaver-gate-runner-contract`
+  section 8.1): standard input and standard error at `/dev/null`, standard output the
+  readiness pipe the start step holds, and nothing else. It holds no run lock, no door,
+  no intake and no descriptor of the territory, so its readiness word is its one
+  account of a failed start.
 
 The test spawns each child on its real path, enumerates its descriptors and
 requires exactly its allowlist, watched to fail when a gift's placement is

@@ -924,7 +924,12 @@ The grant's presence is the operator's election, `tool-set`. The four members ar
 deployment facts admin authors at inventory and the start step: the runner's socket in
 the run directory's `runner/` (`weaver-gate-runner-contract` section 1), the uid of the
 account `weaver-<agent>-runner`, the pinned interpreter's path, and the capture bound
-below, from which the gate derives the answer bound. **A diagnostic binding with
+below, from which the gate derives the answer bound. **The gate does not use
+`interpreter`**: it is the record's. The gate authors no trace event
+(`weaver-harness-gate-contract` section 6), so the harness, which carries the grant to
+the raise, records it with the raise, and the record names the interpreter every runner
+call of the run ran under. Contract section 9 places it in the grant. **A diagnostic
+binding with
 `tool-set` electing either refuses at the parse**, `BadValue` naming `tool-set`, as `sh`
 does.
 

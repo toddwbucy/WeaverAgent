@@ -315,7 +315,10 @@ being who speaks in the return:
   the shell, a nonzero exit status is a result and not an error: the exit is
   the shell's answer, accounted in content.
 - **Refused.** Nothing ran, and the refuser speaks in its own voice. On this seam that
-  is the gate. The harness speaks a `Refused` of its own, outside this seam, for a call
+  is the gate, and for the runner's two tools the runner as well: the runner's own
+  `refused` words (`weaver-gate-runner-contract` section 3) cross through the gate as
+  it received them, as its `errored` words do. The harness speaks a `Refused` of its
+  own, outside this seam, for a call
   naming a tool the enter did not grant, which opens no exchange (#29,
   `weaver-harness-Spec` section 6), and the record tells the two apart by the event's
   subsystem. The gate's: a name it does not hold, or the shell where the raise carried

@@ -191,7 +191,13 @@ directory on the `cgroup2` filesystem), the
 write of `tools/cgroup.kill` that ends an execution, and a read of `tools/cgroup.events`
 for the wait on its emptying (`weaver-admin-Spec` section 6.1). **Every one of
 `tools/cgroup.procs`, `tools/cgroup.kill` and `tools/cgroup.events` is opened by
-`openat` beneath the handle at descriptor 4, never by path.** **The shell's
+`openat` beneath the handle at descriptor 4, never by path.** **The runner's dial adds**
+(section 8.2): `socket` and `connect` for an `AF_UNIX` stream to the grant's socket,
+`getsockopt` for `SO_PEERCRED` on the client side of that connection, `send`, `recv` and
+`poll` for its lines and the wait, `fstat` and `fstatfs` at entry on the handle at
+descriptor 5 with `fcntl` for its close-on-exec, and `openat` beneath it, never by
+path, for the runner cgroup's `cgroup.kill`, which a loss writes, and its
+`cgroup.events`, which the wait reads. **The shell's
 confinement of #29 adds** (section 8.1): `getrlimit` at the raise and `setrlimit` in the
 child, `open` with `O_PATH` (and `O_NOFOLLOW` for the two granted paths) and `fstat` on
 those descriptors at the raise, `prctl` for
@@ -248,16 +254,25 @@ to: gate-no-runtime-no-logging-no-yaml
 re-decided.** `weaver-harness-Spec` section 2.2 elects the number and owes it
 to this document, and this document takes it: the exec'd binary finds its
 channel end at 3, the first after the standard streams, and wraps it as an
-owned handle at entry. **Beside it, at 4, is its one further descriptor, the
+owned handle at entry. **Beside it, at 4, is a further descriptor, the
 handle on the agent's `tools/` cgroup** beneath which section 8 opens `tools/`'s files
 (`weaver-admin-Spec` section 6.1, #111), required to be a directory on the
 `cgroup2` filesystem, since a plain directory holding files of the same names would
 let a shell run outside any cgroup while every kill read as contained, and otherwise
 every directive refused `BoundaryUnverified`, wrapped the same way and marked
 close-on-exec at entry as 3 is, so no shell inherits it: it stays open across the shell's fork, for the child's move,
-and closes at its exec. These two are the only
-descriptors this process begins with beyond the standard streams, per the fork
-discipline of
+and closes at its exec. **Where the enter carries the runner's grant, at 5 is a third,
+the handle on the runner's cgroup** (`weaver-harness-Spec` section 2.2,
+`weaver-admin-Spec` section 6.1), beneath which section 8.2 writes the runner cgroup's
+`cgroup.kill` and reads its `cgroup.events` at a loss. It is judged as 4 is, a directory
+on the `cgroup2` filesystem by `fstat` and `fstatfs`, since a plain directory would let
+a lost runner's request run on while the kill read as contained, and otherwise every
+directive refuses `BoundaryUnverified`, wrapped the same way. It is marked
+close-on-exec at entry, so no shell and nothing the gate forks inherits it. A raise
+that carries the runner's grant with nothing at 5 refuses `BoundaryUnverified`, and a
+raise without the grant leaves 5 unused. These are the only descriptors this process
+begins with beyond the standard streams, 3 and 4 always and 5 where the runner is
+granted, per the fork discipline of
 `weaver-harness-gate-contract` section 1, which makes a build in which this
 crate holds a trace, coordination, or residency handle broken whether or not
 it uses one. That property is the harness's to enforce at the fork and this
@@ -1781,7 +1796,8 @@ until 20 seconds past the call's clock, or past the cancel where one was sent fi
 until everything the runner started is gone:
 
 1. It writes `cgroup.kill` of the runner's whole cgroup, beneath the handle on that
-   cgroup the worker hands it at its fork (`weaver-harness-Spec` section 2.2,
+   cgroup at descriptor 5 (section 2), which the worker hands it at its fork
+   (`weaver-harness-Spec` section 2.2,
    `weaver-admin-Spec` section 6.1). The agent's group, `weaver-<agent>`, holds that
    one file, and the runner's account does not.
 2. It waits for the cgroup's `cgroup.events` to read `populated 0`, within 10 seconds,
