@@ -59,8 +59,10 @@ account, nothing taken from the caller, the cause recorded being the uid sudo
 reports (#50, and the operator's rulings of 2026-11-26).
 
 **Verification of the boundary.** The identity resolves, the home directory
-exists with the ownership and modes a load requires, and the record's
-directory is root-owned and not searchable by the agent's identity. Any
+exists with the ownership and modes a load requires, and the agent's
+territory is owned by root or the admin principal and not searchable by the
+agent's identity. A weaver-admin service that does not open the record's
+intake refuses the load `DescriptorsUnusable` before any process forks. Any
 failure refuses the load, and nothing is repaired - a verb that found a
 boundary missing does not build one.
 

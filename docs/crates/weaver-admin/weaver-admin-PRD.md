@@ -762,12 +762,14 @@ the run lock's escalation, and nothing entered the stream.
 
 **A device conflict refused at model admission is a refusal inside step 6, and it
 arrives after the `load` event in the fan-out's own order,** stand up, author,
-admit, gate. So what it leaves is an authored bracket with no `unload` on the
-stream, plus a device the SPU's refusal left free, per the residency contract. It
+admit, gate. So what it leaves is a bracket the rollback closes: the stream carries
+`load`, the typed `refusal`, and the forced `unload` of admin's rollback leave
+(`weaver-admin-Spec` section 3), plus a device the SPU's refusal left free, per the
+residency contract. It
 needs no clause of its own, per ruling C, because it is a refusal inside the fan-out
 like any other, which is what retiring the pre-flight arbitration was for.
 
-**A `load` that fails inside step 6 after the harness has authored its `load` event
+**A worker that dies inside step 6 after the harness has authored its `load` event
 leaves a stream whose last run shows a `load` and no `unload`.** That is a truthful
 account of a death rather than corruption the program must repair, resume having
 dissolved with the program-owned record on 2026-08-01, and what a consumer makes of

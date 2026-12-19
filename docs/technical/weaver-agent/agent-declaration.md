@@ -212,6 +212,9 @@ Three layers judge a declaration, in order, and each refusal is typed:
 3. **The organs** (at load): each may refuse its own instruction, the SPU's
    unsupplied-knob refusal being the one an operator meets first.
 
-A refused load leaves a record: the run's trace carries `load`, the typed
-`refusal`, and `unload`, so the box's history of almost-agents is readable
-after the fact from the record alone.
+A load refused after the worker has authored its `load` leaves a record: the
+run's trace carries `load`, the typed `refusal`, and `unload`, so the box's
+history of almost-agents is readable after the fact from the record alone. A
+load refused before then, at the parse, at the inventory or because the
+weaver-admin service did not open the record's intake (`DescriptorsUnusable`),
+leaves no trace record: admin's answer is its account.

@@ -83,8 +83,10 @@ service for its install window, since the held rules answer every verb not grant
 **It refuses to restart the service while any agent is loaded**, naming each, and
 restarts nothing: the service holds every loaded agent's record, so its restart ends
 each such run unclean (`weaver-admin-operator-contract` section 8.5.5). Unload them
-first, which also lets Weaver Web take each agent's trace. After the verify it restarts the service where its binary or a unit changed, the socket
-with it where the socket's unit changed, before the rules come back. After a few
+first, which also lets Weaver Web take each agent's trace. Before the verify it restarts
+the service where its binary or a unit changed, the socket with it where the socket's
+unit changed, since the verify's load dials the service's intake and must meet the
+service this update installs. After a few
 seconds each unit started or restarted must read active, and the service restarted by
 systemd no time in them, and a service that exits at once rolls the install back, naming
 `journalctl -u weaver-admin.service`. Where the step issued its restart, the rollback

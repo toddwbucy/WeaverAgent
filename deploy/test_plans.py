@@ -1478,9 +1478,14 @@ elif name == 'sudo':
         # before a restart of the weaver-admin service, which ends every run
         # that stands.
         assert pathlib.Path(rest[0]).name == 'weaver-admin', ('admin wrapped', rest)
-        with open(os.path.join(root, 'show-calls'), 'a') as f:
+        shows = os.path.join(root, 'show-calls')
+        asked = open(shows).read().split('\n') if os.path.exists(shows) else []
+        with open(shows, 'a') as f:
             f.write(' '.join(rest[2:]) + '\n')
-        if rest[2:3] and rest[2] in os.environ.get('LOADED_AGENTS', '').split():
+        # LOADED_LATER names an agent loaded from its second show on: a load
+        # that came after the first ask.
+        later = rest[2:3] and rest[2] in os.environ.get('LOADED_LATER', '').split() and ' '.join(rest[2:]) in asked
+        if later or rest[2:3] and rest[2] in os.environ.get('LOADED_AGENTS', '').split():
             print('{"kind":"state","state":"idle","constituents":[4242]}')
         else:
             print('{"kind":"state","state":"unloaded"}')
@@ -1829,7 +1834,7 @@ class PlanTests(unittest.TestCase):
                     "WEAVER_ADMIN_SETTLE": "0"}
         (self.root / "run-systemd").mkdir()
         for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "DECLARATION_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN",
-                     "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "LOADED_AGENTS", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
+                     "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "LOADED_AGENTS", "LOADED_LATER", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
                      "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER", "LAY_SCHEMA_BUSY",
                      "KEEP_CGROUP", "SHOW_ANSWER", "FIXTURE_ACCOUNT_FOR", "FIXTURE_SKEL_LINK", "SETQUOTA_FAIL", "SETQUOTA_HOLD", "USERADD_FAIL", "STAND_IN_LEAF", "ENGINE_BUILD", "NO_ENGINE_MESSAGE",
@@ -2590,7 +2595,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             self.assertTrue(rename.startswith('ADMITTED=1 LAYING=\'\'\nfor i in "${!STANDING[@]}"; do\n'), rename)
             made = ["STANDS MADE: m1 was admitted at /x/m1 before this run stopped{how}, and needs no take-down.",
                     "The weaver-admin service's state is not verified. As root, run systemctl enable "
-                    "weaver-admin.socket weaver-admin.service, then systemctl restart weaver-admin.socket "
+                    "weaver-admin.socket weaver-admin.service, then, once every agent under {base} is unloaded "
+                    "(a restart ends every run that stands, and each one's show must answer unloaded), "
+                    "systemctl restart weaver-admin.socket "
                     "weaver-admin.service, then systemctl is-active weaver-admin.socket weaver-admin.service, "
                     "which must print active twice."]
             # The service's remedy is given only where its step applies to the
@@ -2611,7 +2618,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                                                      ("exit 1\n", 1, "", False, False),
                                                      ("laying 'the folder /e'\nexit 1\n", 1, "", True, False),
                                                      ("exit 1\n", 1, "", True, True)):
-                program = ("set -euo pipefail\nNAME=m1 STAGE=/x/.m1.partial AGENT_ROOT=/x/m1 SCHEMA_FILE=schema.toml\n"
+                program = ("set -euo pipefail\nNAME=m1 ADMIN_BASE=/b STAGE=/x/.m1.partial AGENT_ROOT=/x/m1 SCHEMA_FILE=schema.toml\n"
                            + f"service_step_applies() {{ {'true' if applies else 'false'}; }}\n" + note + traps
                            + 'STANDING+=("the folder /f" "the staged agent root $STAGE" "the sudo rule /r")\n'
                            + rename + "LAYING=''\n" + ("SCHEMA_PENDING=1\n" if pending else "") + end)
@@ -2621,7 +2628,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 want = [made[0].format(how=how)]
                 if laying: want.append(f"MAY STAND: {laying}, which this run was laying when it stopped.")
                 if pending: want.append(no_schema)
-                if applies: want.append(made[1])
+                if applies: want.append(made[1].format(base="/b"))
                 self.assertEqual(run.stderr.strip().splitlines(), want)
             # The flag the line reads is raised before the admission where a
             # schema is to be laid, and lowered only once the lay has laid it.
@@ -5167,10 +5174,15 @@ esac
         self.assertIn(f"home            {folder}/home        weaver-m1 2750", result.stdout)
         # The only names of a trace group or a relay asked are create-agent's
         # look for an older agent's stray ones, which refuse where they stand.
+        # The scratch's own paths are taken out first (CodeRabbit on #844): a
+        # TMPDIR whose name holds "trace" or "relay" is no trace laid.
+        def scrubbed(text):
+            return text.replace(str(self.root), "<root>").replace(tempfile.gettempdir(), "<tmp>")
         strays = [["getent", "passwd", "weaver-m1-relay"], ["getent", "group", "weaver-m1-trace"]]
-        self.assertFalse([c for c in calls if c not in strays and any("trace" in a or "relay" in a for a in c[1:])],
+        self.assertFalse([c for c in calls if c not in strays
+                          and any("trace" in scrubbed(a) or "relay" in scrubbed(a) for a in c[1:])],
                          calls)
-        self.assertNotIn("trace", result.stdout.replace("weaver-trace-", ""))
+        self.assertNotIn("trace", scrubbed(result.stdout).replace("weaver-trace-", ""))
         self.assertIn(["sudo", "install", "-d", "-o", "weaver-m1-state", "-g", "weaver-m1-state", "-m", "0700",
                        territory + "/state"], calls)
         self.assertIn(["sudo", "groupadd", "--system", "weaver-m1-admin"], calls)
@@ -5776,15 +5788,15 @@ esac
         self.assertIn(f"  {'weaver-admin.service':<22} CHANGED\n", result.stdout)
         self.assert_unprivileged()
 
-    def test_the_install_window_restarts_the_admin_service_after_the_verify(self):
+    def test_the_install_window_restarts_the_admin_service_before_the_verify(self):
         """**The window, measured under the stand-ins**: the service is never
         stopped. The rules are held first, every agent unloaded, then the
-        binaries and the units are laid; after the verify systemd reads the
-        units, both are enabled, the running service is restarted onto what
-        is installed, both are started, and only then do the rules come back.
-        Perturbations: restart before the verify, or after the rules come
-        back, and the order fails; drop the units from the window and none is
-        laid."""
+        binaries and the units are laid; systemd reads the units, both are
+        enabled, the running service is restarted onto what is installed and
+        both are started, all before the verify, whose load dials the
+        service's intake; only then do the rules come back. Perturbations:
+        restart after the verify, or after the rules come back, and the order
+        fails; drop the units from the window and none is laid."""
         rule, held = self.window_admin()
         self.env["BOX_PASSWD"] = json.dumps({"weaver-admin": "weaver-admin:x:990:990::/:/usr/sbin/nologin",
                                              "weaver-admincon": "weaver-admincon:x:991:991::/:/usr/sbin/nologin"})
@@ -5803,16 +5815,42 @@ esac
         start = calls.index(["sudo", "systemctl", "start", *ADMIN_UNITS])
         self.assertLess(hold, binary)
         self.assertLess(binary, laid)
-        self.assertLess(laid, verified)
-        self.assertLess(verified, reload)
+        self.assertLess(laid, reload)
         self.assertLess(reload, restart)
         self.assertLess(restart, start)
-        self.assertLess(start, back)
+        self.assertLess(start, verified)
+        self.assertLess(verified, back)
         self.assertFalse([c for c in calls if c[:3] == ["sudo", "systemctl", "stop"]], calls)
         for unit in ADMIN_UNITS:
             self.assertTrue((units / unit).is_file(), unit)
-        self.assertLess(result.stdout.index("\n== the admin service\n"),
+        self.assertLess(result.stdout.index("\n== the admin service\n"), result.stdout.index("\n== verify\n"))
+        self.assertLess(result.stdout.index("\n== verify\n"),
                         result.stdout.index("\n== the connector rules, put back\n"))
+
+    def test_the_verify_load_meets_the_service_this_update_installs(self):
+        """**An update over a host whose service predates the intake
+        completes**: the stand-in admin refuses every load until the service
+        has been restarted onto what is installed, as an admin that dials the
+        intake meets a service with none. The verify's load meets the
+        restarted service, answers idle, and the box is current. With the
+        restart after the verify (the order of 2026-11-29, before the trace
+        streamed to the service), the verify load refused and every such
+        update rolled back. Perturbation: move the service's step after the
+        verify and the update rolls back naming the load."""
+        restarted = (f"if [ \"$1\" = load ] && ! grep -q '\"try-restart\"' '{self.log}'; then\n"
+                     "  echo '{\"kind\":\"refused\",\"reason\":\"descriptors_unusable\"}'; exit 0\n"
+                     "fi\n")
+        rule, held = self.window_admin(restarted)
+        self.env["BOX_PASSWD"] = json.dumps({"weaver-admin": "weaver-admin:x:990:990::/:/usr/sbin/nologin",
+                                             "weaver-admincon": "weaver-admincon:x:991:991::/:/usr/sbin/nologin"})
+        result = self.run_script("update-stack.sh", "--install")
+        said = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 0, said)
+        self.assertNotIn("descriptors_unusable", said)
+        self.assertIn("  existing     loaded: ", result.stdout)
+        self.assertIn("the box is at", result.stdout)
+        self.assertTrue(rule.exists())
+        self.assertFalse(held.exists())
 
     def test_the_install_removes_the_retired_relay_and_a_rollback_puts_it_back(self):
         """**A member the stack no longer builds leaves the bin directory**:
@@ -6215,6 +6253,33 @@ esac
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(["sudo", "systemctl", "try-restart", "weaver-admin.service"], self.calls())
 
+    def test_create_agent_asks_again_just_before_the_restart(self):
+        """**A load that began while the agent was made is not ended by the
+        restart** (CodeRabbit on #844): every agent the first check asked is
+        asked again just before the service's restart, and one standing then
+        leaves the agent made and the service unrestarted, naming the agent
+        and the restart to run once every agent is unloaded. Perturbation:
+        drop the second ask, and the service restarts under the run."""
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        self.install_units(self.root / "installed" / "bin")
+        other = self.config / "other"
+        other.mkdir(mode=self.config.stat().st_mode & 0o7777)
+        self.env["LOADED_LATER"] = "other"
+        result = self.create("--apply")
+        self.env.pop("LOADED_LATER")
+        said = result.stdout + result.stderr
+        self.assertEqual(result.returncode, 1, said)
+        self.assertIn("   none stands loaded under ", result.stdout)
+        self.assertIn("REFUSED: m1 stands made, but the weaver-admin service's restart, which ends every loaded "
+                      "run, is not run, since other's show answered "
+                      "{\"kind\":\"state\",\"state\":\"idle\",\"constituents\":[4242]}, not unloaded.", result.stderr)
+        self.assertIn("is unloaded (a restart ends every run that stands, and each one's show must answer "
+                      "unloaded), run as root systemctl enable weaver-admin.socket weaver-admin.service and "
+                      "systemctl restart weaver-admin.socket weaver-admin.service", result.stderr)
+        self.assertFalse([c for c in self.calls() if c[:3] == ["sudo", "systemctl", "try-restart"]], self.calls())
+        self.assertNotIn("Take m1 down", result.stderr)
+        self.assertEqual((self.root / "show-calls").read_text().split().count("other"), 2, "asked twice")
+
     def test_create_agent_starts_the_admin_units_once_its_accounts_stand(self):
         """**create-agent.sh starts the units the stack laid**, after the
         accounts they name are made and joined to the agent's groups, and
@@ -6264,6 +6329,12 @@ esac
                 self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
                 self.assertIn(f"REFUSED: m1 stands made, but {said}", result.stderr)
                 self.assertIn("journalctl -u weaver-admin.service", result.stderr)
+                # The restart to run by hand waits for every run to end
+                # (CodeRabbit on #844). Perturbation: give it bare, and an
+                # operator following it ends a run loaded since.
+                self.assertIn("once every agent under ", result.stderr)
+                self.assertIn("is unloaded (a restart ends every run that stands, and each one's show must answer "
+                              "unloaded), ", result.stderr)
                 self.assertIn("No schema is laid yet, since the lay is this run's last step", result.stderr)
                 if "RESTARTS_GROW" in env:
                     self.assertIn("FAILED: weaver-admin.service was restarted by systemd in the settle (restarts 0, then 1)",
@@ -6640,8 +6711,13 @@ esac
                 result = self.run_script("update-stack.sh")
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(f"existing: its declaration {decl} carries trace-sink, retired by #837", result.stderr)
-                self.assertIn("Recreate existing with deploy/create-agent.sh after its take-down by "
-                              "deploy/HowToDeployANewAgent.md section 7", result.stderr)
+                # Taken down first, then the update with its root absent, as
+                # model-binding's remedy (CodeRabbit on #844). Perturbation:
+                # give the recreation remedy, and a recreation before the
+                # update fails at its connector probe.
+                self.assertIn("Take existing down by deploy/HowToDeployANewAgent.md section 7, rerun this update "
+                              "with its root absent, then recreate it with deploy/create-agent.sh.", result.stderr)
+                self.assertNotIn("Recreate existing with", result.stderr)
                 self.assertEqual(decl.read_text(), source)
                 self.assertFalse(any(c[0] == "cargo" for c in self.calls()))
         decl.write_text(bare)

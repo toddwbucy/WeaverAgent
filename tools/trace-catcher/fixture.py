@@ -57,12 +57,16 @@ def encode(data):
             continue
         end = at
         # Extend the run while each byte is the pattern's next one: a block at a time,
-        # then byte by byte inside the block that differs.
+        # then byte by byte inside the block that differs. **The block starts at 16
+        # bytes and doubles with each match, up to 64 KiB** (CodeRabbit on #844), so
+        # a byte that starts no run costs a short compare, not a 64 KiB pattern.
+        step = 16
         while end < size:
-            block = data[end:end + 65536]
+            block = data[end:end + step]
             want = pattern(len(block), (phase + end - at) % len(PATTERN))
             if block == want:
                 end += len(block)
+                step = min(step * 2, 65536)
                 continue
             for got, exp in zip(block, want):
                 if got != exp:

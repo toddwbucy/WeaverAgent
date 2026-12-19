@@ -1737,7 +1737,16 @@ impl Harness {
             }
         }
         let held = run.service_held;
+        // **A held run whose sink has ended ends service** (section 4,
+        // CodeRabbit on #844): every line the service sent was applied above,
+        // its last `go` included, so a flag still set waits on a service that
+        // is gone. No record of the run's would meet the latch, so nothing
+        // else would end it.
+        let lost = held && flow.ended();
         self.record_holds()?;
+        if lost {
+            return Err(ChannelFault::Closed);
+        }
         Ok(held)
     }
 

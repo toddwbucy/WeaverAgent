@@ -551,7 +551,15 @@ for agent in $AGENTS; do
     rc=0
     declared_in "$decl" "$key" any >/dev/null || rc=$?
     case $rc in
-      0) die "$agent: its declaration $decl carries $key, retired by #$issue, which the admin this installs refuses as an unknown field. $(recreate "$agent")" ;;
+      0) remedy=$(recreate "$agent")
+         # **trace-sink's remedy takes the agent down before the update**
+         # (CodeRabbit on #844), as model-binding's does: the admin standing
+         # now requires the key, so a recreation before the update fails at
+         # its connector probe, and one by the installed script writes the
+         # key again.
+         [ "$key" != trace-sink ] \
+           || remedy="The admin standing now requires trace-sink, so a recreation before this update fails at its connector probe. Take $agent down by deploy/HowToDeployANewAgent.md section 7, rerun this update with its root absent, then recreate it with deploy/create-agent.sh."
+         die "$agent: its declaration $decl carries $key, retired by #$issue, which the admin this installs refuses as an unknown field. $remedy" ;;
       3) ;;
       *) die "$agent: the declaration does not read, see above" ;;
     esac
@@ -1935,7 +1943,7 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} 
   # **The weaver-admin service's units, under the same window and the same
   # backup**: each unit this run replaces is kept in the backup's units/
   # first, and one the box never held is removed by a rollback. systemd reads
-  # them after the verify, with the service's restart (below).
+  # them before the verify, with the service's restart (below).
   if [ ${#UNITS_CHANGED[@]} -gt 0 ]; then
     sudo install -d -o root -g root -m 0700 "$BACKUP/units"
     # **Every copy before any laying**, so a laying that fails part way finds
@@ -2163,6 +2171,52 @@ c = d.get("constituents") if isinstance(d, dict) else None
 sys.exit(0 if ok and isinstance(c, list) and c else 1)' "$1"
 }
 
+# **The weaver-admin service runs what is installed before the verify**
+# (deploy/admin-service.sh). The verify's load dials the service's intake, so
+# a load asked while the service that ran before the install still runs would
+# be judged against a service older than the admin it runs: one with no
+# intake refuses every load DescriptorsUnusable, and the install would roll
+# back on every host that ran one. Every agent is unloaded here, as the
+# install window leaves it. It is not stopped for the window: the
+# rules are held, so every verb asked meanwhile reads not granted, and a stop
+# would end only its connections. systemd reads the units again, a service
+# that runs is restarted where its binary or a unit changed, and both are
+# enabled and started where their accounts stand. Under KillMode=process the
+# restart ends the service's own process and signals no root program it
+# started (the operator contract section 8.4); a run that stood would still end
+# when its intake ended, which is why no restart comes while one stands.
+# After a settle each unit started or restarted must read active, and the
+# service restarted by systemd no time in it: a new binary that exits at once
+# is a refused step, and the install rolls back: where the step issued its
+# restart, a unit that ran before the step and that the step restarted or
+# left down is restarted onto what is put back, and a unit the step started is
+# stopped, the socket never where the service ran before.
+say "the admin service"
+if admin_systemd; then
+  # What restarts: the socket where its unit changed, which restarts the
+  # service with it, and the service where its binary or its unit changed.
+  RESTARTS=()
+  case " ${UNITS_CHANGED[*]} " in *" weaver-admin.socket "*) RESTARTS+=(weaver-admin.socket) ;; esac
+  case " ${CHANGED[*]} ${UNITS_CHANGED[*]} " in
+    *" weaver-admin-service "* | *" weaver-admin.service "*) RESTARTS+=(weaver-admin.service) ;;
+  esac
+  # **No restart while a run stands** (loaded_agents, deploy/admin-service.sh):
+  # every agent was unloaded before the install and the connectors' rules are
+  # held, but a root shell may have loaded one since, and the restart would end
+  # its run. Asked just before the step, and refused naming each.
+  if [ ${#RESTARTS[@]} -gt 0 ]; then
+    standing=$(ADMIN_PROGRAM=$BIN_DIR/weaver-admin; loaded_agents "$AGENTS")
+    [ -z "$standing" ] \
+      || rollback "the weaver-admin service would restart, which ends every loaded run, and $standing, not unloaded: unload each, or read why its show did not answer, then rerun"
+  fi
+  # Set before the step, so a refusal part way restarts them on what is put back.
+  [ ${#RESTARTS[@]} -eq 0 ] || SERVICE_RESTARTED=1
+  enable_admin_service "${RESTARTS[@]}" \
+    || rollback "systemctl refused a step for the weaver-admin service, or a unit of it is not active, named above"
+else
+  printf '  systemd does not manage this box: nothing enabled or restarted\n'
+fi
+
 # -------------------------------------------------------------------- 9. verify
 # A load that is not read back is an install that was not verified. **The
 # load is judged by admin's own answer** (the operator's ruling of
@@ -2230,46 +2284,6 @@ else
   [ -z "$AGENTS" ] || [ "$VERIFIED" -gt 0 ] || rollback "no agent root under $ADMIN_BASE could be verified"
 fi
 
-# **The weaver-admin service runs what is installed before the rules come
-# back** (deploy/admin-service.sh). It is not stopped for the window: the
-# rules are held, so every verb asked meanwhile reads not granted, and a stop
-# would end only its connections. systemd reads the units again, a service
-# that runs is restarted where its binary or a unit changed, and both are
-# enabled and started where their accounts stand. Under KillMode=process the
-# restart ends the service's own process and signals no root program it
-# started (the operator contract section 8.4); a run that stood would still end
-# when its intake ended, which is why no restart comes while one stands.
-# After a settle each unit started or restarted must read active, and the
-# service restarted by systemd no time in it: a new binary that exits at once
-# is a refused step, and the install rolls back: where the step issued its
-# restart, a unit that ran before the step and that the step restarted or
-# left down is restarted onto what is put back, and a unit the step started is
-# stopped, the socket never where the service ran before.
-say "the admin service"
-if admin_systemd; then
-  # What restarts: the socket where its unit changed, which restarts the
-  # service with it, and the service where its binary or its unit changed.
-  RESTARTS=()
-  case " ${UNITS_CHANGED[*]} " in *" weaver-admin.socket "*) RESTARTS+=(weaver-admin.socket) ;; esac
-  case " ${CHANGED[*]} ${UNITS_CHANGED[*]} " in
-    *" weaver-admin-service "* | *" weaver-admin.service "*) RESTARTS+=(weaver-admin.service) ;;
-  esac
-  # **No restart while a run stands** (loaded_agents, deploy/admin-service.sh):
-  # every agent was unloaded before the install and the connectors' rules are
-  # held, but a root shell may have loaded one since, and the restart would end
-  # its run. Asked just before the step, and refused naming each.
-  if [ ${#RESTARTS[@]} -gt 0 ]; then
-    standing=$(ADMIN_PROGRAM=$BIN_DIR/weaver-admin; loaded_agents "$AGENTS")
-    [ -z "$standing" ] \
-      || rollback "the weaver-admin service would restart, which ends every loaded run, and $standing, not unloaded: unload each, or read why its show did not answer, then rerun"
-  fi
-  # Set before the step, so a refusal part way restarts them on what is put back.
-  [ ${#RESTARTS[@]} -eq 0 ] || SERVICE_RESTARTED=1
-  enable_admin_service "${RESTARTS[@]}" \
-    || rollback "systemctl refused a step for the weaver-admin service, or a unit of it is not active, named above"
-else
-  printf '  systemd does not manage this box: nothing enabled or restarted\n'
-fi
 
 # The verified install stands, so the held rules come back; every agent is
 # left unloaded, as the verify leaves it.

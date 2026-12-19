@@ -48,8 +48,12 @@ def strict(raw):
             seen[key] = value
         return seen
 
+    def constant(name):
+        # NaN and the infinities are Python's, not JSON's (CodeRabbit on #844).
+        raise Bad(f"not JSON: {name}")
+
     try:
-        return json.loads(raw, object_pairs_hook=pairs)
+        return json.loads(raw, object_pairs_hook=pairs, parse_constant=constant)
     except (UnicodeDecodeError, json.JSONDecodeError) as err:
         raise Bad(f"not JSON: {err}") from None
 

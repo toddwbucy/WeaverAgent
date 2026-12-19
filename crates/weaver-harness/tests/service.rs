@@ -818,6 +818,32 @@ fn the_load_names_what_serve_was_handed_and_what_the_enter_carried() {
             "the file is the one the enter named"
         );
         assert_eq!(load["payload"]["composer"]["sha256"], "ef".repeat(32));
+        // **The rollback closes the bracket** (`weaver-admin-Spec` section 6,
+        // checked against the code on 2026-12-19): a load refused after its
+        // `load` leaves `load`, the typed `refusal` and the rollback's forced
+        // `unload`, last. Perturbation: author no `unload` on a rollback, and
+        // the last line is not one.
+        let lines: Vec<serde_json::Value> = held
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("parses"))
+            .collect();
+        let refusal = lines
+            .iter()
+            .position(|event| event["kind"] == "refusal")
+            .expect("the refusal is on the record");
+        let last = lines.last().expect("a last line");
+        assert_eq!(
+            last["kind"], "unload",
+            "the rollback closes the bracket: {held}"
+        );
+        assert_eq!(
+            last["payload"]["forced"], true,
+            "the rollback's unload says forced"
+        );
+        assert!(
+            refusal > 0 && refusal < lines.len() - 1,
+            "load, refusal, unload: {held}"
+        );
         drop(peer);
         drop(ends);
         if let Some(member) = member {

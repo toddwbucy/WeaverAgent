@@ -10,6 +10,7 @@ import hashlib
 import io
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -54,7 +55,7 @@ class Driver(unittest.TestCase):
         argv = ["--set", self.set, "--manifest", self.sha, "--stub", self.stub,
                 "--fixtures", self.fixtures, *more]
         if apply:
-            argv += ["--apply", "--target", "ct@test", "--key", self.key, "--log", self.log]
+            argv += ["--apply", "--target", "op@test", "--key", self.key, "--log", self.log]
         return argv
 
     def main(self, argv):
@@ -122,11 +123,11 @@ class Driver(unittest.TestCase):
         self.assertEqual(self.calls, [])
 
     def test_ssh_checks_the_host_key(self):
-        argv = drive.ssh("ct@test", self.key, "true")
+        argv = drive.ssh("op@test", self.key, "true")
         self.assertIn("StrictHostKeyChecking=yes", argv)
         self.assertIn("BatchMode=yes", argv)
         self.assertEqual(argv[1:3], ["-F", "none"])
-        self.assertEqual(drive.scp_to("ct@test", self.key, ["/a"], "/b")[3:5],
+        self.assertEqual(drive.scp_to("op@test", self.key, ["/a"], "/b")[3:5],
                          ["-F", "none"])
 
     def test_a_clean_run_takes_down_the_stand_ins_last(self):
@@ -170,7 +171,8 @@ class Driver(unittest.TestCase):
         self.assertNotIn("take the stack down", self.done(out))
 
     def test_a_failed_stub_step_still_removes_the_stub(self):
-        self.answer(fail=("spu-stub",))
+        # The lay step's own text: the check before it names the stub's place too.
+        self.answer(fail=("sha256sum < spu-stub",))
         code, out, _ = self.main(self.args(apply=True))
         self.assertEqual(code, 1)
         self.assertEqual(self.done(out)[-4:], ["lay the stub SPU", "take the stack down",
@@ -185,7 +187,7 @@ class Driver(unittest.TestCase):
             os.rename(self.set, os.path.join(self.scratch.name, "h:set"))
             self.answer()
             argv = ["--set", "h:set", "--manifest", self.sha, "--stub", self.stub,
-                    "--fixtures", "h:fixtures", "--apply", "--target", "ct@test",
+                    "--fixtures", "h:fixtures", "--apply", "--target", "op@test",
                     "--key", "key", "--log", "h:rows.log"]
             code, _, err = self.main(argv)
             self.assertEqual(code, 0, err)
@@ -196,11 +198,11 @@ class Driver(unittest.TestCase):
             at = call.index("-F")
             self.assertEqual(call[at + 1], "none", call)
             if call[0] == "ssh":
-                self.assertEqual(call[-2], "ct@test")
+                self.assertEqual(call[-2], "op@test")
                 continue
             ends = [a for a in call[call.index("StrictHostKeyChecking=yes") + 1:]]
             for end in ends:
-                self.assertTrue(end.startswith(("/", "ct@test:")), end)
+                self.assertTrue(end.startswith(("/", "op@test:")), end)
         # The set travels as its tar file, packed beside it, by an absolute path.
         self.assertTrue(any(c[0] == "scp" and c[-1].endswith("/set.tar")
                             and c[-2].startswith(self.scratch.name + os.sep)
@@ -214,6 +216,85 @@ class Driver(unittest.TestCase):
 
     def sh(self, text, cwd):
         return subprocess.run(["sh", "-c", text], cwd=cwd, capture_output=True, text=True)
+
+    def test_a_target_that_already_holds_a_part_is_refused_before_any_is_laid(self):
+        """A stack, stub or stand-in already standing refuses the run before any part
+        is laid, so its take-down removes nothing this run did not lay (CodeRabbit on
+        #844). Perturbation: drop the check, and install-carry's refusal of a standing
+        stack is followed by the take-down's decommission of that stack."""
+        root = os.path.join(self.scratch.name, "root")
+        os.makedirs(root)
+        step = drive.nothing_stands_step(root)
+        self.assertEqual(self.sh(step, root).returncode, 0)
+        for place in ("/etc/weaver/stack", "/opt/weaver/lib", drive.STUB,
+                      *drive.standins.PLACES.values()):
+            at = os.path.join(root, place.lstrip("/"))
+            os.makedirs(os.path.dirname(at), exist_ok=True)
+            open(at, "w").close()
+            said = self.sh(step, root)
+            self.assertEqual(said.returncode, 1, place)
+            self.assertIn("stands on the target already", said.stderr)
+            os.remove(at)
+        self.answer(fail=("stands on the target already",))
+        code, out, err = self.main(self.args(apply=True))
+        self.assertEqual(code, 1)
+        self.assertEqual(self.done(out)[-1], "check nothing the run lays stands")
+        names = self.names(out)
+        self.assertLess(names.index("check nothing the run lays stands"),
+                        names.index("place the stand-ins"))
+
+    def test_a_copy_back_that_fails_still_takes_down(self):
+        """A local error bringing the fixtures back still takes down what was laid
+        (CodeRabbit on #844). Perturbation: copy back outside the guard, and the
+        error escapes with the stack, the stub and the stand-ins standing."""
+        os.makedirs(os.path.join(self.fixtures, "A01-x.ndjson"))
+        self.answer()
+        code, out, err = self.main(self.args(apply=True))
+        self.assertEqual(code, 1)
+        self.assertEqual(self.done(out)[-3:], ["take the stack down", "remove the stub SPU",
+                                               "remove the stand-ins"])
+        self.assertIn("the fixtures could not be brought back", err)
+
+    def test_a_take_down_step_that_cannot_start_leaves_the_others_running(self):
+        self.answer()
+        answered = drive.execute
+
+        def run(argv):
+            if "decommission.sh" in argv[-1]:
+                raise FileNotFoundError("ssh")
+            return answered(argv)
+        drive.execute = run
+        code, out, err = self.main(self.args(apply=True))
+        self.assertEqual(code, 1)
+        self.assertEqual(self.done(out)[-2:], ["remove the stub SPU", "remove the stand-ins"])
+        self.assertIn("'take the stack down' failed", err)
+
+    def test_a_plan_beside_a_set_folder_it_cannot_write_in(self):
+        """A plan makes no folder beside the set, and a run that cannot is refused,
+        not raised (CodeRabbit on #844)."""
+        ro = os.path.join(self.scratch.name, "ro")
+        os.makedirs(os.path.join(ro, "set"))
+        shutil.copyfile(os.path.join(self.set, "MANIFEST"), os.path.join(ro, "set", "MANIFEST"))
+        self.set = os.path.join(ro, "set")
+        self.answer()
+        os.chmod(ro, 0o555)
+        try:
+            code, _, err = self.main(self.args())
+            self.assertEqual((code, err), (0, ""))
+            if os.geteuid() != 0:
+                code, _, err = self.main(self.args(apply=True))
+                self.assertEqual(code, 1)
+                self.assertIn("the set could not be packed", err)
+                self.assertEqual(self.calls, [])
+        finally:
+            os.chmod(ro, 0o755)
+
+    def test_an_account_the_run_writes_itself_is_refused(self):
+        self.answer()
+        argv = [a.replace("op@test", "ct@test") for a in self.args(apply=True)]
+        code, _, err = self.main(argv)
+        self.assertEqual(code, 1)
+        self.assertIn("a word the run itself writes", err)
 
     def test_the_set_is_judged_on_the_target_before_anything_is_placed(self):
         run = os.path.join(self.scratch.name, "run")
@@ -349,6 +430,20 @@ class Driver(unittest.TestCase):
             self.assertNotIn(word, said.stderr)
             with open(os.path.join(run, where), "w") as f:
                 f.write("{}\n")
+        # Each word matches whole (CodeRabbit on #844): an account `ct` is no match
+        # inside `connect`. Perturbation: match substrings, and this refuses.
+        fake = os.path.join(self.scratch.name, "fake-bin")
+        os.makedirs(fake)
+        for name, text in (("id", "echo ct"), ("hostname", "echo h-one")):
+            with open(os.path.join(fake, name), "w") as f:
+                f.write(f"#!/bin/sh\n{text}\n")
+            os.chmod(os.path.join(fake, name), 0o755)
+        with open(os.path.join(run, "fixtures", "A01-x.ndjson"), "w") as f:
+            f.write('{"step":"connect"}\n')
+        said = subprocess.run(["sh", "-c", drive.CLEAN], cwd=run, capture_output=True,
+                              text=True, env={**os.environ, "PATH": fake + ":/usr/bin:/bin",
+                                              "HOME": "/nonexistent-home"})
+        self.assertEqual(said.returncode, 0, said.stderr)
         self.answer()
         _, out, _ = self.main(self.args())
         names = self.names(out)

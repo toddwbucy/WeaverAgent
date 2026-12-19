@@ -1102,8 +1102,8 @@ flow line the worker does not take within 10 seconds closes its intake**, and th
 `end` follows, so no run stands with its `hold` or `go` lost. A line the service had
 read and not yet kept is counted in a `gap` before that `end`, and lines the worker
 wrote that the service had not read are lost.
-Nothing is lost while the service stands, but at an unload that outlasts its deadline
-(section 8.5.5). **A run whose agent's buffer is already past the mark when its intake
+Nothing else is lost while the service stands, but at an unload that outlasts its
+deadline (section 8.5.5). **A run whose agent's buffer is already past the mark when its intake
 opens is held from its start**: the service sends `hold` at once. So is a run whose new,
 smaller size the lines still held already pass, and under `mark_gap` that run's lines
 are dropped until room returns. Its load still writes
@@ -1131,8 +1131,8 @@ only where it fits the size and the room beside what is held for them. An intake
 would not fit is refused `buffer_full` (section 8.2),
 and the load is refused `DescriptorsUnusable` (`weaver-admin-harness-contract` section
 6). An `on_full` change that would not fit is refused `buffer_full` and changes nothing
-until lines are taken (section 8.5.4). An agent's buffer is so at most its size and 64
-KiB.
+until lines are taken (section 8.5.4). An agent's buffer so holds at most 64 KiB more
+than the largest size among the run standing and the runs whose lines are still held.
 
 #### 8.5.3 The exchange
 
@@ -1251,10 +1251,12 @@ new `instance`. The ask runs no root line, and no grant names it.
 - **The service stops or dies** (a crash, a restart, an update): at a stop, the service
   first writes each open run's `end` `stopping` and waits up to 30 seconds for the
   connector to take every line held (`weaver-admin-Spec` section 5), so a connected
-  catcher receives that `end`. Then every line of every
+  catcher that takes every line within those 30 seconds receives that `end`. Then every
+  line of every
   agent not yet taken is lost, and so are the lines the worker had written that the
   service had not read. A run standing loses its sink: its next record fails, and its
-  service ends (`weaver-harness-Spec` section 4). The connector reads a new `instance`,
+  service ends, or, where the service held it, its service ends at the sink's end
+  (`weaver-harness-Spec` section 4). The connector reads a new `instance`,
   whose feeds begin again at 1. Weaver Web knows the old instance's lines after its last
   `taken` are lost. So every loaded agent's run ends unclean at a service stop or
   restart, which reverses #166's guarantee that the service's restart ends no agent

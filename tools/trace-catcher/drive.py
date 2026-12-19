@@ -77,6 +77,8 @@ STUB = STUB_DIR + "/weaver-spu-stub"
 # traceback names carries the target's account.
 RUN_PARENT = "/var/tmp"
 AGENTS = ("cta1", "cta2")
+# The words the run writes itself, as whole words, in what comes back.
+OWN_WORDS = ("ct", *AGENTS)
 # A placeholder model binding: no row of this child loads, and a load names no model
 # file the stub reads.
 PLACEHOLDER = PREFIX + "/models/ct-placeholder.gguf"
@@ -84,9 +86,10 @@ PLACEHOLDER_SHA = hashlib.sha256(b"").hexdigest()
 
 
 # The console and the fixtures leave the target only where neither names its account,
-# its host name or an address of its own.
+# its host name or an address of its own, each matched as a whole word (CodeRabbit on
+# #844): an account `ct` is no match inside `connect`.
 CLEAN = ("for w in \"$(id -un)\" \"$HOME\" \"$(hostname)\" \"$(hostname -s)\" "
-         "$(hostname -I); do if grep -rqF -- \"$w\" rows.log fixtures; then "
+         "$(hostname -I); do if grep -rqwF -- \"$w\" rows.log fixtures; then "
          "echo 'what comes back names the target account, host or address: it stays "
          "there' >&2; exit 1; fi; done")
 
@@ -151,6 +154,11 @@ def judge(args):
             reasons.append("no target: name it with --target or CT_TARGET")
         elif not TARGET.match(args.target):
             reasons.append("the target is not user@host")
+        elif args.target.split("@", 1)[0] in OWN_WORDS:
+            # The run's own words name the run's folder and agents, so the check of
+            # what comes back would find the account in every fixture.
+            reasons.append("the target's account is a word the run itself writes "
+                           f"({', '.join(OWN_WORDS)}): name another")
         if not args.key:
             reasons.append("no key: name it with --key or CT_SSH_KEY")
         elif not os.path.isfile(args.key):
@@ -214,6 +222,8 @@ def steps(args, run, sums):
         ("unpack the set", "lay", ssh(t, k, f"cd {run} && {unpack_step()}")),
         ("check the bundle and the set", "lay",
          ssh(t, k, f"cd {run} && {check_step(args.manifest)}")),
+        ("check nothing the run lays stands", "lay",
+         ssh(t, k, f"sudo sh -c {q(nothing_stands_step())}")),
         ("place the stand-ins", "stand-ins",
          ssh(t, k, f"cd {run} && sudo sh stand-ins/place.sh")),
         ("install the carry set", "stack",
@@ -229,6 +239,21 @@ def steps(args, run, sums):
         ("bring the console back", "back", scp_from(t, k, f"{run}/rows.log", args.log or
                                                     "<log>")),
     ]
+
+
+def nothing_stands_step(root="/"):
+    """The shell text, run as root, that refuses where the target already holds what
+    the run lays: a stack (its record, its configuration or the prefix's bin, lib or
+    deploy), the stub SPU or a stand-in. **It runs before any part is laid**, so a
+    refusal takes nothing down (CodeRabbit on #844): a part's step that refused for
+    what stood would otherwise be taken down as laid, the stack's by a decommission
+    of a stack this run never installed."""
+    places = ["/etc/weaver/stack", "/etc/weaver/admin", *(f"{PREFIX}/{p}" for p in
+              ("bin", "lib", "deploy")), STUB, *standins.PLACES.values()]
+    places = [os.path.join(root, p.lstrip("/")) for p in places]
+    return ("for p in " + " ".join(shlex.quote(p) for p in places) + "; do "
+            "if [ -e \"$p\" ] || [ -L \"$p\" ]; then echo \"$p stands on the target "
+            "already: the run lays nothing over it\" >&2; exit 1; fi; done")
 
 
 def check_step(manifest):
@@ -320,11 +345,14 @@ def main(argv=None):
                 reasons.append(f"the bundle could not be staged: {err}")
         if not sums:
             sums = {name: "<sha256>" for name in standins.PLACES}
-        # Beside the set, on its own disk: the tar file is as large as the set.
-        set_dir = tempfile.TemporaryDirectory(prefix="ct-set-",
-                                              dir=os.path.dirname(args.set.rstrip("/")))
+        # Beside the set, on its own disk: the tar file is as large as the set. Made
+        # only where the run acts, and inside the guard (CodeRabbit on #844), so a
+        # plan, or a set folder that cannot be written beside, refuses cleanly.
+        set_dir = None
         if args.apply and not reasons:
             try:
+                set_dir = tempfile.TemporaryDirectory(
+                    prefix="ct-set-", dir=os.path.dirname(args.set.rstrip("/")))
                 args.set_tar = os.path.join(set_dir.name, "set.tar")
                 set_archive(args.set, args.set_tar)
             except (OSError, tarfile.TarError) as err:
@@ -342,7 +370,7 @@ def main(argv=None):
             print("".join(f"    | {line}\n" for line in text.splitlines()), end="")
         for reason in reasons:
             print(f"refused: {reason}", file=sys.stderr)
-        if reasons or not args.apply:
+        if set_dir is not None and reasons:
             set_dir.cleanup()
         if reasons:
             return 1
@@ -358,46 +386,65 @@ def main(argv=None):
 def act(args, run, sums, plan):
     """Run `plan`, bring the fixtures back and take down what was laid."""
     stage_dir = args.stage
-    laid, failed, rows_rc = set(), None, None
-    for name, part, argv_ in plan:
-        print(f"== {name}", flush=True)
-        # A part is laid before its step runs, so a step that fails part way
-        # still has its take-down, which removes only what it laid.
-        if part in ("stand-ins", "stack", "stub"):
-            laid.add(part)
-        code = execute(argv_).returncode
-        if part == "rows":
-            # A row that fails is the run's result, not the driver's: the
-            # fixtures still come back.
-            rows_rc = code
-            continue
-        if code != 0:
-            failed = name
-            break
-    back = os.path.join(stage_dir, "back")
-    if os.path.isdir(back):
-        os.makedirs(args.fixtures, exist_ok=True)
-        for name in sorted(os.listdir(back)):
-            if name.endswith(".ndjson"):
-                shutil.copyfile(os.path.join(back, name),
-                                os.path.join(args.fixtures, name))
-                print(f"fixture   {name}")
+    laid, failed, rows_rc, copy_failed = set(), None, None, None
+    # **The take-down runs whatever the steps and the copy back raise**
+    # (CodeRabbit on #844): a local error that escaped here left what was laid
+    # standing on the target.
+    try:
+        for name, part, argv_ in plan:
+            print(f"== {name}", flush=True)
+            # A part is laid before its step runs, so a step that fails part way
+            # still has its take-down, which removes only what it laid.
+            if part in ("stand-ins", "stack", "stub"):
+                laid.add(part)
+            code = run_step(argv_)
+            if part == "rows":
+                # A row that fails is the run's result, not the driver's: the
+                # fixtures still come back.
+                rows_rc = code
+                continue
+            if code != 0:
+                failed = name
+                break
+        back = os.path.join(stage_dir, "back")
+        if os.path.isdir(back):
+            os.makedirs(args.fixtures, exist_ok=True)
+            for name in sorted(os.listdir(back)):
+                if name.endswith(".ndjson"):
+                    shutil.copyfile(os.path.join(back, name),
+                                    os.path.join(args.fixtures, name))
+                    print(f"fixture   {name}")
+    except OSError as err:
+        copy_failed = str(err)
     if rows_rc is not None:
         print(f"rows      exit {rows_rc}")
-    if args.keep and failed is None:
+    if args.keep and failed is None and copy_failed is None:
         print("kept: the stack, the stub SPU and the stand-ins stand on the target")
         return 0 if rows_rc == 0 else 1
     down_failed = []
     for name, argv_ in take_down(args, run, sums, laid):
         print(f"== {name}", flush=True)
-        if execute(argv_).returncode != 0:
+        if run_step(argv_) != 0:
             down_failed.append(name)
+    if copy_failed:
+        print(f"refused: the fixtures could not be brought back: {copy_failed}",
+              file=sys.stderr)
     if failed:
         print(f"refused: the step '{failed}' failed", file=sys.stderr)
     for name in down_failed:
         print(f"refused: the take-down step '{name}' failed; what it removes may "
               f"stand on the target", file=sys.stderr)
-    return 1 if failed or down_failed or rows_rc != 0 else 0
+    return 1 if failed or copy_failed or down_failed or rows_rc != 0 else 0
+
+
+def run_step(argv):
+    """One step's exit status, 127 where its command could not be started, so one
+    step that cannot start fails as a step and the take-down's others still run."""
+    try:
+        return execute(argv).returncode
+    except OSError as err:
+        print(f"the command could not be started: {err}", file=sys.stderr)
+        return 127
 
 
 if __name__ == "__main__":

@@ -11,8 +11,10 @@
 //! through a socket pair. The serve loop keeps the flag and authors the
 //! `fault` for a line that is neither, the record having one writer.
 //!
-//! **The sink's end changes nothing here**: the thread ends at it, and the
-//! next record's write fails, which the record's latch meets (section 4).
+//! **The sink's end** ends the thread. While the flag is clear, the next
+//! record's write fails, which the record's latch meets; **while it is set,
+//! service ends at the end itself** (section 4), since no `go` can follow it
+//! and a held run writes no record that would meet the latch.
 
 use std::io::{Read, Write};
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
@@ -73,6 +75,11 @@ impl Flow {
     /// ended, so an ended reader's hangup cannot spin the wait.
     pub(crate) fn wake_fd(&self) -> Option<BorrowedFd<'_>> {
         (!self.ended).then(|| self.wake.as_fd())
+    }
+
+    /// Whether the reader has ended: the sink's end, read by a take.
+    pub(crate) fn ended(&self) -> bool {
+        self.ended
     }
 
     /// Every line read since the last take, in the order the service sent
