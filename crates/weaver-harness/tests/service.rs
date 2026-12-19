@@ -832,9 +832,18 @@ fn the_load_names_what_serve_was_handed_and_what_the_enter_carried() {
             .position(|event| event["kind"] == "refusal")
             .expect("the refusal is on the record");
         let last = lines.last().expect("a last line");
-        assert_eq!(last["kind"], "unload", "the rollback closes the bracket: {held}");
-        assert_eq!(last["payload"]["forced"], true, "the rollback's unload says forced");
-        assert!(refusal > 0 && refusal < lines.len() - 1, "load, refusal, unload: {held}");
+        assert_eq!(
+            last["kind"], "unload",
+            "the rollback closes the bracket: {held}"
+        );
+        assert_eq!(
+            last["payload"]["forced"], true,
+            "the rollback's unload says forced"
+        );
+        assert!(
+            refusal > 0 && refusal < lines.len() - 1,
+            "load, refusal, unload: {held}"
+        );
         drop(peer);
         drop(ends);
         if let Some(member) = member {
