@@ -239,7 +239,7 @@ fact does not move the lane.
 
 **The clippy gate is the crate touched, not the workspace.** A crate that fails under
 `-D warnings` does not compile, so its dependents are not linted at all and a
-`--workspace` run answers a smaller question than ten per-crate runs. Issue #471 in
+`--workspace` run answers a smaller question than one run per crate. Issue #471 in
 the monorepo was the register of per-crate counts; counts are per box and none is
 written here.
 
