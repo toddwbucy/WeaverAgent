@@ -20285,7 +20285,8 @@ class EngineLibrariesTests(unittest.TestCase):
         mktemp under an exit trap, calls `engine_out` once and removes the
         file, judges the engine's configure cache through
         `engine_without_https` once, between naming the output directory and
-        taking its lib/, and sets the OpenSSL variable nowhere itself, places
+        taking its library directory through `engine_lib_dir` once, and sets
+        the OpenSSL variable nowhere itself, places
         every library through `install_library`, checks the SPU through
         `spu_ldd` and `engine_resolved` and runs no bare ldd, judges the CUDA
         directory before it writes the entry, and lists no `build/`
@@ -20298,7 +20299,7 @@ class EngineLibrariesTests(unittest.TestCase):
             with self.subTest(script=name):
                 self.assertIn('source "$REPO/deploy/engine-libraries.sh"', text)
                 for defined in ("engine_out() {", "loader_dir() {", "install_library() {", "spu_ldd() {",
-                                "engine_resolved() {", "engine_without_https() {"):
+                                "engine_resolved() {", "engine_without_https() {", "engine_lib_dir() {"):
                     self.assertNotIn(defined, text)
                 for constant in ("ENGINE_CRATE=", "LIB_GLOBS=", "LDSO_CONF=", "CUDA_LIB_DIR="):
                     self.assertNotRegex(text, rf"(?m)^\s*{constant}")
@@ -20308,7 +20309,10 @@ class EngineLibrariesTests(unittest.TestCase):
                 check = 'engine_without_https "$SYS_OUT"\n'
                 self.assertEqual(text.count(check), 1)
                 self.assertLess(take, text.index(check))
-                self.assertLess(text.index(check), text.index('SYS_OUT="$SYS_OUT/lib"\n'))
+                libdir = 'engine_lib_dir "$SYS_OUT"\nSYS_OUT=$ENGINE_LIB\n'
+                self.assertEqual(text.count(libdir), 1)
+                self.assertLess(text.index(check), text.index(libdir))
+                self.assertNotIn('"$SYS_OUT/lib"', text)
                 self.assertNotRegex(text, r"(?m)^[^#\n]*CMAKE_DISABLE_FIND_PACKAGE_OpenSSL")
                 self.assertEqual(text.count('BUILD_MESSAGES=$(mktemp "${BUILT%/release}/weaver-deploy-messages-XXXXXX")'), 1)
                 self.assertEqual(text.count("""trap 'rm -f -- "$BUILD_MESSAGES"' EXIT"""), 1)
