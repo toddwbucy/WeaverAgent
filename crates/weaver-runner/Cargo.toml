@@ -1,0 +1,28 @@
+[package]
+name = "weaver-runner"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "The gate's first registered tool: runs the agent's Python and writes its files, under its own account"
+
+# One library and one binary, per weaver-runner-Spec section 1: the binary
+# parses the vector and calls the library, so the integration tests drive the
+# code the binary runs. admin's start step stands it (weaver-admin-Spec
+# section 6); no crate links it.
+[lib]
+name = "weaver_runner"
+path = "src/lib.rs"
+
+[[bin]]
+name = "weaver-runner"
+path = "src/main.rs"
+
+# Three normal dependencies and no weaver-* crate, per weaver-runner-Spec
+# section 1: the runner speaks weaver-gate-runner-contract's own lines, not the
+# interior's wire. Which OS calls nix makes, and the raw calls beside it, are
+# that section's list. tests/manifest.rs pins this set.
+[dependencies]
+serde_json.workspace = true
+nix = { version = "0.31", features = ["socket", "fs", "process", "user", "poll", "signal", "resource"] }
+sha2 = "0.10"
