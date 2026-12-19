@@ -170,7 +170,8 @@ ruling of 2026-08-26, and on this channel's own end.** The property rides the ha
 rather than the thing it opens, so **a receiver that does not ask for it at the moment
 of receipt accepts a handle its children will inherit**, and every child process a tool
 call spawns from that point holds a writable
-handle to the trace. Admin can open the file correctly and still lose the property at
+handle to the trace. Admin can open the sink's connection correctly and still lose the
+property at
 the receive, so the obligation is the receiver's in section 5 rather than
 the sender's. This channel's own handles are the simple case since the
 inversion: the listener and every accepted connection are created after the

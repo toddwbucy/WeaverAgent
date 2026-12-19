@@ -2317,9 +2317,9 @@ cases.
 
 **`install-state` is `seed` renamed**, on the operator's ruling of 2026-12-11, "Seed is
 renamed Install state". The old word `seed` stays an alias of `install-state` while the
-service speaks version 8, 9 or 10: the same verb, the same input and the same answers,
+service speaks version 8 to 11: the same verb, the same input and the same answers,
 reached by its own fixed line, which an operator's rule grants beside
-`install-state`'s. The act that opens version 11 removes it
+`install-state`'s. Its removal moves to a later version, not yet named
 (`weaver-admin-operator-contract` section 8.16). The
 binding `Seeding` and the answers `PromptSeeded` and `StateSeeded` keep their names in
 this act.
@@ -5169,7 +5169,8 @@ judgment with no link followed, judged on that descriptor a directory owned by u
 mode `0710` exactly and grouped to the state group `weaver-<agent>-state`, judged by
 name, on the operator's ruling of 2026-10-08 on #1, which supersedes that day's earlier
 `0711`: passage by name and no listing for the state group alone, which the member holds
-as its primary group and the operator and the connector join, and nothing for the
+as its primary group and the operator and the box's weaver-admin account join, and
+nothing for the
 agent's own uid, which holds neither the state group nor the access group, so section
 4's denial of the territory to the agent's uid holds; and carrying no access-control
 entry beyond its mode. **The wall is each file's own mode, and no access-control entry

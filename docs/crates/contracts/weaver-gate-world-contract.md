@@ -325,7 +325,7 @@ of the gate.
 
 **They add no draw either**, because neither is a vocabulary definition. The
 floor holds them as identifier choices whose representation carries no
-vocabulary weight, per `weaver-types-Spec` section 11, and a satellite of that
+vocabulary weight, per `weaver-types-Spec` section 6, and a satellite of that
 kind takes no node, so there is nothing here for a `draws` edge to point at.
 The claim is about the graph and nothing else: these identifiers do cross this
 boundary, which is what section 3 records.

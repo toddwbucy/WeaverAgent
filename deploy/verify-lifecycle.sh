@@ -924,7 +924,7 @@ step_1() {
   want "$T root:$AU-state 710 directory; state/ $AU-state:$AU-state 700; save-points/ root:$AU-admin 750; no trace.ndjson; agent.toml and system-prompt.md root:$AU-admin 640"
   want "$F root:root 755 holding the territory and the home; $H $AU:$AU 2750; $R root:root 755 with every key root:root 644; $RULE root:root 440"
   want "no access entry on the territory, save-points/ or the declaration"
-  want "territory names $T, operator is $OPERATOR_UID, no roles.toml; the rule grants $ADMIN_ACCOUNT the operator's sixteen lines"
+  want "territory names $T, operator is $OPERATOR_UID, no roles.toml; the rule grants $ADMIN_ACCOUNT the operator's twenty-three lines, eight of them checked"
   want "the declaration's allowed-uids names $GATECON's uid alone"
   want "$AU cannot pass the territory; $AU-state cannot read the declaration"
   [ "$APPLY" -eq 1 ] || return 0

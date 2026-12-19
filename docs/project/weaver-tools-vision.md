@@ -488,14 +488,16 @@ with the care a contract takes.
 **Three gates stand between a person and a verb, and each is its own party's.**
 WeaverWeb authenticates the person and decides, in its own IAM, what that person may ask
 of which agent, and it records the person in its own audit. admin-con maps WeaverWeb's
-abstract verb to one of the agent's fixed `weaver-admin <verb> <agent>` command lines,
-so no command crosses a wire, and runs it with `sudo -n` through a strict sudo rule the
-operator installs as the box's own boundary: it names the box's admin-con account,
-grants only that agent's lines its role allows, and takes nothing from the caller, no
-argument, no environment and no standard input ("the box decides", weaver-admin-Spec
-section 2). The connector's ceiling is the rule's lines, which it reads with `sudo -n
--l` and never writes. The observer role's rule grants `show`, and the operator role's
-adds `validate`, `load`, `unload`, `stop`, `save-point`, `restore` and `force-unload`. A
+abstract verb to an ask of the box's `weaver-admin` service, so no command crosses a
+wire. The service maps the ask to one of the agent's fixed `weaver-admin <verb> <agent>`
+command lines and runs it with `sudo -n` through a strict sudo rule the operator
+installs as the box's own boundary: it names the box's weaver-admin account, grants only
+that agent's lines its role allows, and takes nothing from the caller, no argument, no
+environment and no standard input ("the box decides", weaver-admin-Spec section 2). The
+service's ceiling is the rule's lines, which it reads with `sudo -n -l` and never
+writes. This is the account model of the operator's rulings of 2026-11-26. The observer
+role's rule grants `show`, and the operator role's adds `validate`, `load`, `unload`,
+`stop`, `save-point`, `restore` and `force-unload`. A
 compromised server or connector reaches no further than the lines the rules grant, at
 most the lifecycle of every agent on its box, which is the console's reach
 (weaver-admin-Spec section 2). **The person never reaches admin**: where the connector

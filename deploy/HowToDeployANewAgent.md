@@ -54,7 +54,7 @@ table.
 | The box's gate-con account, gate-con's service user, one per box | `weaver-gatecon`, no home | system user below `UID_MIN`, nologin, its own primary group shared with no other account; laid by the first create-agent run that finds it absent and judged by its shape by every later one; holds each agent's gate group `weaver-<name>-gate` for the gate's door, and no agent's own group and no state or access group; the one uid each new agent's access rule names |
 | The box's weaver-admin account, `weaver-admin-service`'s service user, one per box | `weaver-admin`, no home | system user below `UID_MIN`, nologin, its own primary group shared with no other account; laid and judged as gate-con's is; holds each agent's state group for passage and access group for reading, and no agent's own group; the account each agent's sudo rule names; the service it runs is the trace's custodian, holding each agent's record in RAM until Weaver Web has stored it (`weaver-admin-operator-contract` section 8.5) |
 | The box's admin-con account, admin-con's service user, one per box | `weaver-admincon`, no home | system user below `UID_MIN`, nologin, its own primary group shared with no other account; laid and judged as gate-con's is; holds its own group alone, no rule and no reader role; it asks `weaver-admin-service` on the service's socket (`weaver-admin-operator-contract` section 8) |
-| Territory | `<agent-directory>/<name>/weaver-<name>/`, in the agent's folder | root:weaver-<name>-state 0710, not setgid: the state group passes to what stands in it by name, which the member holds as its own and the operator and the box's admin-con account join; the agent's own uid passes not; none lists; the files' own modes are the wall beneath, and no access entry is set |
+| Territory | `<agent-directory>/<name>/weaver-<name>/`, in the agent's folder | root:weaver-<name>-state 0710, not setgid: the state group passes to what stands in it by name, which the member holds as its own and the operator and the box's weaver-admin account join; the agent's own uid passes not; none lists; the files' own modes are the wall beneath, and no access entry is set |
 | State room (agents with a store) | `<territory>/state/`, where the member writes its save points | member 0700, unreachable by the agent's uid |
 | Declaration | `<territory>/agent.toml` | root:weaver-<name>-admin 0640, written by create-agent as root; you edit it with `sudoedit`, and admin refuses any other owner, group or mode |
 | Prompt draft | `<territory>/system-prompt.md` | root:weaver-<name>-admin 0640, written by create-agent; you read it through the access group and install it from a root shell with admin's `install-state`, while the agent is unloaded (section 4) |
@@ -642,8 +642,9 @@ sudo cat -- "$T/system-prompt.md" \
 | sudo "$ADMIN" install-state $N
 ```
 
-`install-state` is `seed` renamed, and `seed` stays its alias until the service's
-version 10: the same verb under either word, whose records name the word typed.
+`install-state` is `seed` renamed, and `seed` stays its alias: the same verb under
+either word, whose records name the word typed. `seed`'s removal moves to a later
+version of the service, not yet named.
 
 It answers `{"kind":"prompt_seeded","sha256":...,"bytes":...,"save_point":...}`: the
 prompt's digest and size and the save point now the manifest's latest. The prompt is at
@@ -853,11 +854,12 @@ weaver-admin ALL=(root) NOPASSWD: /opt/weaver/bin/weaver-admin show <name>, /opt
 ```
 
 That is the operator role's twenty-three lines, `seed` staying as `install-state`'s
-alias until the service's version 10. The observer role's rule grants `show`,
-`read-loop`, `read-prompt` and `list-save-points` alone, and never `seed`,
-`install-state`, `lay-schema`, `check-model`, `release-turn`, `refuse-turn`,
-`install-tables`, `set-conversation` or `remove-loop`. Each grant is one fixed command
-line, so the service can pass no argument of its own, and it runs them with `sudo -n`.
+alias, whose removal moves to a later version of the service, not yet named. The
+observer role's rule grants `show`, `read-loop`, `read-prompt` and `list-save-points`
+alone, and never `seed`, `install-state`, `lay-schema`, `check-model`, `release-turn`,
+`refuse-turn`, `install-tables`, `set-conversation` or `remove-loop`. Each grant is one
+fixed command line, so the service can pass no argument of its own, and it runs them
+with `sudo -n`.
 **The `load` line stands as an operator's load does**: admin's start step moves it out
 of the service's unit into the agent's own scope (`weaver-admin-Spec` section 6.1). The
 service's restart still ends every loaded agent's run, since the service holds each

@@ -47,7 +47,9 @@ question and a run-scoped monotonic reading for interval measurement. The two
 are not interchangeable and neither answers the other's question, which is why
 there is no single occurrence time.
 
-**The closed kind set.** Twenty-four kinds, flat, every one recorded when it occurs: the
+**The closed kind set.** Thirty-six kinds in `weaver-trace-Spec` section 3, thirty-five
+in the code, where `state.filtered` is specified and not yet built; flat, every one
+recorded when it occurs: the
 run brackets and the session close, the turn brackets, the four conversation messages,
 the tool brackets, the decode boundary with its measurement, the classify pair, the
 context edits - flush and elision, each carrying the resident counts either side - the
