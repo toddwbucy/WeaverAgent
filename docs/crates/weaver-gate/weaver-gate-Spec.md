@@ -282,7 +282,7 @@ The dumpable flag is cleared and the channel end is set close-on-exec, both
 sets and never checks, per charter section 7 and the set-not-check rule of
 `weaver-organ-channel` section 2. **Close-on-exec answers a planned fork and
 not only a compromise's exec.** This crate forks and execs a shell at every
-invocation of the one tool it holds, per section 8, so without the flag
+invocation of the shell, per section 8, so without the flag
 descriptor 3 - the channel to the harness - is inherited by a child process
 running a command the model chose, which is the adversary the whole boundary
 is built against handed the interior's own handle. An earlier form of this
@@ -1399,9 +1399,10 @@ Each names what settles it, and none is this Spec's to settle alone.
 
 Landed by the tool boundary ruling of 2026-08-18, against the amended
 `weaver-harness-gate-contract` section 2 and the charter's amended election.
-This crate holds one tool, the shell, and holds it as its own verb rather
-than as a table's member: the execution exchange resolves against that one
-name directly, and a name that is not the shell's refuses by name, never a
+This crate holds the shell as its own verb rather than as a table's member,
+and beside it the runner's two tools, which it dials rather than forks (section
+8.2, `weaver-gate-runner-contract`): the execution exchange resolves against
+those three names directly, and any other name refuses by name, never a
 nearest match. **The shell is offered only where the declaration elects it**
 (#29, the operator's rulings of 2026-10-15): the raise instruction carries the
 shell's grant where `tool-set` names `sh`, and with no grant this crate holds no
@@ -1726,3 +1727,78 @@ the shell is granted, so a command's temporaries land inside the wall rather tha
 busybox file, no entry for the interpreter, rebuilt by admin's start step at every load
 and removed at the run end. It is `PATH` and a listing, and the wall does not depend on
 it.
+
+### 8.2 The runner's execution
+
+**This crate holds the runner's two tools, `run_python` and `write_file`, and executes
+neither itself** (`weaver-gate-runner-contract` sections 1 and 2): it dials the runner,
+a registered service admin's start step stands under the runner's own account, once for
+each call, and carries the answer back on the execution exchange of
+`weaver-harness-gate-contract` section 2. **The two are offered only where the
+declaration elects them**: the raise instruction carries the runner's grant where
+`tool-set` names `run_python` or `write_file` (`weaver-types-Spec` section 2), and a
+call of either with no grant refuses by name with nothing sent, as the shell does with
+no grant. Each is offered where `tool-set` names it, and a name `tool-set` leaves out
+refuses by name though the other is granted.
+
+**The grant names four facts, each a deployment fact admin authors** (contract section
+9): the runner's socket, `runner.sock` in `runner/` in the agent's run directory
+(contract section 1); the runner's uid, `weaver-<agent>-runner`'s; the pinned
+interpreter's path; and the capture bound (contract section 4), from which this crate
+derives the answer bound. This crate reads no admin root, so the four reach it here or
+nowhere, as the shell's paths do.
+
+**The dial, per call** (contract section 1):
+
+1. This crate makes the call's `id`, 16 lowercase hexadecimal characters, and connects
+   to the grant's socket. No socket, or a connect refused, answers the call `Errored`
+   `runner_unreachable`, and nothing ran.
+2. It reads the peer's credentials by `SO_PEERCRED` before it writes a byte. A peer
+   whose uid is not the grant's answers the call `Errored` `runner_untrusted`, the
+   connection closed with nothing sent. The uid names the runner because the runner
+   listens only after its drop, only root and the runner's uid can make an entry in
+   `runner/`, and a request's code is granted nothing beneath it (contract section 1).
+3. It writes the one request line, `run_python` or `write_file` with the call's
+   `timeout_ms`, and reads one answer line. A cancel or the unload's interrupt
+   (`ToolInterrupt`) inside the call is sent as the one cancel line, `by` `cancel` or
+   `unload`, for a `run_python` alone; a cancel for a `write_file` is not sent
+   (contract section 5).
+
+**The answers carried** (contract section 3). The runner's `result`, `refused`,
+`errored` and `killed` cross as the exchange's `Result`, `Refused`, `Errored` and
+`Killed` with the runner's words and members as it sent them, this crate reading the
+line's shape and never its content. `killed`'s `by` is the clock, the cancel or the
+unload, as the shell's is. **No answer is a `Result` unless the runner said `result`.**
+
+**The answer bound**: four times the capture bound and 64 KiB, one answer line as this
+crate reads it (contract section 4). A line past it, or out of the contract's shape, is
+a loss.
+
+**The loss** (contract section 7). The runner is lost when it closes the connection
+before its answer, sends a line past the answer bound or out of shape, or sends nothing
+until 20 seconds past the call's clock, or past the cancel where one was sent first
+(contract section 5). The request it held may still run, so this crate answers nothing
+until everything the runner started is gone:
+
+1. It writes `cgroup.kill` of the runner's whole cgroup, beneath the handle on that
+   cgroup the worker hands it at its fork (`weaver-harness-Spec` section 2.2,
+   `weaver-admin-Spec` section 6.1). The agent's group, `weaver-<agent>`, holds that
+   one file, and the runner's account does not.
+2. It waits for the cgroup's `cgroup.events` to read `populated 0`, within 10 seconds,
+   so the call completes by its deadline, the clock plus the containment bound.
+3. It answers the call `Errored` `runner_lost`. The outcome is indeterminate, and the
+   call is never re-run automatically.
+4. It answers every later call of the load `Errored` `runner_unreachable`, and writes
+   one line naming the loss to the worker's log. The runner is not stood again within
+   the load.
+
+**Where it cannot contain the loss**, its write of `cgroup.kill` failing or the cgroup
+not empty within the 10 seconds, it exits with the call unanswered, as for a shell it
+cannot contain (section 8). The harness closes the call `Killed { by: fault }`, and the
+worker's kill and wait reach the runner's cgroup as they reach `tools/`
+(`weaver-admin-Spec` section 6.1).
+
+**The deadline holds by construction** (contract section 5): the runner's own ending
+takes at most 15 of the 20 seconds, this crate's kill at a loss at most 10 more, so an
+answered call completes by the clock plus the 30-second containment bound, and a gate
+that cannot contain exits by it.

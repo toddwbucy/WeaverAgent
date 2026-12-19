@@ -488,8 +488,13 @@ end, at 4**: a handle on the agent's `tools/` cgroup (`weaver-admin-Spec` sectio
 resolves by path again, the territory's descriptor route (`weaver-admin-Spec` section
 9). It crosses the gate's exec as the ends do, its flag cleared by the same placement,
 and beneath it the gate opens `tools/`'s files, each shell's child moving itself into
-`tools/` through it before its exec (`weaver-gate-Spec` section 8). **A worker that cannot
-open or judge it stands no gate**: the gate's arm of the enter refuses
+`tools/` through it before its exec (`weaver-gate-Spec` section 8). **Where the enter
+carries the runner's grant, a second handle follows at 5**: the runner's cgroup
+`runner/` (`weaver-admin-Spec` section 6.1, `weaver-gate-runner-contract` section 7),
+opened and judged the same way, beneath which the gate kills the runner whole at a loss
+(`weaver-gate-Spec` section 8.2), and the worker kills it beside `tools/` when it reads
+the gate's death. **A worker that cannot open or judge either stands no gate**: the
+gate's arm of the enter refuses
 `BoundaryUnverified`, wrapped `OrganRefused` in the aggregate (section 3, the enter),
 and the load rolls back. Until the decoder cut of 2026-08-02 an organ held
 one end and this paragraph named one number, and the SPU's second channel is
