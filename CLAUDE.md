@@ -250,8 +250,9 @@ never above a Spec or a live run, until the repository is locked down (the opera
 word of 2026-10-15). sqlite is the state engine. postgres is
 removed (#1, reversing #38, and #85): the scripts neither build nor provision it, and
 `create-agent.sh`'s `--engine` defaults to sqlite and refuses an engine this build does
-not provide. `create-agent.sh` lays each territory out by group,
-with the trace in its own group (#56); small fixes are #39. The scripts are
+not provide. `create-agent.sh` lays each territory out by group and lays no
+trace file or trace group, since the record streams to the weaver-admin
+service's intake; small fixes are #39. The scripts are
 `bootstrap-stack.sh`, `update-stack.sh`, `create-agent.sh`, `verify-load.sh`,
 `decommission.sh`, and `deploy/turn.py <agent> "<text>"` sends one turn through a
 loaded agent's gate as the operator's uid with no sudo. **The system prompt is
