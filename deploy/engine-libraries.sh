@@ -4,7 +4,8 @@
 # check them, stated once.
 
 # **The engine's shared objects.** llama-cpp-sys-2 builds them into its own
-# `out/lib` under the target's `build/` directory, each versioned file beside
+# `out/lib` or `out/lib64` under the target's `build/` directory, whichever
+# its cmake configure names (`engine_lib_dir`), each versioned file beside
 # its SONAME link and its bare link; the copies at the target root are bare
 # links that dangle. The versioned names carry the engine's build number, so
 # a moved pin installs new names. The members carry no RUNPATH and name the
@@ -202,6 +203,25 @@ print(out)' "$2" "$id" "$3"
 engine_without_https() {
   grep -Eqx 'CMAKE_DISABLE_FIND_PACKAGE_OpenSSL:[A-Z]+=ON' -- "$1/build/CMakeCache.txt" 2>/dev/null \
     || die "the engine's configure cache at $1/build/CMakeCache.txt does not turn its OpenSSL lookup off, so a build in this target configured it before the stack built the engine without HTTPS, and the engine's build script does not rerun when that setting changes (deploy/engine-libraries.sh). Build into a fresh CARGO_TARGET_DIR, or remove it with 'cargo clean --release -p $ENGINE_CRATE --locked', which removes every build of the engine in this target, those of every checkout sharing it included"
+}
+
+# engine_lib_dir OUT: sets ENGINE_LIB to the directory of the engine's
+# shared objects under its out_dir OUT, `lib` or `lib64`, and refuses
+# through the sourcing script's `die` unless exactly one of the two is a
+# directory. cmake's install directory decides which: since the llama.cpp
+# v1.1.1 pin (llama-cpp-sys-2 0.1.162) a Fedora build lays `lib64`, and the
+# crate's own build script reads both. Both standing is a configure the
+# script cannot tell apart, and neither is a build that installed nothing.
+engine_lib_dir() {
+  local lib=0 lib64=0
+  [ ! -d "$1/lib" ] || lib=1
+  [ ! -d "$1/lib64" ] || lib64=1
+  case "$lib$lib64" in
+    10) ENGINE_LIB=$1/lib ;;
+    01) ENGINE_LIB=$1/lib64 ;;
+    11) die "the engine's output directory $1 holds both lib/ and lib64/, so which of them the build installed its engine libraries into is unknown. Build into a fresh CARGO_TARGET_DIR" ;;
+    *) die "the engine's output directory $1 names neither lib/ nor lib64/, so the build installed no engine libraries" ;;
+  esac
 }
 
 # install_library FROM TO: places one engine library as root's. A link is

@@ -1201,8 +1201,14 @@ elif name == 'cargo':
         # The engine's out/lib as llama-cpp-sys-2 lays it out: each versioned
         # file beside its SONAME link and its bare link, and what the globs
         # leave behind. ENGINE_BUILD names the build, so a test can move it.
+        # ENGINE_LIBDIR names the directory cmake installed into: lib (the
+        # default), lib64 (a Fedora build since the v1.1.1 pin), both (lib64
+        # laid and an empty lib beside it) or none (neither, the libraries
+        # under another name).
         out = target / 'release' / 'build' / 'llama-cpp-sys-2-fixture' / 'out'
-        lib = out / 'lib'
+        libdir = os.environ.get('ENGINE_LIBDIR', 'lib')
+        lib = out / {'lib': 'lib', 'lib64': 'lib64', 'both': 'lib64', 'none': 'libother'}[libdir]
+        if libdir == 'both': (out / 'lib').mkdir(parents=True)
         (lib / 'cmake').mkdir(parents=True)
         (lib / 'pkgconfig').mkdir()
         # libllama-common is the engine's shared `common` library, which a
@@ -7779,6 +7785,63 @@ esac
         self.assertIn("CMAKE_DISABLE_FIND_PACKAGE_OpenSSL:UNINITIALIZED=ON\n", self.engine_cache().read_text())
         self.assertNotIn("configure cache", result.stderr)
         self.assertIn('release/worker was not built', result.stderr)
+
+    def test_both_scripts_take_the_engine_from_lib64_where_cmake_laid_it(self):
+        """**The engine's libraries are read from out/lib or out/lib64,
+        whichever the build laid** (deploy/engine-libraries.sh,
+        `engine_lib_dir`): since the llama.cpp v1.1.1 pin a Fedora build's
+        cmake installs into lib64, and both scripts refused every build there.
+        update-stack plans from out/lib64 and its --install places each file
+        from there; bootstrap's carry set is written with the engine's
+        libraries from there. Perturbation: append /lib alone in either
+        script, as before, and its lib64 build refuses."""
+        self.env["ENGINE_LIBDIR"] = "lib64"
+        target = self.root / 'target with "quotes"'
+        out = target / "release" / "build" / "llama-cpp-sys-2-fixture" / "out" / "lib64"
+        result = self.run_script("update-stack.sh")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"  engine out    {out}\n", result.stdout)
+        shutil.rmtree(target)
+        self.log.unlink(missing_ok=True)
+        result = self.library_install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(["sudo", "install", "-o", "root", "-g", "root", "-m", "0755", "--",
+                       str(out / "libllama.so.0.0.1"), str(self.lib_dir / "libllama.so.0.0.1")],
+                      self.calls())
+        shutil.rmtree(target)
+        self.log.unlink(missing_ok=True)
+        result = self.carry("set-lib64", ENGINE_LIBDIR="lib64")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"engine out    {out}\n", result.stdout)
+        self.assertEqual((self.sets / "set-lib64" / "lib" / "libllama.so.0.0.1").read_text(),
+                         (out / "libllama.so.0.0.1").read_text())
+
+    def test_both_scripts_refuse_an_engine_with_both_library_directories_or_neither(self):
+        """**Exactly one of out/lib and out/lib64 stands, or both scripts
+        refuse** right after the build names its output directory and before
+        any plan or install (`engine_lib_dir`): both standing is a configure
+        the scripts cannot tell apart, and neither is a build that installed
+        no engine library. Perturbations: take lib where both stand and the
+        plan goes on from the empty lib; drop the neither case and the
+        scripts go on from a directory that does not stand."""
+        target = self.root / 'target with "quotes"'
+        out = target / "release" / "build" / "llama-cpp-sys-2-fixture" / "out"
+        env = dict(self.env)
+        for given, said in (("both", f"the engine's output directory {out} holds both lib/ and lib64/"),
+                            ("none", f"the engine's output directory {out} names neither lib/ nor lib64/")):
+            with self.subTest(given=given):
+                for script in ("update-stack.sh", "bootstrap-stack.sh"):
+                    # `bootstrap` names a box with no stack in the environment.
+                    self.env.clear()
+                    self.env.update(env, ENGINE_LIBDIR=given)
+                    shutil.rmtree(target, ignore_errors=True)
+                    self.log.unlink(missing_ok=True)
+                    result = self.run_script(script) if script == "update-stack.sh" else self.bootstrap()
+                    self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                    self.assertIn(said, result.stderr)
+                    self.assertNotIn("engine out", result.stdout)
+                    self.assertNotIn("was not built", result.stderr)
+                    self.assert_unprivileged()
 
     def test_an_engine_configured_before_the_rule_refuses_before_anything_is_installed(self):
         """**An engine a build before the rule configured refuses** in both
@@ -20133,6 +20196,32 @@ class EngineLibrariesTests(unittest.TestCase):
                                     CMAKE_DISABLE_FIND_PACKAGE_OpenSSL=given)
                 self.assertEqual((ran.returncode, ran.stdout), (0, "ON\n"), ran.stderr)
 
+    def test_engine_lib_dir_takes_the_one_library_directory_standing(self):
+        """**`engine_lib_dir` sets ENGINE_LIB to out/lib or out/lib64,
+        whichever alone is a directory**, and refuses through `die` where
+        both are or neither is. A file named lib64 is no directory.
+        Perturbation: test lib before lib64 with no case for both, and the
+        both case takes lib."""
+        helpers = "die() { printf 'REFUSED: %s\\n' \"$*\" >&2; exit 1; }\n"
+        for made, want in ((("lib",), "lib"), (("lib64",), "lib64"), (("lib", "lib64"), None),
+                           ((), None), (("lib", "lib64:file"), "lib"), (("lib64:file",), None)):
+            with self.subTest(made=made):
+                out = self.dir / ("out-" + "-".join(made).replace(":", "_"))
+                out.mkdir()
+                for name in made:
+                    if name.endswith(":file"):
+                        (out / name[:-5]).write_text("not a directory")
+                    else:
+                        (out / name).mkdir()
+                ran = self.run_bash(helpers + f'engine_lib_dir {shlex.quote(str(out))}; echo "$ENGINE_LIB"')
+                if want is None:
+                    self.assertEqual(ran.returncode, 1, ran.stdout)
+                    self.assertIn("REFUSED: the engine's output directory", ran.stderr)
+                    self.assertIn("both lib/ and lib64/" if len(made) == 2 else "neither lib/ nor lib64/",
+                                  ran.stderr)
+                else:
+                    self.assertEqual((ran.returncode, ran.stdout), (0, f"{out / want}\n"), ran.stderr)
+
     def test_engine_without_https_passes_only_a_cache_recording_the_lookup_off(self):
         """**`engine_without_https` passes only a configure cache that records
         the lookup off as cmake writes a definition**: the whole line, the
@@ -20196,7 +20285,8 @@ class EngineLibrariesTests(unittest.TestCase):
         mktemp under an exit trap, calls `engine_out` once and removes the
         file, judges the engine's configure cache through
         `engine_without_https` once, between naming the output directory and
-        taking its lib/, and sets the OpenSSL variable nowhere itself, places
+        taking its library directory through `engine_lib_dir` once, and sets
+        the OpenSSL variable nowhere itself, places
         every library through `install_library`, checks the SPU through
         `spu_ldd` and `engine_resolved` and runs no bare ldd, judges the CUDA
         directory before it writes the entry, and lists no `build/`
@@ -20209,7 +20299,7 @@ class EngineLibrariesTests(unittest.TestCase):
             with self.subTest(script=name):
                 self.assertIn('source "$REPO/deploy/engine-libraries.sh"', text)
                 for defined in ("engine_out() {", "loader_dir() {", "install_library() {", "spu_ldd() {",
-                                "engine_resolved() {", "engine_without_https() {"):
+                                "engine_resolved() {", "engine_without_https() {", "engine_lib_dir() {"):
                     self.assertNotIn(defined, text)
                 for constant in ("ENGINE_CRATE=", "LIB_GLOBS=", "LDSO_CONF=", "CUDA_LIB_DIR="):
                     self.assertNotRegex(text, rf"(?m)^\s*{constant}")
@@ -20219,7 +20309,10 @@ class EngineLibrariesTests(unittest.TestCase):
                 check = 'engine_without_https "$SYS_OUT"\n'
                 self.assertEqual(text.count(check), 1)
                 self.assertLess(take, text.index(check))
-                self.assertLess(text.index(check), text.index('SYS_OUT="$SYS_OUT/lib"\n'))
+                libdir = 'engine_lib_dir "$SYS_OUT"\nSYS_OUT=$ENGINE_LIB\n'
+                self.assertEqual(text.count(libdir), 1)
+                self.assertLess(text.index(check), text.index(libdir))
+                self.assertNotIn('"$SYS_OUT/lib"', text)
                 self.assertNotRegex(text, r"(?m)^[^#\n]*CMAKE_DISABLE_FIND_PACKAGE_OpenSSL")
                 self.assertEqual(text.count('BUILD_MESSAGES=$(mktemp "${BUILT%/release}/weaver-deploy-messages-XXXXXX")'), 1)
                 self.assertEqual(text.count("""trap 'rm -f -- "$BUILD_MESSAGES"' EXIT"""), 1)

@@ -38,7 +38,7 @@ Weaver Web reaches this machine at 192.0.2.10, on enp1s0.
 The agent reaches the world outside at 198.51.100.10, on enp2s0.
 The two planes are on separate cards and networks, as recommended.
 
-The disks were set up before. The state disk is at /mnt/weaver/state, the models disk at /mnt/weaver/models.
+The disks were set up before. State is at /mnt/weaver/state, the models at /mnt/weaver/models.
 
 == The survey ==
 Setup reads this machine's facts for Weaver Web: its CPU, memory, card, disks and network.
