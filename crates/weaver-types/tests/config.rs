@@ -667,6 +667,56 @@ fn a_diagnostic_declaration_parses_and_carries_no_identity() {
     );
 }
 
+/// **A path carrying a control character refuses, naming its field**, per
+/// `weaver-types-Spec` section 2: every reader in the suite must agree on what
+/// a path is, and a control character is where they part. A trailing newline
+/// is the case that parted them, a shell dropping what this parse keeps. The
+/// declaration's paths are the bindings' artifacts: the decoder's base and
+/// adapter and the classifier's base.
+///
+/// Perturbation: remove the `check_declared_paths` call from `parse` and every
+/// refusing case below parses.
+#[test]
+fn a_path_carrying_a_control_character_refuses_by_name() {
+    let base = "artifact = \"qwen3-4b-instruct\"";
+    let adapter = "artifact = \"/models/adapter.gguf\"";
+    let classify = concat!(
+        "\n[spu-instruction.classify.model-binding]\n",
+        "artifact = \"modernbert-base-zeroshot\"\n",
+        "devices = [0]\n",
+    );
+    let declared = format!("{}{}{classify}", full_config(), adapter_table("1.0"));
+    assert_eq!(declared.matches(base).count(), 1);
+    for control in ["\\n", "\\u0007", "\\t", "\\u007F"] {
+        for (field, written, plain) in [
+            ("decoder.model-binding.artifact", "qwen3-4b-instruct", base),
+            (
+                "decoder.model-binding.adapter.artifact",
+                "/models/adapter.gguf",
+                adapter,
+            ),
+            (
+                "classify.model-binding.artifact",
+                "modernbert-base-zeroshot",
+                "artifact = \"modernbert-base-zeroshot\"",
+            ),
+        ] {
+            let source = declared.replace(plain, &format!("artifact = \"{written}{control}\""));
+            let err = parse(&source).expect_err("refuses");
+            assert_eq!(err.kind, ConfigErrorKind::BadValue, "{field} {control}");
+            assert_eq!(
+                err.field,
+                Some(FieldName(format!("spu-instruction.{field}"))),
+                "{control}"
+            );
+        }
+    }
+    // A path with no control character parses as it did: a space, a quote and
+    // a non-ASCII character are not control characters.
+    let plain = declared.replace(adapter, "artifact = \"/models/a b \\\"c\\\" \u{e9}.gguf\"");
+    parse(&plain).expect("a path without a control character parses");
+}
+
 /// **The `[lifecycle]` table bounds the graceful unload, and its absence leaves
 /// it unbounded**, per `weaver-types-Spec` section 2 (the lifecycle act,
 /// 2026-10-09): both bounds parse, each a whole number of seconds above zero.

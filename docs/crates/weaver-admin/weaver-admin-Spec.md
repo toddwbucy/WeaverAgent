@@ -2392,7 +2392,7 @@ digest, and the count is the array's length. Then, in order:
    member in the answer is at most about 1640 bytes, and 32 of them about 52.5 KB beside
    the answer's other members.
 2. **The agent is judged** as the load's inventory judges it (this section), its
-   declaration, boundary files, territory and laid schema included, with one exception
+   declaration, territory and laid schema included, with one exception
    named for `install-state`: the loop is not judged, neither the agent's folder beside
    the config base and its ancestors nor `loop/`, since the `Seeding` run stands no loop
    and reads none, so an agent with no loop laid installs its state while its load still

@@ -95,10 +95,10 @@ pub const FIRST_ORGAN_DESCRIPTOR: RawFd = 3;
 /// step took before its first fork, per `weaver-admin-Spec` section 3 and
 /// `weaver-harness-Spec` section 2.2: one fixed number for every constituent,
 /// the worker and the state member alike, elected by the act that lands the
-/// start step. An organ child may place its ends over 8 and 9,
-/// since `MAX_PLACED_ENDS` reaches 3 to 10, which is harmless: the worker's
-/// own 8 and 9 are close-on-exec, and a placement only replaces the child's
-/// copy of a number the exec would have closed anyway.
+/// start step. An organ child may place its ends over 9, since
+/// `MAX_PLACED_ENDS` reaches 3 to 10, which is harmless: the worker's own 9
+/// is close-on-exec, and a placement only replaces the child's copy of a
+/// number the exec would have closed anyway.
 pub const RUN_LOCK_DESCRIPTOR: RawFd = 9;
 
 /// **The worker's first act**, per `weaver-harness-Spec` section 2.2: the one

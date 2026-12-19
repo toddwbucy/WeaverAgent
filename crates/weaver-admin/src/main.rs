@@ -1076,7 +1076,7 @@ use name_rule::well_formed;
 /// Stands the state member for this load, per `weaver-harness-state-contract`
 /// as ruled 2026-08-26 and `weaver-state-Spec` section 2: the custodian's
 /// territory sits on the operator's side of the wall the worker's identity
-/// cannot cross, so the party that opens the trace sink is the party that
+/// cannot cross, so the party that opens the record's sink is the party that
 /// stands the member, and that party now creates the first door's transport
 /// too. This crate makes the socketpair, arms the member's end onto the fixed
 /// number in the spawn path itself, and returns the harness's end for the
@@ -1224,12 +1224,12 @@ fn stand_state_member(
 }
 
 /// **The member's territory, which the member owns.** One subdirectory of
-/// the agent's territory, which the sink stands in, made if absent and
+/// the agent's territory, made if absent and
 /// repaired if present, `0700` and owned by the member's own account, per
 /// `weaver-state-PRD` section 4 and `weaver-admin-Spec` section 6.
 ///
 /// **Owned rather than shared, as of 2026-09-15**, per issue #545. It stood
-/// at `0750` with the sink directory's group and this crate's uid as owner,
+/// at `0750` with the territory's group and this crate's uid as owner,
 /// which made the room admin's and the member a guest in it, and rewrote both
 /// on every load - so a member-owned room did not survive one load, and the
 /// charter's "a uid of its own over one subdirectory" was a sentence no
@@ -1832,9 +1832,9 @@ fn inventory_boundary(
         // `weaver-<agent>` whatever passwd says - and where the operator
         // provisioned a shared primary group, which is the case the mode's
         // own justification cites, the two disagree. A denial walk reading
-        // only passwd would pass a sink at `root:weaver-<agent>` mode `0710`
-        // that the worker can traverse into and rewrite the record admin
-        // holds custody of.
+        // only passwd would pass a territory at `root:weaver-<agent>` mode
+        // `0710` that the worker can traverse into and rewrite the save
+        // points and the room admin holds custody of.
         //
         // Over-approximated on purpose: this asks what the agent could reach,
         // so a gid too many refuses a boundary that might have held, and a
@@ -5214,7 +5214,7 @@ struct JudgedTerritory {
 /// ruling of 2026-10-08 on #1: passage for the state group alone, which the
 /// member holds as its primary group and the operator and the connector join,
 /// and nothing for the agent's own uid, which holds neither group, so section
-/// 4's denial of the sink's directory holds; carrying
+/// 4's denial of the territory holds; carrying
 /// no access-control entry beyond its mode; every directory above it held
 /// closed by root as the root's ancestors are. `save-points/` beneath it is
 /// opened through that descriptor and judged the same way at mode `0750` and

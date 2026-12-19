@@ -1627,8 +1627,8 @@ and `sha256`, then exactly `length` raw bytes.
   either travels inside its object.
 - **`ran` carries the root program's object.** At exit 0 it is `LoopInstalled`, naming
   `sha256`, `bytes`, `name` and `max_decodes`, at every version. At exit 1 it is a
-  refusal: any refusal a root line answers before it reaches the loop (a name, an agent,
-  a boundary file), and the install's own (`weaver-admin-Spec` section 4):
+  refusal: any refusal a root line answers before it reaches the loop (a name, an
+  agent), and the install's own (`weaver-admin-Spec` section 4):
   - `LoopRefused`, naming what in the input failed;
   - `BoundaryUnverified`, for a loop folder out of shape;
   - `InvocationInFlight`, where another command holds the agent.
@@ -1943,7 +1943,7 @@ under admin.
   `request`: the PKCS #10 certificate request in PEM, as `gate-con request` printed it,
   within that command's own bound of 16 KiB. It measured 364 to 368 bytes as a line on
   2026-12-01. At exit 1 it is a refusal: any refusal a root line answers before it
-  reaches gate-con (a name, an agent, a boundary file), and the request's own
+  reaches gate-con (a name, an agent), and the request's own
   (`weaver-admin-Spec` section 4):
   - `GateEnrolled`, where gate-con's config already stands;
   - `GateRefused`, naming what failed;
@@ -2091,7 +2091,7 @@ territory and its `save-points/` are root's. The root verb `seed` is renamed
   another command `InvocationInFlight`.
 - **`ran` carries the root program's object.** At exit 0 it is `PromptSeeded`, naming
   `sha256`, `bytes` and the save point published. At exit 1 it is a refusal: a name, an
-  agent, a boundary file, `PromptRefused` naming what in the input failed,
+  agent, `PromptRefused` naming what in the input failed,
   `AgentRunning`, `InvocationInFlight`, or the run's own refusal as a load's would read.
   Where the run took its save point and did not publish it, the refusal says the prompt
   may still become the latest at the next load or install, which recovers that save
@@ -2545,7 +2545,7 @@ keep their names at versions 8, 9 and 10.
 
   `version` and `origin` are the frame's, which the declaration's `[state-schema]` now
   names, and `again` is true where the file and the key both stood already and nothing
-  was written. At exit 1 it is a refusal: a name, an agent, a boundary file,
+  was written. At exit 1 it is a refusal: a name, an agent,
   `ConfigInvalid` where the declaration does not parse, as the parse names it, or
   naming `state-schema` where its binding stands no declared table, `SchemaRefused`
   naming `frame`, `digest` or `encoding` for the input, the member the schema grammar
@@ -2773,8 +2773,7 @@ seconds for the harness's reply.
     no run standing, or a worker still starting, gone or wedged (section 4.1).
   - `HoldAnswerRefused`, naming what in the standard input failed, for a line the
     service would not have written. Only a root shell meets it.
-  - Any refusal a root line answers before it reaches the agent (a name, an agent, a
-    boundary file).
+  - Any refusal a root line answers before it reaches the agent (a name, an agent).
 
 **The held turn's state table.** The harness holds it, one hold at a time, since the
 agent runs one turn at a time.
@@ -2967,8 +2966,7 @@ and its writes, and keeps what the install keeps (`weaver-state-Spec` section 3)
 
 `save_point` names the save point it published. At exit 1 it is a refusal:
 
-- any refusal a root line answers before it reaches the agent (a name, an agent, a
-  boundary file);
+- any refusal a root line answers before it reaches the agent (a name, an agent);
 - `ConfigInvalid` naming `state-schema`, where the laid schema does not declare
   `routes`;
 - `TablesRefused` naming `frame`, `digest` or `encoding` for the input, `entries` for

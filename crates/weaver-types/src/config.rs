@@ -715,9 +715,48 @@ pub fn parse(source: &str) -> Result<AgentConfig, ConfigError> {
     }
     check_adapters(&config.spu_instruction)?;
     check_tunable_values(&config.spu_instruction.decoder.tunable_values)?;
+    check_declared_paths(&config.spu_instruction)?;
     check_tool_set(&config)?;
     check_gate_gids(&config)?;
     Ok(config)
+}
+
+/// **A path in a declaration carries no control character**, per
+/// `weaver-types-Spec` section 2 and the operator's ruling of 2026-09-28:
+/// every reader in the suite, this parser, the deploy script's shell and the
+/// experiment harness, must agree on what a path is, and a control character
+/// is where they part, a shell's command substitution dropping a trailing
+/// newline this parser keeps. The declaration's paths are the model
+/// bindings' artifacts, the decoder's base and adapter and the classifier's
+/// base, each refused `BadValue` by its own name.
+#[cfg(feature = "config")]
+fn check_declared_paths(spu: &SpuInstruction) -> Result<(), ConfigError> {
+    let decoder = &spu.decoder.model_binding;
+    let mut paths = vec![(
+        "spu-instruction.decoder.model-binding.artifact",
+        &decoder.artifact,
+    )];
+    if let Some(adapter) = &decoder.adapter {
+        paths.push((
+            "spu-instruction.decoder.model-binding.adapter.artifact",
+            &adapter.artifact,
+        ));
+    }
+    if let Some(classify) = &spu.classify {
+        paths.push((
+            "spu-instruction.classify.model-binding.artifact",
+            &classify.model_binding.artifact,
+        ));
+    }
+    for (field, artifact) in paths {
+        if artifact.0.chars().any(char::is_control) {
+            return Err(ConfigError {
+                field: Some(FieldName(field.to_string())),
+                kind: ConfigErrorKind::BadValue,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// **The gate's rule names at most 16 gids** (`weaver-types-Spec` section

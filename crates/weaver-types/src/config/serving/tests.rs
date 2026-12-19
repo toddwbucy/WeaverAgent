@@ -627,6 +627,16 @@ fn common_operational_checks_and_inventory_boundaries_are_unchanged() {
             "lifecycle.wind-down-bound",
         ),
         ("tool-set", "[\"unknown\"]", "tool-set"),
+        (
+            "spu-instruction.decoder.model-binding.artifact",
+            r#""decoder-fixture\n""#,
+            "spu-instruction.decoder.model-binding.artifact",
+        ),
+        (
+            "spu-instruction.classify.model-binding.artifact",
+            r#""label\u0007fixture""#,
+            "spu-instruction.classify.model-binding.artifact",
+        ),
     ] {
         assert_bad(&replace(&full(), key, value), field);
     }

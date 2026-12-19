@@ -146,6 +146,7 @@ pub fn parse_serving_draft(source: &str) -> Result<ServingDraft, ConfigError> {
     }
     super::check_adapters(&agent.spu_instruction)?;
     super::check_tunable_values(&agent.spu_instruction.decoder.tunable_values)?;
+    super::check_declared_paths(&agent.spu_instruction)?;
     super::check_tool_set(&agent)?;
     // The gate's rule names at most 16 gids on this path as on the
     // declaration parse's (`weaver-types-Spec` section 3): the seed's

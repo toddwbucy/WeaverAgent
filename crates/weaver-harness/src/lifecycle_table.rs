@@ -1,6 +1,7 @@
 //! **The in-run event and organ-death tables**, `weaver-admin-Spec` section 3.0
-//! ("Transitions: events inside a run" and "a gate, an SPU or the trace's
-//! custodian dying inside a run"), as one pure decision: what this crate does when an
+//! ("Transitions: events inside a run" and the table of a gate, an SPU or
+//! the weaver-admin service, which holds the record, dying inside a run), as
+//! one pure decision: what this crate does when an
 //! event meets the run in a position.
 //!
 //! The worker's own death is not here: a dead worker answers nothing, and the
