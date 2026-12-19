@@ -27,7 +27,9 @@ wrong.
 **One library and one binary, `weaver-runner`.** The library holds every module and
 the binary's `main` only parses the vector and calls it, so the integration tests drive
 the same code the binary runs. Tests live in `src/<module>/tests.rs` and under
-`tests/`, never inline.
+`tests/`, never inline. **The instruments live in `src/<module>/tests.rs`**: the
+`cfg(test)` `Layout` constructor of section 9 is reachable from the crate's own unit
+tests alone, so `tests/` holds only what drives the built binary or reads the manifest.
 
 **No `weaver-*` dependency** (`weaver-runner-PRD` section 3). The normal dependencies
 are exactly three, each already in the workspace's lock:
@@ -97,7 +99,11 @@ interpreter is its `bin/python3.10`, the root's `runner-interpreter`
 key.** `<prefix>` is the runner's own: its binary is `<prefix>/bin/weaver-runner`, read
 from `/proc/self/exe` at step 1 of section 4. An `--interpreter` other than
 `<prefix>/lib/weaver-runner-python/bin/python3.10` exactly refuses `vector`, so a
-misset key such as `/usr/bin/python3.10` never makes a library root the tree. The tree
+misset key such as `/usr/bin/python3.10` never makes a library root the tree. A binary
+replaced after its exec reads as its path with ` (deleted)` appended, which fails the
+`/bin/weaver-runner` suffix and refuses `vector` too. `/proc/self/exe` is the kernel's
+canonical path, so admin compares the two keys' canonical paths, not their spellings
+(`weaver-admin-Spec` section 9). The tree
 is root's, every directory `0755`, every file `0755` or `0644`, nothing group- or
 other-writable.
 
@@ -131,31 +137,45 @@ link<TAB><target><TAB>-<TAB><path>
 
 The tar file holds the same entries relative to the tree. **The install (R3.8) judges
 the tar file before it extracts a byte**, since a carried tar file could write outside
-the tree, or change a file outside it through a hard link. In this order, as root:
+the tree, or change a file outside it through a hard link. **The tar file is read once,
+from one copy, by one parser**, so a file changed between the check and the extraction,
+or two tools reading a long name two ways, cannot split what is checked from what is
+laid. In this order, as root:
 
-1. **Every member is checked against the manifest**: its name is a row's path, in the
-   path grammar above; its type is the row's (`dir`, `file` or `link`, with the row's
-   target); it is no hard link, device, FIFO or other type; and no link member stands
-   at a path that is a prefix of another member's, so nothing is extracted through a
-   link. Every row has exactly one member. A member out of these refuses.
-2. **The tar file is extracted into an empty staging folder** beside the tree's place,
-   made `0700` by the install, with no owner kept (every entry root's) and no
-   set-user-id, set-group-id or sticky bit kept.
-3. **The staged tree is read again and checked against the manifest**: its rows equal
+1. **The carried tar file is copied into an empty staging folder** beside the tree's
+   place, made root's and `0700` by the install, and the copy's sha256 must equal the
+   one the carry set's manifest names for it. Nothing reads the carried file again.
+2. **The copy is parsed once into one member list**, and every member of that list is
+   checked against the manifest: its name is a row's path, in the path grammar above;
+   its type is the row's (`dir`, `file` or `link`, with the row's target); it is no hard
+   link, device, FIFO or other type; and no link member stands at a path that is a
+   prefix of another member's, so nothing is extracted through a link. Every row has
+   exactly one member. A member out of these refuses.
+3. **The same member list is extracted from the same copy** into a `tree` folder in the
+   staging folder, with no owner kept (every entry root's) and no set-user-id,
+   set-group-id or sticky bit kept. Where the install uses Python's `tarfile`, the
+   extraction also passes `filter='data'`, a second layer under the check of step 2.
+4. **The staged tree is read again and checked against the manifest**: its rows equal
    the manifest's exactly, every file's sha256 included, so an extra, missing or changed
    entry refuses.
-4. **The staged tree is renamed into place**, and the manifest is laid beside it.
+5. **The staged tree is put in place.** With no tree standing, `renameat` moves it to
+   the tree's path. With one standing, `renameat2` with `RENAME_EXCHANGE` swaps the two
+   in one step, since a rename onto a standing folder fails, and the old tree, now in
+   the staging folder, is removed with it. The manifest is then written beside the tree
+   as a temporary and renamed over the old one. The install runs in the stack's install
+   window, with every agent unloaded (`deploy/update-stack.sh`), so no runner starts
+   between the two renames.
 
 A refusal at any step removes the staging folder and everything in it, and leaves any
-standing tree as it was.
+standing tree and manifest as they were.
 
-**The runner checks the tree's shape at each start, not its bytes** (section 4, step
-7): it reads the manifest whole and takes its sha256, and checks the tree's root (a
-directory, root's, `0755`), `bin` and `bin/python3.10` against their rows, each by
-type, owner root and mode. The sha256 of every file is the install's to check, not each
-start's. The manifest's sha256 is written in `runner.log`'s start line, and the grant
-carries it with the raise (`weaver-types-Spec` section 2), so the record names the tree
-every call of the run ran on.
+**The runner checks the tree's shape at each start, not its bytes** (section 4, step 7):
+it reads the manifest whole and takes its sha256, checks the tree's root, which has no
+row, as a directory, root's, `0755`, and checks `bin` and `bin/python3.10` against their
+rows, each by type, owner root and mode. The sha256 of every file is the install's to
+check, not each start's. The manifest's sha256 is written in `runner.log`'s start line,
+and the grant carries it with the raise (`weaver-types-Spec` section 2), so the record
+names the tree every call of the run ran on.
 
 **The closure file** is `<prefix>/lib/weaver-runner-python.closure`, written by the
 install on the run box, since it names the run box's own files. It lists every file
@@ -198,7 +218,7 @@ the load (`weaver-admin-Spec` section 6, item 4).
 | 4 | `PR_GET_SECUREBITS` reads `SECBIT_NOROOT`, `SECBIT_NO_CAP_AMBIENT_RAISE` and the three locks set, and `SECBIT_KEEP_CAPS` clear | `secure_bits` |
 | 5 | `/proc/self/cgroup`'s unified line names a path ending `/runner/serve`; the parent `runner/` and its `request/` open `O_DIRECTORY` beneath `/sys/fs/cgroup`, each judged `cgroup2` by `fstatfs`; `request/cgroup.events` reads `populated 0` | `cgroup` |
 | 6 | `/proc/self/oom_score_adj` takes `1000` | `oom_score` |
-| 7 | the manifest reads whole; the tree's root, `bin` and `bin/python3.10` match their rows (section 3); the closure file and every row of it open with no link followed at the last component, each judged as section 3 says | `closure` |
+| 7 | the manifest reads whole; the tree's root is a directory, root's, `0755`, and `bin` and `bin/python3.10` match their rows (section 3); the closure file and every row of it open with no link followed at the last component, each judged as section 3 says | `closure` |
 | 8 | `/run/work`, `/tmp`, `/dev/shm`, `/run/serve`, `/dev/null` and `/dev/urandom` open, each the kind it must be | `folder` |
 | 9 | the runner's own domain (contract section 8.2), its rules built from the descriptors steps 5, 7 and 8 opened, restricts the runner | `domain` |
 | 10 | `/run/serve/runner.sock` binds under a umask of `0117`, so mode `0660` and, by the directory's set-group-id bit, the agent's group; then `listen` | `bind` |
@@ -313,6 +333,13 @@ runner never exits with an answer owed that it could have given.
      `openat` with `O_NOFOLLOW|O_DIRECTORY` to go down, `openat` of `..` to come back,
      stopping at the mount's root by device and inode, and `unlinkat` beneath the
      descriptor in hand. No process of the request stands to move an entry during it.
+   - **Each folder is made `0700` before it is read**, so a folder the request left
+     `0555` or `0000` is emptied, not a cause of the runner's exit. The runner is the
+     folder's owner, since the request ran as its uid. `fstatat` with
+     `AT_SYMLINK_NOFOLLOW` judges the entry a folder, and `fchmodat` beneath the
+     parent's descriptor sets the mode; with no process of the request standing, nothing
+     can swap the entry between the two. A task that tests `PermissionError` leaves just
+     such a folder.
    - A kill not written, or a cgroup or a mount not empty within the 15 seconds, exits
      1 with the request unanswered (I2, I7), and the gate's loss rule takes over
      (contract section 7).
@@ -419,6 +446,7 @@ need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 
 | The rlimits hold, soft and hard | instruments: a request reads its own limits and raises one | a limit dropped |
 | `/tmp` and `/dev/shm` are empty after every request | instruments | the emptying dropped |
 | The emptying ends within the 15 seconds at the mounts' `nr_inodes` | the live session: a request fills each mount with files, hard links and a deep chain of folders, and the answer follows within the bound | - |
+| A folder left `0000` or `0555` is emptied, and the next request is served | an instrument, and the live session: a request leaves a `0000` folder holding a file, and a `0555` one | the `fchmodat` dropped |
 | A failed exec answers `start_failed`, not success | an instrument with an interpreter path that exists and cannot be executed | step 6 closing every descriptor in place of marking them |
 | `write_file` is whole or not at all, follows no link, refuses its grammar | plain tests against a scratch folder | the rename replaced by a write in place; `RESOLVE_NO_SYMLINKS` dropped |
 | `folder_full` on `EDQUOT` | the live session (R3.9), on the test machine's project quota | - |

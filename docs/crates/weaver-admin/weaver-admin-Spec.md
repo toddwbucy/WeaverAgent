@@ -5457,10 +5457,13 @@ are then required, each absolute and judged as `gate-binary` is, root-owned and 
 by root alone: `runner-binary`, the runner this crate starts, and `runner-interpreter`,
 the pinned interpreter's one file, whose tree the stack's scripts lay root's.
 `runner-interpreter` is `<prefix>/lib/weaver-runner-python/bin/python3.10` exactly,
-where `runner-binary` is `<prefix>/bin/weaver-runner`, and the runner refuses `vector`
-otherwise (`weaver-runner-Spec` section 3). The inventory reads the tree's manifest,
-`<prefix>/lib/weaver-runner-python.manifest`, judged as `gate-binary` is, and its sha256
-is the grant's `tree_sha256` (`weaver-types-Spec` section 2); a manifest it cannot read
+where `runner-binary` is `<prefix>/bin/weaver-runner`, both compared as canonical paths,
+since the runner reads its own as the kernel's `/proc/self/exe`. The inventory refuses
+`ConfigInvalid` naming `runner-interpreter` where the two are not of that shape, and the
+runner refuses `vector` otherwise (`weaver-runner-Spec` section 3). The inventory reads
+the tree's manifest, `<prefix>/lib/weaver-runner-python.manifest`, judged as
+`gate-binary` is, and its sha256 is the grant's `tree_sha256` (`weaver-types-Spec`
+section 2); a manifest it cannot read
 refuses `BoundaryUnverified`, naming the interpreter. The inventory resolves the
 account `weaver-<agent>-runner` and judges its shape as the member's is, a system
 account with no login shell and a primary group of its own; a missing account refuses
