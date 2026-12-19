@@ -1851,9 +1851,19 @@ fn control(
                     Err(_) => Flow::Ends,
                 }
             }
-            // **A `trace_full` is answered at once** (section 8.5.4): a
-            // `buffer` outside the floor and the ceiling is `buffer_refused`,
-            // naming the ceiling, and changes nothing.
+            // **A `trace_full` is answered at once** (section 8.5.4): for a
+            // name of no agent it is `agent_unknown`, since the service holds
+            // no setting for a name it keeps no entry for, and an answer
+            // would name a setting in force for nothing; a `buffer` outside
+            // the floor and the ceiling is `buffer_refused`, naming the
+            // ceiling. Either changes nothing, and the connection stands.
+            Ask::TraceFull { .. } if !service.agent_exists(agent) => {
+                let line = Refusal::new("agent_unknown", "no agent of this name stands").line();
+                match send_within(&mut stream, &line, bound) {
+                    Ok(()) => Flow::Stands,
+                    Err(_) => Flow::Ends,
+                }
+            }
             Ask::TraceFull { on_full, buffer } => {
                 let size = match buffer {
                     None => Some(None),

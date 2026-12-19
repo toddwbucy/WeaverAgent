@@ -1975,6 +1975,61 @@ fn a_trace_connection_before_the_agents_entry_carries_its_feed() {
     assert_eq!(numbered[2]["event"]["e"], 1, "the intake's feed reaches it");
 }
 
+/// **A `trace_full` for a name of no agent is refused `agent_unknown`**
+/// (sections 8.2 and 8.5.4): a set, a size, a size out of range and a read
+/// alike, since the service keeps no entry for the name and an answer would
+/// name a setting in force for nothing. The connection stands, and the next
+/// ask is answered. Perturbations: drop the refusal and the first ask is
+/// answered `mark_gap`; end the connection at the refusal and the next ask
+/// meets a closed connection.
+#[test]
+fn a_trace_full_for_a_name_of_no_agent_is_refused_and_the_connection_stands() {
+    let fx = fixture("trace-full-no-agent");
+    let mut control = fx.client();
+    control.send(&opening_v11("control").replace(r#""a1""#, r#""nobody""#));
+    assert_eq!(control.line(), open_v11(), "a name of no agent opens");
+    for ask in [
+        r#"{"trace_full":{"on_full":"mark_gap"}}"#,
+        r#"{"trace_full":{"buffer":40000}}"#,
+        r#"{"trace_full":{"buffer":1}}"#,
+        r#"{"trace_full":{}}"#,
+    ] {
+        control.send(ask);
+        let value = control.value();
+        assert_eq!(word(&value), "agent_unknown", "{ask}");
+    }
+    control.send(r#"{"trace_full":{"on_full":"later"}}"#);
+    assert_eq!(
+        word(&control.value()),
+        "ask_malformed",
+        "a malformed ask is judged by its shape first"
+    );
+    // No entry is made for the name, so nothing of it is held.
+    assert_eq!(fx.service.seen("nobody").next, 1);
+}
+
+/// **A made agent's setting is answered and kept** past the connection that
+/// set it (section 8.5.4). Perturbation: refuse every name `agent_unknown`
+/// and the setting is never answered.
+#[test]
+fn a_made_agents_setting_is_answered_and_kept() {
+    let fx = fixture("trace-full-made-agent");
+    let mut control = fx.control_v11();
+    control.send(r#"{"trace_full":{"on_full":"mark_gap","buffer":40000}}"#);
+    assert_eq!(
+        control.line(),
+        r#"{"trace_full":{"on_full":"mark_gap","buffer":40000,"ceiling":65536}}"#
+    );
+    drop(control);
+    let mut again = fx.control_v11();
+    again.send(r#"{"trace_full":{}}"#);
+    assert_eq!(
+        again.line(),
+        r#"{"trace_full":{"on_full":"mark_gap","buffer":40000,"ceiling":65536}}"#,
+        "the setting is kept past the connection that made it"
+    );
+}
+
 /// **`trace_full` reads, sets and refuses** (section 8.5.4): neither member
 /// reads; a `buffer` outside the floor and the ceiling is `buffer_refused`
 /// naming the ceiling and changes nothing, `on_full` included; a size takes
@@ -3113,6 +3168,16 @@ fn the_transcript_is_the_services_own() {
         r#"{"trace_full":{"buffer":1}}"#,
     );
     r.answer("trace_full refused", &mut k);
+    let mut u = fx.client();
+    let line = opening_v11("control").replace(r#""a1""#, r#""nobody""#);
+    r.ask("trace_full of no agent", &mut u, &line);
+    r.answer("trace_full of no agent", &mut u);
+    r.ask(
+        "trace_full of no agent",
+        &mut u,
+        r#"{"trace_full":{"on_full":"mark_gap"}}"#,
+    );
+    r.answer("trace_full of no agent", &mut u);
     let mut w = fx.client();
     let line = opening_v11("intake");
     r.put("intake", "root", &line);
