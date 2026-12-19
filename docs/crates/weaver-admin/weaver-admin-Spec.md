@@ -3064,7 +3064,8 @@ to: admin-sink-path-dies-at-open-site
   buffer is past the mark when a run's intake opens, it sends `hold` at once. Its own
   lines count in the buffer, in a room of 64 KiB above the size, and a run's intake
   opens only where the run's own lines fit it (`weaver-admin-operator-contract` section
-  8.5.2).
+  8.5.2). It holds a setting and a size only for an agent whose root stands under the
+  base, and refuses a `trace_full` for any other name `agent_unknown` (section 8.5.4).
 - **Its stop.** On `SIGTERM` it writes `end` `stopping` into every open intake's run and
   closes every intake at once, an intake answered `open` as the stop begins among them,
   so it reads no line the worker writes after the `end`:
