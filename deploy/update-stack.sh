@@ -1146,8 +1146,8 @@ trap - EXIT
 # The engine was configured with its OpenSSL lookup off, not by a build
 # before that rule (deploy/engine-libraries.sh).
 engine_without_https "$SYS_OUT"
-SYS_OUT="$SYS_OUT/lib"
-[ -d "$SYS_OUT" ] || die "the engine's output directory names no lib/ at $SYS_OUT, so the build installed no engine libraries"
+engine_lib_dir "$SYS_OUT"
+SYS_OUT=$ENGINE_LIB
 # **The agent's shell, built from its pinned source and configuration** (#29,
 # weaver-gate-Spec 8.1): a static busybox and its applet list, written beside
 # the members, planned and installed with them, and rolled back with them.
@@ -1242,9 +1242,9 @@ done
 # engine's build number, so a moved pin leaves the old file beside the new
 # one, and `ldconfig` points each SONAME link at the highest version it finds
 # in the directory, the old one where the pin moved back. Each name the globs
-# match in the library directory that the build's out/lib does not hold is
-# removed under the same window, kept in the backup's lib/ and put back by a
-# rollback.
+# match in the library directory that the build's out/lib (or out/lib64) does
+# not hold is removed under the same window, kept in the backup's lib/ and put
+# back by a rollback.
 LIB_STALE=()
 stale_links=0
 for g in $LIB_GLOBS; do

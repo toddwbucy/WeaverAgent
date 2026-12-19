@@ -462,9 +462,9 @@ What it does, so the log can say which step a failure was at:
    `--list`.
 5. Installs the members (the table in section 1) to `<prefix>/bin` (root, 0755), `weaver-trace-relay`
    beside the worker where admin finds it, and the `libggml*` and `libllama.so*` objects
-   to `<prefix>/lib`, from llama-cpp-sys's `out/lib` under the target's `build/`
-   directory (the copies at the target root are bare links that dangle), versioned
-   file, SONAME link and bare link together. Writes `/etc/ld.so.conf.d/weaver.conf`,
+   to `<prefix>/lib`, from llama-cpp-sys's `out/lib` or `out/lib64` under the target's
+   `build/` directory, refused where both or neither stand (the copies at the target
+   root are bare links that dangle), versioned file, SONAME link and bare link together. Writes `/etc/ld.so.conf.d/weaver.conf`,
    runs `ldconfig`, and refuses if `weaver-spu` still has an unresolved library. The
    members carry no RUNPATH. Installs `busybox` (root, 0755) and `busybox.applets`
    (root, 0644) beside them.
