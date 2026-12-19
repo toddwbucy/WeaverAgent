@@ -96,10 +96,13 @@ class Intake:
                         sent += sock.send(memoryview(data)[sent:])
                     except BlockingIOError:
                         pass
+                    # **Each send's progress is kept as it lands** (CodeRabbit on
+                    # #844): a later send that raises, a closed pipe above all, then
+                    # leaves `flush` recording every byte that reached the service.
+                    self.pending[1] = sent
         finally:
             sock.setblocking(True)
         if sent < len(data):
-            self.pending[1] = sent
             return False
         self.pending = None
         self.conn.rec.bytes(self.conn.label, "send", data)

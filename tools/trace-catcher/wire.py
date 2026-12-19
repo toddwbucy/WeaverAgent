@@ -63,9 +63,19 @@ class Conn:
         return cls(sock, label, recorder)
 
     def send(self, data):
+        """Write `data` whole. **What reached the peer is recorded even where a send
+        raises** (CodeRabbit on #844, the class of `rows_inject.Intake.write_within`):
+        `sendall` reports no progress, so a pipe closed part way would leave the
+        fixture without bytes the service read."""
         self.sock.settimeout(10.0)
-        self.sock.sendall(data)
-        self.rec.bytes(self.label, "send", data)
+        view = memoryview(data)
+        sent = 0
+        try:
+            while sent < len(data):
+                sent += self.sock.send(view[sent:])
+        finally:
+            if sent:
+                self.rec.bytes(self.label, "send", data[:sent])
 
     def line(self, timeout=10.0, bound=16 * 1024 * 1024 + 1024 * 1024):
         """One line without its newline, or EOF."""

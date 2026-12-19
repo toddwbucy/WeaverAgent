@@ -97,6 +97,45 @@ class Lines(unittest.TestCase):
         self.assertEqual(fixture.decode(rec.steps[-1]["segments"]), b'{"from":{"n":1} \n')
 
 
+class PartSent(unittest.TestCase):
+    """A send that raises part way records what reached the peer (CodeRabbit on
+    #844). Perturbation: `Conn.send` back on `sendall`, recording nothing."""
+
+    def test_the_bytes_before_a_closed_pipe_are_recorded(self):
+        conn, far, rec = pair(self)
+        near = conn.sock
+
+        class Breaks:
+            calls = 0
+
+            def settimeout(self, seconds):
+                pass
+
+            def send(self, view):
+                Breaks.calls += 1
+                if Breaks.calls == 1:
+                    return near.send(view[:3])
+                raise BrokenPipeError
+
+            def sendall(self, data):
+                near.sendall(data[:3])
+                raise BrokenPipeError
+
+        conn.sock = Breaks()
+        with self.assertRaises(BrokenPipeError):
+            conn.send(b"abcdef\n")
+        self.assertEqual(far.recv(16), b"abc")
+        self.assertTrue(rec.steps, "the three bytes the peer read are not recorded")
+        self.assertEqual(fixture.decode(rec.steps[-1]["segments"]), b"abc")
+
+    def test_a_whole_send_is_recorded_once(self):
+        conn, far, rec = pair(self)
+        conn.send(b"abcdef\n")
+        self.assertEqual(far.recv(16), b"abcdef\n")
+        self.assertEqual(len(rec.steps), 1)
+        self.assertEqual(fixture.decode(rec.steps[0]["segments"]), b"abcdef\n")
+
+
 class Answers(unittest.TestCase):
     def test_open_and_refused(self):
         self.assertEqual(wire.answer(b'{"open":{"version":11,"instance":"0123456789abcdef"}}'),

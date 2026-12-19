@@ -235,6 +235,40 @@ class PartWritten(unittest.TestCase):
         intake.flush()
         self.assertEqual(len(rec.steps), 1, "a second flush records nothing")
 
+    def test_a_send_that_raises_keeps_the_part_already_sent(self):
+        """Perturbation: the progress is kept only after the loop, and the fixture
+        records nothing of the four bytes the first send delivered."""
+        near, far = socket.socketpair(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.addCleanup(near.close)
+        self.addCleanup(far.close)
+
+        class Breaks:
+            """The first send delivers four bytes, the second meets a closed pipe."""
+            calls = 0
+
+            def fileno(self):
+                return near.fileno()
+
+            def setblocking(self, flag):
+                pass
+
+            def send(self, view):
+                Breaks.calls += 1
+                if Breaks.calls == 1:
+                    return near.send(view[:4])
+                raise BrokenPipeError
+
+        rec = fixture.Recorder("X00", "part", "-")
+        intake = rows_inject.Intake.__new__(rows_inject.Intake)
+        intake.conn = wire.Conn(near, "i1", rec)
+        intake.conn.sock = Breaks()
+        intake.pending = None
+        with self.assertRaises(BrokenPipeError):
+            intake.write_within(b"0123456789", 5)
+        self.assertEqual(intake.pending[1], 4)
+        intake.flush()
+        self.assertEqual(fixture.decode(rec.steps[-1]["segments"]), b"0123")
+
 
 class BigLines(unittest.TestCase):
     """The injection rows' lines are each one JSON object of the length asked for,

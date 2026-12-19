@@ -765,7 +765,10 @@ arrives after the `load` event in the fan-out's own order,** stand up, author,
 admit, gate. So what it leaves is a bracket the rollback closes: the stream carries
 `load`, the typed `refusal`, and the forced `unload` of admin's rollback leave
 (`weaver-admin-Spec` section 3), plus a device the SPU's refusal left free, per the
-residency contract. It
+residency contract. **Where Weaver Web set `mark_gap` and the agent's buffer is full,
+any of the three may be dropped**, and the feed then carries a `gap` that counts it
+in its place (`weaver-admin-operator-contract` section 8.5.2): the bracket is whole in
+the feed under `hold`, and accounted under `mark_gap`. It
 needs no clause of its own, per ruling C, because it is a refusal inside the fan-out
 like any other, which is what retiring the pre-flight arbitration was for.
 
