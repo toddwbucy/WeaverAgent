@@ -3160,13 +3160,15 @@ gate serves a call:
    socket (contract section 1). The vector reads the validated declaration and the
    root's installed values and nothing the invocation composes, as the worker's does.
    The four values the runner does not apply itself are applied here: `tmp-bytes` and
-   `shm-bytes` are the `size=` of the namespace's two tmpfs mounts (contract section
-   8.1), and `folder-bytes` and `folder-files` are the folder's quota (section 9). A
-   vector the runner cannot read ends it before `ready`, and the load refuses as at
-   readiness (item 4).
+   `shm-bytes` are the `size=` of the namespace's two tmpfs mounts, each mounted with
+   the fixed `nr_inodes=65536` beside it (contract sections 4 and 8.1), and
+   `folder-bytes` and `folder-files` are the folder's quota (section 9). A vector the
+   runner cannot read ends it before `ready`, and the load refuses as at readiness
+   (item 4).
 4. **Readiness** (contract section 8.4): the start step waits 30 seconds for one line on
-   the pipe. `ready` stands the runner, and the load goes on. The word of a check of
-   contract section 8.2 refuses the load `BoundaryUnverified`, naming the check. The
+   the pipe. `ready` stands the runner, and the load goes on. Each of the ten words of
+   `weaver-runner-Spec` section 4 refuses the load `BoundaryUnverified`, naming the
+   word, as that section's table says. The
    runner's exit, a line out of shape or the bound's end refuses it
    `BoundaryUnverified` too, naming the runner, and `admin.log` says which of the three
    it was, with the exit status where there is one: the runner is part of the boundary
@@ -5453,10 +5455,16 @@ record leaves through the service (section 5).
 `write_file` (`weaver-gate-runner-contract` sections 6, 8 and 9). Two keys of the root
 are then required, each absolute and judged as `gate-binary` is, root-owned and written
 by root alone: `runner-binary`, the runner this crate starts, and `runner-interpreter`,
-the pinned interpreter's one file, whose tree the stack's scripts lay root's. The
-inventory resolves the account `weaver-<agent>-runner` and judges its shape as the
-member's is, a system account with no login shell and a primary group of its own; a
-missing account refuses `BoundaryUnverified` by name, as a missing member account does.
+the pinned interpreter's one file, whose tree the stack's scripts lay root's.
+`runner-interpreter` is `<prefix>/lib/weaver-runner-python/bin/python3.10` exactly,
+where `runner-binary` is `<prefix>/bin/weaver-runner`, and the runner refuses `vector`
+otherwise (`weaver-runner-Spec` section 3). The inventory reads the tree's manifest,
+`<prefix>/lib/weaver-runner-python.manifest`, judged as `gate-binary` is, and its sha256
+is the grant's `tree_sha256` (`weaver-types-Spec` section 2); a manifest it cannot read
+refuses `BoundaryUnverified`, naming the interpreter. The inventory resolves the
+account `weaver-<agent>-runner` and judges its shape as the member's is, a system
+account with no login shell and a primary group of its own; a missing account refuses
+`BoundaryUnverified` by name, as a missing member account does.
 
 **The folder** is `runner/` in the territory, neither the socket's folder in the run
 directory nor the runner's cgroup (section 6), beside the member's room `state/` and

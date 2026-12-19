@@ -177,8 +177,10 @@ program's own answer.
 `stdout` or `stderr`, where its kept bytes are valid UTF-8 with no control character
 but tab, line feed and carriage return. Otherwise it is carried as `stdout_base64` or
 `stderr_base64`, standard base64 of the kept bytes, and the plain member is absent. The
-member's name marks which, and no byte is replaced. Either way a stream crosses in at
-most twice its kept bytes, which is what the answer bound of section 4 holds.
+member's name marks which, and no byte is replaced. **The answer line is UTF-8, and no
+character is escaped but those JSON requires** (the quote, the backslash and the control
+characters), so a plain stream crosses in at most twice its kept bytes, and a base64
+one in four thirds of them, which is what the answer bound of section 4 holds.
 
 **`result`, for `write_file`:**
 
@@ -225,20 +227,23 @@ writes much into a false kill.
 sent**: the program's own exit, the clock, the cancel and the unload alike.
 
 1. The runner writes `cgroup.kill` of the request's cgroup.
-2. It waits for the cgroup's `cgroup.events` to read `populated 0`, within 15
-   seconds, half the containment bound (`weaver-admin-Spec` section 6.1, the bound the
-   gate and the worker hold for `tools/`), so the gate's kill at a loss fits beside it
-   within the call's deadline (section 5).
-3. It empties the private `/tmp` and `/dev/shm`.
+2. It waits for the cgroup's `cgroup.events` to read `populated 0`.
+3. It empties the private `/tmp` and `/dev/shm`, whose `nr_inodes` bound what there is
+   to empty (section 8.1).
 4. It answers.
+
+Steps 1 to 3 together end within 15 seconds of the kill's write, half the containment
+bound (`weaver-admin-Spec` section 6.1, the bound the gate and the worker hold for
+`tools/`), so the gate's kill at a loss fits beside them within the call's deadline
+(section 5).
 
 A program's children and their children are in the cgroup and end with it, a new
 session or a double fork included.
 
 **The runner never answers a request it cannot contain.** Where the write of
-`cgroup.kill` fails, or the cgroup is not empty within those 15 seconds, the runner
-exits with the request unanswered. The gate meets the end of the connection and ends
-the runner whole (section 7).
+`cgroup.kill` fails, or the cgroup or the two mounts are not empty within those 15
+seconds, the runner exits with the request unanswered. The gate meets the end of the
+connection and ends the runner whole (section 7).
 
 ## 4. The bounds
 
@@ -255,7 +260,7 @@ address-space bound (section 9).
 | File | 8 MiB | 1 KiB to 12 MiB | `write_file`'s decoded bytes | the runner's judgment |
 | Request line | derived: six times the code bound or four thirds of the file bound, whichever is larger, and 64 KiB; 10.73 MiB at the defaults | follows the two above | one request line, its newline excluded | the runner's read |
 | Clock | 240 s maximum | 1 s to 3600 s | `timeout_ms`'s largest value | the runner's kill of the request's cgroup |
-| Containment | 30 s | fixed | a call's ending past its clock: the runner's kill to an empty request cgroup within 15 s, and at a loss the gate's kill to an empty runner cgroup within 10 s, both before the clock plus 30 s (section 5) | `cgroup.events` |
+| Containment | 30 s | fixed | a call's ending past its clock: the runner's kill to an empty request cgroup and two empty temporary mounts within 15 s, and at a loss the gate's kill to an empty runner cgroup within 10 s, both before the clock plus 30 s (section 5) | `cgroup.events` |
 | Address space | 4 GiB | 256 MiB to 64 GiB | each process of a request, soft and hard alike | `RLIMIT_AS` |
 | Processes | 1024 | 16 to 4096 | every process and thread of the runner's uid at once | `RLIMIT_NPROC`, soft and hard alike |
 | Open files | 1024 | 64 to 65536 | each process's descriptors | `RLIMIT_NOFILE` |
@@ -263,6 +268,7 @@ address-space bound (section 9).
 | Core files | none | fixed | no core of a request's memory | `RLIMIT_CORE` 0 |
 | Private `/tmp` | 1 GiB | 64 MiB to 32 GiB | the tmpfs's pages | the tmpfs's `size=` |
 | Private `/dev/shm` | 1 GiB | 64 MiB to 32 GiB | the tmpfs's pages | the tmpfs's `size=` |
+| Entries of `/tmp` and of `/dev/shm` | 65536 each | fixed | the files, folders and links of each mount, a hard link counting as one more, and so what the runner empties at every end (section 3) | the tmpfs's `nr_inodes=` |
 | The folder | 4 GiB and 100000 files | 64 MiB to 1 TiB, and 1000 to 10000000 files | the folder's bytes and files | the filesystem's project quota (section 6) |
 | Capture | 1 MiB each | 64 KiB to 16 MiB | stdout and stderr each, in the answer | the runner's drain |
 | Answer line | derived: four times the capture bound and 64 KiB; 4.06 MiB at the defaults | follows the capture bound | one answer line, as the gate reads it | the gate's read |
@@ -466,7 +472,7 @@ stays inside every layer below: measured on 2026-12-19, it was refused a socket,
    4. covers `/dev/log` with `/dev/null` where it is a socket. Where it is a link into
       `/run`, the empty `/run` has already removed its target;
    5. mounts a private tmpfs on `/tmp` and on `/dev/shm`, each `noexec,nosuid,nodev`,
-      mode `1777`, with its declared size.
+      mode `1777`, with its declared size and `nr_inodes=65536` (section 4).
 3. **The credentials.** Admin clears the capability bounding set and the ambient set.
    It sets the secure bits `SECBIT_NOROOT` and `SECBIT_NO_CAP_AMBIENT_RAISE`, leaves
    `SECBIT_KEEP_CAPS` off, and locks all three. It then drops to
@@ -532,8 +538,12 @@ its first use, so the two lists move together.
 4. **Its standing at a shortage**, inherited: the runner's `oom_score_adj` of 1000
    (section 8.2). Nothing is written beneath `/proc`.
 5. **Its resources.** The rlimits of section 4, soft and hard alike.
-6. **Its descriptors.** Every descriptor closed but standard input on `/dev/null`, the
-   two pipes and the status pipe, which closes on the exec.
+6. **Its descriptors.** Every descriptor above standard error marked close-on-exec
+   (`close_range` with `CLOSE_RANGE_CLOEXEC`), so the exec closes them; standard input
+   is on `/dev/null`, and standard output and error are the two pipes. None is closed
+   here: the Landlock ruleset step 8 restricts with, the status pipe and the pipe that
+   carries an exec's failure back to the runner are still needed, and closing them
+   would let a failed exec read as a started one.
 7. **Its privilege.** `PR_SET_NO_NEW_PRIVS`.
 8. **The wall.** The Landlock domain of the table below.
 9. **The sockets and the rest.** The seccomp filter of the table below, last, because
@@ -612,9 +622,10 @@ compares with the baseline's (the planning seat's answer of 2026-12-19):
   3.10 wheel built locally;
 - 2.8 GB installed, 42,865 files (from the baseline's record).
 
-The raise's grant names the interpreter's path and the runner's uid, and the gate
-judges the runner's peer against that uid (section 1). The grant's shape is
-`weaver-types-Spec`'s, in R2.
+The raise's grant names the interpreter's path, the sha256 of its tree's manifest and
+the runner's uid, and the gate judges the runner's peer against that uid (section 1).
+The tree's path, its manifest and its install are `weaver-runner-Spec` section 3's.
+The grant's shape is `weaver-types-Spec`'s, in R2.
 
 **The bounds the benchmark runs under.** The address-space default stays 4 GiB, which
 is HumanEval+'s cap in the baseline. The declaration of the benchmark run (s122) sets
@@ -660,7 +671,7 @@ sides.
 | R0 | listening; no request runs |
 | R1 | a connection admitted; reading its request line, at most 10 s |
 | R2 | a `run_python` running in the request's cgroup; draining both pipes |
-| R3 | ending: the request's cgroup killed and emptying, at most 15 s; then `/tmp` and `/dev/shm` emptied |
+| R3 | ending: the request's cgroup killed and emptying, then `/tmp` and `/dev/shm` emptied, at most 15 s together |
 | R4 | the answer sent; closing |
 
 **The events, and who may cause each:**
@@ -678,7 +689,7 @@ sides.
 | R2 | the clock | the runner | R3, then R4 `killed` `clock` |
 | R2 | a cancel line | gate | R3, then R4 `killed` with its `by` |
 | R2 | the gate's end of the connection | gate | R3, then R0 with no answer |
-| R3 | the cgroup does not empty in 15 s, or its kill cannot be written | the kernel | the runner exits, the request unanswered |
+| R3 | the cgroup or the two mounts are not empty in 15 s, or the kill cannot be written | the kernel | the runner exits, the request unanswered |
 | R4 | a cancel line | gate | dropped |
 | R4 | the close | runner | R0 |
 | any | `SIGTERM` | admin's unload | a running request killed `by` `unload`; R0 refuses with `stopping`; the runner exits |
@@ -756,7 +767,12 @@ Each is a child of this act (R2), after this contract is graded:
   and the unload's kill of the runner's cgroup.
 - `weaver-admin-Spec` section 9: the folder, its inventory, and its quota set from
   the declaration at every load.
-- The runner's own PRD and Spec, under `docs/crates/weaver-runner/`.
+- The runner's own PRD and Spec, under `docs/crates/weaver-runner/`. With them (R3.1):
+  `weaver-types-Spec` section 2's grant carries `tree_sha256`; `weaver-gate-Spec`
+  section 8.2 names it among the grant's facts; `weaver-admin-Spec` section 6 mounts
+  the two tmpfs mounts with `nr_inodes` and refuses each of the runner's ten start
+  words by name; and `weaver-admin-Spec` section 9 fixes `runner-interpreter`'s path
+  and reads the tree's manifest.
 - `create-agent.sh`: the account, the folder and its project, its refusal where
   the drive has none, and `-runner` in its name rule.
 - `decommission.sh`: the account and the folder removed with the agent.

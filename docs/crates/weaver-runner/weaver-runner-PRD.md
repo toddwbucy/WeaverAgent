@@ -68,9 +68,10 @@ stood again inside a load. A runner lost inside a load leaves the gate answering
 The failures the runner meets are the contract's, each with its answer: refused and
 errored words for a request it judges, a killed answer for each end it causes, and its
 own exit, unanswered, where it cannot contain a request. **It fails closed**: a kernel
-below the Landlock floor, a capability set not empty, a cgroup out of place or an
-interpreter closure it cannot read stands no runner, and the load refuses
-`BoundaryUnverified` (`weaver-admin-Spec` section 6). Its own standard error is
+below the Landlock floor, a capability set not empty, a cgroup out of place, or an
+interpreter's tree, manifest or closure out of shape stands no runner. Each of its ten
+start words refuses the load `BoundaryUnverified`, naming the word (`weaver-runner-Spec`
+section 4, `weaver-admin-Spec` section 6). Its own standard error is
 `runner.log`, written at its start and at its end (`weaver-admin-Spec` section 8).
 
 ## 6. Identity and process boundaries
