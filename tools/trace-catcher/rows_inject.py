@@ -33,8 +33,11 @@ HOLD, GO = b'{"hold":{}}', b'{"go":{}}'
 
 
 def big(i, length):
-    """A worker's line of `length` bytes, one JSON object, its bulk the pattern."""
-    head = b'{"i":%04d,"p":"' % i
+    """A worker's line of `length` bytes, one JSON object, its bulk the pattern. The
+    number is a string of four digits: as a JSON number, `0001` would not parse, and
+    every line would be `malformed`, never an `event` (the first live session's
+    rows, 2026-12-19)."""
+    head = b'{"i":"%04d","p":"' % i
     return head + fixture.pattern(length - len(head) - 2) + b'"}'
 
 

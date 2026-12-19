@@ -204,6 +204,20 @@ class RunAsTheRowsModule(unittest.TestCase):
                       said.stdout + said.stderr)
 
 
+class BigLines(unittest.TestCase):
+    """The injection rows' lines are each one JSON object of the length asked for,
+    so the service carries them as `event`. Perturbation: write the number as `%04d`
+    unquoted and none parses."""
+
+    def test_each_line_is_one_json_object_of_its_length(self):
+        for i in (1, 12, 9999):
+            for length in (64, 1024 * 1024, 16777216):
+                line = rows_inject.big(i, length)
+                self.assertEqual(len(line), length)
+                self.assertIsInstance(json.loads(line), dict)
+                self.assertNotIn(b"\n", line)
+
+
 class StartedLimit(unittest.TestCase):
     """A13 notes the open-file limit from the service's last start line. A journal
     holds other lines, and a restart leaves more than one start line."""
