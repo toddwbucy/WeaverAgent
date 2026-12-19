@@ -447,9 +447,7 @@ fn main() -> std::process::ExitCode {
         .spawn(move || {
             while term.wait() != Ok(nix::sys::signal::Signal::SIGTERM) {}
             stopping.stop_intakes();
-            let taken = stopping.drained_by(stopping.timing.stop_wait);
-            stopping.record("stopped", &[("all_taken", taken.to_string())]);
-            std::process::exit(0);
+            stopping.finish_stop(stopping.timing.stop_wait);
         });
     if let Err(e) = stopper {
         eprintln!("weaver-admin-service: the stop's thread does not start: {e}");

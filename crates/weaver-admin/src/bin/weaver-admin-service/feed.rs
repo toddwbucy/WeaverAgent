@@ -477,24 +477,47 @@ impl Service {
         self.changed.notify_all();
     }
 
-    /// **The stop's wait**: until every agent's lines are taken, or the
-    /// stop's bound passes. True where every line was taken.
-    pub(super) fn drained_by(&self, bound: Duration) -> bool {
+    /// **The stop's wait**: until every agent's lines are taken and no intake
+    /// stands between its `open` and its run, or the stop's bound passes. True
+    /// where every line was taken. **An intake answered `open` as the stop
+    /// begins is waited for** (section 5): it publishes its run and its `end`
+    /// `stopping` only when it takes the lock again, so a wait that read the
+    /// held lines alone could end before either line stood (CodeRabbit on
+    /// #844). **The agents lock comes back held**, so the stop can record its
+    /// answer and end the process before an ask appends a line the answer did
+    /// not cover: a `trace_full` that changes `on_full` writes one.
+    pub(super) fn drain(&self, bound: Duration) -> (bool, MutexGuard<'_, HashMap<String, Agent>>) {
         let until = Instant::now() + bound;
         let mut agents = self.lock_agents();
         loop {
-            let held = agents
-                .values()
-                .any(|a| a.trace.feed.as_ref().is_some_and(|f| !f.held.is_empty()));
-            if !held {
-                return true;
+            let pending = agents.values().any(|a| {
+                a.trace.opening || a.trace.feed.as_ref().is_some_and(|f| !f.held.is_empty())
+            });
+            if !pending {
+                return (true, agents);
             }
             let left = until.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                return false;
+                return (false, agents);
             }
             agents = self.wait_changed(agents, left);
         }
+    }
+
+    /// The stop's wait, its lock let go: true where every line was taken.
+    #[cfg(test)]
+    pub(super) fn drained_by(&self, bound: Duration) -> bool {
+        self.drain(bound).0
+    }
+
+    /// **The stop's end**: the wait, then the `stopped` record and the exit,
+    /// both under the agents lock the wait hands back, so `all_taken` names
+    /// every line the feeds will ever hold. An ask that arrives meanwhile
+    /// waits on the lock and ends with the process.
+    pub(super) fn finish_stop(&self, bound: Duration) -> ! {
+        let (taken, _agents) = self.drain(bound);
+        self.record("stopped", &[("all_taken", taken.to_string())]);
+        std::process::exit(0)
     }
 }
 
@@ -900,19 +923,23 @@ impl Service {
             if intake.id != id {
                 return Took::Ended;
             }
-            // The `gap` line a kept line brings with it is counted with it.
-            let gap = if intake.dropped.0 > 0 {
-                bound_of(&member(
+            // **The `gap` line a kept line brings with it is counted with
+            // it, each at the number it takes**: the gap at the next number,
+            // the line at the one after (CodeRabbit on #844). A bound of the
+            // widest number would refuse a line that fits with its gap.
+            let need = if intake.dropped.0 > 0 {
+                let gap = member(
                     "gap",
                     &object(&[
                         ("lines", intake.dropped.0.to_string()),
                         ("bytes", intake.dropped.1.to_string()),
                     ]),
-                ))
+                );
+                line_bytes(feed.next.to_string().len(), gap.len())
+                    + line_bytes((feed.next + 1).to_string().len(), body.len())
             } else {
-                0
+                feed.size_of(body.len())
             };
-            let need = gap + feed.size_of(body.len());
             // A line larger than the whole buffer fits an empty one, so no
             // size can wait forever.
             let fits = feed.held_bytes + need <= intake.size || feed.held_bytes == 0;
@@ -1092,6 +1119,10 @@ pub(super) fn trace(
                 if n > service.next_line(agent) {
                     break Some("the from is above the next line's number");
                 }
+                // **Under the agents lock** (CodeRabbit on #844): the sender
+                // reads the cursor and waits under it, so a write between its
+                // read and its wait would lose the wake below.
+                let _agents = service.lock_agents();
                 conn.place.lock().unwrap_or_else(|p| p.into_inner()).cursor = n;
             }
             Some(Line::Taken(n)) => {
@@ -1106,7 +1137,12 @@ pub(super) fn trace(
     // The writer taken first, so a line the sender has in hand finishes,
     // within the send's bound, before the refusal or the close.
     let mut out = conn.out.lock().unwrap_or_else(|p| p.into_inner());
-    conn.place.lock().unwrap_or_else(|p| p.into_inner()).ended = true;
+    // Under the agents lock, as the cursor is. The sender takes the writer
+    // only with the agents lock let go, so this order cannot deadlock.
+    {
+        let _agents = service.lock_agents();
+        conn.place.lock().unwrap_or_else(|p| p.into_inner()).ended = true;
+    }
     if let Some(detail) = refusal {
         let _ = send_within(
             &mut out,
@@ -1132,6 +1168,18 @@ struct Standing<'a> {
 impl Drop for Standing<'_> {
     fn drop(&mut self) {
         let mut agents = self.service.lock_agents();
+        // **The connection's own socket is let go with it** (CodeRabbit on
+        // #844): the clone kept to close it on a replacement would otherwise
+        // hold its descriptor until the next connection or the service's
+        // end. A newer connection's is not this one's to clear.
+        if let Some(a) = agents.get_mut(self.agent)
+            && a.trace
+                .reader
+                .as_ref()
+                .is_some_and(|(g, _)| *g == self.generation)
+        {
+            a.trace.reader = None;
+        }
         let last = agents.get(self.agent).is_some_and(|a| {
             let t = &a.trace;
             t.generation == self.generation
@@ -1252,6 +1300,11 @@ pub(super) struct Seen {
     pub(super) dropped: u64,
     pub(super) intake: bool,
     pub(super) met_standing: u64,
+    /// The bytes of the `gap` line the next kept line brings, at the number
+    /// it takes; 0 where none is owed.
+    pub(super) gap_line: u64,
+    /// Whether a trace connection's socket is kept for its replacement.
+    pub(super) reader: bool,
 }
 
 #[cfg(test)]
@@ -1268,7 +1321,32 @@ impl Service {
                 .map_or(0, |i| i.dropped.0),
             intake: trace.is_some_and(|t| t.intake.is_some()),
             met_standing: trace.map_or(0, |t| t.met_standing),
+            gap_line: trace
+                .and_then(|t| t.intake.as_ref())
+                .filter(|i| i.dropped.0 > 0)
+                .map_or(0, |i| {
+                    let gap = member(
+                        "gap",
+                        &object(&[
+                            ("lines", i.dropped.0.to_string()),
+                            ("bytes", i.dropped.1.to_string()),
+                        ]),
+                    );
+                    line_bytes(feed.map_or(1, |f| f.next).to_string().len(), gap.len())
+                }),
+            reader: trace.is_some_and(|t| t.reader.is_some()),
         }
+    }
+
+    /// Stands an intake of the agent between its `open` and its run, or ends
+    /// that window, as the intake does under the lock.
+    pub(super) fn set_opening(&self, agent: &str, opening: bool) {
+        self.lock_agents()
+            .entry(agent.to_string())
+            .or_default()
+            .trace
+            .opening = opening;
+        self.changed.notify_all();
     }
 }
 

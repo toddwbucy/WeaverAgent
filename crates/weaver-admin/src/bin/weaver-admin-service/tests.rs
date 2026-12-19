@@ -452,18 +452,31 @@ fn the_start_names_the_open_file_limit() {
         rlim_cur: soft,
         rlim_max: limit.rlim_max,
     };
-    if soft != limit.rlim_cur {
-        assert_eq!(
-            unsafe { nix::libc::setrlimit(nix::libc::RLIMIT_NOFILE, &lowered) },
-            0
-        );
+    // **Lowered for the read alone, and put back by a guard** (CodeRabbit on
+    // #844): the limit is the process's, shared by every test running beside
+    // this one, so it is lowered after the fixture is built, around the one
+    // call that reads it, and a panic puts it back too.
+    struct PutBack(Option<nix::libc::rlimit>);
+    impl Drop for PutBack {
+        fn drop(&mut self) {
+            if let Some(limit) = self.0 {
+                // SAFETY: setrlimit writes one rlimit.
+                unsafe { nix::libc::setrlimit(nix::libc::RLIMIT_NOFILE, &limit) };
+            }
+        }
     }
     let fx = fixture("started");
-    fx.service.started();
-    let text = fx.log.text();
-    if soft != limit.rlim_cur {
-        unsafe { nix::libc::setrlimit(nix::libc::RLIMIT_NOFILE, &limit) };
+    {
+        let _put_back = PutBack((soft != limit.rlim_cur).then_some(limit));
+        if soft != limit.rlim_cur {
+            assert_eq!(
+                unsafe { nix::libc::setrlimit(nix::libc::RLIMIT_NOFILE, &lowered) },
+                0
+            );
+        }
+        fx.service.started();
     }
+    let text = fx.log.text();
     let hard = if limit.rlim_max == nix::libc::RLIM_INFINITY {
         "\"unlimited\"".to_string()
     } else {
@@ -1626,6 +1639,52 @@ fn a_gap_is_counted_with_the_line_it_brings() {
     assert!(after.held_bytes <= TEST_SIZES.default_ceiling);
 }
 
+/// **A line that fits with its gap is kept** (section 8.5.2, CodeRabbit on
+/// #844): the gap and the line are each counted at the number they take, so
+/// a line that fills the room exactly together with its `gap` line is kept,
+/// and the buffer holds its size to the byte. Perturbation: count the gap at
+/// the widest number, and the line is dropped.
+#[test]
+fn a_line_that_fits_with_its_gap_is_kept() {
+    let fx = fixture("feed-gap-exact");
+    let mut control = fx.control_v11();
+    control.send(r#"{"trace_full":{"on_full":"mark_gap"}}"#);
+    let _ = control.line();
+    let mut worker = fx.intake();
+    let written = 80;
+    for i in 0..written {
+        worker.send(&padded(i, 1000));
+    }
+    eventually("every line is kept or dropped", || {
+        let seen = fx.seen();
+        seen.next - 3 + seen.dropped == written as u64
+    });
+    let mut feed = fx.feed_from(1);
+    let freed: u64 = (0..2).map(|_| feed.fed().len() as u64 + 1).sum();
+    let held = fx.seen().held_bytes;
+    feed.send(r#"{"taken":{"n":2}}"#);
+    eventually("the feed's and the run's lines are freed", || {
+        fx.seen().held_bytes == held - freed
+    });
+    let before = fx.seen();
+    assert!(
+        before.dropped > 0 && before.next + 1 < 100,
+        "two-digit numbers"
+    );
+    assert!(before.gap_line > 0);
+    // An event line of two-digit number is 92 bytes and the worker's.
+    let room = TEST_SIZES.default_ceiling - before.held_bytes;
+    worker.send(&padded(99, (room - before.gap_line - 92) as usize));
+    eventually("the line is kept or dropped", || {
+        let seen = fx.seen();
+        seen.dropped > before.dropped || seen.next > before.next
+    });
+    let after = fx.seen();
+    assert_eq!(after.next, before.next + 2, "the gap and the line are kept");
+    assert_eq!(after.dropped, 0);
+    assert_eq!(after.held_bytes, TEST_SIZES.default_ceiling);
+}
+
 /// **A flow line not taken within its bound ends the run** (section 8.5.2):
 /// a worker that reads nothing and writes on, its socket full of `hold` and
 /// `go`, has its intake closed by the writer, and the run's `end` follows.
@@ -1964,7 +2023,9 @@ fn a_trace_connection_before_the_agents_entry_carries_its_feed() {
     worker.send(r#"{"e":1}"#);
     let mut numbered = Vec::new();
     while numbered.len() < 3 {
-        let line = feed.line();
+        // `fed` skips `idle` within its deadline, so an intake that publishes
+        // nothing fails the test rather than hang it (CodeRabbit on #844).
+        let line = feed.fed();
         assert!(!line.is_empty(), "the connection stands");
         let value: Value = serde_json::from_str(&line).unwrap();
         if value.get("n").is_some() {
@@ -2231,6 +2292,70 @@ fn the_stop_ends_every_run_and_waits_for_the_connector() {
         fx.service.drained_by(Duration::from_secs(5)),
         "every line taken"
     );
+}
+
+/// **A trace connection's socket is let go with it** (CodeRabbit on #844):
+/// the clone the service keeps to close a connection on its replacement goes
+/// when that connection ends, and an older connection's end leaves the
+/// newer's. Perturbation: never clear it, and the descriptor is kept.
+#[test]
+fn a_trace_connections_socket_is_let_go_with_it() {
+    let fx = fixture("feed-reader");
+    let first = fx.feed_from(1);
+    eventually("the socket is kept", || fx.seen().reader);
+    let second = fx.feed_from(1);
+    drop(first);
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(
+        fx.seen().reader,
+        "the older's end leaves the newer's socket"
+    );
+    drop(second);
+    eventually("the socket is let go", || !fx.seen().reader);
+}
+
+/// **The stop waits for an intake answered `open` as it begins**
+/// (`weaver-admin-Spec` section 5, CodeRabbit on #844): such an intake writes
+/// its run and its `end` `stopping` only when it takes the lock again, so the
+/// wait holds while it stands between the two. Perturbation: read only the
+/// held lines in the wait, and it ends at once.
+#[test]
+fn the_stop_waits_for_an_intake_between_its_open_and_its_run() {
+    let fx = fixture("feed-stop-opening");
+    fx.service.stop_intakes();
+    fx.service.set_opening("a1", true);
+    assert!(
+        !fx.service.drained_by(Duration::from_millis(200)),
+        "an intake stands between its open and its run"
+    );
+    fx.service.set_opening("a1", false);
+    assert!(
+        fx.service.drained_by(Duration::from_secs(5)),
+        "the window ended, and no line is held"
+    );
+}
+
+/// **The stop's answer covers every line** (CodeRabbit on #844): the wait
+/// hands back the agents lock, so a `trace_full` that would write a setting's
+/// line after the last line was taken waits on it, and the process ends
+/// under it. Perturbation: let the lock go when the wait ends, and the ask
+/// writes its line.
+#[test]
+fn no_ask_writes_a_line_after_the_stops_wait() {
+    let fx = fixture("feed-stop-held");
+    fx.service.stop_intakes();
+    let (taken, agents) = fx.service.drain(Duration::from_secs(5));
+    assert!(taken, "every line taken");
+    std::thread::scope(|scope| {
+        let ask = scope.spawn(|| {
+            fx.service
+                .trace_full("a1", Some(feed::OnFull::MarkGap), None)
+        });
+        std::thread::sleep(Duration::from_millis(200));
+        assert!(!ask.is_finished(), "the ask waits on the stop's lock");
+        drop(agents);
+        let _ = ask.join().unwrap();
+    });
 }
 
 /// **The buffer's numbers are the contract's** (sections 8.5.1 and 8.5.2),
@@ -3159,7 +3284,11 @@ fn the_transcript_is_the_services_own() {
     );
     r.answer("loop installed malformed", &mut x);
     // **Version 11: the trace's feed** (section 8.5), as a catcher meets it.
-    let mut k = fx.control_v11();
+    // Its opening recorded, so the asks below read at version 11 (CodeRabbit
+    // on #844).
+    let mut k = fx.client();
+    r.ask("control at version 11", &mut k, &opening_v11("control"));
+    r.answer("control at version 11", &mut k);
     r.ask("trace_full read", &mut k, r#"{"trace_full":{}}"#);
     r.answer("trace_full read", &mut k);
     r.ask(

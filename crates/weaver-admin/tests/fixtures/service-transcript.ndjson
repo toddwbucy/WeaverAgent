@@ -199,6 +199,8 @@
 {"case":"loop to remove not laid","from":"service","line":"{\"ran\":{\"run\":\"000000000000001d\",\"verb\":\"remove-loop\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"no_loop\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
 {"case":"loop installed malformed","from":"connector","line":"{\"install_loop\":{\"length\":41,\"sha256\":\"86b08d9c990951d7acf6f8fbccf39b369bff833d75364db095f962e24962fbe0\",\"name\":\"TRIAGE\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
 {"case":"loop installed malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the loop's name is not 1 to 64 bytes of a to z, 0 to 9 and -, other than wires\"}}"}
+{"case":"control at version 11","from":"connector","line":"{\"weaver_admin\":{\"version\":11,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"control at version 11","from":"service","line":"{\"open\":{\"version\":11,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"trace_full read","from":"connector","line":"{\"trace_full\":{}}"}
 {"case":"trace_full read","from":"service","line":"{\"trace_full\":{\"on_full\":\"hold\",\"buffer\":65536,\"ceiling\":65536}}"}
 {"case":"trace_full refused","from":"connector","line":"{\"trace_full\":{\"buffer\":1}}"}
