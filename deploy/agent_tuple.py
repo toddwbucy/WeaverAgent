@@ -23,7 +23,8 @@ Two doors:
 
     python3 -I agent_tuple.py rows --declaration <toml> [--header <json>] ...
         Prints the rows, as root, from files verify-load has already read or
-        judged. It parses no artifact.
+        judged. It parses no artifact, and reads no record: the record streams
+        to the weaver-admin service and on to Weaver Web.
 
 Standard library only: the deploy scripts take no Python dependency.
 """
@@ -381,77 +382,15 @@ def registry_entries(architecture):
     return sum(1 for family in REGISTRY_FAMILIES if family_key(family) == key)
 
 
-# --- The sink's latest measurement -----------------------------------------
-
-def open_sink(path):
-    """The sink opened once, as a regular file, never through a link and never
-    blocking on a FIFO: O_NOFOLLOW refuses a link at the name, O_NONBLOCK
-    keeps a FIFO swapped in after the shell's look from holding root for
-    ever, and fstat on the descriptor refuses anything not regular. Every
-    read of the sink goes through the one descriptor this returns."""
-    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-    if not stat.S_ISREG(os.fstat(fd).st_mode):
-        os.close(fd)
-        raise OSError(f"{path} is not a regular file")
-    return os.fdopen(fd, "rb")
-
+# --- The record's members -------------------------------------------------
+#
+# The load event and the latest model.measurement are the record's, which
+# streams to the weaver-admin service and on to Weaver Web: no agent writes a
+# trace file, so this tool reads none. The rows that take them (artifact_rows'
+# measurement, state_rows', binding_rows' and restore_rows' load event) are
+# given None and read absent until Weaver Web exports a run record.
 
 HEX64 = re.compile(r"[0-9a-f]{64}")
-
-
-def scan_sink(handle, from_line, artifact):
-    """One pass over the sink: the payload of the first `load` event at or
-    after `from_line` (the load's own new events), and the sink's last
-    `model.measurement` when it names the declared artifact.
-
-    The trace's `Event` flattens its envelope and carries the payload under
-    `payload`; a measurement is spliced there whole. A load serves no
-    generation, so its own events carry no measurement, and the Open evidence
-    that carries the hash at load is dropped on the live path: an earlier
-    generation's measurement is the only record of the hash a base-only
-    declaration has. One naming another artifact is not this binding's, so it
-    is not used, and a hash that is not 64 lowercase hex digits is not taken.
-    """
-    load, found = None, None
-    for number, raw in enumerate(handle, start=1):
-        is_load = load is None and number >= from_line and b'"load"' in raw
-        if not is_load and b'"model.measurement"' not in raw:
-            continue
-        try:
-            event = json.loads(raw)
-        except ValueError:
-            continue
-        if not isinstance(event, dict):
-            continue
-        payload = event.get("payload")
-        if is_load and event.get("kind") == "load":
-            load = payload if isinstance(payload, dict) else {}
-            continue
-        if event.get("kind") != "model.measurement":
-            continue
-        if isinstance(payload, str):
-            try:
-                payload = json.loads(payload)
-            except ValueError:
-                continue
-        if isinstance(payload, dict) and isinstance(payload.get("weights_hash"), str):
-            found = (number, payload)
-    measurement = None
-    if found is not None:
-        number, payload = found
-        if payload.get("model") == artifact and HEX64.fullmatch(payload["weights_hash"]):
-            measurement = {"weights_hash": payload["weights_hash"], "line": number}
-    return load or None, measurement
-
-
-def latest_measurement(sink, artifact):
-    with open_sink(sink) as handle:
-        return scan_sink(handle, 1, artifact)[1]
-
-
-def load_payload(path, from_line=1):
-    with open_sink(path) as handle:
-        return scan_sink(handle, from_line, None)[0]
 
 
 def live_gpus(text):
@@ -690,7 +629,8 @@ def binding_of(declaration):
 def artifact_rows(declaration, header, header_refusal, measurement, resolved=None, matched=None):
     """Rows 1, 2 and 3: the artifact, its hash, its family and template, its
     formats. `resolved` is the container a directory resolved to, and
-    `matched` the path the sink's measurement was matched against."""
+    `matched` the path a record's measurement is matched against, given
+    None while no record is read (the record's members, above)."""
     binding = binding_of(declaration)
     adapter = binding.get("adapter")
     resolved = resolved or (header or {}).get("resolved")
@@ -709,12 +649,13 @@ def artifact_rows(declaration, header, header_refusal, measurement, resolved=Non
                          "since admission refuses a load whose base differs (LORA-2)"))
     elif measurement is not None:
         lines.append(row(1, "weights_hash", measurement["weights_hash"], "recorded",
-                         f"the latest model.measurement in the sink naming {matched}, "
+                         f"the latest model.measurement in the record naming {matched}, "
                          f"line {measurement['line']}"))
     else:
         lines.append(row(1, "weights_hash", "-", "absent",
-                         f"the load records no weights_hash and the sink holds no "
-                         f"model.measurement naming {matched}, which each generation's carries"))
+                         f"the load records no weights_hash, and the record, whose "
+                         f"model.measurement naming {matched} each generation's carries, "
+                         f"streams to Weaver Web and is not read here"))
     if header is None:
         why = header_refusal or "no GGUF header was read"
         for number, field in ((2, "family"), (2, "chat template"), (3, "file type"),
@@ -1124,8 +1065,6 @@ def main(argv):
     rows = sub.add_parser("rows")
     rows.add_argument("--declaration", required=True)
     rows.add_argument("--header-json")
-    rows.add_argument("--sink")
-    rows.add_argument("--from-line", type=int, default=1)
     rows.add_argument("--live-gpus-csv")
     rows.add_argument("--install-tuple")
     rows.add_argument("--install-tuple-unheld")
@@ -1182,10 +1121,8 @@ def main(argv):
     # for a directory (residency.rs Resident.artifact, main.rs
     # render_measurement), so that is the path matched.
     matched = resolved or binding_of(declaration).get("artifact")
+    # No record is read here (the record's members, above).
     load_event, measurement = None, None
-    if args.sink:
-        with open_sink(args.sink) as handle:
-            load_event, measurement = scan_sink(handle, args.from_line, matched)
     live = live_gpus(args.live_gpus_csv) if args.live_gpus_csv else None
     # The loader's report for the agent's SPU, as verify-load read it, or
     # None. `--live-ldd-unread` is why the read cannot be trusted or bound,

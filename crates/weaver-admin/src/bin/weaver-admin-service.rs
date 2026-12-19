@@ -440,6 +440,7 @@ fn main() -> std::process::ExitCode {
         }
     };
     let service = Arc::new(service);
+    service.started();
     let stopping = Arc::clone(&service);
     let stopper = std::thread::Builder::new()
         .name("stop".into())
@@ -561,6 +562,35 @@ impl Service {
             agents: Mutex::new(HashMap::new()),
             connections: AtomicUsize::new(0),
         })
+    }
+
+    /// **The open-file limit the service runs under**, one `started` line at
+    /// start: the unit sets `LimitNOFILE=8192:8192` (deploy/units), and a unit
+    /// laid without that line shows here as the kernel's default, under which
+    /// the 1024 connections of section 8.1 cannot all stand.
+    fn started(&self) {
+        let mut limit = nix::libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        // SAFETY: getrlimit writes one rlimit into the struct it is handed.
+        let read = unsafe { nix::libc::getrlimit(nix::libc::RLIMIT_NOFILE, &mut limit) } == 0;
+        let named = |value: nix::libc::rlim_t| {
+            if !read {
+                js("unread")
+            } else if value == nix::libc::RLIM_INFINITY {
+                js("unlimited")
+            } else {
+                value.to_string()
+            }
+        };
+        self.record(
+            "started",
+            &[
+                ("nofile_soft", named(limit.rlim_cur)),
+                ("nofile_hard", named(limit.rlim_max)),
+            ],
+        );
     }
 
     /// **The service's own log**: one JSON line per event, to its standard
