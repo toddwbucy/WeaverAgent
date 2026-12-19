@@ -28,8 +28,8 @@ def pair(case):
 
 class Lines(unittest.TestCase):
     def test_the_opening_and_an_ask_are_exact(self):
-        self.assertEqual(wire.opening(11, "trace", "ct-a1"),
-                         b'{"weaver_admin":{"version":11,"purpose":"trace","agent":"ct-a1"}}\n')
+        self.assertEqual(wire.opening(11, "trace", "cta1"),
+                         b'{"weaver_admin":{"version":11,"purpose":"trace","agent":"cta1"}}\n')
         self.assertEqual(wire.ask("from", n=1), b'{"from":{"n":1}}\n')
         self.assertEqual(wire.ask("taken", n=17), b'{"taken":{"n":17}}\n')
 

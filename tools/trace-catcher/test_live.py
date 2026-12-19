@@ -43,7 +43,7 @@ def chain(*bodies, first=1, prev=ZEROS):
     return out
 
 
-FEED = chain(b'"feed":{"agent":"ct-a1","instance":"0123456789abcdef"}',
+FEED = chain(b'"feed":{"agent":"cta1","instance":"0123456789abcdef"}',
              b'"run":{"started":"2026-12-18T00:00:00Z","on_full":"hold","buffer":67108864}',
              b'"event":{"a":1}', b'"end":{"reason":"closed"}')
 OPEN = b'{"open":{"version":11,"instance":"0123456789abcdef"}}'

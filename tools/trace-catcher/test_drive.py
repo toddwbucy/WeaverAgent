@@ -9,6 +9,7 @@ import contextlib
 import hashlib
 import io
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -232,6 +233,18 @@ class Driver(unittest.TestCase):
         names = self.names(out)
         self.assertLess(names.index("check the bundle and the set"),
                         names.index("place the stand-ins"))
+
+    def test_the_agents_names_pass_create_agents_own_rule(self):
+        """The driver makes its two agents with the installed create-agent.sh, whose
+        name rule is stricter than the service's: letters and digits, no `-` (the
+        first live session refused `ct-a1`, 2026-12-19). The rule is read from the
+        script itself. Perturbation: name an agent `ct-a1` and this fails."""
+        script = os.path.join(HERE, os.pardir, os.pardir, "deploy", "create-agent.sh")
+        with open(script) as f:
+            found = re.findall(r'\[\[ "\$NAME" =~ (\S+) \]\]', f.read())
+        self.assertEqual(len(found), 1, found)
+        for name in drive.AGENTS:
+            self.assertRegex(name, found[0])
 
     def test_the_set_travels_with_its_links(self):
         """`scp -r` follows a link and writes the file it names, so a set copied that

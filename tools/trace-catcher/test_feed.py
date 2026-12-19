@@ -32,7 +32,7 @@ def chain(bodies, first=1, prev=None):
 
 
 CLEAN = [
-    ("feed", b'{"agent":"ct-a1","instance":"0123456789abcdef"}'),
+    ("feed", b'{"agent":"cta1","instance":"0123456789abcdef"}'),
     ("run", b'{"started":"2026-12-18T21:00:00Z","on_full":"hold","buffer":67108864}'),
     ("event", b'{"kind":"load","seq":1}'),
     ("event", b'{ "kind" : "turn.open","seq":2 }'),
@@ -113,7 +113,7 @@ class BrokenFeed(unittest.TestCase):
 
     def test_each_body_out_of_shape(self):
         rows = [
-            ("feed", b'{"agent":"ct-a1","instance":"0123456789ABCDEF"}', "instance"),
+            ("feed", b'{"agent":"cta1","instance":"0123456789ABCDEF"}', "instance"),
             ("run", b'{"started":"2026-12-18 21:00:00","on_full":"hold","buffer":67108864}', "started"),
             ("run", b'{"started":"2026-12-18T21:00:00Z","on_full":"drop","buffer":67108864}', "on_full"),
             ("run", b'{"started":"2026-12-18T21:00:00Z","on_full":"hold","buffer":33554431}', "buffer"),

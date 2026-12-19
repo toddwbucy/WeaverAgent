@@ -23,7 +23,7 @@ so a reader regenerates it and proves it. So a line of 8 MiB that the stub gener
 keeps a few hundred bytes in git, and a line of any other kind keeps all its bytes.
 
 No host name, path or account goes in a fixture: the agent is the row's own name
-(`ct-a1`), and nothing in the format carries the machine.
+(`cta1`), and nothing in the format carries the machine.
 """
 
 import base64

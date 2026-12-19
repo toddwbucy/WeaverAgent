@@ -59,7 +59,7 @@ for t in tools/trace-catcher/test_*.py; do python3 "$t" || break; done
     `hold` and `go` alone.
 - `rows_service.py` holds the rows on the service alone: A01 to A11 and A13 to A15,
   F01, E06, E15, T01, T02, T04, T05, the first half of T07, T12, M05 and N01 to N03,
-  with ct-a1 and ct-a2 made and never loaded.
+  with cta1 and cta2 made and never loaded.
 - `rows_inject.py` holds the injector's rows, I01 to I10. Root's own intake writes a
   worker's lines under a name of no agent (`ct-i01`, ...), and reads or leaves unread
   the service's `hold` and `go`. I04 is conditional: it skips, and says so, where the
@@ -76,7 +76,7 @@ for t in tools/trace-catcher/test_*.py; do python3 "$t" || break; done
     and copies the bundle and the set. It judges both there, the set by its
     `MANIFEST`, before anything is placed. It places the stand-ins, installs the set
     with its own `install-carry.sh`, lays the stub SPU where no file stands and makes
-    ct-a1 and ct-a2 with the installed `create-agent.sh`.
+    cta1 and cta2 with the installed `create-agent.sh`.
   - It runs the rows. It checks that neither the console nor a fixture names the
     target's account, home, host name or an address of its own, and then brings both
     back, failed rows included.

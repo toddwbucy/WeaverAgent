@@ -31,8 +31,8 @@ The steps, in order, each named for what it does:
    where a file stands at one.
 6. **install the carry set** with the set's own `install-carry.sh`.
 7. **lay the stub SPU** as root's, outside the prefix, refused where a file stands
-   there, and **make the agents** `ct-a1`
-   and `ct-a2` with the installed `create-agent.sh`, naming the stub as their SPU and
+   there, and **make the agents** `cta1`
+   and `cta2` with the installed `create-agent.sh`, naming the stub as their SPU and
    a placeholder model no row reads.
 8. **run the rows** (`live.py`, as root), their console kept as `rows.log`.
 9. **check what comes back**: neither the console nor a fixture names the target's
@@ -76,7 +76,7 @@ STUB = STUB_DIR + "/weaver-spu-stub"
 # The run's folder on the target: a neutral place, so no path the console or a
 # traceback names carries the target's account.
 RUN_PARENT = "/var/tmp"
-AGENTS = ("ct-a1", "ct-a2")
+AGENTS = ("cta1", "cta2")
 # A placeholder model binding: no row of this child loads, and a load names no model
 # file the stub reads.
 PLACEHOLDER = PREFIX + "/models/ct-placeholder.gguf"

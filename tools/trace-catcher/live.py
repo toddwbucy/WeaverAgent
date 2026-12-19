@@ -18,7 +18,7 @@ Standard library alone, sharing no type with the service.
   pass `feed.check_feed`, and each line on an intake after `open` is `hold` or `go`
   (`weaver-admin-operator-contract` section 8.2, section 8.5,
   `weaver-admin-harness-contract` section 5).
-- **The agents** are `ct-a1` and `ct-a2`, made by the driver and never loaded here. A
+- **The agents** are `cta1` and `cta2`, made by the driver and never loaded here. A
   row that writes a run through root's intake names its own name of no agent
   (`ct-i01`, ...), which the contract opens as it opens any name (section 8.5.3).
 
@@ -50,7 +50,7 @@ VERSION = 11
 UNIT = "weaver-admin.service"
 SERVICE_ACCOUNT = "weaver-admin"
 CONNECTOR = "weaver-admincon"
-AGENT1, AGENT2 = "ct-a1", "ct-a2"
+AGENT1, AGENT2 = "cta1", "cta2"
 CEILING = 67108864
 MIN_BUFFER = 33554432
 OWN_ROOM = 65536

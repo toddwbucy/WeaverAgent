@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The rows that need the service alone, with ct-a1 and ct-a2 made and never loaded:
+"""The rows that need the service alone, with cta1 and cta2 made and never loaded:
 admission and the opening (A), the feed before a run (F01), the exchange's own clocks
 (E06, E15), the setting and the size (T), a control `from` (M05) and a new instance
 (N01 to N03). Each row's ID, name and assertion are the clause list's, as amended by
@@ -134,8 +134,8 @@ class Admission(live.Row):
         cases = [
             over, b"weaver\n", b"[1]\n",
             b'{"weaver_admin":{"version":11,"purpose":"trace"}}\n',
-            b'{"weaver_admin":{"version":11,"agent":"ct-a1"}}\n',
-        ] + [b'{"weaver_admin":{"version":%s,"purpose":"trace","agent":"ct-a1"}}\n' % v
+            b'{"weaver_admin":{"version":11,"agent":"cta1"}}\n',
+        ] + [b'{"weaver_admin":{"version":%s,"purpose":"trace","agent":"cta1"}}\n' % v
              for v in (b"0", b"-1", b'"11"', b"1.5")]
         for line in cases:
             conn = self.dial(purpose="trace")
