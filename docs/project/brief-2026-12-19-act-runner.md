@@ -29,9 +29,10 @@ The plan is the planning seat's, accepted on 2026-12-19, with the answers of tha
 - The interpreter is pinned, at a root-owned path the stack's scripts lay, and matches
   the baseline's evaluation environment: CPython 3.10.22 and BigCodeBench's evaluation
   pins at bigcode-project/bigcodebench 09dd993f, through the baseline's own lock.
-- The runner's account, `weaver-<agent>-runner`, adds a seventh account to the
-  accounts ruling of 2026-11-26. It is the operator's to rule, and every document of
-  this act marks it pending that ruling.
+- The runner's account, `weaver-<agent>-runner`, is a seventh account for each agent,
+  on the operator's ruling of 2026-12-19: `create-agent.sh` makes it, admin stands the
+  runner under it as it stands the state member, and it is in no other account's group
+  and has no sudo.
 
 The measurements behind the contract were made on 2026-12-19 with the machine's own
 Python under the shell's layers. They found that Python needs local socket pairs,
