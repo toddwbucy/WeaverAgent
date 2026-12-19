@@ -102,4 +102,10 @@ Not here yet:
   serving, and come in the next child.
 - The B rows and B14, and T13 and N05, which wait for act S's fourth child, come after
   that.
-- The fixtures come from the first live run.
+
+The fixtures under `fixtures/` are the first live run's, 2026-12-19, one per row: 36 of
+the 37 rows pass. I10 fails, and its fixture records why: the row sets `mark_gap` on a
+control connection for a name of no agent, the service answers `mark_gap` and keeps no
+entry for that name, and root's intake for it then runs under `hold`. Section 8.5.4
+says the answer names the setting in force, and it gives no rule for a name of no
+agent, so which of the two moves is a ruling still to come.
