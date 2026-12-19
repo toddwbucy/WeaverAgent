@@ -283,6 +283,7 @@ class Setting(live.Row):
         "T01": "8.2 ask_unknown, 8.3", "T02": "8.5.2 the ceiling, 8.5.4",
         "T04": "8.5.4 the bounds", "T05": "8.5.4 buffer_refused",
         "T07": "8.5.4 no feed yet", "T12": "8.5.4 for each agent",
+        "T14": "8.2 agent_unknown, 8.5.4 a name of no agent",
         "M05": "8.2 ask_unknown", "N01": "8.5.1 a new instance, 8.5.5",
         "N02": "8.5.3 above the next line, 8.5.5", "N03": "8.5.4 held in RAM",
     }
@@ -340,6 +341,20 @@ class Setting(live.Row):
         self.assertEqual((set_["on_full"], set_["buffer"]), ("mark_gap", MIN_BUFFER))
         self.assertEqual(two.trace_full(), self.defaults())
         one.trace_full(on_full="hold", buffer=CEILING)
+
+    def test_T14_trace_full_for_no_agent_refused(self):
+        control = live.Control(self, "ct-t14")
+        for members in ({"on_full": "mark_gap"}, {"buffer": MIN_BUFFER}, {"buffer": 1}, {}):
+            control.conn.send(wire.ask("trace_full", **members))
+            self.refused(control.conn, "agent_unknown")
+        # The connection stands: the next ask on it is answered, by the service alone.
+        control.conn.send(wire.ask("from", n=1))
+        self.refused(control.conn, "ask_unknown")
+        # Nothing was kept for the name, and a made agent's setting is still answered.
+        trace = live.Trace(self, "ct-t14")
+        self.assertEqual(trace.read(timeout=7), ("idle", 1))
+        made = live.Control(self, AGENT1).trace_full()
+        self.assertEqual(sorted(made), ["buffer", "ceiling", "on_full"])
 
     def test_M05_from_on_control_ask_unknown(self):
         control = live.Control(self, AGENT1)

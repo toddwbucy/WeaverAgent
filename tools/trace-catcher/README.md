@@ -58,11 +58,13 @@ for t in tools/trace-catcher/test_*.py; do python3 "$t" || break; done
     a trace connection, the feed lines pass `feed.check_feed`, and an intake carries
     `hold` and `go` alone.
 - `rows_service.py` holds the rows on the service alone: A01 to A11 and A13 to A15,
-  F01, E06, E15, T01, T02, T04, T05, the first half of T07, T12, M05 and N01 to N03,
-  with cta1 and cta2 made and never loaded.
+  F01, E06, E15, T01, T02, T04, T05, the first half of T07, T12, T14, M05 and N01 to
+  N03, with cta1 and cta2 made and never loaded. T14 asks `trace_full` for a name of
+  no agent, which is refused `agent_unknown` (section 8.5.4).
 - `rows_inject.py` holds the injector's rows, I01 to I10. Root's own intake writes a
   worker's lines under a name of no agent (`ct-i01`, ...), and reads or leaves unread
-  the service's `hold` and `go`. I04 is conditional: it skips, and says so, where the
+  the service's `hold` and `go`. I06, I07 and I10 set `trace_full`, so they write under
+  cta1, each after a restart of the service, which gives each a feed of its own. I04 is conditional: it skips, and says so, where the
   kernel does not fail the service's read.
 - `drive.py` is the driver. It plans by default. With `--apply` it acts on the target
   named by `--target` or `CT_TARGET`, with the key named by `--key` or `CT_SSH_KEY`.
@@ -103,9 +105,7 @@ Not here yet:
 - The B rows and B14, and T13 and N05, which wait for act S's fourth child, come after
   that.
 
-The fixtures under `fixtures/` are the first live run's, 2026-12-19, one per row: 36 of
-the 37 rows pass. I10 fails, and its fixture records why: the row sets `mark_gap` on a
-control connection for a name of no agent, the service answers `mark_gap` and keeps no
-entry for that name, and root's intake for it then runs under `hold`. Section 8.5.4
-says the answer names the setting in force, and it gives no rule for a name of no
-agent, so which of the two moves is a ruling still to come.
+The fixtures under `fixtures/` are the first live run's, 2026-12-19, one per row, 36 of
+its 37 rows passing. That run met the service before `agent_unknown`: I10, under a name
+of no agent then, failed, which led to the refusal. I06, I07 and I10 on cta1 and the new
+row T14 run first in CT3's first live session, whose fixtures replace these.

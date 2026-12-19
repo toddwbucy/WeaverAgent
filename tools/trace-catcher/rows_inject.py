@@ -2,8 +2,12 @@
 """The injector's rows: root's own intake, which the contract opens for any name that
 passes the rule (`weaver-admin-operator-contract` sections 8.1 and 8.5.3), writes the
 lines a worker would, byte for byte as each row needs them, and reads or leaves unread
-the service's `hold` and `go`. No worker is changed and no agent is loaded: each row
-writes under its own name of no agent (`ct-i01`, ...), so no real feed is touched.
+the service's `hold` and `go`. No worker is changed and no agent is loaded. A row that
+needs no setting writes under its own name of no agent (`ct-i01`, ...). I06, I07 and
+I10 set `trace_full`, which the service refuses `agent_unknown` for a name of no agent
+(section 8.5.4), so they write under `cta1`, made and never loaded, each after a
+restart of the service, so each meets a feed of its own at 1, under `hold`, with no
+connection standing from an earlier row.
 
 These are the plan's rows I01 to I10 for the clauses no loaded agent can reach. I04 is
 conditional: it stands only where the kernel fails the service's read of a connection
@@ -24,7 +28,7 @@ import feed
 import fixture
 import live
 import wire
-from live import CEILING, OWN_ROOM
+from live import AGENT1, CEILING, OWN_ROOM
 
 MIB = 1024 * 1024
 MARK = CEILING - 8 * MIB
@@ -212,10 +216,11 @@ class Inject(live.Row):
         trace.take_all()
 
     def test_I06_mark_gap_switch_sends_go(self):
-        intake = Intake(self, "ct-i06")
-        trace = live.Trace(self, "ct-i06")
+        self.restart()
+        intake = Intake(self, AGENT1)
+        trace = live.Trace(self, AGENT1)
         self.fill_to_hold(intake, trace)
-        control = live.Control(self, "ct-i06")
+        control = live.Control(self, AGENT1)
         self.assertEqual(control.trace_full(on_full="mark_gap")["on_full"], "mark_gap")
         self.assertEqual(intake.flow(3.0), GO)
         self.assertEqual(body(trace.until("on_full")[-1][3]), b'"mark_gap"')
@@ -227,10 +232,11 @@ class Inject(live.Row):
         trace.take_all()
 
     def test_I07_flow_line_untaken_closes_intake(self):
-        intake = Intake(self, "ct-i07")
-        trace = live.Trace(self, "ct-i07")
+        self.restart()
+        intake = Intake(self, AGENT1)
+        trace = live.Trace(self, AGENT1)
         self.fill_to_hold(intake, trace)
-        control = live.Control(self, "ct-i07")
+        control = live.Control(self, AGENT1)
         began, end = time.monotonic(), None
         for i in range(2000):
             control.trace_full(on_full="mark_gap" if i % 2 == 0 else "hold")
@@ -320,14 +326,15 @@ class Inject(live.Row):
             self.rec.note(f"the service started: instance {live.ready()}")
 
     def test_I10_gap_counts_exact(self):
-        control = live.Control(self, "ct-i10")
+        self.restart()
+        control = live.Control(self, AGENT1)
         self.assertEqual(control.trace_full(on_full="mark_gap")["on_full"], "mark_gap")
-        intake = Intake(self, "ct-i10")
+        intake = Intake(self, AGENT1)
         written = [big(i, MIB + i) for i in range(1, 73)]
         for line in written:
             intake.write(line)
         time.sleep(1)
-        trace = live.Trace(self, "ct-i10")
+        trace = live.Trace(self, AGENT1)
         got = trace.drain(quiet=2.0)
         kept = [feed.event_bytes(g[3]) for g in got if g[2] == "event"]
         self.assertNotIn("gap", [g[2] for g in got])
@@ -343,3 +350,4 @@ class Inject(live.Row):
         intake.conn.close()
         trace.until("end")
         trace.take_all()
+        self.assertEqual(control.trace_full(on_full="hold")["on_full"], "hold")

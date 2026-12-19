@@ -9,6 +9,7 @@ Run: `python3 tools/trace-catcher/test_live.py`.
 import hashlib
 import json
 import os
+import re
 import shutil
 import socket
 import struct
@@ -30,7 +31,7 @@ ZEROS = "0" * 64
 # plan's injector rows.
 SERVICE_ALONE = ["A01", "A02", "A03", "A04", "A05", "A06", "A07", "A08", "A09", "A10",
                  "A11", "A13", "A14", "A15", "E06", "E15", "F01", "M05", "N01", "N02",
-                 "N03", "T01", "T02", "T04", "T05", "T07", "T12"]
+                 "N03", "T01", "T02", "T04", "T05", "T07", "T12", "T14"]
 INJECTOR = ["I%02d" % i for i in range(1, 11)]
 
 
@@ -255,6 +256,22 @@ class Naming(unittest.TestCase):
         found = self.rows()
         self.assertEqual(len(found), len(set(found)))
         self.assertEqual(sorted(found), sorted(SERVICE_ALONE + INJECTOR))
+
+    def test_only_t14_asks_trace_full_for_a_name_of_no_agent(self):
+        """The service refuses `trace_full` for a name of no agent `agent_unknown`
+        (section 8.5.4), so a row that sets one opens its control connection on a made
+        agent; T14 alone opens one on a name of no agent, to be refused."""
+        rows = {}
+        for module in (rows_service, rows_inject):
+            source = open(module.__file__).read()
+            for name, body in re.findall(r"\n    def (test_\w+)\(self\):\n(.*?)(?=\n    def |\Z)",
+                                         source, re.S):
+                rows[name.split("_")[1]] = body
+        self.assertIn("I10", rows)
+        named = sorted(row for row, body in rows.items()
+                       if re.search(r'Control\(self, "ct-', body))
+        self.assertEqual(named, ["T14"])
+        self.assertIn('Control(self, AGENT1)', rows["I10"])
 
 
 if __name__ == "__main__":
