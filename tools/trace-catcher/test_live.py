@@ -264,6 +264,56 @@ class Verbs(unittest.TestCase):
         self.assertEqual(rest, data)
 
 
+class Loop(unittest.TestCase):
+    """**The loop is laid once per agent, not once per session** (the Planner's
+    review of #869): CT4 loads cta2 after cta1.
+
+    Perturbation: key `Agent.laid` by nothing (one flag) and cta2's install is
+    skipped."""
+
+    def test_each_agent_lays_its_own_loop_once(self):
+        installs = []
+
+        class Control:
+            def framed(self, ask, data, **members):
+                installs.append(agent.name)
+                return "ran", {"exit_code": 0, "answer": {"kind": "loop_installed"}}
+
+        with tempfile.NamedTemporaryFile() as loop:
+            saved, live.LOOP = live.LOOP, loop.name
+            laid = set(live.Agent.laid)
+            live.Agent.laid.clear()
+            try:
+                self.rec = fixture.Recorder("Z99", "loop", "")
+                for name in ("cta1", "cta1", "cta2", "cta2"):
+                    agent = live.Agent.__new__(live.Agent)
+                    agent.name, agent.row, agent.control = name, self, Control()
+                    agent.lay_loop()
+            finally:
+                live.LOOP = saved
+                live.Agent.laid.clear()
+                live.Agent.laid.update(laid)
+        self.assertEqual(installs, ["cta1", "cta2"])
+
+
+class Order(unittest.TestCase):
+    def test_p01_and_p02_run_after_every_other_row(self):
+        """Perturbation: return the cases as given and P01 runs before T03."""
+        pairs = [(row, row) for row in ("A12", "E01", "P01", "P02", "T03", "T08")]
+        self.assertEqual([row for row, _ in live.ordered(pairs)],
+                         ["A12", "E01", "T03", "T08", "P01", "P02"])
+
+
+class no_sleep:
+    """`live`'s sleeps skipped for a scripted test."""
+
+    def __enter__(self):
+        self.sleep, live.time.sleep = live.time.sleep, (lambda s: None)
+
+    def __exit__(self, *exc):
+        live.time.sleep = self.sleep
+
+
 class Settle(unittest.TestCase):
     """The load helper's way back to unloaded, against scripted answers."""
 
@@ -287,21 +337,38 @@ class Settle(unittest.TestCase):
         agent = self.agent({"show": [(0, {"kind": "state", "state": "idle"}),
                                      (0, {"kind": "in_transition"}),
                                      (0, {"kind": "state", "state": "unloaded"})],
-                            "unload": [(0, {"kind": "unloaded"})]})
-        live.time.sleep, sleep = (lambda s: None), live.time.sleep
-        try:
+                            "unload": [(0, {"kind": "unloaded"}), (1, {"kind": "busy"})],
+                            "force-unload": [(1, {"kind": "busy"})]})
+        with no_sleep():
             agent.settle()
-        finally:
-            live.time.sleep = sleep
-        self.assertEqual(agent.asked, ["show", "unload", "show", "show"])
+        self.assertEqual(agent.asked, ["show", "unload", "show", "unload", "force-unload",
+                                       "show"])
 
     def test_a_refused_unload_is_forced(self):
         agent = self.agent({"show": [(0, {"kind": "in_transition"}),
                                      (0, {"kind": "state", "state": "absent"})],
                             "unload": [(1, {"kind": "agent_running"})],
                             "force-unload": [(0, {"kind": "unloaded"})]})
-        agent.settle()
+        with no_sleep():
+            agent.settle()
         self.assertEqual(agent.asked, ["show", "unload", "force-unload", "show"])
+
+    def test_a_load_that_finishes_idle_after_both_refused_is_unloaded(self):
+        """**Asked again at every reading** (the Planner's review of #869): a load that
+        failed part way refuses `unload` and `force-unload` busy, then finishes idle.
+
+        Perturbation: ask `unload` once, before the loop, and the idle reading
+        waits out the deadline."""
+        busy = (1, {"kind": "busy"})
+        agent = self.agent({"show": [(0, {"kind": "in_transition"}),
+                                     (0, {"kind": "state", "state": "idle"}),
+                                     (0, {"kind": "state", "state": "unloaded"})],
+                            "unload": [busy, (0, {"kind": "unloaded"})],
+                            "force-unload": [busy]})
+        with no_sleep():
+            agent.settle(timeout=5)
+        self.assertEqual(agent.asked, ["show", "unload", "force-unload", "show", "unload",
+                                       "show"])
 
     def test_the_worker_is_the_constituent_named_worker(self):
         agent = self.agent({"show": [(0, {"kind": "state", "state": "idle",

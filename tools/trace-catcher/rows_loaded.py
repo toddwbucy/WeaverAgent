@@ -14,8 +14,17 @@ turned through its gate as gate-con (`turns.Turns`), the stub SPU answering.
 **What a live session settles is read, not assumed.** F02 notes which event is the
 load's first line and asserts only that line 3 is an `event` and that the run's first
 event is a `load`; the load notes every answer, so a refusal names what it needed; F10
-notes the distance between the load's start and `started` and asserts the contract's
-2 seconds. Each fixture pins the rest.
+asserts what section 8.5.1 fixes, that `started` falls within the load, from the
+second it was asked to the second it answered, and notes the distance from the ask as
+the probe. Each fixture pins the rest.
+
+**A feed item is `("feed", n, body name, raw)`** (`live.Trace.read`), and a line's
+`prev` is read off its bytes (`feed.split_line`). **The rows run offline** against
+`service_double.py` (`test_rows.py`), so a row that misreads what it receives fails
+there before a live session.
+
+**The class cleanup settles cta1** (`live.settle_after`), so the last row, or one that
+failed, leaves no agent loaded for the take-down.
 
 Not here, and why: N04 and the rows that need the buffer full (B01 to B14, T09 to T11)
 or the service restarted with another size (T13) are CT4's.
@@ -25,10 +34,11 @@ Run only through `live.py`, as root on the test machine.
 
 import calendar
 import json
+import math
 import os
 import select
 import signal
-import socket
+import threading
 import time
 
 import feed
@@ -37,8 +47,10 @@ import turns
 import wire
 from live import AGENT1, CEILING, MIN_BUFFER
 
-# A turn whose `model.request` is padded past the service's send buffer, so a reader
-# that takes nothing holds the service's write of that line (E16, E12).
+# A turn whose `model.request` is padded past what a Unix stream socket queues, so a
+# reader that takes nothing holds the service's write of that line (E16, E12). On
+# AF_UNIX the queue is bounded by the writer's send buffer, a few hundred KiB, and the
+# reader's SO_RCVBUF bounds nothing, so the pad alone stalls the write.
 STALL_PAD = 4 * 1024 * 1024
 # A `model.request` of 1 MiB and more (M06).
 LARGE_PAD = 1024 * 1024 + 4096
@@ -80,6 +92,10 @@ class Loaded(live.Row):
         "T03": "8.5.4 trace_full runs nothing", "T06": "8.5.1 on_full, 8.5.4",
         "T07": "8.5.4 before a feed, 8.5.1 run", "T08": "8.5.4 the buffer's size",
     }
+
+    @classmethod
+    def tearDownClass(cls):
+        live.settle_after((AGENT1,))
 
     def up(self, turns_=0, **sizes):
         """A new instance with cta1 loaded, and `turns_` turns through its gate."""
@@ -124,7 +140,7 @@ class Loaded(live.Row):
         trace = live.Trace(self, AGENT1)
         items, _ = self.caught_up(trace)
         self.assertGreaterEqual(len(items), 3, items)
-        (n1, _, name1, raw1), (n2, _, name2, _), (n3, _, name3, raw3) = items[:3]
+        (_, n1, name1, raw1), (_, n2, name2, _), (_, n3, name3, raw3) = items[:3]
         self.assertEqual((n1, name1, n2, name2, n3, name3),
                          (1, "feed", 2, "run", 3, "event"))
         self.assertTrue(raw1.startswith(b'{"n":1,"prev":"' + b"0" * 64 + b'","feed":'))
@@ -140,7 +156,7 @@ class Loaded(live.Row):
         agent.unload()
         trace = live.Trace(self, AGENT1)
         items = self.until_end(trace)
-        for n, _, name, raw in items:
+        for _, n, name, raw in items:
             self.assertRegex(raw, feed.HEAD, f"line {n}")
             self.assertTrue(raw.endswith(b"}"), f"line {n}")
             self.assertIn(name, feed.BODIES, f"line {n}")
@@ -173,19 +189,19 @@ class Loaded(live.Row):
         trace = live.Trace(self, AGENT1)
         items = self.until_end(trace)
         self.assertGreater(len(items), 2)
-        for (_, _, _, before), (n, prev, _, _) in zip(items, items[1:]):
-            self.assertEqual(prev, feed.digest(before), f"line {n}")
+        for (_, _, _, before), (_, n, _, raw) in zip(items, items[1:]):
+            self.assertEqual(feed.split_line(raw)[1], feed.digest(before), f"line {n}")
         recoded = 0
-        for (_, _, _, before), (_, prev, _, _) in zip(items, items[1:]):
+        for (_, _, _, before), (_, _, _, raw) in zip(items, items[1:]):
             again = json.dumps(json.loads(before), separators=(",", ":")).encode()
-            recoded += feed.digest(again) != prev
+            recoded += feed.digest(again) != feed.split_line(raw)[1]
         self.rec.note(f"lines whose re-serialization hashes otherwise: {recoded}")
 
     def test_F06_resend_bytes_identical(self):
         agent, _ = self.up(turns_=2)
         trace = live.Trace(self, AGENT1)
         first, last = self.caught_up(trace)
-        seen = {n: raw for n, _, _, raw in first}
+        seen = {n: raw for _, n, _, raw in first}
         trace.conn.send(wire.ask("from", n=1))
         again = []
         while len(again) < last:
@@ -258,15 +274,19 @@ class Loaded(live.Row):
         agent.lay_loop()
         began = time.time()
         agent.load()
+        answered = time.time()
         trace = live.Trace(self, AGENT1)
         run = trace.until("run")[-1]
         started = body_of(run[3])[1]["started"]
         self.assertRegex(started, feed.STARTED)
         at = calendar.timegm(time.strptime(started, "%Y-%m-%dT%H:%M:%SZ"))
-        # `started` is to the second, so the load's start is compared by its second.
-        distance = at - int(began)
-        self.rec.note(f"started {distance} s after the load was asked, by this clock")
-        self.assertLessEqual(abs(distance), 2)
+        # Section 8.5.1: the run's wall time to the second, written within the load.
+        # It is truncated to its second, so the ask is compared by its own second and
+        # the answer by the second after it began.
+        self.rec.note(f"started {at - began:.3f} s after the load was asked, and the "
+                      f"load answered {answered - began:.3f} s after it, by this clock")
+        self.assertGreaterEqual(at, math.floor(began), "started before the load was asked")
+        self.assertLessEqual(at, math.ceil(answered), "started after the load answered")
 
     def test_F11_run_names_settings_in_force(self):
         self.up()
@@ -348,7 +368,7 @@ class Loaded(live.Row):
         self.assertEqual(ahead, list(range(last + 1, last + 1 + len(ahead))))
         resent = got[at:]
         self.assertEqual([i[1] for i in resent], list(range(k, k + len(resent))))
-        for n, _, _, raw in resent:
+        for _, n, _, raw in resent:
             if n in seen:
                 self.assertEqual(raw, seen[n], f"line {n}")
         # Forward: a `from` above the last line sent and at most next.
@@ -418,10 +438,9 @@ class Loaded(live.Row):
         self.assertEqual(after_stall.read(timeout=10)[:2], ("feed", 1))
 
     def stalled_reader(self):
-        """A trace connection with a small receive buffer that sends `from` 1 and
-        reads nothing more."""
+        """A trace connection that sends `from` 1 and reads nothing more: what holds
+        the service's write is the line past what the socket queues (`STALL_PAD`)."""
         conn = self.dial(purpose="stalled")
-        conn.sock.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         conn.send(wire.opening(live.VERSION, "trace", AGENT1))
         kind, _, instance = wire.answer(conn.line(timeout=11))
         self.assertEqual(kind, "open")
@@ -441,7 +460,10 @@ class Loaded(live.Row):
     def test_E13_idle_after_5s_quiet(self):
         _, gate = self.up(turns_=1)
         trace = live.Trace(self, AGENT1)
-        _, last = self.caught_up(trace, quiet=0.5)
+        self.caught_up(trace, quiet=0.5)
+        # The quiet is measured from the last line received, the service's last send
+        # as near as this side reads it: a turn's lines come at the start of its 2 s.
+        last_at = time.monotonic()
         # Lines flowing: a turn each 2 s, and no idle among them.
         for _ in range(4):
             gate.turn()
@@ -452,16 +474,20 @@ class Loaded(live.Row):
                 except wire.Silent:
                     break
                 self.assertNotEqual(item[0], "idle", "idle while lines flowed")
-        _, last = self.caught_up(trace, quiet=0.5)
-        quiet_from = time.monotonic()
+                last_at = time.monotonic()
         seen = []
-        for _ in range(2):
+        while len(seen) < 2:
             item = trace.read(timeout=8)
-            seen.append(time.monotonic() - quiet_from)
-            self.assertEqual(item, ("idle", last + 1))
-        self.rec.note(f"idle at {seen[0]:.2f} s and {seen[1]:.2f} s of quiet")
-        # The drain's own 0.5 s of quiet came before quiet_from.
-        self.assertLessEqual(abs(seen[0] + 0.5 - 5.0), 0.5)
+            self.assertIsNotNone(item, "EOF where idle was due")
+            now = time.monotonic()
+            if item[0] == "feed":
+                self.assertEqual(seen, [], f"line {item[1]} between the two idles")
+                last_at = now
+                continue
+            self.assertEqual(item, ("idle", max(trace.lines) + 1))
+            seen.append(now - last_at)
+        self.rec.note(f"idle at {seen[0]:.2f} s and {seen[1]:.2f} s after the last line")
+        self.assertLessEqual(abs(seen[0] - 5.0), 0.5)
         self.assertLessEqual(abs(seen[1] - seen[0] - 5.0), 0.5)
 
     def test_E14_replacement_closes_older(self):
@@ -549,7 +575,7 @@ class Loaded(live.Row):
         items, _ = self.caught_up(trace, quiet=3.0)
         large = [i for i in items if len(i[3]) > LARGE_PAD]
         self.assertTrue(large, "no line carries the padded request")
-        for n, _, name, raw in large:
+        for _, n, name, raw in large:
             self.assertEqual(name, "event", f"line {n}")
             self.assertEqual(body_of(raw)[1].get("kind"), "model.request", f"line {n}")
         self.rec.note(f"the padded request: {len(large[0][3])} bytes as line {large[0][1]}")
@@ -560,17 +586,27 @@ class Loaded(live.Row):
         self.up(turns_=1)
         trace = live.Trace(self, AGENT1)
         self.caught_up(trace)
-        live.systemctl("stop", live.UNIT)
+        # A catcher that takes every line within 30 seconds receives the run's `end`
+        # `stopping` (section 8.5.5): this one takes each line as it reads it.
+        trace.take_all()
+        stopping = threading.Thread(target=live.systemctl, args=("stop", live.UNIT))
+        stopping.start()
         try:
             tail = []
-            while (item := trace.read(timeout=30)) is not None:
+            while (item := trace.read(timeout=40)) is not None:
                 tail.append(item)
+                if item[0] == "feed":
+                    trace.take(item[1])
+            stopping.join(timeout=60)
             self.rec.note(f"before the EOF: {[t[0] if t[0] != 'feed' else t[2] for t in tail]}")
             for item in tail:
                 if item[0] == "feed":
                     self.assertEqual(body_of(item[3]), ("end", {"reason": "stopping"}))
                 else:
                     self.assertEqual(item[0], "idle", item)
+            self.assertIn(("end", {"reason": "stopping"}),
+                          [body_of(t[3]) for t in tail if t[0] == "feed"],
+                          "the catcher took every line and received no end stopping")
         finally:
             live.systemctl("start", live.UNIT)
             live.ready()
@@ -598,12 +634,16 @@ class Loaded(live.Row):
         self.assertEqual(os.stat(log).st_size, before, "admin.log grew")
         self.rec.note(f"trace_full answered in {int(took * 1000)} ms while cta1 served")
         self.assertLess(took, 1.0)
-        # During a load: another connection's trace_full is answered before its `ran`.
+        # During a load: after the load's `started` and before its `ran`, another
+        # connection's trace_full is answered.
         agent.unload()
         loading = live.Control(self, AGENT1)
         loading.send_verb("load")
+        self.assertEqual(loading.first()[0], "started")
         self.assertEqual(sorted(control.trace_full()), ["buffer", "ceiling", "on_full"])
-        kind, body = loading.final()
+        self.assertTrue(loading.conn.quiet(0.05),
+                        "the load's ran came before trace_full was answered")
+        kind, body = loading.last()
         self.assertEqual(live.outcome(kind, body)[0], 0, body)
 
     def test_T06_on_full_change_one_line(self):

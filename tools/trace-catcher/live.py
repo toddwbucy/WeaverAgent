@@ -78,6 +78,8 @@ LOOP_NAME = "default"
 ADMIN_ROOT = "/etc/weaver/admin"
 # A load answers within admin's own bound of 900 seconds (section 3).
 LOAD_BOUND = 960
+# The rows the brief runs after every other: the service's stop and the intake.
+LAST = ("P01", "P02")
 
 
 def ids_of(account, groups=False):
@@ -88,9 +90,10 @@ def ids_of(account, groups=False):
     return (pw.pw_uid, pw.pw_gid, held)
 
 
-def admin_key(agent, key, base=ADMIN_ROOT):
-    """One key of the agent's admin root, stripped."""
-    with open(os.path.join(base, agent, key), encoding="utf-8") as f:
+def admin_key(agent, key, base=None):
+    """One key of the agent's admin root, stripped. The root is read at the call, so
+    the offline suites can stand one in."""
+    with open(os.path.join(base or ADMIN_ROOT, agent, key), encoding="utf-8") as f:
         return f.read().strip()
 
 
@@ -305,6 +308,8 @@ class Row(unittest.TestCase):
     """One row: its recorder, its connections and its global checks."""
 
     CLAUSES = {}
+    # Whether the row's fixture is written: a cleanup is no row of the clause list.
+    WRITES = True
 
     def setUp(self):
         match = ROW.match(self._testMethodName)
@@ -324,7 +329,7 @@ class Row(unittest.TestCase):
             got = b"".join(fixture.decode(s["segments"]) for s in self.rec.steps
                            if s.get("conn") == conn.label and s["dir"] == "recv")
             faults += [f"{conn.label}: {f}" for f in global_faults(got, purpose)]
-        if OUT["dir"]:
+        if OUT["dir"] and self.WRITES:
             self.rec.write(os.path.join(OUT["dir"], f"{self.row}-{self.name}.ndjson"))
         if faults:
             self.fail("global checks:\n" + "\n".join(faults[:40]))
@@ -411,12 +416,21 @@ class Control:
         """A verb's lines after its ask (section 8.4): `started`, then `ran` or
         `fault`. Answers ("ran", body), ("fault", body), or ("refused", body) where
         the service refused the ask before any run."""
+        key, body = self.first()
+        if key == "refused":
+            return key, body
+        return self.last(timeout)
+
+    def first(self):
+        """A verb's first line: ("started", body), or ("refused", body)."""
         raw = self.conn.line(timeout=15)
         self.row.assertIsNotNone(raw, "EOF where a verb's first line was due")
         (key, body), = json.loads(raw).items()
-        if key == "refused":
-            return key, body
-        self.row.assertEqual(key, "started", raw[:300])
+        self.row.assertIn(key, ("started", "refused"), raw[:300])
+        return key, body
+
+    def last(self, timeout=LOAD_BOUND):
+        """A verb's final line after its `started`: ("ran", body) or ("fault", body)."""
         raw = self.conn.line(timeout=timeout)
         self.row.assertIsNotNone(raw, "EOF where a verb's final line was due")
         (key, body), = json.loads(raw).items()
@@ -442,6 +456,33 @@ class Control:
         return self.final(timeout)
 
 
+class Cleanup(Row):
+    """A class cleanup's own row, which settles the agents a class of rows loads, so
+    the last row, or one that failed, leaves none loaded for `decommission.sh`. It is
+    no row of the clause list, and it writes no fixture."""
+
+    CLAUSES = {"Z00": "a class cleanup, no clause"}
+    WRITES = False
+    AGENTS = (AGENT1,)
+
+    def test_Z00_settle(self):
+        for name in self.AGENTS:
+            Agent(self, name).settle()
+
+
+def settle_after(agents):
+    """Every agent named settled, by a row of its own. Raises with the row's fault
+    where one did not settle."""
+    case = Cleanup("test_Z00_settle")
+    case.AGENTS = tuple(agents)
+    result = unittest.TestResult()
+    case.run(result)
+    faults = result.errors + result.failures
+    if faults:
+        raise RuntimeError(f"the cleanup did not settle {', '.join(agents)}:\n"
+                           f"{faults[0][1][-3000:]}")
+
+
 def comm(pid, proc="/proc"):
     """A process's command name, or None where it no longer stands."""
     try:
@@ -463,7 +504,8 @@ class Agent:
     """One agent, stood up and taken down by the repository's own verbs on a control
     connection as the connector. Every answer is noted in the row's fixture."""
 
-    laid = False
+    # The agents whose loop this session laid: the loop is each agent's own.
+    laid = set()
 
     def __init__(self, row, name=AGENT1):
         self.row, self.name = row, name
@@ -478,7 +520,7 @@ class Agent:
     def lay_loop(self):
         """The echo loop laid as `default`, once a session: an install of a name already
         laid replaces it, and changes no running agent (section 8.9)."""
-        if Agent.laid:
+        if self.name in Agent.laid:
             return
         with open(LOOP, "rb") as f:
             data = f.read()
@@ -488,7 +530,7 @@ class Agent:
                           f"{json.dumps(answer)[:300]}")
         self.row.assertEqual(code, 0, body)
         self.row.assertEqual(answer.get("kind"), "loop_installed", answer)
-        Agent.laid = True
+        Agent.laid.add(self.name)
 
     def show(self):
         return self.run("show")[1]
@@ -507,16 +549,18 @@ class Agent:
         return answer
 
     def settle(self, timeout=120):
-        """Unloaded, from any state a row leaves: `unload`, `force-unload` where that
-        refuses, then `show` until it answers `unloaded` or `absent`."""
-        answer = self.show()
-        if answer.get("state") in ("unloaded", "absent"):
-            return
-        if self.run("unload")[0] != 0:
-            self.run("force-unload")
+        """Unloaded, from any state a row leaves: `show` until it answers `unloaded` or
+        `absent`, and at every other reading `unload`, then `force-unload` where that
+        refuses. **Asked again at every reading**: while a load that failed part way
+        still runs, both refuse busy, and the load then finishes `idle`. An
+        `in_transition` with no load running (processes left behind) clears only by
+        one of the two."""
         deadline = time.monotonic() + timeout
-        while self.show().get("state") not in ("unloaded", "absent"):
-            self.row.assertLess(time.monotonic(), deadline, f"{self.name} did not settle")
+        while (state := self.show().get("state")) not in ("unloaded", "absent"):
+            self.row.assertLess(time.monotonic(), deadline,
+                                f"{self.name} did not settle: {state}")
+            if self.run("unload")[0] != 0:
+                self.run("force-unload")
             time.sleep(1.0)
 
     def worker(self):
@@ -607,6 +651,13 @@ def stand_ins_placed(built, root="/"):
     return placed
 
 
+def ordered(cases):
+    """(row, case) pairs in the brief's order: P01 and P02 after every other row. A
+    stable sort keeps the rest as the loader gave them, and the loaded class's rows
+    stay together, so its class cleanup runs once, after P02."""
+    return sorted(cases, key=lambda pair: pair[0] in LAST)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", required=True)
@@ -638,6 +689,7 @@ def main(argv=None):
              for test in loader.loadTestsFromModule(module) for case in test]
     # **A row asked for that does not exist is refused** (CodeRabbit on #844):
     # an empty suite passes with nothing run and no fixture written.
+    cases = ordered(cases)
     unknown = sorted(set(args.ids) - {row for row, _ in cases})
     if unknown:
         print(f"no row {', '.join(unknown)}: the rows are {' '.join(sorted({r for r, _ in cases}))}",
