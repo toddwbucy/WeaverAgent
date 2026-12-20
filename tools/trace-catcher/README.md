@@ -140,7 +140,10 @@ Not here yet: the buffer's rows (B01 to B14), T09 to T11, which start from a ful
 buffer, and the rows that restart the service while loaded or with another size (N04,
 T13) are CT4's. N05 is out of the act, as its brief says.
 
-The fixtures under `fixtures/` are the first live run's, 2026-12-19, one per row, 36 of
-its 37 rows passing. That run met the service before `agent_unknown`: I10, under a name
-of no agent then, failed, which led to the refusal. I06, I07 and I10 on cta1 and the new
-row T14 run first in CT3's first live session, whose fixtures replace these.
+The fixtures under `fixtures/` are CT3's first live session's, 2026-12-20, one per row:
+the service's rows, the intake's and the loaded rows, 73, every one passing. They
+replace the first live run's of 2026-12-19, whose I10, under a name of no agent then,
+led to `agent_unknown`. The session ran CT3 and CT4 together from the catcher at
+`572a01a8`, CT4's head, whose row modules here are this branch's and whose fixture
+writer also stands in a peer's `groups` as `<gid>`. The buffer's rows and the restarts' land with
+CT4.
