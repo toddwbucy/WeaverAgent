@@ -1316,3 +1316,191 @@ fn a_state_schema_member_refuses_by_its_name() {
     assert_eq!(error.kind, ConfigErrorKind::BadValue);
     assert_eq!(error.field, Some(FieldName("state-schema".into())));
 }
+
+/// **The runner's two tools are registered** (`weaver-types-Spec` section 2):
+/// `run_python` and `write_file` parse alone and beside the shell.
+///
+/// Perturbation: drop either name from `REGISTERED_TOOLS` and its election
+/// refuses naming `tool-set`.
+#[test]
+fn the_runner_tools_are_registered() {
+    for set in [
+        "[\"run_python\"]",
+        "[\"write_file\"]",
+        "[\"sh\", \"run_python\", \"write_file\"]",
+    ] {
+        let config = parse(&full_config().replace("tool-set = []", &format!("tool-set = {set}")))
+            .unwrap_or_else(|err| panic!("{set} parses: {err:?}"));
+        assert!(!config.tool_set.is_empty(), "{set}");
+    }
+}
+
+/// **A diagnostic binding electing a runner tool refuses** naming `tool-set`
+/// (`weaver-types-Spec` section 2): it raises no gate, so nothing would offer
+/// the tool.
+///
+/// Perturbation: remove the diagnostic arm of `check_tool_set` and both
+/// elections parse.
+#[test]
+fn a_diagnostic_binding_electing_a_runner_tool_refuses() {
+    for tool in ["run_python", "write_file"] {
+        let source = format!(
+            "binding-kind = \"diagnostic\"\n{}",
+            full_config().replace("tool-set = []", &format!("tool-set = [\"{tool}\"]"))
+        );
+        let err = parse(&source).expect_err("refuses");
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{tool}");
+        assert_eq!(err.field, Some(FieldName("tool-set".into())), "{tool}");
+    }
+}
+
+/// The `[runner]` table's keys, defaults and ranges as `weaver-types-Spec`
+/// section 2 states them, written out here rather than read from
+/// `RUNNER_BOUNDS`, so a slip in that table is caught.
+const RUNNER_KEYS: [(&str, u64, u64, u64); 12] = [
+    ("code-bytes", 1048576, 1024, 4194304),
+    ("file-bytes", 8388608, 1024, 12582912),
+    ("clock-max-seconds", 240, 1, 3600),
+    ("address-space-bytes", 4294967296, 268435456, 68719476736),
+    ("processes", 1024, 16, 4096),
+    ("open-files", 1024, 64, 65536),
+    ("file-size-bytes", 1073741824, 1048576, 17179869184),
+    ("tmp-bytes", 1073741824, 67108864, 34359738368),
+    ("shm-bytes", 1073741824, 67108864, 34359738368),
+    ("folder-bytes", 4294967296, 67108864, 1099511627776),
+    ("folder-files", 100000, 1000, 10000000),
+    ("capture-bytes", 1048576, 65536, 16777216),
+];
+
+/// A declaration electing `run_python`, with `[runner]` appended as given.
+fn runner_config(table: &str) -> String {
+    full_config().replace("tool-set = []", "tool-set = [\"run_python\"]") + "\n[runner]\n" + table
+}
+
+/// The key's value in force, read by its spelling.
+fn resolved(bounds: &weaver_types::ResolvedRunnerBounds, key: &str) -> u64 {
+    match key {
+        "code-bytes" => bounds.code_bytes,
+        "file-bytes" => bounds.file_bytes,
+        "clock-max-seconds" => bounds.clock_max_seconds,
+        "address-space-bytes" => bounds.address_space_bytes,
+        "processes" => bounds.processes,
+        "open-files" => bounds.open_files,
+        "file-size-bytes" => bounds.file_size_bytes,
+        "tmp-bytes" => bounds.tmp_bytes,
+        "shm-bytes" => bounds.shm_bytes,
+        "folder-bytes" => bounds.folder_bytes,
+        "folder-files" => bounds.folder_files,
+        "capture-bytes" => bounds.capture_bytes,
+        other => panic!("no key {other}"),
+    }
+}
+
+/// **An absent `[runner]` table, and an empty one, resolve to the contract's
+/// defaults** (`weaver-types-Spec` section 2).
+///
+/// Perturbation: change any default in `RUNNER_BOUNDS` and its key's
+/// assertion fails.
+#[test]
+fn an_absent_or_empty_runner_table_resolves_to_the_defaults() {
+    let absent = parse(&full_config().replace("tool-set = []", "tool-set = [\"run_python\"]"))
+        .expect("parses");
+    assert_eq!(absent.runner, None);
+    let empty = parse(&runner_config("")).expect("an empty table parses");
+    assert_eq!(empty.runner, Some(weaver_types::RunnerBounds::default()));
+    for config in [&absent, &empty] {
+        let bounds = weaver_types::RunnerBounds::resolve(config.runner.as_ref());
+        for (key, default, ..) in RUNNER_KEYS {
+            assert_eq!(resolved(&bounds, key), default, "{key}");
+        }
+    }
+}
+
+/// **Each key parses at both ends of its range and resolves to the value
+/// declared, the other keys keeping their defaults** (`weaver-types-Spec`
+/// section 2).
+///
+/// Perturbation: map a key to the wrong field in `RunnerBounds::resolve`, or
+/// narrow a range in `RUNNER_BOUNDS`, and that key's case fails.
+#[test]
+fn each_runner_key_parses_at_both_ends_of_its_range() {
+    for (key, _, low, high) in RUNNER_KEYS {
+        for value in [low, high] {
+            let config = parse(&runner_config(&format!("{key} = {value}\n")))
+                .unwrap_or_else(|err| panic!("{key} = {value} parses: {err:?}"));
+            let bounds = weaver_types::RunnerBounds::resolve(config.runner.as_ref());
+            for (other, default, ..) in RUNNER_KEYS {
+                let expected = if other == key { value } else { default };
+                assert_eq!(
+                    resolved(&bounds, other),
+                    expected,
+                    "{key} = {value}: {other}"
+                );
+            }
+        }
+    }
+}
+
+/// **A value outside its key's range, or not a non-negative integer, refuses
+/// `BadValue` naming `runner.<key>`** (`weaver-types-Spec` section 2).
+///
+/// Perturbation: remove the `check_runner_bounds` call from `parse` and the
+/// out-of-range values parse, the others refusing unnamed.
+#[test]
+fn a_runner_value_out_of_range_refuses_naming_its_key() {
+    for (key, _, low, high) in RUNNER_KEYS {
+        for value in [
+            (low - 1).to_string(),
+            (high + 1).to_string(),
+            "-1".to_string(),
+            "1.5".to_string(),
+            "\"1024\"".to_string(),
+        ] {
+            let err = parse(&runner_config(&format!("{key} = {value}\n")))
+                .expect_err(&format!("{key} = {value} refuses"));
+            assert_eq!(err.kind, ConfigErrorKind::BadValue, "{key} = {value}");
+            assert_eq!(
+                err.field,
+                Some(FieldName(format!("runner.{key}"))),
+                "{key} = {value}"
+            );
+        }
+    }
+}
+
+/// **A key the `[runner]` table does not name refuses as an unknown field**
+/// (`weaver-types-Spec` section 2), the contract's fixed bounds among them.
+///
+/// Perturbation: drop `deny_unknown_fields` from `RunnerBounds` and the keys
+/// parse.
+#[test]
+fn an_unknown_runner_key_refuses() {
+    for key in ["code-byte", "request-bytes", "answer-bytes"] {
+        let err = parse(&runner_config(&format!("{key} = 1024\n"))).expect_err("refuses");
+        assert_eq!(err.kind, ConfigErrorKind::UnknownField, "{key}");
+        assert_eq!(err.field, Some(FieldName(key.into())), "{key}");
+    }
+}
+
+/// **A `[runner]` table where `tool-set` elects neither runner tool refuses
+/// `BadValue` naming `runner`** (`weaver-types-Spec` section 2), the shell
+/// alone included; electing either tool admits it.
+///
+/// Perturbation: remove the runner arm of `check_tool_set` and the two
+/// refusals parse.
+#[test]
+fn a_runner_table_without_a_runner_tool_refuses() {
+    for set in ["[]", "[\"sh\"]"] {
+        let source = full_config().replace("tool-set = []", &format!("tool-set = {set}"))
+            + "\n[runner]\ncode-bytes = 2048\n";
+        let err = parse(&source).expect_err("refuses");
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{set}");
+        assert_eq!(err.field, Some(FieldName("runner".into())), "{set}");
+    }
+    for tool in ["run_python", "write_file"] {
+        let source = full_config().replace("tool-set = []", &format!("tool-set = [\"{tool}\"]"))
+            + "\n[runner]\ncode-bytes = 2048\n";
+        let config = parse(&source).unwrap_or_else(|err| panic!("{tool}: {err:?}"));
+        assert_eq!(config.runner.and_then(|table| table.code_bytes), Some(2048));
+    }
+}

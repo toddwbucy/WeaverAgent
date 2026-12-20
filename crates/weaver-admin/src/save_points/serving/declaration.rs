@@ -13,7 +13,7 @@ use weaver_types::state_flow::{
 };
 use weaver_types::{
     AccessRule, AdapterBinding, AgentConfig, BaseDigest, BindingKind, ClassifyInstruction,
-    DecoderInstruction, FieldElection, GateInstruction, Lifecycle, ModelBinding,
+    DecoderInstruction, FieldElection, GateInstruction, Lifecycle, ModelBinding, RunnerBounds,
     ServingDeclaration, SpuInstruction, StateStore, StoreEngine, TraceSink, TurnContext,
 };
 
@@ -109,6 +109,7 @@ impl Writer {
             state_store,
             lifecycle,
             turn_context,
+            runner,
         } = value;
         // The foundation's serving path carries no declared schema: #775 leaves
         // the cutover unchanged, so its draft refuses `[state-schema]`.
@@ -205,6 +206,54 @@ impl Writer {
                     TurnContext::Independent => "independent",
                 },
             )?;
+        }
+        if let Some(table) = runner {
+            self.runner(table)?;
+        }
+        Ok(())
+    }
+
+    /// **The `[runner]` table as declared** (`weaver-types-Spec` section 2):
+    /// each declared key as a dotted line, an absent key staying absent so the
+    /// copy resolves to the default the operator's declaration did, and an
+    /// empty table as `runner = {}`, since the table's presence is itself
+    /// judged against `tool-set`.
+    fn runner(&mut self, table: &RunnerBounds) -> Result<(), RenderError> {
+        let RunnerBounds {
+            code_bytes,
+            file_bytes,
+            clock_max_seconds,
+            address_space_bytes,
+            processes,
+            open_files,
+            file_size_bytes,
+            tmp_bytes,
+            shm_bytes,
+            folder_bytes,
+            folder_files,
+            capture_bytes,
+        } = table;
+        let keys = [
+            ("code-bytes", code_bytes),
+            ("file-bytes", file_bytes),
+            ("clock-max-seconds", clock_max_seconds),
+            ("address-space-bytes", address_space_bytes),
+            ("processes", processes),
+            ("open-files", open_files),
+            ("file-size-bytes", file_size_bytes),
+            ("tmp-bytes", tmp_bytes),
+            ("shm-bytes", shm_bytes),
+            ("folder-bytes", folder_bytes),
+            ("folder-files", folder_files),
+            ("capture-bytes", capture_bytes),
+        ];
+        if keys.iter().all(|(_, value)| value.is_none()) {
+            self.line("runner", "{}");
+        }
+        for (key, value) in keys {
+            if let Some(value) = value {
+                self.integer(&format!("runner.{key}"), *value)?;
+            }
         }
         Ok(())
     }
@@ -344,16 +393,29 @@ impl Writer {
         if let Some(instruction) = ste100 {
             self.ste100(instruction)?;
         }
-        let ToolPolicies { sh } = tools;
-        if let Some(ToolPolicy {
-            clock_ms,
-            measurement_ref,
-        }) = sh
-        {
-            self.integer("state-management.tools.sh.clock-ms", *clock_ms)?;
-            self.string("state-management.tools.sh.measurement-ref", measurement_ref)?;
-        } else {
+        let ToolPolicies {
+            sh,
+            run_python,
+            write_file,
+        } = tools;
+        let policies = [
+            (weaver_types::SHELL_TOOL, sh),
+            (weaver_types::RUN_PYTHON_TOOL, run_python),
+            (weaver_types::WRITE_FILE_TOOL, write_file),
+        ];
+        if policies.iter().all(|(_, policy)| policy.is_none()) {
             self.line("state-management.tools", "{}");
+        }
+        for (name, policy) in policies {
+            if let Some(ToolPolicy {
+                clock_ms,
+                measurement_ref,
+            }) = policy
+            {
+                let prefix = format!("state-management.tools.{name}");
+                self.integer(&format!("{prefix}.clock-ms"), *clock_ms)?;
+                self.string(&format!("{prefix}.measurement-ref"), measurement_ref)?;
+            }
         }
         let PlacementConfig {
             c_head,

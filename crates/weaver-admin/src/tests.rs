@@ -218,6 +218,7 @@ fn the_vector_follows_the_kind_in_both_directions() {
             },
         },
         shell: None,
+        runner: None,
     };
     let serving = member_vector(territory, &serving_binding);
     assert_eq!(
@@ -5606,6 +5607,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction,
             shell: None,
+            runner: None,
         },
         lineage: None,
         member_account: member,
@@ -6675,6 +6677,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
     let mut serving = inventory_with(weaver_types::EnterBinding::Serving {
         gate_instruction,
         shell: None,
+        runner: None,
     });
     assert_eq!(
         judge_loop(&config, &AgentName("alpha".into()), &mut serving),
@@ -6753,6 +6756,7 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction,
             shell: None,
+            runner: None,
         },
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
@@ -6848,6 +6852,7 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: gate_instruction.clone(),
             shell: None,
+            runner: None,
         },
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
@@ -7044,6 +7049,7 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: gate_instruction.clone(),
             shell: None,
+            runner: None,
         },
         lineage: None,
         member_account: inventory::MemberAccount {
@@ -7180,6 +7186,7 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
             .gate_instruction
             .expect("a serving declaration"),
         shell: None,
+        runner: None,
     };
     let seeding = || weaver_types::EnterBinding::Seeding {
         prompt: Some("You are Ada.".into()),

@@ -367,6 +367,7 @@ fn enter_seated_with(
                 },
             },
             shell: None,
+            runner: None,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),

@@ -933,6 +933,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
                 },
             },
             shell: None,
+            runner: None,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -1062,6 +1063,7 @@ fn the_shell_grant_round_trips_and_is_absent_when_not_elected() {
         },
         socket: "/run/gate.sock".into(),
         shell,
+        runner: None,
     };
     let bare = serde_json::to_string(&raise(None)).expect("serializes");
     assert!(!bare.contains("\"shell\""), "{bare}");
@@ -1069,6 +1071,71 @@ fn the_shell_grant_round_trips_and_is_absent_when_not_elected() {
     let json = serde_json::to_string(&granted).expect("serializes");
     let back: weaver_types::LifecycleDirective = serde_json::from_str(&json).expect("parses");
     assert_eq!(back, granted);
+}
+
+/// **The runner's grant crosses on the enter and the raise where elected, and
+/// is absent rather than null where not** (`weaver-types-Spec` sections 2 and
+/// 4.2), in kebab-case beside the shell's.
+///
+/// Perturbation: drop `skip_serializing_if` from either `runner` field and the
+/// absent case carries `"runner":null`; drop `rename_all` from `RunnerGrant`
+/// and the `tree-sha256` assertion fails.
+#[test]
+fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
+    let grant = weaver_types::RunnerGrant {
+        socket: "/run/weaver.run/a/runner/runner.sock".into(),
+        uid: 61234,
+        interpreter: "/opt/weaver/python/bin/python3".into(),
+        tree_sha256: "a".repeat(64),
+        capture_bytes: 1_048_576,
+    };
+    let mut payload = sample_enter_payload();
+    let json = serde_json::to_string(&payload).expect("serializes");
+    assert!(!json.contains("\"runner\""), "{json}");
+    let weaver_types::EnterBinding::Serving { runner, .. } = &mut payload.binding else {
+        panic!("the sample is serving");
+    };
+    *runner = Some(grant.clone());
+    let json = serde_json::to_string(&payload).expect("serializes");
+    assert!(json.contains("\"tree-sha256\""), "{json}");
+    assert!(json.contains("\"capture-bytes\""), "{json}");
+    let back: weaver_types::EnterPayload = serde_json::from_str(&json).expect("parses");
+    assert_eq!(back, payload);
+    let raise = |runner| weaver_types::LifecycleDirective::Raise {
+        instruction: weaver_types::GateInstruction {
+            access_rule: weaver_types::AccessRule {
+                allowed_uids: Default::default(),
+                allowed_gids: Default::default(),
+                denied_uids: Default::default(),
+            },
+        },
+        socket: "/run/gate.sock".into(),
+        shell: None,
+        runner,
+    };
+    let bare = serde_json::to_string(&raise(None)).expect("serializes");
+    assert!(!bare.contains("\"runner\""), "{bare}");
+    let granted = raise(Some(grant));
+    let json = serde_json::to_string(&granted).expect("serializes");
+    let back: weaver_types::LifecycleDirective = serde_json::from_str(&json).expect("parses");
+    assert_eq!(back, granted);
+}
+
+/// **A runner grant with a member it does not name refuses** (`weaver-types-Spec`
+/// section 2): the grant is closed as the shell's is.
+///
+/// Perturbation: drop `deny_unknown_fields` from `RunnerGrant` and it parses.
+#[test]
+fn a_runner_grant_with_an_unknown_member_refuses() {
+    let grant = serde_json::json!({
+        "socket": "/run/r.sock",
+        "uid": 1,
+        "interpreter": "/opt/p",
+        "tree-sha256": "a",
+        "capture-bytes": 65536,
+        "extra": true,
+    });
+    assert!(serde_json::from_value::<weaver_types::RunnerGrant>(grant).is_err());
 }
 
 /// **Each lone bound crosses with the other absent, and round-trips**.

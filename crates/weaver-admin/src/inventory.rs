@@ -312,6 +312,7 @@ fn judge_config(
         (BindingKind::Serving, Some(gate_instruction)) => EnterBinding::Serving {
             gate_instruction,
             shell: None,
+            runner: None,
         },
         (BindingKind::Diagnostic, None) => EnterBinding::Diagnostic,
         _ => {

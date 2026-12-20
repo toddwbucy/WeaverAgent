@@ -50,6 +50,10 @@ pub struct PlacementConfig {
 pub struct ToolPolicies {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sh: Option<ToolPolicy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub run_python: Option<ToolPolicy>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub write_file: Option<ToolPolicy>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]

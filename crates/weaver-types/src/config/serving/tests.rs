@@ -809,3 +809,75 @@ fn the_serving_draft_holds_the_gate_rule_to_sixteen_gids() {
         ))
     );
 }
+
+/// **The serving draft judges `[runner]` as the declaration parse does**
+/// (`weaver-types-Spec` section 2): a key out of range refuses naming
+/// `runner.<key>`, and a table where `tool-set` elects neither runner tool
+/// refuses naming `runner`, both before the state grammar is read.
+///
+/// Perturbation: drop `check_runner_bounds` from `parse_serving_draft` and the
+/// first case answers `runner` rather than its key.
+#[test]
+fn the_serving_draft_judges_the_runner_table() {
+    assert_bad(
+        &format!("{}runner.code-bytes = 1\n", full()),
+        "runner.code-bytes",
+    );
+    assert_bad(&format!("{}runner.code-bytes = 2048\n", full()), "runner");
+}
+
+/// **Each runner tool carries its own policy, bounded by `[runner]`** (option 1
+/// of 2026-12-20): `run_python` and `write_file` each take `clock-ms` and
+/// `measurement-ref`, required exactly where elected, the clock from 1 to
+/// `clock-max-seconds` times 1000 (240 s at the default). Past it refuses
+/// naming `state-management.tools.<tool>.clock-ms`. The shell keeps 60000.
+///
+/// Perturbation: bound a runner tool by the shell's 60000 and the 240000 case
+/// refuses; ignore `[runner]` and the declared 3600 s case refuses.
+#[test]
+fn runner_tool_policies_are_bounded_by_the_runner_table() {
+    let elect = |tools: &str, policies: &[(&str, u64)]| {
+        let mut source = replace(&full(), "tool-set", tools);
+        for (tool, clock) in policies {
+            source += &format!(
+                "state-management.tools.{tool}.clock-ms = {clock}\n\
+                 state-management.tools.{tool}.measurement-ref = \"fixture-{tool}\"\n"
+            );
+        }
+        source
+    };
+    let both = "[\"sh\", \"run_python\", \"write_file\"]";
+    let draft = parse_serving_draft(&elect(both, &[("run_python", 240_000), ("write_file", 1)]))
+        .expect("both runner tools at their bounds parse");
+    let tools = &draft.state_management().tools;
+    assert_eq!(tools.run_python.as_ref().unwrap().clock_ms, 240_000);
+    assert_eq!(tools.write_file.as_ref().unwrap().clock_ms, 1);
+    assert_eq!(tools.sh.as_ref().unwrap().clock_ms, 60_000);
+    for tool in ["run_python", "write_file"] {
+        let other = if tool == "run_python" {
+            "write_file"
+        } else {
+            "run_python"
+        };
+        assert_bad(
+            &elect(both, &[(tool, 240_001), (other, 1)]),
+            &format!("state-management.tools.{tool}.clock-ms"),
+        );
+        assert_bad(
+            &elect(both, &[(tool, 0), (other, 1)]),
+            &format!("state-management.tools.{tool}.clock-ms"),
+        );
+        // Elected with no policy, or a policy with no election.
+        assert_bad(&elect(both, &[(other, 1)]), "state-management.tools");
+        assert_bad(&elect("[\"sh\"]", &[(tool, 1)]), "state-management.tools");
+    }
+    let declared = elect(both, &[("run_python", 3_600_000), ("write_file", 1)])
+        + "runner.clock-max-seconds = 3600\n";
+    parse_serving_draft(&declared).expect("the declared clock bounds the policy");
+    let past = elect(both, &[("run_python", 3_600_001), ("write_file", 1)])
+        + "runner.clock-max-seconds = 3600\n";
+    assert_bad(&past, "state-management.tools.run_python.clock-ms");
+    let narrowed = elect(both, &[("run_python", 10_001), ("write_file", 1)])
+        + "runner.clock-max-seconds = 10\n";
+    assert_bad(&narrowed, "state-management.tools.run_python.clock-ms");
+}

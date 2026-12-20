@@ -348,11 +348,16 @@ pub enum LifecycleDirective {
     /// The shell's grant rides beside them where the declaration elects the
     /// shell (#29), its own field for the same reason: admin authors its
     /// paths. Absent, the gate holds no tool.
+    /// The runner's grant rides beside the shell's where the declaration elects
+    /// `run_python` or `write_file` (`weaver-types-Spec` section 2), for the
+    /// same reason, and absent rather than null where it elects neither.
     Raise {
         instruction: GateInstruction,
         socket: std::path::PathBuf,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shell: Option<crate::config::ShellGrant>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        runner: Option<crate::config::RunnerGrant>,
     },
     Lower,
     Load {
@@ -1664,6 +1669,11 @@ pub enum EnterBinding {
         /// where it does not.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shell: Option<crate::config::ShellGrant>,
+        /// The runner's grant, present exactly where `tool-set` elects
+        /// `run_python` or `write_file` (`weaver-types-Spec` section 2),
+        /// absent rather than null where it elects neither.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        runner: Option<crate::config::RunnerGrant>,
     },
     Diagnostic,
     /// **The run `seed` stands to enter a prompt**, on the operator's ruling
