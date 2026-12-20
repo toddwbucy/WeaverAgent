@@ -55,6 +55,12 @@ BEGINS = 10
 TOGGLES = 20000
 # A line small enough to take in landing T10's toggles (taking a pad line frees MiBs).
 SMALL = 65536
+# T09's `taken` frees at least this much: past one `on_full` line and the reserve for
+# the run's `gap` and `end`, each under 200 bytes at its longest.
+FREE = 4096
+# How long T09 asks again for the change once lines are taken: nothing orders a
+# `taken` on the trace connection before an ask on a control connection.
+FREED_WITHIN = 10
 
 
 def other(setting):
@@ -368,6 +374,10 @@ class Buffer(live.Row):
             # pad fails the row rather than skipping it.
             self.no_gap(s)
             wrote = s.tail.held - landed
+            # A turn that completed by keeping none of its pad, and counting no gap,
+            # lost it silently: it fails the row too.
+            self.assertGreaterEqual(wrote, pad, f"the turn completed and its {pad}-byte "
+                                    f"pad was not kept: {wrote} bytes written")
             self.rec.note(f"the condition does not hold: the stub's largest turn wrote "
                           f"{wrote} bytes and completed, from {landed} held")
             self.skipTest(f"one turn wrote {wrote} bytes, within the 8 MiB room")
@@ -488,10 +498,21 @@ class Buffer(live.Row):
         n, freed = None, 0
         for n, size in s.tail.held_lines():
             freed += size
-            if freed >= 512:
+            if freed >= FREE:
                 break
+        self.assertGreaterEqual(freed, FREE, "the room held too little to free")
         s.tail.take(n)
-        self.assertEqual(s.control.trace_full(on_full=want)["on_full"], want)
+        deadline, asks = time.monotonic() + FREED_WITHIN, 0
+        while True:
+            asks += 1
+            raw, value = s.control.ask("trace_full", on_full=want)
+            if list(value) == ["trace_full"] or time.monotonic() > deadline:
+                break
+            self.assertEqual(value.get("refused", {}).get("word"), "buffer_full", raw[:300])
+            time.sleep(0.1)
+        self.rec.note(f"taken {n}, freeing {freed} bytes; the change asked {asks} times")
+        self.assertEqual(list(value), ["trace_full"], raw[:300])
+        self.assertEqual(value["trace_full"]["on_full"], want, raw[:300])
 
     def test_T10_intake_buffer_full_refuses_load(self):
         s = self.full_room()

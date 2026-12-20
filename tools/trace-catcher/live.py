@@ -557,14 +557,19 @@ class Agent:
         refuses. **Asked again at every reading**: while a load that failed part way
         still runs, both refuse busy, and the load then finishes `idle`. An
         `in_transition` with no load running (processes left behind) clears only by
-        one of the two."""
+        one of the two. Answers the verbs it ran, in order, so a row can judge what
+        settled the agent."""
         deadline = time.monotonic() + timeout
+        verbs = []
         while (state := self.show().get("state")) not in ("unloaded", "absent"):
             self.row.assertLess(time.monotonic(), deadline,
                                 f"{self.name} did not settle: {state}")
+            verbs.append("unload")
             if self.run("unload")[0] != 0:
+                verbs.append("force-unload")
                 self.run("force-unload")
             time.sleep(1.0)
+        return verbs
 
     def worker(self):
         """The pid of the run's worker: of the constituents `show` names, the one whose

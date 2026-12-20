@@ -56,7 +56,14 @@ class Restart(live.Row):
             self.assertEqual(pump.body_of(item), {"reason": "stopping"})
         agent = live.Agent(self, AGENT1)
         self.rec.note(f"cta1 after the restart: {agent.show()}")
-        agent.settle()
+        # The worker stands until its next record, which its run's intake no longer
+        # reads: a turn drives one, so the run ends by its own failed record and not
+        # by a verb. Whatever settles the agent after is named, and judged below.
+        pending = pump.Pending(turns.Turns(self, AGENT1), pad=0, timeout=60)
+        pending.done(70)
+        self.rec.note(f"the turn after the restart: {pending.answer or pending.error!r}")
+        verbs = agent.settle()
+        self.rec.note(f"cta1 settled by {verbs or 'no verb'}")
         agent.load()
         again = pump.Tail(self, live.Trace(self, AGENT1))
         first = again.wait(lambda pair: pair[0][0] == "feed", timeout=30)
@@ -66,14 +73,22 @@ class Restart(live.Row):
         load = again.wait("load", timeout=30)
         self.assertIsNotNone(load, "the new run has no load event")
         reset = find_reset(pump.body_of(load[1]))
-        self.assertEqual((reset or {}).get("reason"), "no-clean-unload", reset)
+        # A `force-unload` that closed the run names it `forced-unload`
+        # (`weaver-trace-Spec` section 2); a run that ended at its failed record, or
+        # an `unload` after it, `no-clean-unload`.
+        want = "forced-unload" if "force-unload" in verbs else "no-clean-unload"
+        self.assertEqual((reset or {}).get("reason"), want, reset)
 
     def defaults(self):
-        """The drop-in removed by the sha256 laid, and the service at its defaults."""
-        live.Agent(self, AGENT1).settle()
-        if dropin.remove(laid=self.laid):
-            self.rec.note("the drop-in removed")
-        live.systemctl("daemon-reload")
+        """The drop-in removed by the sha256 laid, and the service at its defaults.
+        **The removal stands in a `finally`**, so a settle that fails leaves no drop-in
+        laid behind it."""
+        try:
+            live.Agent(self, AGENT1).settle()
+        finally:
+            if dropin.remove(laid=self.laid):
+                self.rec.note("the drop-in removed")
+            live.systemctl("daemon-reload")
         self.restart()
         got = live.Control(self, AGENT1).trace_full()
         self.assertEqual(got["ceiling"], CEILING, got)

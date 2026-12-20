@@ -101,7 +101,14 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
     by a group of rows would make each row's result depend on the row before it.
   - B11 to B13 need one turn that writes more than the 8 MiB room. The stub's largest
     turn writes about 7.75 MiB (its budget less the emission), so they probe their
-    condition and skip, naming the bytes one turn wrote, where the turn completes.
+    condition and skip, naming the bytes one turn wrote, where the turn completes. A
+    turn that completed with fewer bytes written than its pad, and no gap, lost lines
+    silently, and fails the row in place of the skip. **Live, with the stub as it
+    stands, B12 and B13 always skip**: no live session runs them until the stub's
+    budget moves, which is a later act.
+  - T09 frees at least 4 KiB by `taken` and asks for its change again for up to ten
+    seconds: nothing orders a `taken` on the trace connection before an ask on a
+    control connection.
   - B12 follows section 8.5.5 as the ruling of 2026-12-18 left it: the service drops
     nothing, the intake stands until its lines are taken, and the next load is
     refused `busy`.
@@ -115,10 +122,20 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
   instance's feed starts at `n` 1, and the next load's `load` event names the run that
   had no clean unload) and T13 (the service's ceiling, `--trace-buffer`, set by a
   systemd drop-in on its unit to each of three values).
+  - The worker outlives the restart, as it is admin's and not the service's, and
+    stands until its next record fails. N04 drives a turn after the restart, so the
+    run ends at its own failed record, then names what settled the agent and judges the
+    `reset` by it: `forced-unload` where a `force-unload` ran, `no-clean-unload`
+    otherwise. The double keeps the worker standing in the same way.
+  - T13 sets each run's buffer to the ceiling before it loads, so it checks that the
+    flag sets the ceiling and that a run names its size, and checks more weakly than
+    the clause that a run with no size set takes the ceiling.
   - `dropin.py` lays the drop-in and removes it. It lays one text of three, naming
     the unit's own binary as systemd reads it, refuses to overwrite a file it did not
     lay, and removes only the file whose sha256 it laid, so T13's cleanup restores the
-    unit's own ceiling whether the row passes or fails.
+    unit's own ceiling whether the row passes or fails. The removal and the
+    `daemon-reload` stand in a `finally` around the cleanup's settle, so a settle that
+    fails leaves no drop-in laid.
   - The buffer and restart rows run after P01 and P02, the restart rows last, since
     each moves the service under every other row.
 - `service_double.py` and `test_rows.py` run every loaded, buffer and restart row's

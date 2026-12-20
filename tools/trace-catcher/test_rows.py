@@ -270,6 +270,37 @@ class RestartRows(unittest.TestCase):
         self.assertIn(str(dropin.VALUES[2]), faults_of(result)[0])
         self.assertEqual(left, [])
 
+    def test_a_failed_settle_in_t13s_cleanup_removes_its_drop_in(self):
+        """The cleanup's settle fails with the drop-in laid, as a restart that fails
+        in a `--keep` session leaves it. Perturbation: remove the drop-in after the
+        settle and outside the `finally`, and it stands."""
+        saved_settle, saved_defaults = live.Agent.settle, rows_restart.Restart.defaults
+        cleaning = []
+
+        def settle(agent, timeout=120):
+            if cleaning:
+                raise AssertionError("the cleanup's settle failed")
+            return saved_settle(agent, timeout)
+
+        def defaults(row):
+            cleaning.append(True)
+            try:
+                saved_defaults(row)
+            finally:
+                cleaning.clear()
+
+        live.Agent.settle, rows_restart.Restart.defaults = settle, defaults
+        try:
+            result, _, _, left = run_rows(ids=("T13",), classes=(rows_restart.Restart,),
+                                          knobs=QUICK)
+        finally:
+            live.Agent.settle, rows_restart.Restart.defaults = saved_settle, saved_defaults
+        # An assertion raised in a cleanup is the row's failure.
+        self.assertEqual((len(result.failures), len(result.errors)), (1, 0),
+                         faults_of(result))
+        self.assertIn("the cleanup's settle failed", faults_of(result)[0])
+        self.assertEqual(left, [])
+
 
 if __name__ == "__main__":
     unittest.main()

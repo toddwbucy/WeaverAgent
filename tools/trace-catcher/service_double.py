@@ -195,6 +195,9 @@ class Agent:
         self.service, self.name = service, name
         self.state = "unloaded"
         self.worker = None
+        # The run the worker writes into, from its load: a restart ends it, and the
+        # worker's next record then fails.
+        self.run = None
         self.leaving = False
         # The verb run that holds the agent, by its id.
         self.running = None
@@ -247,10 +250,14 @@ class Agent:
         with self.turning:
             with service.cond:
                 held = service.feeds[self.name]
-                run = held["standing"]
+                run = self.run
                 while self.state == "idle" and held["hold"] and held["standing"] is run:
                     service.cond.wait(0.1)
-                if self.state != "idle" or held["standing"] is not run or run is None:
+                if self.state != "idle" or run is None:
+                    hang_up(conn)
+                    return
+                if held["standing"] is not run:
+                    service.record_failed(self)
                     hang_up(conn)
                     return
             events = [{"kind": "turn.started"}, {"kind": "message.user", "text": text},
@@ -261,7 +268,12 @@ class Agent:
                        {"kind": "message.assistant", "text": "e" * emission},
                        {"kind": "turn.closed"}]
             for value in events:
-                if service.worker_line(self.name, value, run) not in ("kept", "dropped"):
+                got = service.worker_line(self.name, value, run)
+                if got not in ("kept", "dropped"):
+                    if got == "closed":
+                        with service.cond:
+                            if self.run is run:
+                                service.record_failed(self)
                     hang_up(conn)
                     return
         try:
@@ -275,8 +287,9 @@ class Agent:
         service = self.service
         with service.cond:
             if self.worker is proc and not self.leaving:
-                service.close_run(self.name, "closed")
-                self.state, self.worker = "unloaded", None
+                if self.run is not None and service.feeds[self.name]["standing"] is self.run:
+                    service.close_run(self.name, "closed")
+                self.state, self.worker, self.run = "unloaded", None, None
 
 
 class Service:
@@ -333,10 +346,13 @@ class Service:
                 "hold": False, "gap": None, "stalled": None, "closing": False,
                 "backlog": []}
 
-    def stop(self):
+    def stop(self, workers=False):
         """Each open run's `end` `stopping`, a wait of up to 30 seconds for each
         connected catcher to take every line held, then every connection closed and
-        every run ended (8.5.5)."""
+        every run ended (8.5.5). **A worker outlives the stop**, as a real one is
+        admin's and not the service's: it stands `idle` until its next record, which
+        fails with its run's intake ended (`record_failed`). With `workers`, as the
+        double closes, every worker is killed."""
         with self.cond:
             for name, held in self.feeds.items():
                 if held["open"]:
@@ -352,10 +368,10 @@ class Service:
             socks, self.socks = list(self.socks), set()
             leaving = []
             for agent in self.agents.values():
-                if agent.worker is not None:
+                if workers and agent.worker is not None:
                     agent.leaving = True
                     leaving.append(agent.worker)
-                    agent.worker, agent.state = None, "unloaded"
+                    agent.worker, agent.state, agent.run = None, "unloaded", None
             self.cond.notify_all()
         for sock in socks:
             hang_up(sock)
@@ -374,8 +390,20 @@ class Service:
     def ready(self, timeout=60.0):
         return self.instance
 
+    def record_failed(self, agent):
+        """A record of the worker's that its run's intake no longer reads: the worker
+        ends at it, and the run stays unclean for the next load's `reset`. Under
+        cond."""
+        proc = agent.worker
+        agent.leaving = True
+        agent.state, agent.worker, agent.run = "unloaded", None, None
+        if proc is not None:
+            proc.kill()
+            proc.wait()
+        self.cond.notify_all()
+
     def close(self):
-        self.stop()
+        self.stop(workers=True)
         hang_up(self.listener)
         for agent in self.agents.values():
             hang_up(agent.gate)
@@ -698,6 +726,7 @@ class Service:
                 return self.refused_load(run)
             proc = subprocess.Popen([self.worker_binary, "1000"])
             agent.state, agent.worker, agent.leaving = "idle", proc, False
+            agent.run = run
         threading.Thread(target=agent.watch, args=(proc,), daemon=True).start()
         load = {"kind": "load"}
         if agent.unclean is not None:
@@ -708,7 +737,7 @@ class Service:
             with self.cond:
                 agent.leaving = True
                 self.close_run(agent.name, "closed", pending=load)
-                agent.state, agent.worker = "unloaded", None
+                agent.state, agent.worker, agent.run = "unloaded", None, None
             proc.kill()
             proc.wait()
             return self.refused_load("the sink")
@@ -733,7 +762,7 @@ class Service:
             finally:
                 agent.turning.release()
         with self.cond:
-            agent.state, agent.worker = "unloaded", None
+            agent.state, agent.worker, agent.run = "unloaded", None, None
             held = self.feeds[agent.name]
             if got == "late":
                 # The line read and not kept stays; the intake stands until lines
