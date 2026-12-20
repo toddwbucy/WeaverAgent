@@ -373,9 +373,11 @@ fn a_written_file_is_read_by_the_next_request() {
 }
 
 /// **The wall**: what a request reaches and what it does not (contract
-/// section 8.3's layers). Perturbation: drop the Landlock step, and the
-/// reads of `/proc`, `/etc/passwd`, the socket's folder and the cgroup
-/// filesystem pass; drop the filter, and the network socket and `unshare`
+/// section 8.3's layers). Perturbation: drop the request's Landlock step,
+/// and what the runner's own domain grants and the request's does not passes:
+/// a read of the request cgroup's `cgroup.events` and a socket bound in the
+/// socket's folder (the runner's domain, which the request inherits, still
+/// refuses the rest); drop the filter, and the network socket and `unshare`
 /// pass.
 #[test]
 #[ignore = "a cgroup instrument: run under a delegated scope"]
@@ -404,6 +406,8 @@ t("passwd", lambda: open("/etc/passwd").read())
 t("serve", lambda: os.listdir({serve:?}))
 t("cgroup", lambda: os.listdir("/sys/fs/cgroup"))
 t("procs", lambda: open({procs:?}, "w").write("0"))
+t("events", lambda: open({events:?}).read())
+t("bind_serve", lambda: socket.socket(socket.AF_UNIX).bind({serve:?} + "/x.sock"))
 t("outside", lambda: open({outside:?} + "/x", "w").write("x"))
 t("exec_sh", lambda: subprocess.run(["/bin/sh", "-c", "true"]))
 t("exec_work", run_script)
@@ -423,6 +427,15 @@ print(json.dumps(r, sort_keys=True))
             .join("runner/serve/cgroup.procs")
             .display()
             .to_string(),
+        events = served
+            .scratch
+            .cgroup
+            .as_ref()
+            .unwrap()
+            .request()
+            .join("cgroup.events")
+            .display()
+            .to_string(),
         outside = outside.0.display().to_string(),
     );
     let result = &served.ask(&run_line(&code, 60_000))["result"];
@@ -440,6 +453,8 @@ print(json.dumps(r, sort_keys=True))
         "serve": "PermissionError",
         "cgroup": "PermissionError",
         "procs": "PermissionError",
+        "events": "PermissionError",
+        "bind_serve": "PermissionError",
         "outside": "PermissionError",
         "exec_sh": "PermissionError",
         "exec_work": "PermissionError",
