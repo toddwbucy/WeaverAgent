@@ -58,14 +58,35 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
     a trace connection, the feed lines pass `feed.check_feed`, and an intake carries
     `hold` and `go` alone.
 - `rows_service.py` holds the rows on the service alone: A01 to A11 and A13 to A15,
-  F01, E06, E15, T01, T02, T04, T05, the first half of T07, T12, T14, M05 and N01 to
-  N03, with cta1 and cta2 made and never loaded. T14 asks `trace_full` for a name of
+  F01, E06, E15, T01, T02, T04, T05, T12, T14, M05 and N01 to N03, with cta1 and cta2
+  made and never loaded. T14 asks `trace_full` for a name of
   no agent, which is refused `agent_unknown` (section 8.5.4).
 - `rows_inject.py` holds the injector's rows, I01 to I10. Root's own intake writes a
   worker's lines under a name of no agent (`ct-i01`, ...), and reads or leaves unread
   the service's `hold` and `go`. I06, I07 and I10 set `trace_full`, so they write under
-  cta1, each after a restart of the service, which gives each a feed of its own. I04 is conditional: it skips, and says so, where the
-  kernel does not fail the service's read.
+  cta1, each after a restart of the service, which gives each a feed of its own. I04
+  is conditional: it skips, and says so, where the kernel does not fail the service's
+  read.
+- `rows_loaded.py` holds the rows with cta1 loaded and serving: A12, F02 to F11, E01
+  to E05, E07 to E14, E16, M01 to M04, M06, P01, P02, T03, T06, T07 (both halves, so
+  its one fixture holds them) and T08.
+  - Each row starts from a new instance: cta1 unloaded, then the service restarted.
+  - `live.Agent` stands the agent up by the repository's own verbs on a control
+    connection as the connector: `install_loop` lays the harness's echo wires (carried
+    in the bundle as `catcher/loop-echo.py`), then `load`. `unload`, `force-unload`
+    and `show` take it down and read it. Every answer is noted in the fixture, so a
+    load that refuses names what it needed.
+  - What a live session settles is read and noted, not assumed: which event is the
+    load's first line (F02), and the distance from the load's start to `started`
+    (F10), which is asserted within the contract's 2 seconds.
+  - F09 kills the run's worker, the constituent of `show`'s answer whose command is
+    `worker`. E12 and E16 hold a reader that takes nothing, with a turn whose
+    `model.request` is padded past the service's send buffer, and wait for its close
+    by the hang-up the kernel reports. P01 stops the service and starts it again.
+- `turns.py` is the turn driver: one `{"text":...}` line through the agent's gate as
+  gate-con, with every group gate-con is in, and one answer line. The text names the
+  stub's sizes (`size:<n>` for the emission, kept small enough for the answer's
+  envelope, and `request:<n>` for `model.request`'s pad).
 - `drive.py` is the driver. It plans by default. With `--apply` it acts on the target
   named by `--target` or `CT_TARGET`, with the key named by `--key` or `CT_SSH_KEY`.
   Neither is ever written here. ssh and scp read no user's ssh configuration
@@ -97,13 +118,9 @@ python3 tools/trace-catcher/drive.py --set <set> --manifest <sha256> --stub <stu
     --apply --log <console file>          # with CT_TARGET and CT_SSH_KEY set
 ```
 
-Not here yet:
-
-- The loaded rows (A12, F02 to F11, E01 to E05, E07 to E14, E16, M01 to M04, M06,
-  P01, P02, the second half of T07, T03, T06, T08 to T11, N04) need the stub SPU
-  serving, and come in the next child.
-- The B rows and B14, and T13 and N05, which wait for act S's fourth child, come after
-  that.
+Not here yet: the buffer's rows (B01 to B14), T09 to T11, which start from a full
+buffer, and the rows that restart the service while loaded or with another size (N04,
+T13) are CT4's. N05 is out of the act, as its brief says.
 
 The fixtures under `fixtures/` are the first live run's, 2026-12-19, one per row, 36 of
 its 37 rows passing. That run met the service before `agent_unknown`: I10, under a name

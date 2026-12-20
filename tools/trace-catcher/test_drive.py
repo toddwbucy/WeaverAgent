@@ -451,5 +451,44 @@ class Driver(unittest.TestCase):
                          names.index("bring the fixtures back"))
 
 
+
+class Bundle(unittest.TestCase):
+    """What the bundle carries, staged with the stand-ins' build answered here."""
+
+    def test_the_bundle_carries_every_module_and_the_echo_loop_by_its_sum(self):
+        """The loaded rows lay the harness's echo wires through `install_loop`, so the
+        bundle carries them byte for byte, named in `BUNDLE.sha256` and so judged on
+        the target. Perturbation: drop the loop's copy from `stage`, and this fails."""
+        import standins
+        with tempfile.TemporaryDirectory(prefix="ct-stage-") as d:
+            stub = os.path.join(d, "stub")
+            with open(stub, "w") as f:
+                f.write("#!/bin/sh\n")
+            stage = os.path.join(d, "stage")
+            os.makedirs(stage)
+
+            def build(where):
+                os.makedirs(where)
+                return {name: "0" * 64 for name in standins.PLACES}
+            real, standins.build = standins.build, build
+            try:
+                drive.stage(stage, stub)
+            finally:
+                standins.build = real
+            with open(os.path.join(stage, "BUNDLE.sha256")) as f:
+                named = dict(reversed(line.rstrip("\n").split("  ", 1)) for line in f)
+            for name in drive.CATCHER:
+                self.assertIn(f"catcher/{name}", named)
+            for name in ("rows_loaded.py", "turns.py"):
+                self.assertIn(name, drive.CATCHER)
+            with open(drive.LOOP_SOURCE, "rb") as f:
+                loop = f.read()
+            with open(os.path.join(stage, "catcher", drive.LOOP_AS), "rb") as f:
+                self.assertEqual(f.read(), loop)
+            self.assertEqual(named[f"catcher/{drive.LOOP_AS}"],
+                             hashlib.sha256(loop).hexdigest())
+            self.assertIn(b"def on_turn(board, text):", loop)
+
+
 if __name__ == "__main__":
     unittest.main()
