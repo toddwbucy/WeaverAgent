@@ -1,0 +1,113 @@
+# weaver-runner - PRD (crate charter)
+
+**Status:** DRAFT, for review. It authorizes no code until it merges.
+
+**Date filed:** 2026-12-19
+**Document ID:** `weaver-runner-PRD`
+**Parent:** `weaver-agent-PRD`
+**Seam:** `weaver-gate-runner-contract`
+**Editorial:** Per the Working Rules.
+
+---
+
+## 1. What this crate is
+
+`weaver-runner` is **the gate's first registered tool**: the process that runs the
+agent's Python and writes the agent's files, on the agent-opened seam
+`weaver-gate-PRD` section 2 charters. It is the first part of the first working agent,
+a coding agent measured on a Python benchmark (the operator's goal of 2026-12-17, the
+brief of 2026-12-19).
+
+The runner is **external to the agent** (#172): it stands past the gate, under its
+own account, and the agent reaches it only through the gate's two tools, `run_python`
+and `write_file`. Every fact of its seam is `weaver-gate-runner-contract`'s, and this
+charter states what the crate is accountable for beside that contract, not the
+seam again.
+
+## 2. What this crate owns
+
+- **One process for each loaded agent that elects it**, `weaver-runner`, which admin's
+  start step stands under the account `weaver-<agent>-runner` (the operator's ruling of
+  2026-12-19, `weaver-admin-Spec` section 6). It serves one request at a time, from the
+  gate alone.
+- **The two requests and their answers** (contract sections 2 and 3): a program run by
+  the pinned interpreter in a cgroup of its own, ended whole at every end, and a file
+  written whole or not at all into the agent's folder.
+- **Its own checks before it stands** (contract section 8.2), its domain, and each
+  request's layers (contract section 8.3). A check that fails stands no runner.
+- **The kill and wait of each request's cgroup** before any answer (contract section
+  3). The runner never answers a request it cannot contain.
+
+## 3. What this crate must not hold
+
+- **No edge to an interior crate.** The runner speaks its contract's JSON lines, not the
+  interior's wire, so it links no `weaver-*` crate, not even the floor, and its manifest
+  test pins that. Every crate may link at most the floor, and this one needs none of it.
+- **No socket but its one listener**, and no network socket at all (contract section
+  8.3). No exchange it opens: the gate opens every one.
+- **No privilege.** Every capability set is empty and locked before its exec, and it
+  holds no group but its own. Everything root does for it, admin's start step does
+  before the drop (contract section 8.1).
+- **No reach into the agent's record or state.** The trace, the state member's room and
+  the declaration are beyond its account, its namespace and its domain (contract
+  section 6).
+- **No knowledge of the model, the loop or the turn.** A request is a program or a
+  file. What it is for is the agent's.
+
+## 4. Raising and lowering, from this crate's side
+
+The runner stands at each load where `tool-set` elects `run_python` or `write_file`,
+before the worker, and its readiness line is the one fact admin waits on (contract
+section 8.4). It ends at the run end: `SIGTERM` first, then the kill of the agent's
+cgroup, which holds the runner's (`weaver-admin-Spec` sections 6 and 6.1). It is not
+stood again inside a load. A runner lost inside a load leaves the gate answering
+`runner_unreachable` until the next load (contract section 7).
+
+## 5. Failure
+
+The failures the runner meets are the contract's, each with its answer: refused and
+errored words for a request it judges, a killed answer for each end it causes, and its
+own exit, unanswered, where it cannot contain a request. **It fails closed**: a kernel
+below the Landlock floor, a capability set not empty, a cgroup out of place, or an
+interpreter's tree, manifest or closure out of shape stands no runner. Each of its ten
+start words refuses the load `BoundaryUnverified`, naming the word (`weaver-runner-Spec`
+section 4, `weaver-admin-Spec` section 6). Its own standard error is
+`runner.log`, written at its start and at its end (`weaver-admin-Spec` section 8).
+
+## 6. Identity and process boundaries
+
+The runner runs as `weaver-<agent>-runner`, its own uid and group, in no other
+account's group and with no sudo. That uid is what the gate admits as the runner
+(contract section 1), what owns the agent's folder (contract section 6), and what every
+request runs as. A request runs under the same uid as the runner, so **the runner's
+layers, not its uid, are what hold a request apart from the runner**: the request's
+Landlock domain grants nothing beneath `/run/serve` or the cgroup filesystem, and its
+filter refuses every socket but `AF_UNIX` (contract sections 1 and 8.3).
+
+## 7. Enforcement posture
+
+The runner's claims are behaviours, held by perturbation-verified tests (apex section
+11): each layer of contract section 8.3 is watched to fail when the layer is dropped,
+the kill and wait of section 3 when the kill is dropped, and the write's atomicity when
+the rename is replaced. Its edges are a compile-time fact, held by its manifest test.
+The kernel's facts the contract cites (the Landlock ABI, the project quota, the mount
+locks) are measured on the test machine in the runner act's live session, never
+assumed.
+
+## 8. Open cells
+
+The contract's section 10 carries both, and this charter rides them rather than opening
+twins:
+
+- **A memory controller** on the runner's cgroups.
+- **The folder across loads**: kept until the operator clears it, or emptied at each
+  load.
+
+## 9. Edits owed
+
+None outside this act. `weaver-gate-runner-contract` section 14 names every document
+the runner changes, and R2 (#862) landed them.
+
+## 10. Children
+
+`weaver-runner-Spec`, beside this charter.

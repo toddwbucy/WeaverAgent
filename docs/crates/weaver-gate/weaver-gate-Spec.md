@@ -1756,12 +1756,13 @@ call of either with no grant refuses by name with nothing sent, as the shell doe
 no grant. Each is offered where `tool-set` names it, and a name `tool-set` leaves out
 refuses by name though the other is granted.
 
-**The grant names four facts, each a deployment fact admin authors** (contract section
+**The grant names five facts, each a deployment fact admin authors** (contract section
 9): the runner's socket, `runner.sock` in `runner/` in the agent's run directory
 (contract section 1); the runner's uid, `weaver-<agent>-runner`'s; the pinned
-interpreter's path; and the capture bound (contract section 4), from which this crate
-derives the answer bound. This crate reads no admin root, so the four reach it here or
-nowhere, as the shell's paths do.
+interpreter's path and its tree's manifest sha256, which this crate does not use; and
+the capture bound (contract section 4), from which this crate derives the answer bound.
+This crate reads no admin root, so the five reach it here or nowhere, as the shell's
+paths do.
 
 **The dial, per call** (contract section 1):
 

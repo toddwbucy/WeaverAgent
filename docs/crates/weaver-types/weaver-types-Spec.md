@@ -916,22 +916,24 @@ pub struct RunnerGrant {
     pub socket: PathBuf,
     pub uid: u32,
     pub interpreter: PathBuf,
+    pub tree_sha256: String,
     pub capture_bytes: u64,
 }
 ```
 
-The grant's presence is the operator's election, `tool-set`. The four members are
+The grant's presence is the operator's election, `tool-set`. The five members are
 deployment facts admin authors at inventory and the start step: the runner's socket in
 the run directory's `runner/` (`weaver-gate-runner-contract` section 1), the uid of the
-account `weaver-<agent>-runner`, the pinned interpreter's path, and the capture bound
-below, from which the gate derives the answer bound. **The gate does not use
-`interpreter`**: it is the record's. The gate authors no trace event
+account `weaver-<agent>-runner`, the pinned interpreter's path, `tree_sha256`, the
+lowercase hex sha256 of the interpreter's tree's manifest (`weaver-runner-Spec` section
+3), and the capture bound below, from which the gate derives the answer bound. **The
+gate uses neither `interpreter` nor `tree_sha256`**: they are the record's, so a score
+names the interpreter and the tree it ran on. The gate authors no trace event
 (`weaver-harness-gate-contract` section 6), so the harness, which carries the grant to
-the raise, records it with the raise, and the record names the interpreter every runner
-call of the run ran under. Contract section 9 places it in the grant. **A diagnostic
-binding with
-`tool-set` electing either refuses at the parse**, `BadValue` naming `tool-set`, as `sh`
-does.
+the raise, records it with the raise, and the record names the interpreter and the tree
+every runner call of the run ran under. Contract section 9 places them in the grant.
+**A diagnostic binding with `tool-set` electing either refuses at the parse**,
+`BadValue` naming `tool-set`, as `sh` does.
 
 **The runner's bounds are the declaration's `[runner]` table**
 (`weaver-gate-runner-contract` section 4). Each key is optional, its default the
