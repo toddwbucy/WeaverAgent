@@ -136,22 +136,25 @@ class Recorder(unittest.TestCase):
         """**uids, pids and gids are stood in** (the Planner's review of #869): in a
         line's bytes, with its len and sha256 recomputed so the fixture still reads
         back, and in a note, with a final note saying so. A name that only ends in
-        the letters is no id.
+        the letters is no id. **A peer's `groups` are gids** (the Planner's grade of
+        #869), as `PeerIdentity` carries them.
 
-        Perturbation: write the steps as recorded and the ids stay."""
+        Perturbation: write the steps as recorded and the ids stay; drop `groups` from
+        the pattern and the peer's groups stay."""
         rec = fixture.Recorder("E01", "x", "8.5.3", clock=Clock())
         line = (b'{"n":3,"prev":"' + b"a" * 64 + b'","event":{"kind":"load","uid":1000,'
                 b'"cause":{"uid":0},"worker_pid":4021,"allowed-gids":[1001, 1002],'
-                b'"rapid":7}}\n')
+                b'"peer":{"gid":1003,"groups":[1004,1005]},"rapid":7}}\n')
         rec.bytes("c1", "recv", line)
         rec.note('cta1 show: ran exit 0 {"kind": "state", "constituents": [11, 12]}')
         rec.bytes("c1", "send", b'{"from":{"n":1}}\n')
         header, steps = fixture.read(rec.text())
         data = steps[0]["data"]
         for want in (b'"uid":"<uid>"', b'"cause":{"uid":"<uid>"}', b'"worker_pid":"<pid>"',
-                     b'"allowed-gids":["<gid>","<gid>"]', b'"rapid":7'):
+                     b'"allowed-gids":["<gid>","<gid>"]',
+                     b'"peer":{"gid":"<gid>","groups":["<gid>","<gid>"]}', b'"rapid":7'):
             self.assertIn(want, data)
-        for gone in (b"1000", b"4021", b"1001"):
+        for gone in (b"1000", b"4021", b"1001", b"1004", b"1005"):
             self.assertNotIn(gone, data)
         self.assertEqual(steps[1]["text"],
                          'cta1 show: ran exit 0 {"kind": "state", "constituents": '

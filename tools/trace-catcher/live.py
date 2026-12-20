@@ -78,8 +78,11 @@ LOOP_NAME = "default"
 ADMIN_ROOT = "/etc/weaver/admin"
 # A load answers within admin's own bound of 900 seconds (section 3).
 LOAD_BOUND = 960
-# The rows the brief runs after every other: the service's stop and the intake.
+# The brief's blocks after the service's rows: the loaded rows with the service's stop
+# and the intake last, the buffer rows, then the rows that restart the service.
 LAST = ("P01", "P02")
+BUFFER = tuple(f"B{i:02}" for i in range(1, 15)) + ("T09", "T10", "T11")
+RESTART = ("N04", "T13")
 
 
 def ids_of(account, groups=False):
@@ -554,14 +557,19 @@ class Agent:
         refuses. **Asked again at every reading**: while a load that failed part way
         still runs, both refuse busy, and the load then finishes `idle`. An
         `in_transition` with no load running (processes left behind) clears only by
-        one of the two."""
+        one of the two. Answers the verbs it ran, in order, so a row can judge what
+        settled the agent."""
         deadline = time.monotonic() + timeout
+        verbs = []
         while (state := self.show().get("state")) not in ("unloaded", "absent"):
             self.row.assertLess(time.monotonic(), deadline,
                                 f"{self.name} did not settle: {state}")
+            verbs.append("unload")
             if self.run("unload")[0] != 0:
+                verbs.append("force-unload")
                 self.run("force-unload")
             time.sleep(1.0)
+        return verbs
 
     def worker(self):
         """The pid of the run's worker: of the constituents `show` names, the one whose
@@ -651,11 +659,18 @@ def stand_ins_placed(built, root="/"):
     return placed
 
 
+def block(row):
+    """The brief's block a row runs in, as a rank: the service's and the loaded rows
+    0, P01 and P02 1, the buffer rows 2, the restart rows 3."""
+    return 1 if row in LAST else 2 if row in BUFFER else 3 if row in RESTART else 0
+
+
 def ordered(cases):
-    """(row, case) pairs in the brief's order: P01 and P02 after every other row. A
-    stable sort keeps the rest as the loader gave them, and the loaded class's rows
-    stay together, so its class cleanup runs once, after P02."""
-    return sorted(cases, key=lambda pair: pair[0] in LAST)
+    """(row, case) pairs in the brief's order: P01 and P02 after every row of their
+    block, then the buffer rows, then the rows that restart the service. A stable sort
+    keeps each block as the loader gave it, and each class's rows stay together, so its
+    class cleanup runs once, after its last row."""
+    return sorted(cases, key=lambda pair: block(pair[0]))
 
 
 def main(argv=None):
@@ -679,13 +694,16 @@ def main(argv=None):
     soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
     want = 4096
     resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, want), max(hard, want)))
+    import rows_buffer
     import rows_inject
     import rows_loaded
+    import rows_restart
     import rows_service
     suite = unittest.TestSuite()
     loader = unittest.TestLoader()
     cases = [(ROW.match(case._testMethodName).group(1), case)
-             for module in (rows_service, rows_inject, rows_loaded)
+             for module in (rows_service, rows_inject, rows_loaded, rows_buffer,
+                            rows_restart)
              for test in loader.loadTestsFromModule(module) for case in test]
     # **A row asked for that does not exist is refused** (CodeRabbit on #844):
     # an empty suite passes with nothing run and no fixture written.
