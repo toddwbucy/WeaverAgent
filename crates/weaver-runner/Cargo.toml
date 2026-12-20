@@ -24,5 +24,5 @@ path = "src/main.rs"
 # that section's list. tests/manifest.rs pins this set.
 [dependencies]
 serde_json.workspace = true
-nix = { version = "0.31", features = ["socket", "fs", "process", "user", "poll", "signal", "resource"] }
+nix = { version = "0.31", features = ["socket", "fs", "dir", "process", "user", "poll", "signal", "resource"] }
 sha2 = "0.10"
