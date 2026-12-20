@@ -496,8 +496,7 @@ that agent's lines its role allows, and takes nothing from the caller, no argume
 environment and no standard input ("the box decides", weaver-admin-Spec section 2). The
 service's ceiling is the rule's lines, which it reads with `sudo -n -l` and never
 writes. This is the account model of the operator's rulings of 2026-11-26. The observer
-role's rule grants `show`, and the operator role's adds `validate`, `load`, `unload`,
-`stop`, `save-point`, `restore` and `force-unload`. A
+role's rule grants reads alone, and the operator role's adds the operator's lines. A
 compromised server or connector reaches no further than the lines the rules grant, at
 most the lifecycle of every agent on its box, which is the console's reach
 (weaver-admin-Spec section 2). **The person never reaches admin**: where the connector
