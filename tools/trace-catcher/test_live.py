@@ -303,6 +303,18 @@ class Order(unittest.TestCase):
         self.assertEqual([row for row, _ in live.ordered(pairs)],
                          ["A12", "E01", "T03", "T08", "P01", "P02"])
 
+    def test_the_brief_blocks_run_in_order(self):
+        """The service's and the loaded rows, P01 and P02, the buffer rows with T09 to
+        T11 among them, then N04 and T13 last, each block kept as given.
+
+        Perturbation: rank T09 to T11 with the loaded rows' T03 and they run before
+        P01; drop RESTART from the ranks and N04 runs among the first."""
+        given = ("N04", "B02", "A12", "T09", "P01", "T13", "T03", "B01", "P02", "T11")
+        pairs = [(row, row) for row in given]
+        self.assertEqual([row for row, _ in live.ordered(pairs)],
+                         ["A12", "T03", "P01", "P02", "B02", "T09", "B01", "T11",
+                          "N04", "T13"])
+
 
 class no_sleep:
     """`live`'s sleeps skipped for a scripted test."""

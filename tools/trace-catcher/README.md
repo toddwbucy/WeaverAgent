@@ -93,14 +93,45 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
     `model.request` is padded past what a Unix stream socket queues, and wait for its
     close by the hang-up the kernel reports. P01 stops the service, taking every line,
     and receives the run's `end` `stopping`, then starts it again. P01 and P02 run
-    after every other row (`live.ordered`), as the brief orders them.
-- `service_double.py` and `test_rows.py` run every loaded row's body offline against
-  a double of section 8: the control socket's verbs, the feed, the exchange, each
-  agent's gate and a real process named `worker`. The rows run as they run live, and
-  their global checks judge what they received, so a row that misreads a correct feed
-  fails here first. The double keeps the contract's own times, and the suite takes
-  about three minutes. It is the rows' reading of the contract, never the service's
-  reference.
+    after every other loaded row (`live.ordered`), as the brief orders them.
+- `rows_buffer.py` holds the buffer's rows, B01 to B14, and T09 to T11, which start
+  from a full buffer (sections 8.5.2 and 8.5.5).
+  - **Each row makes its own fill**: it sets `trace_full` before the load, loads cta1
+    or cta2 from a new instance, and fills by turns through `pump.py`. One fill shared
+    by a group of rows would make each row's result depend on the row before it.
+  - B11 to B13 need one turn that writes more than the 8 MiB room. The stub's largest
+    turn writes about 7.75 MiB (its budget less the emission), so they probe their
+    condition and skip, naming the bytes one turn wrote, where the turn completes.
+  - B12 follows section 8.5.5 as the ruling of 2026-12-18 left it: the service drops
+    nothing, the intake stands until its lines are taken, and the next load is
+    refused `busy`.
+  - The class cleanup takes every line held and settles cta1 and cta2, so no row
+    leaves an agent held for the next.
+- `pump.py` is the fill: `hold` past the size less 8 MiB, `go` at half, turns padded
+  4 MiB at a time, the last landing a guard under the mark where the row names a level
+  to cross toward. Its `Tail` reads one trace connection on its own thread and counts
+  the bytes held, each line with its newline, as section 8.5.2 counts them.
+- `rows_restart.py` holds N04 (a restart while loaded: the run ends `stopping`, the new
+  instance's feed starts at `n` 1, and the next load's `load` event names the run that
+  had no clean unload) and T13 (the service's ceiling, `--trace-buffer`, set by a
+  systemd drop-in on its unit to each of three values).
+  - `dropin.py` lays the drop-in and removes it. It lays one text of three, naming
+    the unit's own binary as systemd reads it, refuses to overwrite a file it did not
+    lay, and removes only the file whose sha256 it laid, so T13's cleanup restores the
+    unit's own ceiling whether the row passes or fails.
+  - The buffer and restart rows run after P01 and P02, the restart rows last, since
+    each moves the service under every other row.
+- `service_double.py` and `test_rows.py` run every loaded, buffer and restart row's
+  body offline against a double of section 8: the control socket's verbs, the feed
+  and its buffer (`hold`, `go`, `mark_gap`'s drops and gaps, the room above the
+  largest size, `buffer_full`, `buffer_refused` and `agent_unknown`), the exchange,
+  each agent's gate and a real process named `worker`. The rows run as they run live,
+  and their global checks judge what they received, so a row that misreads a correct
+  feed fails here first. The double keeps the contract's own times but for a stop's
+  wait for a catcher and an unload's deadline, which the suite shortens; it takes about
+  ten minutes. B11 to B13 run twice there: as the stub's turns stand, where they skip,
+  and with the double writing a large pad twice, where they run. It is the rows'
+  reading of the contract, never the service's reference.
 - `turns.py` is the turn driver: one `{"text":...}` line through the agent's gate as
   gate-con, with every group gate-con is in, and one answer line. The text names the
   stub's sizes (`size:<n>` for the emission, kept small enough for the answer's
@@ -121,10 +152,12 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
   - It runs the rows. It checks that neither the console nor a fixture names the
     target's account, home, host name or an address of its own, and then brings both
     back, failed rows included.
-  - It takes down unless `--keep`: the stack by the set's own `decommission.sh`, the
-    stub SPU where it is the one laid, and the stand-ins last. A step that fails stops
-    the run. A part counts as laid from the start of its step, so the take-down
-    removes what a failed step may have laid, each removal guarded by its sha256.
+  - It takes down unless `--keep`: T13's drop-in first where the rows ran (by
+    `dropin.py --remove`, then systemd's daemon-reload), the stack by the set's own
+    `decommission.sh`, the stub SPU where it is the one laid, and the stand-ins last.
+    A step that fails stops the run. A part counts as laid from the start of its step,
+    so the take-down removes what a failed step may have laid, each removal guarded by
+    its sha256 or, for the drop-in, its text.
 
 Build the set at the run's commit, in a clean checkout, with
 `deploy/bootstrap-stack.sh --carry <dir>`, whose last line is the manifest's sha256
@@ -136,9 +169,7 @@ python3 tools/trace-catcher/drive.py --set <set> --manifest <sha256> --stub <stu
     --apply --log <console file>          # with CT_TARGET and CT_SSH_KEY set
 ```
 
-Not here yet: the buffer's rows (B01 to B14), T09 to T11, which start from a full
-buffer, and the rows that restart the service while loaded or with another size (N04,
-T13) are CT4's. N05 is out of the act, as its brief says.
+N05 is out of the act, as its brief says.
 
 **`rows.log` is never committed.** It is `live.py`'s console, which `drive.py` brings
 back to `--log`, a path outside the repository. Its assertion messages may name a

@@ -135,9 +135,25 @@ class Driver(unittest.TestCase):
         code, out, _ = self.main(self.args(apply=True))
         self.assertEqual(code, 0)
         done = [line[3:] for line in out.splitlines() if line.startswith("== ")]
-        self.assertEqual(done[-3:], ["take the stack down", "remove the stub SPU",
-                                     "remove the stand-ins"])
+        self.assertEqual(done[-4:], ["remove the row's drop-in", "take the stack down",
+                                     "remove the stub SPU", "remove the stand-ins"])
         self.assertTrue(os.path.isfile(os.path.join(self.fixtures, "A01-x.ndjson")))
+
+    def test_the_drop_in_is_removed_first_where_the_rows_ran(self):
+        """T13 lays its drop-in inside the rows' step, so a run whose rows ran removes
+        it before the stack, by the module's own guard, and reloads systemd; a run
+        stopped before the rows removes none. Perturbation: leave the rows' part out
+        of what is laid and the clean run removes no drop-in."""
+        self.answer()
+        code, out, _ = self.main(self.args(apply=True))
+        removal = [c[-1] for c in self.calls if "dropin.py" in c[-1]]
+        self.assertEqual(len(removal), 1)
+        self.assertIn("sudo python3 -I catcher/dropin.py --remove && "
+                      "sudo systemctl daemon-reload", removal[0])
+        self.calls.clear()
+        self.answer(fail=("install-carry.sh",))
+        self.main(self.args(apply=True))
+        self.assertEqual([c for c in self.calls if "dropin.py" in c[-1]], [])
 
     def test_failed_rows_still_bring_their_fixtures_and_take_down(self):
         self.answer(rows=1)
@@ -227,7 +243,7 @@ class Driver(unittest.TestCase):
         step = drive.nothing_stands_step(root)
         self.assertEqual(self.sh(step, root).returncode, 0)
         for place in ("/etc/weaver/stack", "/opt/weaver/lib", drive.STUB,
-                      *drive.standins.PLACES.values()):
+                      *drive.standins.PLACES.values(), drive.dropin.path()):
             at = os.path.join(root, place.lstrip("/"))
             os.makedirs(os.path.dirname(at), exist_ok=True)
             open(at, "w").close()
@@ -479,7 +495,8 @@ class Bundle(unittest.TestCase):
                 named = dict(reversed(line.rstrip("\n").split("  ", 1)) for line in f)
             for name in drive.CATCHER:
                 self.assertIn(f"catcher/{name}", named)
-            for name in ("rows_loaded.py", "turns.py"):
+            for name in ("rows_loaded.py", "turns.py", "pump.py", "rows_buffer.py",
+                         "rows_restart.py", "dropin.py"):
                 self.assertIn(name, drive.CATCHER)
             with open(drive.LOOP_SOURCE, "rb") as f:
                 loop = f.read()
