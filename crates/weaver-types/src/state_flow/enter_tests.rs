@@ -156,3 +156,36 @@ fn serving_requires_original_window_and_diagnostic_rejects_it() {
         Err(CodecError::InvalidEnterWindow)
     ));
 }
+/// **The serving binding leaves `runner` out where it is `None`** (the
+/// Planner's review of #870), as it leaves `shell` out, so an enter that
+/// elects no runner tool reads as it did before the member existed; and a
+/// grant, where one is carried, round-trips whole.
+///
+/// Perturbation: drop `skip_serializing_if` from the member and the first
+/// assertion reads `"runner":null`.
+#[test]
+fn serving_leaves_runner_out_when_none_and_round_trips_a_grant() {
+    let envelope = fixture();
+    let bytes = envelope.encode().unwrap();
+    let mut value: Value = serde_json::from_slice(&bytes).unwrap();
+    let binding = payload(&mut value)["binding"].as_object().unwrap();
+    assert!(!binding.contains_key("runner"), "{binding:?}");
+    assert!(!binding.contains_key("shell"), "{binding:?}");
+
+    let mut envelope = fixture();
+    let EnterContent::Directive(EnterDirective::Enter { payload: enter }) = &mut envelope.payload;
+    let EnterBinding::Serving { runner, .. } = &mut enter.binding else {
+        panic!()
+    };
+    *runner = Some(crate::RunnerGrant {
+        socket: "/run/weaver/agent/runner.sock".into(),
+        uid: 4242,
+        interpreter: "/opt/weaver/python/bin/python3".into(),
+        tree_sha256: "a".repeat(64),
+        capture_bytes: 1_048_576,
+    });
+    let bytes = envelope.encode().unwrap();
+    let mut value: Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(payload(&mut value)["binding"]["runner"]["uid"], json!(4242));
+    assert_eq!(EnterEnvelope::decode(&bytes).unwrap(), envelope);
+}

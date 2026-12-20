@@ -153,7 +153,7 @@ pub use config::{
     FieldElection, FieldName, FileType, GateInstruction, Lifecycle, ModelBinding, REGISTERED_TOOLS,
     RUN_PYTHON_TOOL, RUNNER_BOUNDS, RUNNER_TOOLS, ResolvedRunnerBounds, RunnerBounds, RunnerGrant,
     SAMPLING_DEFAULT_NAMES, SHELL_TOOL, ShellGrant, SpuInstruction, StateElection, StateStore,
-    StoreEngine, ToolName, TraceSink, TurnContext, WRITE_FILE_TOOL,
+    StoreEngine, ToolName, TraceSink, TurnContext, WRITE_FILE_TOOL, runner_bound,
 };
 pub use config::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, FIXED_TABLES,

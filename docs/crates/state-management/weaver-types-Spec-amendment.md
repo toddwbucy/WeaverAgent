@@ -137,7 +137,8 @@ and measurement_ref:String. Require a nonempty reference. The shell's clock is i
 vocabulary. A runner tool's clock is in 1 to the declaration's `[runner]`
 clock-max-seconds times 1000, its default 240 s where the table is silent
 (weaver-gate-runner-contract section 4). Validation that reads no declaration holds
-it to RUNNER_MAX_CLOCK_MS, 3600000, the top of clock-max-seconds' range. A clock past
+it to RUNNER_MAX_CLOCK_MS, 3600000, the top of clock-max-seconds' range, derived from
+the table's own row so the two cannot drift. A clock past
 its bound refuses ConfigInvalid naming state-management.tools.<tool>.clock-ms. An
 unelected tool's clock, a missing elected clock, a name elected twice or any other tool
 name refuses ConfigInvalid. Retry policy is not loaded here. [PAIR-2, R20-12]

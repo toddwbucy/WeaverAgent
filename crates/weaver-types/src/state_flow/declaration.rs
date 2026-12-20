@@ -13,11 +13,12 @@ use super::{
 pub const SHELL_MAX_CLOCK_MS: u64 = 60_000;
 
 /// **A runner tool's ceiling where no declaration is read**: the top of the
-/// `[runner]` table's `clock-max-seconds` range, 3600, in milliseconds
-/// (`weaver-types-Spec` section 2). The declaration's own bound,
-/// `clock-max-seconds` times 1000, is judged at the parse, which reads the
-/// table; structural validation reads none and holds the range's top.
-pub const RUNNER_MAX_CLOCK_MS: u64 = 3_600_000;
+/// `[runner]` table's `clock-max-seconds` range, in milliseconds
+/// (`weaver-types-Spec` section 2), derived from [`crate::RUNNER_BOUNDS`] so
+/// the two cannot drift. The declaration's own bound, `clock-max-seconds`
+/// times 1000, is judged at the parse, which reads the table; structural
+/// validation reads none and holds the range's top.
+pub const RUNNER_MAX_CLOCK_MS: u64 = crate::runner_bound("clock-max-seconds").2 * 1000;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

@@ -881,3 +881,22 @@ fn runner_tool_policies_are_bounded_by_the_runner_table() {
         + "runner.clock-max-seconds = 10\n";
     assert_bad(&narrowed, "state-management.tools.run_python.clock-ms");
 }
+
+/// **A runner tool's ceiling with no declaration is the table's top**
+/// (the Planner's review of #870): `RUNNER_MAX_CLOCK_MS` is derived from
+/// `RUNNER_BOUNDS` at compile time, so it reads the contract's 3600 s and
+/// moves with the table.
+///
+/// Perturbation: write the constant back as a literal of 3_000_000 and the
+/// first assertion fails; look a key up by its prefix alone and the
+/// `clock-max` case answers another row.
+#[test]
+fn the_runner_clock_ceiling_is_derived_from_the_table() {
+    assert_eq!(crate::state_flow::RUNNER_MAX_CLOCK_MS, 3_600_000);
+    let (_, _, high) = crate::runner_bound("clock-max-seconds");
+    assert_eq!(crate::state_flow::RUNNER_MAX_CLOCK_MS, high * 1000);
+    for (key, default, low, high) in crate::RUNNER_BOUNDS {
+        assert_eq!(crate::runner_bound(key), (default, low, high), "{key}");
+    }
+    assert!(std::panic::catch_unwind(|| crate::runner_bound("clock-max")).is_err());
+}
