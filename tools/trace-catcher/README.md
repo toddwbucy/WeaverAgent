@@ -140,6 +140,11 @@ Not here yet: the buffer's rows (B01 to B14), T09 to T11, which start from a ful
 buffer, and the rows that restart the service while loaded or with another size (N04,
 T13) are CT4's. N05 is out of the act, as its brief says.
 
+**`rows.log` is never committed.** It is `live.py`'s console, which `drive.py` brings
+back to `--log`, a path outside the repository. Its assertion messages may name a
+process id or a uid the fixtures stand in, and only the fixtures under `fixtures/`
+are committed.
+
 The fixtures under `fixtures/` are the first live run's, 2026-12-19, one per row, 36 of
 its 37 rows passing. That run met the service before `agent_unknown`: I10, under a name
 of no agent then, failed, which led to the refusal. I06, I07 and I10 on cta1 and the new

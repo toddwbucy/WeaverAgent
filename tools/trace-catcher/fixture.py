@@ -25,9 +25,10 @@ keeps a few hundred bytes in git, and a line of any other kind keeps all its byt
 No host name, path or account goes in a fixture: the agent is the row's own name
 (`cta1`), and nothing in the format carries the machine. **The machine's ids are stood
 in when the fixture is written** (`stand_in_ids`): every JSON member named `uid`, `pid`
-or `gid`, or ending `_uid`, `-pid` and the like, singular or plural, and `constituents`,
-carries `"<uid>"`, `"<pid>"` or `"<gid>"` in place of each number, in the lines' bytes
-and in the notes. A line's `len` and `sha256` name its bytes as written, and a final
+or `gid`, or ending `_uid`, `-pid` and the like, singular or plural, `groups` (a peer's
+supplementary gids, as `PeerIdentity` carries them) and `constituents`, carries
+`"<uid>"`, `"<pid>"` or `"<gid>"` in place of each number, in the lines' bytes and in
+the notes. A line's `len` and `sha256` name its bytes as written, and a final
 note says the ids were stood in, since a line that carried one no longer hashes to the
 next line's `prev`. The row's own checks judged the bytes as received.
 """
@@ -147,7 +148,7 @@ class Recorder:
 
 
 # A member that names one of the machine's ids, and its number or list of numbers.
-IDS = re.compile(rb'"((?:[a-z]+[_-])*(uid|pid|gid)s?|constituents)":(\s*)'
+IDS = re.compile(rb'"((?:[a-z]+[_-])*(?:(uid|pid|gid)s?|groups)|constituents)":(\s*)'
                  rb'(\[[0-9,\s]*\]|[0-9]+)')
 STOOD_IN = ("the machine's uids, pids and gids are stood in as <uid>, <pid> and <gid>; "
             "a line that carried one does not hash to the next line's prev")
@@ -158,7 +159,7 @@ def stand_in_ids(data):
 
     def one(match):
         key, kind, space, value = match.groups()
-        kind = kind or b"pid"
+        kind = kind or (b"gid" if key.endswith(b"groups") else b"pid")
         mark = b'"<' + kind + b'>"'
         if value.startswith(b"["):
             count = len([v for v in value[1:-1].split(b",") if v.strip()])
