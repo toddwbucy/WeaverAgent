@@ -124,9 +124,10 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
   systemd drop-in on its unit to each of three values).
   - The worker outlives the restart, as it is admin's and not the service's, and
     stands until its next record fails. N04 drives a turn after the restart, so the
-    run ends at its own failed record, then names what settled the agent and judges the
-    `reset` by it: `forced-unload` where a `force-unload` ran, `no-clean-unload`
-    otherwise. The double keeps the worker standing in the same way.
+    run ends at its own failed record: the turn is not answered, `show` reads
+    `unloaded` or `absent` within 30 seconds, and the settle after runs no verb. An
+    agent that serves on past the restart fails the row, and the next load's `reset`
+    names `no-clean-unload`. The double keeps the worker standing in the same way.
   - T13 sets each run's buffer to the ceiling before it loads, so it checks that the
     flag sets the ceiling and that a run names its size, and checks more weakly than
     the clause that a run with no size set takes the ceiling.

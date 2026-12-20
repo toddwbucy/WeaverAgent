@@ -20,12 +20,17 @@ checkout on the test machine (the act's brief).
 Run only through `live.py`, as root on the test machine.
 """
 
+import time
+
 import dropin
 import live
 import pump
 import turns
 from live import AGENT1, AGENT2, CEILING
 from rows_buffer import find_reset
+
+# How long the agent may read other than unloaded once its record has failed.
+ENDS_WITHIN = 30
 
 
 class Restart(live.Row):
@@ -57,13 +62,20 @@ class Restart(live.Row):
         agent = live.Agent(self, AGENT1)
         self.rec.note(f"cta1 after the restart: {agent.show()}")
         # The worker stands until its next record, which its run's intake no longer
-        # reads: a turn drives one, so the run ends by its own failed record and not
-        # by a verb. Whatever settles the agent after is named, and judged below.
+        # reads: a turn drives one, so the run ends by its own failed record. **No
+        # verb may be needed**: an agent that answers the turn, or still reads other
+        # than unloaded after it, served on past the restart, and fails the row.
         pending = pump.Pending(turns.Turns(self, AGENT1), pad=0, timeout=60)
-        pending.done(70)
+        self.assertTrue(pending.done(70), "the turn after the restart did not end")
         self.rec.note(f"the turn after the restart: {pending.answer or pending.error!r}")
-        verbs = agent.settle()
-        self.rec.note(f"cta1 settled by {verbs or 'no verb'}")
+        self.assertIsNone(pending.answer,
+                          f"cta1 answered a turn after the restart: {pending.answer!r}")
+        deadline = time.monotonic() + ENDS_WITHIN
+        while (state := agent.show().get("state")) not in ("unloaded", "absent"):
+            self.assertLess(time.monotonic(), deadline,
+                            f"cta1 still {state} {ENDS_WITHIN} s after its failed record")
+            time.sleep(0.5)
+        self.assertEqual(agent.settle(), [], "a verb was needed after the restart")
         agent.load()
         again = pump.Tail(self, live.Trace(self, AGENT1))
         first = again.wait(lambda pair: pair[0][0] == "feed", timeout=30)
@@ -73,11 +85,7 @@ class Restart(live.Row):
         load = again.wait("load", timeout=30)
         self.assertIsNotNone(load, "the new run has no load event")
         reset = find_reset(pump.body_of(load[1]))
-        # A `force-unload` that closed the run names it `forced-unload`
-        # (`weaver-trace-Spec` section 2); a run that ended at its failed record, or
-        # an `unload` after it, `no-clean-unload`.
-        want = "forced-unload" if "force-unload" in verbs else "no-clean-unload"
-        self.assertEqual((reset or {}).get("reason"), want, reset)
+        self.assertEqual((reset or {}).get("reason"), "no-clean-unload", reset)
 
     def defaults(self):
         """The drop-in removed by the sha256 laid, and the service at its defaults.
