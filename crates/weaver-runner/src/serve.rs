@@ -69,15 +69,18 @@ fn read_some(fd: &OwnedFd, buffer: &mut [u8]) -> Result<Option<usize>, Errno> {
     }
 }
 
-/// A pipe read into its capture until nothing waits; `false` at its end.
-fn drain_some(pipe: &OwnedFd, capture: &mut Capture, bound: u64) -> bool {
-    let mut buffer = vec![0u8; CHUNK];
-    loop {
-        match read_some(pipe, &mut buffer) {
-            Ok(Some(0)) | Err(_) => return false,
-            Ok(Some(n)) => capture.take(&buffer[..n], bound),
-            Ok(None) => return true,
+/// One read of a pipe into its capture; `false` at its end. **One chunk a
+/// wake, never until empty**: a request whose writers keep the pipe full would
+/// otherwise hold the loop in the read, past its clock, its cancel, the
+/// leader's end and the unload's `SIGTERM`, which are judged between wakes.
+fn drain_some(pipe: &OwnedFd, capture: &mut Capture, bound: u64, buffer: &mut [u8]) -> bool {
+    match read_some(pipe, buffer) {
+        Ok(Some(0)) | Err(_) => false,
+        Ok(Some(n)) => {
+            capture.take(&buffer[..n], bound);
+            true
         }
+        Ok(None) => true,
     }
 }
 
@@ -354,12 +357,13 @@ impl Server<'_> {
             let mut at = first_pipe;
             if stdout_open {
                 if ready[at] {
-                    stdout_open = drain_some(&running.stdout, &mut stdout, capture_bound);
+                    stdout_open =
+                        drain_some(&running.stdout, &mut stdout, capture_bound, &mut chunk);
                 }
                 at += 1;
             }
             if stderr_open && ready[at] {
-                stderr_open = drain_some(&running.stderr, &mut stderr, capture_bound);
+                stderr_open = drain_some(&running.stderr, &mut stderr, capture_bound, &mut chunk);
             }
             if ready[2] {
                 match read_some(&conn, &mut chunk) {
@@ -455,11 +459,12 @@ impl Server<'_> {
         if let Some(running) = running {
             let _ = running.child.wait();
             let bound = self.standing.vector.capture_bytes;
+            let mut buffer = vec![0u8; CHUNK];
             for (pipe, capture) in [
                 (&running.stdout, &mut *stdout),
                 (&running.stderr, &mut *stderr),
             ] {
-                while drain_some(pipe, capture, bound) {
+                while drain_some(pipe, capture, bound, &mut buffer) {
                     let left = deadline.saturating_duration_since(Instant::now());
                     if left.is_zero() {
                         log_line(

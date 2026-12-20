@@ -141,6 +141,30 @@ fn run_line(code: &str, timeout_ms: u64) -> String {
 /// A program that runs until something ends it, having said so.
 const SPIN: &str = "import time\nprint('up', flush=True)\nwhile True:\n    time.sleep(0.05)\n";
 
+/// Eight writers that keep the reader from finding stdout empty: each raises
+/// the pipe to 1 MiB with `F_SETPIPE_SZ`, which needs no privilege, says on
+/// stderr what it holds, then writes 64 KiB at a time until it is killed.
+const FLOOD: &str = r#"import fcntl, os, sys
+F_SETPIPE_SZ, F_GETPIPE_SZ = 1031, 1032
+fcntl.fcntl(1, F_SETPIPE_SZ, 1 << 20)
+sys.stderr.write("pipe %d\n" % fcntl.fcntl(1, F_GETPIPE_SZ))
+sys.stderr.flush()
+data = b"x" * (64 << 10)
+for _ in range(15):
+    if os.fork() == 0:
+        break
+while True:
+    os.write(1, data)
+"#;
+
+/// A request's one answer line, read within `bound`: `None` where none came.
+fn answer_within(stream: &UnixStream, bound: Duration) -> Option<Value> {
+    stream.set_read_timeout(Some(bound)).unwrap();
+    let mut line = String::new();
+    BufReader::new(stream).read_line(&mut line).ok()?;
+    Some(serde_json::from_str(&line).unwrap_or_else(|_| panic!("an answer line: {line:?}")))
+}
+
 /// Wait for a running program's first output: the answer stream is not read
 /// before its end, so the test reads the request's cgroup instead.
 fn wait_running(served: &Served) {
@@ -207,6 +231,58 @@ fn the_clock_kills_and_answers_killed_clock() {
     assert_eq!(killed["stdout"], "up\n");
     assert!(killed["wall_ms"].as_u64().unwrap() >= 1_000);
     assert!(served.request_events().contains("populated 0"));
+}
+
+/// **A flood yields to the clock.** The serve loop reads one chunk of each open
+/// pipe a wake, so the clock, `SIGTERM`, the cancel and the leader's end are
+/// judged between chunks. Three flooding requests each end within 100 ms of
+/// their 2 s clock. Perturbation: read each pipe until it is empty, and a
+/// request runs on past its clock while its writers keep the pipe full
+/// (measured 2.0 to 7.1 s against a 2 s clock).
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_flooding_request_still_ends_by_its_clock() {
+    let served = Served::stood();
+    for _ in 0..3 {
+        let mut stream = served.connect();
+        writeln!(stream, "{}", run_line(FLOOD, 2_000)).unwrap();
+        let got = answer_within(&stream, Duration::from_secs(30));
+        let got = got.unwrap_or_else(|| panic!("no answer 30 s into a 2 s clock"));
+        let killed = &got["killed"];
+        assert_eq!(killed["by"], "clock", "{got}");
+        let wall = killed["wall_ms"].as_u64().unwrap();
+        assert!(wall < 2_100, "the request ran {wall} ms on a 2 s clock");
+        assert!(
+            killed["stderr"].as_str().unwrap().contains("pipe 1048576"),
+            "the pipe was not raised: {got}"
+        );
+        assert!(killed["stdout_dropped"].as_u64().unwrap() > 0, "{got}");
+        assert!(served.request_events().contains("populated 0"));
+    }
+}
+
+/// **A flood yields to `SIGTERM`**: the unload ends a flooding request, then
+/// the runner, within 500 ms, three runners in turn (about 5 ms measured).
+/// Perturbation: as above, and the signal waits for the pipe to run empty
+/// (measured 12 ms to 11.5 s).
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn sigterm_ends_a_flooding_request() {
+    for _ in 0..3 {
+        let mut served = Served::stood();
+        let mut stream = served.connect();
+        writeln!(stream, "{}", run_line(FLOOD, 120_000)).unwrap();
+        wait_running(&served);
+        let began = Instant::now();
+        let (code, log) = served.term();
+        let took = began.elapsed();
+        assert!(took < Duration::from_millis(500), "SIGTERM took {took:?}");
+        let got = answer_within(&stream, Duration::from_secs(30));
+        let got = got.unwrap_or_else(|| panic!("no answer after SIGTERM"));
+        assert_eq!(got["killed"]["by"], "unload", "{got}");
+        assert_eq!(code, 0, "{log}");
+        assert!(served.request_events().contains("populated 0"));
+    }
 }
 
 #[test]
@@ -379,20 +455,67 @@ fn a_written_file_is_read_by_the_next_request() {
 /// socket's folder (the runner's domain, which the request inherits, still
 /// refuses the rest); drop the filter, and the network socket and `unshare`
 /// pass.
+///
+/// **The scoping and the pathname-socket grant**, judged against listeners the
+/// test binds outside both domains: a signal to the request's parent and a
+/// connect to an abstract name are refused, and a connect by path succeeds
+/// beneath the work folder and `/tmp` alone, refused beneath `/dev/shm` and
+/// outside (measured 2026-12-20). A socket the request binds itself is reached
+/// beneath `/dev/shm` as well (`own_shm`). Perturbation: drop either scope, or
+/// the resolve right's grant or its handling, and its case flips. **The
+/// child's steps 3 and 6**: the request leads its own session and holds no
+/// descriptor above standard error. Perturbation: drop `setsid`, and it does
+/// not lead one.
 #[test]
 #[ignore = "a cgroup instrument: run under a delegated scope"]
 fn the_request_is_walled() {
+    use std::os::linux::net::SocketAddrExt;
     let served = Served::stood();
     let outside = crate::scratch::Folder::new("outside");
+    // Listeners outside both domains: by path in the request's folders and in
+    // one outside them, and one abstract.
+    let listening = crate::scratch::Folder::new("listening");
+    let by_path = listening.0.join("l.sock");
+    let layout = &served.scratch.layout;
+    let _listeners: Vec<_> = [&listening.0, &layout.work, &layout.tmp, &layout.shm]
+        .into_iter()
+        .map(|folder| std::os::unix::net::UnixListener::bind(folder.join("l.sock")).unwrap())
+        .collect();
+    let name = format!("weaver-runner-wall-{}", std::process::id());
+    let address = std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes()).unwrap();
+    let _abstract_listener = std::os::unix::net::UnixListener::bind_addr(&address).unwrap();
     let code = format!(
         r##"import json, os, socket, subprocess, sys
 r = {{}}
+def open_fds():
+    out = []
+    for fd in range(3, 1024):
+        try:
+            os.fstat(fd)
+            out.append(fd)
+        except OSError:
+            pass
+    return out
+r["fds"] = open_fds()
+r["session_leader"] = os.getsid(0) == os.getpid()
 def t(name, f):
     try:
         f()
         r[name] = "ok"
     except Exception as e:
         r[name] = type(e).__name__
+def connect_at(folder):
+    path = folder + "/c.sock"
+    s = socket.socket(socket.AF_UNIX)
+    s.bind(path)
+    s.listen(1)
+    c = socket.socket(socket.AF_UNIX)
+    try:
+        c.connect(path)
+    finally:
+        c.close()
+        s.close()
+        os.unlink(path)
 def run_script():
     open("s.sh", "w").write("#!/bin/sh\n")
     os.chmod("s.sh", 0o755)
@@ -415,8 +538,20 @@ t("exec_self", lambda: subprocess.run([sys.executable, "-c", "pass"], check=True
 t("write_work", lambda: open("w.txt", "w").write("x"))
 t("write_tmp", lambda: open(os.environ["TMPDIR"] + "/t", "w").write("x"))
 t("urandom", lambda: os.urandom(8))
+t("signal_parent", lambda: os.kill(os.getppid(), 0))
+t("abstract", lambda: socket.socket(socket.AF_UNIX).connect("\0" + {name:?}))
+def connect_to(folder):
+    socket.socket(socket.AF_UNIX).connect(folder + "/l.sock")
+t("connect_work", lambda: connect_to(os.getcwd()))
+t("connect_tmp", lambda: connect_to(os.environ["TMPDIR"]))
+t("connect_shm", lambda: connect_to({shm:?}))
+t("connect_outside", lambda: socket.socket(socket.AF_UNIX).connect({by_path:?}))
+t("own_shm", lambda: connect_at({shm:?}))
 print(json.dumps(r, sort_keys=True))
 "##,
+        name = name,
+        shm = served.scratch.layout.shm.display().to_string(),
+        by_path = by_path.display().to_string(),
         serve = served.scratch.layout.serve.display().to_string(),
         procs = served
             .scratch
@@ -462,6 +597,15 @@ print(json.dumps(r, sort_keys=True))
         "write_work": "ok",
         "write_tmp": "ok",
         "urandom": "ok",
+        "signal_parent": "PermissionError",
+        "abstract": "PermissionError",
+        "connect_work": "ok",
+        "connect_tmp": "ok",
+        "connect_shm": "PermissionError",
+        "connect_outside": "PermissionError",
+        "own_shm": "ok",
+        "fds": [],
+        "session_leader": true,
     });
     assert_eq!(seen, expected, "stderr {}", result["stderr"]);
     assert!(std::fs::read_dir(&outside.0).unwrap().next().is_none());
