@@ -117,6 +117,9 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
     turn (`weaver-harness-Spec` section 6), which every graceful unload runs and no
     dialer asked. A refusal is read as admin answers it, `{"kind":
     "descriptors_unusable"}`.
+  - The fixtures of the buffer's rows and the restarts' are CT4's first live
+    session's, 2026-12-20, one per row from this branch's catcher: 16 of the 19 pass,
+    and B11 to B13 skip, the stub's largest turn writing 8130081 bytes.
   - B12 follows section 8.5.5 as the ruling of 2026-12-18 left it: the service drops
     nothing, the intake stands until its lines are taken, and the next load is
     refused `busy`.
