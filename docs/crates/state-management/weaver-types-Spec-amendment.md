@@ -96,6 +96,8 @@ attestation, not proof that a benchmark was run. Qualification checks its eviden
 | state-management.persistence.snapshot-wait | elapsed-ns decimal string, measurement-ref string, initial explicit value 120000000000 ns under R20-6 |
 | state-management.reads | max-result-bytes positive decimal string, measurement-ref string |
 | state-management.tools.sh | ToolPolicy, required exactly when tool-set elects sh |
+| state-management.tools.run_python | ToolPolicy, required exactly when tool-set elects run_python |
+| state-management.tools.write_file | ToolPolicy, required exactly when tool-set elects write_file |
 | state-management.placement | c-head positive u64, c-tail positive u64, measurement-ref nonempty string |
 
 FlowBacklog is {max_pending_blocks:DecimalU64,max_pending_bytes:DecimalU64,
@@ -128,11 +130,17 @@ anywhere, since no classifier asks for a repair. A declaration that carries
 ConfigInvalid naming state-management.ste100, as the old restore table does (below).
 [CLASS-2, CLASS-3, STORE-2]
 
-ToolPolicies is a closed map with sh as its only possible key. ToolPolicy has
-clock_ms:u64 and measurement_ref:String. Require a nonempty reference and a clock in
+ToolPolicies is a closed map on the three registered names, sh, run_python and
+write_file (weaver-types-Spec section 2), and on no other. ToolPolicy has clock_ms:u64
+and measurement_ref:String. Require a nonempty reference. The shell's clock is in
 1..=SHELL_MAX_CLOCK_MS. Move that existing 60000 ms ceiling into the shared tool
-vocabulary. An unelected tool's clock, a missing elected clock or any other tool name
-refuses ConfigInvalid. Retry policy is not loaded here. [PAIR-2, R20-12]
+vocabulary. A runner tool's clock is in 1 to the declaration's `[runner]`
+clock-max-seconds times 1000, its default 240 s where the table is silent
+(weaver-gate-runner-contract section 4). Validation that reads no declaration holds
+it to RUNNER_MAX_CLOCK_MS, 3600000, the top of clock-max-seconds' range. A clock past
+its bound refuses ConfigInvalid naming state-management.tools.<tool>.clock-ms. An
+unelected tool's clock, a missing elected clock, a name elected twice or any other tool
+name refuses ConfigInvalid. Retry policy is not loaded here. [PAIR-2, R20-12]
 
 PersistenceConfig is {save_wait:MeasuredWait,snapshot_wait:MeasuredWait}. Both
 declaration fields are required. Provisioning initially writes snapshot-wait.elapsed-ns

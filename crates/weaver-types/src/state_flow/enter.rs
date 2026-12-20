@@ -83,6 +83,8 @@ pub enum EnterBinding {
         gate_instruction: crate::GateInstruction,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shell: Option<crate::ShellGrant>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        runner: Option<crate::RunnerGrant>,
         state_management: StateManagementConfig,
         start: StartIdentity,
         ste100_scheme: String,

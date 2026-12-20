@@ -18,9 +18,11 @@ P05-1 proposal is therefore resolved by those rulings, not left to the coder.
 The baseline is 2eb5c5a2e47f89309631327ff121393d393be85c. Message contains a Vec of
 ContentBlock. ToolCall contains name and arguments. The gate sees ToolExecution
 {name,arguments,clock_ms}, correlated by the organ channel's ExchangeId, not an
-application call ID. Execution is serial. The sole registered external tool is sh, with
-the merged shell grant and confinement from #175 through #177. This Spec retains those
-shapes and that confinement.
+application call ID. Execution is serial. At the baseline the sole registered external
+tool is sh, with the merged shell grant and confinement from #175 through #177. This
+Spec retains those shapes and that confinement. The runner act registers run_python and
+write_file beside it (weaver-types-Spec section 2), each with its own policy under
+TOOL-CLOCK.
 
 Every replacement below applies at [FOUNDATION-TRANSITION][transition]. Until cutover
 its previous serving contract remains applicable. This includes each owning-document
@@ -225,8 +227,13 @@ tool bound, not a newly measured choice in this Spec. Qualify the chosen value a
 measurement reference under the actual command workload. [PAIR-1, PAIR-2]
 
 Add `[state-management.tools.sh]` with clock-ms:u64 and measurement-ref:String. Both are
-required when tool-set elects sh. Refuse unknown names, a clock for an unelected tool, a
-missing policy or an out-of-range clock as ConfigInvalid naming the key. Retry
+required when tool-set elects sh. Add `[state-management.tools.run_python]` and
+`[state-management.tools.write_file]` of the same two keys, each required when tool-set
+elects its tool. A runner tool's clock runs from 1 to the declaration's `[runner]`
+clock-max-seconds times 1000 (weaver-gate-runner-contract section 4, which makes it the
+request's `timeout_ms` bound); the shell's stays at 60000. The map is closed on the
+three names. Refuse unknown names, a clock for an unelected tool, a missing policy or
+an out-of-range clock as ConfigInvalid naming the key. Retry
 scheduling and attempt limits belong to the caller. Retire
 engine.rs::TOOL_CALL_CLOCK_MS. The offered shell schema is rendered from the loaded
 clock instead of the process-global LazyLock, and its fixed prose is in the

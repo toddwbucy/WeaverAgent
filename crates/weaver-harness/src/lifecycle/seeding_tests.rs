@@ -519,6 +519,7 @@ fn an_enter_whose_instruction_disagrees_with_its_binding_refuses_malformed() {
             },
         },
         shell: None,
+        runner: None,
     };
     serving.wires = Some(election());
     let seeded = seed(serving, true);

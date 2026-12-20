@@ -177,6 +177,7 @@ fn publish_seed(root: &Path, config: &ServiceConfig, payload: &EnterPayload) -> 
             wind_down_bound: payload.wind_down_bound,
         }),
         turn_context: None,
+        runner: None,
     };
     let bound = crate::save_points::serving::declaration::render_fixture(&agent, state_management);
     let draft_text = bound

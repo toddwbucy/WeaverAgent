@@ -570,6 +570,7 @@ fn the_declared_election_reaches_the_tee() {
                 },
             },
             shell: None,
+            runner: None,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -706,6 +707,7 @@ fn serving_binding() -> weaver_types::EnterBinding {
             },
         },
         shell: None,
+        runner: None,
     }
 }
 
@@ -1444,6 +1446,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
                 },
             },
             shell: None,
+            runner: None,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -1632,6 +1635,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
                     },
                 },
                 shell: None,
+                runner: None,
             },
             state_store: weaver_types::StateStore::default(),
             declaration: String::new(),
@@ -1786,6 +1790,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
                 },
             },
             shell: None,
+            runner: None,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -2016,6 +2021,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
                 },
             },
             shell: None,
+            runner: None,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -2260,6 +2266,7 @@ fn enter_against_a_member_seating(
                     },
                 },
                 shell: None,
+                runner: None,
             }
         },
         state_store: weaver_types::StateStore::default(),
@@ -3643,6 +3650,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
                 },
             },
             shell: None,
+            runner: None,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -3757,6 +3765,7 @@ fn the_declared_elections_reach_the_load_record() {
                     },
                 },
                 shell: None,
+                runner: None,
             },
             state_store: weaver_types::StateStore::default(),
             declaration: String::new(),
@@ -4082,6 +4091,7 @@ fn the_turn_rehearses_on_the_device() {
                 },
             },
             shell: None,
+            runner: None,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -7573,10 +7583,11 @@ fn no_seat_is_granted_while_a_turn_is_in_flight() {
 /// is its presence** (#29, `weaver-harness-Spec` sections 1 and 5): a serving
 /// binding with a grant raises carrying it and grants the shell, one without
 /// raises carrying none and grants nothing, and a diagnostic binding raises
-/// no gate.
+/// no gate. The runner's grant crosses the same way, beside the shell's or
+/// alone (`weaver-types-Spec` section 2), and moves no flag.
 ///
-/// Perturbation: raise with `shell: None`, or set the flag `true` always, and
-/// one case fails.
+/// Perturbation: raise with `shell: None` or `runner: None`, or set the flag
+/// `true` always, and one case fails.
 #[test]
 fn the_enters_grant_reaches_the_raise_and_sets_the_flag() {
     let instruction = weaver_types::GateInstruction {
@@ -7590,11 +7601,24 @@ fn the_enters_grant_reaches_the_raise_and_sets_the_flag() {
         binary: "/usr/local/libexec/weaver/busybox".into(),
         commands: "/run/weaver.run/a/commands".into(),
     };
+    let runner_grant = weaver_types::RunnerGrant {
+        socket: "/run/weaver.run/a/runner/runner.sock".into(),
+        uid: 61234,
+        interpreter: "/opt/weaver/python/bin/python3".into(),
+        tree_sha256: "a".repeat(64),
+        capture_bytes: 1_048_576,
+    };
     let socket = PathBuf::from("/run/weaver.run/a/gate.sock");
-    for shell in [Some(grant.clone()), None] {
+    for (shell, runner) in [
+        (Some(grant.clone()), None),
+        (None, None),
+        (None, Some(runner_grant.clone())),
+        (Some(grant.clone()), Some(runner_grant)),
+    ] {
         let binding = weaver_types::EnterBinding::Serving {
             gate_instruction: instruction.clone(),
             shell: shell.clone(),
+            runner: runner.clone(),
         };
         let (raise, granted) = gate_raise(&binding, socket.clone()).expect("serving raises");
         assert_eq!(
@@ -7603,8 +7627,9 @@ fn the_enters_grant_reaches_the_raise_and_sets_the_flag() {
                 instruction: instruction.clone(),
                 socket: socket.clone(),
                 shell: shell.clone(),
+                runner: runner.clone(),
             },
-            "the grant crosses as the enter carried it"
+            "the grants cross as the enter carried them"
         );
         assert_eq!(granted, shell.is_some(), "the flag is the grant's presence");
     }

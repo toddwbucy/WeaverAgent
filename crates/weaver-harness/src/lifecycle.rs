@@ -669,6 +669,7 @@ fn gate_raise(
         weaver_types::EnterBinding::Serving {
             gate_instruction,
             shell,
+            runner,
         } => Some((
             LifecycleDirective::Raise {
                 instruction: gate_instruction.clone(),
@@ -682,6 +683,9 @@ fn gate_raise(
                 // neither path, and a worker that widened it would reach
                 // nothing its uid did not already (`weaver-gate-Spec` 8.1).
                 shell: shell.clone(),
+                // The runner's grant, carried uninterpreted the same way
+                // (`weaver-types-Spec` section 2).
+                runner: runner.clone(),
             },
             shell.is_some(),
         )),

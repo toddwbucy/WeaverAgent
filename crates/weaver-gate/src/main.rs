@@ -777,6 +777,10 @@ fn dispatch_at(
                 instruction,
                 socket,
                 shell,
+                // The runner's grant is the runner act's gate child's to read
+                // (`weaver-gate-Spec` section 8.2); until it lands the gate
+                // dials no runner.
+                runner: _,
             },
         ) => {
             // **The shell's confinement is built before the bind** (#29,

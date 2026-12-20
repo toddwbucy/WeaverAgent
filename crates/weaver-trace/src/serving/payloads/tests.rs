@@ -608,7 +608,11 @@ pub(crate) fn load_record() -> LoadRecord {
                 },
                 decision_wait: wait,
             },
-            tools: ToolPolicies { sh: None },
+            tools: ToolPolicies {
+                sh: None,
+                run_python: None,
+                write_file: None,
+            },
             placement: PlacementConfig {
                 c_head: 2048,
                 c_tail: 6144,
