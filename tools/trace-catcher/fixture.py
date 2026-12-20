@@ -23,12 +23,20 @@ so a reader regenerates it and proves it. So a line of 8 MiB that the stub gener
 keeps a few hundred bytes in git, and a line of any other kind keeps all its bytes.
 
 No host name, path or account goes in a fixture: the agent is the row's own name
-(`cta1`), and nothing in the format carries the machine.
+(`cta1`), and nothing in the format carries the machine. **The machine's ids are stood
+in when the fixture is written** (`stand_in_ids`): every JSON member named `uid`, `pid`
+or `gid`, or ending `_uid`, `-pid` and the like, singular or plural, `groups` (a peer's
+supplementary gids, as `PeerIdentity` carries them) and `constituents`, carries
+`"<uid>"`, `"<pid>"` or `"<gid>"` in place of each number, in the lines' bytes and in
+the notes. A line's `len` and `sha256` name its bytes as written, and a final
+note says the ids were stood in, since a line that carried one no longer hashes to the
+next line's `prev`. The row's own checks judged the bytes as received.
 """
 
 import base64
 import hashlib
 import json
+import re
 import time
 
 PATTERN = b"0123456789abcdef"
@@ -126,13 +134,56 @@ class Recorder:
         self.steps.append({"t_ms": self._ms(), "conn": None, "dir": "note", "text": text})
 
     def text(self):
-        lines = [self.header] + self.steps
+        steps = [stand_in_step(step) for step in self.steps]
+        if steps != self.steps:
+            steps.append({"t_ms": self._ms(), "conn": None, "dir": "note",
+                          "text": STOOD_IN})
+        lines = [self.header] + steps
         return "".join(json.dumps(x, separators=(",", ":"), ensure_ascii=True) + "\n"
                        for x in lines)
 
     def write(self, path):
         with open(path, "w", encoding="ascii") as out:
             out.write(self.text())
+
+
+# A member that names one of the machine's ids, and its number or list of numbers.
+IDS = re.compile(rb'"((?:[a-z]+[_-])*(?:(uid|pid|gid)s?|groups)|constituents)":(\s*)'
+                 rb'(\[[0-9,\s]*\]|[0-9]+)')
+STOOD_IN = ("the machine's uids, pids and gids are stood in as <uid>, <pid> and <gid>; "
+            "a line that carried one does not hash to the next line's prev")
+
+
+def stand_in_ids(data):
+    """`data` with each id member's numbers stood in (bytes in, bytes out)."""
+
+    def one(match):
+        key, kind, space, value = match.groups()
+        kind = kind or (b"gid" if key.endswith(b"groups") else b"pid")
+        mark = b'"<' + kind + b'>"'
+        if value.startswith(b"["):
+            count = len([v for v in value[1:-1].split(b",") if v.strip()])
+            value = b"[" + b",".join([mark] * count) + b"]"
+        else:
+            value = mark
+        return b'"' + key + b'":' + space + value
+
+    return IDS.sub(one, data)
+
+
+def stand_in_step(step):
+    """One step as written: its bytes or its note with the ids stood in."""
+    if step["dir"] == "note":
+        text = stand_in_ids(step["text"].encode("utf-8")).decode("utf-8")
+        return step if text == step["text"] else dict(step, text=text)
+    if step["dir"] not in ("send", "recv"):
+        return step
+    data = decode(step["segments"])
+    stood = stand_in_ids(data)
+    if stood == data:
+        return step
+    return dict(step, len=len(stood), sha256=hashlib.sha256(stood).hexdigest(),
+                segments=encode(stood))
 
 
 def read(text):

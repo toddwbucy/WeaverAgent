@@ -1,6 +1,6 @@
 {"row":"A06","name":"connector_opening_intake_refused","clauses":"8.1 the peer, 8.2 purpose_unknown","instance":null,"kernel":"7.3.9-300.fc45.x86_64","stand_ins":{"libcuda.so.1":"f59ebcc097cc12e9e85e3cac79bc0a0426fd4701aed387f3dde5283237b67b8c","nvidia-smi":"d022922513eb4cef7d5f5bcd4f4429fa0a5e481c029570e81f2210ad9eba107e"}}
-{"t_ms":2,"conn":"c1","dir":"connect"}
-{"t_ms":2,"conn":"c1","dir":"send","len":66,"sha256":"f8e3b0019112b78fe6dad58110563ceaacd6eafb42c6b453969d586621c5e13e","segments":[{"b64":"eyJ3ZWF2ZXJfYWRtaW4iOnsidmVyc2lvbiI6MTEsInB1cnBvc2UiOiJpbnRha2UiLCJhZ2VudCI6ImN0YTEifX0K"}]}
-{"t_ms":2,"conn":"c1","dir":"recv","len":126,"sha256":"c5a8f956d8f0ecb1eff2d9533dac6f9cf0775712037b86ef5e64986bded38932","segments":[{"b64":"eyJyZWZ1c2VkIjp7IndvcmQiOiJwdXJwb3NlX3Vua25vd24iLCJkZXRhaWwiOiJ0aGUgcHVycG9zZSBpcyBub3Qgb25lIG9mIHZlcnNpb24gMTEncyIsInB1cnBvc2VzIjpbImNvbnRyb2wiLCJ0cmFjZSIsImxvZyJdfX0K"}]}
-{"t_ms":2,"conn":"c1","dir":"eof"}
+{"t_ms":1,"conn":"c1","dir":"connect"}
+{"t_ms":1,"conn":"c1","dir":"send","len":66,"sha256":"f8e3b0019112b78fe6dad58110563ceaacd6eafb42c6b453969d586621c5e13e","segments":[{"b64":"eyJ3ZWF2ZXJfYWRtaW4iOnsidmVyc2lvbiI6MTEsInB1cnBvc2UiOiJpbnRha2UiLCJhZ2VudCI6ImN0YTEifX0K"}]}
+{"t_ms":1,"conn":"c1","dir":"recv","len":126,"sha256":"c5a8f956d8f0ecb1eff2d9533dac6f9cf0775712037b86ef5e64986bded38932","segments":[{"b64":"eyJyZWZ1c2VkIjp7IndvcmQiOiJwdXJwb3NlX3Vua25vd24iLCJkZXRhaWwiOiJ0aGUgcHVycG9zZSBpcyBub3Qgb25lIG9mIHZlcnNpb24gMTEncyIsInB1cnBvc2VzIjpbImNvbnRyb2wiLCJ0cmFjZSIsImxvZyJdfX0K"}]}
+{"t_ms":1,"conn":"c1","dir":"eof"}
 {"t_ms":2,"conn":"c1","dir":"close"}

@@ -8,10 +8,11 @@ each row reads.
 
 Not here, and why:
 
-- A12, T03, T06, T08 to T11, the second half of T07, and T13's `run` check need a
-  loaded agent, and come with the stub SPU's rows.
-- T13 and N05 wait for the stack's `--trace-buffer` and the refusal in
-  `update-stack.sh`, which are act S's fourth child's.
+- A12, T03, T06, T07 and T08 need a loaded agent, and are `rows_loaded.py`'s. T07's
+  first half, a setting with no feed, is read there too, so its one fixture holds both
+  halves.
+- T09 to T11, T13 and the buffer's rows need the buffer full or the service restarted
+  with another size, and are CT4's. N05 is out of the act (its brief says why).
 
 Run only through `live.py`, as root on the test machine.
 """
@@ -282,7 +283,7 @@ class Setting(live.Row):
     CLAUSES = {
         "T01": "8.2 ask_unknown, 8.3", "T02": "8.5.2 the ceiling, 8.5.4",
         "T04": "8.5.4 the bounds", "T05": "8.5.4 buffer_refused",
-        "T07": "8.5.4 no feed yet", "T12": "8.5.4 for each agent",
+        "T12": "8.5.4 for each agent",
         "T14": "8.2 agent_unknown, 8.5.4 a name of no agent",
         "M05": "8.2 ask_unknown", "N01": "8.5.1 a new instance, 8.5.5",
         "N02": "8.5.3 above the next line, 8.5.5", "N03": "8.5.4 held in RAM",
@@ -325,15 +326,6 @@ class Setting(live.Row):
             body = self.refused(control.conn, "buffer_refused")
             self.assertEqual(body["ceiling"], CEILING)
             self.assertEqual(control.trace_full(), before)
-
-    def test_T07_on_full_before_feed_no_line(self):
-        control = live.Control(self, AGENT2)
-        self.assertEqual(control.trace_full(on_full="mark_gap")["on_full"], "mark_gap")
-        trace = live.Trace(self, AGENT2)
-        self.assertEqual(trace.read(timeout=7), ("idle", 1))
-        self.assertEqual(control.trace_full(on_full="hold")["on_full"], "hold")
-        self.assertEqual(trace.read(timeout=7), ("idle", 1))
-        self.rec.note("the second half, the first run naming mark_gap, needs a load")
 
     def test_T12_settings_per_agent(self):
         one, two = live.Control(self, AGENT1), live.Control(self, AGENT2)

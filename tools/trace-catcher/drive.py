@@ -17,8 +17,10 @@ The steps, in order, each named for what it does:
    and the stub SPU (`tools/spu-stub`, built with `cargo build --release --locked`)
    stands.
 2. **build the stand-ins** (`standins.py`) and **stage the bundle**: the stand-ins,
-   their sums, the stub SPU and the catcher's modules, every file named with its
-   sha256 in `BUNDLE.sha256`. The carry set travels beside it.
+   their sums, the stub SPU, the catcher's modules and the echo loop the loaded rows
+   lay (`crates/weaver-harness/tests/fixtures/loop-wires-echo.py`, carried as
+   `catcher/loop-echo.py`), every file named with its sha256 in `BUNDLE.sha256`. The
+   carry set travels beside it.
 3. **make the run's folder** on the target, `/var/tmp/ct-run-<UTC time>`, a neutral
    place that names no account, refused where it stands, **copy the bundle and the
    set** into it, and **unpack the set** there. The set travels as one tar file,
@@ -38,7 +40,10 @@ The steps, in order, each named for what it does:
 9. **check what comes back**: neither the console nor a fixture names the target's
    account, home, host name or an address of its own, else both stay there; then
    **bring the fixtures back** into `--fixtures`, and the console into `--log`.
-10. **take down**, unless `--keep`: the stack by the set's own `decommission.sh`
+10. **take down**, unless `--keep`: **T13's drop-in on the service's unit first**,
+    where the rows ran, removed only where its text is one the row lays
+    (`dropin.py --remove`, then systemd's daemon-reload), so a row stopped part way
+    leaves no ceiling behind; then the stack by the set's own `decommission.sh`
     (archive, then purge), the stub SPU where its sha256 is the one laid, and **the
     stand-ins last**, each where its sha256 is the one placed. The run's folder,
     with the archive and the console, stays for the machine's rollback.
@@ -64,10 +69,17 @@ import time
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.dont_write_bytecode = True
+import dropin  # noqa: E402
 import standins  # noqa: E402
 
 CATCHER = ("feed.py", "fixture.py", "wire.py", "live.py", "rows_service.py",
-           "rows_inject.py", "standins.py")
+           "rows_inject.py", "rows_loaded.py", "turns.py", "standins.py", "pump.py",
+           "rows_buffer.py", "rows_restart.py", "dropin.py")
+# The loop the loaded rows lay through `install_loop`: the harness's echo wires,
+# carried as the catcher's `loop-echo.py` and judged with the bundle.
+LOOP_SOURCE = os.path.join(HERE, "..", "..", "crates", "weaver-harness", "tests",
+                           "fixtures", "loop-wires-echo.py")
+LOOP_AS = "loop-echo.py"
 TARGET = re.compile(r"\A[a-z_][a-z0-9_-]{0,31}@[A-Za-z0-9.:-]{1,253}\Z")
 SHA = re.compile(r"\A[0-9a-f]{64}\Z")
 PREFIX = "/opt/weaver"
@@ -149,6 +161,8 @@ def judge(args):
         reasons.append(f"no stub SPU built at {args.stub}")
     if shutil.which("gcc") is None:
         reasons.append("no gcc to build the stand-ins")
+    if not os.path.isfile(LOOP_SOURCE):
+        reasons.append(f"no echo loop at {os.path.normpath(LOOP_SOURCE)}")
     if args.apply:
         if not args.target:
             reasons.append("no target: name it with --target or CT_TARGET")
@@ -179,6 +193,7 @@ def stage(stage_dir, stub):
     os.makedirs(os.path.join(stage_dir, "catcher"))
     for name in CATCHER:
         shutil.copyfile(os.path.join(HERE, name), os.path.join(stage_dir, "catcher", name))
+    shutil.copyfile(LOOP_SOURCE, os.path.join(stage_dir, "catcher", LOOP_AS))
     shutil.copyfile(stub, os.path.join(stage_dir, "spu-stub"))
     os.chmod(os.path.join(stage_dir, "spu-stub"), 0o755)
     lines = []
@@ -249,7 +264,8 @@ def nothing_stands_step(root="/"):
     what stood would otherwise be taken down as laid, the stack's by a decommission
     of a stack this run never installed."""
     places = ["/etc/weaver/stack", "/etc/weaver/admin", *(f"{PREFIX}/{p}" for p in
-              ("bin", "lib", "deploy")), STUB, *standins.PLACES.values()]
+              ("bin", "lib", "deploy")), STUB, *standins.PLACES.values(),
+              dropin.path()]
     places = [os.path.join(root, p.lstrip("/")) for p in places]
     return ("for p in " + " ".join(shlex.quote(p) for p in places) + "; do "
             "if [ -e \"$p\" ] || [ -L \"$p\" ]; then echo \"$p stands on the target "
@@ -292,6 +308,10 @@ def take_down(args, run, sums, laid):
     """The take-down of what `laid` names, the stand-ins last."""
     t, k = args.target or "<target>", args.key or "<key>"
     out = []
+    if "drop-in" in laid:
+        out.append(("remove the row's drop-in", ssh(
+            t, k, f"cd {run} && sudo python3 -I catcher/dropin.py --remove && "
+                  f"sudo systemctl daemon-reload")))
     if "stack" in laid:
         out.append(("take the stack down", ssh(
             t, k, f"cd {run} && sudo set/deploy/decommission.sh --archive archive && "
@@ -358,7 +378,7 @@ def main(argv=None):
             except (OSError, tarfile.TarError) as err:
                 reasons.append(f"the set could not be packed: {err}")
         plan = steps(args, run, sums)
-        down = take_down(args, run, sums, {"stack", "stub", "stand-ins"})
+        down = take_down(args, run, sums, {"drop-in", "stack", "stub", "stand-ins"})
         print("stand-ins " + ", ".join(f"{n} {s}" for n, s in sorted(sums.items())))
         for at, (name, _, argv_) in enumerate(plan, start=1):
             print(f"{at:2}. {name}\n    {show(argv_, stage_dir)}")
@@ -397,6 +417,9 @@ def act(args, run, sums, plan):
             # still has its take-down, which removes only what it laid.
             if part in ("stand-ins", "stack", "stub"):
                 laid.add(part)
+            # T13 lays its drop-in inside the rows' step, so the rows count as laying it.
+            if part == "rows":
+                laid.add("drop-in")
             code = run_step(argv_)
             if part == "rows":
                 # A row that fails is the run's result, not the driver's: the
