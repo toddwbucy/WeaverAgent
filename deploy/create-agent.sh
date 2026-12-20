@@ -96,10 +96,11 @@
 #
 # **The system prompt is state and not a field** (operator's ruling of
 # 2026-10-06): the declaration carries no identity, and the prompt enters
-# state through admin's `install-state` verb alone (`seed` its alias until
-# the service's version 10), read on its standard input while the agent
-# is unloaded (the operator's rulings of 2026-12-02 and 2026-12-11,
-# weaver-admin-Spec section 4); the gate refuses every `system` line. This
+# state through admin's `install-state` verb alone (`seed` its alias, whose
+# removal moves to a later version, not yet named), read on its standard
+# input while the agent is unloaded (the operator's rulings of 2026-12-02
+# and 2026-12-11, weaver-admin-Spec section 4); the gate refuses every
+# `system` line. This
 # script writes the draft, `system-prompt.md` beside the declaration, which
 # the operator installs from a root shell (deploy/HowToDeployANewAgent.md section
 # 4), and never opens the gate.
@@ -148,9 +149,9 @@
 # `gate-request`, `gate-adopt`, `seed`, `check-model`, `lay-schema`,
 # `install-state`, `release-turn`, `refuse-turn`, `install-tables`,
 # `set-conversation` and `remove-loop`, the twenty-three lines `VERBS` below
-# names, `seed` staying as `install-state`'s alias until the service's
-# version 10 (the operator contract sections 2, 8.9, 8.11, 8.12, 8.13 and
-# 8.16 to 8.19). The
+# names, `seed` staying as `install-state`'s alias, whose removal moves to a
+# later version, not yet named (the operator contract sections 2, 8.9,
+# 8.11, 8.12, 8.13 and 8.16 to 8.19). The
 # rule is checked with
 # `visudo -cf` before any account is made and again before it is installed
 # (#577). A delegated invocation reads admin's default base, sudo stripping

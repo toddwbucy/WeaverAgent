@@ -660,14 +660,19 @@ on the operator's ruling of 2026-12-10, through the `seed` line version 4 grante
 operator's word of 2026-12-11, and no ask and no grant. **Version 8 adds two control
 asks, the schema laid and Install state** (section 8.16), on the operator's rulings of
 2026-12-11, and the grants name two more root lines, `seed` staying granted as
-`install-state`'s alias until version 11. **Version 9 adds three control asks, a held
+`install-state`'s alias. `seed`'s removal moves to a later version, not yet named.
+**Version 9 adds three control asks, a held
 turn released or refused** (section 8.17), **the nine tables installed alone**
 (section 8.18) **and a channel's conversation set** (section 8.19), on the operator's
 rulings of 2026-12-16, and the grants name four more root lines. **Version 10 names
 the loop** (section 8.9), on the operator's rulings of 2026-12-16: `install_loop` and
 `loop` name one of several laid loops, one control ask lists them, under `read-loop`'s
 grant, and one removes one, `remove_loop`, under the grants' one more root line,
-`remove-loop`, the twenty-third (section 8.3).
+`remove-loop`, the twenty-third (section 8.3). **Version 11 is the trace feed** (section
+8.5), on the operator's approval of 2026-12-17: a `trace` opening is answered with the
+feed in place of the relay, and one control ask, `trace_full`, sets how the agent's
+buffer meets a full room. It adds no root line, so its grants are version 10's
+twenty-three.
 
 **Three things carry the name, and this section says which one at each site.** The
 **weaver-admin account** is the system account `weaver-admin`. The **service** is
@@ -827,7 +832,8 @@ the opening named.
   section 8.17's ask runs, then `install-tables`, the line section 8.18's ask runs, then
   `set-conversation`, the line section 8.19's ask runs. At version 10 it is
   twenty-three: the twenty-two, then `remove-loop`, the line section 8.9's
-  `remove_loop` runs.
+  `remove_loop` runs. At version 11 it is the same twenty-three, since section 8.5's
+  feed and its `trace_full` ask run no root line.
 - **A read that does not answer is not a guess.** Where any of the reads does not
   answer (an exit other than 0 or 1, a read that does not start), or they are not all
   read within 10 seconds of the ask, the answer is `refused` `grants_unread`, never a
@@ -1701,7 +1707,7 @@ folder, a read of anything in it but the wire file, and any history of loops. Ve
 that every source at the gate is declared to a predefined loop
 (`state-management-spec-15` VB-LOOP and VB-ROUTE). An agent lays up to 8 loops by
 name, and each declares its own decode cap. Version 10 changes nothing else, and
-`seed_state`'s removal moves to version 11 (section 8.16).
+`seed_state`'s removal moves to a later version, not yet named (section 8.16).
 
 - **`install_loop` gains `name` and `max_decodes`.**
 
@@ -2311,7 +2317,8 @@ publishes the save point" (hub choice c-mxhwirb2-2). Nothing of versions 1 to 5 
 `install_prompt` among them, and on an older connection the ask is `ask_unknown`. It goes
 through the same fixed root line as `install_prompt`, `weaver-admin seed <agent>`, with no
 caller-chosen argument (`weaver-admin-Spec` sections 2 and 4). At version 8 it is the
-alias of `install_state`, and version 11 drops it (section 8.16).
+alias of `install_state`, and its removal moves to a later version, not yet named
+(section 8.16).
 
 **`seed_state`**, then the bytes:
 
@@ -2467,14 +2474,15 @@ root's.
 
 **`install-state` is `seed` renamed.** On a connection of version 8 or later, `install_prompt`
 reads the grant of `install-state` and runs its line, and is otherwise as section 8.12
-states. **`seed_state` stays an alias of `install_state` at versions 8, 9 and 10**: the
+states. **`seed_state` stays an alias of `install_state` at versions 8 to 11**: the
 same frame, judgments and answers, run on `weaver-admin seed <agent>`, the root
 program's alias of `install-state`, and reading the grant of `seed`, and so at version
-10, which names the loop alone (section 8.9). Version 11 drops `seed_state`, the grant
-of `seed` and the root program's word `seed`, and states how a service of version 11
-answers an older connection's `install_prompt` and `seed_state`, which run the `seed`
-line as written. The binding `Seeding` and the answers `PromptSeeded` and `StateSeeded`
-keep their names at versions 8, 9 and 10.
+10, which names the loop alone (section 8.9), and at version 11, which adds the trace
+feed alone (section 8.5). `seed_state`'s removal moves to a later version, not yet
+named. That version drops `seed_state`, the grant of `seed` and the root program's word
+`seed`, and states how it answers an older connection's `install_prompt` and
+`seed_state`, which run the `seed` line as written. The binding `Seeding` and the
+answers `PromptSeeded` and `StateSeeded` keep their names at versions 8 to 11.
 
 **`lay_schema`**, then the bytes:
 
@@ -2725,9 +2733,10 @@ milder than the English it came from, or a loop's `hold` holds every turn of its
 wherever the source's loop asks them (`state-management-spec-15` VB-TRIPWIRE and
 VB-LOOP). The hold waits for a person's answer, and when the agent's `hold_ms` setting
 passes with no answer the turn is refused. No ask of versions 1 to 8 changes shape, and
-`seed_state` stays `install_state`'s alias at versions 9 and 10, version 11 dropping it
-(section 8.16). On a connection below version 9, `held_turn` is `ask_unknown`. The ask
-goes through two fixed root lines under sudo, with no caller-chosen argument:
+`seed_state` stays `install_state`'s alias at versions 9 to 11, its removal moving to a
+later version, not yet named (section 8.16). On a connection below version 9,
+`held_turn` is `ask_unknown`. The ask goes through two fixed root lines under sudo, with
+no caller-chosen argument:
 `weaver-admin release-turn <agent>` and `weaver-admin refuse-turn <agent>`
 (`weaver-admin-Spec` sections 2 and 4). The held turn's identity travels on standard
 input.

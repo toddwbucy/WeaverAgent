@@ -775,10 +775,10 @@ required, and `weaver-admin check-model m1` confirms them against the file as ro
 the first load (`HowToDeployANewAgent.md` sections 2 and 4).
 
 The store is the embedded sqlite engine, the default (the service engine retired on the
-operator's ruling of 2026-10-02 on #1). The script lays the box's two connector accounts
-where they are absent and judges them by their shape where they stand
-(`HowToDeployANewAgent.md` section 0), makes the agent's two accounts and its access and
-gate groups,
+operator's ruling of 2026-10-02 on #1). The script lays the box's three accounts
+(gate-con's, admin-con's and the weaver-admin account) where they are absent and judges
+them by their shape where they stand (`HowToDeployANewAgent.md` section 0), makes the
+agent's two accounts and its access and gate groups,
 the agent's folder (root:root 0755, under the stack record's `agent-directory` made
 canonical, #578) with the agent's home and the territory in it (root:weaver-<name>-state
 0710, with no access entries), the declaration, which names no trace sink, and the

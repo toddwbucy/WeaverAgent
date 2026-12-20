@@ -465,7 +465,8 @@ file is the operator's**, on the operator's ruling of
 2026-10-02: it is read as data from the operator's own directory for the agent, which
 the root names and which must be closed to every principal but the operator, the uid the
 root's `operator` key names, the agent's uids above all. The load reads no system
-prompt: the prompt is state, entered through the `seed` verb on the operator's ruling of
+prompt: the prompt is state, entered through the `install-state` verb (`seed` renamed on
+2026-12-11) on the operator's ruling of
 2026-12-02, and reaches the agent only as the identity prefix every load seats from what
 the state member holds. What names a program admin
 starts stays in the root. 3. **Verify the boundary the operator wrote.** The OS identity
@@ -1326,8 +1327,9 @@ models root, `/mnt/weaver/models` unless its root's `models-root` names another 
 and is required. The state mount is required only where the declaration elects state, on the
 operator's ruling of 2026-11-15, and an agent whose declaration elects no state runs on
 the model mount alone. The mounts carry what the agent keeps, per section 7.1. **The
-agent's territory stays at `/var/lib/weaver-agent/weaver-<agent>/`**, on the operator's
-rulings of 2026-10-07 and 2026-11-15.
+agent's territory stays at `<agent-directory>/<agent>/weaver-<agent>/`**,
+`/var/lib/weaver-agent/<agent>/weaver-<agent>/` by default, on the operator's rulings of
+2026-10-07 and 2026-11-15 and the layout of 2026-11-16 (#578).
 
 **The first production agent declares no state**, on the operator's ruling of
 2026-11-15, and state and save points on an appliance are out of scope until that agent

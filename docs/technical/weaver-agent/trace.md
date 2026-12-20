@@ -7,7 +7,10 @@ the trace has its own page, `weaver-trace.md`.
 ## What the trace is
 
 The trace is the source of truth for what happened inside the agent. It is append-only
-and lossless for every event it admits, and it is the floor under the other two layers:
+and lossless for every event it admits, but where a loss is stated: lines a full buffer
+drops under `mark_gap`, counted by a `gap`, and lines the service held at its stop
+(`weaver-admin-operator-contract` sections 8.5.1 and 8.5.5). It is the floor under the
+other two layers:
 state management and memory are built from it and rebuild from it.
 
 - **At its top is the agent's constitution:** the load event, with the declaration's and
