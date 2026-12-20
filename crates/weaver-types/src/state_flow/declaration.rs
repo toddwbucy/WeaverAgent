@@ -39,16 +39,17 @@ pub struct StateManagementConfig {
 
 impl StateManagementConfig {
     /// Structural validation only. Artifact custody and measured qualification are callers' duties.
+    ///
+    /// **A tool needs no classifier** (the operator's ruling of 2026-12-20,
+    /// `weaver-types-Spec-amendment`): an elected STE100 instruction is
+    /// validated where it stands, and an elected tool is judged by its policy
+    /// alone.
     pub fn validate(&self, elected_tools: &[String]) -> Result<(), ValidationError> {
         self.flow.validate()?;
         self.persistence.validate()?;
         self.reads.validate()?;
         if let Some(instruction) = &self.ste100 {
             instruction.validate()?;
-        } else if !elected_tools.is_empty() {
-            return Err(ValidationError(
-                "tools require an elected STE100 classifier",
-            ));
         }
         self.tools.validate(elected_tools)?;
         self.placement.validate()

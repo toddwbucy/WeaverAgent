@@ -262,6 +262,9 @@ pub(crate) fn take_serving_inventory(
 }
 
 // ADMIN-STE100, Q6 and Q7. Judge before the common inventory walks host paths.
+// A tool needs no classifier (the operator's ruling of 2026-12-20,
+// `weaver-admin-Spec-amendment` ADMIN-STE100): only the gate's admission of a
+// dialer other than the operator is judged here.
 fn judge_classifier_election(
     config: &AgentConfig,
     elected: bool,
@@ -269,11 +272,6 @@ fn judge_classifier_election(
 ) -> Result<(), LifecycleRefusal> {
     if elected {
         return Ok(());
-    }
-    if !config.tool_set.is_empty() {
-        return Err(LifecycleRefusal::ConfigInvalid {
-            field: Some(FieldName("state-management.ste100".into())),
-        });
     }
     if let Some(gate) = &config.gate_instruction
         && (!gate.access_rule.allowed_gids.is_empty()
