@@ -18,15 +18,21 @@ Standard library alone, sharing no type with the service.
   pass `feed.check_feed`, and each line on an intake after `open` is `hold` or `go`
   (`weaver-admin-operator-contract` section 8.2, section 8.5,
   `weaver-admin-harness-contract` section 5).
-- **The agents** are `cta1` and `cta2`, made by the driver and never loaded here. A
-  row that writes a run through root's intake names its own name of no agent
-  (`ct-i01`, ...), which the contract opens as it opens any name (section 8.5.3).
+- **The agents** are `cta1` and `cta2`, made by the driver. The service's rows never
+  load them. A row that writes a run through root's intake names its own name of no
+  agent (`ct-i01`, ...), which the contract opens as it opens any name (section 8.5.3).
+- **A loaded row stands its agent up by the repository's own verbs** (`Agent`), as
+  Weaver Web's connector would: on a control connection as the connector, it lays the
+  echo loop the bundle carries by `install_loop` (section 8.9), then asks `load`,
+  `unload`, `force-unload` and `show` as verbs (section 8.4). Each answer is noted in
+  the fixture, so a load that refuses names what it needed.
 
 Run: `python3 -I live.py --out DIR --stand-ins SUMS.json [ID ...]`. Each fixture's header
 names this machine's kernel release, which it reads itself.
 """
 
 import argparse
+import hashlib
 import json
 import os
 import pwd
@@ -63,12 +69,32 @@ WORDS = ("opening_malformed", "opening_late", "version_unknown", "purpose_unknow
 FLOWS = (b'{"hold":{}}', b'{"go":{}}')
 ROW = re.compile(r"\Atest_([A-Z][0-9]{2})_([a-z0-9_]+)\Z")
 OUT = {"dir": None, "kernel": None, "stand_ins": {}}
+# A verb's claim for the record (section 8.4): never an authorization input.
+SERVER = {"kind": "server"}
+# The loop a loaded row lays: the harness's echo wires, which turn once with the
+# request's text as one user message, carried in the bundle beside this file.
+LOOP = os.path.join(HERE, "loop-echo.py")
+LOOP_NAME = "default"
+ADMIN_ROOT = "/etc/weaver/admin"
+# A load answers within admin's own bound of 900 seconds (section 3).
+LOAD_BOUND = 960
+# The rows the brief runs after every other: the service's stop and the intake.
+LAST = ("P01", "P02")
 
 
-def ids_of(account):
-    """(uid, gid, [gid]) of an account, as a connection made as it carries them."""
+def ids_of(account, groups=False):
+    """(uid, gid, [gid]) of an account, as a connection made as it carries them; with
+    `groups`, every group the account is in, as a login of it holds them."""
     pw = pwd.getpwnam(account)
-    return (pw.pw_uid, pw.pw_gid, [pw.pw_gid])
+    held = os.getgrouplist(account, pw.pw_gid) if groups else [pw.pw_gid]
+    return (pw.pw_uid, pw.pw_gid, held)
+
+
+def admin_key(agent, key, base=None):
+    """One key of the agent's admin root, stripped. The root is read at the call, so
+    the offline suites can stand one in."""
+    with open(os.path.join(base or ADMIN_ROOT, agent, key), encoding="utf-8") as f:
+        return f.read().strip()
 
 
 def dial_as(count, who=None, path=wire.SOCKET):
@@ -161,11 +187,21 @@ def global_faults(received, purpose):
     `purpose` is the opening's purpose, or None where the row sent no opening. The first
     line is the answer to the opening; on a trace connection each line after `open` is a
     feed line, `gone`, `idle` or a `refused`, and the feed lines pass `check_feed`; on
-    an intake each is `hold` or `go`.
+    an intake each is `hold` or `go`. **A `stalled` connection is a trace connection the
+    row stopped reading**, which the service closes with a line not taken whole
+    (section 8.5.3): its bytes may end part way through that line, and every whole line
+    before it is judged as a trace connection's. A `gate` connection is a turn through
+    the agent's gate, one line and one answer, whose answer is no line of the service.
     """
     lines = received.split(b"\n")
     tail = lines.pop()
-    faults = [f"a partial line at the end: {len(tail)} bytes"] if tail else []
+    if purpose == "gate":
+        return [f"a partial line at the end: {len(tail)} bytes"] if tail else []
+    faults = []
+    if tail and purpose != "stalled":
+        faults.append(f"a partial line at the end: {len(tail)} bytes")
+    if purpose == "stalled":
+        purpose = "trace"
     opened, refused = False, False
     stretch, first, seen = [], None, {}
 
@@ -272,6 +308,8 @@ class Row(unittest.TestCase):
     """One row: its recorder, its connections and its global checks."""
 
     CLAUSES = {}
+    # Whether the row's fixture is written: a cleanup is no row of the clause list.
+    WRITES = True
 
     def setUp(self):
         match = ROW.match(self._testMethodName)
@@ -291,7 +329,7 @@ class Row(unittest.TestCase):
             got = b"".join(fixture.decode(s["segments"]) for s in self.rec.steps
                            if s.get("conn") == conn.label and s["dir"] == "recv")
             faults += [f"{conn.label}: {f}" for f in global_faults(got, purpose)]
-        if OUT["dir"]:
+        if OUT["dir"] and self.WRITES:
             self.rec.write(os.path.join(OUT["dir"], f"{self.row}-{self.name}.ndjson"))
         if faults:
             self.fail("global checks:\n" + "\n".join(faults[:40]))
@@ -299,14 +337,14 @@ class Row(unittest.TestCase):
     def label(self):
         return f"c{len(self.conns) + 1}"
 
-    def dial(self, who=CONNECTOR, purpose=None):
+    def dial(self, who=CONNECTOR, purpose=None, path=wire.SOCKET):
         """One connection as `who`: an account's name, a (uid, gid, groups) triple, or
         "root" for the row's own ids."""
-        return self.dials(1, who, purpose)[0]
+        return self.dials(1, who, purpose, path)[0]
 
-    def dials(self, count, who=CONNECTOR, purpose=None):
+    def dials(self, count, who=CONNECTOR, purpose=None, path=wire.SOCKET):
         ids = None if who == "root" else (ids_of(who) if isinstance(who, str) else who)
-        socks = dial_as(count, ids)
+        socks = dial_as(count, ids, path)
         made = []
         for sock in socks:
             conn = wire.Conn.connected(sock, self.label(), self.rec)
@@ -347,6 +385,14 @@ class Row(unittest.TestCase):
         self.rec.note(f"the service restarted: instance {instance}")
         return instance
 
+    def fresh(self, agents=(AGENT1,)):
+        """Every agent named unloaded, then a restart of the service: a new instance,
+        so the row's first load writes a feed of its own (section 8.5.1), with the
+        settings at their defaults (section 8.5.4)."""
+        for name in agents:
+            Agent(self, name).settle()
+        return self.restart()
+
 
 class Control:
     """A connector's control connection for one agent."""
@@ -365,6 +411,170 @@ class Control:
         raw, value = self.ask("trace_full", **members)
         self.row.assertEqual(list(value), ["trace_full"], raw[:300])
         return value["trace_full"]
+
+    def final(self, timeout=LOAD_BOUND):
+        """A verb's lines after its ask (section 8.4): `started`, then `ran` or
+        `fault`. Answers ("ran", body), ("fault", body), or ("refused", body) where
+        the service refused the ask before any run."""
+        key, body = self.first()
+        if key == "refused":
+            return key, body
+        return self.last(timeout)
+
+    def first(self):
+        """A verb's first line: ("started", body), or ("refused", body)."""
+        raw = self.conn.line(timeout=15)
+        self.row.assertIsNotNone(raw, "EOF where a verb's first line was due")
+        (key, body), = json.loads(raw).items()
+        self.row.assertIn(key, ("started", "refused"), raw[:300])
+        return key, body
+
+    def last(self, timeout=LOAD_BOUND):
+        """A verb's final line after its `started`: ("ran", body) or ("fault", body)."""
+        raw = self.conn.line(timeout=timeout)
+        self.row.assertIsNotNone(raw, "EOF where a verb's final line was due")
+        (key, body), = json.loads(raw).items()
+        self.row.assertIn(key, ("ran", "fault"), raw[:300])
+        return key, body
+
+    def send_verb(self, verb):
+        """The verb's ask alone, its lines left for `final`."""
+        self.conn.send(wire.ask("verb", verb=verb, principal=SERVER))
+
+    def verb(self, verb, timeout=LOAD_BOUND):
+        self.send_verb(verb)
+        return self.final(timeout)
+
+    def framed(self, ask, data, timeout=120, **members):
+        """A framed ask (section 8.9's frame): its line, then exactly its bytes."""
+        # Built here, not by `wire.ask`, whose first parameter is `name`: the ask
+        # names a loop by a member of that name (section 8.9, version 10).
+        body = {"length": len(data), "sha256": hashlib.sha256(data).hexdigest(), **members,
+                "principal": SERVER}
+        line = json.dumps({ask: body}, separators=(",", ":")).encode() + b"\n"
+        self.conn.send(line + data)
+        return self.final(timeout)
+
+
+class Cleanup(Row):
+    """A class cleanup's own row, which settles the agents a class of rows loads, so
+    the last row, or one that failed, leaves none loaded for `decommission.sh`. It is
+    no row of the clause list, and it writes no fixture."""
+
+    CLAUSES = {"Z00": "a class cleanup, no clause"}
+    WRITES = False
+    AGENTS = (AGENT1,)
+
+    def test_Z00_settle(self):
+        for name in self.AGENTS:
+            Agent(self, name).settle()
+
+
+def settle_after(agents):
+    """Every agent named settled, by a row of its own. Raises with the row's fault
+    where one did not settle."""
+    case = Cleanup("test_Z00_settle")
+    case.AGENTS = tuple(agents)
+    result = unittest.TestResult()
+    case.run(result)
+    faults = result.errors + result.failures
+    if faults:
+        raise RuntimeError(f"the cleanup did not settle {', '.join(agents)}:\n"
+                           f"{faults[0][1][-3000:]}")
+
+
+def comm(pid, proc="/proc"):
+    """A process's command name, or None where it no longer stands."""
+    try:
+        with open(os.path.join(proc, str(pid), "comm")) as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def outcome(kind, body):
+    """A final line's root answer: (exit code, answer object), or (None, body) for a
+    `fault` or a `refused`."""
+    if kind != "ran":
+        return None, body
+    return body["exit_code"], body["answer"]
+
+
+class Agent:
+    """One agent, stood up and taken down by the repository's own verbs on a control
+    connection as the connector. Every answer is noted in the row's fixture."""
+
+    # The agents whose loop this session laid: the loop is each agent's own.
+    laid = set()
+
+    def __init__(self, row, name=AGENT1):
+        self.row, self.name = row, name
+        self.control = Control(row, name)
+
+    def run(self, verb, timeout=LOAD_BOUND):
+        kind, body = self.control.verb(verb, timeout)
+        code, answer = outcome(kind, body)
+        self.row.rec.note(f"{self.name} {verb}: {kind} exit {code} {json.dumps(answer)[:300]}")
+        return code, answer
+
+    def lay_loop(self):
+        """The echo loop laid as `default`, once a session: an install of a name already
+        laid replaces it, and changes no running agent (section 8.9)."""
+        if self.name in Agent.laid:
+            return
+        with open(LOOP, "rb") as f:
+            data = f.read()
+        kind, body = self.control.framed("install_loop", data, name=LOOP_NAME)
+        code, answer = outcome(kind, body)
+        self.row.rec.note(f"{self.name} install_loop: {kind} exit {code} "
+                          f"{json.dumps(answer)[:300]}")
+        self.row.assertEqual(code, 0, body)
+        self.row.assertEqual(answer.get("kind"), "loop_installed", answer)
+        Agent.laid.add(self.name)
+
+    def show(self):
+        return self.run("show")[1]
+
+    def load(self):
+        """The loop laid, then `load`, which answers once the agent is up. A refusal is
+        the row's failure, and its note names what the load needed."""
+        self.lay_loop()
+        code, answer = self.run("load")
+        self.row.assertEqual(code, 0, f"the load refused: {answer}")
+        return answer
+
+    def unload(self):
+        code, answer = self.run("unload")
+        self.row.assertEqual(code, 0, f"the unload refused: {answer}")
+        return answer
+
+    def settle(self, timeout=120):
+        """Unloaded, from any state a row leaves: `show` until it answers `unloaded` or
+        `absent`, and at every other reading `unload`, then `force-unload` where that
+        refuses. **Asked again at every reading**: while a load that failed part way
+        still runs, both refuse busy, and the load then finishes `idle`. An
+        `in_transition` with no load running (processes left behind) clears only by
+        one of the two."""
+        deadline = time.monotonic() + timeout
+        while (state := self.show().get("state")) not in ("unloaded", "absent"):
+            self.row.assertLess(time.monotonic(), deadline,
+                                f"{self.name} did not settle: {state}")
+            if self.run("unload")[0] != 0:
+                self.run("force-unload")
+            time.sleep(1.0)
+
+    def worker(self):
+        """The pid of the run's worker: of the constituents `show` names, the one whose
+        command is the installed `worker` (section 3)."""
+        answer = self.show()
+        named = {pid: comm(pid) for pid in answer.get("constituents", [])}
+        self.row.rec.note(f"{self.name} constituents: {sorted(named.values(), key=str)}")
+        workers = [pid for pid, comm in named.items() if comm == "worker"]
+        self.row.assertEqual(len(workers), 1, named)
+        return workers[0]
+
+    def territory_file(self, name):
+        return os.path.join(admin_key(self.name, "territory"), name)
 
 
 class Trace:
@@ -441,6 +651,13 @@ def stand_ins_placed(built, root="/"):
     return placed
 
 
+def ordered(cases):
+    """(row, case) pairs in the brief's order: P01 and P02 after every other row. A
+    stable sort keeps the rest as the loader gave them, and the loaded class's rows
+    stay together, so its class cleanup runs once, after P02."""
+    return sorted(cases, key=lambda pair: pair[0] in LAST)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--out", required=True)
@@ -463,14 +680,16 @@ def main(argv=None):
     want = 4096
     resource.setrlimit(resource.RLIMIT_NOFILE, (max(soft, want), max(hard, want)))
     import rows_inject
+    import rows_loaded
     import rows_service
     suite = unittest.TestSuite()
     loader = unittest.TestLoader()
     cases = [(ROW.match(case._testMethodName).group(1), case)
-             for module in (rows_service, rows_inject)
+             for module in (rows_service, rows_inject, rows_loaded)
              for test in loader.loadTestsFromModule(module) for case in test]
     # **A row asked for that does not exist is refused** (CodeRabbit on #844):
     # an empty suite passes with nothing run and no fixture written.
+    cases = ordered(cases)
     unknown = sorted(set(args.ids) - {row for row, _ in cases})
     if unknown:
         print(f"no row {', '.join(unknown)}: the rows are {' '.join(sorted({r for r, _ in cases}))}",

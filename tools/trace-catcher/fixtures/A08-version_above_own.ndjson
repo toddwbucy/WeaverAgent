@@ -2,5 +2,5 @@
 {"t_ms":1,"conn":"c1","dir":"connect"}
 {"t_ms":1,"conn":"c1","dir":"send","len":65,"sha256":"f5b108f293df9cee25e67c52bfcc0a06fb72f09b85a6a927407442c34ab14447","segments":[{"b64":"eyJ3ZWF2ZXJfYWRtaW4iOnsidmVyc2lvbiI6MTIsInB1cnBvc2UiOiJ0cmFjZSIsImFnZW50IjoiY3RhMSJ9fQo="}]}
 {"t_ms":1,"conn":"c1","dir":"recv","len":124,"sha256":"c0a7c90e787f40c19aa569713a57ce50377ba7c3ce0393166870502c1793a964","segments":[{"b64":"eyJyZWZ1c2VkIjp7IndvcmQiOiJ2ZXJzaW9uX3Vua25vd24iLCJkZXRhaWwiOiJ0aGlzIHNlcnZpY2Ugc3BlYWtzIHZlcnNpb25zIDEgdG8gMTEiLCJ2ZXJzaW9ucyI6WzEsMiwzLDQsNSw2LDcsOCw5LDEwLDExXX19Cg=="}]}
-{"t_ms":2,"conn":"c1","dir":"eof"}
+{"t_ms":1,"conn":"c1","dir":"eof"}
 {"t_ms":2,"conn":"c1","dir":"close"}
