@@ -41,11 +41,20 @@ what it holds is what the rows need, and no more.
   pattern, within the stub's budget. With `TWICE_PAST` set, a pad past that many bytes
   is written on a `model.measurement` event too: a record of that shape lets one turn
   pass the 8 MiB room (B11's condition).
+- **A graceful leave runs its wind-down turn** before its `unload` record
+  (`weaver-harness-Spec` section 6): one turn the harness asks itself, which may begin
+  while the agent is held, under the leave's deadline. A forced leave runs none.
 - **A leave whose records cannot be written** within `UNLOAD_BOUND` is refused
   `DescriptorsUnusable` (section 8.5.5). Its records are forfeited, the line already
   read stays pending, and the run's intake stands until lines are taken, its `end`
-  `closed` following. A load of the agent until then is refused `DescriptorsUnusable`
-  naming `busy`.
+  `closed` following. A load of the agent until then is refused `DescriptorsUnusable`.
+  A refusal is answered as admin answers it, the floor's `{"kind":
+  "descriptors_unusable"}`.
+- **A load's own records pass the kernel's socket buffer**: where the service reads
+  none, as where the lines held already pass a smaller size, they are committed into
+  `SOCKET_ROOM` bytes and the load is answered, and the service keeps them, before any
+  later line, once room returns. A load refused for its sink is one whose records do
+  not fit that room within `SINK_BOUND`.
 - **The worker** is a real process named `worker`, a copy of `sleep`, so a row can find
   it by its command name and kill it.
 
@@ -82,12 +91,22 @@ STOP_WAITS = 30.0
 # A load whose own records the sink does not take within 10 seconds is refused
 # (section 8.5.2), and a leave past its deadline (section 8.5.5).
 SINK_BOUND = 10.0
+# The kernel's default send buffer of a unix stream socket: a write the service does
+# not read returns where it fits.
+SOCKET_ROOM = 212_992
 UNLOAD_BOUND = 150.0
 # A load waits up to 5 seconds for an intake of the agent whose worker has closed.
 BUSY_WAIT = 5.0
 # The stub SPU's budget for the emission and the pad together (tools/spu-stub).
 STUB_BUDGET = 8_126_464
 TWICE_PAST = None
+# The harness's wind-down request (weaver-harness-Spec section 6), its first words.
+WIND_DOWN = "The agent is unloading now."
+WIND_DOWN_TURN = [{"kind": "turn.started", "payload": {"request": WIND_DOWN}},
+                  {"kind": "message.user", "text": WIND_DOWN},
+                  {"kind": "model.output"},
+                  {"kind": "message.assistant", "text": "e" * 8},
+                  {"kind": "turn.closed"}]
 
 ZEROS = "0" * 64
 # The service's own lines at their longest are written with an n of twenty digits.
@@ -260,7 +279,8 @@ class Agent:
                     service.record_failed(self)
                     hang_up(conn)
                     return
-            events = [{"kind": "turn.started"}, {"kind": "message.user", "text": text},
+            events = [{"kind": "turn.started", "payload": {"request": text}},
+                      {"kind": "message.user", "text": text},
                       {"kind": "model.request", "pad": padding}]
             if TWICE_PAST is not None and pad > TWICE_PAST:
                 events.append({"kind": "model.measurement", "pad": padding})
@@ -344,7 +364,7 @@ class Service:
         return {"lines": {}, "sizes": {}, "next": 1, "oldest": 1, "open": False,
                 "prev": feed.ZEROS, "held": 0, "runs": [], "standing": None,
                 "hold": False, "gap": None, "stalled": None, "closing": False,
-                "backlog": []}
+                "backlog": [], "socket": []}
 
     def stop(self, workers=False):
         """Each open run's `end` `stopping`, a wait of up to 30 seconds for each
@@ -483,11 +503,26 @@ class Service:
         held["gap"] = {"lines": gap["lines"] + 1,
                        "bytes": gap["bytes"] + len(compact(value))}
 
-    def worker_line(self, agent, value, run, bound=None):
+    def drain_socket(self, agent):
+        """The service reads the lines the kernel holds, in order, keeping each that
+        fits or, under `mark_gap`, dropping it. True where none is left."""
+        held = self.feeds[agent]
+        while held["socket"]:
+            value = held["socket"][0]
+            if not self.keep(agent, value):
+                if self.settings[agent]["on_full"] != "mark_gap":
+                    return False
+                self.count_gap(agent, value)
+            held["socket"].pop(0)
+        return True
+
+    def worker_line(self, agent, value, run, bound=None, commit=False):
         """One line the worker writes into the run's intake, read and then kept,
         dropped under `mark_gap`, or waited on under `hold` with the reading stopped.
-        Answers "kept", "dropped", "late" where `bound` seconds passed with it read
-        and not kept, or "closed" where the run's intake ended first."""
+        Answers "kept", "dropped", "committed" where `commit` let it into the kernel's
+        `SOCKET_ROOM` unread, "late" where `bound` seconds passed with it not kept, or
+        "closed" where the run's intake ended first. A line waits behind the lines
+        the kernel holds."""
         deadline = None if bound is None else time.monotonic() + bound
         with self.cond:
             held = self.feeds[agent]
@@ -495,11 +530,16 @@ class Service:
                 while True:
                     if run is None or held["standing"] is not run or held["closing"]:
                         return "closed"
-                    if self.keep(agent, value):
-                        return "kept"
-                    if self.settings[agent]["on_full"] == "mark_gap":
-                        self.count_gap(agent, value)
-                        return "dropped"
+                    if self.drain_socket(agent):
+                        if self.keep(agent, value):
+                            return "kept"
+                        if self.settings[agent]["on_full"] == "mark_gap":
+                            self.count_gap(agent, value)
+                            return "dropped"
+                    if commit and sum(len(compact(line)) + 1 for line in held["socket"]) \
+                            + len(compact(value)) + 1 <= SOCKET_ROOM:
+                        held["socket"].append(value)
+                        return "committed"
                     if deadline is not None and time.monotonic() >= deadline:
                         return "late"
                     held["stalled"] = value
@@ -518,7 +558,8 @@ class Service:
             self.append(agent, "gap", held["gap"])
             held["gap"] = None
         self.append(agent, "end", {"reason": reason})
-        held.update(open=False, standing=None, hold=False, closing=False, backlog=[])
+        held.update(open=False, standing=None, hold=False, closing=False, backlog=[],
+                    socket=[])
         self.cond.notify_all()
 
     def drain_backlog(self, agent):
@@ -535,6 +576,8 @@ class Service:
         self.close_run(agent, "closed")
 
     def freed(self, agent):
+        if self.feeds[agent]["standing"] is not None:
+            self.drain_socket(agent)
         self.check_marks(agent)
         self.drain_backlog(agent)
 
@@ -700,8 +743,11 @@ class Service:
         self.check_marks(name)
         return run
 
-    def refused_load(self, why):
-        return 1, {"kind": "refused", "refusal": "DescriptorsUnusable", "naming": why}
+    @staticmethod
+    def refused_load():
+        """Admin's answer to a load or a leave its sink refused: the floor's
+        `LifecycleRefusal::DescriptorsUnusable`, which names no cause."""
+        return 1, {"kind": "descriptors_unusable"}
 
     def verb(self, agent, verb):
         if verb == "show":
@@ -710,7 +756,7 @@ class Service:
         if verb == "load":
             return self.load(agent)
         if verb in ("unload", "force-unload"):
-            return self.unload(agent)
+            return self.unload(agent, graceful=verb == "unload")
         return 1, {"kind": "verb_unknown"}
 
     def load(self, agent):
@@ -723,7 +769,7 @@ class Service:
             run = self.open_intake(agent)
             if isinstance(run, str):
                 agent.state = "unloaded"
-                return self.refused_load(run)
+                return self.refused_load()
             proc = subprocess.Popen([self.worker_binary, "1000"])
             agent.state, agent.worker, agent.leaving = "idle", proc, False
             agent.run = run
@@ -732,22 +778,24 @@ class Service:
         if agent.unclean is not None:
             load["payload"] = {"reset": {"prior_run": agent.unclean,
                                          "reason": "no-clean-unload"}}
-        # The load's own records reach the sink within 10 seconds, or it is refused.
-        if self.worker_line(agent.name, load, run, bound=SINK_BOUND) == "late":
+        # The load's own records reach the sink within 10 seconds, or it is refused:
+        # the kernel's buffer takes them where the service reads none.
+        if self.worker_line(agent.name, load, run, bound=SINK_BOUND, commit=True) == "late":
             with self.cond:
                 agent.leaving = True
                 self.close_run(agent.name, "closed", pending=load)
                 agent.state, agent.worker, agent.run = "unloaded", None, None
             proc.kill()
             proc.wait()
-            return self.refused_load("the sink")
+            return self.refused_load()
         with self.cond:
             agent.unclean = run_id()
             return 0, self.state(agent)
 
-    def unload(self, agent):
-        """The leave: after the turn that runs, its `unload` record, then `end`. A
-        leave past `UNLOAD_BOUND` forfeits its records and is refused."""
+    def unload(self, agent, graceful=True):
+        """The leave: after the turn that runs, a graceful leave's wind-down turn, its
+        `unload` record, then `end`. A leave past `UNLOAD_BOUND` forfeits its records
+        and is refused."""
         with self.cond:
             if agent.state != "idle":
                 return 1, {"kind": "refused", "why": agent.state}
@@ -757,8 +805,12 @@ class Service:
         got = "late"
         if agent.turning.acquire(timeout=UNLOAD_BOUND):
             try:
-                got = self.worker_line(agent.name, {"kind": "unload"}, run,
-                                       bound=max(0.0, deadline - time.monotonic()))
+                leave = (WIND_DOWN_TURN if graceful else []) + [{"kind": "unload"}]
+                for value in leave:
+                    got = self.worker_line(agent.name, value, run,
+                                           bound=max(0.0, deadline - time.monotonic()))
+                    if got not in ("kept", "dropped"):
+                        break
             finally:
                 agent.turning.release()
         with self.cond:
@@ -768,8 +820,9 @@ class Service:
                 # The line read and not kept stays; the intake stands until lines
                 # are taken (section 8.5.5).
                 stalled = held["stalled"]
-                held.update(closing=True, stalled=None,
-                            backlog=[stalled] if stalled is not None else [])
+                held.update(closing=True, stalled=None, socket=[],
+                            backlog=held["socket"] + ([stalled] if stalled is not None
+                                                      else []))
                 self.drain_backlog(agent.name)
             elif held["standing"] is run and run is not None:
                 self.close_run(agent.name, "closed")
@@ -777,7 +830,7 @@ class Service:
         proc.kill()
         proc.wait()
         if got == "late":
-            return self.refused_load("the sink")
+            return self.refused_load()
         with self.cond:
             return 0, self.state(agent)
 

@@ -35,7 +35,6 @@ turn wrote.
 Run only through `live.py`, as root on the test machine.
 """
 
-import json
 import time
 from types import SimpleNamespace
 
@@ -91,7 +90,7 @@ class Buffer(live.Row):
         "B01": "8.5.2 the room above the size", "B02": "8.5.2 hold",
         "B03": "8.5.2 go at half", "B04": "8.5.2 nothing lost under hold",
         "B05": "8.5.2 mark_gap, 8.5.1 gap", "B06": "8.5.2 held from its start",
-        "B07": "8.5.2 a smaller size under hold, 8.5.1 end",
+        "B07": "8.5.2 a smaller size under hold, held from its start",
         "B08": "8.5.2 a smaller size under mark_gap, 8.5.1 gap",
         "B09": "8.5.4 hold to mark_gap", "B10": "8.5.2 run and end always fit",
         "B11": "8.5.2 the reading stopped", "B12": "8.5.5 an unload under hold",
@@ -209,7 +208,13 @@ class Buffer(live.Row):
         self.assertIsNotNone(s.tail.wait("end", timeout=60))
         feed = self.labels(s)
         turned = [label for _, label in feed if label in ("turn.started", "turn.closed")]
-        self.assertEqual(turned, ["turn.started", "turn.closed"] * s.gate.count, turned)
+        asked = [pump.request_of(item) for item, label in feed if label == "turn.started"]
+        self.assertEqual(turned, ["turn.started", "turn.closed"] * len(asked), turned)
+        # The driver's turns, each whole, then at most the graceful leave's own
+        # wind-down turn (`weaver-harness-Spec` section 6), which no dialer asked.
+        wound = [request.startswith(pump.WIND_DOWN) for request in asked]
+        self.assertIn(wound, ([False] * s.gate.count, [False] * s.gate.count + [True]),
+                      asked)
         numbers = [item[1] for item, _ in feed]
         self.assertEqual(numbers, list(range(1, len(numbers) + 1)))
         self.no_gap(s)
@@ -276,25 +281,31 @@ class Buffer(live.Row):
         self.assertEqual(pump.body_of(got[1])["buffer"], MIN_BUFFER)
         return got[0]
 
-    def test_B07_smaller_size_hold_refuses_load(self):
+    def test_B07_smaller_size_hold_load_stands(self):
+        # The row as the planning seat changed it on 2026-12-18: the load's act records
+        # pass the kernel's socket buffer though the service reads none, so the load
+        # succeeds, and the refusal is I05's and I08's.
         s = self.standing(size=CEILING)
         self.to_40_mib(s)
         at = s.tail.mark()
         began = time.monotonic()
         code, answer = s.agent.run("load")
         took = time.monotonic() - began
-        self.rec.note(f"the load answered in {int(took * 1000)} ms")
-        self.assertNotEqual(code, 0, answer)
-        self.assertIn("DescriptorsUnusable", json.dumps(answer))
+        self.rec.note(f"the load answered in {int(took * 1000)} ms, "
+                      f"{s.tail.held} bytes held")
+        self.assertEqual(code, 0, answer)
         self.assertLess(took, 60)
         start = self.run_two(s, at)
-        end = s.tail.wait("end", start, timeout=30)
-        self.assertIsNotNone(end, "run 2 has no end")
-        self.assertEqual(pump.body_of(end[1]), {"reason": "closed"})
-        between = [label for _, label in s.tail.since(start + 1)[:end[0] - start - 1]
-                   if label != "idle"]
-        self.assertLessEqual(set(between), {"gap"}, between)
-        self.assertLessEqual(len(between), 1, between)
+        pending = pump.Pending(s.gate, pad=0)
+        self.assertIsNone(s.tail.wait("turn.started", start, timeout=BEGINS),
+                          "run 2 began a turn with the lines held past its size")
+        self.take_to(s, pump.go_mark(MIN_BUFFER), "above")
+        self.assertIsNone(s.tail.wait("turn.started", start, timeout=BEGINS),
+                          "run 2 began a turn with more than 16 MiB held")
+        self.take_to(s, pump.go_mark(MIN_BUFFER), "at")
+        self.assertIsNotNone(s.tail.wait("turn.started", start, timeout=BEGINS))
+        self.assertTrue(pending.done(60) and pending.answer is not None, pending.error)
+        self.no_gap(s)
         self.held_within(s, CEILING)
 
     def test_B08_smaller_size_mark_gap_drops(self):
@@ -404,7 +415,7 @@ class Buffer(live.Row):
         took = time.monotonic() - began
         self.rec.note(f"the unload answered in {int(took)} s")
         self.assertNotEqual(code, 0, answer)
-        self.assertIn("DescriptorsUnusable", json.dumps(answer))
+        self.assertEqual(answer.get("kind"), pump.DESCRIPTORS_UNUSABLE, answer)
         self.assertLess(took, 200)
         last = s.tail.last_n()
         # The service drops nothing: a new connection is served the lines held.
@@ -531,7 +542,7 @@ class Buffer(live.Row):
         at = s.tail.mark()
         code, answer = s.agent.run("load")
         self.assertNotEqual(code, 0, answer)
-        self.assertIn("DescriptorsUnusable", json.dumps(answer))
+        self.assertEqual(answer.get("kind"), pump.DESCRIPTORS_UNUSABLE, answer)
         self.assertIsNone(s.tail.wait("run", at, timeout=3), "a run opened with no room")
 
     def test_T11_buffer_only_when_room_full(self):

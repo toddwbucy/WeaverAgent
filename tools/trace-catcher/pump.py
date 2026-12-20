@@ -38,6 +38,12 @@ import wire
 MIB = 1024 * 1024
 EIGHT_MIB = 8 * MIB
 ROOM = 65536
+# The harness's wind-down request (`weaver-harness-Spec` section 6), its first words:
+# a graceful leave's own turn, which no dialer asked.
+WIND_DOWN = "The agent is unloading now."
+# Admin's answer to a load or a leave its sink refused, as the floor writes
+# `LifecycleRefusal::DescriptorsUnusable`.
+DESCRIPTORS_UNUSABLE = "descriptors_unusable"
 # A fill's ordinary turn: its `model.request` padded with 4 MiB of the stub's pattern.
 PAD = 4 * MIB
 # The largest pad the stub writes beside an emission of `EMISSION` bytes.
@@ -107,6 +113,12 @@ def label_of(item):
 
 def body_of(item):
     return feed.strict(feed.split_line(item[3])[3])
+
+
+def request_of(item):
+    """A `turn.started` event's request, the text that began the turn."""
+    payload = body_of(item).get("payload")
+    return payload.get("request", "") if isinstance(payload, dict) else ""
 
 
 class Tail:

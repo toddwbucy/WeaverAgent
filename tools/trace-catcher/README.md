@@ -109,6 +109,14 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
   - T09 frees at least 4 KiB by `taken` and asks for its change again for up to ten
     seconds: nothing orders a `taken` on the trace connection before an ask on a
     control connection.
+  - B07 is the row as the planning seat changed it on 2026-12-18: the load at the
+    smaller size succeeds, since its act records pass the kernel's socket buffer while
+    the service reads none, its `run` names 33554432, and no turn begins until a
+    `taken` brings the bytes held to 16 MiB or less. The refusal is I05's and I08's.
+  - B04 counts the driver's turns, then at most the graceful leave's own wind-down
+    turn (`weaver-harness-Spec` section 6), which every graceful unload runs and no
+    dialer asked. A refusal is read as admin answers it, `{"kind":
+    "descriptors_unusable"}`.
   - B12 follows section 8.5.5 as the ruling of 2026-12-18 left it: the service drops
     nothing, the intake stands until its lines are taken, and the next load is
     refused `busy`.
