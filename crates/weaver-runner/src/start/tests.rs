@@ -179,7 +179,11 @@ fn the_later_steps_refuse_with_their_words() {
 
     let bind = Scratch::delegated();
     std::fs::write(bind.layout.socket(), b"not a socket").unwrap();
-    assert_eq!(word(&bind), "bind");
+    let refused = bind
+        .start_in_thread()
+        .expect_err("a file at the socket refuses");
+    assert_eq!(refused.0.word(), "bind");
+    assert!(refused.1.contains("is not a socket"), "{}", refused.1);
 
     // A socket standing from an earlier start is removed and bound again.
     let again = Scratch::delegated();

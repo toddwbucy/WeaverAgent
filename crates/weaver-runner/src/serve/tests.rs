@@ -91,11 +91,9 @@ impl Served {
     /// `SIGTERM` to the runner's thread, which holds it blocked, then its end.
     fn term(&mut self) -> (u8, String) {
         let thread = self.thread.take().expect("the runner stands");
-        // SAFETY: a signal to a thread that has not been joined.
-        assert_eq!(
-            unsafe { nix::libc::pthread_kill(thread.as_pthread_t(), nix::libc::SIGTERM) },
-            0
-        );
+        // SAFETY: a signal to a thread that has not been joined. A runner
+        // that has already ended answers no signal, and its join stands.
+        unsafe { nix::libc::pthread_kill(thread.as_pthread_t(), nix::libc::SIGTERM) };
         thread.join().unwrap()
     }
 
