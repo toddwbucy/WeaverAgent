@@ -40,7 +40,9 @@ a private `/tmp` and a private `/dev/shm`, and that `RLIMIT_AS` counts address s
 reserved, not memory used. The contract carries each.
 
 Documents come before code. Each child is a draft pull request into this base, graded
-by the planning seat one at a time.
+by the planning seat one at a time. **The act does not reach main before R3.6**, admin's
+standing of the runner: until then an elected runner tool is admitted at the parse and
+served nothing.
 
 ## The children
 

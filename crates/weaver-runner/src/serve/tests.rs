@@ -1,0 +1,681 @@
+//! The serve loop's suite. **Every test here is a cgroup instrument**: the
+//! start stands the socket only in a delegated cgroup (step 5), so each runs a
+//! scratch runner on a thread of its own, its `runner/` beneath the user
+//! manager's delegated scope, `#[ignore]`d and run as
+//! `systemd-run --user --scope -p Delegate=yes cargo test -p weaver-runner --locked -- --ignored`,
+//! and outside a delegated scope it fails naming why, never passing by skip.
+//! The judgments themselves are plain tests in `lines/tests.rs`.
+
+use std::io::{BufRead, BufReader, Read, Write};
+use std::os::unix::net::UnixStream;
+use std::os::unix::thread::JoinHandleExt;
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
+
+use serde_json::Value;
+
+use crate::scratch::{Prefix, RUNNER_UID, Scratch};
+
+const ID: &str = "0123456789abcdef";
+
+/// A scratch runner standing on a thread of its own.
+struct Served {
+    scratch: Scratch,
+    thread: Option<JoinHandle<(u8, String)>>,
+}
+
+impl Served {
+    fn new(scratch: Scratch) -> Served {
+        let (read, write) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).unwrap();
+        let (args, exe, layout) = (scratch.argv(), scratch.prefix.exe(), scratch.layout.clone());
+        let thread = std::thread::spawn(move || {
+            let mut log = Vec::new();
+            let code = crate::start::run_as(
+                &args,
+                Some(&exe),
+                RUNNER_UID,
+                layout,
+                Box::new(std::fs::File::from(write)),
+                &mut log,
+            );
+            (code, String::from_utf8(log).unwrap())
+        });
+        let mut ready = String::new();
+        std::fs::File::from(read)
+            .read_to_string(&mut ready)
+            .unwrap();
+        let mut served = Served {
+            scratch,
+            thread: Some(thread),
+        };
+        if ready != "ready\n" {
+            let (code, log) = served.thread.take().unwrap().join().unwrap();
+            panic!("the runner did not stand: {ready:?}, exit {code}, log {log}");
+        }
+        served
+    }
+
+    fn stood() -> Served {
+        Served::new(Scratch::delegated())
+    }
+
+    fn connect(&self) -> UnixStream {
+        let stream = UnixStream::connect(self.scratch.layout.socket()).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(60)))
+            .unwrap();
+        stream
+    }
+
+    /// One line to a new connection, then its one answer.
+    fn ask(&self, line: &str) -> Value {
+        let mut stream = self.connect();
+        stream.write_all(line.as_bytes()).unwrap();
+        stream.write_all(b"\n").unwrap();
+        answer(&stream)
+    }
+
+    /// [`Served::ask`] again while the runner answers `busy`, within the
+    /// containment's 15 seconds.
+    fn ask_past_busy(&self, line: &str) -> Value {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            let answer = self.ask(line);
+            if answer["refused"]["word"] != "busy" || Instant::now() > deadline {
+                return answer;
+            }
+            std::thread::sleep(Duration::from_millis(50));
+        }
+    }
+
+    /// `SIGTERM` to the runner's thread, which holds it blocked, then its end.
+    fn term(&mut self) -> (u8, String) {
+        let thread = self.thread.take().expect("the runner stands");
+        // SAFETY: a signal to a thread that has not been joined. A runner
+        // that has already ended answers no signal, and its join stands.
+        unsafe { nix::libc::pthread_kill(thread.as_pthread_t(), nix::libc::SIGTERM) };
+        thread.join().unwrap()
+    }
+
+    fn folder_is_empty(&self, folder: &std::path::Path) -> bool {
+        std::fs::read_dir(folder).unwrap().next().is_none()
+    }
+
+    fn request_events(&self) -> String {
+        std::fs::read_to_string(
+            self.scratch
+                .cgroup
+                .as_ref()
+                .unwrap()
+                .request()
+                .join("cgroup.events"),
+        )
+        .unwrap()
+    }
+}
+
+impl Drop for Served {
+    fn drop(&mut self) {
+        if self.thread.is_some() && !std::thread::panicking() {
+            let (code, log) = self.term();
+            assert_eq!(code, 0, "{log}");
+        } else if self.thread.is_some() {
+            let _ = self.term();
+        }
+    }
+}
+
+fn answer(stream: &UnixStream) -> Value {
+    let mut line = String::new();
+    BufReader::new(stream).read_line(&mut line).unwrap();
+    serde_json::from_str(&line).unwrap_or_else(|_| panic!("an answer line: {line:?}"))
+}
+
+fn run_line(code: &str, timeout_ms: u64) -> String {
+    format!(
+        r#"{{"run_python":{{"id":"{ID}","code":{},"timeout_ms":{timeout_ms}}}}}"#,
+        Value::String(code.to_string())
+    )
+}
+
+/// A program that runs until something ends it, having said so.
+const SPIN: &str = "import time\nprint('up', flush=True)\nwhile True:\n    time.sleep(0.05)\n";
+
+/// Eight writers that keep the reader from finding stdout empty: each raises
+/// the pipe to 1 MiB with `F_SETPIPE_SZ`, which needs no privilege, says on
+/// stderr what it holds, then writes 64 KiB at a time until it is killed.
+const FLOOD: &str = r#"import fcntl, os, sys
+F_SETPIPE_SZ, F_GETPIPE_SZ = 1031, 1032
+fcntl.fcntl(1, F_SETPIPE_SZ, 1 << 20)
+sys.stderr.write("pipe %d\n" % fcntl.fcntl(1, F_GETPIPE_SZ))
+sys.stderr.flush()
+data = b"x" * (64 << 10)
+for _ in range(15):
+    if os.fork() == 0:
+        break
+while True:
+    os.write(1, data)
+"#;
+
+/// A request's one answer line, read within `bound`: `None` where none came.
+fn answer_within(stream: &UnixStream, bound: Duration) -> Option<Value> {
+    stream.set_read_timeout(Some(bound)).unwrap();
+    let mut line = String::new();
+    BufReader::new(stream).read_line(&mut line).ok()?;
+    Some(serde_json::from_str(&line).unwrap_or_else(|_| panic!("an answer line: {line:?}")))
+}
+
+/// Wait for a running program's first output: the answer stream is not read
+/// before its end, so the test reads the request's cgroup instead.
+fn wait_running(served: &Served) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !served.request_events().contains("populated 1") {
+        assert!(Instant::now() < deadline, "the request did not start");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    std::thread::sleep(Duration::from_millis(300));
+}
+
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_program_runs_and_its_answer_follows_the_emptying() {
+    let served = Served::stood();
+    let code = "import os, sys\nopen(os.environ['TMPDIR'] + '/left', 'w').write('x')\nprint(1 + 1)\nsys.stderr.write('e')\n";
+    let result = &served.ask(&run_line(code, 30_000))["result"];
+    assert_eq!(result["id"], ID);
+    assert_eq!(result["exit"], 0, "{result}");
+    assert_eq!(result["stdout"], "2\n");
+    assert_eq!(result["stderr"], "e");
+    assert_eq!(result["stdout_dropped"], 0);
+    assert!(served.folder_is_empty(&served.scratch.layout.tmp));
+    assert!(served.request_events().contains("populated 0"));
+    let exit = &served.ask(&run_line("raise SystemExit(3)", 30_000))["result"];
+    assert_eq!(exit["exit"], 3);
+    let own = &served.ask(&run_line(
+        "import os, signal\nos.kill(os.getpid(), signal.SIGKILL)",
+        30_000,
+    ))["result"];
+    assert_eq!(own["signal"], 9, "a signal of its own is a result: {own}");
+    assert!(own.get("exit").is_none());
+    let binary = &served.ask(&run_line(
+        "import sys\nsys.stdout.buffer.write(b'\\xff\\x00')",
+        30_000,
+    ))["result"];
+    assert_eq!(binary["stdout_base64"], "/wA=");
+}
+
+/// **I2: no answer before the request's cgroup is empty.** Perturbation: drop
+/// the kill and the sleeper holds `populated 1` past the answer, or the wait
+/// passes its bound.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn no_answer_leaves_before_the_cgroup_is_empty() {
+    let served = Served::stood();
+    let code = "import os, time\nif os.fork() == 0:\n    time.sleep(120)\nprint('parent')\n";
+    let began = Instant::now();
+    let result = &served.ask(&run_line(code, 30_000))["result"];
+    assert_eq!(result["stdout"], "parent\n", "{result}");
+    assert!(
+        served.request_events().contains("populated 0"),
+        "the sleeper is gone"
+    );
+    assert!(began.elapsed() < Duration::from_secs(15));
+}
+
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn the_clock_kills_and_answers_killed_clock() {
+    let served = Served::stood();
+    let killed = &served.ask(&run_line(SPIN, 1_000))["killed"];
+    assert_eq!(killed["by"], "clock", "{killed}");
+    assert_eq!(killed["stdout"], "up\n");
+    assert!(killed["wall_ms"].as_u64().unwrap() >= 1_000);
+    assert!(served.request_events().contains("populated 0"));
+}
+
+/// **A flood yields to the clock.** The serve loop reads one chunk of each open
+/// pipe a wake, so the clock, `SIGTERM`, the cancel and the leader's end are
+/// judged between chunks. Three flooding requests each end within 100 ms of
+/// their 2 s clock. Perturbation: read each pipe until it is empty, and a
+/// request runs on past its clock while its writers keep the pipe full
+/// (measured 2.0 to 7.1 s against a 2 s clock).
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_flooding_request_still_ends_by_its_clock() {
+    let served = Served::stood();
+    for _ in 0..3 {
+        let mut stream = served.connect();
+        writeln!(stream, "{}", run_line(FLOOD, 2_000)).unwrap();
+        let got = answer_within(&stream, Duration::from_secs(30));
+        let got = got.unwrap_or_else(|| panic!("no answer 30 s into a 2 s clock"));
+        let killed = &got["killed"];
+        assert_eq!(killed["by"], "clock", "{got}");
+        let wall = killed["wall_ms"].as_u64().unwrap();
+        assert!(wall < 2_100, "the request ran {wall} ms on a 2 s clock");
+        assert!(
+            killed["stderr"].as_str().unwrap().contains("pipe 1048576"),
+            "the pipe was not raised: {got}"
+        );
+        assert!(killed["stdout_dropped"].as_u64().unwrap() > 0, "{got}");
+        assert!(served.request_events().contains("populated 0"));
+    }
+}
+
+/// **A flood yields to `SIGTERM`**: the unload ends a flooding request, then
+/// the runner, within 500 ms, three runners in turn (about 5 ms measured).
+/// Perturbation: as above, and the signal waits for the pipe to run empty
+/// (measured 12 ms to 11.5 s).
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn sigterm_ends_a_flooding_request() {
+    for _ in 0..3 {
+        let mut served = Served::stood();
+        let mut stream = served.connect();
+        writeln!(stream, "{}", run_line(FLOOD, 120_000)).unwrap();
+        wait_running(&served);
+        let began = Instant::now();
+        let (code, log) = served.term();
+        let took = began.elapsed();
+        assert!(took < Duration::from_millis(500), "SIGTERM took {took:?}");
+        let got = answer_within(&stream, Duration::from_secs(30));
+        let got = got.unwrap_or_else(|| panic!("no answer after SIGTERM"));
+        assert_eq!(got["killed"]["by"], "unload", "{got}");
+        assert_eq!(code, 0, "{log}");
+        assert!(served.request_events().contains("populated 0"));
+    }
+}
+
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_cancel_brings_the_clock_forward_with_its_by() {
+    let served = Served::stood();
+    for by in ["cancel", "unload"] {
+        let mut stream = served.connect();
+        writeln!(stream, "{}", run_line(SPIN, 120_000)).unwrap();
+        wait_running(&served);
+        writeln!(stream, r#"{{"cancel":{{"id":"{ID}","by":"{by}"}}}}"#).unwrap();
+        let killed = &answer(&stream)["killed"];
+        assert_eq!(killed["by"], by, "{killed}");
+    }
+    // A cancel for another id is dropped, and the clock ends the request.
+    let mut stream = served.connect();
+    writeln!(stream, "{}", run_line(SPIN, 1_500)).unwrap();
+    wait_running(&served);
+    writeln!(
+        stream,
+        r#"{{"cancel":{{"id":"fedcba9876543210","by":"cancel"}}}}"#
+    )
+    .unwrap();
+    assert_eq!(answer(&stream)["killed"]["by"], "clock");
+}
+
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn the_gates_close_ends_the_request_with_no_answer() {
+    let served = Served::stood();
+    let mut stream = served.connect();
+    writeln!(stream, "{}", run_line(SPIN, 120_000)).unwrap();
+    wait_running(&served);
+    drop(stream);
+    // A connect while the runner still contains the dropped request is
+    // answered busy (R3); the next after it is served.
+    let next = served.ask_past_busy(&run_line("print('next')", 30_000));
+    assert_eq!(next["result"]["stdout"], "next\n", "{next}");
+}
+
+/// Perturbation: drop the turn-away and the second connection waits for the
+/// first's end, then is served.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_second_connection_is_busy_while_one_runs() {
+    let served = Served::stood();
+    let mut first = served.connect();
+    writeln!(
+        first,
+        "{}",
+        run_line("import time\ntime.sleep(2)\nprint('done')", 30_000)
+    )
+    .unwrap();
+    wait_running(&served);
+    let busy = served.ask("{}");
+    assert_eq!(busy["refused"]["word"], "busy", "{busy}");
+    assert!(busy["refused"]["id"].is_null());
+    assert_eq!(answer(&first)["result"]["stdout"], "done\n");
+}
+
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn no_line_in_ten_seconds_is_request_late() {
+    let served = Served::stood();
+    let stream = served.connect();
+    let began = Instant::now();
+    let late = answer(&stream);
+    assert_eq!(late["refused"]["word"], "request_late", "{late}");
+    assert!(began.elapsed() >= Duration::from_secs(9));
+}
+
+/// Every judgment of the line through the client, each with its word.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn the_refusals_reach_the_client_with_their_words() {
+    let mut scratch = Scratch::delegated();
+    scratch.set("--code-bytes", "1024");
+    scratch.set("--file-bytes", "1024");
+    let served = Served::new(scratch);
+    let word = |line: &str| {
+        served.ask(line)["refused"]["word"]
+            .as_str()
+            .unwrap()
+            .to_string()
+    };
+    assert_eq!(word("not json"), "request_malformed");
+    assert_eq!(word(&run_line("x", 0)), "timeout_refused");
+    assert_eq!(word(&run_line(&"x".repeat(1025), 1)), "code_too_large");
+    let write = |path: &str, bytes: &[u8]| {
+        format!(
+            r#"{{"write_file":{{"id":"{ID}","path":"{path}","base64":"{}","timeout_ms":1000}}}}"#,
+            crate::base64::encode(bytes)
+        )
+    };
+    assert_eq!(word(&write("../x", b"x")), "path_refused");
+    assert_eq!(word(&write("x", &[0; 1025])), "file_too_large");
+    // 6 KiB and 64 KiB at these bounds: a longer line is refused unread.
+    let mut stream = served.connect();
+    stream.write_all(&vec![b'x'; 80 << 10]).unwrap();
+    assert_eq!(answer(&stream)["refused"]["word"], "request_too_large");
+}
+
+/// **I6: a peer of another uid is closed with nothing sent.** The agent's uid
+/// is named as another's, so the suite's own connection is the stranger's.
+/// Perturbation: drop the uid check and the line is answered.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn another_uid_is_closed_with_nothing_sent() {
+    let mut scratch = Scratch::delegated();
+    let other = (nix::unistd::getuid().as_raw() + 1).to_string();
+    scratch.set("--agent-uid", &other);
+    let served = Served::new(scratch);
+    let mut stream = served.connect();
+    let _ = writeln!(stream, "{}", run_line("print(1)", 1_000));
+    let mut got = Vec::new();
+    let _ = stream.read_to_end(&mut got);
+    assert!(got.is_empty(), "{:?}", String::from_utf8_lossy(&got));
+}
+
+/// **`SIGTERM`**: a running request ends `killed` `unload`, the runner
+/// writes its end line, removes its socket and exits 0.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn sigterm_ends_a_running_request_and_the_runner() {
+    let mut served = Served::stood();
+    let mut stream = served.connect();
+    writeln!(stream, "{}", run_line(SPIN, 120_000)).unwrap();
+    wait_running(&served);
+    let (code, log) = served.term();
+    assert_eq!(answer(&stream)["killed"]["by"], "unload");
+    assert_eq!(code, 0, "{log}");
+    assert!(log.ends_with("weaver-runner: end stopping\n"), "{log}");
+    assert!(log.starts_with("weaver-runner: start abi="), "{log}");
+    assert!(!served.scratch.layout.socket().exists());
+    assert!(served.request_events().contains("populated 0"));
+}
+
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn sigterm_while_a_line_is_awaited_answers_stopping() {
+    let mut served = Served::stood();
+    let stream = served.connect();
+    std::thread::sleep(Duration::from_millis(200));
+    let (code, _) = served.term();
+    assert_eq!(answer(&stream)["refused"]["word"], "stopping");
+    assert_eq!(code, 0);
+}
+
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_written_file_is_read_by_the_next_request() {
+    let served = Served::stood();
+    let write = format!(
+        r#"{{"write_file":{{"id":"{ID}","path":"pkg/data.txt","base64":"{}","timeout_ms":5000}}}}"#,
+        crate::base64::encode(b"kept\n")
+    );
+    let wrote = served.ask(&write);
+    assert_eq!(wrote["result"]["bytes"], 5, "{wrote}");
+    let read = &served.ask(&run_line(
+        "print(open('pkg/data.txt').read(), end='')",
+        30_000,
+    ))["result"];
+    assert_eq!(read["stdout"], "kept\n", "{read}");
+}
+
+/// **The wall**: what a request reaches and what it does not (contract
+/// section 8.3's layers). Perturbation: drop the request's Landlock step,
+/// and what the runner's own domain grants and the request's does not passes:
+/// a read of the request cgroup's `cgroup.events` and a socket bound in the
+/// socket's folder (the runner's domain, which the request inherits, still
+/// refuses the rest); drop the filter, and the network socket and `unshare`
+/// pass.
+///
+/// **The scoping and the pathname-socket grant**, judged against listeners the
+/// test binds outside both domains: a signal to the request's parent and a
+/// connect to an abstract name are refused, and a connect by path succeeds
+/// beneath the work folder and `/tmp` alone, refused beneath `/dev/shm` and
+/// outside (measured 2026-12-20). A socket the request binds itself is reached
+/// beneath `/dev/shm` as well (`own_shm`). Perturbation: drop either scope, or
+/// the resolve right's grant or its handling, and its case flips. **The
+/// child's steps 3 and 6**: the request leads its own session and holds no
+/// descriptor above standard error. Perturbation: drop `setsid`, and it does
+/// not lead one.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn the_request_is_walled() {
+    use std::os::linux::net::SocketAddrExt;
+    let served = Served::stood();
+    let outside = crate::scratch::Folder::new("outside");
+    // Listeners outside both domains: by path in the request's folders and in
+    // one outside them, and one abstract.
+    let listening = crate::scratch::Folder::new("listening");
+    let by_path = listening.0.join("l.sock");
+    let layout = &served.scratch.layout;
+    let _listeners: Vec<_> = [&listening.0, &layout.work, &layout.tmp, &layout.shm]
+        .into_iter()
+        .map(|folder| std::os::unix::net::UnixListener::bind(folder.join("l.sock")).unwrap())
+        .collect();
+    let name = format!("weaver-runner-wall-{}", std::process::id());
+    let address = std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes()).unwrap();
+    let _abstract_listener = std::os::unix::net::UnixListener::bind_addr(&address).unwrap();
+    let code = format!(
+        r##"import json, os, socket, subprocess, sys
+r = {{}}
+def open_fds():
+    out = []
+    for fd in range(3, 1024):
+        try:
+            os.fstat(fd)
+            out.append(fd)
+        except OSError:
+            pass
+    return out
+r["fds"] = open_fds()
+r["session_leader"] = os.getsid(0) == os.getpid()
+def t(name, f):
+    try:
+        f()
+        r[name] = "ok"
+    except Exception as e:
+        r[name] = type(e).__name__
+def connect_at(folder):
+    path = folder + "/c.sock"
+    s = socket.socket(socket.AF_UNIX)
+    s.bind(path)
+    s.listen(1)
+    c = socket.socket(socket.AF_UNIX)
+    try:
+        c.connect(path)
+    finally:
+        c.close()
+        s.close()
+        os.unlink(path)
+def run_script():
+    open("s.sh", "w").write("#!/bin/sh\n")
+    os.chmod("s.sh", 0o755)
+    subprocess.run(["./s.sh"], check=True)
+t("inet", lambda: socket.socket(socket.AF_INET, socket.SOCK_STREAM))
+t("inet6", lambda: socket.socket(socket.AF_INET6, socket.SOCK_DGRAM))
+t("unix_pair", lambda: socket.socketpair())
+t("unshare", lambda: os.unshare(os.CLONE_NEWUSER))
+t("proc", lambda: open("/proc/self/status").read())
+t("passwd", lambda: open("/etc/passwd").read())
+t("serve", lambda: os.listdir({serve:?}))
+t("cgroup", lambda: os.listdir("/sys/fs/cgroup"))
+t("procs", lambda: open({procs:?}, "w").write("0"))
+t("events", lambda: open({events:?}).read())
+t("bind_serve", lambda: socket.socket(socket.AF_UNIX).bind({serve:?} + "/x.sock"))
+t("outside", lambda: open({outside:?} + "/x", "w").write("x"))
+t("exec_sh", lambda: subprocess.run(["/bin/sh", "-c", "true"]))
+t("exec_work", run_script)
+t("exec_self", lambda: subprocess.run([sys.executable, "-c", "pass"], check=True))
+t("write_work", lambda: open("w.txt", "w").write("x"))
+t("write_tmp", lambda: open(os.environ["TMPDIR"] + "/t", "w").write("x"))
+t("urandom", lambda: os.urandom(8))
+t("signal_parent", lambda: os.kill(os.getppid(), 0))
+t("abstract", lambda: socket.socket(socket.AF_UNIX).connect("\0" + {name:?}))
+def connect_to(folder):
+    socket.socket(socket.AF_UNIX).connect(folder + "/l.sock")
+t("connect_work", lambda: connect_to(os.getcwd()))
+t("connect_tmp", lambda: connect_to(os.environ["TMPDIR"]))
+t("connect_shm", lambda: connect_to({shm:?}))
+t("connect_outside", lambda: socket.socket(socket.AF_UNIX).connect({by_path:?}))
+t("own_shm", lambda: connect_at({shm:?}))
+print(json.dumps(r, sort_keys=True))
+"##,
+        name = name,
+        shm = served.scratch.layout.shm.display().to_string(),
+        by_path = by_path.display().to_string(),
+        serve = served.scratch.layout.serve.display().to_string(),
+        procs = served
+            .scratch
+            .cgroup
+            .as_ref()
+            .unwrap()
+            .top
+            .join("runner/serve/cgroup.procs")
+            .display()
+            .to_string(),
+        events = served
+            .scratch
+            .cgroup
+            .as_ref()
+            .unwrap()
+            .request()
+            .join("cgroup.events")
+            .display()
+            .to_string(),
+        outside = outside.0.display().to_string(),
+    );
+    let result = &served.ask(&run_line(&code, 60_000))["result"];
+    let stdout = result["stdout"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{result}"));
+    let seen: Value = serde_json::from_str(stdout).unwrap_or_else(|_| panic!("{result}"));
+    let expected = serde_json::json!({
+        "inet": "PermissionError",
+        "inet6": "PermissionError",
+        "unix_pair": "ok",
+        "unshare": "PermissionError",
+        "proc": "PermissionError",
+        "passwd": "PermissionError",
+        "serve": "PermissionError",
+        "cgroup": "PermissionError",
+        "procs": "PermissionError",
+        "events": "PermissionError",
+        "bind_serve": "PermissionError",
+        "outside": "PermissionError",
+        "exec_sh": "PermissionError",
+        "exec_work": "PermissionError",
+        "exec_self": "ok",
+        "write_work": "ok",
+        "write_tmp": "ok",
+        "urandom": "ok",
+        "signal_parent": "PermissionError",
+        "abstract": "PermissionError",
+        "connect_work": "ok",
+        "connect_tmp": "ok",
+        "connect_shm": "PermissionError",
+        "connect_outside": "PermissionError",
+        "own_shm": "ok",
+        "fds": [],
+        "session_leader": true,
+    });
+    assert_eq!(seen, expected, "stderr {}", result["stderr"]);
+    assert!(std::fs::read_dir(&outside.0).unwrap().next().is_none());
+}
+
+/// Perturbation: drop a limit and its read answers the runner's own.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn the_rlimits_hold_soft_and_hard() {
+    let served = Served::stood();
+    let code = r#"import json, resource
+names = ["RLIMIT_AS", "RLIMIT_NPROC", "RLIMIT_NOFILE", "RLIMIT_FSIZE", "RLIMIT_CORE"]
+out = {n: list(resource.getrlimit(getattr(resource, n))) for n in names}
+try:
+    soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+    resource.setrlimit(resource.RLIMIT_NOFILE, (soft, hard + 1))
+    out["raise"] = "ok"
+except ValueError:
+    out["raise"] = "refused"
+print(json.dumps(out))
+"#;
+    let result = &served.ask(&run_line(code, 30_000))["result"];
+    let seen: Value = serde_json::from_str(result["stdout"].as_str().unwrap())
+        .unwrap_or_else(|_| panic!("{result}"));
+    assert_eq!(
+        seen,
+        serde_json::json!({
+            "RLIMIT_AS": [4294967296u64, 4294967296u64],
+            "RLIMIT_NPROC": [4096, 4096],
+            "RLIMIT_NOFILE": [1024, 1024],
+            "RLIMIT_FSIZE": [1073741824u64, 1073741824u64],
+            "RLIMIT_CORE": [0, 0],
+            "raise": "refused",
+        })
+    );
+}
+
+/// **A folder the request left closed is emptied, and the next request is
+/// served** (section 6, step 5). Perturbation: drop the `fchmodat` and the
+/// runner exits 1 at the emptying.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn closed_folders_are_emptied_and_the_next_request_served() {
+    let served = Served::stood();
+    let shm = served.scratch.layout.shm.display().to_string();
+    let code = format!(
+        "import os\nt = os.environ['TMPDIR']\nfor root in (t, {shm:?}):\n    os.mkdir(root + '/closed')\n    open(root + '/closed/f', 'w').write('x')\n    os.chmod(root + '/closed', 0o000)\n    os.mkdir(root + '/ro')\n    open(root + '/ro/f', 'w').write('x')\n    os.chmod(root + '/ro', 0o555)\nprint('left')\n"
+    );
+    let left = served.ask(&run_line(&code, 30_000));
+    assert_eq!(left["result"]["stdout"], "left\n", "{left}");
+    assert!(served.folder_is_empty(&served.scratch.layout.tmp));
+    assert!(served.folder_is_empty(&served.scratch.layout.shm));
+    assert_eq!(
+        served.ask(&run_line("print(2)", 30_000))["result"]["stdout"],
+        "2\n"
+    );
+}
+
+/// **A failed exec is `start_failed`, not a result.** The interpreter's file
+/// stands, its row and mode `0644`, so the start passes and the exec fails.
+/// Perturbation: close every descriptor at step 6 in place of marking them,
+/// and the standard library's report of the exec's failure is lost.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_failed_exec_is_start_failed() {
+    let served = Served::new(Scratch::with_prefix(Prefix::with_mode(0o644)));
+    let errored = &served.ask(&run_line("print(1)", 30_000))["errored"];
+    assert_eq!(errored["word"], "start_failed", "{errored}");
+    assert!(
+        served.folder_is_empty(&served.scratch.layout.tmp),
+        "the code's file is emptied"
+    );
+}

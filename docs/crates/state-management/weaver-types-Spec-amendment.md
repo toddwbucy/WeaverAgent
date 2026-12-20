@@ -137,10 +137,17 @@ and measurement_ref:String. Require a nonempty reference. The shell's clock is i
 vocabulary. A runner tool's clock is in 1 to the declaration's `[runner]`
 clock-max-seconds times 1000, its default 240 s where the table is silent
 (weaver-gate-runner-contract section 4). Validation that reads no declaration holds
-it to RUNNER_MAX_CLOCK_MS, 3600000, the top of clock-max-seconds' range. A clock past
-its bound refuses ConfigInvalid naming state-management.tools.<tool>.clock-ms. An
-unelected tool's clock, a missing elected clock, a name elected twice or any other tool
-name refuses ConfigInvalid. Retry policy is not loaded here. [PAIR-2, R20-12]
+it to RUNNER_MAX_CLOCK_MS, 3600000, the top of clock-max-seconds' range, derived from
+the table's own row so the two cannot drift. A clock past its bound refuses
+ConfigInvalid naming state-management.tools.<tool>.clock-ms. An unelected tool's clock,
+a missing elected clock, a name elected twice or any other tool name refuses
+ConfigInvalid. Retry policy is not loaded here. [PAIR-2, R20-12]
+
+**A tool needs no classifier, and STE stays the operator's own choice** (the operator's
+ruling of 2026-12-20, after the ruling of 2026-12-12 that the framework never depends on
+STE). StateManagementConfig's validation refuses no elected tool, the shell or a runner
+tool, for want of a `[state-management.ste100]` election. Where one is elected, its
+instruction is validated as before.
 
 PersistenceConfig is {save_wait:MeasuredWait,snapshot_wait:MeasuredWait}. Both
 declaration fields are required. Provisioning initially writes snapshot-wait.elapsed-ns

@@ -13,11 +13,12 @@ use super::{
 pub const SHELL_MAX_CLOCK_MS: u64 = 60_000;
 
 /// **A runner tool's ceiling where no declaration is read**: the top of the
-/// `[runner]` table's `clock-max-seconds` range, 3600, in milliseconds
-/// (`weaver-types-Spec` section 2). The declaration's own bound,
-/// `clock-max-seconds` times 1000, is judged at the parse, which reads the
-/// table; structural validation reads none and holds the range's top.
-pub const RUNNER_MAX_CLOCK_MS: u64 = 3_600_000;
+/// `[runner]` table's `clock-max-seconds` range, in milliseconds
+/// (`weaver-types-Spec` section 2), derived from [`crate::RUNNER_BOUNDS`] so
+/// the two cannot drift. The declaration's own bound, `clock-max-seconds`
+/// times 1000, is judged at the parse, which reads the table; structural
+/// validation reads none and holds the range's top.
+pub const RUNNER_MAX_CLOCK_MS: u64 = crate::runner_bound("clock-max-seconds").2 * 1000;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -38,16 +39,17 @@ pub struct StateManagementConfig {
 
 impl StateManagementConfig {
     /// Structural validation only. Artifact custody and measured qualification are callers' duties.
+    ///
+    /// **A tool needs no classifier** (the operator's ruling of 2026-12-20,
+    /// `weaver-types-Spec-amendment`): an elected STE100 instruction is
+    /// validated where it stands, and an elected tool is judged by its policy
+    /// alone.
     pub fn validate(&self, elected_tools: &[String]) -> Result<(), ValidationError> {
         self.flow.validate()?;
         self.persistence.validate()?;
         self.reads.validate()?;
         if let Some(instruction) = &self.ste100 {
             instruction.validate()?;
-        } else if !elected_tools.is_empty() {
-            return Err(ValidationError(
-                "tools require an elected STE100 classifier",
-            ));
         }
         self.tools.validate(elected_tools)?;
         self.placement.validate()

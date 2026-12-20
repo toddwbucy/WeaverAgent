@@ -685,6 +685,28 @@ pub const RUNNER_BOUNDS: [(&str, u64, u64, u64); 12] = [
     ("capture-bytes", 1_048_576, 65_536, 16_777_216),
 ];
 
+/// **One `[runner]` key's row of [`RUNNER_BOUNDS`]**, as (default, low, high),
+/// read at compile time where a constant is derived from the table. A key the
+/// table does not name fails the build.
+pub const fn runner_bound(key: &str) -> (u64, u64, u64) {
+    let mut at = 0;
+    while at < RUNNER_BOUNDS.len() {
+        let (name, default, low, high) = RUNNER_BOUNDS[at];
+        if name.len() == key.len() {
+            let (a, b) = (name.as_bytes(), key.as_bytes());
+            let mut i = 0;
+            while i < a.len() && a[i] == b[i] {
+                i += 1;
+            }
+            if i == a.len() {
+                return (default, low, high);
+            }
+        }
+        at += 1;
+    }
+    panic!("the key is not in RUNNER_BOUNDS")
+}
+
 /// **The `[runner]` table as declared**, per `weaver-types-Spec` section 2:
 /// every key optional, its absence the contract's default, and a key the
 /// table does not name refusing as an unknown field. The contract's fixed and

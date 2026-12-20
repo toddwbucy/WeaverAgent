@@ -35,8 +35,9 @@ tests alone, so `tests/` holds only what drives the built binary or reads the ma
 are exactly three, each already in the workspace's lock:
 
 - `serde_json`, for the request and answer lines;
-- `nix` 0.31, with the features `socket`, `fs`, `process`, `user`, `poll`, `signal`
-  and `resource`, for the OS calls the standard library does not give;
+- `nix` 0.31, with the features `socket`, `fs`, `dir`, `process`, `user`, `poll`,
+  `signal` and `resource`, for the OS calls the standard library does not give
+  (`dir` for the emptying's listing of a folder through its descriptor, section 6);
 - `sha2` 0.10, for `write_file`'s `sha256` (contract section 3).
 
 Base64 is the crate's own, standard alphabet with padding, encode and a strict decode,
@@ -47,9 +48,10 @@ resolved tree, and the two targets.
 **The raw system calls, each a stated exception to "no raw `libc`"**, made by number
 through `nix`'s re-exported `libc` because `nix` 0.31 has no wrapper:
 `landlock_create_ruleset`, `landlock_add_rule` and `landlock_restrict_self`, as the
-shell's are (`weaver-gate-Spec` section 1); `openat2`, for `write_file`'s resolution
-beneath the folder (section 7); and `close_range` with `CLOSE_RANGE_CLOEXEC`, for the
-request's descriptors (section 6). No other call is made by number.
+shell's are (`weaver-gate-Spec` section 1); and `close_range` with
+`CLOSE_RANGE_CLOEXEC`, for the request's descriptors (section 6). No other call is
+made by number. `openat2`, for `write_file`'s resolution beneath the folder (section
+7) and the cgroup's beneath `/sys/fs/cgroup` (section 4), is `nix`'s own wrapper.
 
 **The confinement mechanism is a copy** of the gate's (`crates/weaver-gate/src/tools/
 confine.rs`): the Landlock structures and the three calls, the ABI query, `allow`,
@@ -227,7 +229,7 @@ the load (`weaver-admin-Spec` section 6, item 4).
 | 7 | the manifest reads whole; the tree's root is a directory, root's, `0755`, and `bin` and `bin/python3.10` match their rows (section 3); the closure file and every row of it open with no link followed at the last component, each judged as section 3 says | `closure` |
 | 8 | `/run/work`, `/tmp`, `/dev/shm`, `/run/serve`, `/dev/null` and `/dev/urandom` open, each the kind it must be | `folder` |
 | 9 | the runner's own domain (contract section 8.2), its rules built from the descriptors steps 5, 7 and 8 opened, restricts the runner | `domain` |
-| 10 | `/run/serve/runner.sock` binds under a umask of `0117`, so mode `0660` and, by the directory's set-group-id bit, the agent's group; then `listen` | `bind` |
+| 10 | a `runner.sock` that stands as a socket from an earlier load is removed, and one that stands as another kind of file refuses; `/run/serve/runner.sock` binds, is made `0660` by `fchmodat` beneath the folder's descriptor, and takes the agent's group by the directory's set-group-id bit; then `listen`. A connect before the `listen` is refused, so nothing meets the socket at the bind's mode, and the umask, which is the whole process's, is not changed | `bind` |
 | 11 | `ready` and a newline on standard output, which then closes | - |
 
 Steps 3 to 6 read and write beneath `/proc`, which the domain of step 9 then denies, so
@@ -263,10 +265,15 @@ request, so no request grows it.
 ## 5. The serve loop
 
 **One thread, one `poll`** over the listener, the connection it serves, the request's
-two pipes and status pipe, the request cgroup's `cgroup.events` (whose change raises
-`POLLPRI`) and a `signalfd` holding `SIGTERM`, its timeout the nearest deadline. The
-states are the contract's, R0 to R4 (contract section 11), and this section says how
-each event is met.
+two pipes, the request cgroup's `cgroup.events` (whose change raises `POLLPRI`) and a
+`signalfd` holding `SIGTERM`, its timeout the nearest deadline. **While a request runs,
+the timeout is at most 10 milliseconds**, and at each wake a `waitpid` with `WNOHANG`
+reads whether the leader has ended, since no descriptor of the loop's marks a child's
+end; `wall_ms` is therefore within 10 milliseconds of the leader's end. The status pipe
+is read once, after a spawn that failed (section 6). `SIGTERM` is blocked from the
+start's first step, so an unload that follows `ready` at once meets the `signalfd`.
+The states are the contract's, R0 to R4 (contract section 11), and this section says
+how each event is met.
 
 - **A connection is judged by `SO_PEERCRED` before a byte is read or written.** A uid
   other than `--agent-uid` is closed with nothing sent (I6). An admitted connection
@@ -442,13 +449,14 @@ need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 
 | --- | --- | --- |
 | The edges: three dependencies, no `weaver-*`, two targets | `tests/manifest.rs` | a `weaver-types` line, a fourth dependency, a second binary, each failing |
 | The vector parses exactly (section 2) | plain tests over every flag's edges, a repeat, an unknown flag, a stray argument | a range check dropped |
-| Each start check refuses with its word (section 4) | plain tests with each fact stood in; the ABI against the kernel's own answer | each check dropped in turn |
-| Admission by uid (I6) | a plain test, a peer of another uid in a user namespace closing with nothing read | the check dropped |
-| `busy`, `request_late`, every `refused` word | plain tests through the in-tree client | each judgment dropped |
+| Each start check refuses with its word (section 4) | plain tests for steps 1 to 5 with each fact stood in, the ABI against the kernel's own answer; instruments for steps 5 to 10, since a start passes step 5 only in a delegated cgroup | each check dropped in turn |
+| Admission by uid (I6) | an instrument: the vector names another uid as the agent's, so the suite's own connection is a stranger's and closes with nothing read | the check dropped |
+| `busy`, `request_late`, every `refused` word | plain tests of each judgment (section 8), and instruments through the in-tree client, since the socket stands only after step 5 | each judgment dropped |
 | No answer before the request's cgroup is empty (I2) | an instrument: a program that forks a sleeper and exits; the answer arrives after `populated 0` | the kill dropped |
 | The clock, the cancel and `SIGTERM` end the request `killed` with the right `by` | instruments | each end's kill dropped |
 | A request cannot leave `request/` or reach `/run/serve`, `/proc` or the cgroup filesystem | instruments: the request tries each | the Landlock step dropped |
-| No network socket; `AF_UNIX` works; no namespace | instruments: `socket(AF_INET)`, `socketpair(AF_UNIX)`, `unshare`, a remount of `/run/work` with execute | the filter dropped; with it dropped the remount is still refused (contract section 8.3) |
+| No network socket; `AF_UNIX` works; no namespace | instruments: `socket(AF_INET)`, `socketpair(AF_UNIX)`, `unshare`; and the filter's program walked call by call in a plain test | the filter dropped |
+| A remount of `/run/work` with execute is refused, with the filter and without it (contract section 8.3) | the live session (R3.9), since only the real namespace has the mount | - |
 | The rlimits hold, soft and hard | instruments: a request reads its own limits and raises one | a limit dropped |
 | `/tmp` and `/dev/shm` are empty after every request | instruments | the emptying dropped |
 | The emptying ends within the 15 seconds at the mounts' `nr_inodes` | the live session: a request fills each mount with files, hard links and a deep chain of folders, and the answer follows within the bound | - |
