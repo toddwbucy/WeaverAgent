@@ -1,0 +1,27 @@
+{"row":"I09","name":"intake_while_stopping","clauses":"8.2 stopping, 8.5.5","instance":"66cc38069f9bcedd","kernel":"7.3.9-300.fc45.x86_64","stand_ins":{"libcuda.so.1":"f59ebcc097cc12e9e85e3cac79bc0a0426fd4701aed387f3dde5283237b67b8c","nvidia-smi":"d022922513eb4cef7d5f5bcd4f4429fa0a5e481c029570e81f2210ad9eba107e"}}
+{"t_ms":5,"conn":"c1","dir":"connect"}
+{"t_ms":5,"conn":"c1","dir":"send","len":68,"sha256":"d7c1c3b6e864f800acd49ec607ac49fd926e7d382b1e2ff969d1ad3882454d23","segments":[{"b64":"eyJ3ZWF2ZXJfYWRtaW4iOnsidmVyc2lvbiI6MTEsInB1cnBvc2UiOiJpbnRha2UiLCJhZ2VudCI6ImN0LWkwOSJ9fQo="}]}
+{"t_ms":5,"conn":"c1","dir":"recv","len":54,"sha256":"b9a060d0482db0d785d76412eab0354d9f69b6239b981bff44863e7da721a81c","segments":[{"b64":"eyJvcGVuIjp7InZlcnNpb24iOjExLCJpbnN0YW5jZSI6IjY2Y2MzODA2OWY5YmNlZGQifX0K"}]}
+{"t_ms":5,"conn":"c1","dir":"send","len":19,"sha256":"493a58cce72b00d1edd8cd65fc7c975df94769249e7e52d2f33d17bf509070d9","segments":[{"b64":"eyJjdCI6ImkwOSIsImkiOjF9Cg=="}]}
+{"t_ms":5,"conn":"c1","dir":"send","len":19,"sha256":"0b52aecd1f63ba8f0b6e55f290855d662e232e6081d808e92234a1001609b1a7","segments":[{"b64":"eyJjdCI6ImkwOSIsImkiOjJ9Cg=="}]}
+{"t_ms":5,"conn":"c1","dir":"send","len":19,"sha256":"174c928fdab8869907c3fe5be6f47eb3cbe8e54feaddbc17b2c4c51f113c4d90","segments":[{"b64":"eyJjdCI6ImkwOSIsImkiOjN9Cg=="}]}
+{"t_ms":10,"conn":"c2","dir":"connect"}
+{"t_ms":10,"conn":"c2","dir":"send","len":67,"sha256":"1d82aeb620b3e041cdc0b77c1cd820bcb9f1eab2fb13d7fd1427d1199ee31556","segments":[{"b64":"eyJ3ZWF2ZXJfYWRtaW4iOnsidmVyc2lvbiI6MTEsInB1cnBvc2UiOiJ0cmFjZSIsImFnZW50IjoiY3QtaTA5In19Cg=="}]}
+{"t_ms":10,"conn":"c2","dir":"recv","len":54,"sha256":"b9a060d0482db0d785d76412eab0354d9f69b6239b981bff44863e7da721a81c","segments":[{"b64":"eyJvcGVuIjp7InZlcnNpb24iOjExLCJpbnN0YW5jZSI6IjY2Y2MzODA2OWY5YmNlZGQifX0K"}]}
+{"t_ms":10,"conn":"c2","dir":"send","len":17,"sha256":"10996cfb43950dad6c3a91403887829bd1b6c6ab23d2c2e85de9df07ab9e4c33","segments":[{"b64":"eyJmcm9tIjp7Im4iOjF9fQo="}]}
+{"t_ms":10,"conn":"c2","dir":"recv","len":138,"sha256":"670f9f3c668c3aa80a163ed18a90277695be885846881d4550091e21479fe806","segments":[{"b64":"eyJuIjoxLCJwcmV2IjoiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsImZlZWQiOnsiYWdlbnQiOiJjdC1pMDkiLCJpbnN0YW5jZSI6IjY2Y2MzODA2OWY5YmNlZGQifX0K"}]}
+{"t_ms":10,"conn":"c2","dir":"recv","len":158,"sha256":"a5b8d2d16485b0348a614a6c282891c33d06107c05643fe7be27748765bdaa4e","segments":[{"b64":"eyJuIjoyLCJwcmV2IjoiZjMxNjgzZWRjYzJiMWE3OTEyYzMyMDhlMmFjMzE0MmQ1MmJlOWEzYmJhOTkyNmUzNWJkMTQ2ZDMxOTYwM2YwNCIsInJ1biI6eyJzdGFydGVkIjoiMjAyNi0xMi0yMFQxMTo1MTowNloiLCJvbl9mdWxsIjoiaG9sZCIsImJ1ZmZlciI6NjcxMDg4NjR9fQo="}]}
+{"t_ms":10,"conn":"c2","dir":"recv","len":109,"sha256":"42c8eb401ec8425762952735f3d1bfd4e77501713e569919c11a148e8948edfc","segments":[{"b64":"eyJuIjozLCJwcmV2IjoiYjY3N2ViOWE1NWM3MjdlZWFjZDI1NWVlNGIyMzFhZWZlOTdkMzE4ZDZhY2U5MGM3M2ZiOTRhZjU4OTk1MDRhZSIsImV2ZW50Ijp7ImN0IjoiaTA5IiwiaSI6MX19Cg=="}]}
+{"t_ms":11,"conn":"c2","dir":"recv","len":109,"sha256":"b224c0976e556cdeebd8ae580fbda16e5656d5dc0afd3c876ad51bed68515ded","segments":[{"b64":"eyJuIjo0LCJwcmV2IjoiM2JmNmFhYmM5MGJkMDFlZDU0M2JhN2RiYjEwOTQ4NmE1MWIzNDMxOTEyZjMwZDk4ZGNmYjQ2Y2MwYjIwODVjNiIsImV2ZW50Ijp7ImN0IjoiaTA5IiwiaSI6Mn19Cg=="}]}
+{"t_ms":11,"conn":"c2","dir":"recv","len":109,"sha256":"f47957b970eb33592b462fa8813ab1e415adb5d8b54ccdb8eaa45139e7cb4827","segments":[{"b64":"eyJuIjo1LCJwcmV2IjoiNjgxYTAzNjFhMjQ5Yjk0NWVkMjJiNzBiNTg5NDgzNTIzN2NiYWJiMGUzNDBlNTYwZjkzYzVhYTE0ZjVhNGY0MyIsImV2ZW50Ijp7ImN0IjoiaTA5IiwiaSI6M319Cg=="}]}
+{"t_ms":14,"conn":"c2","dir":"recv","len":110,"sha256":"9c92912149a13889d3a0646e4ed23b18b7771d5e72f30b3b6f93e5a39d7a509c","segments":[{"b64":"eyJuIjo2LCJwcmV2IjoiNmU1YzRlOGNiYzFjM2YzZjQxMjQ4Zjg1MGI5NDYzOTkwNWNiMzFlODk3NzYwZWVhYTUxM2M0ODQyMjc2YjhlMiIsImVuZCI6eyJyZWFzb24iOiJzdG9wcGluZyJ9fQo="}]}
+{"t_ms":18,"conn":"c3","dir":"connect"}
+{"t_ms":18,"conn":"c3","dir":"send","len":69,"sha256":"7f8a0a54a8ff73804c1e568fc77428e2aee8cb4f6c67d80edf82bdf83a08ac33","segments":[{"b64":"eyJ3ZWF2ZXJfYWRtaW4iOnsidmVyc2lvbiI6MTEsInB1cnBvc2UiOiJpbnRha2UiLCJhZ2VudCI6ImN0LWkwOWIifX0K"}]}
+{"t_ms":18,"conn":"c3","dir":"recv","len":67,"sha256":"198f16be36a18c4a65916782df893854659edca69f6ad0daa36f075cf2fa80a4","segments":[{"b64":"eyJyZWZ1c2VkIjp7IndvcmQiOiJzdG9wcGluZyIsImRldGFpbCI6InRoZSBzZXJ2aWNlIGlzIHN0b3BwaW5nIn19Cg=="}]}
+{"t_ms":18,"conn":"c3","dir":"eof"}
+{"t_ms":18,"conn":"c2","dir":"send","len":18,"sha256":"74e86a69de51a31ad7027cd99f5aa6a31ba526ac7d7f6b41d176c47eeea4a149","segments":[{"b64":"eyJ0YWtlbiI6eyJuIjo2fX0K"}]}
+{"t_ms":21,"conn":null,"dir":"note","text":"the service stopped 2 ms after every line was taken"}
+{"t_ms":39,"conn":null,"dir":"note","text":"the service started: instance bf31b0e4d13dc84f"}
+{"t_ms":39,"conn":"c1","dir":"close"}
+{"t_ms":39,"conn":"c2","dir":"close"}
+{"t_ms":39,"conn":"c3","dir":"close"}

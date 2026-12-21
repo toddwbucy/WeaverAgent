@@ -31,13 +31,18 @@
 #     load 6, set to independent: a turn with the prompt seated.
 #     After each load the process table is read into DIR/steps, a reading for the
 #     procedure: the runner under the worker, as the agent's account.
-#  5. The record, worker.log and every save point are copied to DIR, with arm.json for
+#  5. worker.log and every save point are copied to DIR, with arm.json for
 #     compare.py: the arm, the agent, the loads, the turns that reach the loop (every turn
 #     but the seeding one, which is the harness's own), and the laid file's sha256.
 #  6. take-down.sh, beside this script, archives the arm's agent into DIR/archive as
 #     root and takes that one agent down by the runbook's section 7, leaving the stack,
 #     its record and the machine's own accounts standing, so the next arm is made on the
 #     same install.
+#
+# **The run stands retired until Weaver Web exports a run record.** The record now streams
+# to Weaver Web, and the agent keeps no trace file: the fullness reading after each turn of
+# load 1 and compare.py's comparison both read the record, so `--apply` refuses before it
+# touches anything. The plan still prints, and reads the arm as it would run.
 #
 # Every turn is checked answered under its own key, t-1 onward in each load. A step that
 # fails stops the arm: the agent is unloaded if it may stand, what stands is copied to
@@ -109,7 +114,7 @@ ASKS=(
     "Describe how a seed becomes a plant."
 )
 
-STEP=0 LOADS=0 TURN_IN_LOAD=0 TURNS_TO_LOOP=0 ASKED=0 LOADED=0 TERRITORY= TRACE= TAKING_DOWN=0 TAKE_DOWN_RC=
+STEP=0 LOADS=0 TURN_IN_LOAD=0 TURNS_TO_LOOP=0 ASKED=0 LOADED=0 TERRITORY= TAKING_DOWN=0 TAKE_DOWN_RC=
 step() { STEP=$((STEP + 1)); printf '\n== step %d: %s\n' "$STEP" "$*"; }
 shown() { printf '+'; printf ' %q' "$@"; printf '\n'; }
 act() { shown "$@"; [ "$APPLY" = 1 ] || return 0; "$@"; }
@@ -138,7 +143,6 @@ fail() {
     fi
     if [ -n "$TERRITORY" ]; then
         mkdir -p "$OUT/failed" && cp -a -- "$TERRITORY/worker.log" "$OUT/failed/" 2>/dev/null
-        [ -z "$TRACE" ] || cp -a -- "$TRACE" "$OUT/failed/" 2>/dev/null
     fi
     printf 'nothing is taken down: read %s/failed, then take the agent down with take-down.sh\n' "$OUT"
     exit 1
@@ -238,37 +242,25 @@ os.replace(part, path)
 DECLARATION
 }
 
-# The fullness reading after the turn just answered (fullness.py beside this script): it
-# waits, up to FULLNESS_BOUND seconds, until the record holds that turn's close, since the
-# record lags the answer, and reads only ended lines. 0 full enough, 1 not yet; anything
-# else fails the arm, which then names why.
+# The fullness reading after the turn just answered (fullness.py beside this script) read
+# the record, which the agent no longer keeps: it stands retired with the run, so an arm
+# that reached it would fail here, though `--apply` refuses first.
 until_pressure() {
     step "load $LOADS: turns until fullness passes four-fifths of capacity, then one under pressure (at most $PRESSURE_MOST)"
-    printf '   after each turn: python3 -I %s/fullness.py <trace> t-<n> %s, waiting for the turn'"'"'s close\n' "$HERE" "$FULLNESS_BOUND"
+    printf '   after each turn: the fullness reading of the record (fullness.py), retired until Weaver Web exports a run record\n'
     if [ "$APPLY" != 1 ]; then
         printf '   each a turn as above, then the reading; then one turn more\n'
         return 0
     fi
-    local n=0 said
-    while :; do
-        python3 -I "$HERE/fullness.py" "$TRACE" "t-$TURN_IN_LOAD" "$FULLNESS_BOUND"; said=$?
-        case $said in
-            0) break ;;
-            1) ;;
-            *) fail "the fullness reading after turn t-$TURN_IN_LOAD of load $LOADS (exit $said)" ;;
-        esac
-        n=$((n + 1)); [ "$n" -le "$PRESSURE_MOST" ] || fail "no pressure within $PRESSURE_MOST turns"
-        turn
-    done
-    turn
+    fail "the fullness reading reads the record, which streams to Weaver Web: the run stands retired"
 }
 
 copy_out() {
-    step "the record, worker.log and the save points copied to $OUT, with arm.json"
-    shown cp "<trace>" "<territory>/worker.log" "<territory>/save-points/*.save-point" "$OUT"
+    step "worker.log and the save points copied to $OUT, with arm.json"
+    shown cp "<territory>/worker.log" "<territory>/save-points/*.save-point" "$OUT"
     [ "$APPLY" = 1 ] || return 0
     mkdir -p "$OUT/save-points" || fail "the copy's folder"
-    cp -- "$TRACE" "$OUT/trace.ndjson" && cp -- "$TERRITORY/worker.log" "$OUT/worker.log" \
+    cp -- "$TERRITORY/worker.log" "$OUT/worker.log" \
         && cp -- "$TERRITORY"/save-points/*.save-point "$OUT/save-points/" || fail "the copy"
     python3 -I - "$OUT/arm.json" "$ARM" "$AGENT" "$LOADS" "$TURNS_TO_LOOP" "$WIRES_SHA" <<'ARMJSON' || fail "arm.json"
 import json, sys
@@ -278,13 +270,14 @@ if sha:
     meta["wires_sha256"] = sha
 json.dump(meta, open(out, "w"))
 ARMJSON
-    (cd "$OUT" && sha256sum trace.ndjson worker.log save-points/* >SHA256SUMS) || fail "the sums"
+    (cd "$OUT" && sha256sum worker.log save-points/* >SHA256SUMS) || fail "the sums"
 }
 
 # ---------------------------------------------------------------- the arm
 printf 'identity run, %s arm, agent %s%s: %s\n' "$ARM" "$AGENT" "${WIRES_SHA:+, wire file $WIRES_SHA}" \
     "$([ "$APPLY" = 1 ] && echo acting || echo 'plan only (--apply acts)')"
 if [ "$APPLY" = 1 ]; then
+    die "the identity run stands retired until Weaver Web exports a run record: its fullness reading and compare.py read the record, which now streams to Weaver Web, and the agent keeps no trace file"
     # create-agent.sh refuses --root-operator through sudo from another account, so the
     # arm refuses it first, in its words, before anything is touched.
     [ -z "${SUDO_USER:-}" ] || [ "$SUDO_USER" = root ] \
@@ -304,8 +297,6 @@ act "$DEPLOY/create-agent.sh" "$AGENT" --engine sqlite --artifact "$ARTIFACT" \
     || fail "create-agent.sh"
 if [ "$APPLY" = 1 ]; then
     TERRITORY=$(tr -d '[:space:]' <"$BASE/$AGENT/territory") || fail "the root names no territory"
-    TRACE=$(python3 -I -c 'import sys, tomllib; print(tomllib.load(open(sys.argv[1], "rb"))["trace-sink"]["path"])' \
-        "$TERRITORY/agent.toml") || fail "the declaration names no trace sink"
 fi
 
 step "admit the operator's uid at the gate, for the seeding turn"

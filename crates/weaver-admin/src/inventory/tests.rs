@@ -378,11 +378,11 @@ fn an_unreadable_group_is_not_read_as_a_contradiction() {
 #[test]
 fn a_diagnostic_declaration_meets_the_group_check_too() {
     let root = scratch("diagnostic-group");
-    let sink_dir = root.join("sink");
-    std::fs::create_dir_all(&sink_dir).expect("sink dir");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
     let home = root.join("home");
     std::fs::create_dir_all(&home).expect("home");
-    std::fs::set_permissions(&sink_dir, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o700)).expect("mode");
     let name = AgentName("karl".into());
     let bound = boundary(&home, 65533);
 
@@ -391,7 +391,7 @@ fn a_diagnostic_declaration_meets_the_group_check_too() {
     // so nothing but the group can refuse it.
     let source = format!(
         "binding-kind = \"diagnostic\"\n{}",
-        config_source(&sink_dir).replace(
+        config_source().replace(
             concat!(
                 "[gate-instruction.access-rule]\n",
                 "allowed-uids = [0]\n",
@@ -443,11 +443,11 @@ fn a_rule_the_mode_would_defeat_refuses_at_the_inventory() {
         return;
     }
     let root = scratch("reach");
-    let sink_dir = root.join("sink");
-    std::fs::create_dir_all(&sink_dir).expect("sink dir");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
     let home = root.join("home");
     std::fs::create_dir_all(&home).expect("home");
-    std::fs::set_permissions(&sink_dir, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o700)).expect("mode");
     let name = AgentName("karl".into());
     let bound = boundary(&home, 65533);
 
@@ -458,8 +458,8 @@ fn a_rule_the_mode_would_defeat_refuses_at_the_inventory() {
         gid: u32::MAX - 1,
         members: Vec::new(),
     };
-    let source = config_source(&sink_dir)
-        .replace("allowed-uids = [0]\n", &format!("allowed-uids = [{me}]\n"));
+    let source =
+        config_source().replace("allowed-uids = [0]\n", &format!("allowed-uids = [{me}]\n"));
     let refused = take_inventory_against(&name, &source, &bound, Some(&group));
     assert!(
         matches!(refused, Err(LifecycleRefusal::BoundaryUnverified)),
@@ -533,15 +533,15 @@ fn a_gate_group_that_defeats_the_door_refuses_at_the_inventory() {
 
     // The wiring: the same groups through the whole walk.
     let root = scratch("door-defeat");
-    let sink_dir = root.join("sink");
-    std::fs::create_dir_all(&sink_dir).expect("sink dir");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
     let home = root.join("home");
     std::fs::create_dir_all(&home).expect("home");
-    std::fs::set_permissions(&sink_dir, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o700)).expect("mode");
     let name = AgentName("karl".into());
     let mut bound = boundary(&home, 65533);
     bound.agent_gids = agent_gids.to_vec();
-    let source = config_source(&sink_dir);
+    let source = config_source();
     for (case, defeating) in [
         ("root's gid", &roots),
         ("the agent a member", &holds),
@@ -584,6 +584,10 @@ fn boundary(home: &std::path::Path, agent_uid: u32) -> Boundary {
         // that the agent holds no membership reaching this directory.
         agent_gids: vec![65533],
         home: home.to_path_buf(),
+        // **The fixtures stand the territory beside the home**, at
+        // `territory`, the directory whose denial and custody the inventory
+        // judges.
+        territory: home.with_file_name("territory"),
         // The fixtures elect no store, which resolves to the embedded
         // engine and so requires a member binary: this process's own
         // stands in for it, present on every box the suite runs on.
@@ -607,39 +611,31 @@ fn boundary(home: &std::path::Path, agent_uid: u32) -> Boundary {
 /// that uid in it - the suite reading one box's provisioning as a
 /// property of the code. A test that wants the check judging something
 /// writes its own rule.
-fn config_source(sink_dir: &std::path::Path) -> String {
-    format!(
-        concat!(
-            "session = \"s-1\"\n",
-            "tool-set = []\n",
-            "\n",
-            "[spu-instruction.decoder]\n",
-            "residual-readout-election = false\n",
-            "tunable-values = {{}}\n",
-            "\n",
-            "[spu-instruction.decoder.model-binding]\n",
-            "artifact = \"qwen3-4b-instruct\"\n",
-            "devices = [0]\n",
-            "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
-            "file-type = \"bf16\"\n",
-            "\n",
-            "[gate-instruction.access-rule]\n",
-            "allowed-uids = [0]\n",
-            "allowed-gids = []\n",
-            "denied-uids = [1701]\n",
-            "\n",
-            "[trace-sink]\n",
-            "kind = \"file\"\n",
-            "path = \"{}/trace.ndjson\"\n",
-            "create = true\n"
-        ),
-        sink_dir.display()
-    )
+fn config_source() -> String {
+    String::from(concat!(
+        "session = \"s-1\"\n",
+        "tool-set = []\n",
+        "\n",
+        "[spu-instruction.decoder]\n",
+        "residual-readout-election = false\n",
+        "tunable-values = {}\n",
+        "\n",
+        "[spu-instruction.decoder.model-binding]\n",
+        "artifact = \"qwen3-4b-instruct\"\n",
+        "devices = [0]\n",
+        "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+        "file-type = \"bf16\"\n",
+        "\n",
+        "[gate-instruction.access-rule]\n",
+        "allowed-uids = [0]\n",
+        "allowed-gids = []\n",
+        "denied-uids = [1701]\n",
+    ))
 }
 
 /// The fixture with a store election appended, the rest unchanged.
-fn config_source_electing(sink_dir: &std::path::Path, store: &str) -> String {
-    format!("{}\n[state-store]\n{store}", config_source(sink_dir))
+fn config_source_electing(store: &str) -> String {
+    format!("{}\n[state-store]\n{store}", config_source())
 }
 
 /// **The store election's declaration half**, per `weaver-admin-Spec`
@@ -676,7 +672,7 @@ fn the_store_election_is_judged_before_the_box() {
         ("engine = \"postgres\"\n", "state-store.engine"),
     ];
     for (store, field) in cases {
-        let source = config_source_electing(&home, store);
+        let source = config_source_electing(store);
         let refused = take_inventory(&name, &source, &boundary);
         match refused {
             Err(LifecycleRefusal::ConfigInvalid { field: Some(ref f) }) if f.0 == field => {}
@@ -688,7 +684,7 @@ fn the_store_election_is_judged_before_the_box() {
 
 /// **Every agent requires the member's binary**,
 /// `BoundaryUnverified`. Perturbation: drop the binary check and the first
-/// case passes the inventory or fails later on the sink instead.
+/// case passes the inventory.
 #[test]
 fn every_agent_requires_the_member() {
     let name = AgentName("alpha".into());
@@ -698,16 +694,16 @@ fn every_agent_requires_the_member() {
     let _ = std::fs::remove_dir_all(&root);
     let home = root.join("home");
     std::fs::create_dir_all(&home).expect("home");
-    let sink_dir = root.join("sink");
-    std::fs::create_dir_all(&sink_dir).expect("sink");
-    // The sink is admin's, mode-locked, so the walks before the store's
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
+    // The territory is admin's, mode-locked, so the walks before the store's
     // pass and the store's own is what refuses.
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&sink_dir, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o700)).expect("mode");
 
     let mut without_binary = boundary(&home, 65533);
     without_binary.member_binary = None;
-    let embedded = config_source(&sink_dir);
+    let embedded = config_source();
     assert!(
         matches!(
             take_inventory(&name, &embedded, &without_binary),
@@ -715,7 +711,7 @@ fn every_agent_requires_the_member() {
         ),
         "an absent election is the embedded engine and requires the member"
     );
-    let declined = config_source_electing(&sink_dir, "engine = \"none\"\n");
+    let declined = config_source_electing("engine = \"none\"\n");
     assert!(
         matches!(
             take_inventory(&name, &declined, &boundary(&home, 65533)),
@@ -752,16 +748,16 @@ fn every_agent_requires_the_members_own_account() {
         std::env::temp_dir().join(format!("wt-member-account-{}", std::process::id())),
     );
     let _ = std::fs::remove_dir_all(&root);
-    let sink_dir = root.join("sink");
-    std::fs::create_dir_all(&sink_dir).expect("sink");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
     // Admin's own, mode-locked, so the walks ahead of the store's pass
     // and the store's own is what refuses.
     use std::os::unix::fs::PermissionsExt;
-    std::fs::set_permissions(&sink_dir, std::fs::Permissions::from_mode(0o700)).expect("mode");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o700)).expect("mode");
 
-    let mut unprovisioned = boundary(&sink_dir, 65533);
+    let mut unprovisioned = boundary(&territory, 65533);
     unprovisioned.member_account = None;
-    let embedded = config_source(&sink_dir);
+    let embedded = config_source();
     assert!(
         matches!(
             take_inventory(&name, &embedded, &unprovisioned),
@@ -770,18 +766,18 @@ fn every_agent_requires_the_members_own_account() {
         "an absent election is the embedded engine and requires the account"
     );
     assert!(
-        take_inventory(&name, &embedded, &boundary(&sink_dir, 65533)).is_ok(),
+        take_inventory(&name, &embedded, &boundary(&territory, 65533)).is_ok(),
         "and a box carrying the account passes, so the refusal is the account's"
     );
     // **The inventory carries the box's account**, which every agent
     // stands its member under.
-    let provisioned = boundary(&sink_dir, 65533);
+    let provisioned = boundary(&territory, 65533);
     let report = take_inventory(&name, &embedded, &provisioned).expect("sqlite reads");
     assert_eq!(Some(report.member_account), provisioned.member_account);
     // **The account's primary group must be the state group, and not
     // gid 0** (#99 area 2, K1). Perturbation: drop the comparison and
     // both pass the inventory.
-    let mut apart = boundary(&sink_dir, 65533);
+    let mut apart = boundary(&territory, 65533);
     apart.member_group = apart.member_group.map(|gid| gid.wrapping_add(1));
     assert!(
         matches!(
@@ -790,13 +786,13 @@ fn every_agent_requires_the_members_own_account() {
         ),
         "a primary group other than the state group refuses"
     );
-    let mut unresolved = boundary(&sink_dir, 65533);
+    let mut unresolved = boundary(&territory, 65533);
     unresolved.member_group = None;
     assert!(
         take_inventory(&name, &embedded, &unresolved).is_err(),
         "a state group that does not resolve refuses"
     );
-    let mut rooted = boundary(&sink_dir, 65533);
+    let mut rooted = boundary(&territory, 65533);
     rooted.member_account = Some(MemberAccount { uid: 65533, gid: 0 });
     rooted.member_group = Some(0);
     assert!(
@@ -979,7 +975,7 @@ fn a_kind_gate_disagreement_refuses_at_the_inventory() {
     let bound = boundary(&root.join("absent-home"), 65533);
 
     // Diagnostic, carrying the instruction its kind excludes.
-    let source = format!("binding-kind = \"diagnostic\"\n{}", config_source(&root));
+    let source = format!("binding-kind = \"diagnostic\"\n{}", config_source());
     let refused = take_inventory(&name, &source, &bound);
     assert!(
         matches!(
@@ -990,7 +986,7 @@ fn a_kind_gate_disagreement_refuses_at_the_inventory() {
     );
 
     // Serving, with the instruction its kind requires removed.
-    let source = config_source(&root).replace(
+    let source = config_source().replace(
         concat!(
             "[gate-instruction.access-rule]\n",
             "allowed-uids = [0]\n",
@@ -1026,15 +1022,11 @@ fn a_declaration_granting_the_permission_refuses_at_the_inventory() {
     let name = AgentName("alpha".to_string());
     let bound = boundary(&root.join("absent-home"), 65533);
 
-    let source = config_source(&root).replace(
+    let source = config_source().replace(
         "residual-readout-election = false\n",
         "residual-readout-election = false\nrefeed-permission = true\n",
     );
-    assert_ne!(
-        source,
-        config_source(&root),
-        "the grant landed in the source"
-    );
+    assert_ne!(source, config_source(), "the grant landed in the source");
     let refused = take_inventory(&name, &source, &bound);
     assert!(
         matches!(
@@ -1045,7 +1037,7 @@ fn a_declaration_granting_the_permission_refuses_at_the_inventory() {
         "the granting declaration refuses naming the field: {refused:?}"
     );
     // The sibling, on the same terms.
-    let source = config_source(&root).replace(
+    let source = config_source().replace(
         "residual-readout-election = false\n",
         "residual-readout-election = false\ncolumn-permission = true\n",
     );
@@ -1061,17 +1053,18 @@ fn a_declaration_granting_the_permission_refuses_at_the_inventory() {
     let _ = std::fs::remove_dir_all(&root);
 }
 
-/// **The second walk: the agent reaches the sink by path.** The
-/// containing directory must deny the agent uid the search bit, so the
-/// kernel refuses the lookup before any mode on the file is consulted.
+/// **The second walk: the agent reaches its territory by path**
+/// (`weaver-admin-Spec` section 10). The territory must deny the agent uid
+/// the search bit, so the kernel refuses the lookup before any mode on a
+/// file is consulted.
 ///
 /// Perturbation: remove the traversal check from the inventory and the
 /// world-searchable boundary loads. Watched under exactly that removal.
 #[test]
-fn a_traversable_sink_directory_refuses_the_load() {
+fn a_traversable_territory_refuses_the_load() {
     let root = scratch("traverse");
-    let sink_dir = root.join("sink");
-    std::fs::create_dir_all(&sink_dir).expect("sink dir");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
     let home = root.join("home");
     std::fs::create_dir_all(&home).expect("home");
     let name = AgentName("alpha".to_string());
@@ -1079,17 +1072,17 @@ fn a_traversable_sink_directory_refuses_the_load() {
     let bound = boundary(&home, 65533);
 
     // World-searchable: the kernel would let the agent traverse.
-    std::fs::set_permissions(&sink_dir, std::fs::Permissions::from_mode(0o755)).expect("mode");
-    let refused = take_inventory(&name, &config_source(&sink_dir), &bound);
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o755)).expect("mode");
+    let refused = take_inventory(&name, &config_source(), &bound);
     assert!(
         matches!(refused, Err(LifecycleRefusal::BoundaryUnverified)),
-        "a traversable sink directory refuses, got {refused:?}"
+        "a traversable territory refuses, got {refused:?}"
     );
 
     // Admin-owned and unsearchable by anyone else: the boundary the
     // operator is required to draw.
-    std::fs::set_permissions(&sink_dir, std::fs::Permissions::from_mode(0o750)).expect("mode");
-    let admitted = take_inventory(&name, &config_source(&sink_dir), &bound);
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o750)).expect("mode");
+    let admitted = take_inventory(&name, &config_source(), &bound);
     assert!(
         admitted.is_ok(),
         "an unsearchable boundary admits: {admitted:?}"
@@ -1108,7 +1101,7 @@ fn unresolvable_and_agent_owned_directories_are_not_boundaries() {
     let bound = boundary(&root, nix::unistd::getuid().as_raw());
     assert!(
         agent_can_traverse(std::path::Path::new(""), &bound),
-        "a relative sink path's empty parent is no evidence of a boundary"
+        "a relative path is no evidence of a boundary"
     );
     // This process owns the scratch directory, so presenting our own uid as
     // the agent's is how the test presents the ownership case.
@@ -1124,15 +1117,15 @@ fn unresolvable_and_agent_owned_directories_are_not_boundaries() {
     let _ = std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o700));
 }
 
-/// **The sink boundary has two halves and neither implies the other.** A
-/// directory owned by a third principal at mode 0700 denies the agent its
-/// traversal and still defeats custody, because that owner controls the
-/// file admin opened.
+/// **The territory's boundary has two halves and neither implies the
+/// other.** A directory owned by a third principal at mode 0700 denies the
+/// agent its traversal and still defeats custody, because that owner
+/// controls what the directory holds.
 ///
 /// Perturbation: drop the custody check from the inventory and the
 /// third-party case loads. Watched under exactly that removal.
 #[test]
-fn a_third_party_owned_sink_directory_refuses_the_load() {
+fn a_third_party_owned_territory_refuses_the_load() {
     // **Unreachable as root, and skipped rather than asserted anyway.**
     // A directory this test creates is owned by whoever runs it, and the
     // custody check admits root by name, so under root the third-party
@@ -1141,15 +1134,15 @@ fn a_third_party_owned_sink_directory_refuses_the_load() {
     // rather than on the check.
     if nix::unistd::getuid().is_root() {
         diag!(
-            "SKIP a_third_party_owned_sink_directory_refuses_the_load: run as root, \
+            "SKIP a_third_party_owned_territory_refuses_the_load: run as root, \
                  so a created directory is root-owned and holds custody by name"
         );
         return;
     }
     let root = scratch("custody");
-    let sink_dir = root.join("sink");
-    std::fs::create_dir_all(&sink_dir).expect("sink dir");
-    std::fs::set_permissions(&sink_dir, std::fs::Permissions::from_mode(0o750)).expect("mode");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o750)).expect("mode");
     let home = root.join("home");
     std::fs::create_dir_all(&home).expect("home");
     let name = AgentName("alpha".to_string());
@@ -1158,7 +1151,7 @@ fn a_third_party_owned_sink_directory_refuses_the_load() {
     // is admitted: the denial half already passes at 0750.
     let held = boundary(&home, 65533);
     assert!(
-        take_inventory(&name, &config_source(&sink_dir), &held).is_ok(),
+        take_inventory(&name, &config_source(), &held).is_ok(),
         "an admin-owned directory holds custody"
     );
 
@@ -1171,6 +1164,7 @@ fn a_third_party_owned_sink_directory_refuses_the_load() {
         admin_uid: 65532,
         agent_gids: vec![65531],
         home: home.clone(),
+        territory: territory.clone(),
         member_binary: Some(std::path::PathBuf::from("/proc/self/exe")),
         member_account: Some(MemberAccount {
             uid: nix::unistd::getuid().as_raw(),
@@ -1179,10 +1173,10 @@ fn a_third_party_owned_sink_directory_refuses_the_load() {
         member_group: Some(nix::unistd::getgid().as_raw()),
     };
     assert!(
-        !agent_can_traverse(&sink_dir, &third_party),
+        !agent_can_traverse(&territory, &third_party),
         "the denial half still passes, which is what makes this case reachable"
     );
-    let refused = take_inventory(&name, &config_source(&sink_dir), &third_party);
+    let refused = take_inventory(&name, &config_source(), &third_party);
     assert!(
         matches!(refused, Err(LifecycleRefusal::BoundaryUnverified)),
         "a directory a third principal owns refuses the load, got {refused:?}"
@@ -1201,16 +1195,16 @@ fn a_third_party_owned_sink_directory_refuses_the_load() {
 #[test]
 fn a_declaration_carrying_restore_refuses_at_the_inventory() {
     let root = scratch("restore");
-    let sink_dir = root.join("sink");
-    std::fs::create_dir_all(&sink_dir).expect("sink dir");
-    std::fs::set_permissions(&sink_dir, std::fs::Permissions::from_mode(0o750)).expect("mode");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o750)).expect("mode");
     let home = root.join("home");
     std::fs::create_dir_all(&home).expect("home");
     let name = AgentName("alpha".into());
     let bound = boundary(&home, 65533);
     let source = format!(
         "{}\n[restore]\nsave-point = \"20261006T000000Z-ab.save-point\"\n",
-        config_source(&sink_dir)
+        config_source()
     );
     let refused = take_inventory(&name, &source, &bound);
     assert!(
@@ -1219,7 +1213,7 @@ fn a_declaration_carrying_restore_refuses_at_the_inventory() {
     );
     let record = format!(
         "{}\n[restore]\nrecord = \"{}\"\n",
-        config_source(&sink_dir),
+        config_source(),
         root.join("s-1.ndjson").display()
     );
     let refused = take_inventory(&name, &record, &bound);
@@ -1227,6 +1221,50 @@ fn a_declaration_carrying_restore_refuses_at_the_inventory() {
         matches!(refused, Err(LifecycleRefusal::ConfigInvalid { field: Some(ref f) }) if f.0 == "restore"),
         "the record form refuses by name, got {refused:?}"
     );
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+/// **A declaration naming `trace-sink` refuses at the inventory**, per
+/// `weaver-types-Spec` section 2 and `weaver-admin-Spec` section 5 on the
+/// operator's approval of 2026-12-17: the trace is no file on the agent's
+/// machine, and the parse's `UnknownField` naming `trace-sink` is admin's
+/// `ConfigInvalid` naming it, in each of the three kinds the sink took, as a
+/// retired `[restore]` is.
+///
+/// Perturbation: give the declaration back an optional `trace-sink` and
+/// every case admits.
+#[test]
+fn a_declaration_naming_trace_sink_refuses_at_the_inventory() {
+    let root = scratch("trace-sink");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o750)).expect("mode");
+    let home = root.join("home");
+    std::fs::create_dir_all(&home).expect("home");
+    let name = AgentName("alpha".into());
+    let bound = boundary(&home, 65533);
+    assert!(
+        take_inventory(&name, &config_source(), &bound).is_ok(),
+        "the declaration without it admits"
+    );
+    for sink in [
+        format!(
+            "kind = \"file\"\npath = \"{}/trace.ndjson\"\ncreate = true\n",
+            territory.display()
+        ),
+        format!(
+            "kind = \"pipe\"\npath = \"{}/trace.pipe\"\ncreate = false\n",
+            territory.display()
+        ),
+        "kind = \"socket\"\npath = \"/run/trace.sock\"\n".to_string(),
+    ] {
+        let source = format!("{}\n[trace-sink]\n{sink}", config_source());
+        let refused = take_inventory(&name, &source, &bound);
+        assert!(
+            matches!(refused, Err(LifecycleRefusal::ConfigInvalid { field: Some(ref f) }) if f.0 == "trace-sink"),
+            "{sink}: refuses by name, got {refused:?}"
+        );
+    }
     let _ = std::fs::remove_dir_all(&root);
 }
 
@@ -1243,16 +1281,12 @@ fn a_declaration_carrying_restore_refuses_at_the_inventory() {
 #[test]
 fn the_inventory_repairs_nothing() {
     let root = scratch("repair");
-    let sink_dir = root.join("sink");
-    std::fs::create_dir_all(&sink_dir).expect("sink dir");
-    std::fs::set_permissions(&sink_dir, std::fs::Permissions::from_mode(0o750)).expect("mode");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o750)).expect("mode");
     let absent_home = root.join("no-such-home");
     let bound = boundary(&absent_home, 65533);
-    let refused = take_inventory(
-        &AgentName("alpha".into()),
-        &config_source(&sink_dir),
-        &bound,
-    );
+    let refused = take_inventory(&AgentName("alpha".into()), &config_source(), &bound);
     assert!(matches!(refused, Err(LifecycleRefusal::BoundaryUnverified)));
     assert!(!absent_home.exists(), "nothing was built");
 }
@@ -1270,15 +1304,15 @@ fn the_inventory_repairs_nothing() {
 #[test]
 fn the_artifact_is_named_here_and_resolved_at_admission() {
     let root = scratch("artifact");
-    let sink_dir = root.join("sink");
-    std::fs::create_dir_all(&sink_dir).expect("sink dir");
-    std::fs::set_permissions(&sink_dir, std::fs::Permissions::from_mode(0o750)).expect("mode");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o750)).expect("mode");
     let home = root.join("home");
     std::fs::create_dir_all(&home).expect("home");
     let name = AgentName("alpha".into());
     let bound = boundary(&home, 65533);
 
-    let absent = config_source(&sink_dir).replace(
+    let absent = config_source().replace(
         "artifact = \"qwen3-4b-instruct\"",
         "artifact = \"/no/such/directory/model.gguf\"",
     );
@@ -1288,8 +1322,7 @@ fn the_artifact_is_named_here_and_resolved_at_admission() {
         "an absent artifact path is the SPU's to refuse, got {admitted:?}"
     );
 
-    let unnamed =
-        config_source(&sink_dir).replace("artifact = \"qwen3-4b-instruct\"", "artifact = \"\"");
+    let unnamed = config_source().replace("artifact = \"qwen3-4b-instruct\"", "artifact = \"\"");
     let refused = take_inventory(&name, &unnamed, &bound);
     match refused {
         Err(LifecycleRefusal::ConfigInvalid { field: Some(ref f) })
@@ -1310,9 +1343,9 @@ fn the_artifact_is_named_here_and_resolved_at_admission() {
 #[test]
 fn the_adapter_artifact_is_named_here_and_resolved_at_admission() {
     let root = scratch("adapter-artifact");
-    let sink_dir = root.join("sink");
-    std::fs::create_dir_all(&sink_dir).expect("sink dir");
-    std::fs::set_permissions(&sink_dir, std::fs::Permissions::from_mode(0o750)).expect("mode");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o750)).expect("mode");
     let home = root.join("home");
     std::fs::create_dir_all(&home).expect("home");
     let name = AgentName("alpha".into());
@@ -1324,7 +1357,7 @@ fn the_adapter_artifact_is_named_here_and_resolved_at_admission() {
              sha256 = \"{}\"\n\
              base-blake3 = \"{}\"\n\
              scale = 1.0\n",
-            config_source(&sink_dir),
+            config_source(),
             "a".repeat(64),
             "b".repeat(64)
         )
@@ -1361,14 +1394,14 @@ fn the_adapter_artifact_is_named_here_and_resolved_at_admission() {
 #[test]
 fn a_declaration_electing_the_shell_passes_the_inventory() {
     let root = scratch("shell-elected");
-    let sink_dir = root.join("sink");
-    std::fs::create_dir_all(&sink_dir).expect("sink dir");
-    std::fs::set_permissions(&sink_dir, std::fs::Permissions::from_mode(0o750)).expect("mode");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o750)).expect("mode");
     let home = root.join("home");
     std::fs::create_dir_all(&home).expect("home");
     let name = AgentName("alpha".to_string());
     let bound = boundary(&home, 65533);
-    let elected = config_source(&sink_dir).replace("tool-set = []", "tool-set = [\"sh\"]");
+    let elected = config_source().replace("tool-set = []", "tool-set = [\"sh\"]");
     let inventory = take_inventory(&name, &elected, &bound).expect("the election passes");
     assert_eq!(
         inventory.config.tool_set,

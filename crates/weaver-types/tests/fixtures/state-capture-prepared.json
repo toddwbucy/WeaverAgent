@@ -8,9 +8,9 @@
     "kind": "save_point_prepared",
     "body": {
       "capture_id": "1",
-      "artifact_id": "00000000000000000002-eb0bafb099674936690ae6f071fad59ec808dcf90245dad9f52fc30a136d437e",
+      "artifact_id": "00000000000000000002-b8c9c8524d2de11a2ebae882879ef1474eb06b44b59986ad1dd40f44ce0325c3",
       "dump_sha256": "578de0b2110495503bc6c8fb906fa4244692bbab06cdbd938ac360884ad22d5c",
-      "config_sha256": "eb0bafb099674936690ae6f071fad59ec808dcf90245dad9f52fc30a136d437e"
+      "config_sha256": "b8c9c8524d2de11a2ebae882879ef1474eb06b44b59986ad1dd40f44ce0325c3"
     }
   }
 }

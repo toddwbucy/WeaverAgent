@@ -28,9 +28,13 @@
 #  8. The agent's /tmp entries, chosen by owner among its accounts, never by name alone.
 #  9. The home's quota limit, where the drive keeps project quotas and the agent's
 #     folder carries the agent's uid as its project.
-# 10. The accounts: weaver-NAME with its home, weaver-NAME-state, weaver-NAME-relay.
-# 11. The groups: weaver-NAME, -state, -trace, -admin and -gate, which the gate connector
-#     joins as a supplementary member, so groupdel takes it.
+# 10. The accounts: weaver-NAME with its home, weaver-NAME-state, and weaver-NAME-relay
+#     where it stands.
+# 11. The groups: weaver-NAME, -state, -admin and -gate, which the gate connector joins
+#     as a supplementary member, so groupdel takes it, and -trace where it stands.
+#     The relay account and the trace group stand only for an agent laid before the
+#     trace streamed to Weaver Web; each is removed by name where it stands and skipped
+#     where it does not, as decommission.sh's sweep takes them.
 # 12. The agent's folder <agent-directory>/NAME/, by rmdir, so it must stand empty.
 #
 # Each folder is removed with --one-file-system, so a mount inside it is left and the
@@ -67,6 +71,7 @@ BASE=${WEAVER_ADMIN_CONFIG:-/etc/weaver/admin}
 STACK=${WEAVER_STACK_RECORD:-/etc/weaver/stack}
 OWN=/etc/weaver/$NAME
 SUDO_RULE=/etc/sudoers.d/weaver-$NAME
+# The -relay account and the -trace group are an earlier agent's, removed where they stand.
 ACCOUNTS=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-relay")
 GROUPS_OF=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-trace" "weaver-$NAME-admin" "weaver-$NAME-gate")
 

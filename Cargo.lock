@@ -1888,6 +1888,7 @@ name = "weaver-gate"
 version = "0.1.0"
 dependencies = [
  "nix",
+ "serde",
  "serde_json",
  "weaver-types",
 ]

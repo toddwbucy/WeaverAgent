@@ -1957,8 +1957,11 @@ leave among them, is heard as before. **A graceful leave's wind-down turn may be
 while held**: it is the leave's, not new work from the world, and its records wait only
 at the full buffer, under the leave's shared deadline (section 6), so a hold never stops
 an unload. A line that is neither, or that does not parse, is a `fault` record and
-changes nothing. The sink's end, read as the service closing it, changes nothing here
-either: the next record's write fails, and the latch below ends service. **A turn waits
+changes nothing. The sink's end, read as the service closing it, changes nothing while
+the flag is clear: the next record's write fails, and the latch below ends service.
+**Where the flag is set when the sink ends, service ends at the end itself**, as a
+latched record ends it, since no `go` can follow and a held run writes no record that
+would meet the latch. **A turn waits
 on the record at two points and no others**: before it begins, while the service holds
 the agent (`hold` until `go`), and inside it, at a record's submit, only where the
 service has stopped reading past its full buffer and the recorder's queue has filled

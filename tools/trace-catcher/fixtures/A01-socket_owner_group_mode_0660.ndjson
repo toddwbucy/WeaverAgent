@@ -1,0 +1,2 @@
+{"row":"A01","name":"socket_owner_group_mode_0660","clauses":"8.1 the socket","instance":null,"kernel":"7.3.9-300.fc45.x86_64","stand_ins":{"libcuda.so.1":"f59ebcc097cc12e9e85e3cac79bc0a0426fd4701aed387f3dde5283237b67b8c","nvidia-smi":"d022922513eb4cef7d5f5bcd4f4429fa0a5e481c029570e81f2210ad9eba107e"}}
+{"t_ms":0,"conn":null,"dir":"note","text":"the socket: a socket, owner weaver-admin, group weaver-admincon, 0660"}

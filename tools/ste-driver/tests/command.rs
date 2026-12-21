@@ -124,6 +124,8 @@ fn command_argument_guards_report_their_own_refusal_before_file_access() {
             vec!["evaluate", "--config", "a", "--output", "--help"],
             "missing command option value",
         ),
+        (vec!["evaluate", "--trace", "t"], "unknown command option"),
+        (vec!["evaluate", "--journal", "j"], "unknown command option"),
     ];
     for (args, reason) in cases {
         let result = Command::new(env!("CARGO_BIN_EXE_weaver-ste-driver"))
@@ -328,4 +330,34 @@ fn command_runs_the_pinned_checker_through_a_synthetic_gate() {
     assert_eq!(summary["transport_stopped_count"], 1);
     assert!(!void.join("output.jsonl").exists());
     assert!(void.join("summary.json").is_file());
+}
+
+/// **The trace report stands retired** until Weaver Web exports a run record:
+/// the driver reads no trace file, so `trace-report` is no command and the
+/// help names none. Perturbation: put the command back and both fail.
+#[test]
+fn the_retired_trace_report_is_no_command() {
+    let binary = env!("CARGO_BIN_EXE_weaver-ste-driver");
+    let help = Command::new(binary).arg("--help").output().unwrap();
+    assert!(help.status.success());
+    assert!(!String::from_utf8_lossy(&help.stdout).contains("trace-report"));
+    let result = Command::new(binary)
+        .args([
+            "trace-report",
+            "--trace",
+            "t",
+            "--journal",
+            "j",
+            "--output",
+            "o",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(1));
+    assert!(result.stdout.is_empty());
+    assert!(
+        String::from_utf8_lossy(&result.stderr)
+            .starts_with("STE driver: weaver-ste-driver evaluate"),
+        "{result:?}"
+    );
 }

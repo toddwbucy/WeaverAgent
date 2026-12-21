@@ -102,9 +102,14 @@ struct WriterState {
     peak: usize,
 }
 
-/// The stream writer: one thread, one descriptor, whole events only. A short
-/// write is retried to completion rather than reported as success, which
-/// `write_all` carries.
+/// The stream writer: one thread, one descriptor, whole events only. The
+/// descriptor is a connected socket into the weaver-admin service's intake
+/// (`weaver-trace-Spec` section 6), and the writer hands it one whole line,
+/// its terminator included, per write. A short write is retried to
+/// completion rather than reported as success, which `write_all` carries. The
+/// writer only writes: the service's flow lines on the same socket are the
+/// harness's to read. A service that stops or dies fails the next write with
+/// `EPIPE`, the process ignoring `SIGPIPE` as Rust's runtime leaves it.
 type QueueItem = (Sequence, Line);
 
 struct Writer {
@@ -366,9 +371,10 @@ pub enum TurnlessWrites {
 impl Recorder {
     /// The crate's one constructor and its one receive site. It accepts an
     /// `OwnedFd` and nothing that could name a path, and it takes no flag
-    /// argument about the file: close-on-exec is supplied by the harness at
-    /// its own receive, and append-only rides the open file description from
-    /// admin's open. `turnless_writes` is the run's, the harness's from the
+    /// argument about the descriptor: close-on-exec is supplied by the harness
+    /// at its own receive, and the sink is a connected socket, which has no
+    /// seek to forbid, so no append-only flag is owed (`weaver-trace-Spec`
+    /// section 7). `turnless_writes` is the run's, the harness's from the
     /// binding it entered.
     pub fn receive(
         sink: OwnedFd,

@@ -1,0 +1,23 @@
+{"row":"N02","name":"old_position_after_restart_malformed","clauses":"8.5.3 above the next line, 8.5.5","instance":"e4c7864f4a7beae4","kernel":"7.3.9-300.fc45.x86_64","stand_ins":{"libcuda.so.1":"f59ebcc097cc12e9e85e3cac79bc0a0426fd4701aed387f3dde5283237b67b8c","nvidia-smi":"d022922513eb4cef7d5f5bcd4f4429fa0a5e481c029570e81f2210ad9eba107e"}}
+{"t_ms":2,"conn":"c1","dir":"connect"}
+{"t_ms":2,"conn":"c1","dir":"send","len":68,"sha256":"f2a06a713ed1376c0f8b48a2de7cc4181ec95c2bc4565ff9ea9d01efc5d10c56","segments":[{"b64":"eyJ3ZWF2ZXJfYWRtaW4iOnsidmVyc2lvbiI6MTEsInB1cnBvc2UiOiJpbnRha2UiLCJhZ2VudCI6ImN0LW4wMiJ9fQo="}]}
+{"t_ms":2,"conn":"c1","dir":"recv","len":54,"sha256":"593ac540087a9125b05de4c5ca61938421a30ca9ea23386f79e03734f67b51cf","segments":[{"b64":"eyJvcGVuIjp7InZlcnNpb24iOjExLCJpbnN0YW5jZSI6ImU0Yzc4NjRmNGE3YmVhZTQifX0K"}]}
+{"t_ms":2,"conn":"c1","dir":"send","len":13,"sha256":"ecedb76c92501a4359c1a1868d43cf0b9b99ba824e36c463e5fe0bbdce98280b","segments":[{"b64":"eyJjdCI6Im4wMiJ9Cg=="}]}
+{"t_ms":2,"conn":"c1","dir":"close"}
+{"t_ms":4,"conn":"c2","dir":"connect"}
+{"t_ms":4,"conn":"c2","dir":"send","len":67,"sha256":"1fa1465bee32b3fbcdb5f58f9a66c624a08acf46bad6fd18533b1b4c32d9f3a4","segments":[{"b64":"eyJ3ZWF2ZXJfYWRtaW4iOnsidmVyc2lvbiI6MTEsInB1cnBvc2UiOiJ0cmFjZSIsImFnZW50IjoiY3QtbjAyIn19Cg=="}]}
+{"t_ms":4,"conn":"c2","dir":"recv","len":54,"sha256":"593ac540087a9125b05de4c5ca61938421a30ca9ea23386f79e03734f67b51cf","segments":[{"b64":"eyJvcGVuIjp7InZlcnNpb24iOjExLCJpbnN0YW5jZSI6ImU0Yzc4NjRmNGE3YmVhZTQifX0K"}]}
+{"t_ms":4,"conn":"c2","dir":"send","len":17,"sha256":"10996cfb43950dad6c3a91403887829bd1b6c6ab23d2c2e85de9df07ab9e4c33","segments":[{"b64":"eyJmcm9tIjp7Im4iOjF9fQo="}]}
+{"t_ms":4,"conn":"c2","dir":"recv","len":138,"sha256":"ad42914b15071f34c0dd13a7d4127b9b5553e4fef3ce3bbd362b72443c2dc98b","segments":[{"b64":"eyJuIjoxLCJwcmV2IjoiMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMCIsImZlZWQiOnsiYWdlbnQiOiJjdC1uMDIiLCJpbnN0YW5jZSI6ImU0Yzc4NjRmNGE3YmVhZTQifX0K"}]}
+{"t_ms":4,"conn":"c2","dir":"recv","len":158,"sha256":"84cc01309cc2f0076b28e3f307923f8989131b6831a6e71ad873ce6a975bb95f","segments":[{"b64":"eyJuIjoyLCJwcmV2IjoiNmE1MzQ5YjE3NWQ4NzZiY2QzY2ZjNjZlMjA3ODI0M2U3ZDY0OWVmYjJjMjhlNmI0ZTcyMGRjYTBmYjllOGRlZSIsInJ1biI6eyJzdGFydGVkIjoiMjAyNi0xMi0yMFQxMTo0ODo1M1oiLCJvbl9mdWxsIjoiaG9sZCIsImJ1ZmZlciI6NjcxMDg4NjR9fQo="}]}
+{"t_ms":4,"conn":"c2","dir":"recv","len":103,"sha256":"21e79c068f51249d9c22e0f62be8f8ecb3020cc3de910abd294293a8d696aa86","segments":[{"b64":"eyJuIjozLCJwcmV2IjoiOWZjNWFjNGFiNWIxZTJmNzM1OGRiZmNjYzE4ZGEyM2Y3ZTc4OGQxNTFiZTZkZTVhMzg1Yjc5MmU5NWJjYjBiZSIsImV2ZW50Ijp7ImN0IjoibjAyIn19Cg=="}]}
+{"t_ms":4,"conn":"c2","dir":"recv","len":108,"sha256":"9466f5ab07a4d7a0b15476ddd28bdbf829c8951b11f94099fe09ed9f66d18d8e","segments":[{"b64":"eyJuIjo0LCJwcmV2IjoiOGMxNDMzODZiYzhlZGEzNmE3ZjI5ZjYwN2Y5N2M4YjM2ZWYyOTRlNmVmZGNjZmMxMzlmY2NlNWFhZDg0NzE4ZiIsImVuZCI6eyJyZWFzb24iOiJjbG9zZWQifX0K"}]}
+{"t_ms":30033,"conn":null,"dir":"note","text":"the service restarted: instance 984dc01ff64ff16a"}
+{"t_ms":30034,"conn":"c3","dir":"connect"}
+{"t_ms":30035,"conn":"c3","dir":"send","len":67,"sha256":"1fa1465bee32b3fbcdb5f58f9a66c624a08acf46bad6fd18533b1b4c32d9f3a4","segments":[{"b64":"eyJ3ZWF2ZXJfYWRtaW4iOnsidmVyc2lvbiI6MTEsInB1cnBvc2UiOiJ0cmFjZSIsImFnZW50IjoiY3QtbjAyIn19Cg=="}]}
+{"t_ms":30035,"conn":"c3","dir":"recv","len":54,"sha256":"9e6eb4cf29369f222c4cc145c1180dd281c598e6037fff5f9eb10fd1e60a23c3","segments":[{"b64":"eyJvcGVuIjp7InZlcnNpb24iOjExLCJpbnN0YW5jZSI6Ijk4NGRjMDFmZjY0ZmYxNmEifX0K"}]}
+{"t_ms":30035,"conn":"c3","dir":"send","len":17,"sha256":"3322a1d289111d01ec32add604d2242e11b728d867893c766782e41077a92ce9","segments":[{"b64":"eyJmcm9tIjp7Im4iOjV9fQo="}]}
+{"t_ms":30035,"conn":"c3","dir":"recv","len":89,"sha256":"136ead33d35da9aa7b6028e30ed600027aa0ddb3a6cb558dc2a1202a38a250bb","segments":[{"b64":"eyJyZWZ1c2VkIjp7IndvcmQiOiJhc2tfbWFsZm9ybWVkIiwiZGV0YWlsIjoidGhlIGZyb20gaXMgYWJvdmUgdGhlIG5leHQgbGluZSdzIG51bWJlciJ9fQo="}]}
+{"t_ms":30035,"conn":"c3","dir":"eof"}
+{"t_ms":30035,"conn":"c2","dir":"close"}
+{"t_ms":30035,"conn":"c3","dir":"close"}

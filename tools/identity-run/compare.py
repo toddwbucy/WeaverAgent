@@ -2,8 +2,14 @@
 """The identity run's comparison, per `weaver-harness-loop-contract` section 6 and act 2's
 brief (`docs/project/brief-2026-11-26-the-loop-process.md`) section 8.
 
-Standard library alone, outside the agent's runtime. It reads the arms `run-arm.sh`
-copied out and answers one JSON object on standard output:
+**The command stands retired until Weaver Web exports a run record.** The record now
+streams to Weaver Web and the agent keeps no trace file, so no arm holds `trace.ndjson`
+and `run-arm.sh` refuses `--apply`. The command line refuses every invocation, exit 4,
+saying so; the comparison below stays, `run` and `pair` called as a library and tested
+by `test_compare.py`, for an arm folder holding an exported record.
+
+Standard library alone, outside the agent's runtime. It read the arms `run-arm.sh`
+copied out and answered one JSON object on standard output:
 
     compare.py run COMPILED_1 COMPILED_2 WIRES NEGATIVE
     compare.py pair ARM_A ARM_B
@@ -48,10 +54,9 @@ import os
 import sys
 
 IDENTICAL, FAILS, CONTROL_DIFFERS, UNCLEAN, UNREADABLE = 0, 1, 2, 3, 4
-USAGE = """usage:
-    compare.py run COMPILED_1 COMPILED_2 WIRES NEGATIVE
-    compare.py pair ARM_A ARM_B
-"""
+RETIRED = ("compare.py: the identity run stands retired until Weaver Web exports a run "
+           "record: the record now streams to Weaver Web, and the agent keeps no trace file "
+           "for an arm to hold\n")
 VERDICTS = {IDENTICAL: "identical", FAILS: "fails", CONTROL_DIFFERS: "control-differs",
             UNCLEAN: "unclean", UNREADABLE: "unreadable"}
 
@@ -557,15 +562,9 @@ def pair(folders):
 
 
 def main(argv):
-    if len(argv) == 5 and argv[0] == "run":
-        code, body = run(argv[1:])
-    elif len(argv) == 3 and argv[0] == "pair":
-        code, body = pair(argv[1:])
-    else:
-        sys.stderr.write(USAGE)
-        return UNREADABLE
-    sys.stdout.write(json.dumps(body, indent=2, ensure_ascii=True) + "\n")
-    return code
+    """The command line, which stands retired: no arm holds a record to compare."""
+    sys.stderr.write(RETIRED)
+    return UNREADABLE
 
 
 if __name__ == "__main__":

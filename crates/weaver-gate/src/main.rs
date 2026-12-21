@@ -71,7 +71,12 @@ fn main() -> ExitCode {
         // (`weaver-gate-Spec` section 2): a gate without it could run no
         // shell inside the agent's cgroup, so it refuses every directive
         // `BoundaryUnverified`, as for a hygiene set that failed.
-        Ok(channel) => match weaver_gate::tools::cgroup::adopt() {
+        // **At 5, where the runner is granted, the handle on its cgroup**
+        // (`weaver-gate-Spec` section 2), judged as 4 is: one that stands and
+        // is not a cgroup refuses every directive the same way.
+        Ok(channel) => match weaver_gate::tools::cgroup::adopt()
+            .and_then(|()| weaver_gate::tools::cgroup::adopt_runner())
+        {
             Ok(()) => serve(channel),
             Err(fault) => {
                 eprintln!(
@@ -777,12 +782,39 @@ fn dispatch_at(
                 instruction,
                 socket,
                 shell,
-                // The runner's grant is the runner act's gate child's to read
-                // (`weaver-gate-Spec` section 8.2); until it lands the gate
-                // dials no runner.
-                runner: _,
+                runner,
             },
         ) => {
+            // **The runner's grant is judged before the bind** (section 8.2):
+            // its tools one or two of the runner's, each once, and the handle
+            // at 5 standing, or the raise refuses with nothing held.
+            let runner = match runner
+                .clone()
+                .map(weaver_gate::tools::runner::prepare)
+                .transpose()
+            {
+                Ok(runner) => runner,
+                Err(weaver_gate::tools::runner::GrantFault::NoHandle) => {
+                    eprintln!(
+                        "{}",
+                        serde_json::json!({"refusal": "boundary_unverified", "detail": "the raise grants the runner and nothing stood at descriptor 5"})
+                    );
+                    return Dispatched::Answer(Box::new(Payload::Refusal(
+                        LifecycleRefusal::BoundaryUnverified,
+                    )));
+                }
+                Err(weaver_gate::tools::runner::GrantFault::ToolsOutOfShape) => {
+                    eprintln!(
+                        "{}",
+                        serde_json::json!({"refusal": "config_invalid", "detail": "the runner's grant names other than one or two runner tools, each once"})
+                    );
+                    return Dispatched::Answer(Box::new(Payload::Refusal(
+                        LifecycleRefusal::ConfigInvalid {
+                            field: Some(weaver_types::FieldName("tool-set".into())),
+                        },
+                    )));
+                }
+            };
             // **The shell's confinement is built before the bind** (#29,
             // `weaver-gate-Spec` sections 3 and 8.1): where the grant is
             // present, an ABI below the floor, a failed query, or a ruleset
@@ -805,6 +837,9 @@ fn dispatch_at(
                 Ok(hook) => {
                     if let Some(confined) = confined {
                         weaver_gate::tools::grant(confined);
+                    }
+                    if let Some(runner) = runner {
+                        weaver_gate::tools::runner::install(runner);
                     }
                     // Ready is answered only after the bind and listen have
                     // returned, which is what makes ready a fact about the

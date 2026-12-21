@@ -130,7 +130,7 @@ fn elections() -> Payload {
         lineage: None,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
+        boundary: None,
         cause: weaver_trace::Cause { uid: 0 },
         library_path: None,
         state_store: Default::default(),
@@ -650,6 +650,65 @@ fn boundary_derives_after_drain() {
     assert_eq!(b.committed, Some(Sequence(1)));
     assert_eq!(b.queued, 0);
     assert_eq!(b.last_error, None);
+}
+
+/// **Whole events cross the intake's socket** (`weaver-trace-Spec` section
+/// 6): over a connected stream socket standing in for the service, each
+/// record arrives as one whole line, its terminator included, in sequence,
+/// and the writer reads nothing back.
+#[test]
+fn whole_events_cross_a_socket_sink() {
+    use std::io::BufRead as _;
+    let (near, far) = std::os::unix::net::UnixStream::pair().expect("a sink pair");
+    let mut r = Recorder::receive(
+        OwnedFd::from(near),
+        RunRef("r-1".into()),
+        SessionRef("s-1".into()),
+        weaver_trace::TurnlessWrites::Refused,
+    )
+    .expect("receives");
+    r.submit(event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
+        .unwrap();
+    r.drain().unwrap();
+    assert_eq!(r.boundary().committed, Some(Sequence(1)));
+    drop(r);
+    let lines: Vec<String> = std::io::BufReader::new(far)
+        .lines()
+        .map(|line| line.expect("a whole line"))
+        .collect();
+    let kinds: Vec<String> = lines
+        .iter()
+        .map(|line| {
+            let value: serde_json::Value = serde_json::from_str(line).expect("one value");
+            value["kind"].as_str().unwrap_or_default().to_string()
+        })
+        .collect();
+    assert_eq!(kinds, ["load", "turn.started"]);
+}
+
+/// **A service that stops ends the run's sink, and the next write fails so**
+/// (`weaver-trace-Spec` section 6): with the far end closed, the write is
+/// named on the boundary and the drain returns the failure, the process
+/// standing rather than ended by `SIGPIPE`.
+#[test]
+fn a_closed_intake_fails_the_next_write() {
+    let (near, far) = std::os::unix::net::UnixStream::pair().expect("a sink pair");
+    drop(far);
+    let mut r = Recorder::receive(
+        OwnedFd::from(near),
+        RunRef("r-1".into()),
+        SessionRef("s-1".into()),
+        weaver_trace::TurnlessWrites::Refused,
+    )
+    .expect("receives");
+    r.submit(event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    assert!(r.drain().is_err(), "the drain names the failed write");
+    let b = r.boundary();
+    assert_eq!(b.committed, None, "nothing reached the sink");
+    assert!(b.last_error.is_some(), "the write's failure is named");
 }
 
 /// An event bound to another session refuses: the recorder records one run.
@@ -1422,7 +1481,7 @@ fn the_load_carries_the_tee_election() {
             lineage: None,
             reset: None,
             stack: Default::default(),
-            boundary: String::new(),
+            boundary: None,
             cause: weaver_trace::Cause { uid: 0 },
             library_path: None,
             state_store: Default::default(),
@@ -1476,7 +1535,7 @@ fn a_declined_surprisal_election_is_written_down() {
             lineage: None,
             reset: None,
             stack: Default::default(),
-            boundary: String::new(),
+            boundary: None,
             cause: weaver_trace::Cause { uid: 0 },
             library_path: None,
             state_store: Default::default(),
@@ -1978,7 +2037,7 @@ fn the_load_names_its_loop_and_its_member() {
         lineage: None,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
+        boundary: None,
         cause: weaver_trace::Cause { uid: 0 },
         library_path: None,
         state_store: weaver_trace::StoreIdentity {
@@ -2030,7 +2089,7 @@ fn the_load_names_its_loop_and_its_member() {
         lineage: None,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
+        boundary: None,
         cause: weaver_trace::Cause { uid: 0 },
         library_path: None,
         state_store: Default::default(),
@@ -2081,7 +2140,7 @@ fn the_load_names_every_laid_loop() {
         lineage: None,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
+        boundary: None,
         cause: weaver_trace::Cause { uid: 0 },
         library_path: None,
         state_store: Default::default(),

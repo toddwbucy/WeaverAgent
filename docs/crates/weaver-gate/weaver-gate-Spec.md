@@ -1330,6 +1330,12 @@ that format forbids.
   records that predate the tool boundary ruling of 2026-08-18, and the
   argument stays where the instrument is rather than being restated, per
   gate G5.
+- The runner's execution's watches are section 8.2's and are argued there: the grant
+  naming the tool, the raise judging the grant and descriptor 5, the arguments, the
+  peer's uid, each kind crossing as the runner's own object, one cancel line for
+  `run_python` alone, the inclusive answer bound, and the loss contained before its
+  answer and latched for the load, each with the removal that makes it fail named at
+  the clause.
 - The unparseable-line refusal is the harness's, per its Spec section 6.2 as
   of the turn-half act: no test here parses a client line, and a test that
   did would be the opacity rule breached by the suite, which review checks
@@ -1665,7 +1671,7 @@ allocates nothing:
 
 | Layer | Primitive | What it holds | Evidence |
 |---|---|---|---|
-| identity | the agent's own uid, no sudo, in no group of the trace's or the admin's | what the account may touch at all | the account's provisioning (`weaver-admin-Spec` section 9) |
+| identity | the agent's own uid, no sudo, in no group of the admin's | what the account may touch at all | the account's provisioning (`weaver-admin-Spec` section 9) |
 | privilege | `PR_SET_NO_NEW_PRIVS` | no setuid or file capability can raise the shell, and both filters below require it | the kernel refuses `landlock_restrict_self` and the seccomp filter without it |
 | **the wall** | **Landlock**, ABI 6 or later, handling every filesystem right through ABI 5 (`TRUNCATE` and `IOCTL_DEV` among them): execute and read on **the one busybox file** (a file rule), read on the commands directory, every right but execute beneath the agent's home (`TRUNCATE` included, since a plain `>` over an existing file opens it truncating), read and write on `/dev/null`, read on `/dev/zero` and `/dev/urandom`, and nothing else on the filesystem, `RESOLVE_UNIX` (ABI 9) handled with no grant where the kernel offers it, a second layer under the filter's refusal of every socket, `CONNECT_TCP` and `BIND_TCP` handled with no grant, the same second layer for TCP, and signal and abstract-socket scoping | which programs can start, what they read and write, which processes they signal, and, behind the filter, that no TCP connect or bind succeeds | M1 (ABI 10), M10 (execute on one file runs it through a symlinked directory, and denies an identical copy elsewhere, the interpreter, and a copy written into home), M12 (the real static busybox: its compiled set exactly the default set and `sh` and `ash`, a build carrying `wget` or `nc` failing it, an applet by its link, `busybox <applet>`, and `sh -c` with a pipe, the busybox file run with `argv[0]` `sh` beside a commands directory holding no `sh`, run, an applet not compiled in and a program outside the build do not), M3 (a symlink judged at its target), M4 (`find -exec`, `awk`'s `system()` and the shell start only listed programs), M5 (TCP connect denied with no port allowed), M5b (`bind` refused `EACCES` on every port, port 0 included, so `listen` is never reached, and succeeding with `BIND_TCP` unhandled), M6 (signal and abstract-socket scoping), M7 (writes beneath home alone), M11 (`2>/dev/null`, `>` over a home file, which needs `TRUNCATE` there and none on `/dev/null`, and `mktemp` under `TMPDIR`) |
 | sockets | a seccomp filter: the architecture word checked (`AUDIT_ARCH_X86_64`, any other refused whole), every x32 system call refused (a number with bit 30 set, x32 sharing that word), `io_uring_setup` refused (its `IORING_OP_SOCKET` makes a socket without `socket`), and `socket` and `socketpair` refused for every family | which sockets exist at all: **none**. The shell has no network (#29): no compiled applet reaches it and ash opens no socket. **`AF_UNIX` is refused with the rest** (Codex on #175): below Landlock ABI 9 nothing bounds a pathname socket's `connect`, so the shell could reach any socket file its uid can open, and the refusal holds at the floor of 6. A shell's pipelines and redirects use `pipe`, never a socket, and keep working | M9 (the filter: `socket` of every family tried and `socketpair` refused, `io_uring_setup` refused, an x32 call refused), M9c (the shell's pipeline and redirects run under the filter) |
@@ -1754,21 +1760,47 @@ declaration elects them**: the raise instruction carries the runner's grant wher
 `tool-set` names `run_python` or `write_file` (`weaver-types-Spec` section 2), and a
 call of either with no grant refuses by name with nothing sent, as the shell does with
 no grant. Each is offered where `tool-set` names it, and a name `tool-set` leaves out
-refuses by name though the other is granted.
+refuses by name though the other is granted: **the grant names which**, its `tools`
+member, which admin authors from `tool-set` (the operator's approval of 2026-12-21,
+`weaver-types-Spec` section 2), so this crate refuses by its own knowledge.
+**The raise judges the grant before the bind**: a `tools` that is not one or two of the
+runner's two names, each once, refuses `ConfigInvalid` naming `tool-set`, and a grant
+with nothing at descriptor 5 refuses `BoundaryUnverified` (section 2), each with nothing
+held.
 
-**The grant names five facts, each a deployment fact admin authors** (contract section
-9): the runner's socket, `runner.sock` in `runner/` in the agent's run directory
-(contract section 1); the runner's uid, `weaver-<agent>-runner`'s; the pinned
-interpreter's path and its tree's manifest sha256, which this crate does not use; and
-the capture bound (contract section 4), from which this crate derives the answer bound.
-This crate reads no admin root, so the five reach it here or nowhere, as the shell's
+**The grant names six facts, each authored by admin** (contract section 9): the runner
+tools `tool-set` elects, above; the runner's socket, `runner.sock` in `runner/` in the
+agent's run directory (contract section 1); the runner's uid, `weaver-<agent>-runner`'s;
+the pinned interpreter's path and its tree's manifest sha256, which this crate does not
+use; and the capture bound (contract section 4), from which this crate derives the
+answer bound.
+This crate reads no admin root, so the six reach it here or nowhere, as the shell's
 paths do.
+
+**The call's arguments** (the operator's approval of 2026-12-21). `run_python`
+takes `{"code": "<program>"}` alone. `write_file` takes `{"path": "<relative path>",
+"content": "<UTF-8 text>"}`, and this crate carries the content's bytes as the
+request's `base64`. Arguments that are not one JSON object, a member missing, a member
+not named here, or a member that is not a string refuse in this crate's voice with
+nothing sent, as the shell's missing command does. The path's grammar is the runner's
+to judge (`path_refused`). Binary content waits for a need. **A clock of 0, or one past
+the runner's ceiling of 3600 seconds** (`weaver-types-Spec` section 2), refuses the same
+way, so the wait below is bounded; the declared maximum is the runner's to judge
+(`timeout_refused`).
 
 **The dial, per call** (contract section 1):
 
-1. This crate makes the call's `id`, 16 lowercase hexadecimal characters, and connects
-   to the grant's socket. No socket, or a connect refused, answers the call `Errored`
-   `runner_unreachable`, and nothing ran.
+1. This crate makes the call's `id`, the execution exchange's ordinal as 16 lowercase
+   hexadecimal characters, unique within the load, and connects to the grant's socket.
+   A runner lost earlier in the load is not dialled (the loss, below). No socket, or a
+   connect refused, answers the call `Errored` `runner_unreachable`, and nothing ran.
+   **The connect is bounded**: non-blocking, retried while the runner's backlog is
+   full, until the call's clock plus the answer's 20 seconds, past which the call
+   answers `runner_unreachable` with nothing sent, so a runner that never accepts is
+   no hung call and no loss. **Each retry reads the channel**: a cancel or an
+   interrupt heard before the connect stands ends the call at once, `Killed` by the
+   harness's own cause with no partial, nothing sent and nothing run, for either
+   tool, through the same drain as any answer.
 2. It reads the peer's credentials by `SO_PEERCRED` before it writes a byte. A peer
    whose uid is not the grant's answers the call `Errored` `runner_untrusted`, the
    connection closed with nothing sent. The uid names the runner because the runner
@@ -1778,13 +1810,37 @@ paths do.
    `timeout_ms`, and reads one answer line. A cancel or the unload's interrupt
    (`ToolInterrupt`) inside the call is sent as the one cancel line, `by` `cancel` or
    `unload`, for a `run_python` alone; a cancel for a `write_file` is not sent
-   (contract section 5).
+   (contract section 5). **An interrupt `by` `flow_failure` is sent `unload`**, the
+   line naming only the two, and the call is answered `Killed` with the harness's own
+   cause, `flow_failure` where the harness named it, before the cancel line or after
+   it, the runner's `killed` object riding in `partial` as sent (the operator's approval
+   of 2026-12-21). **The wait and the channel are read on every pass** of the read,
+   a pass that read bytes skipping only the poll, and only the bytes a pass read are
+   searched for the newline, so a runner that streams holds neither the clock nor a
+   cancel off, and the read stays linear toward the bound.
 
 **The answers carried** (contract section 3). The runner's `result`, `refused`,
 `errored` and `killed` cross as the exchange's `Result`, `Refused`, `Errored` and
 `Killed` with the runner's words and members as it sent them, this crate reading the
 line's shape and never its content. `killed`'s `by` is the clock, the cancel or the
 unload, as the shell's is. **No answer is a `Result` unless the runner said `result`.**
+**Each carries the runner's inner object as its own JSON text** (the operator's approval
+of 2026-12-21): `Result`'s `content`, `Refused`'s `reason`, `Errored`'s
+`detail` and `Killed`'s `partial` are that object's bytes as the line carried them,
+never re-encoded. The shape read is one member naming the kind; an object repeating the
+call's `id`, or for a `refused` an `id` of `null`; no key repeated in either object; a
+`word` for `refused` and `errored`; and for `killed` a `by` of `clock`, or the word of
+the cancel line this crate sent, so a `killed` by `cancel` or `unload` with no line
+sent is out of shape. **A `refused` may carry `null`** because the runner refuses a
+line it could not read an id from, and its `busy`, `stopping`, `request_too_large` and
+`request_late` carry none (contract section 3); each call holds its own connection, so
+the refusal is this call's, and a healthy runner that refuses is no loss. **A repeated
+key is out of shape** because a map keeping the last would let a second `id` or `by`
+pass the read. Any other shape is a loss. **This
+crate's own three words take the same shape**, `{"id":"<the call's id>",
+"word":"runner_lost","detail":"<text>"}` and likewise `runner_unreachable` and
+`runner_untrusted`, so the record reads every runner word one way. Its refusals before
+any dial stay prose, as the shell's do.
 
 **The answer bound**: four times the capture bound and 64 KiB, one answer line as this
 crate reads it (contract section 4). A line past it, or out of the contract's shape, is
@@ -1819,3 +1875,58 @@ worker's kill and wait reach the runner's cgroup as they reach `tools/`
 takes at most 15 of the 20 seconds, this crate's kill at a loss at most 10 more, so an
 answered call completes by the clock plus the 30-second containment bound, and a gate
 that cannot contain exits by it.
+
+**The watches** are plain tests against a stand-in runner: a listener the suite binds,
+which answers as each test scripts it, and a plain folder holding `cgroup.kill` and
+`cgroup.events` as the runner's cgroup. The runner's tools spawn nothing in this crate,
+so none needs a delegated scope. Each is confirmed by the removal named:
+
+- **The grant names the tool**: a tool its `tools` leaves out refuses with nothing
+  dialled. It fails where the check is dropped and the stand-in is dialled.
+- **The raise judges the grant**: a `tools` out of shape refuses `ConfigInvalid`
+  naming `tool-set`, and nothing at 5 `BoundaryUnverified`, each with no listener
+  bound. It fails where either check is dropped. Something at 5 that is not a cgroup
+  refuses every directive, and fails where entry stops adopting 5.
+- **The arguments**: each shape out of the two refuses with nothing dialled, and the
+  request lines carry the call, `write_file`'s content as standard base64. It fails
+  where the stray-member check is dropped and the stand-in is dialled.
+- **The peer's uid**: a peer of another uid answers `runner_untrusted`, and the
+  stand-in reads no byte. It fails where the comparison is dropped.
+- **Each kind crosses as the runner's own object**: the four kinds' text arrives
+  byte for byte, their members' order kept. It fails where the object is re-encoded.
+- **One cancel line, for `run_python` alone**: a cancel and both interrupts each
+  send one line, the interrupt's `unload`, and are answered with the harness's own
+  cause. A cancel for `write_file` sends none. Each fails where the line is dropped
+  or sent for both tools, and the interrupt's where `flow_failure` is answered
+  `unload`. An unload, then a flow failure while the runner answers, names the flow
+  failure, and fails where the loop's raise is dropped. A flow failure heard after
+  the answer is read, before it is sent, names it too, held in that window by a
+  test hook, and fails where the answer ignores the drain's cause. A `killed` by
+  `cancel` or `unload` with no line sent is a loss, and fails where the check reads
+  the harness's cause instead of the line.
+- **The answer bound is inclusive**: a line of exactly the bound is carried, and one
+  past it is a loss. It fails where the comparison reads `>=`.
+- **The loss is contained before its answer, and latched**: each way the runner is
+  lost writes `cgroup.kill` before `runner_lost`, and the load's next call answers
+  `runner_unreachable` with nothing dialled. A cgroup that does not empty leaves the
+  call unanswered. These fail where the answer precedes the kill, where the latch is
+  dropped, or where an uncontained loss is answered.
+- **A `refused` with `id` `null` is carried**, each of the runner's five such words,
+  with nothing killed or latched, while `result`, `errored` and `killed` with `null`
+  are losses. It fails where the `null` arm is dropped.
+- **A repeated key is a loss**: the kind twice, refused as two members, and `id` or
+  `by` twice in either order. It fails where the object's repeat is ignored, on the
+  cases whose acceptable value comes first.
+- **The read is linear and hears the channel**: a 16 MiB answer is carried within the
+  clock and its wait, and fails where each chunk rescans the buffer. A stand-in
+  streaming whitespace is cancelled and answers, and fails where a pass that read
+  bytes skips the channel.
+- **The connect is bounded**: a runner whose backlog is full answers
+  `runner_unreachable` within the wait, with nothing killed or latched, and fails
+  where the connect blocks. A cancel, an unload or a flow failure heard while it
+  retries ends the call `Killed` by that cause with no partial, and fails where the
+  retry does not read the channel.
+- **A raise with the grant and its cgroup at 5 installs the dial**: through the
+  binary, the raise answers `GateReady` and a `run_python` answers
+  `runner_unreachable` in the runner's shape. It fails where the install is
+  dropped.

@@ -15,9 +15,6 @@ spu-instruction.decoder.refeed-permission = false
 spu-instruction.decoder.column-permission = false
 spu-instruction.decoder.tunable-values = {}
 tool-set = []
-trace-sink.kind = "file"
-trace-sink.path = "/fixture/trace.jsonl"
-trace-sink.create = true
 state-management.flow.version = 1
 state-management.flow.partition = []
 state-management.flow.gate-wait.elapsed-ns = "11"
@@ -93,7 +90,7 @@ fn canonical_bytes_follow_parser_order_and_have_one_hash() {
     );
     assert_eq!(
         format!("{:x}", Sha256::digest(rendered.as_bytes())),
-        "d812d1012ad5b4c196b7e7631b76edd511a57ab4503e3e218b630114ba4b395a"
+        "53bdd88595aa173599784aa60ad22b412fbfc57c9b249a6f6f203cf8f2eb8398"
     );
 }
 
@@ -205,7 +202,7 @@ fn every_operational_field_survives_with_ordered_arrays_and_empty_options() {
 }
 
 #[test]
-fn optional_absences_stay_absent_and_every_sink_variant_round_trips() {
+fn optional_absences_stay_absent() {
     let (_, rendered) = round_trip(GOLDEN);
     for absent in [
         "binding-kind",
@@ -217,19 +214,9 @@ fn optional_absences_stay_absent_and_every_sink_variant_round_trips() {
         "state-election",
         "restore",
         "turn-context",
+        "trace-sink",
     ] {
         assert!(!rendered.contains(absent), "{absent}");
-    }
-    for kind in ["file", "pipe", "socket"] {
-        let mut source = GOLDEN.replace("kind = \"file\"", &format!("kind = \"{kind}\""));
-        if kind == "socket" {
-            source = source.replace("trace-sink.create = true\n", "");
-        } else {
-            source = source.replace("trace-sink.create = true", "trace-sink.create = false");
-        }
-        let (_, rendered) = round_trip(&source);
-        assert!(rendered.contains(&format!("trace-sink.kind = \"{kind}\"")));
-        assert_eq!(rendered.contains("trace-sink.create"), kind != "socket");
     }
 }
 

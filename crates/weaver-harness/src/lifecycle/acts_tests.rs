@@ -206,7 +206,7 @@ fn a_diagnostic_enter_naming_acts_is_refused() {
             std::process::id()
         ));
         let sink_path = dir.join("trace.ndjson");
-        let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+        let sink = crate::scratch::mirrored_sink(&sink_path);
         let mut harness = loop_harness(&dir, None);
         let mut payload = loop_enter(weaver_types::EnterBinding::Diagnostic, None);
         assert!(payload.well_formed());
@@ -225,7 +225,7 @@ fn a_diagnostic_enter_naming_acts_is_refused() {
         );
         assert_eq!(refused_malformed, naming, "naming acts: {naming}");
         if naming {
-            let held = std::fs::read_to_string(&sink_path).expect("reads");
+            let held = crate::scratch::read_sink(&sink_path).expect("reads");
             assert!(held.is_empty(), "nothing recorded: {held}");
         }
         drop(entered);
@@ -246,7 +246,7 @@ fn a_serving_enter_records_its_acts_directly_after_load() {
     let form = canonical(&records);
     let dir = crate::scratch::dir(format!("weaver-acts-serving-{}", std::process::id()));
     let sink_path = dir.join("trace.ndjson");
-    let sink = OwnedFd::from(File::create(&sink_path).expect("sink"));
+    let sink = crate::scratch::mirrored_sink(&sink_path);
     let mut harness = loop_harness(&dir, some_launch());
     let mut payload = loop_enter(serving_binding(), Some(election()));
     payload.acts = Some(named(form.as_bytes(), 2));
@@ -263,7 +263,7 @@ fn a_serving_enter_records_its_acts_directly_after_load() {
         "refused at the SPU's fork, after the load"
     );
     drop(entered);
-    let held = std::fs::read_to_string(&sink_path).expect("the sink");
+    let held = crate::scratch::read_sink(&sink_path).expect("the sink");
     let lines: Vec<&str> = held.lines().collect();
     assert!(lines[0].contains(r#""kind":"load""#), "{}", lines[0]);
     for (line, record) in lines[1..3].iter().zip(&records) {
@@ -354,9 +354,10 @@ fn a_sink_that_does_not_take_the_acts_refuses_after_load() {
         state: ChannelState::BeforeEnter,
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
-    // A pipe filled to its capacity and read by nobody: the writer's first
-    // write blocks, so nothing past it reaches the sink.
-    let (reader, writer) = std::io::pipe().expect("pipe");
+    // A sink filled to its capacity and read by nobody, as a service that
+    // stopped reading past its full buffer: the writer's first write blocks,
+    // so nothing past it reaches the sink.
+    let (writer, reader) = std::os::unix::net::UnixStream::pair().expect("a sink pair");
     let writer = OwnedFd::from(writer);
     nix::fcntl::fcntl(
         &writer,
@@ -399,9 +400,9 @@ fn a_sink_that_does_not_take_the_acts_refuses_after_load() {
         None,
     );
     ACTS_DRAIN_BOUND_IN_TEST.with(|bound| bound.set(None));
-    // **The pipe's reader goes before the answer is judged**, so the
+    // **The sink's reader goes before the answer is judged**, so the
     // writer's blocked write fails and its thread can end: a run dropped
-    // while it waits on a full pipe would wait for ever, and a failing
+    // while it waits on a full sink would wait for ever, and a failing
     // assertion below would hang the suite rather than fail it.
     drop(reader);
     let run = match entered {

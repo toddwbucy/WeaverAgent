@@ -940,7 +940,6 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
         restore: None,
         reset: None,
         stack: Default::default(),
-        boundary: String::new(),
         cause: weaver_types::Cause { uid: 0 },
         operator: 1000,
         library_path: None,
@@ -1083,6 +1082,10 @@ fn the_shell_grant_round_trips_and_is_absent_when_not_elected() {
 #[test]
 fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
     let grant = weaver_types::RunnerGrant {
+        tools: vec![
+            weaver_types::ToolName(weaver_types::RUN_PYTHON_TOOL.into()),
+            weaver_types::ToolName(weaver_types::WRITE_FILE_TOOL.into()),
+        ],
         socket: "/run/weaver.run/a/runner/runner.sock".into(),
         uid: 61234,
         interpreter: "/opt/weaver/python/bin/python3".into(),
@@ -1099,6 +1102,10 @@ fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
     let json = serde_json::to_string(&payload).expect("serializes");
     assert!(json.contains("\"tree-sha256\""), "{json}");
     assert!(json.contains("\"capture-bytes\""), "{json}");
+    assert!(
+        json.contains("\"tools\":[\"run_python\",\"write_file\"]"),
+        "{json}"
+    );
     let back: weaver_types::EnterPayload = serde_json::from_str(&json).expect("parses");
     assert_eq!(back, payload);
     let raise = |runner| weaver_types::LifecycleDirective::Raise {
@@ -1127,15 +1134,59 @@ fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
 /// Perturbation: drop `deny_unknown_fields` from `RunnerGrant` and it parses.
 #[test]
 fn a_runner_grant_with_an_unknown_member_refuses() {
-    let grant = serde_json::json!({
-        "socket": "/run/r.sock",
-        "uid": 1,
-        "interpreter": "/opt/p",
-        "tree-sha256": "a",
-        "capture-bytes": 65536,
-        "extra": true,
-    });
-    assert!(serde_json::from_value::<weaver_types::RunnerGrant>(grant).is_err());
+    let grant = |extra: bool| {
+        let mut grant = serde_json::json!({
+            "tools": ["run_python"],
+            "socket": "/run/r.sock",
+            "uid": 1,
+            "interpreter": "/opt/p",
+            "tree-sha256": "a",
+            "capture-bytes": 65536,
+        });
+        if extra {
+            grant["extra"] = serde_json::Value::Bool(true);
+        }
+        grant
+    };
+    // The same grant without the stray member parses, so the refusal is the
+    // stray member's alone.
+    assert!(serde_json::from_value::<weaver_types::RunnerGrant>(grant(false)).is_ok());
+    assert!(serde_json::from_value::<weaver_types::RunnerGrant>(grant(true)).is_err());
+}
+
+/// **The grant's `tools` is one or two of the runner's tools, each once**
+/// (the operator's approval of 2026-12-21), and `grants` names what
+/// it holds. Perturbation: drop the duplicate check, and `[run_python,
+/// run_python]` reads in shape; drop the membership check, and `sh` does.
+#[test]
+fn the_runner_grant_names_its_tools_in_shape() {
+    let grant = |names: &[&str]| weaver_types::RunnerGrant {
+        tools: names
+            .iter()
+            .map(|name| weaver_types::ToolName((*name).to_string()))
+            .collect(),
+        socket: "/run/weaver.run/a/runner/runner.sock".into(),
+        uid: 61234,
+        interpreter: "/opt/weaver/python/bin/python3".into(),
+        tree_sha256: "a".repeat(64),
+        capture_bytes: 1_048_576,
+    };
+    let (run, write) = (weaver_types::RUN_PYTHON_TOOL, weaver_types::WRITE_FILE_TOOL);
+    for names in [&[run][..], &[write], &[run, write], &[write, run]] {
+        assert!(grant(names).tools_in_shape(), "{names:?}");
+    }
+    for names in [
+        &[][..],
+        &[run, run],
+        &[weaver_types::SHELL_TOOL],
+        &[run, "python"],
+        &[run, write, run],
+    ] {
+        assert!(!grant(names).tools_in_shape(), "{names:?}");
+    }
+    let only = grant(&[run]);
+    assert!(only.grants(run));
+    assert!(!only.grants(write));
 }
 
 /// **Each lone bound crosses with the other absent, and round-trips**.

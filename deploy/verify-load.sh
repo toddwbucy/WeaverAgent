@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Load one agent, read its load event back out of its own sink, check its
+# Load one agent, judge the load by admin's own answer, check its
 # constituents, and unload it.
 #
 #   sudo deploy/verify-load.sh <agent>            load, read, check, unload
@@ -12,20 +12,20 @@
 # reads them: the declaration `agent.toml` there. `weaver-admin`
 # itself is taken from the stack record's `prefix` (WEAVER_STACK_RECORD,
 # default /etc/weaver/stack), never from a key of the agent's root, which admin
-# has not yet judged when this runs it as root. It reads the sink path out of
-# the declaration through tomllib, so what it counts is the file admin opened,
-# and it judges the load by events arriving in that file rather than by
-# admin's exit status: a load that answers `loaded` and writes nothing is the
-# failure this exists to catch.
+# has not yet judged when this runs it as root. **The load is judged by
+# admin's answer** (the operator's ruling of 2026-12-19): the worker's record
+# streams to the weaver-admin service and on to Weaver Web, out of this
+# script's reach, so the load must answer the idle state and `show` must
+# name its constituents, read as JSON, never by admin's exit status alone.
 #
 # **The constituents are checked as an invoker must check them** (the operator
 # contract section 2, toddwbucy/WeaverWeb#15): every pid `show` names after
-# the load runs as the agent's, its member's or its relay's account and sits
+# the load runs as the agent's or its member's account and sits
 # in the agent's cgroup beneath the agent's own scope,
 # `/weaver.slice/weaver-<agent>.scope/weaver-<agent>/`, which admin's start
-# step asks PID1 for (weaver-admin-Spec 6.1): the member and the relay in its
-# `constituents/`, the worker in its `worker/run/`. A relay stands among them
-# for a file sink, and after the unload none of them is left, the agent's
+# step asks PID1 for (weaver-admin-Spec 6.1): the member in its
+# `constituents/`, the worker in its `worker/run/`. After the unload none of
+# them is left, the agent's
 # cgroup is gone, and `show` reads unloaded with no constituent. The script
 # runs from root's shell, in no scope of its own:
 # `sudo "$PWD"/deploy/verify-load.sh <agent>`.
@@ -106,10 +106,9 @@ except ValueError:
 sys.exit(0 if isinstance(d, dict) and d.get("kind") == "state" and d.get("state") == sys.argv[2] else 1)' "$1" "$2"
 }
 
-# **Admin judges the root before this script reads anything in it.** It read
-# `agent.toml` and then counted the sink it names, as root, before admin had
-# judged the root, so a writable root or declaration could name a FIFO or a
-# device as the sink (Codex on #45). `validate` applies admin's root, ancestor
+# **Admin judges the root before this script reads anything in it.** It once
+# read `agent.toml` as root before admin had judged the root, so a writable
+# root or declaration chose what root opened (Codex on #45). `validate` applies admin's root, ancestor
 # and entry judgments (Spec section 9), so the root is read only once admin
 # answers `validated`, and through admin's judgment rather than a copy of it.
 VERDICT=$(admin validate "$AGENT" | tail -1)
@@ -120,19 +119,10 @@ TERRITORY=$(< "$ROOT/territory")
 TERRITORY=${TERRITORY#"${TERRITORY%%[![:space:]]*}"}; TERRITORY=${TERRITORY%"${TERRITORY##*[![:space:]]}"}
 DECL="$TERRITORY/agent.toml"; [ -f "$DECL" ] || die "no declaration at $DECL"
 
-SINK=$(python3 -c 'import sys,tomllib; print(tomllib.load(open(sys.argv[1],"rb"))["trace-sink"]["path"])' "$DECL") \
-  || die "the declaration names no trace-sink.path"
-SINK_KIND=$(python3 -c 'import sys,tomllib; print(tomllib.load(open(sys.argv[1],"rb"))["trace-sink"].get("kind",""))' "$DECL" 2>/dev/null || true)
-# **Only a regular file is counted** (#99 area 2 review, K6): a pipe or a
-# socket sink is not a file a line count reads, and root opening a FIFO with
-# no writer blocks for ever, so a non-file sink is never opened here and its
-# load is judged by admin's answer and the constituents alone. A link or a
-# FIFO standing where a file sink is declared counts as nothing.
-lines() { if [ -f "$1" ] && [ ! -L "$1" ]; then wc -l < "$1"; else echo 0; fi; }
-
 # **The adapter beside the base**, per the weaver-spu adapter binding
 # amendment ADP-5: the binding as declared, `none` where the table is
-# omitted. What the load measured is read from the events below.
+# omitted. The load's own measurement is in the record, which this script
+# does not read.
 # Admin validated the declaration above, so a binding it lacks is printed as
 # absent rather than refused here.
 BINDING=$(python3 -c 'import sys, tomllib
@@ -145,7 +135,6 @@ print("none" if a is None else "{} sha256 {} scale {} over base blake3 {}".forma
   || BINDING=$'<unread>\n<unread>'
 say "$AGENT"
 plan "declaration $DECL"
-plan "sink        $SINK ($SINK_KIND)"
 plan "base        $(sed -n 1p <<<"$BINDING") (declared)"
 plan "adapter     $(sed -n 2p <<<"$BINDING") (declared)"
 plan "validate    $VERDICT"
@@ -156,7 +145,7 @@ plan "validate    $VERDICT"
 # K12); a read the member is refused prints nothing.
 member_said() {
   local st said
-  st="$(dirname "$SINK")/state/state.log"
+  st="$TERRITORY/state/state.log"
   said=$(as_account "weaver-$AGENT-state" tail -n 3 "$st" 2>/dev/null || true)
   [ -n "$said" ] && { plan "the state member last said:"; printf '%s\n' "$said" | sed 's/^/     /'; }
   return 0
@@ -169,12 +158,9 @@ as_account nobody true >/dev/null 2>&1 \
          "so the reads as the agent's accounts could not be made"
 # **The first unload is read from its answer** (#99 area 2 review, K8, the
 # sibling of S22): a refused unload leaves a run standing, whose state and
-# constituents the checks below would then read as this load's. The count is
-# taken after it, so the unload's own events are never this load's.
+# constituents the checks below would then read as this load's.
 SAID=$(admin unload "$AGENT" | tail -1)
 answered_state "$SAID" unloaded || die "$AGENT: the unload before the load answered ${SAID:-nothing}, so a load now would not be this script's"
-BEFORE=0
-[ "$SINK_KIND" != file ] || BEFORE=$(lines "$SINK")
 LOADED=$(admin load "$AGENT" | tail -1)
 plan "load        $LOADED"
 # **And the load's** (N5's class): only the idle state is a load that stands.
@@ -183,74 +169,6 @@ if ! answered_state "$LOADED" idle; then
   admin unload "$AGENT" >/dev/null
   die "$AGENT: the load answered ${LOADED:-nothing}, not the idle state"
 fi
-if [ "$SINK_KIND" != file ]; then
-  plan "events      not counted: a ${SINK_KIND:-sink of no kind} is not a file a line count reads, so the load is judged by its answer and its constituents"
-else
-AFTER=$(lines "$SINK")
-NEW=$((AFTER - BEFORE))
-if [ "$NEW" -le 0 ]; then
-  member_said
-  admin unload "$AGENT" >/dev/null
-  die "the load wrote no events to $SINK"
-fi
-plan "events      $NEW new lines"
-# **The load event is `load` exactly** (K8): a match on the word let the
-# unload's own `unload` stand for a load.
-tail -n "$NEW" "$SINK" | python3 -c '
-import sys, json, collections
-kinds = collections.Counter()
-load = None
-events = []
-for line in sys.stdin:
-    try: ev = json.loads(line)
-    except ValueError: kinds["<unparsed>"] += 1; continue
-    events.append(ev)
-    k = ev.get("kind") or ev.get("event") or ev.get("type") or "?"
-    kinds[k] += 1
-    if load is None and k == "load": load = ev
-for k, n in kinds.most_common(): print(f"   {n:4d}  {k}")
-if load is None: sys.exit("   no load event among them")
-keep = {k: v for k, v in load.items() if k not in ("content",)}
-# The line ends at a member boundary, after the payload stack map, and names
-# the members after it, which the sink holds whole. The members before the
-# stack are the elections the declaration makes and the lineage the load
-# restored, 1,118 characters through the stack on the live load of
-# 2026-11-09, and the stack is what verify-lifecycle reads from this line and
-# the tuple below binds. The line is for reading, not a bound: a declaration
-# electing a long tee prints a long line, and the sink holds the event. A cut
-# at 600 characters fell inside the declaration digest on the live load of
-# 2026-11-09, and never reaches the stack once a lineage stands. A load with
-# no stack map prints whole.
-payload = keep.get("payload")
-left = []
-if isinstance(payload, dict) and "stack" in payload:
-    names = list(payload)
-    through = names.index("stack") + 1
-    keep["payload"] = {k: payload[k] for k in names[:through]}
-    left = names[through:]
-print("   load event:", json.dumps(keep))
-if left:
-    print("   load event cut after its stack map;", ", ".join(left), "is" if len(left) == 1 else "are", "in the sink")
-# The Open measurement, wherever an event carries it (ADP-3): its adapter
-# member beside the base identity it measured.
-def opens(value):
-    if isinstance(value, dict):
-        evidence = value.get("open_evidence")
-        if isinstance(evidence, dict) and isinstance(evidence.get("measurement"), dict):
-            yield evidence["measurement"]
-        for inner in value.values():
-            yield from opens(inner)
-    elif isinstance(value, list):
-        for inner in value:
-            yield from opens(inner)
-found = [m for ev in events for m in opens(ev)]
-for m in found[:1]:
-    print("   open measurement: model", m.get("model"), "weights_hash", m.get("weights_hash"),
-          "adapter", json.dumps(m.get("adapter", "<absent>")))
-if not found:
-    print("   open measurement: none in the new events (the live record does not carry it), so the adapter above is the declared one")
-' || { admin unload "$AGENT" >/dev/null; die "$AGENT: the new events carry no load event, so the run is unloaded"; }
-fi
 # **The agent's deployment tuple**, the rows of the tuple survey of
 # 2026-11-08 (1, 2, 3, 6, 7, 8 and 9) with the state engine and the restore
 # save point, printed by `agent_tuple.py` beside this script. Each line ends
@@ -258,8 +176,8 @@ fi
 # failed check here does. Read-only. **The artifact's header is parsed as
 # the agent's own account**, the one admission reads it as, never as root;
 # the helper's source goes in on standard input because that account cannot
-# reach the checkout. The sink is read as root only where it is a regular
-# file, as the count above reads it.
+# reach the checkout. The helper is handed no record, so the rows the load
+# event carried read absent until Weaver Web exports a run record.
 TUPLE_HELPER="$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/agent_tuple.py"
 [ -f "$TUPLE_HELPER" ] || { admin unload "$AGENT" >/dev/null; die "$AGENT: no tuple helper at $TUPLE_HELPER, so the run is unloaded"; }
 TUPLE_HEADER=$(as_account --stdin "$TUPLE_HELPER" "weaver-$AGENT" python3 -I - header "$(sed -n 1p <<<"$BINDING")" \
@@ -267,9 +185,6 @@ TUPLE_HEADER=$(as_account --stdin "$TUPLE_HELPER" "weaver-$AGENT" python3 -I - h
 [ -n "$TUPLE_HEADER" ] || TUPLE_HEADER='{"refused": "the agent account ran no header read"}'
 TUPLE_ARGS=(--declaration "$DECL" --header-json "$TUPLE_HEADER"
   --live-gpus-csv "$(nvidia-smi --query-gpu=pci.bus_id,name,memory.total --format=csv,noheader 2>/dev/null || true)")
-if [ "$SINK_KIND" = file ] && [ -f "$SINK" ] && [ ! -L "$SINK" ]; then
-  TUPLE_ARGS+=(--sink "$SINK" --from-line "$((BEFORE + 1))")
-fi
 # **The hardware half, read at this load and never stored** (the operator's
 # rulings of 2026-11-14: one image serves any host's cards). The cards are
 # the query above. The driver is nvidia-smi's version, and its library and
@@ -380,27 +295,22 @@ AGENT_CGROUP="/sys/fs/cgroup/weaver.slice/weaver-$AGENT.scope/weaver-$AGENT"
 # in_leaf PID LEAF: the pid is listed in the leaf's cgroup.procs.
 in_leaf() { grep -qx -- "$1" "$AGENT_CGROUP/$2/cgroup.procs" 2>/dev/null; }
 declare -A ACCOUNT=()
-for who in "weaver-$AGENT" "weaver-$AGENT-state" "weaver-$AGENT-relay"; do
+for who in "weaver-$AGENT" "weaver-$AGENT-state"; do
   uid=$(id -u "$who" 2>/dev/null) && ACCOUNT["$uid"]=$who
 done
 RECORDED=()
-RELAY_SEEN=0
 FAULT=""
 for pid in "${PIDS[@]}"; do
   st=$(start_time "$pid") || { FAULT="constituent $pid is not running"; break; }
   uid=$(awk '/^Uid:/ {print $2}' "/proc/$pid/status" 2>/dev/null)
   who=${ACCOUNT[$uid]:-}
-  [ -n "$who" ] || { FAULT="constituent $pid runs as uid $uid, none of the agent's, its member's or its relay's accounts"; break; }
-  [ "$who" = "weaver-$AGENT-relay" ] && RELAY_SEEN=1
+  [ -n "$who" ] || { FAULT="constituent $pid runs as uid $uid, neither the agent's account nor its member's"; break; }
   if [ "$who" = "weaver-$AGENT" ]; then leaf=worker/run; else leaf=constituents; fi
   in_leaf "$pid" "$leaf" \
     || { FAULT="constituent $pid ($who) is not in $AGENT_CGROUP/$leaf, the agent's cgroup beneath its scope"; break; }
   plan "constituent $pid  $(cat "/proc/$pid/comm" 2>/dev/null)  $who  in $leaf beneath the agent's scope"
   RECORDED+=("$pid:$st")
 done
-if [ -z "$FAULT" ] && [ "$SINK_KIND" = file ] && [ "$RELAY_SEEN" -eq 0 ]; then
-  FAULT="no relay stands among the constituents of a file sink"
-fi
 if [ -n "$FAULT" ]; then
   # **A run that failed its verification never stays serving**, `--keep`
   # included, which keeps only a run every check passed (Codex on #79).

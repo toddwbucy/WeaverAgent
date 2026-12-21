@@ -4,10 +4,10 @@ use super::*;
 use crate::save_points::open_directory;
 use std::fs;
 use std::os::unix::fs::{PermissionsExt, symlink};
-use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
+use weaver_types::parse_serving_draft;
 use weaver_types::state_flow::SourceBlockId;
-use weaver_types::{TraceSink, parse_serving_draft};
 
 mod causes;
 mod failures;
@@ -55,7 +55,6 @@ struct Fixture {
     room: PathBuf,
     owner: Owner,
     session: SessionId,
-    trace_path: PathBuf,
 }
 
 impl Fixture {
@@ -77,11 +76,6 @@ impl Fixture {
         fs::set_permissions(&root, fs::Permissions::from_mode(0o750)).unwrap();
         fs::set_permissions(&room, fs::Permissions::from_mode(0o700)).unwrap();
         let declaration = declaration::tests::fixture();
-        let trace_path = match &declaration.agent().trace_sink {
-            TraceSink::File { path, .. }
-            | TraceSink::Pipe { path, .. }
-            | TraceSink::Socket { path } => path.clone(),
-        };
         Self {
             base,
             root,
@@ -91,7 +85,6 @@ impl Fixture {
                 gid: nix::unistd::getegid().as_raw(),
             },
             session: declaration.agent().session.clone(),
-            trace_path,
         }
     }
 
@@ -107,7 +100,6 @@ impl Fixture {
     fn scope(&self) -> LoadScope<'_> {
         LoadScope {
             session: &self.session,
-            trace_path: &self.trace_path,
         }
     }
 
@@ -542,22 +534,9 @@ fn rebind_rejects_changed_scheme_and_wrong_territory() {
     );
     let error = error.unwrap();
     assert_eq!(error.case, PersistenceCase::SchemeMismatch);
-    for bad_session in [false, true] {
-        let other = SessionId("different-territory".into());
-        let scope = LoadScope {
-            session: if bad_session {
-                &other
-            } else {
-                &fixture.session
-            },
-            trace_path: if bad_session {
-                &fixture.trace_path
-            } else {
-                Path::new("/another/trace")
-            },
-        };
-        assert!(Publication::rebind(&mut repo, &scope, None, draft(), &mut alive).is_err());
-    }
+    let other = SessionId("different-territory".into());
+    let scope = LoadScope { session: &other };
+    assert!(Publication::rebind(&mut repo, &scope, None, draft(), &mut alive).is_err());
     assert_eq!(fixture.index_bytes(), original);
     assert_eq!(fixture.names().len(), 2);
 }

@@ -35,15 +35,19 @@
 # does, runs the steps in order, and prints PASS or FAIL for every check and
 # every step. The first FAIL stops the run, naming the step, the check, what
 # was expected and what was found, and leaves the agent as it stands for the
-# operator to look at; `--cleanup` takes it down afterwards. One FAIL tries to
-# take the agent down first: step 8b's load standing over a read entry on the
-# trace, a custody breach left running for no one's look. Where that take-down
-# does not answer unloaded, the FAIL says the agent may still stand. The near
-# misses (steps 1b, 6b, 8 and 8b) put back exactly what they changed, the trap
-# included, whatever a check answers.
+# operator to look at; `--cleanup` takes it down afterwards. The near misses
+# (steps 1b, 6b and 8) put back exactly what they changed, the trap included,
+# whatever a check answers.
+#
+# **The record is not read here** (the operator's ruling of 2026-12-19): the
+# worker's record streams to the weaver-admin service and on to Weaver Web,
+# and a verifier reading the feed would take Weaver Web's trace connection.
+# Every check is made on admin's answers, the territory, the manifest, the run
+# marker and the logs, and what the record alone carries is printed as a
+# MEASURED line saying it is in the record and not read here.
 #
 # **sudo runs only where admin and the deploy scripts run it**: admin's verbs,
-# the root reads of the territory, the trace, the manifest and the marker, the
+# the root reads of the territory, the manifest and the marker, the
 # near misses' changes and their restores, the worker's kill in step 7, and
 # HowToDeployANewAgent.md section 7's take-down in step 9. One more: every
 # turn runs turn.py as the box's gate-con account, `weaver-gatecon`, the one
@@ -128,7 +132,7 @@ rule moved to the operator and back (with --root-operator, to uid 0 and
 the admin-con account's uid); 6 force-unload; 6b force-unload
 on a drifted territory; 7 crash recovery; 8 a root naming a
 declaration-directory, refused by admin and by update-stack.sh's plan;
-8b an access entry on the trace; 9 take the agent down.
+8b the agent's uid refused at the weaver-admin socket; 9 take the agent down.
 Step 0 runs update-stack.sh in plan mode, which builds the tree: set
 CARGO_TARGET_DIR to a private directory first.
 USAGE
@@ -295,7 +299,6 @@ H="$F/home"                        # the agent's home, beside the territory
 R="$ADMIN_BASE/$A"                 # the agent's root
 STAGE="$ADMIN_BASE/.$A.partial"    # create-agent.sh's staged root
 RULE="/etc/sudoers.d/$AU"
-TRACE="$T/trace.ndjson"
 DECL="$T/agent.toml"
 SAVE_POINTS="$T/save-points"
 MANIFEST="$SAVE_POINTS/save-points.manifest"
@@ -303,6 +306,7 @@ RUN_DIR="$COORD/weaver.run/$A"
 RUNTIME_DIR="$COORD/$AU"
 GATE_DOOR="$RUN_DIR/gate"
 MARKER="$STACK/verify-lifecycle-$A"
+ADMIN_SOCKET=/run/weaver-admin.sock   # the weaver-admin service's, at its fixed path
 if [ "$ROOT_OPERATOR" -eq 1 ]; then
   OPERATOR=root
   OPERATOR_UID=0
@@ -314,13 +318,14 @@ else
 fi
 # The box's three accounts (weaver-admin-Spec section 2): step 1's
 # create-agent.sh lays each where absent, and step 9 leaves all three
-# standing. The weaver-admin account holds the rule and reads the trace, and
-# the admin-con account holds no group of the agent's.
+# standing. The weaver-admin account holds the rule and reads the agent's log,
+# and the admin-con account holds no group of the agent's. No relay account
+# and no trace group are laid for an agent (weaver-admin-Spec section 4).
 GATECON=weaver-gatecon
 ADMINCON=weaver-admincon
 ADMIN_ACCOUNT=weaver-admin
-ACCOUNTS="$AU $AU-state $AU-relay"
-GROUPS_MADE="$AU $AU-state $AU-trace $AU-admin $AU-gate"
+ACCOUNTS="$AU $AU-state"
+GROUPS_MADE="$AU $AU-state $AU-admin $AU-gate"
 
 marker_names_agent() { [ -f "$MARKER" ] && grep -qxF "agent = \"$A\"" "$MARKER"; }
 
@@ -531,7 +536,7 @@ expect_unloaded_alone() { # show reads unloaded with no constituent
   case "$c" in absent|"[]") pass "show names no constituent" ;; *) fail "show names no constituent" "no constituents" "$c" ;; esac
 }
 
-# The root's reads: layout, access entries, trace, manifest, marker.
+# The root's reads: layout, access entries, manifest, marker.
 lay() { # owner:group mode type
   local s
   s=$(root stat -c '%U:%G %a %F' -- "$1" 2>/dev/null) || { printf 'absent'; return 0; }
@@ -603,78 +608,26 @@ box_groups_outside() {
   printf '%s' "${outside# }"
   [ -n "$outside" ] || printf none
 }
-TRACE_PY='import json, sys
-path, start, kinds = sys.argv[1], int(sys.argv[2]), sys.argv[3:]
-with open(path) as f:
-    for n, line in enumerate(f, 1):
-        if n <= start: continue
-        try: e = json.loads(line)
-        except ValueError: continue
-        if not kinds or e.get("kind") in kinds: print(json.dumps(e, separators=(",", ":"), sort_keys=True))'
-events_since() { local start=$1; shift; root python3 -c "$TRACE_PY" "$TRACE" "$start" "$@"; }
-last_event() { events_since 0 "$1" | tail -n 1; }
-# **One unseeded turn, read from the record**, the events on stdin. A seeding is
-# the turnless message.system the identity door authors, the event carrying no
-# `turn` (weaver-harness-Spec section 6.1), and an agent this run never seeds
-# holds none. Its first turn is led by the loop's own prompt, a
-# message.system inside the bracket carrying the turn, since nothing is seated
-# (Loops/basic-inference-loop.md section 6, ADP-4). The prompt's words are the
-# loop's (a wire file's SYSTEM_PROMPT) and are not read here: the mark is the turn
-# and the position. The bracket's open and close carry its turn as every event
-# inside does (engine.rs authors both with the key), and an event outside a
-# bracket, a close with no open or an open never closed is a broken record.
-# Prints "one unseeded turn", or the kinds found, a turnless event marked.
-unseeded_turn() {
-  python3 -c 'import json, sys
-es = [json.loads(l) for l in sys.stdin if l.strip()]
-def mark(e): return str(e.get("kind")) + ("" if "turn" in e else "(turnless)")
-brackets, cur, broken = [], None, False
-for e in es:
-    k = e.get("kind")
-    if k == "turn.started":
-        broken = broken or cur is not None
-        cur = [e]
-    elif k == "turn.closed":
-        if cur is None: broken = True
-        else: brackets.append(cur + [e])
-        cur = None
-    elif cur is not None: cur.append(e)
-    else: broken = True
-broken = broken or cur is not None
-b = brackets[0] if len(brackets) == 1 else []
-ks = [e.get("kind") for e in b[1:-1]]
-ok = (not broken and len(brackets) == 1 and all("turn" in e for e in b)
-      and len({e.get("turn") for e in b}) == 1
-      and ks[:1] == ["message.system"] and ks.count("message.system") == 1
-      and "message.user" in ks and "message.assistant" in ks)
-print("one unseeded turn" if ok else " ".join(mark(e) for e in es))'
+# **in_record WHAT: a fact the record alone carries, said and not checked**:
+# the record streams to the weaver-admin service and on to Weaver Web, which
+# no verifier reads (the operator's ruling of 2026-12-19).
+in_record() { measured "in the record, which streams to Weaver Web and is not read here: $*"; }
+# **connect_as ACCOUNT PATH: what a connect to the Unix socket PATH answers
+# ACCOUNT**: `connected`, the errno's name (EACCES, ECONNREFUSED, ENOENT,
+# ...), or `refused` where the drop itself does not run, so an expectation of
+# EACCES fails on anything but the kernel's refusal of the connect.
+connect_as() {
+  local said
+  said=$(as_account "$1" python3 -I -c 'import errno, socket, sys
+s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+try:
+    s.connect(sys.argv[1])
+except OSError as e:
+    print(errno.errorcode.get(e.errno, str(e.errno)))
+else:
+    print("connected")' "$2" 2>/dev/null) || said=""
+  case $said in "") printf refused ;; *) printf '%s' "$said" ;; esac
 }
-# **No identity recall after a load, the load itself read**: the events on
-# stdin are the load and recall events since the load's start. The harness
-# authors a recall for every answered ask that returns events
-# (weaver-trace-Spec section 3), so an unseeded agent's load, whose identity
-# answer is empty, writes none; that the member answered is the load standing
-# idle, a missed identity ask refusing the enter (weaver-harness-Spec section
-# 6.1). The load event is the witness that the trace was read at all, so a read
-# that failed or found nothing answers "unread", not "none". Prints "none", the
-# identity recalls' count, "unread", or "malformed <line>".
-identity_recalls() {
-  python3 -c 'import json, sys
-loads = recalls = 0
-for n, l in enumerate(sys.stdin, 1):
-    if not l.strip(): continue
-    try: e = json.loads(l)
-    except ValueError: print("malformed", n); sys.exit(0)
-    k = e.get("kind") if isinstance(e, dict) else None
-    p = e.get("payload") if isinstance(e, dict) else None
-    ask = p.get("ask") if isinstance(p, dict) else None
-    if k == "load": loads += 1
-    elif k == "recall" and isinstance(ask, dict):
-        recalls += ask.get("verb") == "identity"
-    elif k == "recall": print("malformed", n); sys.exit(0)
-print("unread" if loads == 0 else "none" if recalls == 0 else recalls)'
-}
-trace_lines() { root python3 -c 'import sys; print(sum(1 for _ in open(sys.argv[1])))' "$TRACE"; }
 # The manifest's lines, ordinal, arrival, name and digest, in file order.
 manifest() {
   root python3 -c 'import json, os, sys
@@ -696,25 +649,13 @@ expect_marker() { # expect_marker RUN STATE
   expect_at "the run marker reads $2" "$2" "$m" state
 }
 file_size() { root stat -c %s -- "$1" 2>/dev/null || printf 0; }
-# not_relay_lines_since FILE OFFSET: each line appended to admin.log past
-# OFFSET that is not the trace relay's own, or `none`. The relay writes its
-# events (connect, replaced, refused, disconnect, truncated, ended) through
-# the descriptor admin handed it at load (weaver-admin-Spec section 8), each
-# carrying "actor":"relay" and an "event"; admin's own lines carry a "verb"
-# and a "command". Anything else, admin's or unreadable, is named.
-not_relay_lines_since() {
-  root tail -c +"$(( $2 + 1 ))" -- "$1" 2>/dev/null | python3 -c 'import json, sys
-named = []
-for line in sys.stdin:
-    if not line.strip():
-        continue
-    try:
-        d = json.loads(line)
-    except ValueError:
-        d = None
-    if isinstance(d, dict) and d.get("actor") == "relay" and "event" in d and "verb" not in d:
-        continue
-    named.append(line.rstrip("\n"))
+# lines_since FILE OFFSET: each line appended to FILE past OFFSET, or `none`;
+# `unreadable` where root's read fails, so an expectation of `none` fails on it.
+lines_since() {
+  local text
+  text=$(root tail -c +"$(( $2 + 1 ))" -- "$1" 2>/dev/null) || { printf unreadable; return 0; }
+  printf '%s' "$text" | python3 -c 'import sys
+named = [l.rstrip("\n") for l in sys.stdin if l.strip()]
 print("\n".join(named) if named else "none")'
 }
 # queue_peak_since OFFSET: the last trace-queue line (#120) the worker appended to
@@ -891,8 +832,8 @@ trap 'exit 130' INT TERM HUP
 script_env() { WEAVER_ADMIN_CONFIG="$ADMIN_BASE" WEAVER_STACK_RECORD="$STACK" "$@"; }
 
 # **expect_operator_groups: the operator's groups as create-agent.sh leaves
-# them** (step 1): the trace, state and access groups and never the agent's
-# own or its gate group. **In root mode root holds none of the five** (#576):
+# them** (step 1): the state and access groups and never the agent's own or
+# its gate group. **In root mode root holds none of the four** (#576):
 # create-agent.sh's root mode joins root to none, and root reaches every file and the gate's
 # socket by capability whatever it holds, so this shows the join was not made
 # and measures no custody. Each is read alone, so a lookup that fails answers
@@ -900,12 +841,12 @@ script_env() { WEAVER_ADMIN_CONFIG="$ADMIN_BASE" WEAVER_STACK_RECORD="$STACK" "$
 expect_operator_groups() {
   local g
   if [ "$ROOT_OPERATOR" -eq 1 ]; then
-    for g in "$AU" "$AU-trace" "$AU-state" "$AU-admin" "$AU-gate"; do
+    for g in "$AU" "$AU-state" "$AU-admin" "$AU-gate"; do
       expect_eq "root does not hold $g" no "$(holds_group root "$g")"
     done
   else
-    expect_eq "$OPERATOR holds the trace, state and access groups" 3 \
-      "$(id -Gn "$OPERATOR" | tr ' ' '\n' | grep -cE "^$AU-(trace|state|admin)$" || true)"
+    expect_eq "$OPERATOR holds the state and access groups" 2 \
+      "$(id -Gn "$OPERATOR" | tr ' ' '\n' | grep -cE "^$AU-(state|admin)$" || true)"
     expect_eq "$OPERATOR does not hold $AU" no "$(holds_group "$OPERATOR" "$AU")"
     expect_eq "$OPERATOR does not hold $AU-gate" no "$(holds_group "$OPERATOR" "$AU-gate")"
   fi
@@ -974,17 +915,18 @@ step_1() {
   want "the plan ends PENDING --apply and == plan only"
   want "the apply prints == accounts, == territory, == declaration, the wall lines, == sudo rule, == admission, == made, in order"
   if [ "$ROOT_OPERATOR" -eq 1 ]; then
-    want "root holds none of $AU, $AU-trace, $AU-state, $AU-admin and $AU-gate: root mode joins no group, and root reaches the files and the socket by capability, so this shows the join was not made, not custody; $AU-relay holds $AU-trace alone; $AU-state holds itself alone"
+    want "root holds none of $AU, $AU-state, $AU-admin and $AU-gate: root mode joins no group, and root reaches the files and the socket by capability, so this shows the join was not made, not custody; $AU-state holds itself alone"
   else
-    want "$OPERATOR holds $AU-trace, $AU-state and $AU-admin and neither $AU nor $AU-gate; $AU-relay holds $AU-trace alone; $AU-state holds itself alone"
+    want "$OPERATOR holds $AU-state and $AU-admin and neither $AU nor $AU-gate; $AU-state holds itself alone"
   fi
-  want "$GATECON, $ADMINCON and $ADMIN_ACCOUNT stand, the box's; $GATECON holds $AU-gate and none of $AU, $AU-state, $AU-admin or $AU-trace; $ADMIN_ACCOUNT holds $AU-state and $AU-admin and none of $AU, $AU-trace or $AU-gate; $ADMINCON holds none of $AU, $AU-state, $AU-admin, $AU-trace or $AU-gate"
-  want "$T root:$AU-state 710 directory; state/ $AU-state:$AU-state 700; save-points/ root:$AU-admin 750; trace.ndjson root:$AU-trace 640 empty; agent.toml and system-prompt.md root:$AU-admin 640"
+  want "$GATECON, $ADMINCON and $ADMIN_ACCOUNT stand, the box's; $GATECON holds $AU-gate and none of $AU, $AU-state or $AU-admin; $ADMIN_ACCOUNT holds $AU-state and $AU-admin and neither $AU nor $AU-gate; $ADMINCON holds none of $AU, $AU-state, $AU-admin or $AU-gate"
+  want "no relay account $AU-relay and no trace group $AU-trace stand (weaver-admin-Spec section 4)"
+  want "$T root:$AU-state 710 directory; state/ $AU-state:$AU-state 700; save-points/ root:$AU-admin 750; no trace.ndjson; agent.toml and system-prompt.md root:$AU-admin 640"
   want "$F root:root 755 holding the territory and the home; $H $AU:$AU 2750; $R root:root 755 with every key root:root 644; $RULE root:root 440"
-  want "no access entry on the territory, save-points/, the trace or the declaration"
-  want "territory names $T, operator is $OPERATOR_UID, roles.toml is trace-reader = \"$ADMIN_ACCOUNT\"; the rule grants $ADMIN_ACCOUNT the operator's sixteen lines"
+  want "no access entry on the territory, save-points/ or the declaration"
+  want "territory names $T, operator is $OPERATOR_UID, no roles.toml; the rule grants $ADMIN_ACCOUNT the operator's twenty-three lines, eight of them checked"
   want "the declaration's allowed-uids names $GATECON's uid alone"
-  want "$AU cannot pass the territory; $AU-state reads neither the trace nor the declaration"
+  want "$AU cannot pass the territory; $AU-state cannot read the declaration"
   [ "$APPLY" -eq 1 ] || return 0
   local rc=0 out="$LOGDIR/step1-create"
   script_env bash "$CHECKOUT/deploy/create-agent.sh" "$A" $ROOT_FLAG --artifact "$ARTIFACT" \
@@ -1003,7 +945,7 @@ step_1() {
   local -a needles=("== accounts" "== territory" "== declaration"
     "$T/agent.toml and $T/system-prompt.md written, root:$AU-admin 0640"
     "can write its state room" "the agent's own uid cannot enter the state room"
-    "the member cannot read the trace" "the agent's own uid cannot pass the territory"
+    "the agent's own uid cannot pass the territory"
     "reads the declaration and writes nothing of the territory"
     "== sudo rule" "== admission" "== made")
   [ "$ADMIN_BASE" != /etc/weaver/admin ] || needles+=("$ADMIN_ACCOUNT ran validate through its rule: {\"kind\":\"validated\"}")
@@ -1012,12 +954,13 @@ step_1() {
   expect_operator_groups
   local u
   for u in $ACCOUNTS "$GATECON" "$ADMINCON" "$ADMIN_ACCOUNT"; do expect_eq "the account $u stands" yes "$(id "$u" >/dev/null 2>&1 && echo yes || echo no)"; done
-  expect_eq "$AU-relay holds its trace group alone" "$AU-trace" "$(id -Gn "$AU-relay")"
+  expect_eq "no relay account $AU-relay stands" no "$(lookup passwd "$AU-relay" && echo yes || echo no)"
+  expect_eq "no trace group $AU-trace stands" no "$(lookup group "$AU-trace" && echo yes || echo no)"
   expect_eq "$AU-state holds its own group alone" "$AU-state" "$(id -Gn "$AU-state")"
   expect_eq "$GATECON holds $AU-gate" yes "$(holds_group "$GATECON" "$AU-gate")"
-  for g in "$AU" "$AU-state" "$AU-admin" "$AU-trace"; do expect_eq "$GATECON does not hold $g" no "$(holds_group "$GATECON" "$g")"; done
+  for g in "$AU" "$AU-state" "$AU-admin"; do expect_eq "$GATECON does not hold $g" no "$(holds_group "$GATECON" "$g")"; done
   for g in "$AU-state" "$AU-admin"; do expect_eq "$ADMIN_ACCOUNT holds $g" yes "$(holds_group "$ADMIN_ACCOUNT" "$g")"; done
-  for g in "$AU" "$AU-trace" "$AU-gate"; do expect_eq "$ADMIN_ACCOUNT does not hold $g" no "$(holds_group "$ADMIN_ACCOUNT" "$g")"; done
+  for g in "$AU" "$AU-gate"; do expect_eq "$ADMIN_ACCOUNT does not hold $g" no "$(holds_group "$ADMIN_ACCOUNT" "$g")"; done
   for g in $GROUPS_MADE; do expect_eq "$ADMINCON does not hold $g" no "$(holds_group "$ADMINCON" "$g")"; done
   for u in "$GATECON" "$ADMINCON" "$ADMIN_ACCOUNT"; do expect_eq "$u holds no group outside what the box's account may hold" none "$(box_groups_outside "$u")"; done
   expect_eq "no per-agent connector account $AU-admincon stands" no "$(lookup passwd "$AU-admincon" && echo yes || echo no)"
@@ -1025,10 +968,10 @@ step_1() {
   expect_lay "$T" "root:$AU-state 710 directory"
   expect_lay "$T/state" "$AU-state:$AU-state 700 directory"
   expect_lay "$SAVE_POINTS" "root:$AU-admin 750 directory"
-  expect_lay "$TRACE" "root:$AU-trace 640 regular empty file"
+  expect_eq "the territory holds no trace file" absent "$(lay "$T/trace.ndjson")"
   expect_lay "$DECL" "root:$AU-admin 640 regular file"
   expect_lay "$T/system-prompt.md" "root:$AU-admin 640 regular file"
-  expect_no_acl "$T" "$SAVE_POINTS" "$TRACE" "$DECL"
+  expect_no_acl "$T" "$SAVE_POINTS" "$DECL"
   expect_lay "$F" "root:root 755 directory"
   expect_lay "$H" "$AU:$AU 2750 directory"
   expect_lay "$R" "root:root 755 directory"
@@ -1037,7 +980,7 @@ step_1() {
   expect_lay "$RULE" "root:root 440 regular file"
   expect_eq "the territory key names the canonical territory" "$T" "$(trim "$(cat -- "$R/territory")")"
   expect_eq "the operator key names $OPERATOR's uid" "$OPERATOR_UID" "$(trim "$(cat -- "$R/operator")")"
-  expect_eq "roles.toml names $ADMIN_ACCOUNT the trace reader" "trace-reader = \"$ADMIN_ACCOUNT\"" "$(trim "$(cat -- "$R/roles.toml")")"
+  expect_eq "the root holds no roles.toml" absent "$(lay "$R/roles.toml")"
   expect_eq "the declaration's allowed-uids names $GATECON's uid alone" "allowed-uids = [$(id -u "$GATECON")]" \
     "$(root grep -E '^allowed-uids = ' -- "$DECL" || true)"
   local listing verb
@@ -1047,7 +990,6 @@ step_1() {
       "$(grep -qF "$ADMIN $verb $A" <<<"$listing" && echo yes || echo no)"
   done
   expect_eq "$AU cannot pass the territory" no "$(as_look "$AU" -x "$T")"
-  expect_eq "$AU-state cannot read the trace" no "$(as_look "$AU-state" -r "$TRACE")"
   expect_eq "$AU-state cannot read the declaration" no "$(as_look "$AU-state" -r "$DECL")"
   end_step
 }
@@ -1095,47 +1037,30 @@ step_2() {
   run_line "weaver-admin validate $A"
   run_line "deploy/verify-load.sh $A --keep   (as root)"
   run_line "deploy/turn.py $A \"Name three primary colours.\"   (as $GATECON, the source on stdin)"
-  want "validated; verify-load prints validate validated, load idle, N > 0 new lines, a load event naming composer, state_member and stack, a $AU-relay constituent, left serving, == $A verified"
-  want "the load event carries no lineage and no reset, and names declaration, boundary and cause"
-  want "no turnless message.system, the seeding's mark (weaver-harness-Spec section 6.1): the agent is not seeded"
-  want "one bracket, led by the loop's compiled prompt as a message.system of the turn (nothing seated, ADP-4), with message.user and message.assistant"
+  want "validated; verify-load prints validate validated, load idle, the worker ($AU) in worker/run and the member ($AU-state) in constituents beneath the agent's scope, left serving, == $A verified"
+  want "the turn through the gate is answered; the load event and the turn's events are in the record, not read here"
   want "the run marker names the load's run, open"
-  want "admin.log and worker.log root:$AU-admin 640; $COORD/weaver.run and $RUN_DIR root:root 755; run.lock and admin.lock root:root 600; trace.sock root:$AU-admin 660 socket"
+  want "admin.log and worker.log root:$AU-admin 640; $COORD/weaver.run and $RUN_DIR root:root 755; run.lock and admin.lock root:root 600; no trace.sock"
   want "$GATE_DOOR $AU:$AU-gate 2750; gate.sock $AU:$AU-gate 770 socket in it"
   want "$RUNTIME_DIR $AU:$AU 750; coordination.sock $AU:$AU 700 socket"
-  want "state/state.log root:$AU-state 640 and readable by $AU-state (K12); $AU-state still cannot read the trace"
+  want "state/state.log root:$AU-state 640 and readable by $AU-state (K12)"
   [ "$APPLY" -eq 1 ] || return 0
   ask validate; expect_kind validate validated
-  local rc=0 out="$LOGDIR/step2-verify-load.log" start
-  start=$(trace_lines)
+  local rc=0 out="$LOGDIR/step2-verify-load.log"
   root WEAVER_ADMIN_CONFIG="$ADMIN_BASE" WEAVER_STACK_RECORD="$STACK" bash "$CHECKOUT/deploy/verify-load.sh" "$A" --keep >"$out" 2>&1 || rc=$?
   sed 's/^/     /' "$out"
   expect_eq "verify-load.sh --keep exits 0" 0 "$rc"
   expect_eq "verify-load validates" yes "$(grep -qF 'validate    {"kind":"validated"}' "$out" && echo yes || echo no)"
   local loaded; loaded=$(sed -n '/^   load        /{s///p;q}' "$out")
   ANSWER=$loaded; expect_state "verify-load's load" idle
-  local n; n=$(sed -n 's/^   events      \([0-9]*\) new lines$/\1/p' "$out")
-  expect_eq "the load wrote events" yes "$( [ -n "$n" ] && [ "$n" -gt 0 ] && echo yes || echo no)"
-  local ev; ev=$(grep '^   load event:' "$out" || true)
-  for k in composer state_member stack; do
-    expect_eq "the load event names $k" yes "$(grep -qF "\"$k\"" <<<"$ev" && echo yes || echo no)"
-  done
-  expect_eq "a relay stands among the constituents" yes "$(grep -qE "constituent .* $AU-relay " "$out" && echo yes || echo no)"
+  expect_eq "verify-load finds the worker in worker/run" yes \
+    "$(grep -qE "^   constituent [0-9]+ .* $AU  in worker/run " "$out" && echo yes || echo no)"
+  expect_eq "verify-load finds the member in constituents" yes \
+    "$(grep -qE "^   constituent [0-9]+ .* $AU-state  in constituents " "$out" && echo yes || echo no)"
   expect_in_order "verify-load leaves the agent serving and verified" "$out" "left serving" "== $A verified"
-  local load; load=$(last_event load)
-  expect_eq "the first load carries no lineage" absent "$(json_at "$load" payload.lineage)"
-  expect_eq "the first load carries no reset" absent "$(json_at "$load" payload.reset)"
-  for k in declaration boundary cause; do
-    expect_eq "the load event names its $k" present "$( [ "$(json_at "$load" "payload.$k")" != absent ] && echo present || echo absent)"
-  done
-  # The run is the envelope's, beside kind and sequence, never the payload's
-  # (weaver-trace-Spec section 3, the event: `Envelope` is flattened into the
-  # event's top level and `payload` holds only the kind's own fields).
-  json_req RUN "$load" run "the load event names its run"
+  json_req RUN "$(marker)" run "the run marker names the load's run"
   turn "Name three primary colours."
-  local seq
-  seq=$(events_since "$start" message.system turn.started message.user message.assistant turn.closed | unseeded_turn)
-  expect_eq "one unseeded turn is on the record" "one unseeded turn" "$seq"
+  in_record "the first load's event, with no lineage and no reset, and the unseeded turn's bracket"
   expect_marker "$RUN" open
   expect_lay "$T/admin.log" "root:$AU-admin 640 regular file"
   expect_lay "$T/worker.log" "root:$AU-admin 640 regular file"
@@ -1143,14 +1068,13 @@ step_2() {
   expect_lay "$RUN_DIR" "root:root 755 directory"
   expect_lay "$RUN_DIR/run.lock" "root:root 600 regular file"
   expect_lay "$RUN_DIR/admin.lock" "root:root 600 regular file"
-  expect_lay "$RUN_DIR/trace.sock" "root:$AU-admin 660 socket"
+  expect_eq "no trace door stands in the run directory" absent "$(lay "$RUN_DIR/trace.sock")"
   expect_lay "$GATE_DOOR" "$AU:$AU-gate 2750 directory"
   expect_lay "$GATE_DOOR/gate.sock" "$AU:$AU-gate 770 socket"
   expect_lay "$RUNTIME_DIR" "$AU:$AU 750 directory"
   expect_lay "$RUNTIME_DIR/coordination.sock" "$AU:$AU 700 socket"
   expect_lay "$T/state/state.log" "root:$AU-state 640 regular file"
   expect_eq "$AU-state reads its state.log (K12)" yes "$(as_can "$AU-state" tail -n 1 "$T/state/state.log")"
-  expect_eq "$AU-state still cannot read the trace" no "$(as_look "$AU-state" -r "$TRACE")"
   end_step
 }
 
@@ -1160,7 +1084,7 @@ step_3() {
   run_line "weaver-admin save-point $A"
   want "save_point_taken, its report naming the digest"
   want "the manifest holds one line: 1 demand <name> <digest>; the published file root:$AU-admin 640, the manifest root:root 644"
-  want "the last save_point event names the digest and the operator's uid as its cause"
+  want "the save_point event, naming the digest and the operator's uid as its cause, is in the record, not read here"
   [ "$APPLY" -eq 1 ] || return 0
   ask save-point; expect_kind save-point save_point_taken
   local dig; json_req dig "$ANSWER" report.save_point "the answer's report names its digest"
@@ -1172,15 +1096,7 @@ step_3() {
   printf '     SP_A = %s\n' "$SP_A_NAME"
   expect_lay "$SAVE_POINTS/$SP_A_NAME" "root:$AU-admin 640 regular file"
   expect_lay "$MANIFEST" "root:root 644 regular file"
-  local sp; sp=$(last_event save_point)
-  expect_at "the save_point event names the digest" "$dig" "$sp" payload.save_point
-  # In root mode the cause is 0 whether admin took the invoker's SUDO_UID or
-  # fell back to 0, so this no longer tells the two apart there: the
-  # preamble's SUDO_UID refusal and admin's own parse test pin the source,
-  # and the run says so.
-  expect_at "the save_point event's cause is the operator" "$OPERATOR_UID" "$sp" payload.cause.uid
-  [ "$ROOT_OPERATOR" -eq 0 ] \
-    || measured "the cause is 0 whether admin read SUDO_UID or fell back to 0, so this pins the cause to the key and not its source (#576)"
+  in_record "the save_point event naming $dig, its cause the operator's uid"
   end_step
 }
 
@@ -1188,8 +1104,8 @@ step_4() {
   begin_step 4 "weaver-admin-Spec section 6, 3.0 S2 x unload and outcome row 6; restore is a reload" "unload, then reload with state carried"
   run_line "weaver-admin unload $A; weaver-admin show $A; weaver-admin load $A"
   run_line "deploy/turn.py $A \"In one sentence, what did I ask you to name before?\"   (as $GATECON)"
-  want "unloaded; the marker closed; a second manifest line arrived leave (SP_B); the unload event not forced; a save_point event for SP_B"
-  want "show unloaded with no constituent; load idle; its lineage names SP_B and the previous run, named_at_restore false, no reset; no identity recall after it (nothing seated: the member's answer returns no events)"
+  want "unloaded; the marker closed; a second manifest line arrived leave (SP_B)"
+  want "show unloaded with no constituent; load idle, the marker naming a new run, open; its lineage (SP_B, the previous run) is in the record, not read here"
   want "reported, not checked: the trace queue's peak depth at the unload, from worker.log (#120)"
   [ "$APPLY" -eq 1 ] || return 0
   local log_at; log_at=$(file_size "$T/worker.log")
@@ -1198,20 +1114,14 @@ step_4() {
   expect_marker "$RUN" closed
   expect_eq "the manifest holds two lines" 2 "$(manifest_count)"
   expect_eq "line 2 arrived at the leave" leave "$(manifest_field 2 2)"
-  local spb; spb=$(manifest_field 2 4)
-  expect_eq "the unload was not forced" false "$(json_at "$(last_event unload)" payload.forced)"
-  expect_at "the last save_point event names SP_B" "$spb" "$(last_event save_point)" payload.save_point
+  local spb prev=$RUN; spb=$(manifest_field 2 4)
+  in_record "the unload event, not forced, and the save_point event naming $spb"
   expect_unloaded_alone
-  local start; start=$(trace_lines)
   ask load; expect_state load idle
-  local load; load=$(last_event load)
-  expect_at "the lineage names SP_B" "$spb" "$load" payload.lineage.save_point
-  expect_at "the lineage names the previous run" "$RUN" "$load" payload.lineage.run
-  expect_eq "SP_B was not named at restore" false "$(json_at "$load" payload.lineage.named_at_restore)"
-  expect_eq "the load carries no reset" absent "$(json_at "$load" payload.reset)"
-  expect_eq "the load is read and wrote no identity recall (nothing seated)" none \
-    "$(events_since "$start" load recall | identity_recalls)"
-  json_req RUN "$load" run "the load event names its run"
+  json_req RUN "$(marker)" run "the run marker names the load's run"
+  expect_eq "the load opened a new run" new "$( [ "$RUN" != "$prev" ] && echo new || echo "the same run $RUN")"
+  expect_marker "$RUN" open
+  in_record "the load's lineage naming $spb and run $prev, named_at_restore false, no reset, and no identity recall"
   turn "In one sentence, what did I ask you to name before?"
   end_step
 }
@@ -1227,8 +1137,8 @@ step_5() {
   want "unloaded, a third line arrived leave; the declaration still root:$AU-admin 640"
   want "restore with no name answers restore_unnamed and the manifest holds three lines"
   want "restore_named naming SP_A's digest and name; the manifest gains a restore line at ordinal 4"
-  want "load idle, its lineage SP_A with named_at_restore true"
-  want "unload (a fifth line, leave); load idle, continuing from the newest line"
+  want "load idle; its lineage (SP_A, named_at_restore true) is in the record, not read here"
+  want "unload (a fifth line, leave); load idle, its lineage the newest line in the record"
   want "a declaration carrying the retired [restore] answers config_invalid naming restore; put back, validated"
   [ "$APPLY" -eq 1 ] || return 0
   ask unload; expect_state unload unloaded
@@ -1244,9 +1154,7 @@ step_5() {
   expect_eq "line 4 arrived at the restore" restore "$(manifest_field 4 2)"
   expect_eq "line 4 names SP_A" "$SP_A_DIG" "$(manifest_field 4 4)"
   ask load; expect_state load idle
-  local load; load=$(last_event load)
-  expect_at "the lineage names SP_A" "$SP_A_DIG" "$load" payload.lineage.save_point
-  expect_eq "SP_A was named at restore" true "$(json_at "$load" payload.lineage.named_at_restore)"
+  in_record "the load's lineage naming $SP_A_DIG, named_at_restore true"
   ask unload; expect_state unload unloaded
   expect_eq "the manifest holds five lines" 5 "$(manifest_count)"
   expect_eq "line 5 arrived at the leave" leave "$(manifest_field 5 2)"
@@ -1262,10 +1170,8 @@ step_5() {
   expect_lay "$DECL" "root:$AU-admin 640 regular file"
   ask validate; expect_kind validate validated
   ask load; expect_state load idle
-  load=$(last_event load)
-  expect_at "the lineage names the newest line" "$(manifest_field last 4)" "$load" payload.lineage.save_point
-  expect_eq "the newest was not named at restore" false "$(json_at "$load" payload.lineage.named_at_restore)"
-  json_req RUN "$load" run "the load event names its run"
+  in_record "the load's lineage naming $(manifest_field last 4), the newest line, named_at_restore false"
+  json_req RUN "$(marker)" run "the run marker names the load's run"
   end_step
 }
 
@@ -1281,7 +1187,6 @@ step_5b() {
     run_line "   both put back by the step and by the exit trap: the declaration byte for byte, $OPERATOR out of $AU-gate"
   fi
   run_line "weaver-admin validate $A; weaver-admin load $A"
-  run_line "agent_tuple.py rows --declaration $DECL --sink $TRACE --from-line <the load's first line>   (as root)"
   run_line "deploy/turn.py as $GATECON, then as $OPERATOR"
   run_line "weaver-admin unload $A; weaver-admin restore $A naming <SP_A name> on its standard input; weaver-admin load $A; weaver-admin unload $A"
   if [ "$ROOT_OPERATOR" -eq 1 ]; then
@@ -1291,12 +1196,11 @@ step_5b() {
   fi
   run_line "the measurement put back; weaver-admin validate $A; weaver-admin load $A"
   if [ "$ROOT_OPERATOR" -eq 1 ]; then
-    want "validated, by admin's exemption of uid 0 from the reach judgment, so this measures the exemption and not reach; load idle; its declaration digest differs from the load before and its boundary digest is equal"
+    want "validated, by admin's exemption of uid 0 from the reach judgment, so this measures the exemption and not reach; load idle"
   else
-    want "validated; load idle; its declaration digest differs from the load before and its boundary digest is equal"
+    want "validated; load idle"
   fi
-  want "its lineage names the newest manifest line, named_at_restore false, no reset, and no identity recall follows (nothing seated)"
-  want "the tuple's bind declaration row reads recorded"
+  want "the load's declaration digest, moved with the rule, and its lineage are in the record, not read here"
   if [ "$ROOT_OPERATOR" -eq 1 ]; then
     want "a turn as $GATECON is refused (no answer); a turn as root is answered: root reaches the socket by capability, so the rule naming 0 is what admits it"
   else
@@ -1312,7 +1216,7 @@ step_5b() {
   fi
   [ "$APPLY" -eq 1 ] || return 0
   printf '   THIS IS A MEASUREMENT ON THE THROWAWAY AGENT %s, NOT THE LAYOUT create-agent.sh LAYS\n' "$A"
-  local gatecon_uid orig moved perturbed probe_uid=$OPERATOR_UID before load start rows bind
+  local gatecon_uid orig moved perturbed probe_uid=$OPERATOR_UID
   gatecon_uid=$(id -u "$GATECON") || fail "$GATECON's uid is read" "a uid" "id -u failed"
   # **The socket half in root mode** (#576): admin exempts uid 0 from the
   # reach judgment (root reaches the door by capability), so root leaving the
@@ -1322,7 +1226,6 @@ step_5b() {
   if [ "$ROOT_OPERATOR" -eq 1 ]; then
     probe_uid=$(id -u "$ADMINCON") || fail "$ADMINCON's uid is read" "a uid" "id -u failed"
   fi
-  before=$(last_event load)
   ask unload; expect_state unload unloaded
   orig=$(root base64 -w0 -- "$DECL")
   expect_eq "the declaration names $GATECON's uid alone before the step" "allowed-uids = [$gatecon_uid]" \
@@ -1340,26 +1243,8 @@ step_5b() {
     "$(root grep -E '^allowed-uids = ' -- "$DECL" || true)"
   expect_lay "$DECL" "root:$AU-admin 640 regular file"
   ask validate; expect_kind validate validated
-  start=$(trace_lines)
   ask load; expect_state load idle
-  load=$(last_event load)
-  local d0 d1 b0 b1
-  json_req d0 "$before" payload.declaration "the load before names its declaration"
-  json_req d1 "$load" payload.declaration "the load names its declaration"
-  json_req b0 "$before" payload.boundary "the load before names its boundary"
-  json_req b1 "$load" payload.boundary "the load names its boundary"
-  expect_eq "the declaration digest moved with the rule" moved "$( [ "$d0" != "$d1" ] && echo moved || echo equal)"
-  expect_eq "the boundary digest did not move" "$b0" "$b1"
-  expect_at "the lineage names the newest manifest line" "$(manifest_field last 4)" "$load" payload.lineage.save_point
-  expect_eq "the newest was not named at restore" false "$(json_at "$load" payload.lineage.named_at_restore)"
-  expect_eq "the load carries no reset" absent "$(json_at "$load" payload.reset)"
-  expect_eq "the load is read and wrote no identity recall (nothing seated)" none \
-    "$(events_since "$start" load recall | identity_recalls)"
-  rows=$(root python3 -I "$CHECKOUT/deploy/agent_tuple.py" rows --declaration "$DECL" --sink "$TRACE" \
-    --from-line "$((start + 1))" 2>&1 || true)
-  bind=$(grep -F 'bind    declaration' <<<"$rows" || true)
-  printf '%s\n' "${bind:-no bind declaration row}" | sed 's/^/     /'
-  expect_eq "the tuple's bind declaration row reads recorded" yes "$( [[ "$bind" == *"[recorded:"* ]] && echo yes || echo no)"
+  in_record "the load's declaration digest, moved with the rule, and its lineage naming $(manifest_field last 4), named_at_restore false, with no reset and no identity recall"
   turn_as "$GATECON" "Name three primary colours."
   expect_eq "a turn as $GATECON is refused, the rule no longer naming it" refused \
     "$( [ "$TURN_RC" -ne 0 ] && [ -z "$TURN_SAID" ] && echo refused || echo "exit $TURN_RC, answer '$TURN_SAID'")"
@@ -1372,9 +1257,7 @@ step_5b() {
   ask_named "$SP_A_NAME"; expect_kind restore restore_named
   expect_at "restore names SP_A's digest" "$SP_A_DIG" "$ANSWER" save_point
   ask load; expect_state load idle
-  load=$(last_event load)
-  expect_at "the lineage names SP_A, an older save point, under the moved rule" "$SP_A_DIG" "$load" payload.lineage.save_point
-  expect_eq "SP_A was named at restore" true "$(json_at "$load" payload.lineage.named_at_restore)"
+  in_record "the load's lineage naming $SP_A_DIG, an older save point, under the moved rule, named_at_restore true"
   ask unload; expect_state unload unloaded
   # The perturbation: the same moved rule with the operator out of the
   # gate group, which the door would turn away before the credential check
@@ -1389,7 +1272,7 @@ step_5b() {
     "allowed-uids = [$probe_uid]" "$(root grep -E '^allowed-uids = ' -- "$DECL" || true)"
   ask validate
   expect_kind "validate with the rule's uid outside $AU-gate" boundary_unverified
-  # **Admin's cause is evidence, not a check** (as step 8b's): it names the
+  # **Admin's cause is evidence, not a check** (as step 5's): it names the
   # field on stderr, outside admin's interface, and the put-back validate
   # below is the control that pins the refusal to the moved uid.
   measured "admin's cause: ${ASKED_CAUSE:-nothing}"
@@ -1401,9 +1284,7 @@ step_5b() {
   expect_lay "$DECL" "root:$AU-admin 640 regular file"
   ask validate; expect_kind validate validated
   ask load; expect_state load idle
-  load=$(last_event load)
-  expect_at "the lineage names the newest line" "$(manifest_field last 4)" "$load" payload.lineage.save_point
-  json_req RUN "$load" run "the load event names its run"
+  json_req RUN "$(marker)" run "the run marker names the load's run"
   turn "Name three primary colours."
   end_step
 }
@@ -1411,22 +1292,19 @@ step_5b() {
 step_6() {
   begin_step 6 "weaver-admin-Spec section 3, 3.0 S2 x force-unload, sole, and outcome row 6" "force-unload, then load"
   run_line "weaver-admin force-unload $A; weaver-admin load $A"
-  want "unloaded; the marker closed; the unload event forced; a manifest line arrived leave (SP_F), the last save_point event naming it"
-  want "load idle; no reset; its lineage SP_F"
+  want "unloaded; the marker closed; a manifest line arrived leave (SP_F); the forced unload event and the save_point event are in the record, not read here"
+  want "load idle; its lineage (SP_F) and no reset are in the record, not read here"
   [ "$APPLY" -eq 1 ] || return 0
   local lines; lines=$(manifest_count)
   ask force-unload; expect_state force-unload unloaded
   expect_marker "$RUN" closed
-  expect_eq "the unload event is forced" true "$(json_at "$(last_event unload)" payload.forced)"
   expect_eq "one manifest line was added" "$((lines + 1))" "$(manifest_count)"
   expect_eq "the line arrived at the leave" leave "$(manifest_field last 2)"
   local spf; spf=$(manifest_field last 4)
-  expect_at "the last save_point event names SP_F" "$spf" "$(last_event save_point)" payload.save_point
+  in_record "the unload event, forced, and the save_point event naming $spf"
   ask load; expect_state load idle
-  local load; load=$(last_event load)
-  expect_eq "the load carries no reset" absent "$(json_at "$load" payload.reset)"
-  expect_at "the lineage is the new line" "$spf" "$load" payload.lineage.save_point
-  json_req RUN "$load" run "the load event names its run"
+  in_record "the load's lineage naming $spf, with no reset"
+  json_req RUN "$(marker)" run "the run marker names the load's run"
   end_step
 }
 
@@ -1435,7 +1313,7 @@ step_6b() {
   run_line "with the run standing, the territory at 0711 (put back by the step and by the exit trap)"
   run_line "weaver-admin unload $A; weaver-admin force-unload $A; the territory put back"
   run_line "weaver-admin load $A"
-  want "unload refuses boundary_unverified; force-unload answers unloaded; the marker forced; nothing published; admin writes no admin.log line (the relay's ended line, through the descriptor of the judged load, may land)"
+  want "unload refuses boundary_unverified; force-unload answers unloaded; the marker forced; nothing published; admin.log gains no line"
   want "show unloaded with no constituent; the territory root:$AU-state 710 again; load idle"
   [ "$APPLY" -eq 1 ] || return 0
   local tmode lines size
@@ -1452,15 +1330,13 @@ step_6b() {
   ANSWER=$force_answer; expect_state "force-unload on the drifted territory" unloaded
   expect_marker "$RUN" forced
   expect_eq "nothing was published" "$lines" "$(manifest_count)"
-  # Admin's own writes, not the file's growth (3.0 outcome row 2): the force
-  # ends the worker, and the relay, holding the descriptor admin handed it at
-  # the judged load, writes its Spec'd `ended` line. That line is let through;
-  # any other line is admin's and fails the check.
-  expect_eq "admin wrote no admin.log line" none "$(not_relay_lines_since "$T/admin.log" "$size")"
+  # Admin writes no line on a territory it no longer judges sound (3.0
+  # outcome row 2), and nothing else writes admin.log, so any line fails.
+  expect_eq "admin wrote no admin.log line" none "$(lines_since "$T/admin.log" "$size")"
   expect_unloaded_alone
   expect_lay "$T" "root:$AU-state 710 directory"
   ask load; expect_state load idle
-  json_req RUN "$(last_event load)" run "the load event names its run"
+  json_req RUN "$(marker)" run "the run marker names the load's run"
   end_step
 }
 
@@ -1471,7 +1347,7 @@ step_7() {
   run_line "weaver-admin load $A"
   want "the marker open before; show after the kill answers by the ladder: in_transition naming the constituents where any still holds the run lock (rung iii) or the agent's cgroup still holds them with the lock free (rung iv), naming none while a process is mid-exit (rung iv, asked again), unloaded with none where the lock is free and the cgroup empty"
   want "where constituents remain, load answers agent_running and unload answers unloaded"
-  want "the marker still open; load idle with reset {prior_run, reason: no-clean-unload} and its lineage the manifest's latest; any new manifest line arrived recovered"
+  want "the marker still open; load idle, the marker naming a new run; any new manifest line arrived recovered; the load's reset {prior_run, reason: no-clean-unload} and its lineage are in the record, not read here"
   [ "$APPLY" -eq 1 ] || return 0
   expect_marker "$RUN" open
   ask show
@@ -1490,8 +1366,8 @@ step_7() {
   for i in 1 2 3 4 5 6 7 8 9 10; do [ -e "/proc/$worker" ] || break; sleep 1; done
   sleep 1
   # **show answers by the ladder** (weaver-admin-Spec section 3, the show
-  # ladder; Codex on #126, round 3): with the worker gone and a member or
-  # relay still holding the run lock, no socket answers, which is rung
+  # ladder; Codex on #126, round 3): with the worker gone and the member
+  # still holding the run lock, no socket answers, which is rung
   # (iii), InTransition naming the constituents; with the lock free, rung
   # (iv): InTransition naming what the agent's cgroup still holds, or
   # Unloaded naming none where it reads empty. A cgroup that reads populated
@@ -1523,14 +1399,13 @@ step_7() {
         "in_transition naming the constituents, or unloaded naming none" "$ANSWER" ;;
   esac
   expect_marker "$RUN" open
+  local crashed=$RUN
   ask load; expect_state load idle
-  local load; load=$(last_event load)
-  expect_at "the reset names the crashed run" "$RUN" "$load" payload.reset.prior_run
-  expect_eq "the reset reason" no-clean-unload "$(json_at "$load" payload.reset.reason)"
-  expect_at "the lineage is the manifest's latest" "$(manifest_field last 4)" "$load" payload.lineage.save_point
+  json_req RUN "$(marker)" run "the run marker names the load's run"
+  expect_eq "the load opened a new run" new "$( [ "$RUN" != "$crashed" ] && echo new || echo "the same run $RUN")"
   expect_eq "every new manifest line arrived recovered" "" \
     "$(manifest | tail -n +"$((lines + 1))" | awk '$2 != "recovered"')"
-  json_req RUN "$load" run "the load event names its run"
+  in_record "the load's reset naming $crashed, reason no-clean-unload, and its lineage naming $(manifest_field last 4)"
   end_step
 }
 
@@ -1574,56 +1449,13 @@ step_8() {
 }
 
 step_8b() {
-  begin_step 8b "#99 H5, closed by #108" "a read entry for the member on the trace, on the stopped agent, refused"
-  run_line "setfacl -m u:$AU-state:r $TRACE (put back with setfacl -b by the step and by the exit trap)"
-  run_line "weaver-admin load $A (force-unload only where it loads, which fails the step)"
-  run_line "setfacl -b $TRACE, then weaver-admin load $A (the control), then weaver-admin force-unload $A"
-  want "load refuses boundary_unverified (H5, closed by #108), admin's cause recorded as measured"
-  want "with the entry removed the same agent loads (a state), so the refusal was the entry's, then force-unload answers unloaded and the agent is alone"
-  want "the entry removed: no access entry on the trace, root:$AU-trace 640"
+  begin_step 8b "weaver-admin-operator-contract section 8.1; the operator's ruling of 2026-12-19" "the agent's own uid refused at the weaver-admin socket"
+  run_line "connect to $ADMIN_SOCKET as $AU   (through as_account; nothing is changed, so nothing is put back)"
+  want "the connect is refused EACCES: the socket is the weaver-admin account's, grouped to $ADMINCON, 0660, and $AU holds neither, so the agent cannot reach the service that holds its record"
+  want "show unloaded with no constituent before and after"
   [ "$APPLY" -eq 1 ] || return 0
   expect_unloaded_alone
-  RESTORE=(restore_acl "$TRACE")
-  root setfacl -m "u:$AU-state:r" -- "$TRACE" || { restore_now || true; fail "the entry applies" "setfacl succeeds" "it failed"; }
-  ask load
-  local answer=$ANSWER cause=$ASKED_CAUSE down
-  # **Anything but the refusal may have stood, and is taken down, the entry
-  # removed first** (the self-check on this act): admin judges each territory
-  # file for access entries since #108 (`sink.rs`, the trace's judgment), so a
-  # load that answers anything else is H5 open again or a run of unknown
-  # standing. The entry goes before the force-unload, so no member opens the
-  # trace while the take-down runs, and the step fails naming both answers.
-  restore_now || fail "the entry is removed" "setfacl -b succeeds" "it failed"
-  if [ "$(json_at "$answer" kind)" != boundary_unverified ]; then
-    ask force-unload
-    down=${ANSWER:-nothing}
-    # The take-down is checked, not assumed (Codex on #171, round 1): an
-    # agent that did not come down is said to stand, for --cleanup to end.
-    if ! answered_state "$down" unloaded; then
-      fail "load over an access entry on the trace refuses" "boundary_unverified" "$answer; the entry was removed, then force-unload answered $down, so the agent may still stand: take it down with --cleanup"
-    fi
-    expect_unloaded_alone
-    fail "load over an access entry on the trace refuses" "boundary_unverified" "$answer; the entry was removed, then force-unload answered $down, and the agent is down"
-  fi
-  pass "load answers boundary_unverified"
-  # **Admin's cause is evidence for the operator, not a check** (Codex on #171,
-  # round 2): stderr is outside admin's interface (weaver-admin-Spec section
-  # 3), so its wording is recorded and the refusal is attributed by the run.
-  measured "admin's cause: ${cause:-nothing}"
-  # **The control: the same agent and the same scope, only the entry gone.**
-  # A refusal with the entry and a load without it pins the refusal to the
-  # entry with no prose read. The control is taken down and its answer checked.
-  ask load
-  local control=$ANSWER
-  ask force-unload
-  down=${ANSWER:-nothing}
-  answered_state "$down" unloaded \
-    || fail "the control load, without the entry, is taken down" "unloaded" "load answered $control, then force-unload answered $down, so the agent may still stand: take it down with --cleanup"
-  [ "$(json_at "$control" kind)" = state ] \
-    || fail "the same agent loads with the entry removed, so the refusal was the entry's" "a state" "$control"
-  pass "the same agent loads with the entry removed, so the refusal was the entry's"
-  expect_no_acl "$TRACE"
-  expect_lay "$TRACE" "root:$AU-trace 640 regular file"
+  expect_eq "$AU's connect to $ADMIN_SOCKET is refused EACCES" EACCES "$(connect_as "$AU" "$ADMIN_SOCKET")"
   expect_unloaded_alone
   end_step
 }
@@ -1663,7 +1495,7 @@ step_9() {
   run_line "tar --acls --xattrs -C $F -cpf ${ARCHIVE:-<--archive>}/$AU-territory-<stamp>.tar $AU"
   run_line "tar -C $ADMIN_BASE -cpf ${ARCHIVE:-<--archive>}/$AU-root-<stamp>.tar $A"
   run_line "rm -rf $R $STAGE $RUN_DIR $RUNTIME_DIR"
-  run_line "userdel -r $AU; userdel $AU-state; userdel $AU-relay   ($GATECON, $ADMINCON and $ADMIN_ACCOUNT are the box's and stay)"
+  run_line "userdel -r $AU; userdel $AU-state   ($GATECON, $ADMINCON and $ADMIN_ACCOUNT are the box's and stay)"
   run_line "groupdel $GROUPS_MADE (each that stands)"
   run_line "rm -rf $T; rm -rf $F (the folder, which userdel -r and the line before have emptied)"
   run_line "rm -f $MARKER"
@@ -1706,9 +1538,7 @@ step_9() {
   root rm -rf -- "$R" "$STAGE" "$RUN_DIR" "$RUNTIME_DIR"
   local u g
   if lookup passwd "$AU"; then root userdel -r "$AU"; fi
-  for u in "$AU-state" "$AU-relay"; do
-    if lookup passwd "$u"; then root userdel "$u"; fi
-  done
+  if lookup passwd "$AU-state"; then root userdel "$AU-state"; fi
   for g in $GROUPS_MADE; do
     if lookup group "$g"; then root groupdel "$g"; fi
   done
@@ -1743,8 +1573,9 @@ manual_checks() {
   say "checks with no command today: do these by hand"
   plan "1. The member's state against the KV cache after a restore (steps 4 and 5): no command dumps the"
   plan "   member's held state or compares it with the decoder's cache, so judge the answer turn.py printed."
-  plan "2. A published file's stamp position against the trace's save_point event sequence (step 3): only"
-  plan "   the digest is compared here; read the stamp inside the published file and the event's sequence."
+  plan "2. A published file's stamp position against the record's save_point event sequence (step 3): only"
+  plan "   the digest is compared here; read the stamp inside the published file and the event's sequence"
+  plan "   in the record Weaver Web holds."
   plan "3. A loaded constituent's descriptor audit: verify-load.sh checks account and cgroup only; with"
   plan "   the agent loaded, list each constituent show names, /proc/<pid>/fd, and confirm it holds no"
   plan "   descriptor beyond its gifts."

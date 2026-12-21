@@ -1,17 +1,15 @@
 //! What the worker does with the descriptors admin's start step hands across
 //! its exec, per `weaver-harness-Spec` section 2.2 and `weaver-admin-Spec`
-//! sections 3 and 6: the run lock's open file description and the relay's
-//! lifetime pipe, each marked close-on-exec as the worker's first act and
-//! kept for its life. The worker binary itself is started, the way the start
+//! sections 3 and 6: the run lock's open file description, marked
+//! close-on-exec as the worker's first act and kept for its life. The worker binary itself is started, the way the start
 //! step starts it, and read from outside.
 #![cfg(target_os = "linux")]
 
-use std::io::Read;
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 
-use weaver_harness::{RELAY_LIFETIME_DESCRIPTOR, RUN_LOCK_DESCRIPTOR};
+use weaver_harness::RUN_LOCK_DESCRIPTOR;
 
 /// A scratch directory removed when the test ends, pass or fail.
 struct Scratch(std::path::PathBuf);
@@ -88,17 +86,15 @@ fn fdinfo_flags(pid: u32, fd: RawFd) -> u32 {
     u32::from_str_radix(line.trim_start_matches("flags:").trim(), 8).expect("octal flags")
 }
 
-/// **The worker holds the run lock's description and the relay's write end,
-/// close-on-exec, for its life**, per `weaver-harness-Spec` section 2.2.
+/// **The worker holds the run lock's description, close-on-exec, for its
+/// life**, per `weaver-harness-Spec` section 2.2.
 ///
 /// The test takes an open file description lock as the start step does,
-/// hands it to the worker at the run lock's number beside a pipe's write end
-/// at the relay's, and closes its own copies, so the worker is the only
-/// holder of either. While the worker serves, its descriptor table shows the
-/// lock file and both numbers carry the close-on-exec flag, a fresh
-/// description's query finds the lock held, and the pipe's read end sees no
-/// end-of-file. Killed, the worker releases both: the lock reads free and the
-/// read end reads end-of-file.
+/// hands it to the worker at the run lock's number, and closes its own copy,
+/// so the worker is the only holder. While the worker serves, its descriptor
+/// table shows the lock file at that number carrying the close-on-exec flag,
+/// and a fresh description's query finds the lock held. Killed, the worker
+/// releases it: the lock reads free.
 ///
 /// The table and the flags are read only under root, the worker having
 /// cleared its dumpable flag; the flag itself is pinned in-process by the
@@ -107,36 +103,30 @@ fn fdinfo_flags(pid: u32, fd: RawFd) -> u32 {
 /// Perturbation: have `keep_start_step_descriptors` close the run lock's
 /// number and the lock reads free while the worker serves.
 #[test]
-fn the_worker_keeps_the_run_lock_and_the_relay_write_end() {
-    keeps_both(env!("CARGO_BIN_EXE_worker"), "worker");
+fn the_worker_keeps_the_run_lock() {
+    keeps_the_lock(env!("CARGO_BIN_EXE_worker"), "worker");
 }
 
-fn keeps_both(binary: &str, tag: &str) {
+fn keeps_the_lock(binary: &str, tag: &str) {
     let dir = std::env::temp_dir().join(format!("weaver-start-step-{tag}-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let scratch = Scratch(dir.clone());
     let lock_path = scratch.0.join("run.lock");
     let lock_file = std::fs::File::create(&lock_path).unwrap();
     ofd_lock(lock_file.as_raw_fd());
-    let (read_end, write_end) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).unwrap();
 
     let socket = scratch.0.join("coordination.sock");
-    // **Moved above every number the child places**, so neither source can
-    // be 8 or 9 itself: a `dup2` onto its own number is a no-op that leaves
+    // **Moved above every number the child places**, so the source cannot
+    // be 9 itself: a `dup2` onto its own number is a no-op that leaves
     // the close-on-exec flag standing, and a concurrent test's descriptors
     // make the low numbers likely.
-    // The low originals close at the end of each block, the copies sharing
-    // their open file descriptions.
+    // The low original closes at the end of the block, the copy sharing its
+    // open file description.
     let lock_file = {
         let low = lock_file;
         high_copy(low.as_raw_fd())
     };
-    let write_end = {
-        let low = write_end;
-        high_copy(low.as_raw_fd())
-    };
     let lock_raw = lock_file.as_raw_fd();
-    let write_raw = write_end.as_raw_fd();
     // Built before the fork, so the child only writes it.
     let uid_map = format!("0 {} 1", nix::unistd::getuid().as_raw());
     let mut command = std::process::Command::new(binary);
@@ -150,12 +140,10 @@ fn keeps_both(binary: &str, tag: &str) {
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null());
     // SAFETY: dup2 is async-signal-safe, and dup2 onto a new number clears the
-    // close-on-exec flag there, so each arrives as the start step hands it.
+    // close-on-exec flag there, so it arrives as the start step hands it.
     unsafe {
         command.pre_exec(move || {
-            if nix::libc::dup2(lock_raw, RUN_LOCK_DESCRIPTOR) == -1
-                || nix::libc::dup2(write_raw, RELAY_LIFETIME_DESCRIPTOR) == -1
-            {
+            if nix::libc::dup2(lock_raw, RUN_LOCK_DESCRIPTOR) == -1 {
                 return Err(std::io::Error::last_os_error());
             }
             // **A user namespace this test owns**, its root mapped to the
@@ -193,9 +181,8 @@ fn keeps_both(binary: &str, tag: &str) {
         Err(e) => panic!("the worker starts: {e}"),
     };
     let pid = worker.0.id();
-    // The worker is now the only holder of the description and the write end.
+    // The worker is now the only holder of the description.
     drop(lock_file);
-    drop(write_end);
 
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
     while !socket.exists() {
@@ -218,32 +205,11 @@ fn keeps_both(binary: &str, tag: &str) {
         0,
         "the run lock is close-on-exec, the worker's first act"
     );
-    assert_ne!(
-        fdinfo_flags(pid, RELAY_LIFETIME_DESCRIPTOR) & cloexec,
-        0,
-        "and so is the relay's write end"
-    );
     assert!(held_elsewhere(&lock_path), "the worker holds the lock");
-    nix::fcntl::fcntl(
-        &read_end,
-        nix::fcntl::FcntlArg::F_SETFL(nix::fcntl::OFlag::O_NONBLOCK),
-    )
-    .unwrap();
-    let mut reader = std::fs::File::from(read_end);
-    let mut byte = [0u8; 1];
-    assert!(
-        matches!(reader.read(&mut byte), Err(e) if e.kind() == std::io::ErrorKind::WouldBlock),
-        "the relay's read end sees no end-of-file while the worker lives"
-    );
 
     drop(worker);
     assert!(
         !held_elsewhere(&lock_path),
         "the lock is free once the worker is gone"
-    );
-    assert_eq!(
-        reader.read(&mut byte).unwrap(),
-        0,
-        "and the read end reads end-of-file"
     );
 }
