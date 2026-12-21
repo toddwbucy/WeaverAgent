@@ -178,6 +178,7 @@ fn serving_leaves_runner_out_when_none_and_round_trips_a_grant() {
         panic!()
     };
     *runner = Some(crate::RunnerGrant {
+        tools: vec![crate::ToolName(crate::RUN_PYTHON_TOOL.into())],
         socket: "/run/weaver/agent/runner.sock".into(),
         uid: 4242,
         interpreter: "/opt/weaver/python/bin/python3".into(),

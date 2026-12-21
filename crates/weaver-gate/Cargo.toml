@@ -28,7 +28,9 @@ path = "src/main.rs"
 # workflow's opening act as the trait's executor and left with the ruling:
 # the shell is this crate's own verb, dispatched with no table, and the
 # contract's tool-trait draw retired with the table.
-# serde_json encodes the seam's envelopes and touches no client byte. nix is the
+# serde_json encodes the seam's envelopes and touches no client byte; its
+# `raw_value` carries the runner's answer object as the bytes it sent
+# (weaver-gate-Spec section 8.2), never re-serialized. nix is the
 # OS surface for what the standard library does not give, and which calls those
 # are is weaver-gate-Spec section 1's list, not a second copy here - per gate
 # G5, and because the copy that stood here was four calls behind it.
@@ -45,5 +47,5 @@ path = "src/main.rs"
 # first step.
 [dependencies]
 weaver-types = { path = "../weaver-types", default-features = false }
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 nix = { version = "0.31", features = ["socket", "fs", "process", "user", "poll", "signal"] }

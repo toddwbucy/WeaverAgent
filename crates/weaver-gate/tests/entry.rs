@@ -44,6 +44,14 @@ fn spawn_gate_with(
     child_end: std::os::fd::RawFd,
     fourth: Option<std::os::fd::RawFd>,
 ) -> (Child, common::ScratchFile) {
+    match fourth {
+        Some(fourth) => spawn_gate_placing(&[child_end, fourth]),
+        None => spawn_gate_placing(&[child_end]),
+    }
+}
+
+/// The gate with `ends` placed at 3 upward: the channel's end, then 4, then 5.
+fn spawn_gate_placing(ends: &[std::os::fd::RawFd]) -> (Child, common::ScratchFile) {
     let log_path = common::ScratchFile(std::env::temp_dir().join(format!(
         "weaver-gate-entry-{}-{}.log",
         std::process::id(),
@@ -64,10 +72,7 @@ fn spawn_gate_with(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::from(log));
-    match fourth {
-        Some(fourth) => place_inherited(&mut command, &[child_end, fourth]),
-        None => place_inherited(&mut command, &[child_end]),
-    }
+    place_inherited(&mut command, ends);
     (command.spawn().expect("the binary starts"), log_path)
 }
 
@@ -463,5 +468,55 @@ fn a_gate_without_its_tools_handle_refuses_every_directive() {
             Payload::Refusal(weaver_types::LifecycleRefusal::BoundaryUnverified),
             "{case} at 4"
         );
+    }
+}
+
+/// **Something at descriptor 5 that is not a cgroup refuses every directive
+/// `BoundaryUnverified`** (`weaver-gate-Spec` section 2): it is judged as 4
+/// is, since a plain directory would let a lost runner's request run on while
+/// the kill read as contained. The control: the cgroup mount at 5 raises.
+/// Perturbation: drop `adopt_runner` from entry, and every case raises.
+#[test]
+fn something_at_5_that_is_not_a_cgroup_refuses_every_directive() {
+    let file = std::fs::File::open("/proc/self/exe").expect("a regular file opens");
+    let plain = common::not_a_cgroup();
+    let cgroup = common::plain_tools();
+    for (case, fifth, wanted) in [
+        (
+            "a regular file",
+            file.as_raw_fd(),
+            Payload::Refusal(weaver_types::LifecycleRefusal::BoundaryUnverified),
+        ),
+        (
+            "a directory not a cgroup",
+            plain.as_raw_fd(),
+            Payload::Refusal(weaver_types::LifecycleRefusal::BoundaryUnverified),
+        ),
+        (
+            "the cgroup mount",
+            cgroup.as_raw_fd(),
+            Payload::Answer(LifecycleAnswer::GateReady),
+        ),
+    ] {
+        let path = socket_path(&format!("fifth-{}", case.replace(' ', "-")));
+        let tools = common::plain_tools();
+        let (harness, child_end) = seqpacket_pair();
+        let (mut child, log_path) =
+            spawn_gate_placing(&[child_end.as_raw_fd(), tools.as_raw_fd(), fifth]);
+        drop(child_end);
+        let answer = ask(
+            &harness,
+            1,
+            LifecycleDirective::Raise {
+                instruction: instruction(),
+                socket: path.to_path_buf(),
+                shell: None,
+                runner: None,
+            },
+        );
+        drop(harness);
+        wait_bounded(&mut child, 30, "something_at_5");
+        std::fs::remove_file(&log_path).ok();
+        assert_eq!(answer.payload, wanted, "{case} at 5");
     }
 }

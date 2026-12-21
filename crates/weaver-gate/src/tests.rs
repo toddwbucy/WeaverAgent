@@ -682,6 +682,57 @@ fn a_grant_that_cannot_be_confined_refuses_the_raise() {
     );
 }
 
+/// **A runner's grant the raise cannot hold refuses it, with nothing held**
+/// (`weaver-gate-Spec` sections 2 and 8.2): a grant whose `tools` is not one
+/// or two of the runner's tools, each once, refuses `ConfigInvalid` naming
+/// `tool-set`, and one in shape with nothing at descriptor 5 refuses
+/// `BoundaryUnverified`, since a lost runner's request could not be
+/// contained. This suite never adopts 5, so a raise here meets nothing there.
+/// The control: the same raise with no grant binds and answers ready.
+///
+/// Perturbation: drop the shape check in `prepare`, and the first raise
+/// answers `BoundaryUnverified`; drop the handle check, and the second binds.
+#[test]
+fn a_runner_grant_the_raise_cannot_hold_refuses_it() {
+    let socket = scratch("runner-grant");
+    let mut state = HookState::BeforeRaise;
+    let raise = |tools: Option<&[&str]>| {
+        opened(LifecycleDirective::Raise {
+            instruction: instruction(),
+            socket: socket.to_path_buf(),
+            shell: None,
+            runner: tools.map(|names| weaver_types::RunnerGrant {
+                tools: names
+                    .iter()
+                    .map(|name| weaver_types::ToolName((*name).to_string()))
+                    .collect(),
+                socket: "/run/weaver.run/a/runner/runner.sock".into(),
+                uid: 61234,
+                interpreter: "/opt/weaver/python/bin/python3".into(),
+                tree_sha256: "a".repeat(64),
+                capture_bytes: 1_048_576,
+            }),
+        })
+    };
+    assert_eq!(
+        dispatch(&mut state, &raise(Some(&[weaver_types::SHELL_TOOL]))),
+        Payload::Refusal(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("tool-set".into())),
+        }),
+    );
+    assert_eq!(
+        dispatch(&mut state, &raise(Some(&[weaver_types::RUN_PYTHON_TOOL]))),
+        Payload::Refusal(LifecycleRefusal::BoundaryUnverified),
+    );
+    assert!(matches!(state, HookState::BeforeRaise), "nothing is held");
+    assert!(!socket.exists(), "no socket file stands");
+    assert_eq!(
+        dispatch(&mut state, &raise(None)),
+        Payload::Answer(LifecycleAnswer::GateReady),
+        "the control: no grant, and the raise binds"
+    );
+}
+
 /// Every directive the gate does not draw, but `Enter` and `Admit`,
 /// whose payloads are the harness's and the SPU's instructions and
 /// which the same arm refuses.

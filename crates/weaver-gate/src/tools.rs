@@ -6,8 +6,10 @@
 //! conforms: gate-execution-drain-rides-the-run
 //!
 //! The shell execution, per `weaver-gate-Spec` section 8 and the tool
-//! boundary ruling of 2026-08-18: this crate holds one tool, the shell, and
-//! holds it as its own outbound verb rather than as a table's member. The
+//! boundary ruling of 2026-08-18: this crate runs one tool itself, the shell,
+//! and holds it as its own outbound verb rather than as a table's member. The
+//! runner's two tools, `run_python` and `write_file`, it dials and never runs
+//! (section 8.2, [`runner`]). The
 //! agent's effect on the world crosses this membrane, the shell is that
 //! crossing's general form, and the uid it runs under is the agent's outer
 //! protective shell. A name that is not the shell's refuses by name, never
@@ -24,6 +26,7 @@
 
 pub mod cgroup;
 pub mod confine;
+pub mod runner;
 
 use crate::channel::{Channel, ChannelFault};
 use cgroup::Tools;
@@ -100,6 +103,11 @@ pub fn execute(
     exchange: &ExchangeId,
     answered_tools: &BTreeSet<u64>,
 ) -> Result<ExecutionAnswer, Unanswered> {
+    // **The runner's two tools are dialled, never run here** (section 8.2),
+    // under their own grant: the shell's absence refuses neither.
+    if runner::is_runner_tool(&execution.name.0) {
+        return runner::execute(execution, channel, exchange, answered_tools);
+    }
     // **An absent grant is no shell** (`weaver-gate-Spec` section 3, #29):
     // every execution refuses by name with nothing run.
     let Some(shell) = GRANTED.get() else {

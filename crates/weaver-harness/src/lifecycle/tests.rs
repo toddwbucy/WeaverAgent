@@ -7621,6 +7621,7 @@ fn the_enters_grant_reaches_the_raise_and_sets_the_flag() {
         commands: "/run/weaver.run/a/commands".into(),
     };
     let runner_grant = weaver_types::RunnerGrant {
+        tools: vec![weaver_types::ToolName(weaver_types::RUN_PYTHON_TOOL.into())],
         socket: "/run/weaver.run/a/runner/runner.sock".into(),
         uid: 61234,
         interpreter: "/opt/weaver/python/bin/python3".into(),

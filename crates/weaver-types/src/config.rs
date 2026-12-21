@@ -622,7 +622,7 @@ pub struct DeviceOrdinal(pub u32);
 /// A tool's name. It stays a name: the family parse mints one from every
 /// emission, and the declaration's `tool-set` is judged against
 /// [`REGISTERED_TOOLS`] at the parse, per `weaver-types-Spec` section 2.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolName(pub String);
 
 /// **The shell's name**, `sh` (the operator's ruling of 2026-10-16 on #29):
@@ -776,20 +776,38 @@ impl RunnerBounds {
 /// `write_file`, and carried on the enter's serving binding and the gate's
 /// raise beside the shell's grant (`weaver-gate-runner-contract` section 9,
 /// `weaver-gate-Spec` section 8.2). Its presence is the operator's election,
-/// and its five members are deployment facts admin authors: the runner's
-/// socket in the run directory's `runner/`, the uid of the account
-/// `weaver-<agent>-runner`, the pinned interpreter's path, the sha256 of the
-/// interpreter's tree's manifest, and the capture bound the gate derives its
-/// answer bound from. The gate uses neither `interpreter` nor `tree_sha256`:
-/// they are the record's.
+/// and admin authors its six members: the runner tools `tool-set` elects,
+/// which the gate refuses any other name by (the operator's ruling
+/// q-mxxh7gjr of 2026-12-21); the runner's socket in the run directory's
+/// `runner/`; the uid of the account `weaver-<agent>-runner`; the pinned
+/// interpreter's path; the sha256 of the interpreter's tree's manifest; and
+/// the capture bound the gate derives its answer bound from. The gate uses
+/// neither `interpreter` nor `tree_sha256`: they are the record's.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct RunnerGrant {
+    pub tools: Vec<ToolName>,
     pub socket: PathBuf,
     pub uid: u32,
     pub interpreter: PathBuf,
     pub tree_sha256: String,
     pub capture_bytes: u64,
+}
+
+impl RunnerGrant {
+    /// Whether `tool` is among the runner tools this grant names.
+    pub fn grants(&self, tool: &str) -> bool {
+        self.tools.iter().any(|name| name.0 == tool)
+    }
+
+    /// **`tools` is one or two of [`RUNNER_TOOLS`], each once**: the shape
+    /// the gate's raise refuses otherwise.
+    pub fn tools_in_shape(&self) -> bool {
+        !self.tools.is_empty()
+            && self.tools.iter().enumerate().all(|(at, name)| {
+                RUNNER_TOOLS.contains(&name.0.as_str()) && !self.tools[..at].contains(name)
+            })
+    }
 }
 
 /// **The shell's grant**, per `weaver-types-Spec` section 2 (#29): built by
