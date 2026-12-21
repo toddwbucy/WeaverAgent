@@ -168,10 +168,10 @@ pub use event::{
     LOOP_ASK_LINE_BOUND, LaidLoopIdentity, Line, Lineage, LoopAsk, LoopIdentity, Match, MatchEnd,
     MemberRelease, ModelContext, ModelField, ModelOutput, Origin, Pair, Payload, RecallAccount,
     RecallAsk, RecallVerb, RecalledIdentity, RefusedCause, Release, ReleaseOutcome, Reply, Reset,
-    RiskyHit, RowRef, RunRef, STATE_WRITE_VALUE_BOUND, SavePointTaken, SchemaIdentity, ScoreRatio,
-    SessionRef, Side, SourceRef, StateAppend, StateClear, StateWrite, StopReason, StoreIdentity,
-    Subsystem, TaskScore, Translation, TurnClose, TurnContext, TurnPath, TurnRef, TurnSource,
-    TurnStarted, UnloadClose, Written, raw_payload,
+    RiskyHit, RowRef, RunRef, RunnerIdentity, STATE_WRITE_VALUE_BOUND, SavePointTaken,
+    SchemaIdentity, ScoreRatio, SessionRef, Side, SourceRef, StateAppend, StateClear, StateWrite,
+    StopReason, StoreIdentity, Subsystem, TaskScore, Translation, TurnClose, TurnContext, TurnPath,
+    TurnRef, TurnSource, TurnStarted, UnloadClose, Written, raw_payload,
 };
 pub use failure::{Failure, FieldName, SubmitRefusal, WriteError};
 pub use structure::{Record, WorkingStructure};

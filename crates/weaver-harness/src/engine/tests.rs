@@ -326,6 +326,7 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -502,6 +503,7 @@ fn a_refused_ask_reaches_the_record() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -647,6 +649,7 @@ fn the_elision_event_carries_the_span_the_loop_named() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -822,6 +825,7 @@ fn a_turn_authors_the_whole_bracket() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -1077,6 +1081,7 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -1359,6 +1364,7 @@ fn tool_rounds(scale: Option<f32>) {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -1390,6 +1396,7 @@ fn tool_rounds(scale: Option<f32>) {
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
+                runner: None,
                 contained: None,
                 shell_granted: true,
             }),
@@ -1631,6 +1638,7 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -1659,6 +1667,7 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
+                runner: None,
                 contained: None,
                 shell_granted,
             }),
@@ -1846,6 +1855,7 @@ fn each_field_intermediate_authors_its_event() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -2197,6 +2207,7 @@ fn dial_mid_stream_ending(
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -2732,6 +2743,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -2760,6 +2772,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 ordinal: &mut gate_ordinal,
                 held: &mut held_frames,
                 tools: None,
+                runner: None,
                 contained: None,
                 shell_granted: granted,
             }),
@@ -4255,6 +4268,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -4292,6 +4306,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
+                runner: None,
                 contained: None,
                 shell_granted: true,
             }),
@@ -4522,6 +4537,7 @@ fn stop_dialed_mid_stream(latched: bool) {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -5035,6 +5051,7 @@ fn loaded_recorder() -> (crate::record::Record, Author) {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -5507,6 +5524,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -5780,6 +5798,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -5808,6 +5827,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
+                runner: None,
                 contained: None,
                 shell_granted: true,
             }),
@@ -6020,6 +6040,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
