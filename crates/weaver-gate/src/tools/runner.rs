@@ -528,13 +528,16 @@ pub(super) fn carried(
         "refused" if word().is_some() => Ok(ToolOutcome::Refused { reason: own }),
         "errored" if word().is_some() => Ok(ToolOutcome::Errored { detail: own }),
         "killed" => {
-            // `by` is the runner's, and a cancel's word must be the one sent:
-            // the harness's own cause then names the kill, flow_failure
-            // included, which the cancel line cannot carry.
+            // `by` is the runner's, and a cancel's word must be the one sent.
+            // An `unload` stays `Unload` here: [`upgrade`] alone names a flow
+            // failure, which the cancel line cannot carry, whether the
+            // harness named it before the line left or after.
             let by = match (fields.get("by").and_then(serde_json::Value::as_str), cause) {
                 (Some("clock"), _) => KillCause::Clock,
                 (Some("cancel"), Some(KillCause::Cancel)) => KillCause::Cancel,
-                (Some("unload"), Some(by @ (KillCause::Unload | KillCause::FlowFailure))) => by,
+                (Some("unload"), Some(KillCause::Unload | KillCause::FlowFailure)) => {
+                    KillCause::Unload
+                }
                 _ => return Err(out_of_shape("its by is not the clock or the cancel sent")),
             };
             Ok(ToolOutcome::Killed {
@@ -549,7 +552,8 @@ pub(super) fn carried(
 }
 
 /// A `killed` whose cause was an unload, upgraded where the harness named a
-/// flow failure after the cancel line left.
+/// flow failure, before the cancel line left or after: the one place the
+/// harness's own cause replaces the runner's `unload`.
 fn upgrade(outcome: ToolOutcome, by: Option<KillCause>) -> ToolOutcome {
     match (outcome, by) {
         (

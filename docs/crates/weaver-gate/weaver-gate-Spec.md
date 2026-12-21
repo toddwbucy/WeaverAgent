@@ -1879,7 +1879,8 @@ so none needs a delegated scope. Each is confirmed by the removal named:
 - **One cancel line, for `run_python` alone**: a cancel and both interrupts each
   send one line, the interrupt's `unload`, and are answered with the harness's own
   cause. A cancel for `write_file` sends none. Each fails where the line is dropped
-  or sent for both tools.
+  or sent for both tools, and the interrupt's where `flow_failure` is answered
+  `unload`.
 - **The answer bound is inclusive**: a line of exactly the bound is carried, and one
   past it is a loss. It fails where the comparison reads `>=`.
 - **The loss is contained before its answer, and latched**: each way the runner is
