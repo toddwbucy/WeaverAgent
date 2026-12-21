@@ -13,7 +13,7 @@ fn own_gid() -> u32 {
     nix::unistd::getegid().as_raw()
 }
 
-fn scratch(tag: &str) -> crate::scratch::Scratch {
+pub(crate) fn scratch(tag: &str) -> crate::scratch::Scratch {
     let path =
         std::env::temp_dir().join(format!("weaver-admin-runner-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&path);
@@ -24,7 +24,7 @@ fn scratch(tag: &str) -> crate::scratch::Scratch {
 
 /// A prefix laid as the stack's scripts lay it: `bin/weaver-runner`, the
 /// interpreter and the manifest, each `0755` or `0644`, the suite's own.
-fn laid_prefix(root: &Path) -> PathBuf {
+pub(crate) fn laid_prefix(root: &Path) -> PathBuf {
     let prefix = root.join("prefix");
     for directory in ["bin", "lib/weaver-runner-python/bin"] {
         std::fs::create_dir_all(prefix.join(directory)).unwrap();
@@ -235,22 +235,46 @@ fn found(uid: u32, gid: u32, shell: &str) -> Option<Found> {
     })
 }
 
-/// **The account's shape** (Spec section 9): present, not uid 0, with no
-/// login shell, and its primary group its own named group, not gid 0.
+/// The agent's and the member's accounts, as `grant_runner` passes them.
+const OTHERS: [(&str, Account); 2] = [
+    ("the agent", Account { uid: 980, gid: 980 }),
+    ("the state member", Account { uid: 981, gid: 981 }),
+];
+
+/// **The account's shape** (Spec section 9): present, not uid 0, a shell
+/// that admits no login named by its whole path, and its primary group its
+/// own named group, not gid 0.
 ///
-/// Perturbation: drop the shell's judgment, and the login shell passes.
+/// Perturbation: drop the shell's judgment, and the login shell passes;
+/// judge the shell by its file name, and `/home/x/nologin` passes.
 #[test]
 fn the_runner_account_is_judged_by_its_shape() {
     let name = "weaver-a-runner";
     assert_eq!(
-        judge_account(name, found(990, 990, "/usr/sbin/nologin"), Some(990)),
+        judge_account(
+            name,
+            found(990, 990, "/usr/sbin/nologin"),
+            Some(990),
+            &OTHERS
+        ),
         Ok(Account { uid: 990, gid: 990 })
     );
-    assert!(judge_account(name, found(990, 990, "/bin/false"), Some(990)).is_ok());
+    for shell in NO_LOGIN_SHELLS {
+        assert!(
+            judge_account(name, found(990, 990, shell), Some(990), &OTHERS).is_ok(),
+            "{shell}"
+        );
+    }
     for (case, account, group) in [
         ("absent", None, Some(990)),
         ("root", found(0, 990, "/usr/sbin/nologin"), Some(990)),
         ("a login shell", found(990, 990, "/bin/bash"), Some(990)),
+        (
+            "a nologin elsewhere",
+            found(990, 990, "/home/x/nologin"),
+            Some(990),
+        ),
+        ("a relative false", found(990, 990, "false"), Some(990)),
         (
             "another group",
             found(990, 991, "/usr/sbin/nologin"),
@@ -259,33 +283,65 @@ fn the_runner_account_is_judged_by_its_shape() {
         ("no group", found(990, 990, "/usr/sbin/nologin"), None),
         ("gid 0", found(990, 0, "/usr/sbin/nologin"), Some(0)),
     ] {
-        assert!(judge_account(name, account, group).is_err(), "{case}");
+        assert!(
+            judge_account(name, account, group, &OTHERS).is_err(),
+            "{case}"
+        );
+    }
+}
+
+/// **The runner's ids are its own** (Spec section 9): a uid or a gid equal
+/// to the agent's or the member's refuses, each of the four alone.
+///
+/// Perturbation: compare the uid alone, and the two gid cases pass.
+#[test]
+fn the_runner_shares_no_id_with_the_agent_or_the_member() {
+    let name = "weaver-a-runner";
+    for (case, uid, gid) in [
+        ("the agent's uid", 980, 990),
+        ("the agent's gid", 990, 980),
+        ("the member's uid", 981, 990),
+        ("the member's gid", 990, 981),
+    ] {
+        assert!(
+            judge_account(
+                name,
+                found(uid, gid, "/usr/sbin/nologin"),
+                Some(gid),
+                &OTHERS
+            )
+            .is_err(),
+            "{case}"
+        );
     }
 }
 
 /// The folder's drive, stood in.
-struct Stood {
-    project: Result<u32, std::io::ErrorKind>,
-    offered: bool,
+pub(crate) struct Stood {
+    pub(crate) project: Result<u32, std::io::ErrorKind>,
+    pub(crate) xflags: u32,
+    pub(crate) enforced: Result<bool, std::io::ErrorKind>,
 }
 
 impl ProjectQuota for Stood {
-    fn project_id(&self, _: BorrowedFd<'_>) -> std::io::Result<u32> {
-        self.project.map_err(std::io::Error::from)
+    fn attributes(&self, _: BorrowedFd<'_>) -> std::io::Result<Attributes> {
+        self.project
+            .map(|project| Attributes {
+                xflags: self.xflags,
+                project,
+            })
+            .map_err(std::io::Error::from)
     }
 
-    fn offered(&self, _: BorrowedFd<'_>) -> std::io::Result<()> {
-        if self.offered {
-            Ok(())
-        } else {
-            Err(std::io::Error::from_raw_os_error(nix::libc::ESRCH))
-        }
+    fn enforced(&self, _: BorrowedFd<'_>) -> std::io::Result<bool> {
+        self.enforced.map_err(std::io::Error::from)
     }
 }
 
-const QUOTA: Stood = Stood {
+pub(crate) const QUOTA: Stood = Stood {
     project: Ok(4242),
-    offered: true,
+    xflags: FS_XFLAG_PROJINHERIT,
+    enforced: Ok(true),
 };
 
 fn territory(root: &Path) -> OwnedFd {
@@ -323,10 +379,14 @@ fn a_folder_in_shape_answers_its_project() {
 }
 
 /// **A folder out of shape refuses, naming why** (Spec section 9): absent,
-/// a link, a file, open to its group, another account's, on project 0, on
-/// a drive offering no project quota, or one whose project does not read.
+/// a link, a file, open to its group, another account's, on project 0,
+/// passing no project to what is made in it, on a drive that counts project
+/// usage and enforces no limit, on one offering no project quota, or one
+/// whose project does not read.
 ///
-/// Perturbation: drop the mode's judgment, and the `0750` case passes.
+/// Perturbation: drop the mode's judgment, and the `0750` case passes;
+/// drop the inherit flag's, and the flagless case passes; take the quota's
+/// presence for its enforcement, and the counted-only case passes.
 #[test]
 fn a_folder_out_of_shape_refuses() {
     let root = scratch("unfolded");
@@ -353,25 +413,98 @@ fn a_folder_out_of_shape_refuses() {
         gid: own_gid(),
     };
     assert!(judged(other, &QUOTA).is_err(), "another account's");
-    let zero = Stood {
-        project: Ok(0),
-        offered: true,
-    };
-    assert!(judged(own_account(), &zero).is_err(), "project 0");
-    let unoffered = Stood {
-        project: Ok(4242),
-        offered: false,
-    };
-    assert!(
-        judged(own_account(), &unoffered).is_err(),
-        "no project quota"
-    );
-    let unread = Stood {
-        project: Err(std::io::ErrorKind::Unsupported),
-        offered: true,
-    };
-    assert!(judged(own_account(), &unread).is_err(), "project unread");
+    for (case, quota, said) in [
+        (
+            "project 0",
+            Stood {
+                project: Ok(0),
+                ..QUOTA
+            },
+            "project id 0",
+        ),
+        (
+            "no inherit flag",
+            Stood { xflags: 0, ..QUOTA },
+            "FS_XFLAG_PROJINHERIT",
+        ),
+        (
+            "counted, not enforced",
+            Stood {
+                enforced: Ok(false),
+                ..QUOTA
+            },
+            "enforces no project limit",
+        ),
+        (
+            "no project quota",
+            Stood {
+                enforced: Err(std::io::ErrorKind::NotFound),
+                ..QUOTA
+            },
+            "offers no project quota",
+        ),
+        (
+            "project unread",
+            Stood {
+                project: Err(std::io::ErrorKind::Unsupported),
+                ..QUOTA
+            },
+            "does not read",
+        ),
+    ] {
+        let why = judge_folder(territory(&root).as_fd(), own_account(), &quota)
+            .map(|(_, project)| project)
+            .expect_err(case);
+        assert!(why.contains(said), "{case}: {why}");
+    }
     assert_eq!(judged(own_account(), &QUOTA), Ok(4242), "in shape at last");
+}
+
+/// **A folder carrying an access entry refuses** (Spec section 9), even one
+/// granting nothing: a named entry with no permission and an empty mask, so
+/// the mode still reads `0700` and only the entry is out of shape.
+///
+/// Perturbation: drop the access entry's judgment, and the folder passes.
+#[test]
+fn a_folder_carrying_an_access_entry_refuses() {
+    let root = scratch("acl");
+    std::fs::create_dir(root.join(FOLDER)).unwrap();
+    std::fs::set_permissions(root.join(FOLDER), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let folder = territory(&root.join(FOLDER));
+    crate::lay_one_reader_fd(folder.as_fd(), 0o700, own_uid() + 1, 0)
+        .expect("the scratch drive keeps access lists");
+    assert_eq!(
+        nix::sys::stat::fstat(folder.as_fd()).unwrap().st_mode & 0o7777,
+        0o700,
+        "only the entry is out of shape"
+    );
+    let why = judge_folder(territory(&root).as_fd(), own_account(), &QUOTA)
+        .map(|(_, project)| project)
+        .expect_err("refuses");
+    assert!(why.contains("access-control entry"), "{why}");
+}
+
+/// **The two kernel structures are laid out as the kernel's headers lay
+/// them**: `struct fsxattr` 28 bytes with the flags at 0 and the project id
+/// at 12, and `struct fs_quota_statv` 160 bytes with its version at 0 and
+/// its flags at 2; and an answer enforces limits by `FS_QUOTA_PDQ_ENFD`
+/// alone, never by the accounting flag `FS_QUOTA_PDQ_ACCT` (`1 << 4`).
+///
+/// Perturbation: drop a padding member, and its size assertion fails.
+#[test]
+fn the_kernel_structures_are_laid_as_the_headers() {
+    assert_eq!(std::mem::size_of::<Fsxattr>(), 28);
+    assert_eq!(std::mem::offset_of!(Fsxattr, xflags), 0);
+    assert_eq!(std::mem::offset_of!(Fsxattr, projid), 12);
+    assert_eq!(std::mem::size_of::<QuotaStatV>(), 160);
+    assert_eq!(std::mem::offset_of!(QuotaStatV, version), 0);
+    assert_eq!(std::mem::offset_of!(QuotaStatV, flags), 2);
+    assert!(limits_enforced(FS_QUOTA_PDQ_ENFD));
+    assert!(
+        !limits_enforced(1 << 4),
+        "accounting alone enforces nothing"
+    );
+    assert_eq!(qcmd(Q_XGETQSTATV, PRJQUOTA), 0x0058_0802);
 }
 
 /// **The grant carries what the inventory judged** (`weaver-types-Spec`

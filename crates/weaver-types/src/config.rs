@@ -985,6 +985,17 @@ fn check_tool_set(config: &AgentConfig) -> Result<(), ConfigError> {
     {
         return Err(refused());
     }
+    // **Each tool once** (`weaver-types-Spec` section 2): a name elected
+    // twice says nothing the first did not, and the runner's grant names
+    // each of its tools once.
+    if config
+        .tool_set
+        .iter()
+        .enumerate()
+        .any(|(at, name)| config.tool_set[..at].contains(name))
+    {
+        return Err(refused());
+    }
     if matches!(config.binding_kind, Some(BindingKind::Diagnostic)) && !config.tool_set.is_empty() {
         return Err(refused());
     }

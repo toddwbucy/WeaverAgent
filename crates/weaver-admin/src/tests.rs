@@ -6192,13 +6192,13 @@ fn the_runners_grant_refuses_without_its_keys() {
     let mut config = unread_config();
     let mut inventory = over("[\"sh\"]");
     assert_eq!(
-        grant_runner(&config, &mut inventory, &runner::Kernel),
+        grant_runner(&config, &mut inventory, &runner::Kernel, runner::look_up),
         Ok(())
     );
     assert!(inventory.runner.is_none(), "not elected, nothing judged");
     let mut inventory = over("[\"run_python\"]");
     assert_eq!(
-        grant_runner(&config, &mut inventory, &runner::Kernel),
+        grant_runner(&config, &mut inventory, &runner::Kernel, runner::look_up),
         Err(LifecycleRefusal::ConfigInvalid { field: None })
     );
     assert!(inventory.runner.is_none());
@@ -6207,10 +6207,241 @@ fn the_runners_grant_refuses_without_its_keys() {
         "/nonexistent/lib/weaver-runner-python/bin/python3.10",
     ));
     assert_eq!(
-        grant_runner(&config, &mut inventory, &runner::Kernel),
+        grant_runner(&config, &mut inventory, &runner::Kernel, runner::look_up),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
     assert!(inventory.runner.is_none());
+}
+
+/// A serving inventory electing `run_python`, its runner judged against a
+/// scratch prefix, territory and run directory, with the account database
+/// and the drive stood in: the agent `weaver-alpha` at uid and gid 980, the
+/// member at 1, and the runner the suite's own uid and gid.
+struct RunnerFixture {
+    _root: crate::scratch::Scratch,
+    config: ServiceConfig,
+    inventory: inventory::Inventory,
+    prefix: PathBuf,
+}
+
+fn runner_fixture(tag: &str) -> RunnerFixture {
+    use std::os::unix::fs::PermissionsExt;
+    let root = runner::tests::scratch(&format!("main-{tag}"));
+    let prefix = runner::tests::laid_prefix(&root);
+    let territory = root.join("territory");
+    std::fs::create_dir_all(territory.join(runner::FOLDER)).unwrap();
+    std::fs::set_permissions(
+        territory.join(runner::FOLDER),
+        std::fs::Permissions::from_mode(0o700),
+    )
+    .unwrap();
+    let mut config = unread_config();
+    config.coordination_root = root.join("coordination");
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    config.runner_binary = Some(prefix.join("bin/weaver-runner"));
+    config.runner_interpreter = Some(prefix.join("lib/weaver-runner-python/bin/python3.10"));
+    config.territory_fd = Some(
+        nix::fcntl::open(
+            &territory,
+            nix::fcntl::OFlag::O_RDONLY | nix::fcntl::OFlag::O_DIRECTORY,
+            nix::sys::stat::Mode::empty(),
+        )
+        .unwrap(),
+    );
+    let declaration = weaver_types::parse(concat!(
+        "session = \"s-1\"\ntool-set = [\"run_python\"]\n",
+        "[spu-instruction.decoder]\nresidual-readout-election = false\ntunable-values = {}\n",
+        "[spu-instruction.decoder.model-binding]\nartifact = \"a\"\ndevices = [0]\n",
+        "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+        "file-type = \"bf16\"\n",
+        "[gate-instruction.access-rule]\nallowed-uids = [0]\nallowed-gids = []\ndenied-uids = []\n",
+    ))
+    .expect("the declaration parses");
+    let gate_instruction = declaration.gate_instruction.clone().expect("serving");
+    let inventory = inventory::Inventory {
+        config: declaration,
+        identity: "weaver-alpha".into(),
+        declaration: String::new(),
+        binding: weaver_types::EnterBinding::Serving {
+            gate_instruction,
+            shell: None,
+            runner: None,
+        },
+        lineage: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
+        shell: None,
+        runner: None,
+        loops: Vec::new(),
+        wires: None,
+        schema_bytes: None,
+        schema: None,
+        conversations: Vec::new(),
+    };
+    RunnerFixture {
+        _root: root,
+        config,
+        inventory,
+        prefix,
+    }
+}
+
+/// The account database the fixture stands in.
+fn fixture_accounts(name: &str) -> (Option<runner::Found>, Option<u32>) {
+    let own = (
+        nix::unistd::geteuid().as_raw(),
+        nix::unistd::getegid().as_raw(),
+    );
+    let (uid, gid) = match name {
+        "weaver-alpha" => (980, 980),
+        "weaver-alpha-runner" => own,
+        _ => return (None, None),
+    };
+    (
+        Some(runner::Found {
+            uid,
+            gid,
+            shell: PathBuf::from("/usr/sbin/nologin"),
+        }),
+        Some(gid),
+    )
+}
+
+/// **A serving inventory electing the runner carries its grant on the
+/// binding** (Spec sections 4 and 9, `weaver-types-Spec` section 2): the
+/// tools, the socket in the run directory's `runner/`, the runner's uid, the
+/// canonical interpreter, the manifest's digest and the default capture
+/// bound, and the inventory keeps the runner as judged.
+///
+/// Perturbation: leave the grant off the serving binding, and the binding's
+/// assertion fails.
+#[test]
+fn a_serving_inventory_carries_the_runners_grant() {
+    use sha2::Digest;
+    let mut fixture = runner_fixture("grant");
+    grant_runner(
+        &fixture.config,
+        &mut fixture.inventory,
+        &runner::tests::QUOTA,
+        fixture_accounts,
+    )
+    .expect("the runner judges");
+    let manifest = std::fs::read(fixture.prefix.join("lib/weaver-runner-python.manifest")).unwrap();
+    let expected = weaver_types::RunnerGrant {
+        tools: vec![weaver_types::ToolName("run_python".into())],
+        socket: fixture.config.run_directory().join("runner/runner.sock"),
+        uid: nix::unistd::geteuid().as_raw(),
+        interpreter: std::fs::canonicalize(
+            fixture
+                .prefix
+                .join("lib/weaver-runner-python/bin/python3.10"),
+        )
+        .unwrap(),
+        tree_sha256: sha2::Sha256::digest(&manifest)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+        capture_bytes: weaver_types::RunnerBounds::resolve(None).capture_bytes,
+    };
+    match &fixture.inventory.binding {
+        weaver_types::EnterBinding::Serving { runner, .. } => {
+            assert_eq!(runner.as_ref(), Some(&expected));
+        }
+        other => panic!("the binding stays serving, not {other:?}"),
+    }
+    let judged = fixture
+        .inventory
+        .runner
+        .as_ref()
+        .expect("the runner is kept");
+    assert_eq!(judged.project, 4242);
+    assert_eq!(judged.account.uid, nix::unistd::geteuid().as_raw());
+}
+
+/// **A runner sharing the agent's id refuses at the inventory** (Spec
+/// section 9): the account database answering the runner with the agent's
+/// uid leaves no grant and no runner.
+///
+/// Perturbation: pass no accounts to `judge_account`, and the grant is built.
+#[test]
+fn a_runner_with_the_agents_uid_refuses_at_the_inventory() {
+    let mut fixture = runner_fixture("shared-uid");
+    let shared = |name: &str| match name {
+        "weaver-alpha-runner" => (
+            Some(runner::Found {
+                uid: 980,
+                gid: nix::unistd::getegid().as_raw(),
+                shell: PathBuf::from("/usr/sbin/nologin"),
+            }),
+            Some(nix::unistd::getegid().as_raw()),
+        ),
+        other => fixture_accounts(other),
+    };
+    assert_eq!(
+        grant_runner(
+            &fixture.config,
+            &mut fixture.inventory,
+            &runner::tests::QUOTA,
+            shared
+        ),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert!(fixture.inventory.runner.is_none());
+}
+
+/// **The runner's owners reach the layout, and its socket folder is laid,
+/// at a serving load alone** (Spec sections 6 and 6.1): with the grant on
+/// the serving binding, `layout_owners` names the runner's account and the
+/// load lays the run directory's `runner/` at `2750`; the same judged runner
+/// under a `Seeding` binding, which raises no gate, names none and lays none.
+///
+/// Perturbation: give `layout_owners` no runner, and the serving owners'
+/// assertion fails; let a `Seeding` run stand the runner, and the seeding
+/// assertions fail.
+#[test]
+fn a_serving_load_alone_lays_the_runners_parts() {
+    let mut fixture = runner_fixture("laid");
+    grant_runner(
+        &fixture.config,
+        &mut fixture.inventory,
+        &runner::tests::QUOTA,
+        fixture_accounts,
+    )
+    .expect("the runner judges");
+    let own = (
+        nix::unistd::geteuid().as_raw(),
+        nix::unistd::getegid().as_raw(),
+    );
+    let account = AgentAccount {
+        uid: 980,
+        gid: own.1,
+        gate_gid: 982,
+        home: PathBuf::from("/nonexistent/home"),
+    };
+    assert_eq!(
+        layout_owners(&account, &fixture.inventory).runner,
+        Some(containment::RunnerOwner {
+            uid: own.0,
+            gid: own.1
+        })
+    );
+    lay_runner_socket_folder(&fixture.config, &fixture.inventory, own.1).expect("laid");
+    assert_eq!(
+        runner::socket_folder_shape(&fixture.config.run_directory()).unwrap(),
+        (own.0, own.1, runner::SOCKET_FOLDER_MODE)
+    );
+    runner::remove_socket_folder(&fixture.config.run_directory()).unwrap();
+    fixture.inventory.binding = weaver_types::EnterBinding::Seeding {
+        prompt: Some("p".into()),
+        entries: None,
+    };
+    assert!(fixture.inventory.runner.is_some(), "still judged");
+    assert_eq!(layout_owners(&account, &fixture.inventory).runner, None);
+    lay_runner_socket_folder(&fixture.config, &fixture.inventory, own.1).expect("nothing to lay");
+    assert!(
+        std::fs::symlink_metadata(fixture.config.run_directory().join(runner::SOCKET_FOLDER))
+            .is_err(),
+        "a seeding run lays no socket folder"
+    );
 }
 
 /// **The run end removes the runner's socket folder beside `commands/`**

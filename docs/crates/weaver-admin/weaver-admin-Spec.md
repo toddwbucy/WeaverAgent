@@ -154,8 +154,8 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
   through `syscall`, `pidfd_open` and `pidfd_send_signal`, for the escalation's pinned
   signal (section 3) and the run end's fallback (section 6.1), `close_range`, for the
   start step's descriptor sweep before exec (section 6), and `quotactl_fd`'s
-  `Q_GETINFO` for the project quota, for whether the runner's folder's drive offers one
-  (section 9).
+  `Q_XGETQSTATV` for the project quota's state, for whether the runner's folder's drive
+  enforces project limits (section 9).
 - **The start step's process set-up** (section 6), in the spawn's pre-exec hooks and
   around them: `chdir`, `umask`, `prctl` (no-new-privileges), `setsid`, `signal`,
   `sigemptyset`, `sigprocmask` and `dup2` in `start.rs` (`dup2` and `fcntl` again in
@@ -3141,10 +3141,12 @@ partial directory. The run end removes it after the agent's cgroup (section 6.1)
 rollback's included. The directory is `PATH` and a listing: the wall is the gate's
 Landlock ruleset, which grants execute on `shell-binary` alone.
 
-**The runner is stood by the start step at every load**, where `tool-set` elects
+**The runner is stood by the start step at every serving load**, where `tool-set` elects
 `run_python` or `write_file` (`weaver-gate-runner-contract` section 8), after the state
 member and before the worker, holding both locks, so the runner stands ready before the
-gate serves a call:
+gate serves a call. A `Seeding` run raises no gate, so nothing would dial a runner: it
+judges the runner at its inventory, as every inventory does (section 4), and lays and
+stands none of the four parts below:
 
 1. **`runner/` in the run directory**, the socket's folder and neither the runner's
    cgroup (section 6.1) nor its folder in the territory (section 9),
@@ -4121,8 +4123,9 @@ weaver-<agent>/      root's; the agent's cgroup
                      to the agent's group too): the running request
 ```
 
-**The runner's cgroup** (`weaver-gate-runner-contract` sections 7 and 8.1), made where
-`tool-set` elects `run_python` or `write_file`, sits beside `worker/` and never beneath
+**The runner's cgroup** (`weaver-gate-runner-contract` sections 7 and 8.1), made at a
+serving load where `tool-set` elects `run_python` or `write_file` (a `Seeding` run makes
+none, section 6), sits beside `worker/` and never beneath
 it, so no kill the agent's account writes on `worker/` or `tools/` reaches it and no
 process of the worker can move into it. **Three things are named `runner/`**: the socket
 folder in the run directory (section 6), this cgroup, and the folder in the territory
@@ -4294,8 +4297,8 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
     waits for it to empty. It then removes `run/`, `tools/`, `worker/`, `constituents/`,
     the runner cgroup's `request/`, `serve/` and `runner/` where they stand, and
     `weaver-<agent>/`, deepest first, an `ENOENT` read as removed, then the record,
-    then the run directory's `commands/` where it stands (#29, section 6),
-    and only then publishes, writes the marker and prints.
+    then the run directory's `commands/` and `runner/` where they stand (#29, section
+    6), and only then publishes, writes the marker and prints.
   - **The record:** a kill that found processes still standing is said in `admin.log`
     with their pids, the one record that something of the run outlived its leave.
   - **Its failures.** A write of `cgroup.kill` that fails falls back, as root, to the
@@ -5479,10 +5482,15 @@ the tree's manifest, `<prefix>/lib/weaver-runner-python.manifest`, judged as
 `gate-binary` is, and its sha256 is the grant's `tree_sha256` (`weaver-types-Spec`
 section 2); a manifest it cannot read
 refuses `BoundaryUnverified`, naming the interpreter. The inventory resolves the
-account `weaver-<agent>-runner` and judges its shape: not uid 0, no login shell (its
-shell `nologin` or `false`), and a primary group of its own, the group of its own name
-and not gid 0, as the member's primary group is judged; a missing account, or one out
-of that shape, refuses `BoundaryUnverified` by name, as a missing member account does.
+account `weaver-<agent>-runner` and judges its shape: not uid 0; no login shell, its
+shell one of `/usr/sbin/nologin`, `/sbin/nologin`, `/usr/bin/false` and `/bin/false`,
+judged by the whole path; a primary group of its own, the group of its own name and not
+gid 0, as the member's primary group is judged; and **ids of its own**, its uid neither
+the agent's nor the member's and its gid neither the agent's own group's nor the
+member's. An equal uid would pass the gate's peer check as the runner or own the
+member's room, and an equal gid would let the runner write what the agent's group holds,
+`runner/cgroup.kill` among it (section 6.1). A missing account, or one out of that
+shape, refuses `BoundaryUnverified` by name, as a missing member account does.
 
 **The folder** is `runner/` in the territory, neither the socket's folder in the run
 directory nor the runner's cgroup (section 6), beside the member's room `state/` and
@@ -5492,8 +5500,12 @@ descriptor: a directory owned by the runner's account, mode `0700`, carrying no
 access-control entry, and a folder out of that shape refuses the load
 `BoundaryUnverified`, naming the folder. **Its quota is set from the declaration at
 every load** (the planning seat's ruling of 2026-12-19 on #862): the inventory reads the
-folder's project id by `FS_IOC_FSGETXATTR` on the descriptor, and a project id of 0, or
-a drive that offers no project quota, refuses the same way. The start step then sets,
+folder's project id and flags by `FS_IOC_FSGETXATTR` on the descriptor, and the
+project quota's state by `quotactl_fd`'s `Q_XGETQSTATV`. A project id of 0, a folder
+without `FS_XFLAG_PROJINHERIT`, whose entries would land in project 0 outside its quota,
+a drive that offers no project quota, or one that counts project usage and enforces no
+limit (no `FS_QUOTA_PDQ_ENFD`: ext4 mounted without `prjquota`, XFS with `pqnoenforce`)
+refuses the same way. The start step then sets,
 as root and before the runner stands (section 6), the project's hard limits of bytes and
 of files by `quotactl` to the declaration's `folder-bytes` and `folder-files`
 (`weaver-types-Spec` section 2), their defaults where the keys are absent, and reads

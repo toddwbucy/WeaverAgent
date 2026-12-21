@@ -869,7 +869,7 @@ field the gate workflow adds later has somewhere to land.
 **`tool-set` elects registered tools, and `sh`, `run_python` and `write_file` are the
 registered names** (#29, the operator's rulings of 2026-10-15;
 `weaver-gate-runner-contract` section 2 for the two runner tools). The parse refuses a
-name it does not register,
+name it does not register, and a name elected twice,
 `BadValue` naming the field, so a typo or a tool this build holds none of refuses at
 `validate` rather than offering the model nothing silently. **Absent or empty is no
 tool**: nothing is offered to the model and nothing runs, the default being `[]`.

@@ -1716,6 +1716,7 @@ fn grant_runner(
     config: &ServiceConfig,
     inventory: &mut inventory::Inventory,
     quota: &impl runner::ProjectQuota,
+    look_up: impl Fn(&str) -> (Option<runner::Found>, Option<u32>),
 ) -> Result<(), LifecycleRefusal> {
     let tools = runner::elected(&inventory.config.tool_set);
     if tools.is_empty() {
@@ -1728,9 +1729,33 @@ fn grant_runner(
         owner,
     )?;
     let tree_sha256 = runner::manifest_digest(&binary, owner)?;
+    // **The runner's ids are its own** (Spec section 9): none of the
+    // agent's, whose uid is the gate's peer and whose own group holds
+    // `runner/cgroup.kill`, nor the member's, whose uid owns the room.
+    let (agent, agent_group) = look_up(&inventory.identity);
+    let Some(agent) = agent.zip(agent_group).map(|(found, gid)| runner::Account {
+        uid: found.uid,
+        gid,
+    }) else {
+        diag!(
+            "boundary unverified: the agent's account {} or its own group does not resolve",
+            inventory.identity
+        );
+        return Err(LifecycleRefusal::BoundaryUnverified);
+    };
+    let member = runner::Account {
+        uid: inventory.member_account.uid,
+        gid: inventory.member_account.gid,
+    };
     let name = runner::account_name(&inventory.identity);
-    let (found, group) = runner::look_up(&name);
-    let account = runner::judge_account(&name, found, group).map_err(|why| {
+    let (found, group) = look_up(&name);
+    let account = runner::judge_account(
+        &name,
+        found,
+        group,
+        &[("the agent", agent), ("the state member", member)],
+    )
+    .map_err(|why| {
         diag!("boundary unverified: {why}");
         LifecycleRefusal::BoundaryUnverified
     })?;
@@ -1763,6 +1788,51 @@ fn grant_runner(
     }
     inventory.runner = Some(judged);
     Ok(())
+}
+
+/// **The runner the start step lays and stands**: the judged runner where
+/// the run raises a gate that holds its grant, a serving load, and `None`
+/// otherwise. A `Seeding` run raises no gate, so nothing would dial the
+/// runner, and it lays none of the runner's parts (Spec section 6).
+fn stood_runner(inventory: &inventory::Inventory) -> Option<&runner::Judged> {
+    match &inventory.binding {
+        weaver_types::EnterBinding::Serving {
+            runner: Some(_), ..
+        } => inventory.runner.as_ref(),
+        _ => None,
+    }
+}
+
+/// **Who the agent's cgroup's delegated files go to** (Spec 6.1): the agent's
+/// account, and the runner's where [`stood_runner`] stands one.
+fn layout_owners(account: &AgentAccount, inventory: &inventory::Inventory) -> containment::Owners {
+    containment::Owners {
+        uid: account.uid,
+        gid: account.gid,
+        runner: stood_runner(inventory).map(|judged| containment::RunnerOwner {
+            uid: judged.account.uid,
+            gid: judged.account.gid,
+        }),
+    }
+}
+
+/// **The runner's socket folder, laid empty at a load that stands the
+/// runner** (Spec section 6, step 1), the runner's and the agent's own
+/// group's; a load that stands none lays none.
+fn lay_runner_socket_folder(
+    config: &ServiceConfig,
+    inventory: &inventory::Inventory,
+    agent_gid: u32,
+) -> Result<(), LifecycleRefusal> {
+    let Some(judged) = stood_runner(inventory) else {
+        return Ok(());
+    };
+    runner::lay_socket_folder(&config.run_directory(), judged.account.uid, agent_gid).map_err(
+        |why| {
+            diag!("weaver-admin: the runner's socket folder: {why}");
+            LifecycleRefusal::BoundaryUnverified
+        },
+    )
 }
 
 /// [`grant_shell`]'s judgment, of the values alone: `None` where the shell is
@@ -1811,7 +1881,7 @@ fn room_inventory(
     // the shell with no grant.
     let mut inventory = inventory;
     grant_shell(config, &mut inventory)?;
-    grant_runner(config, &mut inventory, &runner::Kernel)?;
+    grant_runner(config, &mut inventory, &runner::Kernel, runner::look_up)?;
     Ok(inventory)
 }
 
@@ -2382,8 +2452,7 @@ fn run_load(
         verb,
         agent,
         &run_reference.0,
-        &account,
-        inventory.runner.as_ref(),
+        layout_owners(&account, &inventory),
     )?;
     standing.cgroup_run = Some(run_reference.0.clone());
     // **The act's record names the run from here** (Spec section 8): a load
@@ -2404,13 +2473,7 @@ fn run_load(
     // runner is elected** (Spec section 6, step 1), after the agent's
     // cgroup so the rollback's run end removes it, and before any
     // constituent forks.
-    if let Some(judged) = inventory.runner.as_ref() {
-        runner::lay_socket_folder(&config.run_directory(), judged.account.uid, account.gid)
-            .map_err(|why| {
-                diag!("weaver-admin: the runner's socket folder: {why}");
-                LifecycleRefusal::BoundaryUnverified
-            })?;
-    }
+    lay_runner_socket_folder(config, &inventory, account.gid)?;
     record(
         config,
         verb,
@@ -3468,8 +3531,7 @@ fn make_agent_cgroup(
     verb: &'static str,
     agent: &AgentName,
     run: &str,
-    account: &AgentAccount,
-    runner: Option<&runner::Judged>,
+    owners: containment::Owners,
 ) -> Result<agent_cgroup::Made, LifecycleRefusal> {
     use std::os::fd::AsFd;
     let run_directory = agent_cgroup::open_run_directory(&config.run_directory())
@@ -3478,14 +3540,7 @@ fn make_agent_cgroup(
         run_directory.as_fd(),
         &agent.0,
         run,
-        containment::Owners {
-            uid: account.uid,
-            gid: account.gid,
-            runner: runner.map(|judged| containment::RunnerOwner {
-                uid: judged.account.uid,
-                gid: judged.account.gid,
-            }),
-        },
+        owners,
     )
     .map_err(|refused| match refused {
         agent_cgroup::StartRefused::RunLockHeld => LifecycleRefusal::AgentRunning,

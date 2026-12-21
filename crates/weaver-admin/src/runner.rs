@@ -68,7 +68,10 @@ pub struct Judged {
     pub account: Account,
     #[expect(dead_code, reason = "the start step attaches it at /run/work, R3.6b")]
     pub folder: Arc<OwnedFd>,
-    #[expect(dead_code, reason = "the start step sets its quota by quotactl, R3.6b")]
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "the start step sets its quota by quotactl, R3.6b")
+    )]
     pub project: u32,
 }
 
@@ -190,14 +193,29 @@ pub struct Found {
     pub shell: PathBuf,
 }
 
+/// The shells that admit no login, named by their whole path (Spec section
+/// 9): a file name alone would admit `/home/x/nologin`.
+pub const NO_LOGIN_SHELLS: [&str; 4] = [
+    "/usr/sbin/nologin",
+    "/sbin/nologin",
+    "/usr/bin/false",
+    "/bin/false",
+];
+
 /// **The account's shape** (Spec section 9): present, not root's, with no
-/// login shell (`nologin` or `false`), and a primary group of its own, the
-/// group of its own name, not gid 0. `found` and `group` are the account
+/// login shell (one of [`NO_LOGIN_SHELLS`]), a primary group of its own, the
+/// group of its own name, not gid 0, and **ids of its own**: its uid none of
+/// `others`' uids and its gid none of their gids, `others` being the
+/// agent's and the member's accounts. An equal uid would pass the gate's
+/// `SO_PEERCRED` check as the runner or reach the member's room; an equal
+/// gid would let the runner write what the agent's group holds,
+/// `runner/cgroup.kill` among it. `found` and `group` are the account
 /// database's answers for `name`.
 pub fn judge_account(
     name: &str,
     found: Option<Found>,
     group: Option<u32>,
+    others: &[(&str, Account)],
 ) -> Result<Account, String> {
     let Some(found) = found else {
         return Err(format!(
@@ -207,10 +225,10 @@ pub fn judge_account(
     if found.uid == 0 {
         return Err(format!("{name} is uid 0"));
     }
-    if !matches!(
-        found.shell.file_name().and_then(|n| n.to_str()),
-        Some("nologin" | "false")
-    ) {
+    if !NO_LOGIN_SHELLS
+        .iter()
+        .any(|shell| found.shell == Path::new(shell))
+    {
         return Err(format!(
             "{name} has the login shell {}",
             found.shell.display()
@@ -221,6 +239,14 @@ pub fn judge_account(
             "{name}'s primary group (gid {}) is not the group {name} ({group:?}), or is gid 0",
             found.gid
         ));
+    }
+    for (whose, other) in others {
+        if found.uid == other.uid || found.gid == other.gid {
+            return Err(format!(
+                "{name} (uid {}, gid {}) shares an id with {whose} (uid {}, gid {})",
+                found.uid, found.gid, other.uid, other.gid
+            ));
+        }
     }
     Ok(Account {
         uid: found.uid,
@@ -245,54 +271,101 @@ pub fn look_up(name: &str) -> (Option<Found>, Option<u32>) {
     (found, group)
 }
 
-/// **The folder's drive, as the kernel answers it**: the project id the
-/// folder carries, and whether the drive offers a project quota. The
-/// production reading is [`Kernel`]; the tests stand one in, since no drive
-/// they write offers one.
+/// **The folder's drive, as the kernel answers it**: the folder's file
+/// attributes, its flags and its project id, and whether the drive enforces
+/// project quota limits. The production reading is [`Kernel`]; the tests
+/// stand one in, since no drive they write offers a project quota.
 pub trait ProjectQuota {
-    fn project_id(&self, folder: BorrowedFd<'_>) -> std::io::Result<u32>;
-    fn offered(&self, folder: BorrowedFd<'_>) -> std::io::Result<()>;
+    fn attributes(&self, folder: BorrowedFd<'_>) -> std::io::Result<Attributes>;
+    fn enforced(&self, folder: BorrowedFd<'_>) -> std::io::Result<bool>;
 }
 
-/// The kernel's answers: `FS_IOC_FSGETXATTR` for the project id, and
-/// `quotactl_fd`'s `Q_GETINFO` for the project quota (Spec section 1's
-/// register).
+/// The folder's flags and project id, as `FS_IOC_FSGETXATTR` reads them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Attributes {
+    pub xflags: u32,
+    pub project: u32,
+}
+
+/// `FS_XFLAG_PROJINHERIT` (`linux/fs.h`): an entry made in the directory
+/// takes its project id. Without it a file a request writes lands in project
+/// 0, outside the folder's quota.
+pub const FS_XFLAG_PROJINHERIT: u32 = 0x0000_0200;
+
+/// The kernel's answers: `FS_IOC_FSGETXATTR` for the attributes, and
+/// `quotactl_fd`'s `Q_XGETQSTATV` for the project quota's state (Spec
+/// section 1's register).
 pub struct Kernel;
 
 /// `struct fsxattr` (`linux/fs.h`).
 #[repr(C)]
 #[derive(Default)]
-struct Fsxattr {
-    xflags: u32,
+pub(crate) struct Fsxattr {
+    pub(crate) xflags: u32,
     extsize: u32,
     nextents: u32,
-    projid: u32,
+    pub(crate) projid: u32,
     cowextsize: u32,
     pad: [u8; 8],
 }
 
-/// `struct if_dqinfo` (`linux/quota.h`).
+/// `struct fs_qfilestatv` (`linux/dqblk_xfs.h`).
 #[repr(C)]
 #[derive(Default)]
-struct DqInfo {
-    bgrace: u64,
-    igrace: u64,
-    flags: u32,
-    valid: u32,
+struct QFileStatV {
+    ino: u64,
+    nblks: u64,
+    nextents: u32,
+    pad: u32,
+}
+
+/// `struct fs_quota_statv` (`linux/dqblk_xfs.h`): the VFS answers it for
+/// every filesystem that keeps quota, XFS and ext4 alike, mapping its own
+/// state onto these flags.
+#[repr(C)]
+#[derive(Default)]
+pub(crate) struct QuotaStatV {
+    pub(crate) version: i8,
+    pad1: u8,
+    pub(crate) flags: u16,
+    incoredqs: u32,
+    uquota: QFileStatV,
+    gquota: QFileStatV,
+    pquota: QFileStatV,
+    btimelimit: i32,
+    itimelimit: i32,
+    rtbtimelimit: i32,
+    bwarnlimit: u16,
+    iwarnlimit: u16,
+    rtbwarnlimit: u16,
+    pad3: u16,
+    pad4: u32,
+    pad2: [u64; 7],
 }
 
 /// `_IOR('X', 31, struct fsxattr)`.
 const FS_IOC_FSGETXATTR: nix::libc::c_ulong = 0x801C_581F;
-/// `Q_GETINFO` and `PRJQUOTA`, joined as `QCMD` joins them.
-const Q_GETINFO: u32 = 0x80_0005;
+/// `Q_XGETQSTATV`, `XQM_CMD(8)`, and `PRJQUOTA`, joined as `QCMD` joins them.
+const Q_XGETQSTATV: u32 = (b'X' as u32) << 8 | 8;
 const PRJQUOTA: u32 = 2;
+/// `FS_QSTATV_VERSION1`, which the caller sets before the call.
+const FS_QSTATV_VERSION1: i8 = 1;
+/// `FS_QUOTA_PDQ_ENFD`: project quota limits are enforced, not only counted.
+pub const FS_QUOTA_PDQ_ENFD: u16 = 1 << 5;
 
 pub(crate) const fn qcmd(command: u32, kind: u32) -> u32 {
     (command << 8) | (kind & 0xff)
 }
 
+/// **Whether a `Q_XGETQSTATV` answer enforces project limits**: the
+/// enforcement flag, not the accounting one, since a drive can count project
+/// usage (ext4 without `prjquota`, XFS `pqnoenforce`) and refuse no write.
+pub fn limits_enforced(flags: u16) -> bool {
+    flags & FS_QUOTA_PDQ_ENFD != 0
+}
+
 impl ProjectQuota for Kernel {
-    fn project_id(&self, folder: BorrowedFd<'_>) -> std::io::Result<u32> {
+    fn attributes(&self, folder: BorrowedFd<'_>) -> std::io::Result<Attributes> {
         let mut attributes = Fsxattr::default();
         // SAFETY: the ioctl writes one `struct fsxattr` into a buffer of that
         // layout, on a descriptor this frame borrows.
@@ -306,34 +379,41 @@ impl ProjectQuota for Kernel {
         if answered < 0 {
             return Err(std::io::Error::last_os_error());
         }
-        Ok(attributes.projid)
+        Ok(Attributes {
+            xflags: attributes.xflags,
+            project: attributes.projid,
+        })
     }
 
-    fn offered(&self, folder: BorrowedFd<'_>) -> std::io::Result<()> {
-        let mut info = DqInfo::default();
-        // SAFETY: `quotactl_fd` by number, writing one `struct if_dqinfo`
-        // into a buffer of that layout, on a descriptor this frame borrows.
+    fn enforced(&self, folder: BorrowedFd<'_>) -> std::io::Result<bool> {
+        let mut state = QuotaStatV {
+            version: FS_QSTATV_VERSION1,
+            ..QuotaStatV::default()
+        };
+        // SAFETY: `quotactl_fd` by number, writing one `struct
+        // fs_quota_statv` into a buffer of that layout, on a descriptor this
+        // frame borrows.
         let answered = unsafe {
             nix::libc::syscall(
                 nix::libc::SYS_quotactl_fd,
                 folder.as_raw_fd(),
-                qcmd(Q_GETINFO, PRJQUOTA),
+                qcmd(Q_XGETQSTATV, PRJQUOTA),
                 0,
-                &mut info as *mut DqInfo,
+                &mut state as *mut QuotaStatV,
             )
         };
         if answered < 0 {
             return Err(std::io::Error::last_os_error());
         }
-        Ok(())
+        Ok(limits_enforced(state.flags))
     }
 }
 
 /// **The folder, judged on its descriptor** (Spec section 9, contract
 /// section 6): `runner/` opened beneath the territory's descriptor with no
 /// link followed, a directory owned by the runner's account, mode `0700`,
-/// carrying no access-control entry, with a project id other than 0 on a
-/// drive that offers a project quota. Answers the descriptor and the
+/// carrying no access-control entry, with a project id other than 0 that it
+/// passes to what is made in it, on a drive that enforces project limits. Answers the descriptor and the
 /// project id, or why the folder is out of shape.
 pub fn judge_folder(
     territory: BorrowedFd<'_>,
@@ -367,16 +447,33 @@ pub fn judge_folder(
         Ok(true) => return Err("carries an access-control entry".to_string()),
         Err(errno) => return Err(format!("its access-control entries do not read: {errno}")),
     }
-    let project = quota
-        .project_id(folder.as_fd())
+    let attributes = quota
+        .attributes(folder.as_fd())
         .map_err(|error| format!("its project id does not read: {error}"))?;
-    if project == 0 {
+    if attributes.project == 0 {
         return Err("carries project id 0, so no quota of its own bounds it".to_string());
     }
-    quota
-        .offered(folder.as_fd())
-        .map_err(|error| format!("is on a drive that offers no project quota: {error}"))?;
-    Ok((folder, project))
+    if attributes.xflags & FS_XFLAG_PROJINHERIT == 0 {
+        return Err(
+            "does not pass its project to what is made in it (no FS_XFLAG_PROJINHERIT), so a \
+             request's file would land in project 0"
+                .to_string(),
+        );
+    }
+    match quota.enforced(folder.as_fd()) {
+        Ok(true) => {}
+        Ok(false) => {
+            return Err(
+                "is on a drive that counts project usage and enforces no project limit".to_string(),
+            );
+        }
+        Err(error) => {
+            return Err(format!(
+                "is on a drive that offers no project quota: {error}"
+            ));
+        }
+    }
+    Ok((folder, attributes.project))
 }
 
 /// **The grant** (`weaver-types-Spec` section 2): the tools `tool-set`
@@ -447,4 +544,4 @@ pub(crate) fn socket_folder_shape(run_directory: &Path) -> std::io::Result<(u32,
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;
