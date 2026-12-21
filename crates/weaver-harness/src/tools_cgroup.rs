@@ -427,6 +427,15 @@ pub fn contain_at_death(
     }
 }
 
+/// **`runner/`'s containment alone**, by the same rows: the write, and while
+/// serving the wait of `bound` from it. For a death that takes an earlier
+/// kill which did not reach `runner/`.
+pub fn contain_runner(runner: &RunnerCgroup, context: Context, bound: Duration) -> Containment {
+    let written = runner.kill().is_ok();
+    let emptied = context == Context::Serving && written && runner.0.wait_empty(bound);
+    step(context, written, false, emptied)
+}
+
 /// A pid pinned by a pidfd, confirmed in `relative` after the open, then
 /// sent `SIGKILL` through the pidfd. Answers whether the signal went.
 fn signal_pinned(pid: i32, relative: &str) -> bool {

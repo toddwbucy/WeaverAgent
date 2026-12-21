@@ -9951,7 +9951,12 @@ fn gate_dies_with_a_call_open(tag: &str, granted: bool) {
         "{death}"
     );
     assert_eq!(
-        death["payload"]["account"]["call"], "closed killed by the fault once tools/ was contained",
+        death["payload"]["account"]["call"],
+        if granted {
+            "closed killed by the fault once tools/ and runner/ were contained"
+        } else {
+            "closed killed by the fault once tools/ was contained"
+        },
         "{death}"
     );
 }
@@ -11380,4 +11385,116 @@ fn containment_the_lower_reaches_runner_only_for_a_gate_that_died() {
         let _ = request.wait();
         assert_eq!(emptied, died, "died: {died}");
     }
+}
+
+/// **A death that takes the interrupt's kill still reaches `runner/`**
+/// (`weaver-harness-Spec` section 2.2; the Planner's review of #879): the
+/// interrupt past the lower's bound reads no death and leaves a kill of
+/// `tools/` alone for the lifecycle. A gate found dead before the lower,
+/// inside the leave (`gate_died_in_leave`) or at a turn's close
+/// (`close_turn_on_death`), takes that kill, and with the run holding a
+/// runner it kills `runner/` too, naming both in the account and, at the
+/// turn's close, in the call's words. Perturbation: take the stored kill as
+/// it stands, and the request in `runner/` outlives the death and the
+/// account names `tools/` alone.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_death_taking_the_interrupts_kill_still_reaches_runner() {
+    for site in ["leave", "turn-close"] {
+        let layout = crate::tools_cgroup::tests::ScratchLayout::new(&format!("taken-{site}"));
+        let (mut run, _spare, sink_path) = entered_run(None);
+        run.tools = Some(
+            crate::tools_cgroup::ToolsCgroup::open_beside_run(&layout.run).expect("tools/ opens"),
+        );
+        run.runner = Some(
+            crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run)
+                .expect("runner/ opens"),
+        );
+        // What the interrupt past the lower's bound leaves: `tools/` alone.
+        run.gate_contained = Some(crate::tools_cgroup::Contained {
+            context: crate::tools_cgroup::Context::Leave,
+            tools: crate::tools_cgroup::Containment::Delivered,
+            runner: None,
+        });
+        let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
+        run.gate = Some(GateChannel {
+            channel: gate_end,
+            pid: nix::unistd::Pid::from_raw(i32::MAX),
+            last_word: crate::spawn::LastWord::quiet(),
+            shell_granted: true,
+        });
+        let mut request = crate::tools_cgroup::tests::escaper_in(&layout.leaf("runner"));
+        drop(gate_peer);
+        if site == "leave" {
+            let (mut held, _admin) = pending_leave(
+                crate::lifecycle_table::Leave::Graceful,
+                crate::lifecycle_table::Leave::Graceful,
+                false,
+            );
+            gate_died_in_leave(&mut run, &mut held);
+        } else {
+            let _ = close_turn_on_death(&mut run, crate::tools_cgroup::Context::Leave);
+        }
+        let runner = crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run).unwrap();
+        let emptied = runner.wait_empty_for_test(std::time::Duration::from_secs(2));
+        let _ = request.kill();
+        let _ = request.wait();
+        drop(run);
+        assert!(emptied, "{site}: the request in runner/ is ended");
+        let events: Vec<serde_json::Value> = crate::scratch::read_sink(&sink_path)
+            .expect("the sink")
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("a record line"))
+            .collect();
+        let death = events
+            .iter()
+            .find(|e| e["kind"] == "fault" && e["payload"]["account"]["organ"] == "gate")
+            .unwrap_or_else(|| panic!("{site}: the gate's death: {events:?}"));
+        assert_eq!(
+            death["payload"]["account"]["containment"],
+            "tools/ killed, not waited on inside the leave; runner/ killed, not waited on inside the leave",
+            "{site}: {death}"
+        );
+        if site == "turn-close" {
+            assert_eq!(
+                death["payload"]["account"]["call"],
+                "closed killed by the fault once tools/ and runner/ were contained",
+                "{death}"
+            );
+        }
+    }
+}
+
+/// **The load's interpreter is the grant's path, unchanged** (the Planner's
+/// review of #879): the grant reaches the worker only parsed from the enter's
+/// JSON, so its path is UTF-8 and `display` loses nothing, and a grant whose
+/// interpreter is not UTF-8 cannot be serialized onto the enter at all.
+/// Perturbation: carry the path as raw bytes on the wire, and the
+/// serialization succeeds.
+#[test]
+fn the_runner_identity_is_the_grants_path_unchanged() {
+    use std::os::unix::ffi::OsStrExt;
+    let mut grant = runner_grant();
+    grant.interpreter = std::ffi::OsStr::from_bytes(b"/nonexistent/py\xffthon3").into();
+    assert!(
+        serde_json::to_string(&grant).is_err(),
+        "a path that is not UTF-8 never reaches the enter"
+    );
+    let parsed: weaver_types::RunnerGrant =
+        serde_json::from_str(&serde_json::to_string(&runner_grant()).unwrap()).unwrap();
+    let binding = weaver_types::EnterBinding::Serving {
+        gate_instruction: weaver_types::GateInstruction {
+            access_rule: weaver_types::AccessRule {
+                allowed_uids: Default::default(),
+                allowed_gids: Default::default(),
+                denied_uids: Default::default(),
+            },
+        },
+        shell: None,
+        runner: Some(parsed.clone()),
+    };
+    assert_eq!(
+        runner_identity(&binding).map(|identity| identity.interpreter),
+        parsed.interpreter.to_str().map(str::to_string),
+    );
 }

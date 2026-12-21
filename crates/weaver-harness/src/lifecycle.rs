@@ -4955,7 +4955,7 @@ fn close_turn_on_death(
     // open, else the worker's own, in the caller's context, a leave's never
     // waiting.
     let from_call = if gate_dead {
-        run.gate_contained.take()
+        taken_for_death(run)
     } else {
         None
     };
@@ -4976,9 +4976,14 @@ fn close_turn_on_death(
             && let Some(words) = containment_words(contained)
         {
             account["containment"] = serde_json::Value::String(words);
-            if from_call.is_some() {
+            if let Some(from_call) = from_call {
                 account["call"] = serde_json::Value::String(
-                    "closed killed by the fault once tools/ was contained".to_string(),
+                    if from_call.runner.is_some() {
+                        "closed killed by the fault once tools/ and runner/ were contained"
+                    } else {
+                        "closed killed by the fault once tools/ was contained"
+                    }
+                    .to_string(),
                 );
             }
         }
@@ -5057,9 +5062,7 @@ pub(crate) fn deadline_after(bound_s: Option<u64>) -> Option<std::time::Instant>
 fn gate_died_in_leave(run: &mut Run, leave: &mut PendingLeave) {
     if let Some(gate) = run.gate.take() {
         // Inside a leave the worker kills `tools/` and does not wait (6.1).
-        let contained = run
-            .gate_contained
-            .take()
+        let contained = taken_for_death(run)
             .or_else(|| contain_at_gate_death(run, crate::tools_cgroup::Context::Leave));
         author_gate_death(
             run,
@@ -5120,6 +5123,9 @@ fn runner_identity(binding: &weaver_types::EnterBinding) -> Option<weaver_trace:
             runner: Some(grant),
             ..
         } => Some(weaver_trace::RunnerIdentity {
+            // Lossless: the grant reaches the worker only parsed from the
+            // enter's JSON, whose strings are UTF-8, and a path that is not
+            // cannot be serialized onto the enter at all.
             interpreter: grant.interpreter.display().to_string(),
             tree_sha256: grant.tree_sha256.clone(),
         }),
@@ -5180,6 +5186,25 @@ fn contain_tools(run: &Run, context: crate::tools_cgroup::Context) -> Option<Con
         tools: crate::tools_cgroup::contain(tools, context, crate::tools_cgroup::CONTAINMENT_BOUND),
         runner: None,
     })
+}
+
+/// **An earlier kill, taken by the death that names it**, with `runner/`
+/// killed now where the run holds one and that kill did not reach it
+/// (`weaver-harness-Spec` section 2.2): the interrupt's kill past the
+/// lower's bound reads no death and contains `tools/` alone, and a death met
+/// before the lower takes it here, in the context it was made in.
+fn taken_for_death(run: &mut Run) -> Option<Contained> {
+    let mut contained = run.gate_contained.take()?;
+    if contained.runner.is_none()
+        && let Some(runner) = run.runner.as_ref()
+    {
+        contained.runner = Some(crate::tools_cgroup::contain_runner(
+            runner,
+            contained.context,
+            crate::tools_cgroup::CONTAINMENT_BOUND,
+        ));
+    }
+    Some(contained)
 }
 
 /// **The worker's kill at the gate's death** (`weaver-harness-Spec` section
