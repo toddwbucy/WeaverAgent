@@ -1769,10 +1769,11 @@ with nothing at descriptor 5 refuses `BoundaryUnverified` (section 2), each with
 held.
 
 **The grant names six facts, each authored by admin** (contract section 9): the runner
-tools `tool-set` elects, above; the runner's socket, `runner.sock` in `runner/` in the agent's run directory
-(contract section 1); the runner's uid, `weaver-<agent>-runner`'s; the pinned
-interpreter's path and its tree's manifest sha256, which this crate does not use; and
-the capture bound (contract section 4), from which this crate derives the answer bound.
+tools `tool-set` elects, above; the runner's socket, `runner.sock` in `runner/` in the
+agent's run directory (contract section 1); the runner's uid, `weaver-<agent>-runner`'s;
+the pinned interpreter's path and its tree's manifest sha256, which this crate does not
+use; and the capture bound (contract section 4), from which this crate derives the
+answer bound.
 This crate reads no admin root, so the six reach it here or nowhere, as the shell's
 paths do.
 
@@ -1791,8 +1792,12 @@ way, so the wait below is bounded; the declared maximum is the runner's to judge
 
 1. This crate makes the call's `id`, the execution exchange's ordinal as 16 lowercase
    hexadecimal characters, unique within the load, and connects to the grant's socket.
-   A runner lost earlier in the load is not dialled (the loss, below). No socket, or a connect refused, answers the call `Errored`
-   `runner_unreachable`, and nothing ran.
+   A runner lost earlier in the load is not dialled (the loss, below). No socket, or a
+   connect refused, answers the call `Errored` `runner_unreachable`, and nothing ran.
+   **The connect is bounded**: non-blocking, retried while the runner's backlog is
+   full, until the call's clock plus the answer's 20 seconds, past which the call
+   answers `runner_unreachable` with nothing sent, so a runner that never accepts is
+   no hung call and no loss.
 2. It reads the peer's credentials by `SO_PEERCRED` before it writes a byte. A peer
    whose uid is not the grant's answers the call `Errored` `runner_untrusted`, the
    connection closed with nothing sent. The uid names the runner because the runner
@@ -1806,7 +1811,10 @@ way, so the wait below is bounded; the declared maximum is the runner's to judge
    line naming only the two, and the call is answered `Killed` with the harness's own
    cause, `flow_failure` where the harness named it, before the cancel line or after
    it, the runner's `killed` object riding in `partial` as sent (the operator's approval
-   of 2026-12-21).
+   of 2026-12-21). **The wait and the channel are read on every pass** of the read,
+   a pass that read bytes skipping only the poll, and only the bytes a pass read are
+   searched for the newline, so a runner that streams holds neither the clock nor a
+   cancel off, and the read stays linear toward the bound.
 
 **The answers carried** (contract section 3). The runner's `result`, `refused`,
 `errored` and `killed` cross as the exchange's `Result`, `Refused`, `Errored` and
@@ -1817,8 +1825,15 @@ unload, as the shell's is. **No answer is a `Result` unless the runner said `res
 of 2026-12-21): `Result`'s `content`, `Refused`'s `reason`, `Errored`'s
 `detail` and `Killed`'s `partial` are that object's bytes as the line carried them,
 never re-encoded. The shape read is one member naming the kind; an object repeating the
-call's `id`; a `word` for `refused` and `errored`; and for `killed` a `by` of `clock`,
-or the word of the cancel line this crate sent. Any other shape is a loss. **This
+call's `id`, or for a `refused` an `id` of `null`; no key repeated in either object; a
+`word` for `refused` and `errored`; and for `killed` a `by` of `clock`, or the word of
+the cancel line this crate sent, so a `killed` by `cancel` or `unload` with no line
+sent is out of shape. **A `refused` may carry `null`** because the runner refuses a
+line it could not read an id from, and its `busy`, `stopping`, `request_too_large` and
+`request_late` carry none (contract section 3); each call holds its own connection, so
+the refusal is this call's, and a healthy runner that refuses is no loss. **A repeated
+key is out of shape** because a map keeping the last would let a second `id` or `by`
+pass the read. Any other shape is a loss. **This
 crate's own three words take the same shape**, `{"id":"<the call's id>",
 "word":"runner_lost","detail":"<text>"}` and likewise `runner_unreachable` and
 `runner_untrusted`, so the record reads every runner word one way. Its refusals before
@@ -1880,7 +1895,12 @@ so none needs a delegated scope. Each is confirmed by the removal named:
   send one line, the interrupt's `unload`, and are answered with the harness's own
   cause. A cancel for `write_file` sends none. Each fails where the line is dropped
   or sent for both tools, and the interrupt's where `flow_failure` is answered
-  `unload`.
+  `unload`. An unload, then a flow failure while the runner answers, names the flow
+  failure, and fails where the loop's raise is dropped. A flow failure heard after
+  the answer is read, before it is sent, names it too, held in that window by a
+  test hook, and fails where the answer ignores the drain's cause. A `killed` by
+  `cancel` or `unload` with no line sent is a loss, and fails where the check reads
+  the harness's cause instead of the line.
 - **The answer bound is inclusive**: a line of exactly the bound is carried, and one
   past it is a loss. It fails where the comparison reads `>=`.
 - **The loss is contained before its answer, and latched**: each way the runner is
@@ -1888,3 +1908,19 @@ so none needs a delegated scope. Each is confirmed by the removal named:
   `runner_unreachable` with nothing dialled. A cgroup that does not empty leaves the
   call unanswered. These fail where the answer precedes the kill, where the latch is
   dropped, or where an uncontained loss is answered.
+- **A `refused` with `id` `null` is carried**, each of the runner's five such words,
+  with nothing killed or latched, while `result`, `errored` and `killed` with `null`
+  are losses. It fails where the `null` arm is dropped.
+- **A repeated key is a loss**: the kind twice, `id` twice with another's first, and
+  `by` twice. It fails where the repeat is ignored.
+- **The read is linear and hears the channel**: a 16 MiB answer is carried within the
+  clock and its wait, and fails where each chunk rescans the buffer. A stand-in
+  streaming whitespace is cancelled and answers, and fails where a pass that read
+  bytes skips the channel.
+- **The connect is bounded**: a runner whose backlog is full answers
+  `runner_unreachable` within the wait, with nothing killed or latched, and fails
+  where the connect blocks.
+- **A raise with the grant and its cgroup at 5 installs the dial**: through the
+  binary, the raise answers `GateReady` and a `run_python` answers
+  `runner_unreachable` in the runner's shape. It fails where the install is
+  dropped.
