@@ -1911,8 +1911,9 @@ so none needs a delegated scope. Each is confirmed by the removal named:
 - **A `refused` with `id` `null` is carried**, each of the runner's five such words,
   with nothing killed or latched, while `result`, `errored` and `killed` with `null`
   are losses. It fails where the `null` arm is dropped.
-- **A repeated key is a loss**: the kind twice, `id` twice with another's first, and
-  `by` twice. It fails where the repeat is ignored.
+- **A repeated key is a loss**: the kind twice, refused as two members, and `id` or
+  `by` twice in either order. It fails where the object's repeat is ignored, on the
+  cases whose acceptable value comes first.
 - **The read is linear and hears the channel**: a 16 MiB answer is carried within the
   clock and its wait, and fails where each chunk rescans the buffer. A stand-in
   streaming whitespace is cancelled and answers, and fails where a pass that read

@@ -605,9 +605,7 @@ pub(super) fn carried(line: &[u8], id: &str, sent: Option<&str>) -> Result<ToolO
     let text = std::str::from_utf8(line).map_err(|_| out_of_shape("not UTF-8"))?;
     let outer: Members =
         serde_json::from_str(text).map_err(|_| out_of_shape("not one JSON object"))?;
-    if let Some(key) = outer.repeated {
-        return Err(out_of_shape(&format!("its key {key} repeats")));
-    }
+    // A key the answer itself repeats is two members, refused here.
     let Ok([(kind, inner)]) = <[_; 1]>::try_from(outer.members) else {
         return Err(out_of_shape("not exactly one member"));
     };

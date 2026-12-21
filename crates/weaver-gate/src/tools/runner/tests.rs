@@ -739,7 +739,9 @@ fn a_refused_with_id_null_is_carried_and_the_runner_kept() {
 
 /// **A key repeated in the answer or its object is a loss** (section 8.2): a
 /// map keeping the last would let a second `id` or `by` pass the shape
-/// check. Perturbation: ignore the repeat, and each answer is carried.
+/// check. The kind twice is two members, refused as any two are.
+/// Perturbation: ignore the object's repeat, and the cases with the
+/// acceptable value first are carried.
 #[test]
 fn an_answer_that_repeats_a_key_is_a_loss() {
     for (case, answer) in [
@@ -754,6 +756,15 @@ fn an_answer_that_repeats_a_key_is_a_loss() {
         (
             "by twice",
             format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"cancel\",\"by\":\"clock\"}}}}"),
+        ),
+        // The call's own first: a read of the first would pass these.
+        (
+            "id twice, the call's first",
+            format!("{{\"result\":{{\"id\":\"{ID}\",\"id\":\"00000000000000ff\"}}}}"),
+        ),
+        (
+            "by twice, the clock first",
+            format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"clock\",\"by\":\"cancel\"}}}}"),
         ),
     ] {
         let bench = Bench::both();
