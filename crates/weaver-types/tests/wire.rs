@@ -1155,7 +1155,7 @@ fn a_runner_grant_with_an_unknown_member_refuses() {
 }
 
 /// **The grant's `tools` is one or two of the runner's tools, each once**
-/// (the operator's ruling q-mxxh7gjr of 2026-12-21), and `grants` names what
+/// (the operator's approval of 2026-12-21), and `grants` names what
 /// it holds. Perturbation: drop the duplicate check, and `[run_python,
 /// run_python]` reads in shape; drop the membership check, and `sh` does.
 #[test]

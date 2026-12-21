@@ -1761,8 +1761,8 @@ declaration elects them**: the raise instruction carries the runner's grant wher
 call of either with no grant refuses by name with nothing sent, as the shell does with
 no grant. Each is offered where `tool-set` names it, and a name `tool-set` leaves out
 refuses by name though the other is granted: **the grant names which**, its `tools`
-member, which admin authors from `tool-set` (the operator's ruling q-mxxh7gjr of
-2026-12-21, `weaver-types-Spec` section 2), so this crate refuses by its own knowledge.
+member, which admin authors from `tool-set` (the operator's approval of 2026-12-21,
+`weaver-types-Spec` section 2), so this crate refuses by its own knowledge.
 **The raise judges the grant before the bind**: a `tools` that is not one or two of the
 runner's two names, each once, refuses `ConfigInvalid` naming `tool-set`, and a grant
 with nothing at descriptor 5 refuses `BoundaryUnverified` (section 2), each with nothing
@@ -1776,7 +1776,7 @@ the capture bound (contract section 4), from which this crate derives the answer
 This crate reads no admin root, so the six reach it here or nowhere, as the shell's
 paths do.
 
-**The call's arguments** (the operator's ruling q-mxxh7gjr of 2026-12-21). `run_python`
+**The call's arguments** (the operator's approval of 2026-12-21). `run_python`
 takes `{"code": "<program>"}` alone. `write_file` takes `{"path": "<relative path>",
 "content": "<UTF-8 text>"}`, and this crate carries the content's bytes as the
 request's `base64`. Arguments that are not one JSON object, a member missing, a member
@@ -1805,16 +1805,16 @@ way, so the wait below is bounded; the declared maximum is the runner's to judge
    (contract section 5). **An interrupt `by` `flow_failure` is sent `unload`**, the
    line naming only the two, and the call is answered `Killed` with the harness's own
    cause, `flow_failure` where the harness named it, before the cancel line or after
-   it, the runner's `killed` object riding in `partial` as sent (the operator's ruling
-   q-mxxh7gjr of 2026-12-21).
+   it, the runner's `killed` object riding in `partial` as sent (the operator's approval
+   of 2026-12-21).
 
 **The answers carried** (contract section 3). The runner's `result`, `refused`,
 `errored` and `killed` cross as the exchange's `Result`, `Refused`, `Errored` and
 `Killed` with the runner's words and members as it sent them, this crate reading the
 line's shape and never its content. `killed`'s `by` is the clock, the cancel or the
 unload, as the shell's is. **No answer is a `Result` unless the runner said `result`.**
-**Each carries the runner's inner object as its own JSON text** (the operator's ruling
-q-mxxh7gjr of 2026-12-21): `Result`'s `content`, `Refused`'s `reason`, `Errored`'s
+**Each carries the runner's inner object as its own JSON text** (the operator's approval
+of 2026-12-21): `Result`'s `content`, `Refused`'s `reason`, `Errored`'s
 `detail` and `Killed`'s `partial` are that object's bytes as the line carried them,
 never re-encoded. The shape read is one member naming the kind; an object repeating the
 call's `id`; a `word` for `refused` and `errored`; and for `killed` a `by` of `clock`,

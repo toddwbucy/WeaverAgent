@@ -923,7 +923,7 @@ pub struct RunnerGrant {
 ```
 
 The grant's presence is the operator's election, `tool-set`, and **its `tools` names
-which of the two `tool-set` elects** (the operator's ruling q-mxxh7gjr of 2026-12-21):
+which of the two `tool-set` elects** (the operator's approval of 2026-12-21):
 one or two of `run_python` and `write_file`, each once, so the gate refuses a name the
 grant leaves out by its own knowledge (`weaver-gate-Spec` section 8.2). `grants` and
 `tools_in_shape` are the floor's two readings of it. The other five members are

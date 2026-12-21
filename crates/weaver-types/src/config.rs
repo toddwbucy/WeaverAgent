@@ -777,8 +777,8 @@ impl RunnerBounds {
 /// raise beside the shell's grant (`weaver-gate-runner-contract` section 9,
 /// `weaver-gate-Spec` section 8.2). Its presence is the operator's election,
 /// and admin authors its six members: the runner tools `tool-set` elects,
-/// which the gate refuses any other name by (the operator's ruling
-/// q-mxxh7gjr of 2026-12-21); the runner's socket in the run directory's
+/// which the gate refuses any other name by (the operator's approval
+/// of 2026-12-21); the runner's socket in the run directory's
 /// `runner/`; the uid of the account `weaver-<agent>-runner`; the pinned
 /// interpreter's path; the sha256 of the interpreter's tree's manifest; and
 /// the capture bound the gate derives its answer bound from. The gate uses
