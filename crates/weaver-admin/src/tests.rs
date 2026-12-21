@@ -6359,20 +6359,22 @@ fn a_serving_inventory_carries_the_runners_grant() {
 
 /// **A runner sharing the agent's id refuses at the inventory** (Spec
 /// section 9): the account database answering the runner with the agent's
-/// uid leaves no grant and no runner.
+/// own group, its uid still the suite's own, which owns the folder, leaves
+/// no grant and no runner. Only the ids' rule refuses here: the folder, the
+/// keys and the account's shape all pass, as the serving fixture shows.
 ///
 /// Perturbation: pass no accounts to `judge_account`, and the grant is built.
 #[test]
-fn a_runner_with_the_agents_uid_refuses_at_the_inventory() {
-    let mut fixture = runner_fixture("shared-uid");
+fn a_runner_with_the_agents_group_refuses_at_the_inventory() {
+    let mut fixture = runner_fixture("shared-gid");
     let shared = |name: &str| match name {
         "weaver-alpha-runner" => (
             Some(runner::Found {
-                uid: 980,
-                gid: nix::unistd::getegid().as_raw(),
+                uid: nix::unistd::geteuid().as_raw(),
+                gid: 980,
                 shell: PathBuf::from("/usr/sbin/nologin"),
             }),
-            Some(nix::unistd::getegid().as_raw()),
+            Some(980),
         ),
         other => fixture_accounts(other),
     };
