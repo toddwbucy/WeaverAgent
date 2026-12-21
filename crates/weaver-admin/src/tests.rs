@@ -1432,6 +1432,8 @@ fn unread_config() -> ServiceConfig {
         headroom_bytes: None,
         library_path: None,
         shell_binary: None,
+        runner_binary: None,
+        runner_interpreter: None,
         load_bound: DEFAULT_LOAD_BOUND,
         models_root: Ok(None),
         territory: PathBuf::from("/nonexistent/territory"),
@@ -5064,6 +5066,7 @@ fn a_reserved_suffix_refuses() {
         "x-admin",
         "x-admincon",
         "x-gate",
+        "x-runner",
     ] {
         assert!(!well_formed(reserved), "{reserved}");
         assert_eq!(
@@ -5074,6 +5077,10 @@ fn a_reserved_suffix_refuses() {
     }
     assert!(well_formed("x-relays"), "a suffix is matched whole");
     assert!(well_formed("x-gates"), "the gate's suffix is matched whole");
+    assert!(
+        well_formed("x-runners"),
+        "the runner's suffix is matched whole"
+    );
 }
 
 /// **The names `gatecon` and `admincon` refuse as a reserved suffix does**,
@@ -5445,6 +5452,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         lineage: None,
         member_account: member,
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,
@@ -6143,6 +6151,96 @@ fn the_shells_grant_refuses_without_its_binary() {
     );
 }
 
+/// **The runner's grant is built at the inventory where `tool-set` elects
+/// a runner tool, and refuses where it cannot be** (Spec sections 4 and 9):
+/// not elected is no grant and no look at the root. Elected with no
+/// `runner-binary` or `runner-interpreter` refuses `ConfigInvalid` with no
+/// field; elected over keys that do not judge refuses `BoundaryUnverified`.
+/// Neither leaves a judged runner on the inventory.
+///
+/// Perturbation: let `grant_runner` answer `Ok` where the keys are absent,
+/// and the second case passes.
+#[test]
+fn the_runners_grant_refuses_without_its_keys() {
+    let over = |tools: &str| inventory::Inventory {
+        config: weaver_types::parse(&format!(
+            "session = \"s-1\"\ntool-set = {tools}\n{}",
+            concat!(
+                "[spu-instruction.decoder]\nresidual-readout-election = false\n",
+                "tunable-values = {}\n",
+                "[spu-instruction.decoder.model-binding]\nartifact = \"a\"\ndevices = [0]\n",
+                "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+                "file-type = \"bf16\"\n",
+                "[gate-instruction.access-rule]\nallowed-uids = [0]\nallowed-gids = []\n",
+                "denied-uids = []\n",
+            )
+        ))
+        .expect("the declaration parses"),
+        identity: "weaver-alpha".into(),
+        declaration: String::new(),
+        binding: weaver_types::EnterBinding::Diagnostic,
+        lineage: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
+        shell: None,
+        runner: None,
+        loops: Vec::new(),
+        wires: None,
+        schema_bytes: None,
+        schema: None,
+        conversations: Vec::new(),
+    };
+    let mut config = unread_config();
+    let mut inventory = over("[\"sh\"]");
+    assert_eq!(
+        grant_runner(&config, &mut inventory, &runner::Kernel),
+        Ok(())
+    );
+    assert!(inventory.runner.is_none(), "not elected, nothing judged");
+    let mut inventory = over("[\"run_python\"]");
+    assert_eq!(
+        grant_runner(&config, &mut inventory, &runner::Kernel),
+        Err(LifecycleRefusal::ConfigInvalid { field: None })
+    );
+    assert!(inventory.runner.is_none());
+    config.runner_binary = Some(PathBuf::from("/nonexistent/bin/weaver-runner"));
+    config.runner_interpreter = Some(PathBuf::from(
+        "/nonexistent/lib/weaver-runner-python/bin/python3.10",
+    ));
+    assert_eq!(
+        grant_runner(&config, &mut inventory, &runner::Kernel),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert!(inventory.runner.is_none());
+}
+
+/// **The run end removes the runner's socket folder beside `commands/`**
+/// (Spec section 6, step 1): the helper every run end calls after the
+/// agent's cgroup takes the run directory's `runner/` with what the runner
+/// bound in it, and a run directory holding neither is left as it was.
+///
+/// Perturbation: drop the socket folder's removal from the helper, and the
+/// folder stands after it.
+#[test]
+fn the_run_end_removes_the_runners_socket_folder() {
+    let base = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-run-end-runner-{}",
+        std::process::id()
+    )));
+    let _ = std::fs::remove_dir_all(&base);
+    let mut config = unread_config();
+    config.coordination_root = base.0.clone();
+    let folder = config.run_directory().join(runner::SOCKET_FOLDER);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(runner::SOCKET), b"bound").unwrap();
+    remove_commands(&config, "unload");
+    assert!(
+        std::fs::symlink_metadata(&folder).is_err(),
+        "the socket folder is removed"
+    );
+    assert!(config.run_directory().is_dir(), "the run directory stays");
+    remove_commands(&config, "unload");
+}
+
 /// **The grant names the judged busybox and the run directory's
 /// `commands/`** (#29, Spec section 4): over the stack's build, the grant's
 /// binary is the canonical path and its commands are `<run>/commands`, and
@@ -6208,7 +6306,7 @@ fn the_instruments_seam_makes_beneath_the_tests_own_cgroup() {
     let (_scratch, directory) = seam_run_directory("set");
     let own = containment::own_cgroup().unwrap();
     TEST_BENEATH_OWN_CGROUP.with(|seam| seam.set(true));
-    let made = start_agent_cgroup(directory.as_fd(), "seam-fixture", "seam-run", (0, 0));
+    let made = start_agent_cgroup(directory.as_fd(), "seam-fixture", "seam-run", (0, 0).into());
     TEST_BENEATH_OWN_CGROUP.with(|seam| seam.set(false));
     match made {
         Err(agent_cgroup::StartRefused::Unverified(why)) => {
@@ -6235,7 +6333,7 @@ fn without_the_seam_productions_request_is_refused_in_the_suite() {
     use std::os::fd::AsFd;
     let (_scratch, directory) = seam_run_directory("unset");
     let agent = format!("seam-fixture-{}", std::process::id());
-    match start_agent_cgroup(directory.as_fd(), &agent, "seam-run", (0, 0)) {
+    match start_agent_cgroup(directory.as_fd(), &agent, "seam-run", (0, 0).into()) {
         Err(agent_cgroup::StartRefused::Unverified(why)) => assert!(
             why.contains("never asks the system's PID1"),
             "production's request is refused in the suite: {why}"
@@ -6286,6 +6384,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,
@@ -6380,6 +6479,7 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,
@@ -6471,6 +6571,7 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,
@@ -6666,6 +6767,7 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
             gid: 4242,
         },
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,
@@ -6784,6 +6886,7 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,
@@ -7503,6 +7606,7 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,

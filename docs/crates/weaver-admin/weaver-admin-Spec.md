@@ -149,10 +149,13 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
 - **Not wrapped by `nix` 0.31**: `fgetxattr`, for the delegate mark section 6.1 reads
   and the access lists the install and the gate lines judge, and `fsetxattr`, for
   weaver-admin's one access entry on the config `gate-adopt` lays (section 4), `nix`
-  0.31 exposing no extended attributes; and, by system call number through `syscall`,
-  `pidfd_open` and `pidfd_send_signal`, for the escalation's pinned signal (section 3)
-  and the run end's fallback (section 6.1), and `close_range`, for the start step's
-  descriptor sweep before exec (section 6).
+  0.31 exposing no extended attributes; `ioctl`'s `FS_IOC_FSGETXATTR`, for the runner's
+  folder's project id the inventory reads (section 9); and, by system call number
+  through `syscall`, `pidfd_open` and `pidfd_send_signal`, for the escalation's pinned
+  signal (section 3) and the run end's fallback (section 6.1), `close_range`, for the
+  start step's descriptor sweep before exec (section 6), and `quotactl_fd`'s
+  `Q_GETINFO` for the project quota, for whether the runner's folder's drive offers one
+  (section 9).
 - **The start step's process set-up** (section 6), in the spawn's pre-exec hooks and
   around them: `chdir`, `umask`, `prctl` (no-new-privileges), `setsid`, `signal`,
   `sigemptyset`, `sigprocmask` and `dup2` in `start.rs` (`dup2` and `fcntl` again in
@@ -5476,9 +5479,10 @@ the tree's manifest, `<prefix>/lib/weaver-runner-python.manifest`, judged as
 `gate-binary` is, and its sha256 is the grant's `tree_sha256` (`weaver-types-Spec`
 section 2); a manifest it cannot read
 refuses `BoundaryUnverified`, naming the interpreter. The inventory resolves the
-account `weaver-<agent>-runner` and judges its shape as the member's is, a system
-account with no login shell and a primary group of its own; a missing account refuses
-`BoundaryUnverified` by name, as a missing member account does.
+account `weaver-<agent>-runner` and judges its shape: not uid 0, no login shell (its
+shell `nologin` or `false`), and a primary group of its own, the group of its own name
+and not gid 0, as the member's primary group is judged; a missing account, or one out
+of that shape, refuses `BoundaryUnverified` by name, as a missing member account does.
 
 **The folder** is `runner/` in the territory, neither the socket's folder in the run
 directory nor the runner's cgroup (section 6), beside the member's room `state/` and

@@ -143,7 +143,7 @@ pub fn make(
     run_directory: BorrowedFd<'_>,
     agent: &str,
     run: &str,
-    owner: (u32, u32),
+    owner: impl Into<containment::Owners>,
 ) -> Result<Made, StartRefused> {
     make_in_scope(
         scope::Step::production(agent),
@@ -168,7 +168,7 @@ pub fn make_in_scope(
     run_directory: BorrowedFd<'_>,
     agent: &str,
     run: &str,
-    owner: (u32, u32),
+    owner: impl Into<containment::Owners>,
     floor_owner: u32,
 ) -> Result<Made, StartRefused> {
     let held = scope::enter(step).map_err(|refused| match refused {
@@ -187,7 +187,7 @@ pub(crate) fn make_beneath_own_cgroup(
     run_directory: BorrowedFd<'_>,
     agent: &str,
     run: &str,
-    owner: (u32, u32),
+    owner: impl Into<containment::Owners>,
 ) -> Result<Made, StartRefused> {
     let own = containment::own_cgroup().and_then(|path| Cgroup::open(&path));
     make_beneath(own, run_directory, agent, run, owner, ROOT)
@@ -203,9 +203,10 @@ pub fn make_beneath(
     run_directory: BorrowedFd<'_>,
     agent: &str,
     run: &str,
-    owner: (u32, u32),
+    owner: impl Into<containment::Owners>,
     floor_owner: u32,
 ) -> Result<Made, StartRefused> {
+    let owner: containment::Owners = owner.into();
     let name = cgroup_name(agent);
     let _ = nix::unistd::unlinkat(
         run_directory,
@@ -411,11 +412,11 @@ pub fn make_beneath(
         MadeStep::KillFilePresent(agent_cgroup.has_file("cgroup.kill")),
         "no cgroup.kill (Linux 5.14)",
     )?;
-    if let Err(step) = containment::make_layout(agent_cgroup, owner.0, owner.1) {
+    if let Err(step) = containment::make_layout(agent_cgroup, owner) {
         let what = match step {
             MadeStep::LayoutMade(_) => "its layout is not made",
             MadeStep::ModesSet(_) => "a mode does not set",
-            MadeStep::OwnersSet(_) => "the three files' owner does not set",
+            MadeStep::OwnersSet(_) => "a delegated file's owner or mode does not set",
             MadeStep::CgroupMade(_) | MadeStep::KillFilePresent(_) | MadeStep::RecordWritten(_) => {
                 "a step failed"
             }

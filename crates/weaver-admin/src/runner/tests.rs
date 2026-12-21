@@ -1,0 +1,435 @@
+//! The runner's deployment (`weaver-admin-Spec` sections 4, 6 and 9). No
+//! drive a test writes offers a project quota, so the folder's two kernel
+//! readings are stood in; everything else runs plain, as the suite's uid.
+
+use super::*;
+use std::os::unix::fs::PermissionsExt;
+
+fn own_uid() -> u32 {
+    nix::unistd::geteuid().as_raw()
+}
+
+fn own_gid() -> u32 {
+    nix::unistd::getegid().as_raw()
+}
+
+fn scratch(tag: &str) -> crate::scratch::Scratch {
+    let path =
+        std::env::temp_dir().join(format!("weaver-admin-runner-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&path);
+    std::fs::create_dir(&path).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+    crate::scratch::Scratch(path)
+}
+
+/// A prefix laid as the stack's scripts lay it: `bin/weaver-runner`, the
+/// interpreter and the manifest, each `0755` or `0644`, the suite's own.
+fn laid_prefix(root: &Path) -> PathBuf {
+    let prefix = root.join("prefix");
+    for directory in ["bin", "lib/weaver-runner-python/bin"] {
+        std::fs::create_dir_all(prefix.join(directory)).unwrap();
+    }
+    for directory in [
+        "",
+        "bin",
+        "lib",
+        "lib/weaver-runner-python",
+        "lib/weaver-runner-python/bin",
+    ] {
+        std::fs::set_permissions(
+            prefix.join(directory),
+            std::fs::Permissions::from_mode(0o755),
+        )
+        .unwrap();
+    }
+    for (file, mode) in [
+        ("bin/weaver-runner", 0o755),
+        (INTERPRETER_BENEATH, 0o755),
+        (MANIFEST_BENEATH, 0o644),
+    ] {
+        std::fs::write(prefix.join(file), file.as_bytes()).unwrap();
+        std::fs::set_permissions(prefix.join(file), std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+    prefix
+}
+
+fn names(names: &[&str]) -> Vec<ToolName> {
+    names
+        .iter()
+        .map(|name| ToolName((*name).to_string()))
+        .collect()
+}
+
+/// **The grant's tools are the runner tools `tool-set` elects, in its
+/// order** (`weaver-types-Spec` section 2): the shell and every other tool
+/// left out, and none where it elects neither.
+///
+/// Perturbation: keep every tool, and `sh` and `calculator` stay.
+#[test]
+fn the_runner_tools_are_tool_sets_in_its_order() {
+    assert_eq!(
+        elected(&names(&["write_file", "sh", "calculator", "run_python"])),
+        names(&["write_file", "run_python"])
+    );
+    assert_eq!(elected(&names(&["sh", "calculator"])), names(&[]));
+}
+
+/// **The two keys of the one shape pass, canonical** (Spec section 9):
+/// `<prefix>/bin/weaver-runner` and
+/// `<prefix>/lib/weaver-runner-python/bin/python3.10`, each root's alone,
+/// here the suite's own uid standing for root.
+///
+/// Perturbation: compare the interpreter against another path beneath the
+/// prefix, and the keys refuse `ConfigInvalid`.
+#[test]
+fn the_keys_of_the_one_shape_pass() {
+    let root = scratch("keys");
+    let prefix = laid_prefix(&root);
+    let binary = prefix.join("bin/weaver-runner");
+    let interpreter = prefix.join(INTERPRETER_BENEATH);
+    let (judged_binary, judged_interpreter) =
+        judge_keys(Some(&binary), Some(&interpreter), own_uid()).expect("in shape");
+    assert_eq!(judged_binary, std::fs::canonicalize(&binary).unwrap());
+    assert_eq!(
+        judged_interpreter,
+        std::fs::canonicalize(&interpreter).unwrap()
+    );
+}
+
+/// **A key absent refuses `ConfigInvalid` with no field**, as every root
+/// value that fails to read does (Spec section 9).
+///
+/// Perturbation: answer `Ok` for an absent interpreter, and the second case
+/// passes.
+#[test]
+fn an_absent_key_refuses_with_no_field() {
+    let root = scratch("absent");
+    let prefix = laid_prefix(&root);
+    let binary = prefix.join("bin/weaver-runner");
+    let interpreter = prefix.join(INTERPRETER_BENEATH);
+    for (binary, interpreter) in [
+        (None, Some(interpreter.as_path())),
+        (Some(binary.as_path()), None),
+    ] {
+        assert_eq!(
+            judge_keys(binary, interpreter, own_uid()),
+            Err(LifecycleRefusal::ConfigInvalid { field: None })
+        );
+    }
+}
+
+/// **Keys out of the one shape refuse `ConfigInvalid` naming
+/// `runner-interpreter`** (Spec section 9): an interpreter elsewhere beneath
+/// the prefix, a binary of another name, and a binary not in a `bin`.
+///
+/// Perturbation: drop the shape's comparison, and each case passes.
+#[test]
+fn keys_out_of_the_shape_refuse_naming_the_interpreter() {
+    let root = scratch("shape");
+    let prefix = laid_prefix(&root);
+    let named = Err(LifecycleRefusal::ConfigInvalid {
+        field: Some(FieldName("runner-interpreter".into())),
+    });
+    let elsewhere = prefix.join("bin/python3.10");
+    std::fs::write(&elsewhere, b"x").unwrap();
+    assert_eq!(
+        judge_keys(
+            Some(&prefix.join("bin/weaver-runner")),
+            Some(&elsewhere),
+            own_uid()
+        ),
+        named
+    );
+    let renamed = prefix.join("bin/other-runner");
+    std::fs::write(&renamed, b"x").unwrap();
+    assert_eq!(
+        judge_keys(
+            Some(&renamed),
+            Some(&prefix.join(INTERPRETER_BENEATH)),
+            own_uid()
+        ),
+        named
+    );
+    let unbinned = prefix.join("lib/weaver-runner");
+    std::fs::write(&unbinned, b"x").unwrap();
+    assert_eq!(
+        judge_keys(
+            Some(&unbinned),
+            Some(&prefix.join(INTERPRETER_BENEATH)),
+            own_uid()
+        ),
+        named
+    );
+}
+
+/// **A key's file out of shape refuses `BoundaryUnverified`** (Spec section
+/// 9): writable by its group, owned by another uid, or a link at its own
+/// name.
+///
+/// Perturbation: skip the closed-file judgment, and each case passes the
+/// shape.
+#[test]
+fn a_key_file_out_of_shape_refuses_unverified() {
+    let root = scratch("closed");
+    let prefix = laid_prefix(&root);
+    let binary = prefix.join("bin/weaver-runner");
+    let interpreter = prefix.join(INTERPRETER_BENEATH);
+    std::fs::set_permissions(&interpreter, std::fs::Permissions::from_mode(0o775)).unwrap();
+    assert_eq!(
+        judge_keys(Some(&binary), Some(&interpreter), own_uid()),
+        Err(LifecycleRefusal::BoundaryUnverified),
+        "group-writable"
+    );
+    std::fs::set_permissions(&interpreter, std::fs::Permissions::from_mode(0o755)).unwrap();
+    assert_eq!(
+        judge_keys(Some(&binary), Some(&interpreter), own_uid() + 1),
+        Err(LifecycleRefusal::BoundaryUnverified),
+        "another owner"
+    );
+    let real = prefix.join("bin/weaver-runner.real");
+    std::fs::rename(&binary, &real).unwrap();
+    std::os::unix::fs::symlink(&real, &binary).unwrap();
+    assert_eq!(
+        judge_keys(Some(&binary), Some(&interpreter), own_uid()),
+        Err(LifecycleRefusal::BoundaryUnverified),
+        "a link"
+    );
+}
+
+/// **The grant's `tree_sha256` is the manifest's sha256 in lowercase hex**
+/// (Spec section 9), and a manifest absent or open to its group refuses
+/// `BoundaryUnverified`.
+///
+/// Perturbation: digest the interpreter in place of the manifest, and the
+/// first assertion fails.
+#[test]
+fn the_tree_digest_is_the_manifests() {
+    use sha2::Digest;
+    let root = scratch("manifest");
+    let prefix = laid_prefix(&root);
+    let binary = std::fs::canonicalize(prefix.join("bin/weaver-runner")).unwrap();
+    let manifest = prefix.join(MANIFEST_BENEATH);
+    std::fs::write(&manifest, b"tree manifest\n").unwrap();
+    let expected: String = sha2::Sha256::digest(b"tree manifest\n")
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    assert_eq!(manifest_digest(&binary, own_uid()), Ok(expected));
+    std::fs::set_permissions(&manifest, std::fs::Permissions::from_mode(0o664)).unwrap();
+    assert_eq!(
+        manifest_digest(&binary, own_uid()),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    std::fs::remove_file(&manifest).unwrap();
+    assert_eq!(
+        manifest_digest(&binary, own_uid()),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+}
+
+fn found(uid: u32, gid: u32, shell: &str) -> Option<Found> {
+    Some(Found {
+        uid,
+        gid,
+        shell: PathBuf::from(shell),
+    })
+}
+
+/// **The account's shape** (Spec section 9): present, not uid 0, with no
+/// login shell, and its primary group its own named group, not gid 0.
+///
+/// Perturbation: drop the shell's judgment, and the login shell passes.
+#[test]
+fn the_runner_account_is_judged_by_its_shape() {
+    let name = "weaver-a-runner";
+    assert_eq!(
+        judge_account(name, found(990, 990, "/usr/sbin/nologin"), Some(990)),
+        Ok(Account { uid: 990, gid: 990 })
+    );
+    assert!(judge_account(name, found(990, 990, "/bin/false"), Some(990)).is_ok());
+    for (case, account, group) in [
+        ("absent", None, Some(990)),
+        ("root", found(0, 990, "/usr/sbin/nologin"), Some(990)),
+        ("a login shell", found(990, 990, "/bin/bash"), Some(990)),
+        (
+            "another group",
+            found(990, 991, "/usr/sbin/nologin"),
+            Some(990),
+        ),
+        ("no group", found(990, 990, "/usr/sbin/nologin"), None),
+        ("gid 0", found(990, 0, "/usr/sbin/nologin"), Some(0)),
+    ] {
+        assert!(judge_account(name, account, group).is_err(), "{case}");
+    }
+}
+
+/// The folder's drive, stood in.
+struct Stood {
+    project: Result<u32, std::io::ErrorKind>,
+    offered: bool,
+}
+
+impl ProjectQuota for Stood {
+    fn project_id(&self, _: BorrowedFd<'_>) -> std::io::Result<u32> {
+        self.project.map_err(std::io::Error::from)
+    }
+
+    fn offered(&self, _: BorrowedFd<'_>) -> std::io::Result<()> {
+        if self.offered {
+            Ok(())
+        } else {
+            Err(std::io::Error::from_raw_os_error(nix::libc::ESRCH))
+        }
+    }
+}
+
+const QUOTA: Stood = Stood {
+    project: Ok(4242),
+    offered: true,
+};
+
+fn territory(root: &Path) -> OwnedFd {
+    nix::fcntl::open(
+        root,
+        nix::fcntl::OFlag::O_RDONLY | nix::fcntl::OFlag::O_DIRECTORY,
+        nix::sys::stat::Mode::empty(),
+    )
+    .unwrap()
+}
+
+fn own_account() -> Account {
+    Account {
+        uid: own_uid(),
+        gid: own_gid(),
+    }
+}
+
+/// **A folder in shape answers its descriptor and project id** (Spec
+/// section 9): a directory at `runner/` beneath the territory, the runner's
+/// own, `0700`, with no access entry, on a project of its own.
+///
+/// Perturbation: answer the project as 0, and the folder refuses.
+#[test]
+fn a_folder_in_shape_answers_its_project() {
+    let root = scratch("folder");
+    std::fs::create_dir(root.join(FOLDER)).unwrap();
+    std::fs::set_permissions(root.join(FOLDER), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let (folder, project) =
+        judge_folder(territory(&root).as_fd(), own_account(), &QUOTA).expect("in shape");
+    assert_eq!(project, 4242);
+    let stat = nix::sys::stat::fstat(folder.as_fd()).unwrap();
+    let path = nix::sys::stat::stat(&root.join(FOLDER)).unwrap();
+    assert_eq!((stat.st_dev, stat.st_ino), (path.st_dev, path.st_ino));
+}
+
+/// **A folder out of shape refuses, naming why** (Spec section 9): absent,
+/// a link, a file, open to its group, another account's, on project 0, on
+/// a drive offering no project quota, or one whose project does not read.
+///
+/// Perturbation: drop the mode's judgment, and the `0750` case passes.
+#[test]
+fn a_folder_out_of_shape_refuses() {
+    let root = scratch("unfolded");
+    let at = root.join(FOLDER);
+    let judged = |account: Account, quota: &Stood| {
+        judge_folder(territory(&root).as_fd(), account, quota).map(|(_, project)| project)
+    };
+    assert!(judged(own_account(), &QUOTA).is_err(), "absent");
+    let elsewhere = root.join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o700)).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &at).unwrap();
+    assert!(judged(own_account(), &QUOTA).is_err(), "a link");
+    std::fs::remove_file(&at).unwrap();
+    std::fs::write(&at, b"x").unwrap();
+    assert!(judged(own_account(), &QUOTA).is_err(), "a file");
+    std::fs::remove_file(&at).unwrap();
+    std::fs::create_dir(&at).unwrap();
+    std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o750)).unwrap();
+    assert!(judged(own_account(), &QUOTA).is_err(), "0750");
+    std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let other = Account {
+        uid: own_uid() + 1,
+        gid: own_gid(),
+    };
+    assert!(judged(other, &QUOTA).is_err(), "another account's");
+    let zero = Stood {
+        project: Ok(0),
+        offered: true,
+    };
+    assert!(judged(own_account(), &zero).is_err(), "project 0");
+    let unoffered = Stood {
+        project: Ok(4242),
+        offered: false,
+    };
+    assert!(
+        judged(own_account(), &unoffered).is_err(),
+        "no project quota"
+    );
+    let unread = Stood {
+        project: Err(std::io::ErrorKind::Unsupported),
+        offered: true,
+    };
+    assert!(judged(own_account(), &unread).is_err(), "project unread");
+    assert_eq!(judged(own_account(), &QUOTA), Ok(4242), "in shape at last");
+}
+
+/// **The grant carries what the inventory judged** (`weaver-types-Spec`
+/// section 2): the tools, the socket in the run directory's `runner/`, the
+/// account's uid, the interpreter, the digest and the capture bound, and it
+/// stands in the shape the gate's raise requires.
+///
+/// Perturbation: name the socket beside the folder, and the socket
+/// assertion fails.
+#[test]
+fn the_grant_carries_what_was_judged() {
+    let root = scratch("grant");
+    let judged = Judged {
+        binary: PathBuf::from("/nonexistent/bin/weaver-runner"),
+        interpreter: PathBuf::from("/nonexistent/lib/weaver-runner-python/bin/python3.10"),
+        tree_sha256: "ab".repeat(32),
+        account: Account { uid: 990, gid: 990 },
+        folder: Arc::new(territory(&root)),
+        project: 4242,
+    };
+    let grant = grant(
+        names(&["run_python"]),
+        Path::new("/nonexistent/run/weaver.run/a"),
+        &judged,
+        1 << 20,
+    );
+    assert_eq!(grant.tools, names(&["run_python"]));
+    assert_eq!(
+        grant.socket,
+        PathBuf::from("/nonexistent/run/weaver.run/a/runner/runner.sock")
+    );
+    assert_eq!(grant.uid, 990);
+    assert_eq!(grant.interpreter, judged.interpreter);
+    assert_eq!(grant.tree_sha256, "ab".repeat(32));
+    assert_eq!(grant.capture_bytes, 1 << 20);
+    assert!(grant.tools_in_shape() && grant.grants("run_python") && !grant.grants("write_file"));
+}
+
+/// **The socket folder is laid empty, `2750`, the runner's and the agent's
+/// group's** (Spec section 6, step 1): a stale one with entries in it is
+/// removed first, and the run end's removal reads an absent folder as
+/// removed. The suite's own uid and gid stand for the two accounts.
+///
+/// Perturbation: skip the stale folder's removal, and the lay refuses at
+/// its `mkdir`.
+#[test]
+fn the_socket_folder_is_laid_empty_at_2750() {
+    let root = scratch("socket-folder");
+    let stale = root.join(SOCKET_FOLDER);
+    std::fs::create_dir_all(stale.join("left/deeper")).unwrap();
+    std::fs::write(stale.join(SOCKET), b"stale").unwrap();
+    lay_socket_folder(&root, own_uid(), own_gid()).expect("laid");
+    assert_eq!(
+        socket_folder_shape(&root).unwrap(),
+        (own_uid(), own_gid(), SOCKET_FOLDER_MODE)
+    );
+    assert_eq!(std::fs::read_dir(&stale).unwrap().count(), 0, "laid empty");
+    remove_socket_folder(&root).expect("removed");
+    assert!(std::fs::symlink_metadata(&stale).is_err());
+    remove_socket_folder(&root).expect("an absent folder reads as removed");
+}
