@@ -2116,10 +2116,9 @@ fn the_load_names_its_loop_and_its_member() {
 
 /// **The `load` event names the runner's interpreter and tree**, per
 /// `weaver-trace-Spec` section 3 on the operator's approval of 2026-12-21:
-/// `runner` carries `interpreter` and `tree-sha256`, the grant's own
-/// spelling, and where no grant was carried no member is written, never
-/// null. Perturbation: drop the member's skip, or its rename, and a row
-/// fails.
+/// `runner` carries `interpreter` and `tree_sha256`, and where no grant was
+/// carried no member is written, never null. Perturbation: drop the
+/// member's skip, or spell a field otherwise, and a row fails.
 #[test]
 fn the_load_names_the_runner_where_granted() {
     let elections = |runner| weaver_trace::Elections {
@@ -2149,7 +2148,7 @@ fn the_load_names_the_runner_where_granted() {
     .expect("renders");
     assert_eq!(
         granted["runner"],
-        serde_json::json!({"interpreter": "/nonexistent/python3", "tree-sha256": "cd".repeat(32)})
+        serde_json::json!({"interpreter": "/nonexistent/python3", "tree_sha256": "cd".repeat(32)})
     );
     let absent = serde_json::to_value(elections(None)).expect("renders");
     assert!(

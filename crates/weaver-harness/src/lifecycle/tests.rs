@@ -3885,7 +3885,7 @@ fn the_declared_elections_reach_the_load_record() {
                 load["payload"]["runner"],
                 serde_json::json!({
                     "interpreter": "/nonexistent/python3",
-                    "tree-sha256": "ab".repeat(32),
+                    "tree_sha256": "ab".repeat(32),
                 }),
                 "the load names the grant's interpreter and tree"
             );

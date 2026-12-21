@@ -1388,11 +1388,10 @@ pub struct Elections {
 
 /// **The runner as the load event names it** (`weaver-trace-Spec` section
 /// 3): the pinned interpreter's path and the sha256 hex of its tree's
-/// manifest, in the grant's own spelling.
+/// manifest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct RunnerIdentity {
     pub interpreter: String,
-    #[serde(rename = "tree-sha256")]
     pub tree_sha256: String,
 }
 

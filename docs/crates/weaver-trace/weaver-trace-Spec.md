@@ -564,7 +564,7 @@ pub struct LaidLoopIdentity {
 
 pub struct RunnerIdentity {
     pub interpreter: String,
-    pub tree_sha256: String, // serialized `tree-sha256`
+    pub tree_sha256: String,
 }
 
 pub struct SchemaIdentity {
@@ -1343,14 +1343,14 @@ harness authors what the enter carried, as it authors the store's identity.
 of 2026-12-21, for `weaver-types-Spec` section 2's claim that the record names the
 interpreter and the tree every runner call of the run ran under. `runner` is present
 only where the enter carries the runner's grant, and absent otherwise, never null: its
-`interpreter` is the pinned interpreter's path and its `tree-sha256` the sha256 hex of
+`interpreter` is the pinned interpreter's path and its `tree_sha256` the sha256 hex of
 that interpreter's tree's manifest, both copied from the grant admin authored
-(`weaver-gate-runner-contract` section 9) and read from no deployment. The member's
-two names are the grant's own spelling. A path is not a binary's digest, so neither
-joins `stack`. It rides the `Elections` payload by section 3's growth by addition, and
-a record older than the approval lacks it, which reads as the fact being unrecoverable.
-Watched to fail when the member is written without a grant,
-written null without one, or carries a value other than the grant's.
+(`weaver-gate-runner-contract` section 9) and read from no deployment, and named in
+the record's snake_case. A path is not a binary's digest, so neither joins `stack`. It
+rides the `Elections` payload by section 3's growth by addition, and a record older
+than the approval lacks it, which reads as the fact being unrecoverable. Watched to
+fail when the member is written without a grant, written null without one, or carries
+a value other than the grant's.
 
 **The `load` event declares the cause of every change to the agent**, as of 2026-10-03,
 on the operator's rulings on #50 and #63, per the charter's section 3.1. **`boundary`
