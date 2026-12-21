@@ -974,15 +974,12 @@ fn a_streaming_runner_still_hears_the_cancel() {
     );
 }
 
-/// **A runner whose backlog is full is unreachable within the wait**, with
-/// nothing sent and nothing killed: the connect is bounded. Perturbation: a
-/// blocking connect, and the call hangs past the test's five seconds.
-#[test]
-fn a_runner_that_never_accepts_is_unreachable_within_the_wait() {
+/// A listener at `path` whose backlog is full: connections it never
+/// accepts, held as long as the pair is.
+fn full_backlog(path: &Path) -> (std::os::fd::OwnedFd, Vec<std::os::fd::OwnedFd>) {
     use nix::sys::socket::{
         AddressFamily, Backlog, SockFlag, SockType, UnixAddr, bind, connect, listen, socket,
     };
-    let bench = Bench::both();
     let listener = socket(
         AddressFamily::Unix,
         SockType::Stream,
@@ -990,10 +987,9 @@ fn a_runner_that_never_accepts_is_unreachable_within_the_wait() {
         None,
     )
     .expect("a socket");
-    let address = UnixAddr::new(&bench.socket).expect("an address");
+    let address = UnixAddr::new(path).expect("an address");
     bind(listener.as_raw_fd(), &address).expect("the stand-in binds");
     listen(&listener, Backlog::new(0).expect("a backlog")).expect("it listens");
-    // Fill the backlog: connections the stand-in never accepts.
     let mut queued = Vec::new();
     loop {
         let filler = socket(
@@ -1010,6 +1006,16 @@ fn a_runner_that_never_accepts_is_unreachable_within_the_wait() {
         }
         assert!(queued.len() < 64, "the backlog fills");
     }
+    (listener, queued)
+}
+
+/// **A runner whose backlog is full is unreachable within the wait**, with
+/// nothing sent and nothing killed: the connect is bounded. Perturbation: a
+/// blocking connect, and the call hangs past the test's five seconds.
+#[test]
+fn a_runner_that_never_accepts_is_unreachable_within_the_wait() {
+    let bench = Bench::both();
+    let held = full_backlog(&bench.socket);
     let (tell, answer) = mpsc::channel();
     let started = Instant::now();
     std::thread::spawn(move || {
@@ -1024,5 +1030,46 @@ fn a_runner_that_never_accepts_is_unreachable_within_the_wait() {
     assert!(started.elapsed() < Duration::from_secs(2));
     assert_eq!(gate_word(&outcome).1, "runner_unreachable", "{outcome:?}");
     assert!(!killed && !lost, "nothing killed, nothing latched");
-    drop((queued, listener));
+    drop(held);
+}
+
+/// **A cause heard while the connect retries ends the call at once**:
+/// `Killed` by the harness's own cause with no partial, nothing sent,
+/// nothing killed, for either tool. Perturbation: retry without reading the
+/// channel, and each call waits out its clock and the wait, answering
+/// `runner_unreachable`.
+#[test]
+fn a_cause_heard_while_the_connect_retries_ends_the_call() {
+    for (tool, arguments, payload, by) in [
+        (
+            RUN_PYTHON_TOOL,
+            code("1"),
+            Payload::ToolCancel,
+            KillCause::Cancel,
+        ),
+        (
+            RUN_PYTHON_TOOL,
+            code("1"),
+            interrupt(KillCause::FlowFailure),
+            KillCause::FlowFailure,
+        ),
+        (
+            WRITE_FILE_TOOL,
+            serde_json::json!({"path": "a.py", "content": "x"}),
+            interrupt(KillCause::Unload),
+            KillCause::Unload,
+        ),
+    ] {
+        let bench = Bench::both();
+        let held = full_backlog(&bench.socket);
+        let started = Instant::now();
+        let outcome = bench
+            .call_with(&execution(tool, arguments, 3000), control(payload))
+            .expect("answered")
+            .outcome;
+        assert!(started.elapsed() < Duration::from_secs(2), "{by:?} at once");
+        assert_eq!(outcome, ToolOutcome::Killed { partial: None, by }, "{tool}");
+        assert!(!bench.killed() && !bench.lost.load(Ordering::SeqCst));
+        drop(held);
+    }
 }

@@ -140,6 +140,16 @@ enum Ended {
     Channel(crate::channel::ChannelFault),
 }
 
+/// Why the connect did not stand.
+enum Unconnected {
+    /// No runner accepted: `runner_unreachable`, nothing sent.
+    Unreachable(String),
+    /// A cancel or an interrupt was heard first.
+    Ended(KillCause),
+    /// The channel to the harness failed.
+    Channel(crate::channel::ChannelFault),
+}
+
 impl Dial<'_> {
     pub(super) fn call(
         &self,
@@ -186,9 +196,20 @@ impl Dial<'_> {
                 "the runner was lost earlier in this load and is not stood again within it",
             ));
         }
-        let stream = match self.connect(clock_end + self.answer_wait) {
+        let mut supervision = supervision;
+        let stream = match self.connect(clock_end + self.answer_wait, &mut supervision) {
             Ok(stream) => stream,
-            Err(why) => return answered(gate_errored(&id, "runner_unreachable", &why)),
+            Err(Unconnected::Unreachable(why)) => {
+                return answered(gate_errored(&id, "runner_unreachable", &why));
+            }
+            Err(Unconnected::Channel(fault)) => return Err(Unanswered::Channel(fault)),
+            // **A cause heard before the connect ends the call**, nothing
+            // sent and nothing run: `Killed` by the harness's own cause with
+            // no partial, read through the same drain as any answer.
+            Err(Unconnected::Ended(by)) => {
+                let outcome = ToolOutcome::Killed { partial: None, by };
+                return settled(outcome, supervision, Some(by), deadline);
+            }
         };
         // **The peer is judged before a byte crosses** (contract section 1):
         // the uid captured at the runner's `listen`, against the grant's.
@@ -202,7 +223,6 @@ impl Dial<'_> {
                 "the peer at the runner's socket is not the runner's uid, and nothing was sent",
             ));
         }
-        let mut supervision = supervision;
         let mut cause = None;
         let ending = self.exchange_lines(
             &stream,
@@ -226,22 +246,20 @@ impl Dial<'_> {
         // **Controls already readable are read before the answer is chosen**,
         // as the shell's are, within the call's one deadline: an unload heard
         // after an unload's cancel line may still name flow_failure.
-        let finished = ContainmentSupervisor::new(supervision, Ok(cause), deadline).finish();
-        match finished {
-            Ok(by) => answered(upgrade(outcome, by)),
-            Err(ShellEnd::Channel(fault)) => Err(Unanswered::Channel(fault)),
-            Err(ShellEnd::DeliveryBound { exchange, answer }) => {
-                Err(Unanswered::DeliveryBound { exchange, answer })
-            }
-            Err(_) => unreachable!("finish answers a channel end, a delivery bound or a cause"),
-        }
+        settled(outcome, supervision, cause, deadline)
     }
 
     /// **The connect, bounded** (section 8.2): non-blocking, retried while the
     /// runner's backlog is full, until the clock plus the answer's wait, so a
     /// runner that never accepts is unreachable rather than a hung call.
-    /// Nothing has been sent, so its refusal is no loss.
-    fn connect(&self, until: Instant) -> Result<UnixStream, String> {
+    /// Nothing has been sent, so its refusal is no loss. **Each retry waits on
+    /// the channel**, so a cancel or an interrupt heard meanwhile ends the
+    /// call at once rather than after the wait.
+    fn connect(
+        &self,
+        until: Instant,
+        supervision: &mut Supervision<'_>,
+    ) -> Result<UnixStream, Unconnected> {
         use nix::errno::Errno;
         use nix::sys::socket::{AddressFamily, SockFlag, SockType, UnixAddr, connect, socket};
         let fd = socket(
@@ -250,22 +268,36 @@ impl Dial<'_> {
             SockFlag::SOCK_CLOEXEC | SockFlag::SOCK_NONBLOCK,
             None,
         )
-        .map_err(|errno| format!("no socket could be made for the dial: {errno}"))?;
-        let address = UnixAddr::new(&self.grant.socket)
-            .map_err(|errno| format!("the runner's socket path is not an address: {errno}"))?;
+        .map_err(|errno| {
+            Unconnected::Unreachable(format!("no socket could be made for the dial: {errno}"))
+        })?;
+        let address = UnixAddr::new(&self.grant.socket).map_err(|errno| {
+            Unconnected::Unreachable(format!(
+                "the runner's socket path is not an address: {errno}"
+            ))
+        })?;
         loop {
             match connect(fd.as_raw_fd(), &address) {
                 Ok(()) => return Ok(UnixStream::from(fd)),
                 Err(Errno::EAGAIN | Errno::EINTR) if Instant::now() < until => {
-                    std::thread::sleep(SLICE);
+                    let slice = until.saturating_duration_since(Instant::now()).min(SLICE);
+                    match supervision.wait(slice) {
+                        Ok(Some(by)) => return Err(Unconnected::Ended(by)),
+                        Ok(None) => {}
+                        Err(fault) => return Err(Unconnected::Channel(fault)),
+                    }
                 }
                 Err(Errno::EAGAIN) => {
-                    return Err(format!(
+                    return Err(Unconnected::Unreachable(format!(
                         "the runner's socket accepted no connection within {} seconds past the clock",
                         self.answer_wait.as_secs_f64()
-                    ));
+                    )));
                 }
-                Err(errno) => return Err(format!("no runner answered at its socket: {errno}")),
+                Err(errno) => {
+                    return Err(Unconnected::Unreachable(format!(
+                        "no runner answered at its socket: {errno}"
+                    )));
+                }
             }
         }
     }
@@ -657,6 +689,28 @@ pub(super) fn carried(line: &[u8], id: &str, sent: Option<&str>) -> Result<ToolO
         _ => Err(out_of_shape(
             "its kind is not result, refused, errored or killed",
         )),
+    }
+}
+
+/// **The answer chosen after the controls already readable are drained**,
+/// within the call's one deadline, as the shell's is: the cause the call held
+/// may still become a flow failure there.
+fn settled(
+    outcome: ToolOutcome,
+    supervision: Supervision<'_>,
+    cause: Option<KillCause>,
+    deadline: Instant,
+) -> Result<ExecutionAnswer, Unanswered> {
+    match ContainmentSupervisor::new(supervision, Ok(cause), deadline).finish() {
+        Ok(by) => Ok(ExecutionAnswer {
+            outcome: upgrade(outcome, by),
+            containment_deadline: Some(deadline),
+        }),
+        Err(ShellEnd::Channel(fault)) => Err(Unanswered::Channel(fault)),
+        Err(ShellEnd::DeliveryBound { exchange, answer }) => {
+            Err(Unanswered::DeliveryBound { exchange, answer })
+        }
+        Err(_) => unreachable!("finish answers a channel end, a delivery bound or a cause"),
     }
 }
 

@@ -1797,7 +1797,10 @@ way, so the wait below is bounded; the declared maximum is the runner's to judge
    **The connect is bounded**: non-blocking, retried while the runner's backlog is
    full, until the call's clock plus the answer's 20 seconds, past which the call
    answers `runner_unreachable` with nothing sent, so a runner that never accepts is
-   no hung call and no loss.
+   no hung call and no loss. **Each retry reads the channel**: a cancel or an
+   interrupt heard before the connect stands ends the call at once, `Killed` by the
+   harness's own cause with no partial, nothing sent and nothing run, for either
+   tool, through the same drain as any answer.
 2. It reads the peer's credentials by `SO_PEERCRED` before it writes a byte. A peer
    whose uid is not the grant's answers the call `Errored` `runner_untrusted`, the
    connection closed with nothing sent. The uid names the runner because the runner
@@ -1920,7 +1923,9 @@ so none needs a delegated scope. Each is confirmed by the removal named:
   bytes skips the channel.
 - **The connect is bounded**: a runner whose backlog is full answers
   `runner_unreachable` within the wait, with nothing killed or latched, and fails
-  where the connect blocks.
+  where the connect blocks. A cancel, an unload or a flow failure heard while it
+  retries ends the call `Killed` by that cause with no partial, and fails where the
+  retry does not read the channel.
 - **A raise with the grant and its cgroup at 5 installs the dial**: through the
   binary, the raise answers `GateReady` and a `run_python` answers
   `runner_unreachable` in the runner's shape. It fails where the install is
