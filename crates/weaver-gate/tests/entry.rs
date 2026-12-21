@@ -520,3 +520,69 @@ fn something_at_5_that_is_not_a_cgroup_refuses_every_directive() {
         assert_eq!(answer.payload, wanted, "{case} at 5");
     }
 }
+
+/// **A raise with the runner's grant and its cgroup at 5 installs the dial**
+/// (`weaver-gate-Spec` section 8.2): the raise answers `GateReady`, and a
+/// `run_python` at a socket nothing listens on is dialled, answering
+/// `runner_unreachable` in the runner's shape, not the no-grant refusal.
+/// Perturbation: drop the install after the bind, and the call refuses that
+/// no runner is granted.
+#[test]
+fn a_raise_with_the_grant_and_its_cgroup_at_5_installs_the_dial() {
+    use nix::sys::socket::{MsgFlags, recv, send};
+    let path = socket_path("granted");
+    let absent = socket_path("granted-runner");
+    let tools = common::plain_tools();
+    let cgroup = common::plain_tools();
+    let (harness, child_end) = seqpacket_pair();
+    let (mut child, log_path) =
+        spawn_gate_placing(&[child_end.as_raw_fd(), tools.as_raw_fd(), cgroup.as_raw_fd()]);
+    drop(child_end);
+    let grant = weaver_types::RunnerGrant {
+        tools: vec![weaver_types::ToolName("run_python".into())],
+        socket: absent.to_path_buf(),
+        uid: nix::unistd::getuid().as_raw(),
+        interpreter: "/opt/weaver/python/bin/python3".into(),
+        tree_sha256: "a".repeat(64),
+        capture_bytes: 64 * 1024,
+    };
+    let raised = ask(
+        &harness,
+        1,
+        LifecycleDirective::Raise {
+            instruction: instruction(),
+            socket: path.to_path_buf(),
+            shell: None,
+            runner: Some(grant),
+        },
+    );
+    assert_eq!(raised.payload, Payload::Answer(LifecycleAnswer::GateReady));
+    let execution = weaver_types::OrganEnvelope {
+        exchange: weaver_types::ExchangeId {
+            opener: weaver_types::Opener::Harness,
+            ordinal: 2,
+        },
+        position: weaver_types::Position::Open,
+        payload: Payload::Tool(weaver_types::ToolExecution {
+            name: weaver_types::ToolName("run_python".into()),
+            arguments: r#"{"code":"1"}"#.into(),
+            clock_ms: 1000,
+        }),
+    };
+    let body = serde_json::to_vec(&execution).expect("the execution encodes");
+    send(harness.as_raw_fd(), &body, MsgFlags::empty()).expect("the execution is sent");
+    bound_receives(&harness, 10);
+    let mut buffer = vec![0u8; weaver_types::MAX_ENVELOPE_BYTES];
+    let read = recv(harness.as_raw_fd(), &mut buffer, MsgFlags::empty()).expect("an answer");
+    let answer: weaver_types::OrganEnvelope =
+        serde_json::from_slice(&buffer[..read]).expect("the answer is an envelope");
+    drop(harness);
+    wait_bounded(&mut child, 30, "a_raise_with_the_grant");
+    std::fs::remove_file(&log_path).ok();
+    let Payload::ToolAnswer(weaver_types::ToolOutcome::Errored { detail }) = answer.payload else {
+        panic!("the dial's own error expected, got {:?}", answer.payload);
+    };
+    let detail: serde_json::Value = serde_json::from_str(&detail).expect("the detail is JSON");
+    assert_eq!(detail["word"], "runner_unreachable", "{detail}");
+    assert_eq!(detail["id"], "0000000000000002", "{detail}");
+}

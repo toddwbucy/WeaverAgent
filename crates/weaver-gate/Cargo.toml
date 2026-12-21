@@ -48,4 +48,8 @@ path = "src/main.rs"
 [dependencies]
 weaver-types = { path = "../weaver-types", default-features = false }
 serde_json = { workspace = true, features = ["raw_value"] }
+# `serde` for one visitor: the runner's answer is read member by member, so a
+# repeated key refuses rather than a map keeping the last. Already in the
+# resolved tree through `serde_json` and the floor, so it adds no crate.
+serde = { workspace = true }
 nix = { version = "0.31", features = ["socket", "fs", "process", "user", "poll", "signal"] }

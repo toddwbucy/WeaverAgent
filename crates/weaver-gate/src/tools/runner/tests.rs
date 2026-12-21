@@ -5,7 +5,7 @@
 //! runner's tools spawn nothing in the gate, so every test here is plain.
 
 use super::*;
-use std::io::{BufRead, ErrorKind, Write};
+use std::io::{BufRead, ErrorKind, Read, Write};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -32,6 +32,31 @@ impl Drop for Scratch {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+std::thread_local! {
+    /// [`answer_read`]'s hook: told when the answer is read, then held until
+    /// acknowledged.
+    static ANSWER_READ: std::cell::RefCell<Option<(mpsc::SyncSender<()>, mpsc::Receiver<()>)>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// **Held between the answer's read and the controls' drain** on this
+/// thread, so a test can place a control in exactly that window.
+pub(super) fn answer_read() {
+    if let Some((reached, ack)) = ANSWER_READ.with(|slot| slot.borrow_mut().take()) {
+        reached.send(()).expect("the test hears the answer read");
+        ack.recv().expect("the test acknowledges");
+    }
+}
+
+/// Arm [`answer_read`] for this thread's next call: the far ends, to hear
+/// the read and to release it.
+fn hold_at_answer_read() -> (mpsc::Receiver<()>, mpsc::SyncSender<()>) {
+    let (reached, heard) = mpsc::sync_channel(1);
+    let (release, ack) = mpsc::sync_channel(1);
+    ANSWER_READ.with(|slot| assert!(slot.replace(Some((reached, ack))).is_none()));
+    (heard, release)
 }
 
 /// The runner's cgroup, stood in: `cgroup.kill` empty and `cgroup.events`
@@ -646,4 +671,347 @@ fn with_no_grant_each_tool_refuses_by_name() {
         .expect("answered");
         assert_refused(&answer.outcome, &format!("so {tool} is not held"));
     }
+}
+
+// --- The review round of 2026-12-21 ---------------------------------------------
+
+/// Send one control on the harness's end at once.
+fn send_control(far: &crate::channel::Channel, payload: Payload) {
+    far.send(&OrganEnvelope {
+        exchange: exchange(),
+        position: Position::Continue,
+        payload,
+    })
+    .expect("the control is sent");
+}
+
+fn interrupt(by: KillCause) -> Payload {
+    Payload::ToolInterrupt { by }
+}
+
+/// Whether the call was taken as a loss: the cgroup killed and the latch set.
+fn assert_lost(bench: &Bench, outcome: &ToolOutcome, case: &str) {
+    assert_eq!(gate_word(outcome).1, "runner_lost", "{case}: {outcome:?}");
+    assert!(bench.killed(), "{case}: the cgroup is killed");
+    assert!(
+        bench.lost.load(Ordering::SeqCst),
+        "{case}: the latch is set"
+    );
+}
+
+/// **A `refused` with `id` `null` is the runner's refusal, not a loss**
+/// (contract section 3): its `busy`, `stopping`, `request_too_large` and
+/// `request_late` carry no id, and a healthy runner that refuses must leave
+/// both tools standing. The other three kinds still need the call's id.
+/// Perturbation: drop the `null` arm, and each refusal kills the runner.
+#[test]
+fn a_refused_with_id_null_is_carried_and_the_runner_kept() {
+    for word in [
+        "busy",
+        "stopping",
+        "request_too_large",
+        "request_late",
+        "request_malformed",
+    ] {
+        let bench = Bench::both();
+        let inner = format!("{{\"id\":null,\"word\":\"{word}\",\"detail\":\"not now\"}}");
+        let _seen = stand_in(
+            bench.listen(),
+            false,
+            Some(format!("{{\"refused\":{inner}}}")),
+        );
+        let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 1000));
+        assert_eq!(outcome, ToolOutcome::Refused { reason: inner }, "{word}");
+        assert!(!bench.killed(), "{word}: the runner is not killed");
+        assert!(
+            !bench.lost.load(Ordering::SeqCst),
+            "{word}: nothing is latched"
+        );
+    }
+    for kind in ["result", "errored", "killed"] {
+        let bench = Bench::both();
+        let answer = format!("{{\"{kind}\":{{\"id\":null,\"word\":\"x\",\"by\":\"clock\"}}}}");
+        let _seen = stand_in(bench.listen(), false, Some(answer));
+        let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 1000));
+        assert_lost(&bench, &outcome, kind);
+    }
+}
+
+/// **A key repeated in the answer or its object is a loss** (section 8.2): a
+/// map keeping the last would let a second `id` or `by` pass the shape
+/// check. Perturbation: ignore the repeat, and each answer is carried.
+#[test]
+fn an_answer_that_repeats_a_key_is_a_loss() {
+    for (case, answer) in [
+        (
+            "the kind twice",
+            format!("{{\"result\":{{\"id\":\"{ID}\"}},\"result\":{{\"id\":\"{ID}\"}}}}"),
+        ),
+        (
+            "id twice, another's first",
+            format!("{{\"result\":{{\"id\":\"00000000000000ff\",\"id\":\"{ID}\"}}}}"),
+        ),
+        (
+            "by twice",
+            format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"cancel\",\"by\":\"clock\"}}}}"),
+        ),
+    ] {
+        let bench = Bench::both();
+        let _seen = stand_in(bench.listen(), false, Some(answer));
+        let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 1000));
+        assert_lost(&bench, &outcome, case);
+    }
+}
+
+/// **A `killed` by `cancel` or `unload` must match the cancel line sent**
+/// (section 8.2): a cancel for a `write_file` sends no line, so a runner
+/// answering it `killed` by `cancel` is out of shape. Perturbation: key the
+/// check on the harness's cause instead of the line, and it is carried.
+#[test]
+fn a_killed_with_no_cancel_line_sent_is_a_loss() {
+    for (payload, word) in [
+        (Payload::ToolCancel, "cancel"),
+        (interrupt(KillCause::Unload), "unload"),
+    ] {
+        let bench = Bench::both();
+        let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"{word}\"}}}}");
+        let seen = stand_in(bench.listen(), true, Some(answer));
+        let outcome = bench
+            .call_with(
+                &execution(
+                    WRITE_FILE_TOOL,
+                    serde_json::json!({"path": "a.py", "content": "x"}),
+                    5000,
+                ),
+                control(payload),
+            )
+            .expect("answered")
+            .outcome;
+        assert_eq!(
+            seen.recv().expect("the stand-in reports").len(),
+            1,
+            "{word}"
+        );
+        assert_lost(&bench, &outcome, word);
+    }
+}
+
+/// **An unload, then a flow failure while the runner answers**, names the
+/// flow failure: the loop raises the cause it already holds. Perturbation:
+/// drop the loop's raise, and the answer is `Unload`.
+#[test]
+fn an_unload_then_a_flow_failure_in_the_call_names_the_flow_failure() {
+    let bench = Bench::both();
+    let listener = bench.listen();
+    let (cancel_heard, heard) = mpsc::channel();
+    let (go, release) = mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("the gate connects");
+        let mut reader = std::io::BufReader::new(stream.try_clone().expect("the stream clones"));
+        let mut line = String::new();
+        reader.read_line(&mut line).expect("the request");
+        line.clear();
+        reader.read_line(&mut line).expect("the cancel");
+        cancel_heard.send(line).expect("the test hears the cancel");
+        release.recv().expect("released");
+        let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"unload\"}}}}\n");
+        let _ = (&stream).write_all(answer.as_bytes());
+    });
+    let outcome = bench
+        .call_with(
+            &execution(RUN_PYTHON_TOOL, code("1"), 1000),
+            move |far: &crate::channel::Channel| {
+                send_control(far, interrupt(KillCause::Unload));
+                let cancel = heard.recv().expect("the cancel line reaches the runner");
+                assert!(cancel.contains("\"unload\""), "{cancel}");
+                send_control(far, interrupt(KillCause::FlowFailure));
+                // Many of the loop's ten-millisecond passes, so the loop and
+                // not the drain reads it.
+                std::thread::sleep(Duration::from_millis(200));
+                go.send(()).expect("the stand-in answers");
+            },
+        )
+        .expect("answered")
+        .outcome;
+    assert!(
+        matches!(
+            outcome,
+            ToolOutcome::Killed {
+                by: KillCause::FlowFailure,
+                ..
+            }
+        ),
+        "{outcome:?}"
+    );
+}
+
+/// **A flow failure heard after the answer is read, before it is sent**,
+/// names the flow failure: the drain before the answer raises it.
+/// Perturbation: answer with the cause the loop held, ignoring the drain's,
+/// and the answer is `Unload`.
+#[test]
+fn a_flow_failure_after_the_answer_is_read_names_the_flow_failure() {
+    let bench = Bench::both();
+    let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"unload\"}}}}");
+    let _seen = stand_in(bench.listen(), true, Some(answer));
+    let (read, release) = hold_at_answer_read();
+    let outcome = bench
+        .call_with(
+            &execution(RUN_PYTHON_TOOL, code("1"), 1000),
+            move |far: &crate::channel::Channel| {
+                send_control(far, interrupt(KillCause::Unload));
+                read.recv().expect("the answer is read");
+                send_control(far, interrupt(KillCause::FlowFailure));
+                release.send(()).expect("released");
+            },
+        )
+        .expect("answered")
+        .outcome;
+    assert!(
+        matches!(
+            outcome,
+            ToolOutcome::Killed {
+                by: KillCause::FlowFailure,
+                ..
+            }
+        ),
+        "{outcome:?}"
+    );
+}
+
+impl Bench {
+    /// A bench whose grant's capture bound is `capture_bytes`.
+    fn capturing(capture_bytes: u64) -> Self {
+        let mut bench = Self::both();
+        bench.grant.capture_bytes = capture_bytes;
+        bench
+    }
+}
+
+/// **A long answer is read in linear time**, within the clock and its wait:
+/// 16 MiB arriving in chunks is carried. Perturbation: search the whole
+/// buffer at each chunk, and the wait passes before the newline is found.
+#[test]
+fn a_long_answer_is_carried_within_the_wait() {
+    let bench = Bench::capturing(4 * 1024 * 1024);
+    let stdout = "x".repeat(16 * 1024 * 1024);
+    let answer = format!("{{\"result\":{{\"id\":\"{ID}\",\"stdout\":\"{stdout}\"}}}}");
+    let _seen = stand_in(bench.listen(), false, Some(answer));
+    let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 2000));
+    assert!(
+        matches!(outcome, ToolOutcome::Result { .. }),
+        "{:?}",
+        gate_word(&outcome)
+    );
+}
+
+/// **A runner that streams still hears the cancel**: the channel is read on
+/// every pass, not only on a pass that read nothing, so a stand-in writing
+/// whitespace as fast as it can is cancelled, and answers. Perturbation:
+/// skip the channel after a pass that read bytes, and the stream runs to the
+/// bound, a loss.
+#[test]
+fn a_streaming_runner_still_hears_the_cancel() {
+    let bench = Bench::capturing(16 * 1024 * 1024);
+    let listener = bench.listen();
+    std::thread::spawn(move || {
+        let (stream, _) = listener.accept().expect("the gate connects");
+        stream.set_nonblocking(true).expect("non-blocking");
+        let spaces = vec![b' '; 64 * 1024];
+        let mut heard = Vec::new();
+        let mut buffer = [0u8; 4096];
+        loop {
+            match (&stream).write(&spaces) {
+                Ok(_) => {}
+                Err(error) if error.kind() == ErrorKind::WouldBlock => {}
+                Err(_) => return,
+            }
+            match (&stream).read(&mut buffer) {
+                Ok(0) => return,
+                Ok(n) => heard.extend_from_slice(&buffer[..n]),
+                Err(error) if error.kind() == ErrorKind::WouldBlock => {}
+                Err(_) => return,
+            }
+            // The request is the first line; a second is the cancel.
+            if heard.iter().filter(|byte| **byte == b'\n').count() >= 2 {
+                break;
+            }
+        }
+        stream.set_nonblocking(false).expect("blocking");
+        let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"cancel\"}}}}\n");
+        let _ = (&stream).write_all(answer.as_bytes());
+    });
+    let outcome = bench
+        .call_with(
+            &execution(RUN_PYTHON_TOOL, code("1"), 30_000),
+            |far: &crate::channel::Channel| {
+                std::thread::sleep(Duration::from_millis(20));
+                send_control(far, Payload::ToolCancel);
+            },
+        )
+        .expect("answered")
+        .outcome;
+    assert!(
+        matches!(
+            outcome,
+            ToolOutcome::Killed {
+                by: KillCause::Cancel,
+                ..
+            }
+        ),
+        "{outcome:?}"
+    );
+}
+
+/// **A runner whose backlog is full is unreachable within the wait**, with
+/// nothing sent and nothing killed: the connect is bounded. Perturbation: a
+/// blocking connect, and the call hangs past the test's five seconds.
+#[test]
+fn a_runner_that_never_accepts_is_unreachable_within_the_wait() {
+    use nix::sys::socket::{
+        AddressFamily, Backlog, SockFlag, SockType, UnixAddr, bind, connect, listen, socket,
+    };
+    let bench = Bench::both();
+    let listener = socket(
+        AddressFamily::Unix,
+        SockType::Stream,
+        SockFlag::SOCK_CLOEXEC,
+        None,
+    )
+    .expect("a socket");
+    let address = UnixAddr::new(&bench.socket).expect("an address");
+    bind(listener.as_raw_fd(), &address).expect("the stand-in binds");
+    listen(&listener, Backlog::new(0).expect("a backlog")).expect("it listens");
+    // Fill the backlog: connections the stand-in never accepts.
+    let mut queued = Vec::new();
+    loop {
+        let filler = socket(
+            AddressFamily::Unix,
+            SockType::Stream,
+            SockFlag::SOCK_CLOEXEC | SockFlag::SOCK_NONBLOCK,
+            None,
+        )
+        .expect("a filler");
+        match connect(filler.as_raw_fd(), &address) {
+            Ok(()) => queued.push(filler),
+            Err(nix::errno::Errno::EAGAIN) => break,
+            Err(errno) => panic!("the filler's connect: {errno}"),
+        }
+        assert!(queued.len() < 64, "the backlog fills");
+    }
+    let (tell, answer) = mpsc::channel();
+    let started = Instant::now();
+    std::thread::spawn(move || {
+        let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 100));
+        let killed = bench.killed();
+        let lost = bench.lost.load(Ordering::SeqCst);
+        let _ = tell.send((outcome, killed, lost));
+    });
+    let (outcome, killed, lost) = answer
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the call is answered within five seconds");
+    assert!(started.elapsed() < Duration::from_secs(2));
+    assert_eq!(gate_word(&outcome).1, "runner_unreachable", "{outcome:?}");
+    assert!(!killed && !lost, "nothing killed, nothing latched");
+    drop((queued, listener));
 }
