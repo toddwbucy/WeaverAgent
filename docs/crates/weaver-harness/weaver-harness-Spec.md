@@ -588,7 +588,21 @@ crate's part**: the worker kills `tools/` when it reads the gate's death and aga
 its unwind, before it answers `Left`, waiting and ending service as 6.1 says, a `tools/`
 that will not empty ending service as an organ death the record cannot hold ends it
 (section 4, a latched record). Its own cgroup it cannot kill, being inside it, and
-admin's run end does. **An empty number is skipped and said**: a worker started by hand,
+admin's run end does. **Where the runner is granted, the gate's death reaches
+`runner/` too** (`weaver-admin-Spec` section 6.1): wherever the worker reads that
+death, it writes `runner/cgroup.kill` beside `tools/`'s, and while serving it waits for
+each to empty, a full bound from its own kill, before it closes an open call; inside a
+leave it waits on neither. The write is the only kill, with no pinned fallback, since
+the runner's processes are another account's, and a write that fails is a kill not
+delivered. **Service ends at that death either way**, the runner not being needed
+again within the load. **The death's account names each cgroup's outcome, `tools/`
+then `runner/`**, on the operator's approval of 2026-12-21, in its one `containment`
+member, the two outcomes joined by `; `, so an account with no runner granted reads
+as before. A `runner/` that does not empty within its bound, or whose kill is not
+delivered, is named there and changes nothing else. **The unwind's sweep of a gate
+that lowered reaches `tools/` alone**: the runner is admin's, and the run end ends it
+with the agent's cgroup. A gate that died at the lower is a death like the others.
+**An empty number is skipped and said**: a worker started by hand,
 or by a stack from before the start step, holds nothing at 9 and serves, and it names
 the absence on its standard error, as it names a 9 holding something other than a
 regular file, so a start step that failed to hand the lock across never serves silently.
