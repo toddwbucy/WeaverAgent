@@ -1,7 +1,6 @@
 //! conforms: types-config-format-toml
 //! conforms: types-config-names-kebab
 //! conforms: types-no-default-derive
-//! conforms: types-trace-sink-discriminated
 //! conforms: types-config-parse-total
 //!
 //! The agent config: the declarative document that defines an agent, per
@@ -84,7 +83,6 @@ pub struct AgentConfig {
     /// The parse checks each field alone, so the cross-field rule is admin's.
     #[serde(default)]
     pub gate_instruction: Option<GateInstruction>,
-    pub trace_sink: TraceSink,
     /// The laid schema file's binding, per `weaver-types-Spec` section 2.1:
     /// absent until admin's `lay-schema` writes it, which a new agent's
     /// declaration is. A diagnostic declaration carrying it refuses at the
@@ -609,22 +607,6 @@ pub struct GateInstruction {
     pub access_rule: AccessRule,
 }
 
-/// Where the stream lands: a sink, not only a path.
-///
-/// A file, a pipe, or a socket are all conforming sinks, so the field carries a
-/// discriminated shape and admin opens by the discriminant rather than guessing
-/// from the filesystem. `File` and `Pipe` carry a creation flag because admin
-/// can make either; a socket sink is different in kind, something on the
-/// operator's side must already be listening, so a creation flag would promise
-/// an act admin cannot perform and a missing socket sink always refuses.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "kebab-case")]
-pub enum TraceSink {
-    File { path: PathBuf, create: bool },
-    Pipe { path: PathBuf, create: bool },
-    Socket { path: PathBuf },
-}
-
 /// What an operator writes to name a model artifact. Resolution and readability
 /// are the SPU's at admission, under the agent's identity, admin asking only that
 /// it is named, per `weaver-admin-PRD` section 4.3. This crate answers well-formed
@@ -863,16 +845,6 @@ impl std::fmt::Display for ConfigError {
 
 impl std::error::Error for ConfigError {}
 
-/// **The boundary file's parse**, per `weaver-types-Spec` section 3.1: the
-/// agent's `roles.toml`, read by admin from the agent's root, the one trace
-/// reader and nothing else, an unknown key refused. A total parse like the
-/// declaration's, and kept apart from it, the file being boundary and never
-/// constitution.
-#[cfg(feature = "config")]
-pub fn parse_boundary(source: &str) -> Result<crate::BoundaryFile, ConfigError> {
-    toml::from_str(source).map_err(|e| classify_toml_error(e.message()))
-}
-
 /// A total parse into a typed value: the whole config or a typed refusal, and
 /// nothing partial, so a half-valid config is unrepresentable rather than
 /// merely refused.
@@ -908,11 +880,48 @@ pub fn parse(source: &str) -> Result<AgentConfig, ConfigError> {
     }
     check_adapters(&config.spu_instruction)?;
     check_tunable_values(&config.spu_instruction.decoder.tunable_values)?;
-    check_trace_sink_surface(source, &config.trace_sink)?;
-    check_declared_paths(&config)?;
+    check_declared_paths(&config.spu_instruction)?;
     check_tool_set(&config)?;
     check_gate_gids(&config)?;
     Ok(config)
+}
+
+/// **A path in a declaration carries no control character**, per
+/// `weaver-types-Spec` section 2 and the operator's ruling of 2026-09-28:
+/// every reader in the suite, this parser, the deploy script's shell and the
+/// experiment harness, must agree on what a path is, and a control character
+/// is where they part, a shell's command substitution dropping a trailing
+/// newline this parser keeps. The declaration's paths are the model
+/// bindings' artifacts, the decoder's base and adapter and the classifier's
+/// base, each refused `BadValue` by its own name.
+#[cfg(feature = "config")]
+fn check_declared_paths(spu: &SpuInstruction) -> Result<(), ConfigError> {
+    let decoder = &spu.decoder.model_binding;
+    let mut paths = vec![(
+        "spu-instruction.decoder.model-binding.artifact",
+        &decoder.artifact,
+    )];
+    if let Some(adapter) = &decoder.adapter {
+        paths.push((
+            "spu-instruction.decoder.model-binding.adapter.artifact",
+            &adapter.artifact,
+        ));
+    }
+    if let Some(classify) = &spu.classify {
+        paths.push((
+            "spu-instruction.classify.model-binding.artifact",
+            &classify.model_binding.artifact,
+        ));
+    }
+    for (field, artifact) in paths {
+        if artifact.0.chars().any(char::is_control) {
+            return Err(ConfigError {
+                field: Some(FieldName(field.to_string())),
+                kind: ConfigErrorKind::BadValue,
+            });
+        }
+    }
+    Ok(())
 }
 
 /// **The gate's rule names at most 16 gids** (`weaver-types-Spec` section
@@ -1218,29 +1227,6 @@ fn check_adapter(adapter: &AdapterBinding) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// **A path in a declaration carries no control character**, per
-/// `weaver-types-Spec` section 2 and the operator's ruling of 2026-09-28:
-/// every reader in the suite, this parser, the deploy script's shell and the
-/// experiment harness, must agree on what a path is, and a control character
-/// is where they part, a shell's command substitution dropping a trailing
-/// newline this parser keeps. The trace sink's path is refused by its own
-/// name.
-#[cfg(feature = "config")]
-fn check_declared_paths(config: &AgentConfig) -> Result<(), ConfigError> {
-    let sink = match &config.trace_sink {
-        TraceSink::File { path, .. }
-        | TraceSink::Pipe { path, .. }
-        | TraceSink::Socket { path } => path,
-    };
-    if sink.to_string_lossy().chars().any(char::is_control) {
-        return Err(ConfigError {
-            field: Some(FieldName("trace-sink.path".to_string())),
-            kind: ConfigErrorKind::BadValue,
-        });
-    }
-    Ok(())
-}
-
 /// conforms: types-identity-role-is-system
 ///
 /// **The identity door's four rules**, per `weaver-types-Spec` section 5: every
@@ -1324,39 +1310,6 @@ fn check_tunable_values(
             return Err(ConfigError {
                 field: Some(FieldName(format!("tunable-values.{name}"))),
                 kind: ConfigErrorKind::BadValue,
-            });
-        }
-    }
-    Ok(())
-}
-
-/// The fixed-surface check the derive cannot carry: serde's
-/// `deny_unknown_fields` does not compose with an internally tagged enum, so an
-/// unknown key inside `trace-sink` would be silently discarded by the typed
-/// parse alone, which is the vanishing-declaration failure the refusal exists
-/// to prevent. The raw table is read back and its keys are judged against the
-/// selected variant's surface: `file` and `pipe` carry `kind`, `path`, and
-/// `create`, and `socket` carries `kind` and `path`.
-#[cfg(feature = "config")]
-fn check_trace_sink_surface(source: &str, sink: &TraceSink) -> Result<(), ConfigError> {
-    let malformed = || ConfigError {
-        field: None,
-        kind: ConfigErrorKind::Malformed,
-    };
-    let document: toml::Table = toml::from_str(source).map_err(|_| malformed())?;
-    let table = document
-        .get("trace-sink")
-        .and_then(|v| v.as_table())
-        .ok_or_else(malformed)?;
-    let allowed: &[&str] = match sink {
-        TraceSink::File { .. } | TraceSink::Pipe { .. } => &["kind", "path", "create"],
-        TraceSink::Socket { .. } => &["kind", "path"],
-    };
-    for key in table.keys() {
-        if !allowed.contains(&key.as_str()) {
-            return Err(ConfigError {
-                field: Some(FieldName(format!("trace-sink.{key}"))),
-                kind: ConfigErrorKind::UnknownField,
             });
         }
     }

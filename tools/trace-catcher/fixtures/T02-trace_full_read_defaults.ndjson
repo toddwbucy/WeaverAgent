@@ -1,0 +1,14 @@
+{"row":"T02","name":"trace_full_read_defaults","clauses":"8.5.2 the ceiling, 8.5.4","instance":"2279f2518925034c","kernel":"7.3.9-300.fc45.x86_64","stand_ins":{"libcuda.so.1":"f59ebcc097cc12e9e85e3cac79bc0a0426fd4701aed387f3dde5283237b67b8c","nvidia-smi":"d022922513eb4cef7d5f5bcd4f4429fa0a5e481c029570e81f2210ad9eba107e"}}
+{"t_ms":19,"conn":null,"dir":"note","text":"the service restarted: instance 2279f2518925034c"}
+{"t_ms":20,"conn":"c1","dir":"connect"}
+{"t_ms":20,"conn":"c1","dir":"send","len":67,"sha256":"7adf3abf4282314dc490ef657af94146bb16d2493b8f0b4626520c7b757cf340","segments":[{"b64":"eyJ3ZWF2ZXJfYWRtaW4iOnsidmVyc2lvbiI6MTEsInB1cnBvc2UiOiJjb250cm9sIiwiYWdlbnQiOiJjdGExIn19Cg=="}]}
+{"t_ms":20,"conn":"c1","dir":"recv","len":54,"sha256":"86df6b9203454e062a21db0a1e217eb371c8a99db21ed515fcdf2d95d088f1a2","segments":[{"b64":"eyJvcGVuIjp7InZlcnNpb24iOjExLCJpbnN0YW5jZSI6IjIyNzlmMjUxODkyNTAzNGMifX0K"}]}
+{"t_ms":20,"conn":"c1","dir":"send","len":18,"sha256":"88aae61b8ec751ac028c3f301a8b0368cad65bd6b6cf3393669db0b969be42f5","segments":[{"b64":"eyJ0cmFjZV9mdWxsIjp7fX0K"}]}
+{"t_ms":20,"conn":"c1","dir":"recv","len":71,"sha256":"fb479bf764dcbffdc2e6bd8a18267fc1b69d4ca747c21cac2ca29b071b4edcc6","segments":[{"b64":"eyJ0cmFjZV9mdWxsIjp7Im9uX2Z1bGwiOiJob2xkIiwiYnVmZmVyIjo2NzEwODg2NCwiY2VpbGluZyI6NjcxMDg4NjR9fQo="}]}
+{"t_ms":22,"conn":"c2","dir":"connect"}
+{"t_ms":22,"conn":"c2","dir":"send","len":65,"sha256":"5bbc54b167cda9d57938178da1edf9a66d8f914d48e23e8bab6838425f446cd7","segments":[{"b64":"eyJ3ZWF2ZXJfYWRtaW4iOnsidmVyc2lvbiI6MTEsInB1cnBvc2UiOiJ0cmFjZSIsImFnZW50IjoiY3RhMSJ9fQo="}]}
+{"t_ms":22,"conn":"c2","dir":"recv","len":54,"sha256":"86df6b9203454e062a21db0a1e217eb371c8a99db21ed515fcdf2d95d088f1a2","segments":[{"b64":"eyJvcGVuIjp7InZlcnNpb24iOjExLCJpbnN0YW5jZSI6IjIyNzlmMjUxODkyNTAzNGMifX0K"}]}
+{"t_ms":22,"conn":"c2","dir":"send","len":17,"sha256":"10996cfb43950dad6c3a91403887829bd1b6c6ab23d2c2e85de9df07ab9e4c33","segments":[{"b64":"eyJmcm9tIjp7Im4iOjF9fQo="}]}
+{"t_ms":5022,"conn":"c2","dir":"recv","len":20,"sha256":"5d60f5dbf4b4da4dc64237b8775d826846131d2640ad1aa4faaa12634942ae88","segments":[{"b64":"eyJpZGxlIjp7Im5leHQiOjF9fQo="}]}
+{"t_ms":5022,"conn":"c1","dir":"close"}
+{"t_ms":5022,"conn":"c2","dir":"close"}

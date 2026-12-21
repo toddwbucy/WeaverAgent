@@ -20,11 +20,13 @@ process or a network boundary, never linked:
   dependency.
 - `toddwbucy/WeaverWeb`, the fleet: it connects to many agents and manages them,
   orchestrating the primitives this repository exposes. Its connectors (gate-con and
-  admin-con) run beside each agent as their own service users, one of each per agent.
-  They are WeaverWeb's and never this repository's, and they start under the operator's
-  provisioning, never under admin. Gate-con reaches the gate's socket. Admin-con issues
-  admin's fixed command lines through the box's strict sudo rule and, where the trace
-  sink is a file, reads the trace door. The agent's lifetime is its own root-owned
+  admin-con) run beside the agents as their own service users, one of each per box (the
+  operator's rulings of 2026-11-26). They are WeaverWeb's and never this repository's,
+  and they start under the operator's provisioning, never under admin. Gate-con reaches
+  each agent's gate socket. Admin-con asks the `weaver-admin` service on its socket and
+  reads the trace on the service's feed; the service, under the box's `weaver-admin`
+  account, runs admin's fixed command lines through each agent's strict sudo rule. The
+  agent's lifetime is its own root-owned
   delegated scope's, which admin's start step asks PID1 for and moves into (#166,
   `weaver-admin-Spec` section 6.1), so a load through admin-con stands as an
   operator's does. The role map that bounds them is the box's
@@ -65,15 +67,15 @@ behind a boundary the kernel enforces.
 ## Architecture
 
 A deployed agent is a set of processes on one machine, with the declaration electing
-which ones stand. Admin's start step stands the worker, and the state member and the
-trace relay where the declaration elects them. The worker forks the SPU, the gate and
+which ones stand. Admin's start step stands the worker, and the state member where
+the declaration elects it. The worker forks the SPU, the gate and
 any further organs the declaration names. `weaver-admin-Spec` section 6 and
 `weaver-harness-Spec` section 2 are the authority on the exact set, and this file
 does not count it. Beside them stands its own `weaver-admin`, the
 agent's lifecycle driver and management plane. Admin runs per verb as root, from the
-operator's root shell or, for admin-con, through a strict sudo rule that grants fixed
-command lines with no caller-chosen argument, and is not resident while the agent
-serves. No supervisor is part of the agent. By the Spec
+operator's root shell or, for the `weaver-admin` service that admin-con asks, through a
+strict sudo rule that grants fixed command lines with no caller-chosen argument, and is
+not resident while the agent serves. No supervisor is part of the agent. By the Spec
 merged in #72 (2026-10-03), the agent leaves systemd: admin's start step does custody
 itself, and restart or hardening belongs to whoever packages the agent. The code
 landed in #75, #77, #80 and #79. The verbs
@@ -237,7 +239,7 @@ fact does not move the lane.
 
 **The clippy gate is the crate touched, not the workspace.** A crate that fails under
 `-D warnings` does not compile, so its dependents are not linted at all and a
-`--workspace` run answers a smaller question than ten per-crate runs. Issue #471 in
+`--workspace` run answers a smaller question than one run per crate. Issue #471 in
 the monorepo was the register of per-crate counts; counts are per box and none is
 written here.
 
@@ -250,8 +252,9 @@ never above a Spec or a live run, until the repository is locked down (the opera
 word of 2026-10-15). sqlite is the state engine. postgres is
 removed (#1, reversing #38, and #85): the scripts neither build nor provision it, and
 `create-agent.sh`'s `--engine` defaults to sqlite and refuses an engine this build does
-not provide. `create-agent.sh` lays each territory out by group,
-with the trace in its own group (#56); small fixes are #39. The scripts are
+not provide. `create-agent.sh` lays each territory out by group and lays no
+trace file or trace group, since the record streams to the weaver-admin
+service's intake; small fixes are #39. The scripts are
 `bootstrap-stack.sh`, `update-stack.sh`, `create-agent.sh`, `verify-load.sh`,
 `decommission.sh`, and `deploy/turn.py <agent> "<text>"` sends one turn through a
 loaded agent's gate as the operator's uid with no sudo. **The system prompt is
@@ -271,17 +274,20 @@ declaration that still carries it refuses `ConfigInvalid` naming `restore`. The 
 `/etc/weaver/admin/<agent>/` (each agent's config root), `/etc/weaver/stack/` (the
 scripts' record of the install, which admin never reads) and `<prefix>/bin`. **The
 whole agent lives in its territory** (the operator's ruling of 2026-10-07, #1),
-`/var/lib/weaver-agent/weaver-<agent>/`, root-owned, which the root's `territory` key names:
+`<agent-directory>/<agent>/weaver-<agent>/`, beside the agent's home in its folder
+(#578; `/var/lib/weaver-agent` by default), root-owned, which the root's `territory`
+key names:
 the declaration `agent.toml` (edited with `sudoedit`), the prompt draft
 `system-prompt.md`, `admin.log`, `worker.log`, `save-points/` with the published save
-points and their manifest, the trace and the member's room. The territory is
+points and their manifest, and the member's room. The territory is
 `root:weaver-<agent>-state 0710`: the member passes to its own room by that group, and
-the operator and the connector join it for passage. The declaration, the prompt draft,
-the logs and `save-points/` are grouped to the access group `weaver-<agent>-admin`, which
-reads them and never writes, and which the member is not in; the trace is
-`root:weaver-<agent>-trace 0640`, and the member's room is the member's own, `0700`. Each agent runs under its own OS user, started by admin's
-start step, with no systemd unit. `create-agent.sh` writes the connector's strict sudo
-rule. Taking down a single agent is by hand, `HowToDeployANewAgent.md` section 7 (#35).
+the operator and the box's `weaver-admin` account join it for passage. The declaration,
+the prompt draft, the logs and `save-points/` are grouped to the access group
+`weaver-<agent>-admin`, which reads them and never writes, and which the member is not
+in, and the member's room is the member's own, `0700`. Each agent runs under its own OS
+user, started by admin's start step, with no systemd unit. `create-agent.sh` writes the
+strict sudo rule that grants the box's `weaver-admin` account the agent's lines. Taking
+down a single agent is by hand, `HowToDeployANewAgent.md` section 7 (#35).
 **No old layout is carried forward** (the operator's ruling of 2026-10-08, #1): an agent
 made under an earlier layout or declaration is taken down and recreated with
 `create-agent.sh`, and admin and the scripts refuse it by name. `deploy/verify-lifecycle.sh`
@@ -412,8 +418,11 @@ note and the scripts that produced its figures, on the operator's word of 2026-0
 - Canonical vocabulary is `trace` / `state management` / `memory`: three layers with
   authority running downward, on the operator's ruling of 2026-10-02.
   - The **trace** is what happened: append-only, and lossless for every event it
-    admits (records still queued when a worker dies are forfeited, per
-    `weaver-trace-PRD`), the floor under everything.
+    admits but where a loss is stated: records still queued when a worker dies are
+    forfeited (`weaver-trace-PRD`), lines a full buffer drops under `mark_gap` are
+    counted by a `gap`, and lines the service held at its stop are lost
+    (`weaver-admin-operator-contract` sections 8.5.1 and 8.5.5). It is the floor
+    under everything.
   - **State management** is what is supposed to happen, reconciled with what did, turn by
     turn. It is built from the trace's tee and rebuildable from it, and its schema,
     classifiers and re-rankers are the enforcement.

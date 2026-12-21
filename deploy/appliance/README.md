@@ -155,8 +155,8 @@ as expected".
   files, every program it calls (by `command -v`), `bash`, `nvidia-smi` and `mokutil`
   where found, gate-con, admin-con, the survey, the stamp, the list of cards, the stack's
   record of its libraries' folder (`/etc/weaver/stack/library-path`), the three programs
-  `/etc/weaver/stack` names, and `weaver-admin`, `weaver-state` and `weaver-trace-relay`
-  beside the worker, where admin finds the last two.
+  `/etc/weaver/stack` names, and `weaver-admin` and `weaver-state` beside the worker,
+  where admin finds the last.
   `read-lines.py manifest`, as `nobody`, reads each where the machine resolves it, hashes
   it, and looks it up in `/etc/weaver-appliance/MANIFEST`.
   - **Every named file is compared before any runs.** Then, only where `ldd` and `bash`

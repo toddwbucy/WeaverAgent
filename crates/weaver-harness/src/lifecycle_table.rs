@@ -1,6 +1,6 @@
 //! **The in-run event and organ-death tables**, `weaver-admin-Spec` section 3.0
-//! ("Transitions: events inside a run" and "a gate, an SPU or a trace relay
-//! dying inside a run"), as one pure decision: what this crate does when an
+//! ("Transitions: events inside a run" and "a gate, an SPU or the
+//! weaver-admin service dying inside a run"), as one pure decision: what this crate does when an
 //! event meets the run in a position.
 //!
 //! The worker's own death is not here: a dead worker answers nothing, and the
@@ -81,7 +81,7 @@ pub struct LeaveProgress {
     not(test),
     expect(
         dead_code,
-        reason = "ToolReturn, BoundPasses, MemberDies and RelayDies are cells the harness meets without asking the table: the engine's interrupt, the leave's deadlines, the retired seam and the relay's own lane"
+        reason = "ToolReturn, BoundPasses, MemberDies and ServiceDies are cells the harness meets without asking the table: the engine's interrupt, the leave's deadlines, the retired seam and the record's latch"
     )
 )]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,7 +105,9 @@ pub enum Event {
     MemberDies,
     GateDies,
     SpuDies,
-    RelayDies,
+    /// The weaver-admin service stops or dies, the record's intake ending
+    /// (`weaver-admin-Spec` section 3.0's third column).
+    ServiceDies,
 }
 
 /// **What this crate does**, one variant per distinct cell meaning.
@@ -195,8 +197,10 @@ pub enum Response {
     SpuFaultRetriedReleaseUnconfirmed,
     /// A `fault` authored; the force goes on, `release.spu` `Unconfirmed`.
     SpuFaultForceGoesOn,
-    /// The worker serves on, the trace door closed until the next load.
-    RelayDeathServeOn,
+    /// The worker's next record fails and is latched, and service ends as an
+    /// organ death the record cannot hold, the run unwinding to S8b
+    /// (`weaver-harness-Spec` section 4).
+    ServiceDeathEndsService,
 }
 
 /// **The two tables, one exhaustive match and no wildcard arm**: a new position
@@ -209,7 +213,7 @@ pub fn respond(position: Position, event: Event) -> Response {
     use Response::*;
     use Spu::{Dead, Resident};
     match (position, event) {
-        (S2(_) | S3 | S4(..) | S5 | S6(_) | S7 | S9 | S10, RelayDies) => RelayDeathServeOn,
+        (S2(_) | S3 | S4(..) | S5 | S6(_) | S7 | S9 | S10, ServiceDies) => ServiceDeathEndsService,
 
         (S2(Resident), DialerRequest) => Admit,
         (S2(Dead), DialerRequest) => RefuseNoResidency,

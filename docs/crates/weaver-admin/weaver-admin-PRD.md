@@ -465,7 +465,8 @@ file is the operator's**, on the operator's ruling of
 2026-10-02: it is read as data from the operator's own directory for the agent, which
 the root names and which must be closed to every principal but the operator, the uid the
 root's `operator` key names, the agent's uids above all. The load reads no system
-prompt: the prompt is state, entered through the `seed` verb on the operator's ruling of
+prompt: the prompt is state, entered through the `install-state` verb (`seed` renamed on
+2026-12-11) on the operator's ruling of
 2026-12-02, and reaches the agent only as the identity prefix every load seats from what
 the state member holds. What names a program admin
 starts stays in the root. 3. **Verify the boundary the operator wrote.** The OS identity
@@ -762,12 +763,17 @@ the run lock's escalation, and nothing entered the stream.
 
 **A device conflict refused at model admission is a refusal inside step 6, and it
 arrives after the `load` event in the fan-out's own order,** stand up, author,
-admit, gate. So what it leaves is an authored bracket with no `unload` on the
-stream, plus a device the SPU's refusal left free, per the residency contract. It
+admit, gate. So what it leaves is a bracket the rollback closes: the stream carries
+`load`, the typed `refusal`, and the forced `unload` of admin's rollback leave
+(`weaver-admin-Spec` section 3), plus a device the SPU's refusal left free, per the
+residency contract. **Where Weaver Web set `mark_gap` and the agent's buffer is full,
+any of the three may be dropped**, and the feed then carries a `gap` that counts it
+in its place (`weaver-admin-operator-contract` section 8.5.2): the bracket is whole in
+the feed under `hold`, and accounted under `mark_gap`. It
 needs no clause of its own, per ruling C, because it is a refusal inside the fan-out
 like any other, which is what retiring the pre-flight arbitration was for.
 
-**A `load` that fails inside step 6 after the harness has authored its `load` event
+**A worker that dies inside step 6 after the harness has authored its `load` event
 leaves a stream whose last run shows a `load` and no `unload`.** That is a truthful
 account of a death rather than corruption the program must repair, resume having
 dissolved with the program-owned record on 2026-08-01, and what a consumer makes of
@@ -1321,8 +1327,9 @@ models root, `/mnt/weaver/models` unless its root's `models-root` names another 
 and is required. The state mount is required only where the declaration elects state, on the
 operator's ruling of 2026-11-15, and an agent whose declaration elects no state runs on
 the model mount alone. The mounts carry what the agent keeps, per section 7.1. **The
-agent's territory stays at `/var/lib/weaver-agent/weaver-<agent>/`**, on the operator's
-rulings of 2026-10-07 and 2026-11-15.
+agent's territory stays at `<agent-directory>/<agent>/weaver-<agent>/`**,
+`/var/lib/weaver-agent/<agent>/weaver-<agent>/` by default, on the operator's rulings of
+2026-10-07 and 2026-11-15 and the layout of 2026-11-16 (#578).
 
 **The first production agent declares no state**, on the operator's ruling of
 2026-11-15, and state and save points on an appliance are out of scope until that agent

@@ -2,6 +2,10 @@
 """The fullness reading `run-arm.sh` takes after a turn, to know when the next turn runs
 under pressure. Standard library alone.
 
+**It stands unused until Weaver Web exports a run record.** The record now streams to
+Weaver Web and the agent keeps no trace file, so `run-arm.sh` refuses `--apply` and no
+arm takes this reading. It reads any record file it is given.
+
     fullness.py TRACE TURN BOUND_SECONDS
 
 The record is read as the writer leaves it, which is behind the turn's answer: nothing on

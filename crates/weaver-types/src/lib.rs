@@ -153,7 +153,7 @@ pub use config::{
     FieldElection, FieldName, FileType, GateInstruction, Lifecycle, ModelBinding, REGISTERED_TOOLS,
     RUN_PYTHON_TOOL, RUNNER_BOUNDS, RUNNER_TOOLS, ResolvedRunnerBounds, RunnerBounds, RunnerGrant,
     SAMPLING_DEFAULT_NAMES, SHELL_TOOL, ShellGrant, SpuInstruction, StateElection, StateStore,
-    StoreEngine, ToolName, TraceSink, TurnContext, WRITE_FILE_TOOL, runner_bound,
+    StoreEngine, ToolName, TurnContext, WRITE_FILE_TOOL, runner_bound,
 };
 pub use config::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, FIXED_TABLES,
@@ -172,12 +172,10 @@ pub use config::{
 #[cfg(feature = "config")]
 pub use config::{
     DraftStateManagement, ServingDeclaration, ServingDraft, check_identity_roles,
-    fixed_tables_refusal, parse, parse_boundary, parse_schema, parse_serving_declaration,
-    parse_serving_draft,
+    fixed_tables_refusal, parse, parse_schema, parse_serving_declaration, parse_serving_draft,
 };
 pub use identity::{
-    AccessRule, BoundaryFile, Cause, GROUP_ROUTES_BOUND, PeerIdentity, TraceControl, TraceHeader,
-    TraceLine, TraceRequest, authorized, dialer_groups,
+    AccessRule, Cause, GROUP_ROUTES_BOUND, PeerIdentity, authorized, dialer_groups,
 };
 pub use wire::absent_or_null;
 pub use wire::{

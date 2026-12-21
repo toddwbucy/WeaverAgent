@@ -8,7 +8,12 @@
 # scripts' check after a settle, its state and its restarts by systemd
 # (deploy/admin-service.sh). Laid by bootstrap-stack.sh, update-stack.sh and
 # install-carry.sh (deploy/admin-service.sh), which put the install's bin folder
-# in place of @BIN_DIR@.
+# in place of @BIN_DIR@. LimitNOFILE=8192:8192: the service holds up to 1024
+# connections (section 8.1), up to three pipes for the one root program each
+# control connection may run, one admin.log descriptor per log connection and
+# about twenty of its own, at most about 4,200; the soft limit equal to the hard
+# one, so the service needs no setrlimit. It logs the limit it runs under in its
+# `started` line.
 [Unit]
 Description=weaver-admin service
 Requires=weaver-admin.socket
@@ -20,6 +25,7 @@ User=weaver-admin
 Group=weaver-admin
 ExecStart=@BIN_DIR@/weaver-admin-service
 KillMode=process
+LimitNOFILE=8192:8192
 Restart=on-failure
 RestartSec=2
 

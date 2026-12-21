@@ -1,0 +1,8 @@
+#!/bin/sh
+# The contract test's stand-in for nvidia-smi, on a test machine with no
+# driver and no card. It prints one fixed line and exits 9, as the real
+# program does where it cannot reach a driver, and names no driver version,
+# so no record reads one. Never part of a carry set: the catcher's --apply
+# places it and its teardown removes it.
+echo "nvidia-smi stand-in of the contract test: no NVIDIA driver on this machine"
+exit 9

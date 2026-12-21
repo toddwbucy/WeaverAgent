@@ -560,7 +560,7 @@ pub(crate) fn load_record() -> LoadRecord {
         lineage: None,
         reset: None,
         stack: std::collections::BTreeMap::from([("worker".into(), "worker-hash".into())]),
-        boundary: "boundary".into(),
+        boundary: None,
         cause: crate::event::Cause { uid: 0 },
         library_path: None,
         state_flow: FlowDeclarationRecord {

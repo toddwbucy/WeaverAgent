@@ -47,7 +47,9 @@ question and a run-scoped monotonic reading for interval measurement. The two
 are not interchangeable and neither answers the other's question, which is why
 there is no single occurrence time.
 
-**The closed kind set.** Twenty-four kinds, flat, every one recorded when it occurs: the
+**The closed kind set.** Thirty-six kinds in `weaver-trace-Spec` section 3, thirty-five
+in the code, where `state.filtered` is specified and not yet built; flat, every one
+recorded when it occurs: the
 run brackets and the session close, the turn brackets, the four conversation messages,
 the tool brackets, the decode boundary with its measurement, the classify pair, the
 context edits - flush and elision, each carrying the resident counts either side - the
@@ -62,10 +64,10 @@ them, because the engine is the only party that reads a message as a message.
 **The two materializations of a session.** The working structure is the session
 in RAM: the run's admitted events, in canonical form, in order - what the loop
 reasons over, which makes it state rather than a report about state. The stream
-is the same events, same bytes, one per line, written to the sink the operator
-declared. One rendering, held and handed, so no reconciliation between the two
+is the same events, same bytes, one per line, written to the sink admin hands the
+worker: a connection to the weaver-admin service, which holds the lines for Weaver Web. One rendering, held and handed, so no reconciliation between the two
 can be owed and none exists. What the stream accumulates - the session record -
-lives on the operator's side of the sink, and the program neither reads it back
+lives on the far side of the sink, and the program neither reads it back
 nor vouches for what stands behind the descriptor.
 
 **The tee.** A third reader of the same rendering: a per-event selection whose
@@ -111,11 +113,12 @@ from a record whose election produced nothing - and the stream continues at
 whatever sink was connected. There is no resume path, no projection of prior
 history, and no reconstruction from anything.
 
-**Custody rides the descriptor.** The sink is opened by the operator's side and
-the descriptor is passed to the worker - the write surface accepts descriptors,
+**Custody rides the descriptor.** The sink is opened by admin, as root, and the
+descriptor is passed to the worker - the write surface accepts descriptors,
 never paths, so there is no way around the boundary for a crate that only ever
-holds a handle. Where the sink is a file it is opened append-only, a property of
-the handle rather than of the writer behaving well, and every handle is closed
+holds a handle. The service answers the worker with two flow lines and never its
+record, so the worker cannot read the record back, a property of the service's
+process boundary rather than of the writer behaving well, and every handle is closed
 to child processes at the receive, so a tool subprocess cannot inherit a
 writable route into the record.
 
@@ -124,7 +127,7 @@ handed to the sink, what the queue still holds, what failed. It is not a promise
 that nothing is lost. The writer's queue is forfeit to process death, the writer
 hands the sink one complete line per write and retries a short write to
 completion rather than reporting it as success, and durability behind the
-descriptor is the operator's - committed means handed to the sink, not made
+descriptor is the service's and Weaver Web's - committed means handed to the sink, not made
 safe on anyone's disk.
 
 ## What it refuses

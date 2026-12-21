@@ -384,10 +384,10 @@ check_files() {
     files+=("$WEB_BIN/gate-con" "$WEB_BIN/admin-con" "$SURVEY" "$CARDS_FILE" "$LIBRARY_PATH")
     [ -n "$UNSEALED" ] || files+=("$STAMP")
     for k in worker-binary spu-binary gate-binary; do stack+=("$R$(head -n 1 -- "$STACK_DIR/$k")"); done
-    # The state member, the trace relay and admin stand beside the worker, where admin
-    # finds the first two (WeaverAgent's weaver-admin, main.rs).
+    # The state member and admin stand beside the worker, where admin finds the
+    # state member (WeaverAgent's weaver-admin, main.rs).
     worker=$(head -n 1 -- "$STACK_DIR/worker-binary")
-    for p in weaver-admin weaver-state weaver-trace-relay; do stack+=("$R${worker%/*}/$p"); done
+    for p in weaver-admin weaver-state; do stack+=("$R${worker%/*}/$p"); done
     # The agent's programs follow a line of their own, --, which no path can be. On a
     # build target under --check (UNSEALED) nothing is compared, and every program's
     # libraries are listed.

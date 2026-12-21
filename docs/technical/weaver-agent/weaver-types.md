@@ -42,7 +42,7 @@ operator produces it, admin validates it before a process exists, and the engine
 consumes the elections it carries - no part of this program authors it, because
 creating an agent is an operator act and the file is its declaration. It names
 the session, the model instruction with its measurement elections, the tool set,
-the permission mode, the trace sink, and the binding kind - serving or
+and the binding kind - serving or
 diagnostic, declared at the load and never entered afterward, so an agent to be
 served and an agent to be replayed are two loads rather than two states of one.
 The session is declared and the run is minted: a session spans runs

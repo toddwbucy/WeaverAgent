@@ -1350,11 +1350,13 @@ pub struct Elections {
     /// The digests of the organ binaries admin started, keyed by name, per
     /// the same section, so a record is sufficient for its own conditions.
     pub stack: std::collections::BTreeMap<String, String>,
-    /// The sha256 hex of the agent's `roles.toml` as admin read it, per
-    /// `weaver-trace-Spec` section 3 as of 2026-10-03: a member marked
-    /// boundary and never constitution, so each run's record declares who
-    /// could read it without the boundary file joining the declaration.
-    pub boundary: String,
+    /// **No longer written**, per `weaver-trace-Spec` section 3: the sha256
+    /// hex of the agent's boundary file, `roles.toml`, which retired with the
+    /// trace door on the operator's approval of 2026-12-17. The member stays,
+    /// skipped where absent, since a member is never retired (section 3's
+    /// growth by addition), so a record older than the approval still reads.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub boundary: Option<String>,
     /// Who asked for this load.
     pub cause: Cause,
     /// The engine libraries' directory the run loaded, where the agent's

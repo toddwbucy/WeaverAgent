@@ -316,7 +316,7 @@ fn conclude(
                 save_points::ROOT,
                 config.access_gid,
             )?;
-            repository.verify_completed_leave(report, forced, &config.territory)
+            repository.verify_completed_leave(report, forced)
         };
         verify().map_err(|error| {
             Failure::from(LifecycleRefusal::StatePersistenceInvalid {

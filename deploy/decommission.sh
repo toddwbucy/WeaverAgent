@@ -34,7 +34,8 @@
 #
 # **The territory is archived whole**: since the operator's ruling of
 # 2026-10-07 on #1 it holds the declaration, the prompt draft, the two logs and
-# the published save points beside the state room and the trace, so they ride
+# the published save points beside the state room, and the trace of an agent
+# laid before the trace streamed to Weaver Web, so they ride
 # in the territories' archive and go with the agent. The operator's home is
 # never touched: a box from before that ruling keeps its `~/.weaveragent/`
 # directories where they stand, unarchived and unpurged, the operator's own.
@@ -71,7 +72,8 @@
 #
 # **Root, because most of what stands is root's or the agents'.** Territories
 # are root's, 0710 to the state group, with files beneath grouped to the access
-# and trace groups and the member's own room, the record's directory is root's
+# group (and an older agent's trace to its trace group) and the member's own
+# room, the record's directory is root's
 # and not searchable, and the log is root's. Run it under sudo; it refuses otherwise.
 #
 # **No store is discovered or purged.** The service engine retired on the
@@ -278,7 +280,9 @@ mapfile -t WEAVER_USERS < <(weaver_names passwd)
 mapfile -t WEAVER_GROUPS < <(weaver_names group)
 # Every account and group the agent's provisioning makes carries one of the
 # reserved suffixes (weaver-admin-Spec section 4), stripped to the agent's name.
-# The per-agent `-admincon` stays among them for an agent laid with one.
+# The per-agent `-admincon` stays among them for an agent laid with one, and
+# `-relay` and `-trace` for an agent laid before the trace streamed to Weaver
+# Web, so a stray of either is still taken down by name.
 strip_suffix() {
   local n=${1#weaver-}
   for suffix in -admincon -state -relay -trace -admin -gate; do
@@ -928,7 +932,7 @@ plan_home_quotas "${HOME_PROJECTS[@]}"
 # agent's folder covers**, read from the root's `territory` key (the operator's ruling of
 # 2026-10-07 on #1), one per line. Under the new layout a territory is the
 # declaration, the draft, the logs and the published save points as well as
-# the trace and the state room, so one the bases miss, a custom territory or
+# the state room, so one the bases miss, a custom territory or
 # one made under an agent-directory the stack record no longer names, would
 # be the agent unarchived at its takedown (Codex on #94, round 8). A root
 # without the key, the pre-ruling layout, is archived as its agent's folder
@@ -1198,8 +1202,8 @@ op_has() {
   esac
 }
 # stdin -> $1, owned by the operator and **readable by the operator alone**
-# (#98; the custody audit's G22): the archive holds the trace and the save
-# points, which the box keeps to their groups, so the invoker's umask does
+# (#98; the custody audit's G22): the archive holds the save points, and an
+# older agent's trace, which the box keeps to their groups, so the invoker's umask does
 # not decide who else reads them where they land.
 #
 # **A default access-control list on DEST outranks the umask** (#98, Codex on

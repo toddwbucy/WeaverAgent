@@ -1,0 +1,11 @@
+{"row":"T04","name":"buffer_bounds_accepted","clauses":"8.5.4 the bounds","instance":"2279f2518925034c","kernel":"7.3.9-300.fc45.x86_64","stand_ins":{"libcuda.so.1":"f59ebcc097cc12e9e85e3cac79bc0a0426fd4701aed387f3dde5283237b67b8c","nvidia-smi":"d022922513eb4cef7d5f5bcd4f4429fa0a5e481c029570e81f2210ad9eba107e"}}
+{"t_ms":2,"conn":"c1","dir":"connect"}
+{"t_ms":2,"conn":"c1","dir":"send","len":67,"sha256":"7adf3abf4282314dc490ef657af94146bb16d2493b8f0b4626520c7b757cf340","segments":[{"b64":"eyJ3ZWF2ZXJfYWRtaW4iOnsidmVyc2lvbiI6MTEsInB1cnBvc2UiOiJjb250cm9sIiwiYWdlbnQiOiJjdGExIn19Cg=="}]}
+{"t_ms":2,"conn":"c1","dir":"recv","len":54,"sha256":"86df6b9203454e062a21db0a1e217eb371c8a99db21ed515fcdf2d95d088f1a2","segments":[{"b64":"eyJvcGVuIjp7InZlcnNpb24iOjExLCJpbnN0YW5jZSI6IjIyNzlmMjUxODkyNTAzNGMifX0K"}]}
+{"t_ms":2,"conn":"c1","dir":"send","len":35,"sha256":"b57b1aa8db71051bbc66ffefdf30ca547ee876a7a5f40389005ec7a82f48d287","segments":[{"b64":"eyJ0cmFjZV9mdWxsIjp7ImJ1ZmZlciI6MzM1NTQ0MzJ9fQo="}]}
+{"t_ms":2,"conn":"c1","dir":"recv","len":71,"sha256":"425e7381a15f91375a17b91ac0eb8bc816ba76df297863858e779da24b183e63","segments":[{"b64":"eyJ0cmFjZV9mdWxsIjp7Im9uX2Z1bGwiOiJob2xkIiwiYnVmZmVyIjozMzU1NDQzMiwiY2VpbGluZyI6NjcxMDg4NjR9fQo="}]}
+{"t_ms":3,"conn":"c1","dir":"send","len":35,"sha256":"da2a94e50aa25d842a3f51a790872e465a62411341e4eeee11321fa47d5e8ef2","segments":[{"b64":"eyJ0cmFjZV9mdWxsIjp7ImJ1ZmZlciI6NjcxMDg4NjR9fQo="}]}
+{"t_ms":3,"conn":"c1","dir":"recv","len":71,"sha256":"fb479bf764dcbffdc2e6bd8a18267fc1b69d4ca747c21cac2ca29b071b4edcc6","segments":[{"b64":"eyJ0cmFjZV9mdWxsIjp7Im9uX2Z1bGwiOiJob2xkIiwiYnVmZmVyIjo2NzEwODg2NCwiY2VpbGluZyI6NjcxMDg4NjR9fQo="}]}
+{"t_ms":3,"conn":"c1","dir":"send","len":18,"sha256":"88aae61b8ec751ac028c3f301a8b0368cad65bd6b6cf3393669db0b969be42f5","segments":[{"b64":"eyJ0cmFjZV9mdWxsIjp7fX0K"}]}
+{"t_ms":3,"conn":"c1","dir":"recv","len":71,"sha256":"fb479bf764dcbffdc2e6bd8a18267fc1b69d4ca747c21cac2ca29b071b4edcc6","segments":[{"b64":"eyJ0cmFjZV9mdWxsIjp7Im9uX2Z1bGwiOiJob2xkIiwiYnVmZmVyIjo2NzEwODg2NCwiY2VpbGluZyI6NjcxMDg4NjR9fQo="}]}
+{"t_ms":3,"conn":"c1","dir":"close"}

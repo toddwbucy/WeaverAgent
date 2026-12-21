@@ -1,0 +1,6 @@
+{"row":"A03","name":"other_uid_in_group_refused_silent","clauses":"8.1 the peer","instance":null,"kernel":"7.3.9-300.fc45.x86_64","stand_ins":{"libcuda.so.1":"f59ebcc097cc12e9e85e3cac79bc0a0426fd4701aed387f3dde5283237b67b8c","nvidia-smi":"d022922513eb4cef7d5f5bcd4f4429fa0a5e481c029570e81f2210ad9eba107e"}}
+{"t_ms":6,"conn":"c1","dir":"connect"}
+{"t_ms":6,"conn":null,"dir":"note","text":"the opening's write failed: the service had closed"}
+{"t_ms":6,"conn":"c1","dir":"eof"}
+{"t_ms":9,"conn":null,"dir":"note","text":"a uid in the group but not the connector's: no byte, EOF; the service's log names the uid"}
+{"t_ms":9,"conn":"c1","dir":"close"}
