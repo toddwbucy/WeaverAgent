@@ -85,6 +85,15 @@ impl ScratchLayout {
     }
 
     pub(crate) fn with(tag: &str, tools: bool) -> Self {
+        Self::laid(tag, tools, true)
+    }
+
+    /// A layout with no `runner/` beside `worker/`.
+    pub(crate) fn without_runner(tag: &str) -> Self {
+        Self::laid(tag, true, false)
+    }
+
+    fn laid(tag: &str, tools: bool, runner: bool) -> Self {
         let own = own_cgroup().expect("/proc/self/cgroup reads");
         let parent = PathBuf::from(format!("{CGROUP_ROOT}{own}"));
         let owner = std::fs::metadata(&parent).map(|meta| {
@@ -103,6 +112,9 @@ impl ScratchLayout {
         std::fs::create_dir_all(root.join("worker/run")).expect("run/ is made");
         if tools {
             std::fs::create_dir_all(root.join("worker/tools")).expect("tools/ is made");
+        }
+        if runner {
+            std::fs::create_dir_all(root.join("runner")).expect("runner/ is made");
         }
         Self {
             root,
@@ -131,7 +143,7 @@ impl Drop for ScratchLayout {
 }
 
 fn remove(root: &std::path::Path) {
-    for leaf in ["worker/run", "worker/tools", "worker", ""] {
+    for leaf in ["worker/run", "worker/tools", "worker", "runner", ""] {
         let _ = std::fs::remove_dir(root.join(leaf));
     }
 }
@@ -346,8 +358,12 @@ fn containment_a_worker_in_run_opens_tools_from_its_own_cgroup() {
     let _ = std::fs::remove_file(&report);
     assert_eq!(
         reported,
-        layout.run.replace("/worker/run", "/worker/tools"),
-        "the stand-in opened the tools/ beside its run/"
+        format!(
+            "{}\n{}",
+            layout.run.replace("/worker/run", "/worker/tools"),
+            layout.run.replace("/worker/run", "/runner")
+        ),
+        "the stand-in opened the tools/ beside its run/ and the runner/ beside its worker/"
     );
 }
 
@@ -361,9 +377,9 @@ fn stand_in_opens_from_own() {
     let Some(report) = std::env::var_os(STAND_IN) else {
         return;
     };
-    let answer = match ToolsCgroup::open_from_own() {
-        Ok(tools) => tools.relative().to_string(),
-        Err(refused) => format!("refused: {refused:?}"),
+    let answer = match (ToolsCgroup::open_from_own(), RunnerCgroup::open_from_own()) {
+        (Ok(tools), Ok(runner)) => format!("{}\n{}", tools.relative(), runner.relative()),
+        (tools, runner) => format!("refused: {tools:?} {runner:?}"),
     };
     std::io::Write::write_all(
         &mut crate::scratch::exclusive_file(std::path::Path::new(&report)),
@@ -406,4 +422,197 @@ fn containment_unreadable_events_refuse_the_open() {
     let opened = ToolsCgroup::open_beside_run(&layout.run);
     std::fs::set_permissions(&events, std::fs::Permissions::from_mode(0o444)).unwrap();
     assert!(matches!(opened, Err(OpenRefused::Events)), "{opened:?}");
+}
+
+// ------------------------------------------------------- the runner's cgroup
+
+/// **`runner/` opens beside `worker/`, never beneath it** (6.1, the layout;
+/// `weaver-harness-Spec` section 2.2): its relative path is the agent's
+/// cgroup's `runner`, it reads empty, a layout with no `runner/` refuses the
+/// open, and a cgroup that is no `worker/run` leaf names none. Perturbation:
+/// open it beneath `worker/`, and the relative path names the wrong cgroup.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_runner_opens_beside_worker() {
+    let layout = ScratchLayout::new("runner-open");
+    let runner = RunnerCgroup::open_beside_worker(&layout.run).expect("runner/ opens");
+    assert_eq!(
+        runner.relative(),
+        layout.run.replace("/worker/run", "/runner")
+    );
+    assert_eq!(runner.populated(), Some(false));
+    let bare = ScratchLayout::without_runner("runner-bare");
+    assert!(matches!(
+        RunnerCgroup::open_beside_worker(&bare.run),
+        Err(OpenRefused::Open(_))
+    ));
+    assert!(matches!(
+        RunnerCgroup::open_beside_worker(&layout.run.replace("/run", "/tools")),
+        Err(OpenRefused::NotInRun(_))
+    ));
+}
+
+/// **`runner/` is judged by its kill and its events, never its procs** (6.1,
+/// the gate's handle): `runner/cgroup.procs` is the runner's account's, so
+/// one the worker cannot write still opens; a `cgroup.kill` it cannot write,
+/// or a `cgroup.events` it cannot read, refuses naming the file.
+/// Perturbation: probe `cgroup.procs` for write, and the first open refuses;
+/// drop the kill's or the events' judgment, and its open stands.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_runner_is_judged_by_its_kill_and_events_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let layout = ScratchLayout::new("runner-judged");
+    let mode = |file: &str, mode: u32| {
+        std::fs::set_permissions(
+            layout.leaf(&format!("runner/{file}")),
+            std::fs::Permissions::from_mode(mode),
+        )
+        .unwrap()
+    };
+    mode("cgroup.procs", 0o444);
+    let procs = RunnerCgroup::open_beside_worker(&layout.run);
+    mode("cgroup.procs", 0o644);
+    assert!(procs.is_ok(), "{procs:?}");
+    mode("cgroup.kill", 0o444);
+    let kill = RunnerCgroup::open_beside_worker(&layout.run);
+    mode("cgroup.kill", 0o200);
+    assert!(
+        matches!(kill, Err(OpenRefused::File("cgroup.kill", _))),
+        "{kill:?}"
+    );
+    mode("cgroup.events", 0o000);
+    let events = RunnerCgroup::open_beside_worker(&layout.run);
+    mode("cgroup.events", 0o444);
+    assert!(matches!(events, Err(OpenRefused::Events)), "{events:?}");
+}
+
+/// **Serving, the gate's death kills both and waits for each** (6.1, the
+/// worker's kill and wait reach the runner): a command that left its
+/// session in `tools/` and another in `runner/` are both ended, each
+/// answering `Emptied`. Perturbation: drop `runner/`'s kill, and its wait
+/// passes the bound with the command standing.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_serving_death_empties_tools_and_runner() {
+    let layout = ScratchLayout::new("both");
+    let tools = ToolsCgroup::open_beside_run(&layout.run).unwrap();
+    let runner = RunnerCgroup::open_beside_worker(&layout.run).unwrap();
+    let mut shell = escaper_in(&layout.leaf("worker/tools"));
+    let mut request = escaper_in(&layout.leaf("runner"));
+    assert!(listed(&layout.leaf("runner")) >= 3, "the escapers stand");
+    let contained = contain_at_death(&tools, Some(&runner), Context::Serving, BOUND);
+    assert_eq!(
+        contained,
+        Contained {
+            context: Context::Serving,
+            tools: Containment::Emptied,
+            runner: Some(Containment::Emptied),
+        }
+    );
+    assert_eq!(runner.populated(), Some(false));
+    let _ = shell.wait();
+    let _ = request.wait();
+}
+
+/// **The two waits share no bound** (6.1, each a full bound from its own
+/// kill): with both `cgroup.events` closed to the worker after the open,
+/// each wait runs to its bound and answers `PastBound`, and the two end
+/// together, one bound after the kills rather than two. With no runner
+/// granted, the containment names none. Perturbation: start `runner/`'s
+/// bound after `tools/`'s wait, and the containment takes two bounds.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_the_two_waits_run_their_bounds_together() {
+    use std::os::unix::fs::PermissionsExt;
+    let layout = ScratchLayout::new("bounds");
+    let tools = ToolsCgroup::open_beside_run(&layout.run).unwrap();
+    let runner = RunnerCgroup::open_beside_worker(&layout.run).unwrap();
+    let mut shell = escaper_in(&layout.leaf("worker/tools"));
+    let mut request = escaper_in(&layout.leaf("runner"));
+    let closed = ["worker/tools/cgroup.events", "runner/cgroup.events"];
+    for events in closed {
+        std::fs::set_permissions(layout.leaf(events), std::fs::Permissions::from_mode(0o000))
+            .unwrap();
+    }
+    let bound = Duration::from_secs(1);
+    let began = Instant::now();
+    let contained = contain_at_death(&tools, Some(&runner), Context::Serving, bound);
+    let took = began.elapsed();
+    for events in closed {
+        std::fs::set_permissions(layout.leaf(events), std::fs::Permissions::from_mode(0o444))
+            .unwrap();
+    }
+    assert_eq!(contained.tools, Containment::PastBound);
+    assert_eq!(contained.runner, Some(Containment::PastBound));
+    assert!(
+        took < Duration::from_millis(1800),
+        "one bound, not two: {took:?}"
+    );
+    assert_eq!(
+        contain_at_death(&tools, None, Context::Serving, bound).runner,
+        None
+    );
+    let _ = shell.wait();
+    let _ = request.wait();
+}
+
+/// **Inside a leave `runner/` is killed and not waited on** (6.1): its
+/// `cgroup.events` closed after the open, so any wait would run its bound,
+/// the containment still answers `Delivered` at once, and the kill alone
+/// empties it. Perturbation: wait on `runner/` inside a leave, and the
+/// answer takes the bound.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_leave_kills_runner_without_waiting() {
+    use std::os::unix::fs::PermissionsExt;
+    let layout = ScratchLayout::new("runner-leave");
+    let tools = ToolsCgroup::open_beside_run(&layout.run).unwrap();
+    let runner = RunnerCgroup::open_beside_worker(&layout.run).unwrap();
+    let mut request = escaper_in(&layout.leaf("runner"));
+    let events = layout.leaf("runner/cgroup.events");
+    std::fs::set_permissions(&events, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let began = Instant::now();
+    let contained = contain_at_death(
+        &tools,
+        Some(&runner),
+        Context::Leave,
+        Duration::from_secs(3),
+    );
+    let took = began.elapsed();
+    std::fs::set_permissions(&events, std::fs::Permissions::from_mode(0o444)).unwrap();
+    assert_eq!(contained.runner, Some(Containment::Delivered));
+    assert!(took < Duration::from_secs(1), "no wait: {took:?}");
+    let _ = request.wait();
+    assert_eq!(runner.populated(), Some(false), "the kill alone empties it");
+}
+
+/// **A `runner/` kill that cannot be written is not delivered, with no
+/// fallback** (`weaver-harness-Spec` section 2.2): `cgroup.kill` closed
+/// after the open answers `Undelivered` at once, while serving, and the
+/// request stands, since nothing else is sent. Perturbation: read a failed
+/// write as delivered, and it answers `PastBound` or `Emptied`.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_an_unwritable_runner_kill_is_undelivered() {
+    use std::os::unix::fs::PermissionsExt;
+    let layout = ScratchLayout::new("runner-unwritable");
+    let tools = ToolsCgroup::open_beside_run(&layout.run).unwrap();
+    let runner = RunnerCgroup::open_beside_worker(&layout.run).unwrap();
+    let mut request = escaper_in(&layout.leaf("runner"));
+    let kill = layout.leaf("runner/cgroup.kill");
+    std::fs::set_permissions(&kill, std::fs::Permissions::from_mode(0o444)).unwrap();
+    let began = Instant::now();
+    let contained = contain_at_death(&tools, Some(&runner), Context::Serving, BOUND);
+    let took = began.elapsed();
+    std::fs::set_permissions(&kill, std::fs::Permissions::from_mode(0o200)).unwrap();
+    assert_eq!(contained.tools, Containment::Emptied);
+    assert_eq!(contained.runner, Some(Containment::Undelivered));
+    assert!(
+        took < Duration::from_secs(5),
+        "no wait on an undelivered kill: {took:?}"
+    );
+    assert!(alive(&mut request), "nothing else was sent");
+    let _ = request.kill();
+    let _ = request.wait();
 }
