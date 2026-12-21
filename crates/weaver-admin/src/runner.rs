@@ -194,7 +194,7 @@ pub struct Found {
 }
 
 /// The shells that admit no login, named by their whole path (Spec section
-/// 9): a file name alone would admit `/home/x/nologin`.
+/// 9): a file name alone would admit `/nonexistent/nologin`.
 pub const NO_LOGIN_SHELLS: [&str; 4] = [
     "/usr/sbin/nologin",
     "/sbin/nologin",

@@ -246,7 +246,7 @@ const OTHERS: [(&str, Account); 2] = [
 /// own named group, not gid 0.
 ///
 /// Perturbation: drop the shell's judgment, and the login shell passes;
-/// judge the shell by its file name, and `/home/x/nologin` passes.
+/// judge the shell by its file name, and `/nonexistent/nologin` passes.
 #[test]
 fn the_runner_account_is_judged_by_its_shape() {
     let name = "weaver-a-runner";
@@ -271,7 +271,7 @@ fn the_runner_account_is_judged_by_its_shape() {
         ("a login shell", found(990, 990, "/bin/bash"), Some(990)),
         (
             "a nologin elsewhere",
-            found(990, 990, "/home/x/nologin"),
+            found(990, 990, "/nonexistent/nologin"),
             Some(990),
         ),
         ("a relative false", found(990, 990, "false"), Some(990)),
