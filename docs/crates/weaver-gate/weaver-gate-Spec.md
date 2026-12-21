@@ -1330,6 +1330,12 @@ that format forbids.
   records that predate the tool boundary ruling of 2026-08-18, and the
   argument stays where the instrument is rather than being restated, per
   gate G5.
+- The runner's execution's watches are section 8.2's and are argued there: the grant
+  naming the tool, the raise judging the grant and descriptor 5, the arguments, the
+  peer's uid, each kind crossing as the runner's own object, one cancel line for
+  `run_python` alone, the inclusive answer bound, and the loss contained before its
+  answer and latched for the load, each with the removal that makes it fail named at
+  the clause.
 - The unparseable-line refusal is the harness's, per its Spec section 6.2 as
   of the turn-half act: no test here parses a client line, and a test that
   did would be the opacity rule breached by the suite, which review checks
@@ -1754,20 +1760,38 @@ declaration elects them**: the raise instruction carries the runner's grant wher
 `tool-set` names `run_python` or `write_file` (`weaver-types-Spec` section 2), and a
 call of either with no grant refuses by name with nothing sent, as the shell does with
 no grant. Each is offered where `tool-set` names it, and a name `tool-set` leaves out
-refuses by name though the other is granted.
+refuses by name though the other is granted: **the grant names which**, its `tools`
+member, which admin authors from `tool-set` (the operator's ruling q-mxxh7gjr of
+2026-12-21, `weaver-types-Spec` section 2), so this crate refuses by its own knowledge.
+**The raise judges the grant before the bind**: a `tools` that is not one or two of the
+runner's two names, each once, refuses `ConfigInvalid` naming `tool-set`, and a grant
+with nothing at descriptor 5 refuses `BoundaryUnverified` (section 2), each with nothing
+held.
 
-**The grant names five facts, each a deployment fact admin authors** (contract section
-9): the runner's socket, `runner.sock` in `runner/` in the agent's run directory
+**The grant names six facts, each authored by admin** (contract section 9): the runner
+tools `tool-set` elects, above; the runner's socket, `runner.sock` in `runner/` in the agent's run directory
 (contract section 1); the runner's uid, `weaver-<agent>-runner`'s; the pinned
 interpreter's path and its tree's manifest sha256, which this crate does not use; and
 the capture bound (contract section 4), from which this crate derives the answer bound.
-This crate reads no admin root, so the five reach it here or nowhere, as the shell's
+This crate reads no admin root, so the six reach it here or nowhere, as the shell's
 paths do.
+
+**The call's arguments** (the operator's ruling q-mxxh7gjr of 2026-12-21). `run_python`
+takes `{"code": "<program>"}` alone. `write_file` takes `{"path": "<relative path>",
+"content": "<UTF-8 text>"}`, and this crate carries the content's bytes as the
+request's `base64`. Arguments that are not one JSON object, a member missing, a member
+not named here, or a member that is not a string refuse in this crate's voice with
+nothing sent, as the shell's missing command does. The path's grammar is the runner's
+to judge (`path_refused`). Binary content waits for a need. **A clock of 0, or one past
+the runner's ceiling of 3600 seconds** (`weaver-types-Spec` section 2), refuses the same
+way, so the wait below is bounded; the declared maximum is the runner's to judge
+(`timeout_refused`).
 
 **The dial, per call** (contract section 1):
 
-1. This crate makes the call's `id`, 16 lowercase hexadecimal characters, and connects
-   to the grant's socket. No socket, or a connect refused, answers the call `Errored`
+1. This crate makes the call's `id`, the execution exchange's ordinal as 16 lowercase
+   hexadecimal characters, unique within the load, and connects to the grant's socket.
+   A runner lost earlier in the load is not dialled (the loss, below). No socket, or a connect refused, answers the call `Errored`
    `runner_unreachable`, and nothing ran.
 2. It reads the peer's credentials by `SO_PEERCRED` before it writes a byte. A peer
    whose uid is not the grant's answers the call `Errored` `runner_untrusted`, the
@@ -1778,13 +1802,27 @@ paths do.
    `timeout_ms`, and reads one answer line. A cancel or the unload's interrupt
    (`ToolInterrupt`) inside the call is sent as the one cancel line, `by` `cancel` or
    `unload`, for a `run_python` alone; a cancel for a `write_file` is not sent
-   (contract section 5).
+   (contract section 5). **An interrupt `by` `flow_failure` is sent `unload`**, the
+   line naming only the two, and the call is answered `Killed` with the harness's own
+   cause, `flow_failure` where the harness named it, before the cancel line or after
+   it, the runner's `killed` object riding in `partial` as sent (the operator's ruling
+   q-mxxh7gjr of 2026-12-21).
 
 **The answers carried** (contract section 3). The runner's `result`, `refused`,
 `errored` and `killed` cross as the exchange's `Result`, `Refused`, `Errored` and
 `Killed` with the runner's words and members as it sent them, this crate reading the
 line's shape and never its content. `killed`'s `by` is the clock, the cancel or the
 unload, as the shell's is. **No answer is a `Result` unless the runner said `result`.**
+**Each carries the runner's inner object as its own JSON text** (the operator's ruling
+q-mxxh7gjr of 2026-12-21): `Result`'s `content`, `Refused`'s `reason`, `Errored`'s
+`detail` and `Killed`'s `partial` are that object's bytes as the line carried them,
+never re-encoded. The shape read is one member naming the kind; an object repeating the
+call's `id`; a `word` for `refused` and `errored`; and for `killed` a `by` of `clock`,
+or the word of the cancel line this crate sent. Any other shape is a loss. **This
+crate's own three words take the same shape**, `{"id":"<the call's id>",
+"word":"runner_lost","detail":"<text>"}` and likewise `runner_unreachable` and
+`runner_untrusted`, so the record reads every runner word one way. Its refusals before
+any dial stay prose, as the shell's do.
 
 **The answer bound**: four times the capture bound and 64 KiB, one answer line as this
 crate reads it (contract section 4). A line past it, or out of the contract's shape, is
@@ -1819,3 +1857,33 @@ worker's kill and wait reach the runner's cgroup as they reach `tools/`
 takes at most 15 of the 20 seconds, this crate's kill at a loss at most 10 more, so an
 answered call completes by the clock plus the 30-second containment bound, and a gate
 that cannot contain exits by it.
+
+**The watches** are plain tests against a stand-in runner: a listener the suite binds,
+which answers as each test scripts it, and a plain folder holding `cgroup.kill` and
+`cgroup.events` as the runner's cgroup. The runner's tools spawn nothing in this crate,
+so none needs a delegated scope. Each is confirmed by the removal named:
+
+- **The grant names the tool**: a tool its `tools` leaves out refuses with nothing
+  dialled. It fails where the check is dropped and the stand-in is dialled.
+- **The raise judges the grant**: a `tools` out of shape refuses `ConfigInvalid`
+  naming `tool-set`, and nothing at 5 `BoundaryUnverified`, each with no listener
+  bound. It fails where either check is dropped. Something at 5 that is not a cgroup
+  refuses every directive, and fails where entry stops adopting 5.
+- **The arguments**: each shape out of the two refuses with nothing dialled, and the
+  request lines carry the call, `write_file`'s content as standard base64. It fails
+  where the stray-member check is dropped and the stand-in is dialled.
+- **The peer's uid**: a peer of another uid answers `runner_untrusted`, and the
+  stand-in reads no byte. It fails where the comparison is dropped.
+- **Each kind crosses as the runner's own object**: the four kinds' text arrives
+  byte for byte, their members' order kept. It fails where the object is re-encoded.
+- **One cancel line, for `run_python` alone**: a cancel and both interrupts each
+  send one line, the interrupt's `unload`, and are answered with the harness's own
+  cause. A cancel for `write_file` sends none. Each fails where the line is dropped
+  or sent for both tools.
+- **The answer bound is inclusive**: a line of exactly the bound is carried, and one
+  past it is a loss. It fails where the comparison reads `>=`.
+- **The loss is contained before its answer, and latched**: each way the runner is
+  lost writes `cgroup.kill` before `runner_lost`, and the load's next call answers
+  `runner_unreachable` with nothing dialled. A cgroup that does not empty leaves the
+  call unanswered. These fail where the answer precedes the kill, where the latch is
+  dropped, or where an uncontained loss is answered.
