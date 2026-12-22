@@ -92,15 +92,18 @@ class ThePlan(unittest.TestCase):
         self.lay()
         ran = self.plan("--agent", "a1", "--archive", self.archive)
         acting = [l for l in ran.stdout.splitlines() if re.match(r"\+ (rm|rmdir|userdel|groupdel|find) ", l)]
-        self.assertEqual(len(acting), 17, acting)
+        self.assertEqual(len(acting), 20, acting)
         for line in acting:
             with self.subTest(line=line):
                 self.assertRegex(line, r"weaver-a1\b|/a1\b")
                 self.assertNotRegex(line, r"weaver-(gatecon|admincon)\b|weaver-a1-admincon")
         self.assertEqual(re.findall(r"^\+ userdel (?:-r )?(\S+)$", ran.stdout, re.M),
-                         ["weaver-a1", "weaver-a1-state", "weaver-a1-relay"])
+                         ["weaver-a1", "weaver-a1-state", "weaver-a1-runner", "weaver-a1-relay"])
+        # The runner's project limits go before its account, read off root's facts alone.
+        self.assertIn("where the drive keeps prjquota and weaver-a1-runner stands: setquota -P <its uid>", ran.stdout)
         self.assertEqual(re.findall(r"^\+ groupdel (\S+)$", ran.stdout, re.M),
-                         ["weaver-a1", "weaver-a1-state", "weaver-a1-trace", "weaver-a1-admin", "weaver-a1-gate"])
+                         ["weaver-a1", "weaver-a1-state", "weaver-a1-runner", "weaver-a1-trace", "weaver-a1-admin",
+                          "weaver-a1-gate"])
 
     def test_a_territory_that_is_not_the_agents_own_refuses_before_any_step_past_the_reads(self):
         for row, territory in (("another agent's", "/var/lib/weaver-agent/b1/weaver-b1"),
@@ -160,7 +163,7 @@ class ThePlan(unittest.TestCase):
         self.lay()
         ran = self.plan("--agent", "a1", "--archive", self.archive)
         removals = [l for l in ran.stdout.splitlines() if re.match(r"\+ (rm -rf|find) ", l)]
-        self.assertEqual(len(removals), 7, removals)
+        self.assertEqual(len(removals), 8, removals)
         for line in removals:
             with self.subTest(line=line):
                 self.assertIn("rm -rf --one-file-system --", line)

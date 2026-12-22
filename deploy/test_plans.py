@@ -2064,6 +2064,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.assertNotEqual(result.returncode, 0)
                 if collision == "relay account":
                     self.assertIn("the account weaver-m1-relay stands, the relay of an agent laid before", result.stderr)
+                elif collision == "runner account":
+                    self.assertIn("the account weaver-m1-runner already exists", result.stderr)
                 elif collision == "trace group":
                     self.assertIn("the group weaver-m1-trace stands, the trace group of an agent laid before", result.stderr)
                 else:
@@ -11118,6 +11120,25 @@ esac
                 self.assertIn(said, result.stderr)
                 self.assertEqual([c for c in self.calls() if c[0] in ("sudo", "runuser", "as-root")], made)
 
+    def test_lifecycle_takes_the_runner_down_with_its_throwaway_agent(self):
+        """**The verifier's step 9 takes the runner down** (weaver-gate-runner-
+        contract section 8): create-agent.sh lays weaver-<name>-runner and its
+        group for every agent, so step 1 refuses either standing and step 9
+        sets the runner's project limits to none, from its account's uid and
+        the agent folder's mount, before it removes the account and the
+        group, and then checks both gone. Perturbation: drop the runner from
+        either list, or move the limit's removal after the userdel, and a
+        read below fails."""
+        script = (DEPLOY / "verify-lifecycle.sh").read_text()
+        self.assertIn('ACCOUNTS="$AU $AU-state $AU-runner"', script)
+        self.assertIn('GROUPS_MADE="$AU $AU-state $AU-runner $AU-admin $AU-gate"', script)
+        step = script[script.index("step_9() {"):]
+        step = step[:step.index("\n}\n")]
+        limit = step.index('root setquota -P "$runner_uid" 0 0 0 0 "$runner_mount"')
+        self.assertLess(step.index('runner_mount=$(findmnt -n -o TARGET --target "$F"'), limit)
+        self.assertLess(limit, step.index('if lookup passwd "$AU-runner"; then root userdel "$AU-runner"; fi'))
+        self.assertLess(limit, step.index('if lookup passwd "$AU"; then root userdel -r "$AU"; fi'))
+
     def test_lifecycle_cleanup_takes_down_only_an_agent_it_made(self):
         # --cleanup is step 9 alone, plan by default, and refuses an agent
         # without the marker step 1 writes, or whose root names a territory
@@ -19689,54 +19710,52 @@ class RoundOneOf79Tests(unittest.TestCase):
                 self.assertEqual(run.stdout, agent)
         self.assertIn('id "weaver-$a-runner" >/dev/null 2>&1 && line="$line runner=weaver-$a-runner"', script)
 
-    def test_a_runner_folder_s_limit_is_found_by_its_mark_and_removed_with_the_homes(self):
+    def test_a_runner_s_limit_is_found_from_root_s_facts_and_removed_with_the_homes(self):
         """**The runner's project limits go at the purge** (weaver-gate-
         runner-contract section 6): admin's start step sets them on the
-        runner account's uid at every load, so decommission.sh finds each
-        agent's <territory>/runner whose drive carries project quotas and
-        whose mark is the runner's uid, and adds it to the limits the homes'
-        flow archives, purges and reruns. A folder whose account is gone, a
-        linked folder, a drive without project quotas, or a mark of another
-        number is passed over; a mount or a mark that cannot be read refuses
-        as a home's does. Perturbations: read no mark, follow a link, skip the
-        prjquota check, or drop the plan's call, and a read below fails."""
+        runner account's uid at every load, so decommission.sh lists, for
+        each agent's folder whose runner account stands on a drive that keeps
+        project quotas, that uid and the drive's mount, read off passwd and
+        the root-owned agent's folder, and adds it to the limits the homes'
+        flow archives, purges and reruns. **Nothing is read off the runner's
+        folder**, which the runner's uid owns. A folder whose runner account
+        is gone, a linked folder or a drive without project quotas is passed
+        over; a mount that cannot be read refuses as a home's does.
+        Perturbations: follow a link, skip the prjquota check, read the
+        mount off the runner's folder, or drop the plan's call, and a read
+        below fails."""
         script = (DEPLOY / "decommission.sh").read_text()
+        self.assertNotIn('lsattr -pd -- "$f/weaver-', script)
         with tempfile.TemporaryDirectory() as scratch:
             base = Path(scratch).resolve() / "state"
-            names = ("m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8")
-            for name in names:
-                (base / name / f"weaver-{name}").mkdir(parents=True)
-            for name in ("m1", "m2", "m4", "m5", "m6", "m7", "m8"):
-                (base / name / f"weaver-{name}" / "runner").mkdir()
-            (base / "m3" / "weaver-m3" / "runner").symlink_to(base / "m1" / "weaver-m1" / "runner")
+            names = ("m1", "m2", "m3", "m4", "m5", "m6")
+            for name in ("m1", "m2", "m4", "m5", "m6"):
+                (base / name / f"weaver-{name}" / "runner").mkdir(parents=True)
+            (base / "m3").symlink_to(base / "m1")
+            shutil.rmtree(base / "m6" / "weaver-m6" / "runner")
             # m1 is laid as create-agent.sh lays it; m2's runner account is
             # gone; m3's folder is a link; m4 is on a drive without project
-            # quotas; m5's mount and m6's mark cannot be read; m7's folder
-            # carries another number; m8 was laid before the runner, with
-            # its account and no folder.
-            shutil.rmtree(base / "m8" / "weaver-m8" / "runner")
+            # quotas; m5's mount cannot be read; m6's runner never had its
+            # folder, and its limit, if any, still goes. findmnt answers only
+            # for an agent's folder itself, so a read off the runner's folder
+            # fails the case.
             stubs = ('getent() { case "$2" in weaver-m1-runner) echo "weaver-m1-runner:x:22001:22001::/:/usr/sbin/nologin" ;; '
                      'weaver-m3-runner) echo "weaver-m3-runner:x:22003:22003::/:/usr/sbin/nologin" ;; '
                      'weaver-m4-runner) echo "weaver-m4-runner:x:22004:22004::/:/usr/sbin/nologin" ;; '
                      'weaver-m5-runner) echo "weaver-m5-runner:x:22005:22005::/:/usr/sbin/nologin" ;; '
-                     'weaver-m6-runner) echo "weaver-m6-runner:x:22006:22006::/:/usr/sbin/nologin" ;; '
-                     'weaver-m7-runner) echo "weaver-m7-runner:x:22007:22007::/:/usr/sbin/nologin" ;; '
-                     'weaver-m8-runner) echo "weaver-m8-runner:x:22008:22008::/:/usr/sbin/nologin" ;; *) return 2 ;; esac; }\n'
-                     'lsattr() { case "$(realpath -- "${@: -1}")" in */m1/weaver-m1/runner) echo "    22001 --------------P--- ${@: -1}" ;; '
-                     '*/m4/*) echo "    22004 --------------P--- ${@: -1}" ;; */m6/*) return 1 ;; '
-                     '*/m7/*) echo "    22001 --------------P--- ${@: -1}" ;; '
-                     '*) echo "    0 ---------------- ${@: -1}" ;; esac; }\n'
-                     'findmnt() { case "${@: -1}" in */m5/*) return 1 ;; esac; '
-                     'case "$3" in OPTIONS) case "${@: -1}" in */m4/*) echo "rw,relatime" ;; *) echo "rw,relatime,prjquota" ;; esac ;; '
+                     'weaver-m6-runner) echo "weaver-m6-runner:x:22006:22006::/:/usr/sbin/nologin" ;; *) return 2 ;; esac; }\n'
+                     'lsattr() { echo "lsattr read $*" >&2; return 1; }\n'
+                     'findmnt() { case "${@: -1}" in */m5|*/weaver-*) return 1 ;; esac; '
+                     'case "$3" in OPTIONS) case "${@: -1}" in */m4) echo "rw,relatime" ;; *) echo "rw,relatime,prjquota" ;; esac ;; '
                      'TARGET) echo "/state drive" ;; esac; }\n')
             run = subprocess.run(["bash", "-c", "set -euo pipefail\n" + stubs + shell_function(script, "runner_projects")
                                   + 'runner_projects "$@"', "x", *(str(base / n) for n in names)],
                                  text=True, capture_output=True, timeout=20)
             self.assertEqual(run.returncode, 0, run.stderr)
+            self.assertNotIn("lsattr read", run.stderr)
             listed = run.stdout.splitlines()
-            m5 = base / "m5" / "weaver-m5" / "runner"
-            m6 = base / "m6" / "weaver-m6" / "runner"
-            self.assertEqual(listed, ["22001 /state drive", f"? mount {m5}", f"? mark {m6}"])
+            m5 = base / "m5"
+            self.assertEqual(listed, ["22001 /state drive", f"? mount {m5}", "22006 /state drive"])
             planned = subprocess.run(["bash", "-c", 'plan() { printf "%s\\n" "$*"; }\n'
                                       + 'HOME_QUOTAS=("12345 /state drive"); HOME_QUOTA_UNREAD=()\n'
                                       + shell_function(script, "plan_runner_quotas")
@@ -19747,9 +19766,9 @@ class RoundOneOf79Tests(unittest.TestCase):
             self.assertEqual(planned.stdout.splitlines(), [
                 "runner quota of project 22001, the runner account's uid, on /state drive: its limits are set to none at the purge, before the folder",
                 f"runner quota of {m5}: its drive's mount cannot be read (findmnt), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads",
-                f"runner quota of {m6}: the folder's mark cannot be read (lsattr), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads",
-                "quota 12345 /state drive", "quota 22001 /state drive",
-                f"unread the mount of {m5} (findmnt)", f"unread the mark of {m6} (lsattr)"])
+                "runner quota of project 22006, the runner account's uid, on /state drive: its limits are set to none at the purge, before the folder",
+                "quota 12345 /state drive", "quota 22001 /state drive", "quota 22006 /state drive",
+                f"unread the mount of {m5} (findmnt)"])
         # Planned after the homes, whose plan resets the lists, and before
         # either mode acts or the unread refusal reads them.
         self.assertLess(script.index('plan_home_quotas "${HOME_PROJECTS[@]}"'),

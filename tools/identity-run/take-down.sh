@@ -27,10 +27,12 @@
 #  7. The territory.
 #  8. The agent's /tmp entries, chosen by owner among its accounts, never by name alone.
 #  9. The home's quota limit, where the drive keeps project quotas and the agent's
-#     folder carries the agent's uid as its project.
-# 10. The accounts: weaver-NAME with its home, weaver-NAME-state, and weaver-NAME-relay
-#     where it stands.
-# 11. The groups: weaver-NAME, -state, -admin and -gate, which the gate connector joins
+#     folder carries the agent's uid as its project, and the runner's project limits,
+#     which admin's load sets on the runner account's uid, where the drive keeps
+#     project quotas.
+# 10. The accounts: weaver-NAME with its home, weaver-NAME-state, weaver-NAME-runner,
+#     and weaver-NAME-relay where it stands.
+# 11. The groups: weaver-NAME, -state, -runner, -admin and -gate, which the gate connector joins
 #     as a supplementary member, so groupdel takes it, and -trace where it stands.
 #     The relay account and the trace group stand only for an agent laid before the
 #     trace streamed to Weaver Web; each is removed by name where it stands and skipped
@@ -72,8 +74,8 @@ STACK=${WEAVER_STACK_RECORD:-/etc/weaver/stack}
 OWN=/etc/weaver/$NAME
 SUDO_RULE=/etc/sudoers.d/weaver-$NAME
 # The -relay account and the -trace group are an earlier agent's, removed where they stand.
-ACCOUNTS=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-relay")
-GROUPS_OF=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-trace" "weaver-$NAME-admin" "weaver-$NAME-gate")
+ACCOUNTS=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-runner" "weaver-$NAME-relay")
+GROUPS_OF=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-runner" "weaver-$NAME-trace" "weaver-$NAME-admin" "weaver-$NAME-gate")
 
 STEP=0
 step() { STEP=$((STEP + 1)); printf '\n== step %d: %s\n' "$STEP" "$*"; }
@@ -255,6 +257,18 @@ if [ "$APPLY" = 1 ] && [ -d "$FOLDER" ]; then
         fi
     else
         printf '   no project quota on %s, or no account: no cap stands\n' "$mount_point"
+    fi
+fi
+# The runner's project is its account's uid, on the agent folder's drive, which admin's
+# load set limits on; both are root's facts, so nothing is read off the runner's folder.
+printf '   where the drive keeps prjquota and weaver-%s-runner stands: setquota -P <its uid> 0 0 0 0 <mount point>\n' "$NAME"
+if [ "$APPLY" = 1 ] && [ -d "$FOLDER" ]; then
+    runner_uid=$(getent passwd "weaver-$NAME-runner" | cut -d: -f3)
+    if [ -n "$runner_uid" ] && [[ ",$options," == *,prjquota,* ]]; then
+        shown setquota -P "$runner_uid" 0 0 0 0 "$mount_point"
+        setquota -P "$runner_uid" 0 0 0 0 "$mount_point" || stop "setquota"
+    else
+        printf '   no project quota on %s, or no runner account: no runner limit stands\n' "$mount_point"
     fi
 fi
 

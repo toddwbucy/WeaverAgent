@@ -324,8 +324,10 @@ fi
 GATECON=weaver-gatecon
 ADMINCON=weaver-admincon
 ADMIN_ACCOUNT=weaver-admin
-ACCOUNTS="$AU $AU-state"
-GROUPS_MADE="$AU $AU-state $AU-admin $AU-gate"
+# The runner's account and its group are laid for every agent
+# (weaver-gate-runner-contract section 8), and go at step 9 with the rest.
+ACCOUNTS="$AU $AU-state $AU-runner"
+GROUPS_MADE="$AU $AU-state $AU-runner $AU-admin $AU-gate"
 
 marker_names_agent() { [ -f "$MARKER" ] && grep -qxF "agent = \"$A\"" "$MARKER"; }
 
@@ -1495,7 +1497,8 @@ step_9() {
   run_line "tar --acls --xattrs -C $F -cpf ${ARCHIVE:-<--archive>}/$AU-territory-<stamp>.tar $AU"
   run_line "tar -C $ADMIN_BASE -cpf ${ARCHIVE:-<--archive>}/$AU-root-<stamp>.tar $A"
   run_line "rm -rf $R $STAGE $RUN_DIR $RUNTIME_DIR"
-  run_line "userdel -r $AU; userdel $AU-state   ($GATECON, $ADMINCON and $ADMIN_ACCOUNT are the box's and stay)"
+  run_line "setquota -P <uid of $AU-runner> 0 0 0 0 <the mount under $F> (the runner's project limits, which admin sets at each load, set to none while its account stands)"
+  run_line "userdel -r $AU; userdel $AU-state; userdel $AU-runner   ($GATECON, $ADMINCON and $ADMIN_ACCOUNT are the box's and stay)"
   run_line "groupdel $GROUPS_MADE (each that stands)"
   run_line "rm -rf $T; rm -rf $F (the folder, which userdel -r and the line before have emptied)"
   run_line "rm -f $MARKER"
@@ -1536,9 +1539,24 @@ step_9() {
     measured "no root at $R to archive"
   fi
   root rm -rf -- "$R" "$STAGE" "$RUN_DIR" "$RUNTIME_DIR"
-  local u g
+  local u g runner_uid runner_mount
+  # **The runner's project limits go before its account** (weaver-gate-
+  # runner-contract section 6): admin's load sets them on the runner's uid,
+  # and a limit left in the drive's quota file would bind a later account of
+  # the same uid. Setting a project with no limit to none changes nothing.
+  if lookup passwd "$AU-runner"; then
+    runner_uid=$(id -u "$AU-runner")
+    runner_mount=$(findmnt -n -o TARGET --target "$F" 2>/dev/null || true)
+    if [ -z "$runner_mount" ]; then
+      measured "the mount under $F cannot be read, so the runner's project limits are not set to none"
+    else
+      expect_eq "the runner's project $runner_uid limits on $runner_mount are set to none" yes \
+        "$(root setquota -P "$runner_uid" 0 0 0 0 "$runner_mount" && echo yes || echo no)"
+    fi
+  fi
   if lookup passwd "$AU"; then root userdel -r "$AU"; fi
   if lookup passwd "$AU-state"; then root userdel "$AU-state"; fi
+  if lookup passwd "$AU-runner"; then root userdel "$AU-runner"; fi
   for g in $GROUPS_MADE; do
     if lookup group "$g"; then root groupdel "$g"; fi
   done

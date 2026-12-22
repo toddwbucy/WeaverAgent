@@ -889,32 +889,29 @@ plan_home_quotas() {
     fi
   done
 }
-# **runner_projects FOLDER...: "<project> <mount point>" for each agent's
-# runner folder whose drive carries its project**. The runner's folder is
-# `<territory>/runner`, the project the runner account's uid, read from
-# passwd, the number create-agent.sh gives the folder and the one admin's
+# **runner_projects FOLDER...: "<project> <mount point>" for each agent
+# whose runner account stands, on its folder's drive where that drive keeps
+# project quotas**. The project is the runner account's uid, read from passwd,
+# the number create-agent.sh gives `<territory>/runner` and the one admin's
 # start step sets limits on at every load (weaver-gate-runner-contract
-# section 6). **A limit is the runner's only where the folder carries that
-# project**, so a stranger's limit of the same number is never lifted; the
-# folder's project is root's to set, and admin's load refuses one that is not
-# the runner's uid. A folder whose account is gone, or whose drive has no
-# project quotas, carries none. A folder whose mount or mark cannot be read
-# is printed as "? mount <folder>" or "? mark <folder>", as home_projects
-# prints one.
+# section 6), and the mount is read off the root-owned agent's folder. **Both
+# are root's facts, and nothing is read off the runner's folder**, which the
+# runner's uid owns: a mark it could change would decide which limit goes, so
+# a re-marked folder would leave the runner's limit for a later account of the
+# same uid. A runner account that never had a folder, or a runner never
+# loaded, has no limit, and setting one to none changes nothing. A folder
+# whose mount cannot be read is printed as "? mount <folder>", as
+# home_projects prints one.
 runner_projects() {
-  local f r project marked _ options mount_point
+  local f project options mount_point
   for f in "$@"; do
-    r="$f/weaver-${f##*/}/runner"
-    [ -d "$r" ] && [ ! -L "$r" ] || continue
+    [ -d "$f" ] && [ ! -L "$f" ] || continue
     project=$(getent passwd "weaver-${f##*/}-runner" | cut -d: -f3) || continue
     [[ "$project" =~ ^[1-9][0-9]*$ ]] || continue
-    { options=$(findmnt -n -o OPTIONS --target "$r" 2>/dev/null) \
-        && mount_point=$(findmnt -n -o TARGET --target "$r" 2>/dev/null); } \
-      || { printf '? mount %s\n' "$r"; continue; }
+    { options=$(findmnt -n -o OPTIONS --target "$f" 2>/dev/null) \
+        && mount_point=$(findmnt -n -o TARGET --target "$f" 2>/dev/null); } \
+      || { printf '? mount %s\n' "$f"; continue; }
     [[ ",$options," == *,prjquota,* ]] || continue
-    read -r marked _ < <(lsattr -pd -- "$r" 2>/dev/null) && [[ "$marked" =~ ^[0-9]+$ ]] \
-      || { printf '? mark %s\n' "$r"; continue; }
-    [ "$marked" = "$project" ] || continue
     printf '%s %s\n' "$project" "$mount_point"
   done
 }
@@ -927,12 +924,8 @@ plan_runner_quotas() {
   for q in "$@"; do
     read -r project mount_point <<< "$q"
     if [ "$project" = "?" ]; then
-      case $mount_point in
-        "mount "*) plan "runner quota of ${mount_point#mount }: its drive's mount cannot be read (findmnt), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads"
-                   HOME_QUOTA_UNREAD+=("the mount of ${mount_point#mount } (findmnt)") ;;
-        *)         plan "runner quota of ${mount_point#mark }: the folder's mark cannot be read (lsattr), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads"
-                   HOME_QUOTA_UNREAD+=("the mark of ${mount_point#mark } (lsattr)") ;;
-      esac
+      plan "runner quota of ${mount_point#mount }: its drive's mount cannot be read (findmnt), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads"
+      HOME_QUOTA_UNREAD+=("the mount of ${mount_point#mount } (findmnt)")
       continue
     fi
     HOME_QUOTAS+=("$project $mount_point")

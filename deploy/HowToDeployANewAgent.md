@@ -961,10 +961,11 @@ account's uid as its project: `sudo lsattr -pd <agent-directory>/<name>` prints 
 folder carries project 0, the script set no cap, and a limit on that number is
 another's. Never take the project from `lsattr` on the home, which the agent can
 change.
-Remove the runner's limits the same way, while its account stands: admin's start step
-sets them at every load on the project of the runner account's uid. The limit is the
-runner's where `sudo lsattr -pd <territory>/runner` prints the uid `id -u
-weaver-<name>-runner` prints; then `sudo setquota -P <uid> 0 0 0 0 <mount point>`.
+Remove the runner's limits too, while its account stands: admin's start step sets them
+at every load on the project of the runner account's uid, so `id -u
+weaver-<name>-runner` names the project and `sudo setquota -P <uid> 0 0 0 0 <mount
+point>` sets its limits to none, on the drive of the agent's folder. Never take the
+project from `lsattr` on `<territory>/runner`, which the runner's uid owns.
 Then `userdel -r` the agent's account, which removes its home in the agent's folder, and
 `userdel` the member's and the runner's and, where they stand, the relay's and the
 per-agent connector's,
@@ -985,8 +986,9 @@ done
 it has archived and removed nothing, since a purge that took the folder and the account
 would leave the limit with nothing to name it. Read the mark by hand as above, and rerun
 once it reads. Or, where it carries the account's uid, set the limit to none by hand as
-above, clear the mark with `sudo chattr -p 0 <agent-directory>/<name>`, and rerun. A
-runner folder's is read and cleared the same way at `<territory>/runner`.
+above, clear the mark with `sudo chattr -p 0 <agent-directory>/<name>`, and rerun. The
+runner's limits are found from its account's uid and the agent folder's mount alone, so
+only a mount that cannot be read refuses over them.
 
 **Where `decommission.sh` refuses over a target that holds a base** (#606), it has
 archived and removed nothing. The plan's `REFUSED` lines name each target and what it
