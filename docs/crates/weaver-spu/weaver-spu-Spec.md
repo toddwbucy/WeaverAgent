@@ -1553,6 +1553,11 @@ The constant has stood in the composition root since the decode act with no
 document naming it, which is the absence this paragraph closes rather than a
 decision it reverses.
 
+**The thinking switch is the third session parameter, and section 5.1 states it.** It
+is supplied under the name `thinking`, it is per load for the reason the ceiling is,
+and its election is section 8's as the other two's is. It is the one session parameter
+whose absence has a reading: absent is off.
+
 **The ceiling is the session's room, and each generation carries its own bound
 under it** (section 8, the operator's ruling of 2026-11-11). The ceiling stays an
 admit-time session parameter. Open states it as `generation_limit` (SPU-OPEN), and
@@ -1967,6 +1972,8 @@ agrees with the table or is a defect.
 | the configuration shape | | | x | | the native path's per-architecture `Config`, `decoder/native.rs` |
 | the template identity | | | x | | `Declaration::template` |
 | the generation opener | | | x | | `Declaration::generation_opener` |
+| the thinking form, where one is declared: its opener and its close | | | x | | `Declaration::thinking`, section 5.1 |
+| the answer rule a reader applies to a thinking emission | x | | | | section 5.1 |
 | which renderer | | | x | | `Declaration::renderer` |
 | the markers that select it where contested | | | x | | `Declaration::selecting_markers`, `select` |
 | the flush, and rollback derived from it | | | x | | `Declaration::flush`, `Declaration::permits_truncation` |
@@ -2369,6 +2376,91 @@ loop replaying a recorded path and regenerating nothing.
 **Modules become member crates when a second operation type consumes them,
 and not before,** per charter section 14. A directory move is what that
 promotion costs, which is the reversibility test paying out.
+
+### 5.1 Thinking, where an entry declares it
+
+**An entry may declare a thinking form, and Granite's entry is the one that does.** The
+operator approved a thinking switch for the Granite family on 2026-12-22. A thinking
+form is two facts, and the entry owns them as it owns its generation opener:
+
+- **The thinking opener.** It opens the model's turn and leaves it inside an open
+  thought.
+- **The close.** It is the marker that ends the thought.
+
+Granite's are the pinned template's own with `enable_thinking` true:
+
+- the opener `<|im_start|>assistant\n<think>\n`, which is the turn opener, then the
+  open marker `<think>`, then one line feed;
+- the close `</think>`, the module's `THINK_CLOSE`.
+
+Both markers are in the module's rendered set already, so the marker probe of section
+10 covers them. Every other entry declares no thinking form. Section 12 names qwen3 and
+nemotron_h_moe, whose own templates carry a switch.
+
+**The switch is per load, as the session parameter `thinking`.** It is supplied in
+`decoder.tunable_values` beside `context-capacity` and `max-tokens-per-turn`. The map
+carries numbers (`weaver-types-Spec` section 2), so the value is `0` for off and `1`
+for on. It is per load for the reason the ceiling is. A turn that thinks needs a larger
+ceiling and capacity than one that does not, and those are per load already. Also,
+every assistant turn that one session renders then followed one opener.
+
+- **Absent reads as off.** A declaration written before the switch omits it, and it
+  loads as it did. So the thinking-off path, and every byte it renders, stays as it is.
+- **A value other than `0` or `1` refuses the load** as `ConfigInvalid` naming
+  `tunable-values.thinking`, as a count that is not a count refuses.
+- **`1` where the resolved entry declares no thinking form refuses the load** as
+  `ConfigInvalid` naming `tunable-values.thinking`. It is judged where the entry
+  resolves, beside the shard widths' judgment, before any weight is read. A switch that
+  the entry cannot honour is a mistake in the declaration, and is never served as
+  thinking off.
+- **The election is section 8's.** The shipped binary elects `OperatorTunable`, as it
+  does for the other two. Its tunable side reads through a resolve of its own, which
+  takes an absent value as off. The counts' resolve refuses an absent value, and does
+  not serve the switch.
+
+No other crate's code moves. The floor's map carries the value and checks that it is
+finite, and the harness forwards it with the instruction, as it forwards every name but
+the six sampling defaults. The refusal is the floor's existing `ConfigInvalid`.
+
+**With thinking on, the switch changes two renders, and nothing else.**
+
+1. **Every generation of the load opens with the thinking opener**, in place of
+   `Declaration::generation_opener`.
+2. **Every assistant turn the renderer writes opens its body with the thinking
+   opener's thought part**, `<think>` and one line feed, in place of the empty pair. A
+   turn that the harness rebuilds from its message, after a flush, a recall or a
+   reload, then holds what the live context held: the opener's part, then the emission
+   as emitted. With thinking off, every assistant turn opens with the empty pair, as
+   it does today.
+
+The identity prefix, the user and system turns and the fold render as they do with
+thinking off.
+
+**The parse, the gate and the re-feed do not move.** The parse reads the whole emission,
+as it does today. The gate carries the emission verbatim as the answered close's
+`text` (`weaver-gate-world-contract`), so with thinking on the gate's text holds the
+thought, the close and the answer. A re-feed renders nothing: its recorded form appends
+verbatim (section 4.6), so the switch of the load it runs in changes nothing that it
+appends, and nothing that it parses.
+
+**The record states the switch.** `model.request`'s payload, which this crate renders
+(section 8), carries `"thinking": true` beside `template` where the switch is on, and no
+member where it is off. So a thinking-off record is byte for byte as it was. `rendered`
+also ends with the opener that the generation followed.
+
+**The answer rule is the family's, and a reader applies it.** It is the rule of IBM's
+thinking parser for Granite, as the code benchmark baseline of 2026-12-22 applies it to
+its server's reply:
+
+1. The answer is the text after the first close, with its leading line feeds removed.
+2. Where no close comes, the thought is unclosed and the answer is empty. The baseline
+   names that reason `think_unclosed`.
+
+The rule is stated here so that every reader applies the same split. This crate does
+not apply it, since the gate and the record carry the emission whole. **A limit the
+rule keeps:** a thought that writes the close as text, quoting it, ends at that quote,
+and the rest of the thought reads as answer. The baseline's rule does the same, and this
+crate does not depart from it.
 
 ## 6. Measurement production
 
@@ -3159,7 +3251,8 @@ declaration that every generation would refuse fails at load. For that check alo
 lock's act adds the locked members' defaults to what the harness forwards at admit. The
 carrier, the record and the loop's reader do not move.
 
-**The session parameters keep their dispositions.** The context capacity and the
+**The session parameters keep their dispositions.** The context capacity, the thinking
+switch (section 5.1) and the
 generation ceiling are elected at the worker's composition root (section 4.2):
 
 ```rust
@@ -3172,7 +3265,11 @@ pub enum Disposition<T> {
 A parameter is `Frozen` with its value compiled into the binary, or `OperatorTunable`
 and routed from the agent's configuration at load. The machinery beneath takes a plain
 value and never learns which side supplied it, so the two dispositions cost the same,
-and a change between them is one line and a recompile. A parameter left without an
+and a change between them is one line and a recompile. An `OperatorTunable` parameter
+that the declaration does not supply refuses the load, naming it. The thinking switch is
+the one exception: its absence reads as off (section 5.1). The exception is in how the
+declaration is read and not in the type: the switch keeps a `Disposition`, so its
+election is compelled as the others' is. A parameter left without an
 election does not compile: the type carries no third case and no default, which is the
 claim section 10 sorts under the compiler.
 
@@ -3825,6 +3922,25 @@ than a code fact.
 
 **Requiring a perturbation-verified test.**
 
+- The thinking switch leaves thinking off as it was, and serves thinking on where an
+  entry declares a thinking form (section 5.1). Six claims, each with its own watch:
+  - `thinking` absent, and `thinking` `0`, render the pinned thinking-off prompt
+    unchanged: the code benchmark's first prompt in 557 octets, with the baseline
+    server's sha256. Watched by opening with the thinking opener when the switch is
+    absent.
+  - `1` on a Granite load renders the thinking opener: the same prompt in 550 octets,
+    with the server's thinking-on sha256. Watched by dropping the opener's line feed.
+  - `1` on an entry with no thinking form, and any value but `0` or `1`, refuse the
+    load as `ConfigInvalid` naming `tunable-values.thinking`. Watched by serving
+    thinking off in their place.
+  - With thinking on, a Granite assistant turn renders with `<think>` and one line feed
+    in front of its text, and with thinking off with the empty pair. Watched by
+    rendering the empty pair whatever the switch.
+  - The request payload carries `"thinking": true` where the switch is on, and no
+    member where it is off. Watched by writing the member as `false` with thinking off.
+  - The parse of one emission is the same under both settings. Watched by splitting the
+    emission at the close when the switch is on.
+
 - The native path judges the architecture before the shapes: a config declaring an
   architecture it does not serve refuses naming that architecture, and one
   declaring none reaches the shapes as before. Watched by judging after the parse
@@ -4323,6 +4439,10 @@ Each names what settles it, and none is this Spec's to settle alone.
   encoding above, measured against the consumer draining it rather than
   elected blind - the reader being downstream of the sink rather than a party
   to any delivery contract, per `weaver-analysis-PRD` section 3.
+- **A thinking form for qwen3 and nemotron_h_moe.** Each one's template carries a
+  thinking switch, and each one's entry cites qwen2's opener and declares no thinking
+  form (section 5.1). A form for either is an entry's declaration and a measurement
+  against that template, on the operator's word.
 - **The headroom figure.** Charter section 9's staged item, a construction
   parameter until a measurement on a real artifact against a real device
   replaces it.
@@ -4351,8 +4471,9 @@ Each names what settles it, and none is this Spec's to settle alone.
 - **Which session parameters this binary leaves tunable.** The election is the
   builder's per charter section 13.8 and it is a deployment's question rather
   than this Spec's, the way the family set is. What this Spec fixes is that
-  every session parameter carries an election and none defaults, not which way
-  any deployment casts it.
+  every session parameter carries an election, and that none defaults but the thinking
+  switch, whose absence reads as off (section 5.1), not which way any deployment casts
+  it.
 - **The dispositions' retirement for the carried set, and the ceiling's split.**
   Both are the operator's to rule on (section 8). A production lock, if the
   operator asks for one, takes the shape section 8 states.

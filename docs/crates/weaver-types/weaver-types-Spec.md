@@ -376,7 +376,8 @@ this crate feeds rather than in this struct.
 
 **`tunable_values` holds the values of two readers.** It is keyed by the
 parameter's name and carries a number. The session parameters,
-`context-capacity` and `max-tokens-per-turn`, are the SPU's. The SPU elects per
+`context-capacity`, `max-tokens-per-turn` and `thinking`, are the SPU's, and the third
+reads as off where it is absent (`weaver-spu-Spec` section 5.1). The SPU elects per
 parameter at its composition root whether a value is compiled in or supplied,
 and this map is where a supplied one arrives, the route
 `Disposition::OperatorTunable` names. The six sampling defaults, `temperature`,
