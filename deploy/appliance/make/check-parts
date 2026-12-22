@@ -4,14 +4,14 @@
 # ours. A machine that is not that is refused, never handled (deploy/appliance/README.md).
 #
 # check-parts: reads a machine being made by hand against the appliance's list of parts,
-# and changes nothing. One line for each part, A1 to I10, and for each item of list 2, 2.1 to 2.23:
+# and changes nothing. One line for each part, A1 to I11, and for each item of list 2, 2.1 to 2.25:
 #
 #   ok        the part stands as the list says
 #   missing   the part is not there, or not as the list says, and what is wrong
 #   waits     the part is the operator's to decide, so nothing is checked
 #   not run   the check reads what only root may read, and this account is not root
 #   unread    the check needs a program the machine reading does not have (rpm,
-#             systemctl, systemd-analyze, sshd, ssh-keygen, python3, ss), so nothing it
+#             systemctl, systemd-analyze, sshd, ssh-keygen, python3, ss, visudo), so nothing it
 #             names was read. A line with something missing beside says missing.
 #   last      on the running machine, an item of list 2 that make/finish does at the
 #             power-off: 2.2's random seed, 2.13 and 2.16, which a running machine
@@ -48,6 +48,13 @@ UNITS=${UNITS%/}
 # The starting account, by the operator's ruling of 2026-11-25: weaver, a person's account
 # with sudo through wheel.
 STARTING=weaver
+# The starting account's sudo rule, the one file /etc/sudoers.d holds (2.5): its sudo asks
+# no password (the operator's ruling of 2026-12-22). make/finish-copy lays it in the cut.
+SUDO_RULE=/etc/sudoers.d/90-$STARTING
+SUDO_TEXT="$STARTING ALL=(ALL) NOPASSWD: ALL"
+# sudoers_last FILE: the last line of FILE that is no comment or blank, where sudo's
+# include lines (#include and #includedir, whose # is no comment) count as lines
+sudoers_last() { awk '{ l = $0; sub(/^[ \t]+/, "", l); sub(/[ \t\r]+$/, "", l) } l == "" { next } l ~ /^#/ && l !~ /^#include(dir)?[ \t]/ { next } { last = l } END { print last }' "$1" 2>/dev/null; }
 AS_ROOT=0
 [ "$(id -u)" = 0 ] && AS_ROOT=1
 # The root is the running machine where it is the same folder as / itself.
@@ -768,9 +775,22 @@ fi
 a=$(awk -F: -v s="$STARTING" '$3 >= 1000 && $3 < 65534 && $1 != s { print $1 }' "$R/etc/passwd" 2>/dev/null | head -n 1)
 [ -z "$a" ] || M+=("the preparing account $a")
 if ! rootonly 2.5 "/etc/sudoers.d is root's to read."; then
-    k=$(found /etc/sudoers.d -mindepth 1 -maxdepth 1)
+    k=$(found /etc/sudoers.d -mindepth 1 -maxdepth 1 ! -path "$R$SUDO_RULE")
     [ -z "$k" ] || M+=("the sudo rule $(first_of "$k")")
-    report 2.5 "no account but the starting account, and /etc/sudoers.d holds nothing"
+    # The starting account's rule: a file of root's, 0440, saying the one line and nothing
+    # else, which visudo takes.
+    owned "$SUDO_RULE" root 440 file
+    # sudo reads the folder: the root's /etc/sudoers ends in its include, so no rule after
+    # it can take the starting account's back.
+    [[ $(sudoers_last "$R/etc/sudoers") =~ ^[#@]includedir[[:space:]]+/etc/sudoers\.d/?$ ]] \
+        || M+=("/etc/sudoers ending in the include of /etc/sudoers.d")
+    if [ -f "$R$SUDO_RULE" ] && [ ! -L "$R$SUDO_RULE" ]; then
+        cmp -s -- "$R$SUDO_RULE" <(printf '%s\n' "$SUDO_TEXT") || M+=("the starting account's sudo rule saying \"$SUDO_TEXT\" alone")
+        if ! lacking visudo "the starting account's sudo rule as sudo reads it"; then
+            out=$(visudo -cf "$R$SUDO_RULE" 2>&1) || M+=("the starting account's sudo rule as visudo reads it: $(said "$out" "$?")")
+        fi
+    fi
+    report 2.5 "no account but the starting account, and /etc/sudoers.d holds its rule alone: its sudo asks no password"
 fi
 no_rpm "the package cloud-init" || { rpm_has cloud-init && M+=("the package cloud-init"); }
 absent /etc/cloud /var/lib/cloud

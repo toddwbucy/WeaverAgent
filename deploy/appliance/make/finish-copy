@@ -56,6 +56,15 @@ R=${MAKE_ROOT:-}
 R=${R%/}
 ROOTED=${R:-/}
 STARTING=weaver
+# The starting account's sudo rule, which asks it no password (the operator's ruling of
+# 2026-12-22): the one file /etc/sudoers.d holds after the cut (2.5). sudo reads no file
+# there whose name holds a dot, so the rule is written as RULE.new, checked, then renamed.
+SUDO_RULE=/etc/sudoers.d/90-$STARTING
+SUDO_TEXT="$STARTING ALL=(ALL) NOPASSWD: ALL"
+# sudoers_last FILE: the last line of FILE that is no comment or blank, where sudo's
+# include lines (#include and #includedir, whose # is no comment) count as lines, as
+# check-parts reads it for 2.5
+sudoers_last() { awk '{ l = $0; sub(/^[ \t]+/, "", l); sub(/[ \t\r]+$/, "", l) } l == "" { next } l ~ /^#/ && l !~ /^#include(dir)?[ \t]/ { next } { last = l } END { print last }' "$1" 2>/dev/null; }
 APPLIANCE_NAME=weaver-appliance
 UNIT=weaver-finish
 READ_UNIT=weaver-finish-read
@@ -519,6 +528,18 @@ fi
 out=$(printf '%s:%s\n' "$STARTING" "$STARTING" | chpasswd 2>&1) || refuse "chpasswd did not set $STARTING's first password: $(said "$out" "$?")"
 out=$(chage --lastday 0 "$STARTING" 2>&1) || refuse "chage did not expire $STARTING's first password: $(said "$out" "$?")"
 out=$(usermod --password '!' root 2>&1) || refuse "usermod did not lock root's password: $(said "$out" "$?")"
+# Its sudo rule, read by visudo now, while the way in stands, and laid in the cut, after
+# the folder is emptied of every other rule.
+say "Step 18: $STARTING's sudo rule, \"$SUDO_TEXT\", read by visudo before the cut and laid as $SUDO_RULE in it."
+# An earlier run's copy, 0440, is removed first, so the step is safe to run twice.
+out=$({ rm -f -- "$R$RECORD/sudo-rule" && printf '%s\n' "$SUDO_TEXT" >"$R$RECORD/sudo-rule" \
+    && chmod 0440 "$R$RECORD/sudo-rule"; } 2>&1) \
+    || refuse "The starting account's sudo rule could not be staged in $RECORD for visudo: $(said "$out" "$?")"
+out=$(visudo -cf "$R$RECORD/sudo-rule" 2>&1) || refuse "visudo does not take the starting account's sudo rule: $(said "$out" "$?")"
+# A rule in the folder counts only where /etc/sudoers ends in the folder's include, so that
+# is read here too, while the way in stands, and not first by seal after the cut.
+[[ $(sudoers_last "$R/etc/sudoers") =~ ^[#@]includedir[[:space:]]+/etc/sudoers\.d/?$ ]] \
+    || refuse "/etc/sudoers does not end in the include of /etc/sudoers.d, so sudo would not read the starting account's rule."
 
 # 3. Step 15's part that leaves the way in, with what a copy carries from the build target.
 say "Step 15, before the cut: the package caches, /etc/hosts, lastlog2's record, cloud-init's sshd drop-in and every shell history."
@@ -578,8 +599,13 @@ out=$(rm -rf -- "$R$HOME_OF" 2>&1) || refuse "$ACCOUNT's home, $HOME_OF, could n
 out=$(rm -f -- "$R/var/spool/mail/$ACCOUNT" 2>&1) || refuse "$ACCOUNT's mail spool could not be removed: $(said "$out" "$?")"
 # shellcheck disable=SC2086
 for f in $BACKUPS; do rm -f -- "$R$f"; done
-rm -rf -- "$R$RECORD"
 find "$R/etc/sudoers.d" -mindepth 1 -maxdepth 1 -exec rm -f -- {} + 2>/dev/null
+# The starting account's rule, written under a name sudo does not read, read by visudo
+# again, then renamed, so the folder never holds a rule visudo did not take.
+out=$({ rm -f -- "$R$SUDO_RULE.new" && printf '%s\n' "$SUDO_TEXT" >"$R$SUDO_RULE.new" && chmod 0440 "$R$SUDO_RULE.new" \
+    && visudo -cf "$R$SUDO_RULE.new" && mv -f -- "$R$SUDO_RULE.new" "$R$SUDO_RULE"; } 2>&1) \
+    || refuse "The starting account's sudo rule could not be laid as $SUDO_RULE: $(said "$out" "$?")"
+rm -rf -- "$R$RECORD"
 # 6. Step 2: cloud-init's files, and every connection file. The copy then boots with no
 #    address, as an operator's appliance does, and weaver-setup sets one at the console. The
 #    running connection stays up until the power-off. It is in the cut, since a copy that
