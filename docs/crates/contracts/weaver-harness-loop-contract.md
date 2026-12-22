@@ -1165,6 +1165,18 @@ end. The points below are what that fixture's inputs reach, and every fixed sent
 6's asks (section 2.5). Version 6's code act writes it, and no install lays it. It is a
 worked example an operator may lay, change or ignore.
 
+**The library's third loop is the bare loop, `bare.py`**, the workflow document
+`Loops/bare-loop.md`: a baseline with nothing added. Each pass asks `seated`, then
+`flush` with `keep` 0, then one decode through `board.turn`, with the load's sampling
+and adapter at the declared scale. Its delta is the request as one `user` message, led
+by a `system` message of empty text where nothing is seated, which matches a stock
+server's prompt for the Granite family and is not claimed for another (`bare-loop.md`
+2.04). A flush answered `null`,
+one whose `resident_after` passes its `resident_before`, one that leaves an unseeded
+context with a `resident_after` other than 0, and one that leaves a seated context with
+0, each refuses the pass. No install lays it. `crates/weaver-harness/tests/recorded_loops.rs` holds it
+to its cases, written in the test.
+
 **The library speaks version 5.** The board, `loop-runner/weaver_board.py`, which every
 loop of the library imports, holds the version the runner's `hello` names, sends
 `scale` on `decode`, `flush` and `fullness`, and asks `query` through `board.query`
