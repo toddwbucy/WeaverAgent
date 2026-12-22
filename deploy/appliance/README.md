@@ -669,7 +669,8 @@ data:
   and G2 while a setting is empty);
 - `not run`, the check is marked `#` in the list and this account is not root;
 - `unread`, the check needs a program the machine reading lacks (`rpm`, `systemctl`,
-  `systemd-analyze`, `sshd`, `ssh-keygen`, `python3`, and `ss` on the running machine),
+  `systemd-analyze`, `sshd`, `ssh-keygen`, `python3`, `visudo`, and `ss` on the running
+  machine),
   so nothing it names was read, and the line names the program. A line with something
   missing beside says `missing`, naming what it could not read. The five package lines
   (A1, A5, 2.6, 2.7 and 2.25, which reads root's skeleton against rootfiles' record) are `unread` too on a root that holds no rpm database, "since the
@@ -856,12 +857,14 @@ copy" gives the procedure.
 - **The job** reads the parts again, waits up to 120 seconds for every session of
   `ACCOUNT` to end, ends its user manager, and waits up to 30 seconds for its processes.
   Then, before the cut, everything that can refuse while `ACCOUNT`, its key, its sudo
-  rule, the host keys and the connection files stand: step 18, the package caches,
+  rule, the host keys and the connection files stand: step 18, with the starting
+  account's sudo rule read by `visudo` (below), the package caches,
   `/etc/hosts`, `lastlog2`'s record, cloud-init's sshd drop-in, every shell history, and
   every timer stopped. It reads `check-parts` again and refuses where a part is missing
   that neither the cut nor `seal` does, after reading the homes again as `plan` does. Then the cut: `userdel` first, without `-r`, then
-  the home and the mail spool, the account files' backups and the job's record, the sudo
-  rules, step 2's files, every authorized key, every account's SSH folder and every one
+  the home and the mail spool, the account files' backups, the sudo rules, then the
+  starting account's own laid (below) and the job's record,
+  step 2's files, every authorized key, every account's SSH folder and every one
   in a folder of `/home` (2.24), everything in root's home but its skeleton, a skeleton
   file `rpm -V` reads as changed from rootfiles' copy (2.25), read before the cut, which
   refuses where rpm cannot answer and where `/etc/skel` itself is not its packages' copy
@@ -891,6 +894,35 @@ copy" gives the procedure.
   any unit, which a reading made outside a unit would not see. Where SELinux is disabled
   systemd ignores the context, and the stand-in does too unless the world models a
   refusal.
+- **The starting account's sudo rule** (the operator's ruling of 2026-12-22): its sudo
+  asks no password once the first login has changed the expired password. The rule is
+  one file, `/etc/sudoers.d/90-weaver`, root's, 0440, saying
+  `weaver ALL=(ALL) NOPASSWD: ALL` alone, and after the cut it is the one file the
+  folder holds (2.5). Step 18 writes it into the job's record and has `visudo -cf` read
+  it, so a rule visudo refuses refuses while the way in stands. The cut empties the
+  folder as before, then writes the rule as `90-weaver.new`, a name sudo does not read
+  since it holds a dot, has `visudo -cf` read it again, and renames it into place, so
+  the folder never holds a rule visudo did not take. Root's password is locked, so a
+  folder sudo could not parse would leave no way in but the hypervisor's boot menu. A
+  rule refused there refuses after the cut, and the copy is discarded. `check-parts` 2.5
+  reads the file's owner, mode and text, and `visudo -cf`, and reads it `unread` where
+  `visudo` is not on the machine.
+  - **The rule counts only where sudo reads the folder.** `visudo -cf` parses the one
+    file alone, so 2.5 also reads the root's `/etc/sudoers` and wants its last line that
+    is no comment or blank to be the folder's include, `#includedir /etc/sudoers.d` (the
+    `#` there is no comment) or `@includedir`. A rule after it could take the starting
+    account's back, and a line such as `#1000 ALL=(ALL) ALL` is a rule for a numeric
+    user, not a comment. Step 18 reads the same before the cut. Fedora's own file ends
+    so; the build target's is not read here.
+  - **Made by hand,** after the preparing account and its rules are gone, as root:
+
+        printf '%s\n' 'weaver ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/90-weaver.new
+        chmod 0440 /etc/sudoers.d/90-weaver.new \
+            && visudo -cf /etc/sudoers.d/90-weaver.new \
+            && mv /etc/sudoers.d/90-weaver.new /etc/sudoers.d/90-weaver
+
+    Then `sudo -k && sudo -n true` as `weaver`, once its password is changed, asks
+    nothing.
 
 **Guesses in `finish-copy`, each unmeasured** (a live run on a copy measures
 them):
