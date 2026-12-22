@@ -575,6 +575,12 @@ fn the_bare_loop_flushes_to_empty_and_decodes_the_request_once() {
             "answered: the answer",
         ),
         (
+            "a request under a seated prompt, its white space kept",
+            json!({"text": "\n  the request \n", "seated": true, "flush": [341, 340]}),
+            decoded(seated("\n  the request \n")),
+            "answered: the answer",
+        ),
+        (
             "an empty request",
             json!({"text": "", "seated": false, "flush": [0, 0]}),
             decoded(unseeded("")),
@@ -617,7 +623,7 @@ fn the_bare_loop_flushes_to_empty_and_decodes_the_request_once() {
         .collect();
     let (ran, ended_by_end) = run_cases(BARE, &inputs);
     assert_eq!(
-        ended_by_end, 6,
+        ended_by_end, 7,
         "every case but the three refusals ends with an end"
     );
     for ((name, _, asks, answer), (asked, said)) in cases.iter().zip(ran) {
