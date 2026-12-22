@@ -54,6 +54,13 @@ const TABLE: &[(&str, &[&str], &[&str])] = &[
         &["gguf"],
         &["WEAVER_GRANITE_R1_HELDOUT", "WEAVER_VOCAB_GRANITE"],
     ),
+    // The instrument reads the coding baseline's prompts, and the granite
+    // vocabulary under the probe's name where a token count is wanted.
+    (
+        "granite_codebench.rs",
+        &["gguf"],
+        &["WEAVER_G23_PROMPTS", "WEAVER_VOCAB_GRANITE"],
+    ),
     (
         "selection.rs",
         &["gguf"],

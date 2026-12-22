@@ -497,6 +497,7 @@ Process section 6 names the two invocations that reach them.
 | `seam.rs` | none | none |
 | `markers.rs` | `gguf` | `WEAVER_VOCAB_<FAMILY>`, one per registry entry |
 | `granite_heldout.rs` | `gguf` | `WEAVER_GRANITE_R1_HELDOUT`, `WEAVER_VOCAB_GRANITE` |
+| `granite_codebench.rs` | `gguf` | `WEAVER_G23_PROMPTS`, `WEAVER_VOCAB_GRANITE` |
 | `selection.rs` | `gguf` | `WEAVER_ARTIFACT_GEMMA4`, `WEAVER_ARTIFACT_MISTRAL_SMALL`, `WEAVER_ARTIFACT_PHI4`, `WEAVER_ARTIFACT_PHI4_MINI`, `WEAVER_ARTIFACT_SMOLLM2` |
 | `native_loaded.rs` | `cuda` | `WEAVER_ARTIFACT_QWEN25_SAFETENSORS`, `WEAVER_ARTIFACT_QWEN25_32B`, `WEAVER_MEASURE_PACE` |
 | `loaded.rs` | `cuda` and `gguf` | `WEAVER_TEST_GGUF`, `WEAVER_ARTIFACT_QWEN25_SAFETENSORS`, `WEAVER_ARTIFACT_COLUMN_LAYERS`, `WEAVER_ARTIFACT_COLUMN_WIDTH` |
@@ -552,6 +553,12 @@ manifest test therefore checks the shape rather than the roster.
 re-renders the R1 held-out prompts through the granite renderer and compares their
 token ids with the deposit's, so it needs the same artifact `markers.rs` probes, and one
 name for one artifact keeps the two from pointing at different files.
+
+**`granite_codebench.rs` checks the renderer against a stock server's prompts**, the
+coding baseline's, under the same vocabulary name. Its gated test reads no fixture: it
+pins the first prompt from its own text. Its instrument, run with `--ignored`, reads
+the prompts file under `WEAVER_G23_PROMPTS`, fails by name without it, and compares token
+counts only where `WEAVER_VOCAB_GRANITE` is given.
 
 **The two LORA-7 targets share one arm runner**, `tests/lora/fixture.rs`, per
 `weaver-spu-lora-loading-Spec-amendment` section 7. A residency admits once per process
