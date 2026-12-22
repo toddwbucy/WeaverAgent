@@ -14619,10 +14619,11 @@ class RunnerTreeTests(unittest.TestCase):
         alone**: a library with no RUNPATH finds a sibling through the
         interpreter's DT_RPATH, the loader's chain; a name the interpreter's
         RUNPATH already loaded is that object for a library with no path of
-        its own, and for an extension module walked as a dlopen; neither
+        its own, and for an extension module walked as a dlopen; a library
+        two loaders deep finds its need by the first loader's RPATH; none
         refuses, and nothing inside the tree is named. Perturbations: search
-        the needing file's RPATH alone, or skip the already-loaded names, and
-        a case refuses."""
+        the needing file's RPATH alone, skip the already-loaded names, or
+        walk no library found inside the tree, and a case refuses."""
         final = "/opt/weaver/lib/weaver-runner-python"
         for how in ("rpath", "runpath"):
             with self.subTest(interpreter=how):
@@ -14638,6 +14639,20 @@ class RunnerTreeTests(unittest.TestCase):
                 self.assertNotIn("libB", closure)
                 self.assertIn("libc.so.6", closure)
                 shutil.rmtree(staged)
+        # A chain two loaders deep: libA's RPATH finds libD for libC, which
+        # names no path, so libC walked alone as a dlopen finds libD only as
+        # the interpreter's load set holds it, which the tree's libraries
+        # walked inside that set make true.
+        staged = self.staged_tree()
+        (staged / "lib" / "sub").mkdir()
+        (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libA.so.1"], interp=self.interp,
+                                                             runpath="$ORIGIN/../lib"))
+        (staged / "lib" / "libA.so.1").write_bytes(self.elf(needed=["libC.so.1"], rpath="$ORIGIN/sub"))
+        (staged / "lib" / "sub" / "libC.so.1").write_bytes(self.elf(needed=["libD.so.1"], soname="libC.so.1"))
+        (staged / "lib" / "sub" / "libD.so.1").write_bytes(self.elf(needed=["libc.so.6"], soname="libD.so.1"))
+        closure = self.rt.compute_closure(str(staged), (final,))
+        self.assertNotIn("sub/", closure)
+        self.assertIn("libc.so.6", closure)
 
     def test_the_closure_names_every_variant_and_passes_over_another_machine(self):
         """**The CPU picks among a library's glibc-hwcaps variants, so each is
