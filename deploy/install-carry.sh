@@ -330,7 +330,7 @@ plan "install -d $LOOP_DIR (root:root 0755): $LOOP_FILES from the set's loop/ an
 plan "install -d $LOOP_PYCACHE (root:root 0755), empty"
 plan "no loader entry and no ldconfig: library-path = $PREFIX/lib"
 plan "judge the deploy copy against the programs in $PROGRAM_DIRS"
-plan "write $STACK/{worker-binary,spu-binary,gate-binary,shell-binary,coordination-root,library-path,prefix,agent-directory,install-tuple}  (root, 0755 / 0644)"
+plan "write $STACK/{worker-binary,spu-binary,gate-binary,shell-binary,runner-binary,runner-interpreter,coordination-root,library-path,prefix,agent-directory,install-tuple}  (root, 0755 / 0644)"
 if [ -n "$GATE_CON" ]; then
   plan "write $STACK/gate-con-binary = $GATE_CON  (--gate-con), and the install tuple's gate-con line"
 else
@@ -545,6 +545,11 @@ w worker-binary "$PREFIX/bin/worker"
 w spu-binary "$PREFIX/bin/weaver-spu"
 w gate-binary "$PREFIX/bin/weaver-gate"
 w shell-binary "$PREFIX/bin/busybox"
+# The runner's two keys, as bootstrap-stack.sh writes them (weaver-admin-Spec
+# section 9): the set carries the runner among its members, and the pinned
+# interpreter's tree is laid apart from this script.
+w runner-binary "$PREFIX/bin/weaver-runner"
+w runner-interpreter "$PREFIX/lib/weaver-runner-python/bin/python3.10"
 w coordination-root /run
 w library-path "$PREFIX/lib"
 w prefix "$PREFIX"

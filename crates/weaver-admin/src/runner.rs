@@ -210,7 +210,7 @@ pub fn judge_account(
 ) -> Result<Account, String> {
     let Some(found) = found else {
         return Err(format!(
-            "no {name} account for the runner to run as. Run deploy/create-agent.sh"
+            "no {name} account for the runner to run as: an agent that elects the runner is made with deploy/create-agent.sh --runner"
         ));
     };
     if found.uid == 0 {

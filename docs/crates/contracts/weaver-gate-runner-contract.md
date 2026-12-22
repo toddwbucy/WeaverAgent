@@ -380,9 +380,17 @@ Whether the folder is kept across loads or emptied at each load is open (section
 The folder shares its drive with the member's room and the save points, so a request
 that fills it must not fill theirs.
 
-- `create-agent.sh` lays the folder with a project of its own, and sets no limit.
-- `create-agent.sh` refuses to make the folder where its drive offers no project
-  quota, naming the drive.
+- `create-agent.sh` lays the folder, with the account, only for an agent made with its
+  `--runner` (the operator's approval of 2026-12-22), so a drive with no project quota
+  still serves an agent that never runs Python. Admin's load refuses a declaration
+  that elects `run_python` or `write_file` where the account or the folder is absent.
+- `create-agent.sh` lays the folder with a project of its own, the runner account's
+  uid with the inherit flag, and sets no limit.
+- `create-agent.sh --runner` refuses to make the folder where its drive enforces no
+  project quota, naming the drive: only ext4 or XFS mounted `prjquota`, and not XFS
+  mounted `pqnoenforce`, which counts project usage and enforces no limit. The script
+  judges the drive's filesystem and mount options; admin's load judges enforcement
+  itself, from the kernel's quota state, below.
 - At every load admin's start step sets the project's limits of bytes and files from
   the declaration's folder bound (section 4), as root and before the runner stands,
   and reads them back (the planning seat's ruling of 2026-12-19). A folder with no
@@ -775,7 +783,8 @@ Each is a child of this act (R2), after this contract is graded:
   the two tmpfs mounts with `nr_inodes` and refuses each of the runner's ten start
   words by name; and `weaver-admin-Spec` section 9 fixes `runner-interpreter`'s path
   and reads the tree's manifest.
-- `create-agent.sh`: the account, the folder and its project, its refusal where
-  the drive has none, and `-runner` in its name rule.
-- `decommission.sh`: the account and the folder removed with the agent.
+- `create-agent.sh`: the account, the folder and its project with `--runner`, its
+  refusal where the drive has none, and `-runner` in its name rule.
+- `decommission.sh`: the account and the folder removed with the agent, where they
+  stand.
 - `HowToDeployANewAgent.md`, in the code act that lays the account and the folder.

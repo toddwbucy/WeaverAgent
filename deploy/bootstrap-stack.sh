@@ -156,7 +156,7 @@ fi
 admin_bin_dir_plain "$PREFIX/bin" \
   || die "the prefix $PREFIX holds a character outside [A-Za-z0-9/._-], which the weaver-admin service's unit cannot name in ExecStart= unquoted: choose a plain prefix"
 
-MEMBERS="worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service"
+MEMBERS="worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service weaver-runner"
 # **The loop runner's folder and its grant** (weaver-harness-Spec section 2.5,
 # deploy/loop-grant.sh): the runner and the board from loop-runner/, and the
 # grant computed here, as the operator, from the interpreter that stands.
@@ -633,7 +633,7 @@ LOOP_REFUSAL=$(loop_placing_refusal)
 LOOP_GRANT=$(loop_grant "$LOOP_PYTHON" "$LOOP_PYCACHE") || die "the loop runner's grant could not be computed from $LOOP_PYTHON"
 plan "install -d $LOOP_DIR (root:root 0755): $LOOP_FILES and grant (root:root 0644), the grant computed from $(sed -n 's/^interpreter [0-9a-f]* //p' <<<"$LOOP_GRANT")"
 plan "install -d $LOOP_PYCACHE (root:root 0755), empty"
-plan "write $STACK/{worker-binary,spu-binary,gate-binary,shell-binary,coordination-root,library-path,prefix,agent-directory,install-tuple}  (root, 0755 / 0644)"
+plan "write $STACK/{worker-binary,spu-binary,gate-binary,shell-binary,runner-binary,runner-interpreter,coordination-root,library-path,prefix,agent-directory,install-tuple}  (root, 0755 / 0644)"
 if [ -n "$GATE_CON" ]; then
   plan "write $STACK/gate-con-binary = $GATE_CON  (--gate-con)"
 else
@@ -709,6 +709,12 @@ w worker-binary "$PREFIX/bin/worker"
 w spu-binary "$PREFIX/bin/weaver-spu"
 w gate-binary "$PREFIX/bin/weaver-gate"
 w shell-binary "$PREFIX/bin/busybox"
+# **The runner's two keys** (weaver-admin-Spec section 9): its binary, a
+# member, and the pinned interpreter's one file, whose tree is laid apart
+# from this script. Admin requires both only where an agent's tool-set elects
+# run_python or write_file, and judges the interpreter there.
+w runner-binary "$PREFIX/bin/weaver-runner"
+w runner-interpreter "$PREFIX/lib/weaver-runner-python/bin/python3.10"
 w coordination-root /run
 w library-path "$PREFIX/lib"
 w prefix "$PREFIX"
