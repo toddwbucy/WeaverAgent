@@ -607,8 +607,8 @@ fn the_bare_loop_flushes_to_empty_and_decodes_the_request_once() {
             "stopped by the loop",
         ),
         (
-            "a flush that grows the context",
-            json!({"text": "the request", "seated": false, "flush": [3, 5]}),
+            "a flush that grows a seated context",
+            json!({"text": "the request", "seated": true, "flush": [340, 352]}),
             refused.clone(),
             "stopped by the loop",
         ),
