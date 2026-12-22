@@ -336,6 +336,90 @@ impl ProjectQuota for Stood {
     fn enforced(&self, _: BorrowedFd<'_>) -> std::io::Result<bool> {
         self.enforced.map_err(std::io::Error::from)
     }
+
+    fn set_limits(&self, _: BorrowedFd<'_>, _: u32, _: stand::Limits) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn limits(&self, _: BorrowedFd<'_>, _: u32) -> std::io::Result<stand::Limits> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+}
+
+/// A drive that keeps the limits set, for the quota's set and read-back:
+/// `refuses` fails the set, and `skew` adds to the files read back.
+#[derive(Default)]
+struct Drive {
+    set: std::cell::Cell<Option<(u32, stand::Limits)>>,
+    refuses: bool,
+    skew: u64,
+}
+
+impl ProjectQuota for Drive {
+    fn attributes(&self, _: BorrowedFd<'_>) -> std::io::Result<Attributes> {
+        unreachable!("the quota's set reads no attributes")
+    }
+
+    fn enforced(&self, _: BorrowedFd<'_>) -> std::io::Result<bool> {
+        unreachable!("the quota's set reads no enforcement")
+    }
+
+    fn set_limits(
+        &self,
+        _: BorrowedFd<'_>,
+        project: u32,
+        limits: stand::Limits,
+    ) -> std::io::Result<()> {
+        if self.refuses {
+            return Err(std::io::Error::from_raw_os_error(nix::libc::EPERM));
+        }
+        self.set.set(Some((project, limits)));
+        Ok(())
+    }
+
+    fn limits(&self, _: BorrowedFd<'_>, project: u32) -> std::io::Result<stand::Limits> {
+        match self.set.get() {
+            Some((set, limits)) if set == project => Ok(stand::Limits {
+                files: limits.files + self.skew,
+                ..limits
+            }),
+            _ => Err(std::io::Error::from_raw_os_error(nix::libc::ESRCH)),
+        }
+    }
+}
+
+/// **The folder's quota is set and read back** (Spec section 9): the
+/// project's two hard limits are set as the declaration's, read back equal;
+/// a set that fails, or a read-back that differs, refuses naming the folder.
+///
+/// Perturbation: skip the read-back's comparison, and the skewed drive
+/// passes.
+#[test]
+fn the_folder_quota_is_set_and_read_back() {
+    let root = scratch("quota-set");
+    let folder = territory(&root);
+    let limits = stand::Limits {
+        blocks: 8_388_608,
+        files: 100_000,
+    };
+    let drive = Drive::default();
+    assert_eq!(
+        set_folder_quota(&drive, folder.as_fd(), 4242, limits),
+        Ok(())
+    );
+    assert_eq!(drive.set.get(), Some((4242, limits)));
+    let refused = Drive {
+        refuses: true,
+        ..Drive::default()
+    };
+    let why = set_folder_quota(&refused, folder.as_fd(), 4242, limits).unwrap_err();
+    assert!(why.contains("does not set"), "{why}");
+    let skewed = Drive {
+        skew: 1,
+        ..Drive::default()
+    };
+    let why = set_folder_quota(&skewed, folder.as_fd(), 4242, limits).unwrap_err();
+    assert!(why.contains("reads back"), "{why}");
 }
 
 pub(crate) const QUOTA: Stood = Stood {
@@ -505,6 +589,24 @@ fn the_kernel_structures_are_laid_as_the_headers() {
         "accounting alone enforces nothing"
     );
     assert_eq!(qcmd(Q_XGETQSTATV, PRJQUOTA), 0x0058_0802);
+    assert_eq!(qcmd(Q_XGETQUOTA, PRJQUOTA), 0x0058_0302);
+    assert_eq!(qcmd(Q_XSETQLIM, PRJQUOTA), 0x0058_0402);
+    assert_eq!(std::mem::size_of::<FsDiskQuota>(), 112);
+    assert_eq!(std::mem::offset_of!(FsDiskQuota, id), 4);
+    assert_eq!(std::mem::offset_of!(FsDiskQuota, blk_hardlimit), 8);
+    assert_eq!(std::mem::offset_of!(FsDiskQuota, ino_hardlimit), 24);
+    let record = hard_limits(
+        7,
+        stand::Limits {
+            blocks: 3,
+            files: 5,
+        },
+    );
+    assert_eq!(
+        (record.version, record.flags, record.fieldmask, record.id),
+        (1, 2, FS_DQ_BHARD | FS_DQ_IHARD, 7)
+    );
+    assert_eq!((record.blk_hardlimit, record.ino_hardlimit), (3, 5));
 }
 
 /// **The grant carries what the inventory judged** (`weaver-types-Spec`
