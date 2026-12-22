@@ -2076,12 +2076,14 @@ fi
 # bootstrapped before the runner gains `runner-binary`, the member installed
 # above, and `runner-interpreter`, the pinned interpreter's one file, both
 # under the record's prefix, which create-agent.sh copies into each new
-# agent's root. A rollback removes each key this run wrote, as it removes the
-# shell's.
+# agent's root. **Both are derived from the prefix** (review of #882), since
+# admin refuses a runner-binary and a runner-interpreter under two prefixes;
+# bootstrap-stack.sh and install-carry.sh lay the members in <prefix>/bin. A
+# rollback removes each key this run wrote, as it removes the shell's.
 for runner_key in runner-binary runner-interpreter; do
   [ ! -e "$STACK/$runner_key" ] || continue
   case $runner_key in
-    runner-binary) runner_value="$BIN_DIR/weaver-runner" ;;
+    runner-binary) runner_value="$PREFIX/bin/weaver-runner" ;;
     *) runner_value="$PREFIX/lib/weaver-runner-python/bin/python3.10" ;;
   esac
   # Named before the write, so a run that ends part way removes it.

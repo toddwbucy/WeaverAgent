@@ -228,6 +228,104 @@ class ThePlan(unittest.TestCase):
         self.assertIn("removes no connector account", ran.stderr)
         self.assertNotIn("== step 2", ran.stdout)
 
+    def test_the_apply_takes_the_limits_and_the_runner_down_only_where_they_stand(self):
+        # **Steps 9 to 11 of the apply, both ways** (review of #882, the operator's
+        # approval of 2026-12-22): a home the agent's uid marks has its limit set to
+        # none, and a home marked otherwise keeps its own; an agent made with
+        # create-agent.sh's --runner has its runner's limit set to none and its account
+        # and group removed, and one made without it has neither, passed over without
+        # failing. The apply is root's, so its fragment runs here over stand-in tools
+        # that record each call. Perturbations: drop the home's mark comparison, the
+        # runner's limit guard, or the account's or the group's standing check, and a
+        # case below fails.
+        with open(SCRIPT) as f:
+            text = f.read()
+        start = text.index("# ------------------------------------------------------------------ 9, the quota")
+        end = text.index('step "remove the agent\'s folder')
+        fragment = text[start:end].replace('[ -d "$FOLDER" ]', 'test -d "$FOLDER"')
+        prelude = """
+set -uo pipefail
+NAME=a1 APPLY=1 FOLDER=/nonexistent/a1 STEP=8
+ACCOUNTS=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-runner" "weaver-$NAME-relay")
+GROUPS_OF=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-runner" "weaver-$NAME-trace" "weaver-$NAME-admin" "weaver-$NAME-gate")
+step() { :; }
+shown() { :; }
+stop() { echo "STOPPED $*"; exit 1; }
+test() { [ "$1" = -d ] && [ "$2" = "$FOLDER" ] && return 0; command test "$@"; }
+getent() {
+    case " $STANDING " in *" $2 "*) ;; *) return 2 ;; esac
+    case $2 in weaver-a1) echo "$2:x:22000:22000::/:/usr/sbin/nologin" ;; *) echo "$2:x:22001:22001::/:/usr/sbin/nologin" ;; esac
+}
+findmnt() { case "$3" in OPTIONS) echo rw,prjquota ;; TARGET) echo /state ;; esac; }
+lsattr() { echo "$MARK $3"; }
+setquota() { echo "setquota $*"; }
+userdel() { echo "userdel $*"; }
+groupdel() { echo "groupdel $*"; }
+"""
+        agent = "weaver-a1 weaver-a1-state weaver-a1-admin weaver-a1-gate"
+        for made_with, standing, mark in (("--runner", agent + " weaver-a1-runner", "22000"),
+                                          ("no --runner", agent, "22000"),
+                                          ("no cap", agent, "0")):
+            with self.subTest(made_with=made_with):
+                ran = subprocess.run(["bash", "-c", prelude + fragment], capture_output=True, text=True,
+                                     env={**self.env, "STANDING": standing, "MARK": mark})
+                self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                self.assertNotIn("STOPPED", ran.stdout)
+                calls = [l for l in ran.stdout.splitlines() if l.split()[:1] in (["setquota"], ["userdel"], ["groupdel"])]
+                limits = [c for c in calls if c.startswith("setquota")]
+                expected = ["setquota -P 22000 0 0 0 0 /state"] if mark == "22000" else []
+                if mark != "22000":
+                    self.assertIn("the folder carries project 0, not the uid 22000", ran.stdout)
+                if made_with == "--runner":
+                    expected.append("setquota -P 22001 0 0 0 0 /state")
+                    self.assertIn("userdel weaver-a1-runner", calls)
+                    self.assertIn("groupdel weaver-a1-runner", calls)
+                else:
+                    self.assertFalse([c for c in calls if "runner" in c], calls)
+                    self.assertIn("no project quota on /state, or no runner account: no runner limit stands", ran.stdout)
+                self.assertEqual(limits, expected)
+                self.assertIn("userdel -r weaver-a1", calls)
+                self.assertNotIn("userdel weaver-a1-relay", calls)
+
+    def test_a_runner_account_not_of_a_runner_s_shape_refuses_before_anything(self):
+        # **weaver-NAME-runner goes only where it is this agent's runner** (review of
+        # #882): an older agent named a1-runner owns an account of that name, with the
+        # same shell and group as a runner's and its home under the agent directory. A
+        # login shell, a foreign primary group, such a home, or an admin root named
+        # a1-runner refuses before step 2; a runner's shape passes. Perturbations: drop
+        # any one check, and its case passes.
+        self.lay()
+        stubs = os.path.join(self.scratch.name, "stubs")
+        os.makedirs(stubs)
+        own = "weaver-a1:x:5000:5000::/var/lib/weaver-agent/a1/home:/sbin/nologin"
+        cases = (("a runner's", "5001:5001::/nonexistent/weaver-a1-runner:/usr/sbin/nologin", False, 0, None),
+                 ("a login shell", "5001:5001::/nonexistent/weaver-a1-runner:/bin/bash", False, 2, "has the login shell /bin/bash"),
+                 ("a foreign group", "5001:100::/nonexistent/weaver-a1-runner:/usr/sbin/nologin", False, 2, "is not its own group"),
+                 ("an agent's home", "5001:5001::/var/lib/weaver-agent/a1-runner/home:/usr/sbin/nologin", False, 2,
+                  "lies under the agent directory, the shape of an agent's account"),
+                 ("an agent of the name", "5001:5001::/nonexistent/weaver-a1-runner:/usr/sbin/nologin", True, 2,
+                  "is the account of an agent named a1-runner"))
+        for row, runner, root, code, said in cases:
+            with self.subTest(row=row):
+                with open(os.path.join(stubs, "getent"), "w") as f:
+                    f.write('#!/bin/sh\ncase "$1 $2" in\n'
+                            '"passwd weaver-a1") echo "%s" ;;\n'
+                            '"passwd weaver-a1-runner") echo "weaver-a1-runner:x:%s" ;;\n'
+                            '"group weaver-a1-runner") echo "weaver-a1-runner:x:5001:" ;;\n'
+                            '*) exit 2 ;;\nesac\n' % (own, runner))
+                os.chmod(os.path.join(stubs, "getent"), 0o755)
+                other = os.path.join(self.base, "a1-runner")
+                if root:
+                    os.makedirs(other, exist_ok=True)
+                elif os.path.isdir(other):
+                    os.rmdir(other)
+                env = dict(self.env, PATH=stubs + os.pathsep + self.env["PATH"])
+                ran = self.plan("--agent", "a1", "--archive", self.archive, env=env)
+                self.assertEqual(ran.returncode, code, ran.stdout + ran.stderr)
+                if said:
+                    self.assertIn(said, ran.stderr)
+                    self.assertNotIn("== step 2", ran.stdout)
+
     def test_apply_is_roots_and_refused_to_anyone_else_before_it_touches_anything(self):
         if os.geteuid() == 0:
             self.skipTest("run as root, where --apply would act")

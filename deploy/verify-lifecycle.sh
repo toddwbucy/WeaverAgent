@@ -324,9 +324,11 @@ fi
 GATECON=weaver-gatecon
 ADMINCON=weaver-admincon
 ADMIN_ACCOUNT=weaver-admin
-# The runner's account and its group are laid for every agent
-# (weaver-gate-runner-contract section 8), and go at step 9 with the rest.
-ACCOUNTS="$AU $AU-state $AU-runner"
+# The runner's account and its group are laid only by create-agent.sh's
+# --runner (the operator's approval of 2026-12-22), which the throwaway is made
+# without, so it serves on any drive. Their names stay refused at step 1, and
+# step 9 takes them down where they stand.
+ACCOUNTS="$AU $AU-state"
 GROUPS_MADE="$AU $AU-state $AU-runner $AU-admin $AU-gate"
 
 marker_names_agent() { [ -f "$MARKER" ] && grep -qxF "agent = \"$A\"" "$MARKER"; }
@@ -366,7 +368,7 @@ if [ "$CLEANUP" -eq 1 ]; then
 else
   # **The agent is one this run makes**: nothing of it may stand.
   marker_names_agent && die "a marker from an earlier run stands at $MARKER: take that agent down first with --cleanup"
-  for u in $ACCOUNTS; do lookup passwd "$u" && die "the account $u already exists: this script verifies a throwaway agent it creates at step 1"; done
+  for u in $ACCOUNTS "$AU-runner"; do lookup passwd "$u" && die "the account $u already exists: this script verifies a throwaway agent it creates at step 1"; done
   for g in $GROUPS_MADE; do lookup group "$g" && die "the group $g already exists: this script verifies a throwaway agent it creates at step 1"; done
   for p in "$R" "$STAGE" "$F"; do
     { [ -e "$p" ] || [ -L "$p" ]; } && die "$p already exists: this script verifies a throwaway agent it creates at step 1"
@@ -1497,8 +1499,8 @@ step_9() {
   run_line "tar --acls --xattrs -C $F -cpf ${ARCHIVE:-<--archive>}/$AU-territory-<stamp>.tar $AU"
   run_line "tar -C $ADMIN_BASE -cpf ${ARCHIVE:-<--archive>}/$AU-root-<stamp>.tar $A"
   run_line "rm -rf $R $STAGE $RUN_DIR $RUNTIME_DIR"
-  run_line "setquota -P <uid of $AU-runner> 0 0 0 0 <the mount under $F> (the runner's project limits, which admin sets at each load, set to none while its account stands)"
-  run_line "userdel -r $AU; userdel $AU-state; userdel $AU-runner   ($GATECON, $ADMINCON and $ADMIN_ACCOUNT are the box's and stay)"
+  run_line "setquota -P <uid of $AU-runner> 0 0 0 0 <the mount under $F>, where that account stands (the runner's project limits, which admin sets at each load, set to none while its account stands)"
+  run_line "userdel -r $AU; userdel $AU-state; userdel $AU-runner where it stands   ($GATECON, $ADMINCON and $ADMIN_ACCOUNT are the box's and stay)"
   run_line "groupdel $GROUPS_MADE (each that stands)"
   run_line "rm -rf $T; rm -rf $F (the folder, which userdel -r and the line before have emptied)"
   run_line "rm -f $MARKER"
@@ -1565,7 +1567,7 @@ step_9() {
   # the line above the territory, so what stands is the folder, root's.
   if root test -d "$F" && ! root test -L "$F"; then root rm -rf -- "$F"; fi
   expect_show_closed
-  for u in $ACCOUNTS; do expect_eq "the account $u is gone" no "$(lookup passwd "$u" && echo yes || echo no)"; done
+  for u in $ACCOUNTS "$AU-runner"; do expect_eq "the account $u is gone" no "$(lookup passwd "$u" && echo yes || echo no)"; done
   for g in $GROUPS_MADE; do expect_eq "the group $g is gone" no "$(lookup group "$g" && echo yes || echo no)"; done
   # **The box's three accounts are not this agent's** (weaver-admin-Spec
   # section 2): a single agent's take-down leaves them, its memberships going

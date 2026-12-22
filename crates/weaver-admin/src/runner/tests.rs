@@ -259,6 +259,10 @@ fn the_runner_account_is_judged_by_its_shape() {
         ),
         Ok(Account { uid: 990, gid: 990 })
     );
+    // An absent account names the option that lays it (the operator's
+    // approval of 2026-12-22): rerunning create-agent.sh without it lays none.
+    let absent = judge_account(name, None, Some(990), &OTHERS).unwrap_err();
+    assert!(absent.contains("create-agent.sh --runner"), "{absent}");
     for shell in NO_LOGIN_SHELLS {
         assert!(
             judge_account(name, found(990, 990, shell), Some(990), &OTHERS).is_ok(),

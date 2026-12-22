@@ -29,11 +29,13 @@
 #  9. The home's quota limit, where the drive keeps project quotas and the agent's
 #     folder carries the agent's uid as its project, and the runner's project limits,
 #     which admin's load sets on the runner account's uid, where the drive keeps
-#     project quotas.
-# 10. The accounts: weaver-NAME with its home, weaver-NAME-state, weaver-NAME-runner,
-#     and weaver-NAME-relay where it stands.
-# 11. The groups: weaver-NAME, -state, -runner, -admin and -gate, which the gate connector joins
-#     as a supplementary member, so groupdel takes it, and -trace where it stands.
+#     project quotas and that account stands.
+# 10. The accounts: weaver-NAME with its home, weaver-NAME-state, and weaver-NAME-runner
+#     and weaver-NAME-relay where each stands (the runner's only by create-agent.sh's
+#     --runner, the operator's approval of 2026-12-22).
+# 11. The groups: weaver-NAME, -state, -admin and -gate, which the gate connector joins
+#     as a supplementary member, so groupdel takes it, and -runner and -trace where each
+#     stands.
 #     The relay account and the trace group stand only for an agent laid before the
 #     trace streamed to Weaver Web; each is removed by name where it stands and skipped
 #     where it does not, as decommission.sh's sweep takes them.
@@ -147,6 +149,31 @@ HOME_DIR=$FOLDER/home
 if home=$(getent passwd "weaver-$NAME" 2>/dev/null | cut -d: -f6) && [ -n "$home" ] && [[ $FOLDER == /* ]]; then
     [ "$home" = "$HOME_DIR" ] \
         || die "weaver-$NAME's home is $home, not the agent's own $HOME_DIR: userdel -r would remove it, so take this agent down by hand"
+fi
+# **weaver-NAME-runner goes only where it is this agent's runner** (review of #882): an
+# older agent named NAME-runner, laid before the name rule refused the suffix, owns an
+# account of the same name. A runner's account is laid with a no-login shell, its own
+# group as its primary group and no home; an agent's has the same shell and group and
+# its home in its folder under the agent directory. So a runner account whose shell
+# admits a login, whose primary group is not its own, or whose home lies under the
+# agent directory refuses before anything is touched, and so does an admin root named
+# NAME-runner.
+if runner_line=$(getent passwd "weaver-$NAME-runner" 2>/dev/null) && [ -n "$runner_line" ]; then
+    IFS=: read -r _ _ _ runner_gid _ runner_home runner_shell <<<"$runner_line"
+    runner_group=$(getent group "weaver-$NAME-runner" 2>/dev/null | cut -d: -f3)
+    case $runner_shell in
+        /usr/sbin/nologin|/sbin/nologin|/usr/bin/false|/bin/false) ;;
+        *) die "weaver-$NAME-runner has the login shell $runner_shell, not a runner's: it may be another agent's account, so take it down by hand" ;;
+    esac
+    [ -n "$runner_group" ] && [ "$runner_gid" = "$runner_group" ] \
+        || die "weaver-$NAME-runner's primary group (gid $runner_gid) is not its own group weaver-$NAME-runner, not a runner's: take it down by hand"
+    case $AGENT_DIR in
+        /*) case $runner_home in
+                "$AGENT_DIR"/*) die "weaver-$NAME-runner's home $runner_home lies under the agent directory, the shape of an agent's account (an agent named $NAME-runner), not a runner's: take it down by hand" ;;
+            esac ;;
+    esac
+    [ ! -e "$BASE/$NAME-runner" ] \
+        || die "the admin root $BASE/$NAME-runner stands, so weaver-$NAME-runner is the account of an agent named $NAME-runner, not $NAME's runner: take that agent down first"
 fi
 # **No other agent's territory lies inside a folder this take-down removes**, as
 # decommission.sh refuses a target that spans a base: every other root under the admin

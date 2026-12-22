@@ -280,7 +280,9 @@ mapfile -t WEAVER_USERS < <(weaver_names passwd)
 mapfile -t WEAVER_GROUPS < <(weaver_names group)
 # Every account and group the agent's provisioning makes carries one of the
 # reserved suffixes (weaver-admin-Spec section 4), stripped to the agent's name.
-# `-runner` is the runner's account (weaver-gate-runner-contract section 8).
+# `-runner` is the runner's account, which an agent made with create-agent.sh's
+# --runner holds (weaver-gate-runner-contract section 8); an agent made without
+# it has none, and nothing of the runner's is planned for it.
 # The per-agent `-admincon` stays among them for an agent laid with one, and
 # `-relay` and `-trace` for an agent laid before the trace streamed to Weaver
 # Web, so a stray of either is still taken down by name.

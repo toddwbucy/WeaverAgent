@@ -33,7 +33,11 @@
 # this script writes beside it), --turn-context continuous|independent
 # (written only when given, and absent is continuous, #423), --home-quota
 # <size> (a cap on the agent's home as an ext4 project quota, such as 512M,
-# 64G or 2T in binary units, #585; without it the home is not capped), and
+# 64G or 2T in binary units, #585; without it the home is not capped),
+# --runner (the runner's account and folder, for an agent whose declaration
+# elects run_python or write_file, on a drive that enforces project quotas;
+# without it neither is laid and the drive is not judged for the runner, the
+# operator's approval of 2026-12-22), and
 # --root-operator (root runs it, on a single-purpose appliance where root is
 # the operator), and --schema <file> --schema-version <n> --schema-origin
 # <string>, all three or none: the agent's schema, laid once it is admitted,
@@ -105,11 +109,11 @@
 # the operator installs from a root shell (deploy/HowToDeployANewAgent.md section
 # 4), and never opens the gate.
 #
-# **Two accounts and two groups beyond the agent's own**, per
-# weaver-admin-Spec sections 4, 6 and 9: the state member
-# `weaver-<name>-state`, the runner `weaver-<name>-runner` that owns the
-# runner's folder (weaver-gate-runner-contract sections 6 and 8, the
-# operator's ruling of 2026-12-19), the access group `weaver-<name>-admin`
+# **One account and two groups beyond the agent's own, and the runner's with
+# --runner**, per weaver-admin-Spec sections 4, 6 and 9: the state member
+# `weaver-<name>-state`; with --runner, the runner `weaver-<name>-runner` that
+# owns the runner's folder (weaver-gate-runner-contract sections 6 and 8, the
+# operator's rulings of 2026-12-19 and 2026-12-22); the access group `weaver-<name>-admin`
 # that groups the territory's files, and the gate group `weaver-<name>-gate`
 # the gate's door is grouped to. No relay account and no trace group are laid (section 4); a
 # stray of either name, left by an agent laid before the trace streamed to
@@ -217,6 +221,10 @@ unset TURN_CONTEXT
 MAX_TOKENS_PER_TURN=4096
 # **The home's cap is unset until the flag gives it** (#585).
 unset HOME_QUOTA
+# **The runner's parts are laid only for an agent made for the runner** (the
+# operator's approval of 2026-12-22): a plain drive still serves an agent that
+# never runs Python.
+RUNNER=0
 # **The schema: template 1 unless all three options name another.**
 SCHEMA_FILE='' SCHEMA_VERSION='' SCHEMA_ORIGIN='' SCHEMA_GIVEN=0 NO_SCHEMA=0
 while [ $# -gt 0 ]; do
@@ -249,6 +257,7 @@ while [ $# -gt 0 ]; do
     --context-capacity) [ $# -ge 2 ] || die "--context-capacity needs a count of tokens"; CONTEXT_CAPACITY=$2; shift ;;
     --turn-context)     [ $# -ge 2 ] || die "--turn-context needs continuous or independent"; TURN_CONTEXT=$2; shift ;;
     --home-quota)       [ $# -ge 2 ] || die "--home-quota needs a size, such as 64G"; HOME_QUOTA=$2; shift ;;
+    --runner)           RUNNER=1 ;;
     --schema)           [ $# -ge 2 ] || die "--schema needs a path"; SCHEMA_FILE=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
     --schema-version)   [ $# -ge 2 ] || die "--schema-version needs a count"; SCHEMA_VERSION=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
     --schema-origin)    [ $# -ge 2 ] || die "--schema-origin needs a string"; SCHEMA_ORIGIN=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
@@ -861,27 +870,29 @@ fi
 # enforce one** (weaver-gate-runner-contract section 6, weaver-admin-Spec
 # section 9): the folder shares its drive with the state room and the save
 # points, and a request that fills it must not fill theirs. The folder is
-# laid for every agent, whether or not its declaration elects the runner yet,
-# since the declaration is the operator's to edit after this script. The
-# project is the runner account's uid, which admin's load judges, and admin
-# sets its limits at every load: this script sets none. **A drive that counts
-# project usage and enforces no limit refuses as one with none**: ext4
-# mounted prjquota and XFS mounted prjquota enforce; XFS mounted pqnoenforce,
-# and every other drive, refuse, naming the drive. Checked here, before
-# anything is made, by the tools the folder's project needs.
-for tool in chattr repquota findmnt; do
-  command -v "$tool" >/dev/null \
-    || die "the runner's folder is laid under a project quota, which needs $tool on PATH: chattr is e2fsprogs', repquota the quota tools', findmnt util-linux's"
-done
-RUNNER_FSTYPE=$(findmnt -n -o FSTYPE --target "$AGENT_DIR") || die "the filesystem under $AGENT_DIR cannot be read"
-RUNNER_OPTIONS=$(findmnt -n -o OPTIONS --target "$AGENT_DIR") || die "the mount options under $AGENT_DIR cannot be read"
-RUNNER_MOUNT=$(findmnt -n -o TARGET --target "$AGENT_DIR") || die "the mount point under $AGENT_DIR cannot be read"
-case "$RUNNER_FSTYPE" in
-  ext4|xfs)
-    [[ ",$RUNNER_OPTIONS," == *,prjquota,* && ",$RUNNER_OPTIONS," != *,pqnoenforce,* ]] \
-      || die "the runner's folder needs $RUNNER_MOUNT to enforce project quotas, and it is $RUNNER_FSTYPE mounted $RUNNER_OPTIONS: the drive is formatted with project quotas and mounted prjquota (weaver-gate-runner-contract section 6)" ;;
-  *) die "the runner's folder needs a drive that enforces project quotas, ext4 or XFS mounted prjquota, and $AGENT_DIR is on $RUNNER_FSTYPE (weaver-gate-runner-contract section 6)" ;;
-esac
+# laid only with --runner (the operator's approval of 2026-12-22), and without
+# it the drive is not judged for the runner. The project is the runner
+# account's uid, which admin's load judges, and admin sets its limits at every
+# load: this script sets none. **A drive that counts project usage and
+# enforces no limit refuses as one with none**: ext4 mounted prjquota and XFS
+# mounted prjquota enforce; XFS mounted pqnoenforce, and every other drive,
+# refuse, naming the drive. Checked here, before anything is made, by the
+# tools the folder's project needs.
+if [ "$RUNNER" -eq 1 ]; then
+  for tool in chattr repquota findmnt; do
+    command -v "$tool" >/dev/null \
+      || die "--runner lays the runner's folder under a project quota, which needs $tool on PATH: chattr is e2fsprogs', repquota the quota tools', findmnt util-linux's"
+  done
+  RUNNER_FSTYPE=$(findmnt -n -o FSTYPE --target "$AGENT_DIR") || die "the filesystem under $AGENT_DIR cannot be read"
+  RUNNER_OPTIONS=$(findmnt -n -o OPTIONS --target "$AGENT_DIR") || die "the mount options under $AGENT_DIR cannot be read"
+  RUNNER_MOUNT=$(findmnt -n -o TARGET --target "$AGENT_DIR") || die "the mount point under $AGENT_DIR cannot be read"
+  case "$RUNNER_FSTYPE" in
+    ext4|xfs)
+      [[ ",$RUNNER_OPTIONS," == *,prjquota,* && ",$RUNNER_OPTIONS," != *,pqnoenforce,* ]] \
+        || die "--runner needs $RUNNER_MOUNT to enforce project quotas for the runner's folder, and it is $RUNNER_FSTYPE mounted $RUNNER_OPTIONS: the drive is formatted with project quotas and mounted prjquota (weaver-gate-runner-contract section 6)" ;;
+    *) die "--runner needs a drive that enforces project quotas for the runner's folder, ext4 or XFS mounted prjquota, and $AGENT_DIR is on $RUNNER_FSTYPE (weaver-gate-runner-contract section 6)" ;;
+  esac
+fi
 
 # **account_line NAME: the account's passwd line, or nothing where it is
 # absent**; a lookup that cannot answer refuses rather than reading as absence.
@@ -1174,7 +1185,11 @@ box_account_plan() { # box_account_plan LINE: the account's passwd line as read 
 say "plan for agent '$NAME'"
 plan "agent account   $AGENT_USER      (system, nologin, the worker's uid)"
 plan "member account  $MEMBER_USER     (system, nologin, owns the state room, passes the territory by its own group $STATE_GROUP)"
-plan "runner account  $RUNNER_USER    (system, nologin, its own group, owns the runner's folder, in no group of the agent's)"
+if [ "$RUNNER" -eq 1 ]; then
+  plan "runner account  $RUNNER_USER    (--runner: system, nologin, its own group, owns the runner's folder, in no group of the agent's)"
+else
+  plan "runner          none: no --runner, so no runner account or folder; a declaration that elects run_python or write_file refuses at load"
+fi
 plan "access group    $ACCESS_GROUP    (system group: the territory's files', reads and never writes)"
 plan "gate group      $GATE_GROUP     (system group: the gate's door's, which gate-con holds and the agent does not)"
 plan "gate-con        $GATECON_USER  the box's, $(box_account_plan "$GATECON_LINE")"
@@ -1197,7 +1212,9 @@ else
 fi
 plan "territory       $HOME_DIR        root:$STATE_GROUP 0710, passage for the state group alone"
 plan "state room      $STATE_DIR       $MEMBER_USER 0700, which the agent's uid cannot enter"
-plan "runner folder   $RUNNER_FOLDER      $RUNNER_USER 0700, project the runner's uid with the inherit flag, on $RUNNER_MOUNT ($RUNNER_FSTYPE, enforced); no limit set here, admin sets them at every load; refused if the drive already carries the project"
+if [ "$RUNNER" -eq 1 ]; then
+  plan "runner folder   $RUNNER_FOLDER      $RUNNER_USER 0700, project the runner's uid with the inherit flag, on $RUNNER_MOUNT ($RUNNER_FSTYPE, enforced); no limit set here, admin sets them at every load; refused if the drive already carries the project"
+fi
 plan "store           sqlite in memory, its save points in the state room"
 plan "save points     $SAVE_POINTS     root:$ACCESS_GROUP 0750, the published copies and their manifest"
 plan "agent root      $AGENT_ROOT      root 0755, keys 0644, copied from $STACK"
@@ -1561,20 +1578,25 @@ fi
 laying "the account $MEMBER_USER"
 root useradd --system --shell /usr/sbin/nologin --no-create-home --user-group "$MEMBER_USER"
 laid
-# **The runner's account is laid as the member's is**: a system account with
-# no login shell, no home and a group of its own, joining nothing, so its uid
-# and gid are its own (weaver-admin-Spec section 9, which admin's load judges).
-laying "the account $RUNNER_USER"
-root useradd --system --shell /usr/sbin/nologin --no-create-home --user-group "$RUNNER_USER"
-laid
-# **The runner's project must be free on the drive**, as the home's is: the
-# project is the runner's uid, which stands only once its account does. A
-# project the drive already carries with any usage or any limit is another's,
-# or one an earlier agent's runner left, and the run refuses naming it rather
-# than share it.
-RUNNER_PROJECT=$(id -u "$RUNNER_USER")
-[[ "$RUNNER_PROJECT" =~ ^[1-9][0-9]*$ ]] || die "$RUNNER_USER carries no uid a project can take: '$RUNNER_PROJECT'"
-project_free "$RUNNER_PROJECT" "$RUNNER_USER" "$RUNNER_MOUNT" "the runner's folder"
+# **The runner's account is laid as the member's is, with --runner**: a system
+# account with no login shell, no home and a group of its own, joining
+# nothing, so its uid and gid are its own (weaver-admin-Spec section 9, which
+# admin's load judges).
+if [ "$RUNNER" -eq 1 ]; then
+  laying "the account $RUNNER_USER"
+  root useradd --system --shell /usr/sbin/nologin --no-create-home --user-group "$RUNNER_USER"
+  laid
+  # **The runner's project must be free on the drive**, as the home's is: the
+  # project is the runner's uid, which stands only once its account does. A
+  # project the drive already carries with any usage or any limit is another's,
+  # or one an earlier agent's runner left, and the run refuses naming it rather
+  # than share it.
+  RUNNER_PROJECT=$(id -u "$RUNNER_USER")
+  [[ "$RUNNER_PROJECT" =~ ^[1-9][0-9]*$ ]] || die "$RUNNER_USER carries no uid a project can take: '$RUNNER_PROJECT'"
+  project_free "$RUNNER_PROJECT" "$RUNNER_USER" "$RUNNER_MOUNT" "the runner's folder"
+else
+  printf "   no runner account or folder: made without --runner, so a declaration that elects run_python or write_file refuses at load\n"
+fi
 laying "the group $ACCESS_GROUP"
 root groupadd --system "$ACCESS_GROUP"
 laid
@@ -1643,10 +1665,10 @@ if [ -n "${HOME_QUOTA+given}" ]; then
   laid
   printf '   %s capped at %s and %s files: project %s on %s\n' "$AGENT_HOME" "$HOME_QUOTA" "$HOME_QUOTA_INODES" "$HOME_PROJECT" "$QUOTA_MOUNT"
 fi
-printf '   %s uid %s, %s uid %s, %s uid %s, %s uid %s, %s uid %s\n' \
+printf '   %s uid %s, %s uid %s, %s uid %s, %s uid %s\n' \
   "$AGENT_USER" "$(id -u "$AGENT_USER")" "$MEMBER_USER" "$(id -u "$MEMBER_USER")" \
-  "$RUNNER_USER" "$RUNNER_PROJECT" \
   "$GATECON_USER" "$GATECON_UID" "$ADMIN_USER" "$ADMIN_UID"
+[ "$RUNNER" -eq 0 ] || printf '   %s uid %s\n' "$RUNNER_USER" "$RUNNER_PROJECT"
 # **The declaration is rendered again with the uid the gate-con account
 # holds**, and parse-checked again, before it is written.
 DECLARATION_TEXT=$(render_declaration)
@@ -1694,14 +1716,16 @@ root install -d -o root -g "$ACCESS_GROUP" -m 00750 "$SAVE_POINTS"
 # the runner's uid, set by root before anything stands in it, and the inherit
 # flag, so a request's file counts against the folder's quota. No limit is
 # set: admin's start step sets them from the declaration at every load.
-laying "the runner's folder $RUNNER_FOLDER"
-root install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 0700 "$RUNNER_FOLDER"
-laid
-root chattr -p "$RUNNER_PROJECT" "$RUNNER_FOLDER" \
-  || die "$RUNNER_FOLDER could not take project $RUNNER_PROJECT, $RUNNER_USER's uid (chattr)"
-root chattr +P "$RUNNER_FOLDER" \
-  || die "$RUNNER_FOLDER could not take the project inherit flag (chattr)"
-printf '   %s laid, %s 0700, project %s with the inherit flag on %s\n' "$RUNNER_FOLDER" "$RUNNER_USER" "$RUNNER_PROJECT" "$RUNNER_MOUNT"
+if [ "$RUNNER" -eq 1 ]; then
+  laying "the runner's folder $RUNNER_FOLDER"
+  root install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 0700 "$RUNNER_FOLDER"
+  laid
+  root chattr -p "$RUNNER_PROJECT" "$RUNNER_FOLDER" \
+    || die "$RUNNER_FOLDER could not take project $RUNNER_PROJECT, $RUNNER_USER's uid (chattr)"
+  root chattr +P "$RUNNER_FOLDER" \
+    || die "$RUNNER_FOLDER could not take the project inherit flag (chattr)"
+  printf '   %s laid, %s 0700, project %s with the inherit flag on %s\n' "$RUNNER_FOLDER" "$RUNNER_USER" "$RUNNER_PROJECT" "$RUNNER_MOUNT"
+fi
 
 
 say "declaration"
@@ -1781,7 +1805,9 @@ fi
 # contract section 6): it holds no group of the agent's, so it reaches its
 # folder only as admin's start step hands it the folder's descriptor, and no
 # request reaches the state room's door, the declaration or the logs by path.
-if allows "$RUNNER_USER" -x "$HOME_DIR"; then
+if [ "$RUNNER" -eq 0 ]; then
+  :
+elif allows "$RUNNER_USER" -x "$HOME_DIR"; then
   die "THE RUNNER'S UID CAN PASS THE TERRITORY $HOME_DIR: $RUNNER_USER holds a group of the territory's, or its mode is open"
 else
   printf "   the runner's uid cannot pass the territory: it reaches its folder by the start step's descriptor alone\n"
