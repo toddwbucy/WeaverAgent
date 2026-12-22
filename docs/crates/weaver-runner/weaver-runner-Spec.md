@@ -142,35 +142,47 @@ the tar file before it extracts a byte**, since a carried tar file could write o
 the tree, or change a file outside it through a hard link. **The tar file is read once,
 from one copy, by one parser**, so a file changed between the check and the extraction,
 or two tools reading a long name two ways, cannot split what is checked from what is
-laid. In this order, as root:
+laid. The install is `deploy/runner_tree.py install PREFIX TAR TAR_SHA256 MANIFEST
+MANIFEST_SHA256`, which refuses unless it runs as root. `TAR_SHA256` and
+`MANIFEST_SHA256` are the two sha256s the carry names for the tar file and the
+manifest, and the second is the tree's identity. Each refusal exits 1 with one
+`REFUSED:` line. In this order, as root:
 
 1. **The carried tar file is copied into an empty staging folder** beside the tree's
-   place, made root's and `0700` by the install, and the copy's sha256 must equal the
-   one the carry set's manifest names for it. Nothing reads the carried file again.
+   place, made root's and `0700` by the install, and the copy's sha256 must equal
+   `TAR_SHA256`. Nothing reads the carried file again. The manifest is read once, and
+   its sha256 must equal `MANIFEST_SHA256` before it is parsed.
 2. **The copy is parsed once into one member list**, and every member of that list is
    checked against the manifest: its name is a row's path, in the path grammar above;
-   its type is the row's (`dir`, `file` or `link`, with the row's target); it is no hard
-   link, device, FIFO or other type; and no link member stands at a path that is a
+   its type is the row's (`dir`, `file` or `link`, with the row's target), and a
+   directory's or a file's mode is the row's; it is no hard link, device, FIFO or other
+   type; and no link member stands at a path that is a
    prefix of another member's, so nothing is extracted through a link. Every row has
    exactly one member. A member out of these refuses.
 3. **The same member list is extracted from the same copy** into a `tree` folder in the
    staging folder, with no owner kept (every entry root's) and no set-user-id,
    set-group-id or sticky bit kept. Where the install uses Python's `tarfile`, the
    extraction also passes `filter='data'`, a second layer under the check of step 2.
-4. **The staged tree is read again and checked against the manifest**: its rows equal
-   the manifest's exactly, every file's sha256 included, so an extra, missing or changed
-   entry refuses.
+   That filter leaves each directory its default mode, so the install then sets every
+   `dir` row, `0755` by the grammar, and the tree's root to `0755`.
+4. **The staged tree is read again and checked against the manifest**, no link
+   followed: its rows equal the manifest's exactly, every file's sha256 included, so an
+   extra, missing or changed entry refuses, and so does an entry that is not root's or
+   a file that is a hard link.
 5. **The new manifest is written first**, as a temporary beside the manifest's place,
-   whole and synced, before anything standing moves.
+   whole and synced, before anything standing moves, and so is the closure file below,
+   computed from the staged tree.
 6. **The staged tree is put in place.** With no tree standing, `renameat` moves it to
    the tree's path. With one standing, `renameat2` with `RENAME_EXCHANGE` swaps the two
    in one step, since a rename onto a standing folder fails, and the old tree is then
    in the staging folder.
-7. **The temporary manifest is renamed over the old one**, straight after the swap.
-   Where that rename fails, `RENAME_EXCHANGE` swaps the old tree back, or, with none
-   having stood, `renameat` moves the new tree back into the staging folder, so the
-   tree and its manifest never disagree. Only then is the staging folder removed,
-   with the old tree in it.
+7. **The temporary manifest is renamed over the old one**, straight after the swap,
+   and then the temporary closure over the old closure. Where either rename fails,
+   `RENAME_EXCHANGE` swaps the old tree back, or, with none having stood, `renameat`
+   moves the new tree back into the staging folder. A file this step already replaced
+   is restored from a link to the old one, taken in the staging folder before step 6,
+   or removed where none stood. So the tree, its manifest and its closure never
+   disagree. Only then is the staging folder removed, with the old tree in it.
 
 The install runs in the stack's install window, with every agent unloaded
 (`deploy/update-stack.sh`), so no runner starts between steps 6 and 7. A refusal at
@@ -198,8 +210,13 @@ read<TAB><absolute path>
 
 - **The install computes it** by walking `DT_NEEDED` from the interpreter and from every
   ELF file in the tree, transitively, each name resolved as the run box's loader
-  resolves it: the needing file's own `RUNPATH`, then the loader's cache, then its
-  default folders. A name it cannot resolve refuses the install.
+  resolves it: the needing file's own `RUNPATH` (its `RPATH` where it has none), with
+  `$ORIGIN` the needing file's folder as the placed tree will hold it, then the
+  loader's cache (`/etc/ld.so.cache`, glibc's format, the entries of the
+  interpreter's machine), then its default folders. A library found inside the tree is
+  walked and named in no row. The interpreter and every file it reaches are 64-bit
+  little-endian ELF files of one machine, x86_64 or aarch64. A name it cannot resolve
+  refuses the install.
 - Exactly one `exec` row, the ELF loader the interpreter names (`PT_INTERP`).
 - One `read` row per shared library outside the tree, each a regular file named by its
   canonical path, never a directory and never a library root (contract section 8.3).
