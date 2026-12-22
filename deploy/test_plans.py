@@ -7964,10 +7964,12 @@ esac
         9): weaver-runner goes in at 0755, and a record without the runner's
         keys gains runner-binary, the member's path, and runner-interpreter,
         under the record's prefix; a record that names them is left as it is.
-        Both keys are derived from the record's prefix (review of #882), the
-        binary's even where the fixture's worker stands outside <prefix>/bin.
-        Perturbations: drop weaver-runner from MEMBERS, or either key's
-        write, or derive the binary's from the worker's folder, and its
+        The keys are written only where they agree as admin judges them
+        (review of #882): the fixture's own record, whose worker stands
+        outside <prefix>/bin, gains neither and the run says why, and a
+        record whose worker stands in <prefix>/bin gains both, the binary's
+        naming the file the run installed. Perturbations: drop weaver-runner
+        from MEMBERS, or either key's write, or the agreement check, and its
         assertion fails."""
         shutil.rmtree(self.config / "existing")
         (self.root / "installed").mkdir(exist_ok=True)
@@ -7982,7 +7984,24 @@ esac
         runner = [c for c in calls if c[:2] == ["sudo", "install"] and c[-1].endswith("/weaver-runner")]
         self.assertTrue(runner and "0755" in runner[0], calls)
         prefix = self.stack_keys["prefix"]
-        self.assertNotEqual(os.path.dirname(self.stack_keys["worker-binary"]), f"{prefix}/bin")
+        outside = os.path.dirname(self.stack_keys["worker-binary"])
+        self.assertNotEqual(outside, f"{prefix}/bin")
+        self.assertEqual(runner[0][-1], f"{outside}/weaver-runner", calls)
+        for key in ("runner-binary", "runner-interpreter"):
+            self.assertIn(f"the stack record gains no {key}: its worker-binary lies in {outside}, not {prefix}/bin",
+                          result.stdout)
+            self.assertFalse((self.stack / key).exists(), key)
+        # The record of a stack laid as bootstrap-stack.sh lays one.
+        (self.root / "installed" / "bin").mkdir()
+        (self.stack / "worker-binary").write_text(f"{prefix}/bin/worker\n")
+        self.log.unlink(missing_ok=True)
+        shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        calls = self.calls()
+        runner = [c for c in calls if c[:2] == ["sudo", "install"] and c[-1].endswith("/weaver-runner")]
+        self.assertEqual(runner[0][-1] if runner else None, f"{prefix}/bin/weaver-runner", calls)
+        self.assertNotIn("the stack record gains no runner-", result.stdout)
         for key, value in (("runner-binary", f"{prefix}/bin/weaver-runner"),
                            ("runner-interpreter", f"{prefix}/lib/weaver-runner-python/bin/python3.10")):
             self.assertIn(f"the stack record gains {key} = {value}", result.stdout)
@@ -10725,19 +10744,24 @@ esac
         record has no shell-binary, the run writes it, and the stand-in admin
         signals the run's whole process group at the reconcile's validate.
         The exit trap restores: no key remains, and the unchanged busybox
-        stands. Perturbation: drop SHELL_KEY_WRITTEN from the trap's condition
-        and the key stays."""
+        stands. The record names its worker in <prefix>/bin, as
+        bootstrap-stack.sh lays it, so the runner's keys are written too.
+        Perturbation: drop SHELL_KEY_WRITTEN from the trap's condition and
+        the key stays."""
         rule, held = self.window_admin(
             f"if [ \"$1\" = validate ] && [ ! -e '{self.root / 'signalled'}' ]; then "
             f": > '{self.root / 'signalled'}'; "
             "kill -TERM -- -$(ps -o pgid= -p $$ | tr -d ' '); sleep 5; fi\n")
-        installed = self.root / "installed"
+        prefix = self.root / "installed"
+        installed = prefix / "bin"
+        installed.mkdir(parents=True, exist_ok=True)
+        (self.stack / "worker-binary").write_text(str(installed / "worker") + "\n")
         for member in ("worker", "weaver-admin", "weaver-gate",
                        "weaver-spu", "weaver-state", "weaver-loop-launch", "weaver-admin-service", "weaver-runner"):
             installed.joinpath(member).write_text("fixture artifact " + member)
         installed.joinpath("busybox").write_text("fixture busybox")
         installed.joinpath("busybox.applets").write_text("ls\ncat\n")
-        self.install_loop(installed)
+        self.install_loop(prefix)
         self.install_units(installed)
         key = self.stack / "shell-binary"
         self.assertFalse(key.exists())
@@ -10763,20 +10787,25 @@ esac
         build makes and its record names the shell already, so the run writes
         only runner-binary and runner-interpreter, and the stand-in admin
         signals the run's whole process group at the reconcile's validate.
-        The exit trap restores: neither key remains, and the shell's key,
-        which the run found, stands. Perturbation: drop RUNNER_KEYS_WRITTEN
-        from the trap's condition, and both keys stay."""
+        The record names its worker in <prefix>/bin, as bootstrap-stack.sh
+        lays it, since the keys are written only there. The exit trap
+        restores: neither key remains, and the shell's key, which the run
+        found, stands. Perturbation: drop RUNNER_KEYS_WRITTEN from the
+        trap's condition, and both keys stay."""
         rule, held = self.window_admin(
             f"if [ \"$1\" = validate ] && [ ! -e '{self.root / 'signalled'}' ]; then "
             f": > '{self.root / 'signalled'}'; "
             "kill -TERM -- -$(ps -o pgid= -p $$ | tr -d ' '); sleep 5; fi\n")
-        installed = self.root / "installed"
+        prefix = self.root / "installed"
+        installed = prefix / "bin"
+        installed.mkdir(parents=True, exist_ok=True)
+        (self.stack / "worker-binary").write_text(str(installed / "worker") + "\n")
         for member in ("worker", "weaver-admin", "weaver-gate",
                        "weaver-spu", "weaver-state", "weaver-loop-launch", "weaver-admin-service", "weaver-runner"):
             installed.joinpath(member).write_text("fixture artifact " + member)
         installed.joinpath("busybox").write_text("fixture busybox")
         installed.joinpath("busybox.applets").write_text("ls\ncat\n")
-        self.install_loop(installed)
+        self.install_loop(prefix)
         self.install_units(installed)
         shell = self.stack / "shell-binary"
         shell.write_text(str(installed / "busybox") + "\n")

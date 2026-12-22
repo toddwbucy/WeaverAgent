@@ -2074,16 +2074,23 @@ if [ ! -e "$STACK/shell-binary" ]; then
 fi
 # **The stack record names the runner** (weaver-admin-Spec section 9): a box
 # bootstrapped before the runner gains `runner-binary`, the member installed
-# above, and `runner-interpreter`, the pinned interpreter's one file, both
-# under the record's prefix, which create-agent.sh copies into each new
-# agent's root. **Both are derived from the prefix** (review of #882), since
-# admin refuses a runner-binary and a runner-interpreter under two prefixes;
-# bootstrap-stack.sh and install-carry.sh lay the members in <prefix>/bin. A
-# rollback removes each key this run wrote, as it removes the shell's.
+# above, and `runner-interpreter`, the pinned interpreter's one file under
+# the record's prefix, which create-agent.sh copies into each new agent's
+# root. **The two keys are written only where they agree as admin judges
+# them** (review of #882): admin takes runner-binary at <prefix>/bin and the
+# interpreter under that same prefix, so a record whose worker-binary lies
+# outside <prefix>/bin, where the member was just installed, gains neither,
+# and an agent electing the runner there refuses at load, naming the keys.
+# bootstrap-stack.sh and install-carry.sh lay the members in <prefix>/bin.
+# A rollback removes each key this run wrote, as it removes the shell's.
 for runner_key in runner-binary runner-interpreter; do
   [ ! -e "$STACK/$runner_key" ] || continue
+  if [ "$BIN_DIR" != "$PREFIX/bin" ]; then
+    printf '  the stack record gains no %s: its worker-binary lies in %s, not %s/bin, so the runner installed there has no interpreter under one prefix with it, and an agent that elects the runner on this stack refuses at load\n' "$runner_key" "$BIN_DIR" "$PREFIX"
+    continue
+  fi
   case $runner_key in
-    runner-binary) runner_value="$PREFIX/bin/weaver-runner" ;;
+    runner-binary) runner_value="$BIN_DIR/weaver-runner" ;;
     *) runner_value="$PREFIX/lib/weaver-runner-python/bin/python3.10" ;;
   esac
   # Named before the write, so a run that ends part way removes it.
