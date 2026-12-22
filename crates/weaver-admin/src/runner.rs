@@ -58,20 +58,11 @@ pub struct Account {
 /// on the descriptor it was judged on, with its project id.
 #[derive(Debug, Clone)]
 pub struct Judged {
-    #[expect(
-        dead_code,
-        reason = "the start step execs it when it stands the runner, R3.6b"
-    )]
     pub binary: PathBuf,
     pub interpreter: PathBuf,
     pub tree_sha256: String,
     pub account: Account,
-    #[expect(dead_code, reason = "the start step attaches it at /run/work, R3.6b")]
     pub folder: Arc<OwnedFd>,
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the start step sets its quota by quotactl, R3.6b")
-    )]
     pub project: u32,
 }
 

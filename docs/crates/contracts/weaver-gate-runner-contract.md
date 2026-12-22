@@ -460,10 +460,11 @@ stays inside every layer below: measured on 2026-12-19, it was refused a socket,
    and the agent's group's, so the runner and the gate can each write it. The runner's
    own `cgroup.kill` is root's and the agent's group's, so the gate can end the runner
    whole (section 7). The layout is `weaver-admin-Spec` section 6.1's, in R2.
-2. **The mount namespace.** Admin unshares one for the runner, with propagation
-   private, then:
-   1. takes a detached copy of the folder and of `runner/` in the run directory, before
-      anything is mounted over them;
+2. **The mount namespace.** Admin takes a detached copy of the folder and of `runner/`
+   in the run directory by `open_tree`, before anything is mounted over them and before
+   the unshare, since `open_tree` clones only a mount of the caller's own namespace;
+   then unshares one for the runner, with propagation private, then:
+   1. holds the two copies, which the namespace's mounts never cover;
    2. mounts an empty tmpfs on `/run`, makes `/run/work` and `/run/serve` in it, and
       attaches the folder at `/run/work` and `runner/` at `/run/serve`, each
       `noexec,nosuid,nodev`;

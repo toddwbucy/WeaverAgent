@@ -139,8 +139,7 @@ fn userns_the_namespace_and_credentials_are_laid() {
         // over the host's lists after it.
         let line = out
             .lines()
-            .filter(|line| line.contains(target))
-            .last()
+            .rfind(|line| line.contains(target))
             .unwrap_or_else(|| panic!("{target} is mounted: {out}"));
         for flag in ["nosuid", "nodev", "noexec"] {
             assert!(line.contains(flag), "{target} {flag}: {line}");

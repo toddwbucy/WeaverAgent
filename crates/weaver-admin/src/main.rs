@@ -220,6 +220,11 @@ impl ServiceConfig {
         self.territory.join("worker.log")
     }
 
+    /// The runner's standard error, per section 8, beside `worker.log`.
+    fn runner_log(&self) -> PathBuf {
+        self.territory.join("runner.log")
+    }
+
     /// **The owner of what this crate writes in the territory**: this
     /// process's uid, root in production and the suite's own under test, and
     /// the access group, so the logs and the published save points are root's
@@ -1835,6 +1840,83 @@ fn lay_runner_socket_folder(
     )
 }
 
+/// **The runner stood** (Spec section 6, its four parts; section 9, the
+/// quota), where [`stood_runner`] stands one: the folder's quota set from the
+/// declaration and read back, then the fork into `runner/serve/` with the
+/// namespace, the credentials and the vector, then the wait for its line.
+/// Answers whether a runner was forked. Every refusal is
+/// `BoundaryUnverified`, said in `admin.log`; one past the fork first kills
+/// the runner's cgroup.
+fn stand_runner(
+    config: &ServiceConfig,
+    verb: &'static str,
+    inventory: &inventory::Inventory,
+    agent_cgroup: &str,
+    account: &AgentAccount,
+    quota: &impl runner::ProjectQuota,
+) -> Result<bool, LifecycleRefusal> {
+    use std::os::fd::{AsFd, AsRawFd};
+    let Some(judged) = stood_runner(inventory) else {
+        return Ok(false);
+    };
+    let refuse = |why: String| {
+        diag!("weaver-admin: the runner: {why}");
+        record(config, verb, &format!("refused: the runner: {why}"));
+        LifecycleRefusal::BoundaryUnverified
+    };
+    let bounds = weaver_types::RunnerBounds::resolve(inventory.config.runner.as_ref());
+    runner::set_folder_quota(
+        quota,
+        judged.folder.as_fd(),
+        judged.project,
+        runner::stand::limits(&bounds),
+    )
+    .map_err(refuse)?;
+    let runner_cgroup = containment::Cgroup::open(agent_cgroup)
+        .and_then(|agent| agent.child(containment::RUNNER))
+        .map_err(|why| refuse(format!("its cgroup does not open: {why}")))?;
+    let placement = runner_cgroup
+        .child(containment::RUNNER_SERVE)
+        .and_then(|serve| serve.procs_for_placement())
+        .map_err(|why| refuse(format!("its serve/ does not open: {why}")))?;
+    let sockets = runner::spawn::open_sockets(&config.run_directory())
+        .map_err(|why| refuse(format!("its socket folder does not open: {why}")))?;
+    // **A refused `runner.log` leaves the runner standing with standard
+    // error at `/dev/null`**, the refusal named (Spec section 8).
+    let log = match start::open_log(&config.runner_log(), Some(config.file_owner())) {
+        Ok(log) => std::process::Stdio::from(log),
+        Err(refused) => {
+            diag!("weaver-admin: the runner's runner.log is not opened: {refused}");
+            std::process::Stdio::null()
+        }
+    };
+    let mut child = runner::spawn::spawn(runner::spawn::RunnerStart {
+        binary: &judged.binary,
+        vector: runner::stand::vector(&bounds, &judged.interpreter, account.uid),
+        uid: judged.account.uid,
+        gid: judged.account.gid,
+        placement: placement.as_raw_fd(),
+        namespace: runner::spawn::Namespace::new(judged.folder.as_fd(), sockets.as_fd(), &bounds),
+        log,
+    })
+    .map_err(|why| refuse(format!("does not fork: {why}")))?;
+    drop(placement);
+    drop(sockets);
+    let readiness = runner::spawn::wait_ready(&mut child, runner::stand::READINESS);
+    if readiness == runner::stand::Readiness::Ready {
+        record(
+            config,
+            verb,
+            &format!("the runner stands, pid {}", child.id()),
+        );
+        return Ok(true);
+    }
+    // **Either way the start step kills the runner's cgroup** (Spec section
+    // 6, item 4), and the load rolls back.
+    let _ = runner_cgroup.kill();
+    Err(refuse(runner::stand::said(&readiness)))
+}
+
 /// [`grant_shell`]'s judgment, of the values alone: `None` where the shell is
 /// not elected, the judged busybox and the grant where it is.
 fn shell_grant(
@@ -2506,6 +2588,20 @@ fn run_load(
             "weaver-admin: the state member did not stand, so the load does not go on without it"
         );
         return Err(LifecycleRefusal::BindFailed);
+    }
+    // **The runner stands after the state member and before the worker**
+    // (Spec section 6), so it is ready before the gate serves a call. One
+    // that does not stand refuses the load, and the rollback's run end ends
+    // what forked.
+    if stand_runner(
+        config,
+        verb,
+        &inventory,
+        &cgroup.record.path,
+        &account,
+        &runner::Kernel,
+    )? {
+        standing.forked = true;
     }
     let classify = config
         .worker

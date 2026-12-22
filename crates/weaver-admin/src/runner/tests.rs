@@ -349,10 +349,10 @@ impl ProjectQuota for Stood {
 /// A drive that keeps the limits set, for the quota's set and read-back:
 /// `refuses` fails the set, and `skew` adds to the files read back.
 #[derive(Default)]
-struct Drive {
-    set: std::cell::Cell<Option<(u32, stand::Limits)>>,
-    refuses: bool,
-    skew: u64,
+pub(crate) struct Drive {
+    pub(crate) set: std::cell::Cell<Option<(u32, stand::Limits)>>,
+    pub(crate) refuses: bool,
+    pub(crate) skew: u64,
 }
 
 impl ProjectQuota for Drive {

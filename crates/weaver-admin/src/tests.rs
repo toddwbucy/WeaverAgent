@@ -8497,3 +8497,74 @@ fn only_unload_signals_the_runner_before_the_kill() {
         assert_eq!(runner_grace(verb), None, "{verb}");
     }
 }
+
+/// **The runner's stand, up to its fork** (Spec sections 6 and 9): a run
+/// that stands no runner forks nothing; a serving one sets the folder's
+/// quota first, a quota that does not read back refusing
+/// `BoundaryUnverified` before anything is opened, and then opens the
+/// runner's cgroup, whose absence refuses with the quota already set. The
+/// fork and the readiness wait run as root (the root lane, R3.9).
+///
+/// Perturbation: skip the quota's set, and the drive records nothing; stand
+/// a runner for a `Seeding` binding, and the first case forks.
+#[test]
+fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
+    let mut fixture = runner_fixture("stand");
+    grant_runner(
+        &fixture.config,
+        &mut fixture.inventory,
+        &runner::tests::QUOTA,
+        fixture_accounts,
+    )
+    .expect("the runner judges");
+    let account = AgentAccount {
+        uid: 980,
+        gid: nix::unistd::getegid().as_raw(),
+        gate_gid: 982,
+        home: PathBuf::from("/nonexistent/home"),
+    };
+    let absent = "/nonexistent-cgroup/weaver-alpha";
+    let mut seeding = fixture.inventory.clone();
+    seeding.binding = weaver_types::EnterBinding::Seeding {
+        prompt: Some("p".into()),
+        entries: None,
+    };
+    let drive = runner::tests::Drive::default();
+    assert_eq!(
+        stand_runner(&fixture.config, "load", &seeding, absent, &account, &drive),
+        Ok(false)
+    );
+    assert_eq!(drive.set.get(), None, "a seeding run sets no quota");
+    let refused = runner::tests::Drive {
+        skew: 1,
+        ..runner::tests::Drive::default()
+    };
+    assert_eq!(
+        stand_runner(
+            &fixture.config,
+            "load",
+            &fixture.inventory,
+            absent,
+            &account,
+            &refused
+        ),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert_eq!(
+        stand_runner(
+            &fixture.config,
+            "load",
+            &fixture.inventory,
+            absent,
+            &account,
+            &drive
+        ),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    let bounds = weaver_types::RunnerBounds::resolve(None);
+    assert_eq!(
+        drive.set.get(),
+        Some((4242, runner::stand::limits(&bounds))),
+        "the quota is set before the cgroup is opened"
+    );
+}

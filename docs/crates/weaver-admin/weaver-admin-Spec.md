@@ -153,15 +153,20 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
   folder's project id the inventory reads (section 9); and, by system call number
   through `syscall`, `pidfd_open` and `pidfd_send_signal`, for the escalation's pinned
   signal (section 3), the run end's fallback and the runner's signal (section 6.1),
-  `close_range`, for the start step's descriptor sweep before exec (section 6), and
+  `close_range`, for the start step's descriptor sweep before exec (section 6),
   `quotactl_fd`'s `Q_XGETQSTATV` for the project quota's state, for whether the
-  runner's folder's drive enforces project limits (section 9).
+  runner's folder's drive enforces project limits, and its `Q_XSETQLIM` and
+  `Q_XGETQUOTA` for the folder's hard limits, set and read back (section 9), and
+  `open_tree` and `move_mount`, for the runner's namespace (section 6).
 - **The start step's process set-up** (section 6), in the spawn's pre-exec hooks and
   around them: `chdir`, `umask`, `prctl` (no-new-privileges), `setsid`, `signal`,
   `sigemptyset`, `sigprocmask` and `dup2` in `start.rs` (`dup2` and `fcntl` again in
   `main.rs`'s member end), the first three again in the
   seeding spawn (`seed/process.rs`), and `setgroups`, `setresgid` and `setresuid`, the
-  drop to an account (`inventory.rs`).
+  drop to an account (`inventory.rs`); and in the runner's child (`runner/spawn.rs`),
+  `unshare`, `mount`, `mkdir`, `lstat`, `close` and `write` for its namespace and its
+  failed step's name, `prctl`'s `PR_CAPBSET_DROP`, `PR_CAP_AMBIENT`, `PR_SET_SECUREBITS`
+  and `PR_SET_NO_NEW_PRIVS`, and the drop's three calls again.
 - **Descriptors opened and set at the call**: `open`, `openat`, `fchown` and `fchmod`,
   for the logs (section 8) and the start step's files, and
   `fcntl`, for a descriptor's status and close-on-exec flags, `F_DUPFD_CLOEXEC`, and the
@@ -5528,9 +5533,11 @@ a drive that offers no project quota, or one that counts project usage and enfor
 limit (no `FS_QUOTA_PDQ_ENFD`: ext4 mounted without `prjquota`, XFS with `pqnoenforce`)
 refuses the same way. The start step then sets,
 as root and before the runner stands (section 6), the project's hard limits of bytes and
-of files by `quotactl` to the declaration's `folder-bytes` and `folder-files`
-(`weaver-types-Spec` section 2), their defaults where the keys are absent, and reads
-them back. A limit it cannot set, or one that reads back otherwise, refuses the load
+of files by `quotactl_fd`'s `Q_XSETQLIM` to the declaration's `folder-bytes` and
+`folder-files` (`weaver-types-Spec` section 2), their defaults where the keys are
+absent, and reads them back by `Q_XGETQUOTA`. The kernel counts the bytes' limit in
+512-byte blocks, so `folder-bytes` is set as its blocks rounded down, never above the
+bound declared, and read back in blocks. A limit it cannot set, or one that reads back otherwise, refuses the load
 `BoundaryUnverified`, naming the folder. So raising or lowering a bound in the
 declaration takes effect at the next load, and nothing is fixed by hand. Lowering a
 bound below what the folder already holds leaves the folder over its quota: every
