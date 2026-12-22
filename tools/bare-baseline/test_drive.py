@@ -118,7 +118,7 @@ class Driver(unittest.TestCase):
 
     def test_each_task_is_sent_once_as_its_user_text_and_answered_in_the_stock_names(self):
         tasks = [task(1, i) for i in range(4)] + [task(2, 9)]
-        tasks[2]["messages"][0]["content"] = "  naïve ☃\n```\n\tcode\n```\n"
+        tasks[2]["messages"][0]["content"] = "  na\u00efve \u2603\n```\n\tcode\n```\n"
         prompts = self.prompts(tasks)
         self.stub()
         status, lines, said = self.send(prompts)
