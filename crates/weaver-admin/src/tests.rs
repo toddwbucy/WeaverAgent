@@ -8568,6 +8568,54 @@ fn containment_a_forced_left_kills_the_runner_with_no_signal() {
     }
 }
 
+/// **A joined force's conclusion kills the runner with no signal** (Spec 6.1,
+/// the other ends; G3): the force joins an `unload` that ended after `Left`
+/// without concluding, concludes by its own forced `Left`, and the runner
+/// standing in `runner/serve/` ends by `SIGKILL`.
+///
+/// Perturbation: conclude the joined force as graceful, and the runner ends
+/// by `SIGTERM`.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_joined_force_kills_the_runner_with_no_signal() {
+    use std::os::unix::process::ExitStatusExt;
+    let (config, _report, base) = territory_with_one_room_file("cg-join-runner");
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open { run: "r-1".into() }),
+    )
+    .unwrap();
+    let (uid, gid) = (
+        nix::unistd::getuid().as_raw(),
+        nix::unistd::getgid().as_raw(),
+    );
+    let (_scratch, agent) = agent_cgroup_owned_for(
+        &config,
+        "cg-join-runner",
+        "r-1",
+        containment::Owners {
+            uid,
+            gid,
+            runner: Some(containment::RunnerOwner { uid, gid }),
+        },
+    );
+    let mut runner = containment::tests::escaper_in(&agent.child("runner/serve").unwrap());
+    let run = stand_in_holder(&config);
+    let holder = holding_as(&config, "unload");
+    let worker = recording_worker(&config, vec![left_forced()]);
+    let ender = std::thread::spawn(move || {
+        let _ = worker.join();
+        end(run);
+        end(holder);
+    });
+    let answered = unload_within(&config, TEST_UNLOAD_BOUNDS, true);
+    ender.join().unwrap();
+    let ended = runner.wait().ok().and_then(|status| status.signal());
+    assert_eq!(answered, unloaded());
+    assert_eq!(ended, Some(nix::libc::SIGKILL));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// **The runner's stand, up to its fork** (Spec sections 6 and 9): a run
 /// that stands no runner forks nothing; a serving one sets the folder's
 /// quota first, a quota that does not read back refusing
