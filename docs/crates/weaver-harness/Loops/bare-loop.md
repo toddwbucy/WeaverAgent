@@ -13,7 +13,8 @@
 the gate, the worker, the loop relay, the decode seam, the model organ and the trace.
 It does not use state, recall, tools or a prompt of its own. It gives the baseline that
 every other loop is compared against: one request in, one generation out, from an
-empty context.
+empty context. That its prompt is a stock server's for the same request is measured
+for the Granite family alone (2.04), and is not claimed for any other family.
 
 **1.02. Limits.** The loop reads and writes no state, sends no `recall`, `shape`,
 `fullness`, `read`, `write` or `query`, and calls no tool. It sends no sampling, adapter
@@ -58,13 +59,22 @@ nothing seated, the check above is complete.
 - Where nothing is seated: first a message of role `system` with empty text, then the
   `user` message above.
 
-**2.04. Why the empty system message.** A model's chat template can write a system
-turn when the conversation has no system message. The Granite template does this
+**2.04. Why the empty system message.** The Granite template writes an empty system
+turn when the conversation has no system message
 (`crates/weaver-spu/src/family/granite.rs`, the departures it names). The model organ's
-renderer writes only the turns the messages carry. The empty system message makes the
-rendered prompt the template's own, so a reply can be compared with one from a stock
-server given the same request. Where a prompt is seated, its turn is the system turn,
-and the loop adds none.
+renderer writes only the turns the messages carry. So for Granite the empty system
+message makes the rendered prompt the template's own, and a reply can be compared with
+one from a stock server given the same request.
+`crates/weaver-spu/tests/granite_codebench.rs` measures that, prompt by prompt, for
+a coding baseline's prompts. Where a prompt is seated, its turn is the system turn, and
+the loop adds none.
+
+**The loop sends the empty system message for every family, and the match is not
+claimed for any other.** Templates differ where no system message is given. Some write
+a default system text of their own, some write no system turn, and some fold a system
+message into the first user turn. For such a family the bare loop's prompt can differ
+from a stock server's, and a comparison with one must first measure the two renderings,
+as the Granite render check does.
 
 ## 3. What it shows
 

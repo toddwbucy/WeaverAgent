@@ -3,7 +3,8 @@
 added to it. Each pass flushes the context to its identity prefix, then asks one decode
 of the turn's request and ends with that decode as its reply, or with none where it
 halted. Where nothing is seated the request is led by an empty system message, as the
-model's own template leads a conversation that carries no system message. It reads and
+Granite template leads a conversation that carries no system message; that match is
+measured for Granite alone (bare-loop.md 2.04). It reads and
 writes no state, recalls nothing and calls no tool. The pass is refused where the
 flush is not confirmed, where it grew the context, where an unseeded context still
 holds a token, and where a seated context holds none. A seated cut that leaves the
