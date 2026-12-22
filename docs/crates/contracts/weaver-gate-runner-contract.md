@@ -474,12 +474,13 @@ stays inside every layer below: measured on 2026-12-19, it was refused a socket,
       `/run`, the empty `/run` has already removed its target;
    5. mounts a private tmpfs on `/tmp` and on `/dev/shm`, each `noexec,nosuid,nodev`,
       mode `1777`, with its declared size and `nr_inodes=65536` (section 4).
-3. **The credentials.** Admin clears the capability bounding set and the ambient set.
+3. **The credentials.** Admin clears the capability bounding set, the ambient set and,
+   by `capset`, the inheritable set.
    It sets the secure bits `SECBIT_NOROOT` and `SECBIT_NO_CAP_AMBIENT_RAISE`, leaves
    `SECBIT_KEEP_CAPS` off, and locks all three. It then drops to
    `weaver-<agent>-runner`: its own uid, its own group, no supplementary group. The
-   drop clears the permitted and effective sets, the inheritable set is empty, and no
-   later `exec` can raise one.
+   drop clears the permitted and effective sets, the inheritable set is already empty,
+   and no later `exec` can raise one.
 4. **The start.** Admin starts the runner in `serve/` with `PR_SET_NO_NEW_PRIVS` and
    holds a pipe on its standard output (section 8.4). Its standard error is
    `runner.log` in the agent's territory, which admin opens and the runner only

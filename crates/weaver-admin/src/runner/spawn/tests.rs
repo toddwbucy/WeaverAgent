@@ -77,8 +77,12 @@ fn the_readiness_wait_reads_one_line_within_its_bound() {
 /// Run: `unshare --map-root-user --mount <test binary> --ignored --exact
 /// runner::spawn::tests::userns_the_namespace_and_credentials_are_laid`.
 ///
+/// The child raises its inheritable set before the namespace is laid, so
+/// the clearing of it is shown, not assumed.
+///
 /// Perturbation: drop the read-only remount, and the write to `/run`
-/// succeeds; drop the bounding set's clearing, and `CapBnd` reads full.
+/// succeeds; drop the bounding set's clearing, and `CapBnd` reads full;
+/// drop the inheritable set's clearing, and `CapInh` reads `CAP_CHOWN`.
 #[test]
 #[ignore = "runs as root over a user namespace"]
 fn userns_the_namespace_and_credentials_are_laid() {
@@ -115,6 +119,10 @@ fn userns_the_namespace_and_credentials_are_laid() {
     // SAFETY: the two steps are async-signal-safe.
     unsafe {
         command.pre_exec(move || {
+            let (header, mut data) = capget()?;
+            // CAP_CHOWN, capability 0 (`linux/capability.h`).
+            data[0].inheritable |= 1;
+            capset(header, data, b"the instrument's inheritable set")?;
             lay_namespace(&namespace)?;
             clear_capabilities(last_cap)?;
             // `setgroups` is denied in an unprivileged user namespace, so
@@ -156,4 +164,38 @@ fn userns_the_namespace_and_credentials_are_laid() {
         .and_then(|size| size.parse().ok())
         .unwrap();
     assert_eq!(size, 67_108_864, "{out}");
+}
+
+/// **The socket folder is judged on the descriptor that is cloned** (Spec
+/// section 6, step 1): laid as the start step lays it, it opens; another
+/// mode, another owner's, another group's, a link or a file refuses, naming
+/// what it is.
+///
+/// Perturbation: drop the judgment, and the `2770` folder opens.
+#[test]
+fn the_socket_folder_is_judged_as_it_opens() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = crate::runner::tests::scratch("sockets-judged");
+    let (uid, gid) = (
+        nix::unistd::geteuid().as_raw(),
+        nix::unistd::getegid().as_raw(),
+    );
+    let at = root.join(crate::runner::SOCKET_FOLDER);
+    crate::runner::lay_socket_folder(&root, uid, gid).unwrap();
+    assert!(open_sockets(&root, uid, gid).is_ok(), "laid in shape");
+    let why = open_sockets(&root, uid + 1, gid).unwrap_err();
+    assert!(why.contains("not the runner's"), "{why}");
+    let why = open_sockets(&root, uid, gid + 1).unwrap_err();
+    assert!(why.contains("not the runner's"), "{why}");
+    std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o2770)).unwrap();
+    let why = open_sockets(&root, uid, gid).unwrap_err();
+    assert!(why.contains("mode 2770"), "{why}");
+    std::fs::remove_dir(&at).unwrap();
+    let elsewhere = root.join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &at).unwrap();
+    assert!(open_sockets(&root, uid, gid).is_err(), "a link");
+    std::fs::remove_file(&at).unwrap();
+    std::fs::write(&at, b"x").unwrap();
+    assert!(open_sockets(&root, uid, gid).is_err(), "a file");
 }

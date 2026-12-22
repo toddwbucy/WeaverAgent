@@ -284,8 +284,9 @@ pub trait ProjectQuota {
 /// **The folder's quota is set from the declaration and read back** (Spec
 /// section 9), as root before the runner stands: the project's hard limits
 /// of 512-byte blocks, rounded down to the drive's granule, and of files. A
-/// drive whose block size is out of shape, a limit that does not set, or one
-/// that reads back otherwise, refuses, naming the folder.
+/// drive whose block size is out of shape, a limit that rounds to 0, a limit
+/// that does not set, or one that reads back otherwise, refuses, naming the
+/// folder.
 pub(crate) fn set_folder_quota(
     quota: &impl ProjectQuota,
     folder: BorrowedFd<'_>,
@@ -296,6 +297,15 @@ pub(crate) fn set_folder_quota(
         .block_size(folder)
         .map_err(|why| format!("the folder's drive's block size does not read: {why}"))?;
     let limits = stand::limits(bounds, stand::granule(block_size)?);
+    // **A limit of 0 is no limit** to the kernel, so one that rounds to 0
+    // refuses rather than leave the folder unbounded.
+    if limits.blocks == 0 || limits.files == 0 {
+        return Err(format!(
+            "the folder's quota rounds to {} blocks and {} files, and the kernel reads 0 as no \
+             limit",
+            limits.blocks, limits.files
+        ));
+    }
     quota
         .set_limits(folder, project, limits)
         .map_err(|why| format!("the folder's quota of project {project} does not set: {why}"))?;

@@ -167,7 +167,8 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
   drop to an account (`inventory.rs`); and in the runner's child (`runner/spawn.rs`),
   `unshare`, `mount`, `mkdir`, `lstat`, `close` and `write` for its namespace and its
   failed step's name, `prctl`'s `PR_CAPBSET_DROP`, `PR_CAP_AMBIENT`, `PR_SET_SECUREBITS`
-  and `PR_SET_NO_NEW_PRIVS`, and the drop's three calls again.
+  and `PR_SET_NO_NEW_PRIVS`, `capget` and `capset` for the inheritable set, and the
+  drop's three calls again.
 - **Descriptors opened and set at the call**: `open`, `openat`, `fchown` and `fchmod`,
   for the logs (section 8) and the start step's files, and
   `fcntl`, for a descriptor's status and close-on-exec flags, `F_DUPFD_CLOEXEC`, and the
@@ -3161,8 +3162,10 @@ stands none of the four parts below:
    is made afresh, owned by the runner's account and grouped to the agent's own group
    `weaver-<agent>`, mode `2750`, so the socket the runner binds there takes the agent's
    group and only root and the runner's uid can make an entry in it (contract section
-   1). The run end removes it after the agent's cgroup (section 6.1), a rollback's
-   included.
+   1). The start step opens it again for the namespace's copy and judges that
+   descriptor: a directory, no link followed, the runner's, the agent's group, `2750`,
+   any other shape refusing the load `BoundaryUnverified`. The run end removes it after
+   the agent's cgroup (section 6.1), a rollback's included.
 2. **Its cgroup** is made beneath the agent's cgroup (section 6.1), and **the folder's
    quota** is set from the declaration (section 9).
 3. **Its child**, after the fork and as root, places itself in the runner's `serve/`,
@@ -3198,12 +3201,13 @@ stands none of the four parts below:
 Where any step fails, the runner is not stood, its cgroup is killed, and the load rolls
 back naming the step. **The runner is observed, not reaped**, as the state member is:
 it is not this crate's child once the start step ends, its lifetime is the scope's, and
-pid 1 reaps it. **At an unload**, once the worker has answered `Left`, the run end
+pid 1 reaps it. **At an unload** whose leave was directed graceful, once the worker
+has answered `Left`, the run end
 signals the runner `SIGTERM`, so it refuses with `stopping` and exits, waits a grace for
 it to end, and then kills the agent's cgroup, the runner's beneath it, within the
 containment bound (section 6.1, the runner's signal), on the operator's approval of
-2026-12-21. `force-unload`, a rollback and a run end over an ended run (S0d) send no
-signal and take the kill alone.
+2026-12-21. `force-unload`, its forced leave answered `Left` included, a rollback and a
+run end over an ended run (S0d) send no signal and take the kill alone.
 
 **The runtime directory is made by the start step, with its owner and mode stated**:
 `<coordination-root>/weaver-<agent>/`, `/run/weaver-<agent>/` by default, owned by the
@@ -4302,8 +4306,10 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   - **Never lock-free:** the escalation's lock-free phase ends the run lock's holders
     and never writes a cgroup.
   - **The runner's signal** (section 6, on the operator's approval of 2026-12-21), at
-    `unload`'s conclusion of a run that answered `Left` alone, before the kill and where
-    the runner's cgroup stands:
+    `unload`'s conclusion of a run that answered `Left` to a graceful leave alone,
+    before the kill and where the runner's cgroup stands. The leave's direction decides,
+    not the verb `admin.log` names, since a forced leave's conclusion is logged as
+    `unload`'s:
     - **The target:** the run end reads `runner/serve/cgroup.procs` beneath the agent's
       cgroup, opened as the kill's files are, after the record's judgment. It pins each
       pid it lists by `pidfd_open`, reads `serve/` again, and signals `SIGTERM` by
@@ -4313,13 +4319,14 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
       again is skipped, and nothing is refused. No record file is added.
     - **The grace:** the run end then waits on `runner/cgroup.events` for `populated 0`,
       up to 15 seconds, the runner's own containment bound (`weaver-runner-Spec`), so a
-      runner ending a request is not cut short.
+      runner ending a request is not cut short. Where `serve/` listed no pid, nothing
+      was signalled and no grace is waited.
     - **Whatever the wait met, the kill follows**, below. A runner still standing at the
       grace's end is said in `admin.log` with its pids and refuses nothing: the kill
       contains it.
-    - **The other ends send no signal:** `force-unload`, a joined force's conclusion
-      after its escalation, a rollback and a run end over an ended run (S0d) take the
-      kill alone.
+    - **The other ends send no signal:** `force-unload`, its forced leave answered
+      `Left` included, a joined force's conclusion, a rollback and a run end over an
+      ended run (S0d) take the kill alone.
   - **The kill and the removal:** admin writes `cgroup.kill` on `weaver-<agent>/` and
     waits for it to empty. It then removes `run/`, `tools/`, `worker/`, `constituents/`,
     the runner cgroup's `request/`, `serve/` and `runner/` where they stand, and
@@ -5548,7 +5555,10 @@ absent, and reads them back by `Q_XGETQUOTA`. The kernel counts the bytes' limit
 blocks, ext4's quota file in 1024 bytes. So `folder-bytes` is set rounded down to a
 multiple of the drive's block size, as `fstatfs` reads it on the folder, and of 1024
 bytes, never above the bound declared, and reads back as set. A block size that is not
-a power of two of at least 512 bytes refuses the same way. A limit it cannot set, or one that reads back otherwise, refuses the load
+a power of two of at least 512 bytes refuses the same way, and so does a limit that
+rounds to 0 blocks or 0 files, which the kernel reads as no limit; the declaration's
+floors keep both above 0, and the start step does not assume them. A limit it cannot
+set, or one that reads back otherwise, refuses the load
 `BoundaryUnverified`, naming the folder. So raising or lowering a bound in the
 declaration takes effect at the next load, and nothing is fixed by hand. Lowering a
 bound below what the folder already holds leaves the folder over its quota: every

@@ -8,7 +8,7 @@
 use super::stand::{self, Readiness};
 use std::ffi::CString;
 use std::io::Read;
-use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -20,6 +20,60 @@ const PR_CAPBSET_DROP: nix::libc::c_int = 24;
 const PR_SET_SECUREBITS: nix::libc::c_int = 28;
 const PR_CAP_AMBIENT: nix::libc::c_int = 47;
 const PR_CAP_AMBIENT_CLEAR_ALL: nix::libc::c_ulong = 4;
+/// `capget`'s and `capset`'s header version, 64-bit sets in two words
+/// (`linux/capability.h`).
+const LINUX_CAPABILITY_VERSION_3: u32 = 0x2008_0522;
+
+/// `struct __user_cap_header_struct`.
+#[repr(C)]
+pub(crate) struct CapHeader {
+    pub(crate) version: u32,
+    pub(crate) pid: nix::libc::c_int,
+}
+
+/// `struct __user_cap_data_struct`, one of the two words of each set.
+#[repr(C)]
+#[derive(Clone, Copy)]
+pub(crate) struct CapData {
+    pub(crate) effective: u32,
+    pub(crate) permitted: u32,
+    pub(crate) inheritable: u32,
+}
+
+/// The calling thread's three sets, read by `capget`.
+///
+/// # Safety
+/// Async-signal-safe: one system call on stack memory.
+pub(crate) unsafe fn capget() -> std::io::Result<(CapHeader, [CapData; 2])> {
+    let mut header = CapHeader {
+        version: LINUX_CAPABILITY_VERSION_3,
+        pid: 0,
+    };
+    let mut data = [CapData {
+        effective: 0,
+        permitted: 0,
+        inheritable: 0,
+    }; 2];
+    // SAFETY: the header and two data words the kernel's version 3 reads.
+    let answered =
+        unsafe { nix::libc::syscall(nix::libc::SYS_capget, &mut header, data.as_mut_ptr()) };
+    step(answered as nix::libc::c_int, b"capget")?;
+    Ok((header, data))
+}
+
+/// The calling thread's three sets written by `capset`.
+///
+/// # Safety
+/// Async-signal-safe: one system call on stack memory.
+pub(crate) unsafe fn capset(
+    mut header: CapHeader,
+    data: [CapData; 2],
+    name: &'static [u8],
+) -> std::io::Result<()> {
+    // SAFETY: the header and two data words the kernel's version 3 reads.
+    let answered = unsafe { nix::libc::syscall(nix::libc::SYS_capset, &mut header, data.as_ptr()) };
+    step(answered as nix::libc::c_int, name).map(|_| ())
+}
 
 /// **The secure bits of contract section 8.1, step 3**: `SECBIT_NOROOT` and
 /// `SECBIT_NO_CAP_AMBIENT_RAISE` set, `SECBIT_KEEP_CAPS` left off, and the
@@ -221,8 +275,10 @@ pub(crate) unsafe fn lay_namespace(namespace: &Namespace) -> std::io::Result<()>
 }
 
 /// **The capabilities** (contract section 8.1, step 3), in their order:
-/// the bounding set cleared through `last_cap` and the ambient set cleared,
-/// the secure bits set and locked, and no-new-privs.
+/// the bounding set cleared through `last_cap`, the ambient set cleared,
+/// the inheritable set cleared by `capset`, so the sets the runner execs
+/// with are empty and not assumed so, the secure bits set and locked, and
+/// no-new-privs.
 ///
 /// # Safety
 /// For the child between fork and exec: async-signal-safe.
@@ -239,6 +295,11 @@ pub(crate) unsafe fn clear_capabilities(last_cap: u32) -> std::io::Result<()> {
             nix::libc::prctl(PR_CAP_AMBIENT, PR_CAP_AMBIENT_CLEAR_ALL, 0, 0, 0),
             b"the ambient set",
         )?;
+        let (header, mut data) = capget()?;
+        for word in &mut data {
+            word.inheritable = 0;
+        }
+        capset(header, data, b"the inheritable set")?;
         step(
             nix::libc::prctl(
                 PR_SET_SECUREBITS,
@@ -395,10 +456,17 @@ fn exit_status(child: &mut std::process::Child) -> Option<i32> {
     None
 }
 
-/// The socket folder, opened before the fork for its clone: `O_PATH`, a
-/// directory, no link followed.
-pub(crate) fn open_sockets(run_directory: &Path) -> std::io::Result<OwnedFd> {
-    nix::fcntl::open(
+/// **The socket folder, opened before the fork for its clone and judged on
+/// that descriptor** (Spec section 6, step 1): `O_PATH`, a directory, no
+/// link followed, owned by the runner's account, grouped to the agent's
+/// own group, mode `2750`, as [`super::lay_socket_folder`] laid it. Any
+/// other shape answers why, and the stand refuses.
+pub(crate) fn open_sockets(
+    run_directory: &Path,
+    owner: u32,
+    group: u32,
+) -> Result<OwnedFd, String> {
+    let opened = nix::fcntl::open(
         &run_directory.join(super::SOCKET_FOLDER),
         nix::fcntl::OFlag::O_PATH
             | nix::fcntl::OFlag::O_DIRECTORY
@@ -406,7 +474,22 @@ pub(crate) fn open_sockets(run_directory: &Path) -> std::io::Result<OwnedFd> {
             | nix::fcntl::OFlag::O_CLOEXEC,
         nix::sys::stat::Mode::empty(),
     )
-    .map_err(std::io::Error::from)
+    .map_err(|errno| format!("does not open as a directory: {errno}"))?;
+    let stat =
+        nix::sys::stat::fstat(opened.as_fd()).map_err(|errno| format!("does not stat: {errno}"))?;
+    let mode = stat.st_mode & 0o7777;
+    if stat.st_mode & nix::libc::S_IFMT != nix::libc::S_IFDIR
+        || (stat.st_uid, stat.st_gid, mode) != (owner, group, super::SOCKET_FOLDER_MODE)
+    {
+        return Err(format!(
+            "is uid {} group {} mode {mode:o}, not the runner's (uid {owner}) grouped {group} at \
+             {:o}",
+            stat.st_uid,
+            stat.st_gid,
+            super::SOCKET_FOLDER_MODE
+        ));
+    }
+    Ok(opened)
 }
 
 #[cfg(test)]

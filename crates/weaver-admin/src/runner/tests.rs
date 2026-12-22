@@ -418,12 +418,14 @@ impl ProjectQuota for Drive {
 /// project's two hard limits are set as the declaration's, the bytes'
 /// rounded down to the drive's granule, and read back equal on a drive that
 /// rounds up to its block as XFS does, whatever its block size; a set that
-/// fails, a read-back that differs, or a block size out of shape refuses
-/// naming the folder.
+/// fails, a read-back that differs, a block size out of shape, or a limit
+/// that rounds to 0, which the kernel reads as none, refuses naming the
+/// folder.
 ///
 /// Perturbation: set the bytes in 512-byte blocks whatever the drive's
 /// block, and the drives' read-back is larger than the limit set; skip the
-/// read-back's comparison, and the skewed drive passes.
+/// read-back's comparison, and the skewed drive passes; set a zero limit,
+/// and the bound of fewer bytes than a block is set.
 #[test]
 fn the_folder_quota_is_set_and_read_back() {
     let root = scratch("quota-set");
@@ -477,6 +479,15 @@ fn the_folder_quota_is_set_and_read_back() {
     };
     let why = set_folder_quota(&skewed, folder.as_fd(), 4242, &bounds).unwrap_err();
     assert!(why.contains("reads back"), "{why}");
+    for (bytes, files) in [(4095, 100_000), (67_108_864, 0)] {
+        let mut zero = bounds;
+        zero.folder_bytes = bytes;
+        zero.folder_files = files;
+        let drive = Drive::default();
+        let why = set_folder_quota(&drive, folder.as_fd(), 4242, &zero).unwrap_err();
+        assert!(why.contains("0 as no limit"), "{bytes} {files}: {why}");
+        assert_eq!(drive.set.get(), None, "{bytes} {files}: nothing is set");
+    }
 }
 
 pub(crate) const QUOTA: Stood = Stood {

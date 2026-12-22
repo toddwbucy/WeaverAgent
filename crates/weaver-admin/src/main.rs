@@ -1874,8 +1874,9 @@ fn stand_runner(
         .child(containment::RUNNER_SERVE)
         .and_then(|serve| serve.procs_for_placement())
         .map_err(|why| refuse(format!("its serve/ does not open: {why}")))?;
-    let sockets = runner::spawn::open_sockets(&config.run_directory())
-        .map_err(|why| refuse(format!("its socket folder does not open: {why}")))?;
+    let sockets =
+        runner::spawn::open_sockets(&config.run_directory(), judged.account.uid, account.gid)
+            .map_err(|why| refuse(format!("its socket folder {why}")))?;
     // **A refused `runner.log` leaves the runner standing with standard
     // error at `/dev/null`**, the refusal named (Spec section 8).
     let log = match start::open_log(&config.runner_log(), Some(config.file_owner())) {
@@ -2895,7 +2896,15 @@ fn seed_leave_within(
         Ok(left) => {
             let concluded = end_after_left(&run_directory, bounds)
                 .and_then(|()| open_run(config))
-                .and_then(|run| conclude_answered_as(config, verb, run.as_deref(), &left));
+                .and_then(|run| {
+                    conclude_answered_as(
+                        config,
+                        verb,
+                        LeaveDirected::Graceful,
+                        run.as_deref(),
+                        &left,
+                    )
+                });
             match concluded {
                 Ok(_) => Ok(left.save_point),
                 Err(refusal) => {
@@ -3696,20 +3705,25 @@ fn end_agent_cgroup(
 }
 
 /// **The run end of a run that answered `Left`** (6.1, the runner's signal,
-/// on the operator's approval of 2026-12-21): at `unload`'s conclusion the
-/// runner is signalled `SIGTERM` and given [`agent_cgroup::RUNNER_GRACE`]
-/// before the kill; any other verb takes the kill alone.
+/// on the operator's approval of 2026-12-21): at the conclusion of an
+/// `unload` whose leave was directed graceful the runner is signalled
+/// `SIGTERM` and given [`agent_cgroup::RUNNER_GRACE`] before the kill; a
+/// forced leave, a joined force and any other verb take the kill alone.
 fn end_agent_cgroup_after_left(
     config: &ServiceConfig,
     verb: &'static str,
+    directed: LeaveDirected,
     concluding: agent_cgroup::Concluding<'_>,
 ) -> Result<(), LifecycleRefusal> {
-    end_agent_cgroup_with(config, verb, concluding, runner_grace(verb))
+    end_agent_cgroup_with(config, verb, concluding, runner_grace(verb, directed))
 }
 
-/// The grace the runner's signal waits, `unload`'s alone (6.1).
-fn runner_grace(verb: &str) -> Option<std::time::Duration> {
-    (verb == "unload").then_some(agent_cgroup::RUNNER_GRACE)
+/// The grace the runner's signal waits: an `unload`'s graceful leave's
+/// alone (6.1). The leave's direction, not the verb `admin.log` names,
+/// decides, since a forced leave's conclusion is logged as `unload`'s.
+fn runner_grace(verb: &str, directed: LeaveDirected) -> Option<std::time::Duration> {
+    (verb == "unload" && matches!(directed, LeaveDirected::Graceful))
+        .then_some(agent_cgroup::RUNNER_GRACE)
 }
 
 fn end_agent_cgroup_with(
@@ -4317,7 +4331,7 @@ fn wait_after_left(
         return answer;
     }
     end_after_left(&run_directory, bounds)?;
-    conclude_answered(config, run.as_deref(), left)
+    conclude_answered(config, LeaveDirected::Forced, run.as_deref(), left)
 }
 
 /// **Behind the lock, another run's marker is left whole** (Spec 3.0, the
@@ -4451,7 +4465,12 @@ fn leave_within(
             // point left unpublished in the room.
             end_after_left(&run_directory, bounds)?;
             let run = open_run(config)?;
-            return conclude_answered(config, run.as_deref(), &left);
+            return conclude_answered(
+                config,
+                LeaveDirected::of_unload(forced),
+                run.as_deref(),
+                &left,
+            );
         }
         Err(LeaveFault::Refused(LifecycleRefusal::OutOfOrder)) if escalate_out_of_order => {}
         // **A leave refused in S7 concludes as no answer** (3.0, the
@@ -4606,13 +4625,15 @@ fn end_after_left(
 /// the conclusion is idempotent per run. Otherwise the `Left` is classified
 /// by the table's keys, the reported save point published where its row
 /// orders it, and the marker written as its row gives. The rollback's row
-/// is the load's (`roll_back`).
+/// is the load's (`roll_back`). `directed` is the leave's kind as the
+/// caller directed it, which decides the runner's signal (6.1).
 fn conclude_answered(
     config: &ServiceConfig,
+    directed: LeaveDirected,
     run: Option<&str>,
     left: &Left,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
-    conclude_answered_as(config, "unload", run, left)
+    conclude_answered_as(config, "unload", directed, run, left)
 }
 
 /// [`conclude_answered`], `admin.log` naming `verb`: `unload`'s, or `seed`'s
@@ -4620,6 +4641,7 @@ fn conclude_answered(
 fn conclude_answered_as(
     config: &ServiceConfig,
     verb: &'static str,
+    directed: LeaveDirected,
     run: Option<&str>,
     left: &Left,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
@@ -4627,7 +4649,7 @@ fn conclude_answered_as(
     // as the escalation's conclusion does, so this path too passes the run
     // end before it prints.
     let Some(run) = run else {
-        end_agent_cgroup_after_left(config, verb, agent_cgroup::Concluding::Recorded)?;
+        end_agent_cgroup_after_left(config, verb, directed, agent_cgroup::Concluding::Recorded)?;
         return unloaded_by_ladder(config);
     };
     // **The run end comes first, under the lock, the run lock free** (6.1;
@@ -4635,7 +4657,7 @@ fn conclude_answered_as(
     // it made for this run, and a refusal publishes nothing and writes no
     // marker. Where the marker-write rule leaves the marker alone, nothing
     // is published and the answer is the ladder's.
-    end_agent_cgroup_after_left(config, verb, agent_cgroup::Concluding::Run(run))?;
+    end_agent_cgroup_after_left(config, verb, directed, agent_cgroup::Concluding::Run(run))?;
     if !matches!(
         read_marker_or_refuse(config)?,
         Some(save_points::Marker::Open { run: ref open }) if open == run
@@ -5007,7 +5029,7 @@ enum LeaveFault {
 /// **The three leaves admin directs**, each one wire shape: the graceful
 /// unload's, the force's, and a load's rollback, forced by definition. A
 /// rollback that is not forced is never sent, so it cannot be spelled.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum LeaveDirected {
     Graceful,
     Forced,

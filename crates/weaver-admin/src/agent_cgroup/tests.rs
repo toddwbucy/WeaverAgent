@@ -1013,6 +1013,46 @@ fn containment_a_request_is_never_signalled_and_the_kill_follows_the_grace() {
     assert!(scratch.cgroup.child("weaver-alpha").is_err(), "removed");
 }
 
+/// **A `serve/` that lists no pid waits no grace** (6.1, the runner's
+/// signal): with the runner gone and a request standing, nothing is
+/// signalled, the run end does not wait out its grace, and the kill ends the
+/// request.
+///
+/// Perturbation: wait the grace whatever was signalled, and the run end
+/// takes the whole grace.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_an_empty_serve_waits_no_grace() {
+    let (scratch, _dir, fd) = made_with_runner("runner-empty", "run-1");
+    let mut request = escaper_in(&agent(&scratch).unwrap().child("runner/request").unwrap());
+    let started = Instant::now();
+    let ended = run_end(
+        fd.as_fd(),
+        "alpha",
+        Concluding::Run("run-1"),
+        Some(Duration::from_secs(5)),
+        BOUND,
+    );
+    let took = started.elapsed();
+    assert!(
+        matches!(
+            ended,
+            Ok(Ended::Removed {
+                record_removed: true,
+                runner: RunnerSignal::NotSent,
+                ..
+            })
+        ),
+        "{ended:?}"
+    );
+    assert!(
+        took < Duration::from_secs(3),
+        "no grace was waited: {took:?}"
+    );
+    assert_eq!(ended_by(&mut request), Some(nix::libc::SIGKILL));
+    assert!(scratch.cgroup.child("weaver-alpha").is_err(), "removed");
+}
+
 /// **A run end with no grace takes the kill alone** (6.1, the other ends
 /// send no signal): the runner standing in `serve/` ends by `SIGKILL`.
 ///

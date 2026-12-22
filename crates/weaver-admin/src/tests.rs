@@ -2585,6 +2585,7 @@ fn a_closed_marker_is_never_rewritten() {
         for (forced, no_state) in [(true, false), (false, true)] {
             let answered = conclude_answered(
                 &config,
+                LeaveDirected::of_unload(forced),
                 Some("r-1"),
                 &Left {
                     save_point: None,
@@ -2614,6 +2615,7 @@ fn another_runs_open_marker_is_left_alone() {
     save_points::write_marker(&config.root, Some(&theirs)).unwrap();
     let answered = conclude_answered(
         &config,
+        LeaveDirected::Forced,
         Some("r-1"),
         &Left {
             save_point: None,
@@ -5859,6 +5861,25 @@ fn agent_cgroup_for(
     tag: &str,
     run: &str,
 ) -> (containment::tests::ScratchCgroup, containment::Cgroup) {
+    agent_cgroup_owned_for(
+        config,
+        tag,
+        run,
+        (
+            nix::unistd::getuid().as_raw(),
+            nix::unistd::getgid().as_raw(),
+        ),
+    )
+}
+
+/// [`agent_cgroup_for`], its files given to `owners`, the runner's among
+/// them where it names one.
+fn agent_cgroup_owned_for(
+    config: &ServiceConfig,
+    tag: &str,
+    run: &str,
+    owners: impl Into<containment::Owners>,
+) -> (containment::tests::ScratchCgroup, containment::Cgroup) {
     use std::os::fd::AsFd;
     let scratch = containment::tests::ScratchCgroup::new(tag);
     containment::tests::mark_delegated(&scratch.cgroup);
@@ -5868,10 +5889,7 @@ fn agent_cgroup_for(
         run_directory.as_fd(),
         &config.agent,
         run,
-        (
-            nix::unistd::getuid().as_raw(),
-            nix::unistd::getgid().as_raw(),
-        ),
+        owners,
         nix::unistd::getuid().as_raw(),
     )
     .expect("the agent's cgroup is made");
@@ -5937,7 +5955,7 @@ fn containment_a_conclusion_never_ends_another_loads_cgroup() {
         forced: true,
         no_state: false,
     };
-    match conclude_answered(&config, Some("r-1"), &left) {
+    match conclude_answered(&config, LeaveDirected::Forced, Some("r-1"), &left) {
         Ok(LifecycleAnswer::InTransition { constituents }) => {
             assert!(constituents.contains(&stray.id()), "{constituents:?}");
         }
@@ -6077,7 +6095,10 @@ fn containment_a_left_no_marker_names_still_passes_the_run_end() {
         forced: true,
         no_state: false,
     };
-    assert_eq!(conclude_answered(&config, None, &left), unloaded());
+    assert_eq!(
+        conclude_answered(&config, LeaveDirected::Forced, None, &left),
+        unloaded()
+    );
     assert!(stray.wait().is_ok(), "the stray is ended");
     assert!(
         scratch
@@ -8476,25 +8497,74 @@ fn check_model_parses_as_its_line_alone() {
     );
 }
 
-/// **Only `unload`'s conclusion signals the runner** (Spec 6.1, the runner's
-/// signal, on the operator's approval of 2026-12-21): its grace is the
-/// runner's own 15 s bound, and `force-unload` and `seed` take the kill
-/// alone.
+/// **Only an `unload`'s graceful leave signals the runner** (Spec 6.1, the
+/// runner's signal, on the operator's approval of 2026-12-21): its grace is
+/// the runner's own 15 s bound; a forced leave, though its conclusion is
+/// logged as `unload`'s, and `force-unload` and `seed` take the kill alone.
 ///
 /// Perturbation: grant a grace to every verb, and `force-unload`'s
-/// assertion fails.
+/// assertion fails; key it on the verb alone, and the forced leave's does.
 #[test]
 fn only_unload_signals_the_runner_before_the_kill() {
     assert_eq!(
-        runner_grace("unload"),
+        runner_grace("unload", LeaveDirected::Graceful),
         Some(std::time::Duration::from_secs(15))
     );
     assert_eq!(
         agent_cgroup::RUNNER_GRACE,
         std::time::Duration::from_secs(15)
     );
+    assert_eq!(runner_grace("unload", LeaveDirected::Forced), None);
     for verb in ["force-unload", "seed", "load"] {
-        assert_eq!(runner_grace(verb), None, "{verb}");
+        for directed in [LeaveDirected::Graceful, LeaveDirected::Forced] {
+            assert_eq!(runner_grace(verb, directed), None, "{verb} {directed:?}");
+        }
+    }
+}
+
+/// **A force-unload answered `Left` kills the runner with no signal, and an
+/// unload's graceful `Left` signals it first** (Spec 6, at an unload; 6.1,
+/// the runner's signal, G3): the verb's own leave, answered by a stand-in
+/// worker, concludes the run, and the runner standing in `runner/serve/`
+/// ends by `SIGKILL` under the force and by `SIGTERM` under the unload.
+///
+/// Perturbation: conclude the forced leave as graceful, and the force's
+/// runner ends by `SIGTERM`.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_forced_left_kills_the_runner_with_no_signal() {
+    for (forced, by) in [(true, nix::libc::SIGKILL), (false, nix::libc::SIGTERM)] {
+        use std::os::unix::process::ExitStatusExt;
+        let tag = format!("cg-left-{forced}");
+        let (config, _report, base) = territory_with_one_room_file(&tag);
+        let (uid, gid) = (
+            nix::unistd::getuid().as_raw(),
+            nix::unistd::getgid().as_raw(),
+        );
+        let (_scratch, agent) = agent_cgroup_owned_for(
+            &config,
+            &tag,
+            "r-1",
+            containment::Owners {
+                uid,
+                gid,
+                runner: Some(containment::RunnerOwner { uid, gid }),
+            },
+        );
+        let mut runner = containment::tests::escaper_in(&agent.child("runner/serve").unwrap());
+        let answered = concluded_by(
+            &config,
+            forced,
+            LifecycleAnswer::Left {
+                save_point: None,
+                forced,
+                no_state: true,
+            },
+        );
+        let ended = runner.wait().ok().and_then(|status| status.signal());
+        assert!(answered.is_ok(), "forced {forced}: {answered:?}");
+        assert_eq!(ended, Some(by), "forced {forced}");
+        let _ = std::fs::remove_dir_all(&base);
     }
 }
 

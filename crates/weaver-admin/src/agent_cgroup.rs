@@ -636,7 +636,9 @@ pub fn run_end(
 /// confirmed still listed ([`Cgroup::signal_listed`]), then up to `grace`
 /// on `runner/cgroup.events` for `populated 0`. No runner's cgroup standing
 /// beneath the agent's sends nothing; one that does not open is left to the
-/// kill, which contains it.
+/// kill, which contains it. **A `serve/` that lists no pid waits no grace**:
+/// nothing was signalled that could end within it, so the kill follows at
+/// once.
 pub(crate) fn signal_runner(agent: &Cgroup, grace: Duration) -> RunnerSignal {
     let Ok(runner) = agent.child(containment::RUNNER) else {
         return RunnerSignal::NotSent;
@@ -645,6 +647,9 @@ pub(crate) fn signal_runner(agent: &Cgroup, grace: Duration) -> RunnerSignal {
         return RunnerSignal::NotSent;
     };
     let signalled = serve.signal_listed(nix::libc::SIGTERM);
+    if signalled.is_empty() {
+        return RunnerSignal::NotSent;
+    }
     if runner.wait_emptied(grace) {
         RunnerSignal::Ended { signalled }
     } else {

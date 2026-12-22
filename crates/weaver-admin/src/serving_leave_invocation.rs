@@ -376,10 +376,16 @@ fn end_run(
     crate::end_after_left(&config.run_directory(), bounds)?;
     let concluding = agent_cgroup::Concluding::Run(&run.0);
     if left {
-        crate::end_agent_cgroup_after_left(config, verb, concluding)
+        crate::end_agent_cgroup_after_left(config, verb, directed_of(verb), concluding)
     } else {
         crate::end_agent_cgroup(config, verb, concluding)
     }
+}
+
+/// The leave this invocation directed, by the verb [`crate::verb_of`] named
+/// from its `forced`: the serving path names each leave by its own verb.
+fn directed_of(verb: &str) -> crate::LeaveDirected {
+    crate::LeaveDirected::of_unload(verb != "unload")
 }
 
 fn conclude(
@@ -400,6 +406,7 @@ fn conclude(
         crate::end_agent_cgroup_after_left(
             config,
             leave.verb(),
+            directed_of(leave.verb()),
             agent_cgroup::Concluding::Run(&run.0),
         )
         .map_err(Fault::Admission)?;
