@@ -1,0 +1,102 @@
+# The bare harness baseline's driver
+
+`drive.py` sends a coding benchmark's prompts through a loaded agent's gate, one task
+per turn, and writes one reply line per task in the field names a stock llama-server
+run's scorer reads. The baseline compares the two runs' replies on the same model.
+Standard library alone; it links nothing of the agent and speaks only the gate's
+one-line wire (`weaver-gate-world-contract`), as `deploy/turn.py` does.
+
+## What the agent runs
+
+- **The bare loop**, `loop-runner/library/bare.py` (`Loops/bare-loop.md`), laid through
+  admin's `install-loop`, with **nothing seated**. Each turn then starts from an empty
+  context, and the loop leads the request with an empty system message, as the model's
+  template leads a conversation that carries none.
+- **The declaration's tunables:** `temperature` 0 (argmax), `repetition-penalty` 1.0,
+  `context-capacity` the stock run's context, and `max-tokens-per-turn` the stock run's
+  `n_predict`. The driver cannot see the cap: it records `--budget` on every line, and
+  the run's record holds the declaration.
+- **Thinking off only.** The SPU's granite family has one generation opener, thinking
+  off, so `send` refuses a configuration rendered with thinking on.
+
+## The prompts file
+
+One JSON line per configuration and task, as the stock run wrote it: `config`,
+`task_id`, `thinking`, the `messages` it sent (exactly one `user` message), the rendered
+`prompt`, its `prompt_sha256` and the server's `n_prompt`. `send` sends the user
+message's text unchanged. `crates/weaver-spu/tests/granite_codebench.rs` checks, from
+the same file, that the SPU renders the bare loop's delta as the server rendered the
+prompt.
+
+## Running it
+
+The gate admits the gate-con account. That account cannot traverse a checkout in the
+operator's home, so the source goes on standard input, and the prompts file and any
+done file must be readable by it. The driver writes no file: the operator's shell
+appends its standard output to the card's file.
+
+```bash
+sudo -n -u weaver-gatecon python3 -I - send <agent> --prompts <prompts.jsonl> \
+    --config 1 --budget 1024 --card 0 --share 0/2 --done <replies.card0.jsonl> \
+    < tools/bare-baseline/drive.py >> <replies.card0.jsonl>
+```
+
+- `--share K/M` keeps task i, in the configuration's file order, where i mod M is K:
+  the stock run gave task i to card i mod 2. Each card's agent gets its own `send`.
+- `--done FILE`, which may repeat, names reply files already written. Their tasks are
+  not sent again, so a stopped run resumes with the same command. A file that does not
+  exist yet is no error.
+- `--context N` (default 8192): a task whose `n_prompt` plus `--budget` passes it is
+  written unsent with reason `too_long`, as the stock run's client does.
+- `--bound SECONDS` (default 3600): a turn that does not answer in time stops the run
+  with status 3, and its task has no line. The turn may still be running in the agent,
+  so read the agent's state before resuming. A trace buffer held full stops turns this
+  way (`weaver-admin-operator-contract` section 8.5.2).
+- `--socket PATH` names the gate's socket in place of the one under the agent's
+  coordination root. The tests use it.
+
+Then merge the card files into the scorer's `replies.jsonl`:
+
+```bash
+python3 -I tools/bare-baseline/drive.py merge --prompts <prompts.jsonl> --config 1 \
+    <replies.card0.jsonl> <replies.card1.jsonl> > <replies.jsonl>
+```
+
+`merge` refuses unless the files hold every task of the configuration exactly once.
+
+## A reply line
+
+Sorted keys, one object per line:
+
+- `task_id`, `config`, `card`, `budget`, and the prompts file's `prompt_sha256`.
+- `content`: the gate's `answered` text. `answer` is the same text, since thinking is
+  off. `thinking_chars` is 0.
+- `reason`: null for an answer that reached the model's own end; `stop_limit` where the
+  gate says `finish` `length`; `stop_capacity` where it says `capacity`; `empty` for an
+  answer of white space alone; `too_long` for a task not sent; and `gate_ended`,
+  `gate_stopped` or `gate_refused` for a close that carries no answer.
+- `stop_type` (`eos`, `limit`, `capacity`, or null where nothing was answered),
+  `truncated` (the gate named a `finish`), and `failed`: true where there is no answer
+  to score.
+- `gate`: the gate's close without its text (`kind`, `run`, `turn`, and `finish` or
+  `reason` where present), so a line joins the agent's record by run and turn.
+- `wall_seconds`: from the connect to the answer, as the driver measured it.
+
+The stock run's scorer reads `task_id`, `answer` and `reason`. A cut answer is scored
+from what it holds. An empty answer scores as no reply.
+
+## Exit status
+
+0 when every task of the share has its line; 1 when the gate cannot be reached, closes
+without an answer, or answers with a line that is no close; 2 for a usage or input
+error, before anything is sent; 3 when a turn passes `--bound`. Lines already written
+stand in every case.
+
+## Tests
+
+```bash
+python3 -I -B tools/bare-baseline/test_drive.py
+```
+
+They run `drive.py` as invoked against a stub gate, a Unix socket in a private
+temporary folder. They need no agent and reach no privileged program.

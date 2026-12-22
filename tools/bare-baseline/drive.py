@@ -1,0 +1,348 @@
+#!/usr/bin/env python3
+"""The bare harness baseline's driver: a benchmark's prompts through a loaded agent's
+gate, one task per turn, one reply line per task.
+
+    drive.py send <agent> --prompts FILE --config N --budget N --card K --share K/M
+                  [--done FILE ...] [--context N] [--bound SECONDS] [--socket PATH]
+    drive.py merge --prompts FILE --config N REPLIES ...
+
+**send** reads the prompts file (one JSON line per configuration and task, with the
+`messages` the stock server was sent and its `n_prompt`), takes the lines of one
+configuration in file order, and keeps task i where i mod M is K. For each task not yet
+in a `--done` file it sends the one user message's text through the gate, as
+`deploy/turn.py` does, and writes one reply line to standard output when the gate
+answers. The operator's shell appends it to the card's file, so the driver writes no
+file, and a stopped run resumes by naming that file in `--done`.
+
+The agent runs the bare loop (`docs/crates/weaver-harness/Loops/bare-loop.md`) with
+nothing seated, and its declaration's `max-tokens-per-turn` is `--budget`. The driver
+cannot see that cap; it records `--budget` on every line, and the run's record holds
+the declaration.
+
+The gate admits by the dialer's uid. For an agent `deploy/create-agent.sh` lays, that
+is the gate-con account, which cannot traverse a checkout in the operator's home, so
+the source goes on standard input and the prompts and done files must be readable by
+that account:
+
+    sudo -n -u weaver-gatecon python3 -I - send <agent> ... < tools/bare-baseline/drive.py >> replies.card0.jsonl
+
+**merge** reads the card files, checks that together they hold every task of the
+configuration exactly once, and writes them to standard output sorted by `task_id`:
+the `replies.jsonl` the stock run's scorer reads.
+
+Exit status: 0 when every task has its line; 1 when the gate cannot be reached or
+closes without an answer; 2 for a usage or input error, before anything is sent; 3
+when a turn does not answer within `--bound` seconds. Lines already written stand in
+every case.
+"""
+import json
+import os
+import socket
+import sys
+import time
+
+# The gate's line bound (weaver-gate-Spec section 4), as deploy/turn.py holds it.
+LINE_BOUND = 48_894
+
+# The configurations of the stock run whose prompts the SPU can serve: thinking off.
+THINKING_OFF = {1, 3, 5}
+
+# A gate close's kinds (weaver-gate-world-contract section 3).
+KINDS = {"answered", "ended", "stopped", "refused"}
+
+
+class Usage(Exception):
+    """A usage or input error: nothing was sent."""
+
+
+def fail(message, status):
+    print(message, file=sys.stderr)
+    return status
+
+
+def options(args, multiple=()):
+    """--name value pairs, and the arguments that are not options. A name in multiple
+    may repeat and gives a list."""
+    named, rest = {}, []
+    index = 0
+    while index < len(args):
+        arg = args[index]
+        if arg.startswith("--"):
+            if index + 1 >= len(args):
+                raise Usage("%s needs a value" % arg)
+            name, value = arg[2:], args[index + 1]
+            if name in multiple:
+                named.setdefault(name, []).append(value)
+            elif name in named:
+                raise Usage("%s is given twice" % arg)
+            else:
+                named[name] = value
+            index += 2
+        else:
+            rest.append(arg)
+            index += 1
+    return named, rest
+
+
+def integer(named, name, default=None, least=0):
+    if name not in named:
+        if default is None:
+            raise Usage("--%s is required" % name)
+        return default
+    value = named[name]
+    if not value.isascii() or not value.isdigit() or int(value) < least:
+        raise Usage("--%s must be an integer of at least %d, not %r" % (name, least, value))
+    return int(value)
+
+
+def read_lines(path):
+    """The JSON lines of a file, each an object."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            text = f.read()
+    except OSError as e:
+        raise Usage("cannot read %s: %s" % (path, e.strerror or e))
+    lines = []
+    for number, line in enumerate(text.splitlines(), 1):
+        if not line.strip():
+            continue
+        try:
+            value = json.loads(line)
+        except ValueError:
+            raise Usage("%s line %d is not JSON" % (path, number))
+        if not isinstance(value, dict):
+            raise Usage("%s line %d is not an object" % (path, number))
+        lines.append(value)
+    return lines
+
+
+def tasks_of(prompts, config):
+    """The configuration's lines in file order, each checked to carry one user message."""
+    chosen = [line for line in prompts if line.get("config") == config]
+    if not chosen:
+        raise Usage("the prompts file holds no line of configuration %d" % config)
+    seen = set()
+    for line in chosen:
+        task = line.get("task_id")
+        if not isinstance(task, str) or task in seen:
+            raise Usage("configuration %d names task %r twice or not at all" % (config, task))
+        seen.add(task)
+        messages = line.get("messages")
+        if (not isinstance(messages, list) or len(messages) != 1
+                or not isinstance(messages[0], dict) or messages[0].get("role") != "user"
+                or not isinstance(messages[0].get("content"), str)):
+            raise Usage("%s: the line does not carry exactly one user message" % task)
+    return chosen
+
+
+def gate_path(agent):
+    """The gate's socket under the agent's coordination root, read as deploy/turn.py
+    reads it."""
+    base = os.environ.get("WEAVER_ADMIN_CONFIG") or "/etc/weaver/admin"
+    path = os.path.join(base, agent, "coordination-root")
+    try:
+        with open(path, encoding="utf-8") as f:
+            root = f.read().strip()
+    except OSError as e:
+        raise Usage("cannot read %s: %s" % (path, e.strerror or e))
+    if not root:
+        raise Usage("%s names no directory" % path)
+    return os.path.join(root, "weaver.run", agent, "gate", "gate.sock")
+
+
+class Unanswered(Exception):
+    """The gate could not be reached or closed without an answer."""
+
+
+class Overdue(Exception):
+    """No answer within the bound."""
+
+
+def ask(path, line, bound):
+    """One request line to the gate, its answer line back, and the seconds taken."""
+    started = time.monotonic()
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.settimeout(bound)
+        try:
+            s.connect(path)
+        except (FileNotFoundError, ConnectionRefusedError):
+            raise Unanswered("no gate at %s: is the agent loaded?" % path)
+        except PermissionError:
+            raise Unanswered("refused at %s: this uid does not hold the gate's group" % path)
+        try:
+            s.sendall(line + b"\n")
+            answer = s.makefile("rb").readline()
+        except socket.timeout:
+            raise Overdue("no answer within %d seconds" % bound)
+        except (BrokenPipeError, ConnectionResetError):
+            answer = b""
+    if not answer.endswith(b"\n"):
+        raise Unanswered("the gate closed without an answer: this uid may not be in the "
+                         "declaration's allowed-uids")
+    return answer, time.monotonic() - started
+
+
+def reply_line(task, answer, seconds, card, budget, config):
+    """The reply line for one task from the gate's answer, in the stock run's field names.
+    A cut answer is still scored from what it holds; a close that carries no answer
+    gives an empty answer, which the scorer reads as no reply."""
+    try:
+        close = json.loads(answer)
+    except ValueError:
+        close = None
+    if not isinstance(close, dict) or close.get("kind") not in KINDS:
+        raise Unanswered("the gate's answer is not a close: %r" % answer[:200])
+    kind = close["kind"]
+    text = close.get("text") if kind == "answered" else None
+    finish = close.get("finish")
+    if kind == "answered" and not isinstance(text, str):
+        raise Unanswered("an answered close carries no text: %r" % answer[:200])
+    if kind != "answered":
+        reason, stop_type = "gate_" + kind, None
+    elif finish == "length":
+        reason, stop_type = "stop_limit", "limit"
+    elif finish == "capacity":
+        reason, stop_type = "stop_capacity", "capacity"
+    elif finish is None:
+        reason, stop_type = (None if text.strip() else "empty"), "eos"
+    else:
+        raise Unanswered("an answered close names an unknown finish: %r" % finish)
+    if reason in ("stop_limit", "stop_capacity") and not text.strip():
+        reason = "empty"
+    return {
+        "answer": text or "",
+        "budget": budget,
+        "card": card,
+        "config": config,
+        "content": text or "",
+        "failed": kind != "answered" or reason == "empty",
+        "gate": {key: close[key] for key in sorted(close) if key != "text"},
+        "prompt_sha256": task.get("prompt_sha256"),
+        "reason": reason,
+        "stop_type": stop_type,
+        "task_id": task["task_id"],
+        "thinking_chars": 0,
+        "truncated": finish is not None,
+        "wall_seconds": round(seconds, 3),
+    }
+
+
+def unsent(task, reason, card, budget, config):
+    """The line for a task the driver does not send."""
+    return {
+        "answer": "", "budget": budget, "card": card, "config": config, "content": "",
+        "failed": True, "gate": None, "prompt_sha256": task.get("prompt_sha256"),
+        "reason": reason, "stop_type": None, "task_id": task["task_id"],
+        "thinking_chars": 0, "truncated": False, "wall_seconds": 0.0,
+    }
+
+
+def emit(line):
+    sys.stdout.write(json.dumps(line, sort_keys=True) + "\n")
+    sys.stdout.flush()
+
+
+def send(args):
+    named, rest = options(args, multiple=("done",))
+    if len(rest) != 1:
+        raise Usage("send takes one agent name")
+    agent = rest[0]
+    if not agent or not all(c.isascii() and (c.isalnum() or c in "-_") for c in agent):
+        raise Usage("%r is not an agent name: ASCII letters, digits, - and _" % agent)
+    config = integer(named, "config", least=1)
+    if config not in THINKING_OFF:
+        raise Usage("configuration %d is rendered with thinking on, which the SPU does not "
+                    "serve; only %s run" % (config, sorted(THINKING_OFF)))
+    budget = integer(named, "budget", least=1)
+    card = integer(named, "card")
+    context = integer(named, "context", default=8192, least=1)
+    bound = integer(named, "bound", default=3600, least=1)
+    share = named.get("share", "0/1")
+    parts = share.split("/")
+    if (len(parts) != 2 or not all(p.isascii() and p.isdigit() for p in parts)
+            or int(parts[1]) < 1 or int(parts[0]) >= int(parts[1])):
+        raise Usage("--share must be K/M with 0 <= K < M, not %r" % share)
+    first, every = int(parts[0]), int(parts[1])
+    for name in named:
+        if name not in ("prompts", "config", "budget", "card", "context", "bound", "share",
+                        "done", "socket"):
+            raise Usage("--%s is not an option of send" % name)
+    if "prompts" not in named:
+        raise Usage("--prompts is required")
+    tasks = tasks_of(read_lines(named["prompts"]), config)
+    mine = [task for index, task in enumerate(tasks) if index % every == first]
+    done = set()
+    for path in named.get("done", []):
+        if not os.path.exists(path):
+            continue
+        for line in read_lines(path):
+            done.add(line.get("task_id"))
+    unknown = done - {task["task_id"] for task in tasks}
+    if unknown:
+        raise Usage("a done file names a task of no line of configuration %d: %s"
+                    % (config, sorted(unknown)[0]))
+    requests = []
+    for task in mine:
+        if task["task_id"] in done:
+            continue
+        line = json.dumps({"text": task["messages"][0]["content"]}).encode()
+        if len(line) > LINE_BOUND:
+            raise Usage("%s: the request line is %d octets, past the gate's bound of %d"
+                        % (task["task_id"], len(line), LINE_BOUND))
+        requests.append((task, line))
+    path = named["socket"] if "socket" in named else gate_path(agent)
+    print("send: configuration %d, share %s: %d tasks, %d done, %d to send"
+          % (config, share, len(mine), len(mine) - len(requests), len(requests)), file=sys.stderr)
+    for task, line in requests:
+        n_prompt = task.get("n_prompt")
+        if isinstance(n_prompt, int) and n_prompt + budget > context:
+            emit(unsent(task, "too_long", card, budget, config))
+            continue
+        answer, seconds = ask(path, line, bound)
+        emit(reply_line(task, answer, seconds, card, budget, config))
+    return 0
+
+
+def merge(args):
+    named, rest = options(args)
+    for name in named:
+        if name not in ("prompts", "config"):
+            raise Usage("--%s is not an option of merge" % name)
+    if "prompts" not in named or not rest:
+        raise Usage("merge takes --prompts, --config and at least one replies file")
+    config = integer(named, "config", least=1)
+    expected = {task["task_id"] for task in tasks_of(read_lines(named["prompts"]), config)}
+    merged = {}
+    for path in rest:
+        for line in read_lines(path):
+            task = line.get("task_id")
+            if task in merged:
+                raise Usage("%s names %r a second time" % (path, task))
+            if task not in expected:
+                raise Usage("%s names %r, no task of configuration %d" % (path, task, config))
+            if line.get("config") != config:
+                raise Usage("%s: %r is a line of configuration %r" % (path, task, line.get("config")))
+            merged[task] = line
+    missing = expected - set(merged)
+    if missing:
+        raise Usage("%d tasks have no line, among them %s" % (len(missing), sorted(missing)[0]))
+    for task in sorted(merged):
+        emit(merged[task])
+    return 0
+
+
+def main(argv):
+    if len(argv) < 1 or argv[0] not in ("send", "merge"):
+        return fail(__doc__, 2)
+    try:
+        return (send if argv[0] == "send" else merge)(argv[1:])
+    except Usage as e:
+        return fail(str(e), 2)
+    except Unanswered as e:
+        return fail(str(e), 1)
+    except Overdue as e:
+        return fail(str(e), 3)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

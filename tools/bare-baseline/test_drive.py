@@ -1,0 +1,302 @@
+#!/usr/bin/env python3
+"""The driver against a stub gate: a Unix socket in a private folder that reads one
+request line per connection and answers from a script. Every test runs drive.py as it
+is invoked, as a child process, and reads its standard output, standard error and exit
+status. Standard library alone; nothing outside the test's own temporary folder is
+touched.
+
+    python3 -I -B tools/bare-baseline/test_drive.py
+"""
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+DRIVE = os.path.join(HERE, "drive.py")
+
+# The stock run's reply-line fields the scorer and the comparison read, and the
+# driver's own (config, gate).
+FIELDS = {"answer", "budget", "card", "config", "content", "failed", "gate", "prompt_sha256",
+          "reason", "stop_type", "task_id", "thinking_chars", "truncated", "wall_seconds"}
+
+
+def task(config, index, content=None, n_prompt=100):
+    return {"config": config, "task_id": "T/%d" % index, "thinking": config not in (1, 3, 5),
+            "messages": [{"role": "user", "content": content or "request %d\n```\nx\n```\n" % index}],
+            "prompt": "(rendered)", "prompt_sha256": "%064x" % index, "n_prompt": n_prompt}
+
+
+class Gate:
+    """A stub gate. answer(text) gives the close as a dict, or a callable's bytes, or
+    None to close unanswered; delay(text) gives seconds to wait first."""
+
+    def __init__(self, folder, answer, delay=lambda text: 0):
+        self.path = os.path.join(folder, "gate.sock")
+        self.answer, self.delay = answer, delay
+        self.seen = []
+        self.server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        self.server.bind(self.path)
+        self.server.listen(8)
+        self.stopping = False
+        self.thread = threading.Thread(target=self.serve, daemon=True)
+        self.thread.start()
+
+    def serve(self):
+        while not self.stopping:
+            try:
+                connection, _ = self.server.accept()
+            except OSError:
+                return
+            with connection:
+                line = connection.makefile("rb").readline()
+                text = json.loads(line)["text"]
+                self.seen.append(text)
+                time.sleep(self.delay(text))
+                answer = self.answer(text)
+                if answer is None:
+                    continue
+                payload = answer if isinstance(answer, bytes) else json.dumps(answer).encode() + b"\n"
+                try:
+                    connection.sendall(payload)
+                except OSError:
+                    pass
+
+    def close(self):
+        self.stopping = True
+        # A shutdown wakes the thread blocked in accept; a close alone does not.
+        try:
+            self.server.shutdown(socket.SHUT_RDWR)
+        except OSError:
+            pass
+        self.server.close()
+        self.thread.join(5)
+
+
+def answered(request, **extra):
+    close = {"kind": "answered", "text": "reply to " + request.split("\n")[0], "run": "r-1", "turn": "t-1"}
+    close.update(extra)
+    return close
+
+
+class Driver(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.addCleanup(self.folder.cleanup)
+        self.dir = self.folder.name
+        self.gate = None
+
+    def tearDown(self):
+        if self.gate:
+            self.gate.close()
+
+    def prompts(self, lines):
+        path = os.path.join(self.dir, "prompts.jsonl")
+        with open(path, "w", encoding="utf-8") as f:
+            for line in lines:
+                f.write(json.dumps(line) + "\n")
+        return path
+
+    def stub(self, answer=answered, delay=lambda text: 0):
+        self.gate = Gate(self.dir, answer, delay)
+        return self.gate.path
+
+    def run_drive(self, *args, timeout=30):
+        result = subprocess.run([sys.executable, "-I", "-B", DRIVE, *args], capture_output=True,
+                                text=True, timeout=timeout)
+        lines = [json.loads(line) for line in result.stdout.splitlines()]
+        return result.returncode, lines, result.stderr
+
+    def send(self, prompts, *more, config="1", budget="1024", card="0"):
+        return self.run_drive("send", "an-agent", "--prompts", prompts, "--config", config,
+                              "--budget", budget, "--card", card, "--socket", self.gate.path, *more)
+
+    def test_each_task_is_sent_once_as_its_user_text_and_answered_in_the_stock_names(self):
+        tasks = [task(1, i) for i in range(4)] + [task(2, 9)]
+        tasks[2]["messages"][0]["content"] = "  naïve ☃\n```\n\tcode\n```\n"
+        prompts = self.prompts(tasks)
+        self.stub()
+        status, lines, said = self.send(prompts)
+        self.assertEqual(status, 0, said)
+        self.assertEqual(self.gate.seen, [t["messages"][0]["content"] for t in tasks[:4]])
+        self.assertEqual([line["task_id"] for line in lines], ["T/0", "T/1", "T/2", "T/3"])
+        for line, sent in zip(lines, tasks):
+            self.assertEqual(set(line), FIELDS)
+            self.assertEqual(line["content"], "reply to " + sent["messages"][0]["content"].split("\n")[0])
+            self.assertEqual(line["answer"], line["content"])
+            self.assertEqual((line["reason"], line["stop_type"], line["truncated"], line["failed"]),
+                             (None, "eos", False, False))
+            self.assertEqual((line["card"], line["budget"], line["config"], line["thinking_chars"]),
+                             (0, 1024, 1, 0))
+            self.assertEqual(line["prompt_sha256"], sent["prompt_sha256"])
+            self.assertEqual(line["gate"], {"kind": "answered", "run": "r-1", "turn": "t-1"})
+        self.assertIn("4 tasks, 0 done, 4 to send", said)
+
+    def test_a_share_takes_every_mth_task_in_file_order(self):
+        prompts = self.prompts([task(3, i) for i in range(5)])
+        self.stub()
+        status, lines, said = self.send(prompts, "--share", "1/2", config="3", card="1")
+        self.assertEqual(status, 0, said)
+        self.assertEqual([line["task_id"] for line in lines], ["T/1", "T/3"])
+        self.assertTrue(all(line["card"] == 1 for line in lines))
+
+    def test_a_cut_answer_is_scored_from_what_it_holds_and_a_blank_one_is_empty(self):
+        prompts = self.prompts([task(1, i) for i in range(4)])
+        finishes = {"request 0": {"finish": "length"}, "request 1": {"finish": "capacity"},
+                    "request 2": {"text": "  \n"}, "request 3": {"text": "", "finish": "length"}}
+        self.stub(lambda text: answered(text, **finishes[text.split("\n")[0]]))
+        status, lines, said = self.send(prompts)
+        self.assertEqual(status, 0, said)
+        got = [(l["reason"], l["stop_type"], l["truncated"], l["failed"]) for l in lines]
+        self.assertEqual(got, [("stop_limit", "limit", True, False),
+                               ("stop_capacity", "capacity", True, False),
+                               ("empty", "eos", False, True),
+                               ("empty", "limit", True, True)])
+        self.assertEqual(lines[0]["answer"], "reply to request 0")
+
+    def test_a_close_that_carries_no_answer_is_a_failed_line_with_an_empty_answer(self):
+        prompts = self.prompts([task(1, i) for i in range(3)])
+        kinds = {"request 0": {"kind": "stopped", "reason": "refused by the loop", "run": "r", "turn": "t"},
+                 "request 1": {"kind": "refused", "reason": "not loaded"},
+                 "request 2": {"kind": "ended", "run": "r", "turn": "t"}}
+        self.stub(lambda text: kinds[text.split("\n")[0]])
+        status, lines, said = self.send(prompts)
+        self.assertEqual(status, 0, said)
+        self.assertEqual([(l["reason"], l["answer"], l["failed"]) for l in lines],
+                         [("gate_stopped", "", True), ("gate_refused", "", True), ("gate_ended", "", True)])
+        self.assertEqual(lines[0]["gate"], {"kind": "stopped", "reason": "refused by the loop", "run": "r",
+                                            "turn": "t"})
+
+    def test_tasks_in_a_done_file_are_not_sent_again(self):
+        prompts = self.prompts([task(1, i) for i in range(4)])
+        done = os.path.join(self.dir, "replies.card0.jsonl")
+        with open(done, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"task_id": "T/0"}) + "\n" + json.dumps({"task_id": "T/2"}) + "\n")
+        absent = os.path.join(self.dir, "not-yet.jsonl")
+        self.stub()
+        status, lines, said = self.send(prompts, "--done", done, "--done", absent)
+        self.assertEqual(status, 0, said)
+        self.assertEqual([line["task_id"] for line in lines], ["T/1", "T/3"])
+        self.assertEqual(len(self.gate.seen), 2)
+        self.assertIn("4 tasks, 2 done, 2 to send", said)
+
+    def test_a_done_file_naming_another_configuration_s_task_refuses_before_any_send(self):
+        prompts = self.prompts([task(1, i) for i in range(2)])
+        done = os.path.join(self.dir, "replies.card0.jsonl")
+        with open(done, "w", encoding="utf-8") as f:
+            f.write(json.dumps({"task_id": "T/7"}) + "\n")
+        self.stub()
+        status, lines, said = self.send(prompts, "--done", done)
+        self.assertEqual((status, lines, self.gate.seen), (2, [], []))
+        self.assertIn("T/7", said)
+
+    def test_a_turn_past_the_bound_stops_the_run_with_status_3_and_earlier_lines_stand(self):
+        prompts = self.prompts([task(1, i) for i in range(3)])
+        self.stub(delay=lambda text: 3 if text.startswith("request 1") else 0)
+        status, lines, said = self.send(prompts, "--bound", "1")
+        self.assertEqual(status, 3, said)
+        self.assertEqual([line["task_id"] for line in lines], ["T/0"])
+        self.assertIn("no answer within 1 seconds", said)
+
+    def test_a_gate_that_closes_unanswered_exits_1_and_earlier_lines_stand(self):
+        prompts = self.prompts([task(1, i) for i in range(3)])
+        self.stub(lambda text: None if text.startswith("request 1") else answered(text))
+        status, lines, said = self.send(prompts)
+        self.assertEqual(status, 1, said)
+        self.assertEqual([line["task_id"] for line in lines], ["T/0"])
+        self.assertIn("closed without an answer", said)
+
+    def test_an_answer_that_is_no_close_exits_1(self):
+        prompts = self.prompts([task(1, 0)])
+        self.stub(lambda text: b'{"kind": "spoken"}\n')
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, lines), (1, []))
+        self.assertIn("not a close", said)
+
+    def test_no_gate_exits_1(self):
+        prompts = self.prompts([task(1, 0)])
+        self.stub()
+        self.gate.close()
+        os.unlink(self.gate.path)
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, lines), (1, []))
+        self.assertIn("no gate at", said)
+
+    def test_a_thinking_on_configuration_refuses_before_any_send(self):
+        prompts = self.prompts([task(2, 0), task(1, 1)])
+        self.stub()
+        for config in ("2", "4", "6"):
+            status, lines, said = self.send(prompts, config=config)
+            self.assertEqual((status, lines), (2, []))
+            self.assertIn("thinking on", said)
+        self.assertEqual(self.gate.seen, [])
+
+    def test_a_task_too_long_for_the_context_is_written_unsent(self):
+        prompts = self.prompts([task(5, 0, n_prompt=6912), task(5, 1, n_prompt=6913)])
+        self.stub()
+        status, lines, said = self.send(prompts, config="5", budget="1280")
+        self.assertEqual(status, 0, said)
+        self.assertEqual([(l["task_id"], l["reason"], l["failed"]) for l in lines],
+                         [("T/0", None, False), ("T/1", "too_long", True)])
+        self.assertEqual(len(self.gate.seen), 1)
+
+    def test_a_request_past_the_gate_s_line_bound_refuses_before_any_send(self):
+        prompts = self.prompts([task(1, 0), task(1, 1, content="x" * 48_900)])
+        self.stub()
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, lines, self.gate.seen), (2, [], []))
+        self.assertIn("past the gate's bound of 48894", said)
+
+    def test_usage_errors_send_nothing(self):
+        prompts = self.prompts([task(1, 0)])
+        self.stub()
+        for extra in (["--share", "2/2"], ["--share", "x"], ["--bound", "0"], ["--colour", "red"]):
+            status, lines, said = self.send(prompts, *extra)
+            self.assertEqual((status, lines), (2, []), extra)
+        status, _, said = self.run_drive("send", "an/agent", "--prompts", prompts, "--config", "1",
+                                         "--budget", "1", "--card", "0", "--socket", self.gate.path)
+        self.assertEqual(status, 2)
+        self.assertEqual(self.gate.seen, [])
+
+    def card_files(self, groups):
+        paths = []
+        for number, lines in enumerate(groups):
+            path = os.path.join(self.dir, "replies.card%d.jsonl" % number)
+            with open(path, "w", encoding="utf-8") as f:
+                for line in lines:
+                    f.write(json.dumps(line, sort_keys=True) + "\n")
+            paths.append(path)
+        return paths
+
+    def test_merge_writes_every_task_once_sorted_by_task_id(self):
+        prompts = self.prompts([task(1, i) for i in (3, 1, 2, 10)])
+        cards = self.card_files([[{"task_id": "T/3", "config": 1}, {"task_id": "T/2", "config": 1}],
+                                 [{"task_id": "T/1", "config": 1}, {"task_id": "T/10", "config": 1}]])
+        status, lines, said = self.run_drive("merge", "--prompts", prompts, "--config", "1", *cards)
+        self.assertEqual(status, 0, said)
+        self.assertEqual([line["task_id"] for line in lines], ["T/1", "T/10", "T/2", "T/3"])
+
+    def test_merge_refuses_a_task_twice_missing_foreign_or_of_another_configuration(self):
+        prompts = self.prompts([task(1, i) for i in range(2)])
+        cases = {
+            "a second time": [[{"task_id": "T/0", "config": 1}], [{"task_id": "T/0", "config": 1},
+                                                                  {"task_id": "T/1", "config": 1}]],
+            "have no line": [[{"task_id": "T/0", "config": 1}]],
+            "no task of configuration": [[{"task_id": "T/0", "config": 1}, {"task_id": "T/1", "config": 1},
+                                          {"task_id": "T/9", "config": 1}]],
+            "a line of configuration": [[{"task_id": "T/0", "config": 1}, {"task_id": "T/1", "config": 3}]],
+        }
+        for said_part, groups in cases.items():
+            status, lines, said = self.run_drive("merge", "--prompts", prompts, "--config", "1",
+                                                 *self.card_files(groups))
+            self.assertEqual((status, lines), (2, []), said_part)
+            self.assertIn(said_part, said)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
