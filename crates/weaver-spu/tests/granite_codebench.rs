@@ -13,7 +13,7 @@
 //! - `the_granite_renderer_writes_the_baseline_s_first_prompt` runs in the gate on the
 //!   first task, HumanEval/0, pinned by the sha256 the server's run recorded.
 //! - `the_granite_renderer_writes_every_baseline_prompt` is an explicit instrument, run
-//!   with `--ignored`. `WEAVER_G23_PROMPTS` names the prompts file: one JSON line per
+//!   with `--ignored`. `WEAVER_CODEBENCH_PROMPTS` names the prompts file: one JSON line per
 //!   configuration and task, with the `messages` sent, the rendered `prompt`, its
 //!   `prompt_sha256` and `n_prompt`. `n_prompt` is the server's `/tokenize` count of the
 //!   whole rendered prompt, with `add_special` and `parse_special` true, so no prompt
@@ -35,7 +35,7 @@ use llama_cpp_2::model::params::LlamaModelParams;
 use sha2::{Digest as _, Sha256};
 use weaver_traits::{ContentBlock, Message, Role};
 
-use weaver_spu::family::{granite, render_generation};
+use weaver_spu::family::{Declaration, FamilyName, lookup, render_generation};
 
 /// The template's generation opener with `enable_thinking` true. The SPU serves no
 /// such opener; the instrument uses it only to show that the opener is all that differs.
@@ -78,8 +78,15 @@ fn bare_delta(request: &str) -> Vec<Message> {
     vec![text(Role::System, ""), text(Role::User, request)]
 }
 
+/// The granite entry, read from the registry as the runtime reads a resident's: its
+/// renderer and its generation opener are the entry's, so a change to either in the
+/// registry is a change this file sees.
+fn granite() -> &'static Declaration {
+    lookup(&FamilyName("granite".into())).expect("the registry carries granite")
+}
+
 fn rendered(request: &str, opener: &str) -> String {
-    render_generation(granite::renderer(), &bare_delta(request), &[], opener)
+    render_generation((granite().renderer)(), &bare_delta(request), &[], opener)
         .expect("the delta renders")
 }
 
@@ -100,7 +107,7 @@ fn user_text(prompt: &str) -> String {
 #[test]
 fn the_granite_renderer_writes_the_baseline_s_first_prompt() {
     let request = user_text(HUMANEVAL_0);
-    let off = rendered(&request, granite::GENERATION_OPENER);
+    let off = rendered(&request, granite().generation_opener);
     assert_eq!(off.len(), 557, "the thinking-off prompt's length");
     assert_eq!(
         sha256(off.as_bytes()),
@@ -127,7 +134,7 @@ fn required(variable: &str) -> PathBuf {
 #[test]
 #[ignore = "needs the baseline's prompts file, and the granite GGUF for token counts"]
 fn the_granite_renderer_writes_every_baseline_prompt() {
-    let path = required("WEAVER_G23_PROMPTS");
+    let path = required("WEAVER_CODEBENCH_PROMPTS");
     let bytes = std::fs::read(&path)
         .unwrap_or_else(|error| panic!("{} is unreadable: {error}", path.display()));
     assert_eq!(sha256(&bytes), PROMPTS_SHA256, "the prompts file");
@@ -182,7 +189,7 @@ fn the_granite_renderer_writes_every_baseline_prompt() {
             THINKING_ON_OPENER
         } else {
             off += 1;
-            granite::GENERATION_OPENER
+            granite().generation_opener
         };
         let ours = rendered(request, opener);
         if ours != prompt {

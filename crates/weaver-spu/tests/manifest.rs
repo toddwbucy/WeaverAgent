@@ -59,7 +59,7 @@ const TABLE: &[(&str, &[&str], &[&str])] = &[
     (
         "granite_codebench.rs",
         &["gguf"],
-        &["WEAVER_G23_PROMPTS", "WEAVER_VOCAB_GRANITE"],
+        &["WEAVER_CODEBENCH_PROMPTS", "WEAVER_VOCAB_GRANITE"],
     ),
     (
         "selection.rs",
