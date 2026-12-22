@@ -24,15 +24,18 @@ is the gate-con account, which cannot traverse a checkout in the operator's home
 the source goes on standard input and the prompts and done files must be readable by
 that account:
 
-    sudo -n -u weaver-gatecon python3 -I - send <agent> ... < tools/bare-baseline/drive.py >> replies.card0.jsonl
+    sudo -n -u weaver-gatecon python3 -I - send <agent> ... \
+        < tools/bare-baseline/drive.py >> replies.c1.card0.jsonl
 
 **merge** reads the card files, checks that together they hold every task of the
 configuration exactly once, and writes them to standard output sorted by `task_id`:
 the `replies.jsonl` the stock run's scorer reads.
 
-Exit status: 0 when every task has its line; 1 when the gate cannot be reached or
-closes without an answer; 2 for a usage or input error, before anything is sent; 3
-when a turn does not answer within `--bound` seconds. Lines already written stand in
+Exit status: 0 when every task has its line; 1 when the gate cannot be reached, closes
+without an answer, or answers with a line the driver cannot read (that task's line is
+written, since its turn ran); 2 for a usage or input error, before anything is sent; 3
+when a turn does not answer within `--bound` seconds; 4 when the agent stops or refuses
+a turn, which gets no line, so a resume sends it again. Lines already written stand in
 every case.
 """
 import json
@@ -95,11 +98,16 @@ def integer(named, name, default=None, least=0):
     return int(value)
 
 
-def read_lines(path):
-    """The JSON lines of a file, each an object."""
+def read_lines(path, absent_is_empty=False):
+    """The JSON lines of a file, each an object. Where absent_is_empty, a file that does
+    not exist is no line; any other error opening it is still refused."""
     try:
         with open(path, encoding="utf-8") as f:
             text = f.read()
+    except FileNotFoundError:
+        if absent_is_empty:
+            return []
+        raise Usage("cannot read %s: it does not exist" % path)
     except OSError as e:
         raise Usage("cannot read %s: %s" % (path, e.strerror or e))
     lines = []
@@ -158,6 +166,19 @@ class Overdue(Exception):
     """No answer within the bound."""
 
 
+class Stopped(Exception):
+    """The agent stopped or refused a turn."""
+
+
+class Unreadable(Exception):
+    """The gate answered a turn that ran with a line the driver cannot read; the line
+    for it is the exception's."""
+
+    def __init__(self, message, line):
+        super().__init__(message)
+        self.line = line
+
+
 def ask(path, line, bound):
     """One request line to the gate, its answer line back, and the seconds taken."""
     started = time.monotonic()
@@ -184,29 +205,40 @@ def ask(path, line, bound):
 
 def reply_line(task, answer, seconds, card, budget, config):
     """The reply line for one task from the gate's answer, in the stock run's field names.
-    A cut answer is still scored from what it holds; a close that carries no answer
-    gives an empty answer, which the scorer reads as no reply."""
+    A cut answer is still scored from what it holds, and an `ended` close, the loop
+    answering nothing, gives an empty answer, which the scorer reads as no reply. A
+    `stopped` or `refused` close raises Stopped and gets no line. An answer the driver
+    cannot read raises Unreadable with a failed line that keeps the answer's bytes."""
     try:
         close = json.loads(answer)
     except ValueError:
         close = None
+    unreadable = None
     if not isinstance(close, dict) or close.get("kind") not in KINDS:
-        raise Unanswered("the gate's answer is not a close: %r" % answer[:200])
+        unreadable = "the gate's answer is not a close"
+    elif close["kind"] in ("stopped", "refused"):
+        raise Stopped("the agent %s %s: %s" % (close["kind"], task["task_id"], answer.decode(
+            "utf-8", "replace").strip()[:400]))
+    elif close["kind"] == "answered" and not isinstance(close.get("text"), str):
+        unreadable = "an answered close carries no text"
+    elif close["kind"] == "answered" and close.get("finish") not in (None, "length", "capacity"):
+        unreadable = "an answered close names an unknown finish"
+    if unreadable:
+        line = unsent(task, "gate_unreadable", card, budget, config)
+        line["gate"] = {"raw": answer.decode("utf-8", "replace")[:4096]}
+        line["wall_seconds"] = round(seconds, 3)
+        raise Unreadable("%s: %s: %r" % (task["task_id"], unreadable, answer[:200]), line)
     kind = close["kind"]
     text = close.get("text") if kind == "answered" else None
     finish = close.get("finish")
-    if kind == "answered" and not isinstance(text, str):
-        raise Unanswered("an answered close carries no text: %r" % answer[:200])
     if kind != "answered":
         reason, stop_type = "gate_" + kind, None
     elif finish == "length":
         reason, stop_type = "stop_limit", "limit"
     elif finish == "capacity":
         reason, stop_type = "stop_capacity", "capacity"
-    elif finish is None:
-        reason, stop_type = (None if text.strip() else "empty"), "eos"
     else:
-        raise Unanswered("an answered close names an unknown finish: %r" % finish)
+        reason, stop_type = (None if text.strip() else "empty"), "eos"
     if reason in ("stop_limit", "stop_capacity") and not text.strip():
         reason = "empty"
     return {
@@ -273,9 +305,10 @@ def send(args):
     mine = [task for index, task in enumerate(tasks) if index % every == first]
     done = set()
     for path in named.get("done", []):
-        if not os.path.exists(path):
-            continue
-        for line in read_lines(path):
+        for line in read_lines(path, absent_is_empty=True):
+            if line.get("config") != config:
+                raise Usage("%s holds a line of configuration %r, not %d: name this "
+                            "configuration's files alone" % (path, line.get("config"), config))
             done.add(line.get("task_id"))
     unknown = done - {task["task_id"] for task in tasks}
     if unknown:
@@ -284,6 +317,10 @@ def send(args):
     requests = []
     for task in mine:
         if task["task_id"] in done:
+            continue
+        n_prompt = task.get("n_prompt")
+        if isinstance(n_prompt, int) and n_prompt + budget > context:
+            requests.append((task, None))
             continue
         line = json.dumps({"text": task["messages"][0]["content"]}).encode()
         if len(line) > LINE_BOUND:
@@ -294,12 +331,15 @@ def send(args):
     print("send: configuration %d, share %s: %d tasks, %d done, %d to send"
           % (config, share, len(mine), len(mine) - len(requests), len(requests)), file=sys.stderr)
     for task, line in requests:
-        n_prompt = task.get("n_prompt")
-        if isinstance(n_prompt, int) and n_prompt + budget > context:
+        if line is None:
             emit(unsent(task, "too_long", card, budget, config))
             continue
         answer, seconds = ask(path, line, bound)
-        emit(reply_line(task, answer, seconds, card, budget, config))
+        try:
+            emit(reply_line(task, answer, seconds, card, budget, config))
+        except Unreadable as e:
+            emit(e.line)
+            raise
     return 0
 
 
@@ -338,10 +378,12 @@ def main(argv):
         return (send if argv[0] == "send" else merge)(argv[1:])
     except Usage as e:
         return fail(str(e), 2)
-    except Unanswered as e:
+    except (Unanswered, Unreadable) as e:
         return fail(str(e), 1)
     except Overdue as e:
         return fail(str(e), 3)
+    except Stopped as e:
+        return fail(str(e), 4)
 
 
 if __name__ == "__main__":

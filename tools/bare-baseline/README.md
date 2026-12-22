@@ -37,17 +37,20 @@ appends its standard output to the card's file.
 
 ```bash
 sudo -n -u weaver-gatecon python3 -I - send <agent> --prompts <prompts.jsonl> \
-    --config 1 --budget 1024 --card 0 --share 0/2 --done <replies.card0.jsonl> \
-    < tools/bare-baseline/drive.py >> <replies.card0.jsonl>
+    --config 1 --budget 1024 --card 0 --share 0/2 --done <replies.c1.card0.jsonl> \
+    < tools/bare-baseline/drive.py >> <replies.c1.card0.jsonl>
 ```
 
 - `--share K/M` keeps task i, in the configuration's file order, where i mod M is K:
   the stock run gave task i to card i mod 2. Each card's agent gets its own `send`.
 - `--done FILE`, which may repeat, names reply files already written. Their tasks are
   not sent again, so a stopped run resumes with the same command. A file that does not
-  exist yet is no error.
+  exist yet is no error; one this account cannot read is refused. Task ids repeat across
+  configurations, so every line of a done file must be of `--config`, or `send` refuses:
+  keep one file per configuration and card, as the names above do.
 - `--context N` (default 8192): a task whose `n_prompt` plus `--budget` passes it is
-  written unsent with reason `too_long`, as the stock run's client does.
+  written unsent with reason `too_long`, as the stock run's client does, whatever its
+  length; the gate's line bound refuses the run only for a task that would be sent.
 - `--bound SECONDS` (default 3600): a turn that does not answer in time stops the run
   with status 3, and its task has no line. The turn may still be running in the agent,
   so read the agent's state before resuming. A trace buffer held full stops turns this
@@ -59,7 +62,7 @@ Then merge the card files into the scorer's `replies.jsonl`:
 
 ```bash
 python3 -I tools/bare-baseline/drive.py merge --prompts <prompts.jsonl> --config 1 \
-    <replies.card0.jsonl> <replies.card1.jsonl> > <replies.jsonl>
+    <replies.c1.card0.jsonl> <replies.c1.card1.jsonl> > <replies.jsonl>
 ```
 
 `merge` refuses unless the files hold every task of the configuration exactly once.
@@ -73,8 +76,9 @@ Sorted keys, one object per line:
   off. `thinking_chars` is 0.
 - `reason`: null for an answer that reached the model's own end; `stop_limit` where the
   gate says `finish` `length`; `stop_capacity` where it says `capacity`; `empty` for an
-  answer of white space alone; `too_long` for a task not sent; and `gate_ended`,
-  `gate_stopped` or `gate_refused` for a close that carries no answer.
+  answer of white space alone; `too_long` for a task not sent; `gate_ended` where the
+  loop answered nothing; and `gate_unreadable` where the gate's answer was not a close
+  the driver reads, its bytes kept in `gate` as `raw`.
 - `stop_type` (`eos`, `limit`, `capacity`, or null where nothing was answered),
   `truncated` (the gate named a `finish`), and `failed`: true where there is no answer
   to score.
@@ -87,10 +91,17 @@ from what it holds. An empty answer scores as no reply.
 
 ## Exit status
 
-0 when every task of the share has its line; 1 when the gate cannot be reached, closes
-without an answer, or answers with a line that is no close; 2 for a usage or input
-error, before anything is sent; 3 when a turn passes `--bound`. Lines already written
-stand in every case.
+- 0: every task of the share has its line.
+- 1: the gate cannot be reached or closes without an answer; or it answers with a line
+  the driver cannot read, whose task gets its `gate_unreadable` line first, since its
+  turn ran.
+- 2: a usage or input error, before anything is sent.
+- 3: a turn passes `--bound`.
+- 4: the agent stops or refuses a turn (a `stopped` or `refused` close, named on
+  standard error). That task gets no line, so a resume sends it again; the close stands
+  in the agent's record.
+
+Lines already written stand in every case.
 
 ## Tests
 
