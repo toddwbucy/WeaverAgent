@@ -771,7 +771,7 @@ BUILT="$BUILT/release"
 # repository on 2026-09-30. The build below is
 # the whole workspace, the frontend having left the repository on 2026-09-26.
 # A member joins the installed set by being written here.
-MEMBERS="worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service"
+MEMBERS="worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service weaver-runner"
 # **The agent's shell** (#29): the static busybox build-busybox.sh writes
 # beside the members, and its applet list, installed into the members'
 # directory and rolled back with them.
@@ -1374,6 +1374,7 @@ LOOP_DIR_NEW=0
 LOADED_AGENT=""
 COMPLETED=0
 SHELL_KEY_WRITTEN=0
+RUNNER_KEYS_WRITTEN=()
 GATE_KEY_WRITTEN=0
 GATE_KEY_PRIOR=""
 RESTORED=0
@@ -1710,6 +1711,12 @@ restore() {
     sudo rm -f "$STACK/shell-binary" \
       || { printf '  FAILED to remove %s\n' "$STACK/shell-binary" >&2; failed=1; }
   fi
+  local runner_key
+  for runner_key in "${RUNNER_KEYS_WRITTEN[@]}"; do
+    printf '  removing the stack record'"'"'s %s, which this run wrote\n' "$runner_key" >&2
+    sudo rm -f "$STACK/$runner_key" \
+      || { printf '  FAILED to remove %s\n' "$STACK/$runner_key" >&2; failed=1; }
+  done
   # The gate-con key this run wrote goes back to what it named, or goes.
   if [ "$GATE_KEY_WRITTEN" -eq 1 ]; then
     if [ -n "$GATE_KEY_PRIOR" ]; then
@@ -1773,7 +1780,7 @@ on_exit() {
   # a repair-only run installs nothing and may still write it, and restore's
   # binary branch stays guarded by INSTALL_DONE, so such a restore removes
   # the key and touches no binary.
-  if [ "$COMPLETED" -eq 0 ] && { [ "$INSTALL_DONE" -eq 1 ] || [ "$SHELL_KEY_WRITTEN" -eq 1 ] || [ "$GATE_KEY_WRITTEN" -eq 1 ] || [ ${#LOOPS_MOVED[@]} -gt 0 ]; }; then
+  if [ "$COMPLETED" -eq 0 ] && { [ "$INSTALL_DONE" -eq 1 ] || [ "$SHELL_KEY_WRITTEN" -eq 1 ] || [ ${#RUNNER_KEYS_WRITTEN[@]} -gt 0 ] || [ "$GATE_KEY_WRITTEN" -eq 1 ] || [ ${#LOOPS_MOVED[@]} -gt 0 ]; }; then
     printf '\n  the run did not complete (exit %d)\n' "$rc" >&2
     restore
   fi
@@ -2065,6 +2072,24 @@ if [ ! -e "$STACK/shell-binary" ]; then
   sudo chmod 0644 "$STACK/shell-binary"
   printf '  the stack record gains shell-binary = %s\n' "$BIN_DIR/busybox"
 fi
+# **The stack record names the runner** (weaver-admin-Spec section 9): a box
+# bootstrapped before the runner gains `runner-binary`, the member installed
+# above, and `runner-interpreter`, the pinned interpreter's one file, both
+# under the record's prefix, which create-agent.sh copies into each new
+# agent's root. A rollback removes each key this run wrote, as it removes the
+# shell's.
+for runner_key in runner-binary runner-interpreter; do
+  [ ! -e "$STACK/$runner_key" ] || continue
+  case $runner_key in
+    runner-binary) runner_value="$BIN_DIR/weaver-runner" ;;
+    *) runner_value="$PREFIX/lib/weaver-runner-python/bin/python3.10" ;;
+  esac
+  # Named before the write, so a run that ends part way removes it.
+  RUNNER_KEYS_WRITTEN+=("$runner_key")
+  printf '%s\n' "$runner_value" | sudo tee "$STACK/$runner_key" >/dev/null
+  sudo chmod 0644 "$STACK/$runner_key"
+  printf '  the stack record gains %s = %s\n' "$runner_key" "$runner_value"
+done
 # **--gate-con writes the stack record's gate-con-binary**, judged before
 # the build; a run that rolls back puts back what it named.
 if [ -n "$GATE_CON" ]; then

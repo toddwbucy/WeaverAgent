@@ -280,12 +280,13 @@ mapfile -t WEAVER_USERS < <(weaver_names passwd)
 mapfile -t WEAVER_GROUPS < <(weaver_names group)
 # Every account and group the agent's provisioning makes carries one of the
 # reserved suffixes (weaver-admin-Spec section 4), stripped to the agent's name.
+# `-runner` is the runner's account (weaver-gate-runner-contract section 8).
 # The per-agent `-admincon` stays among them for an agent laid with one, and
 # `-relay` and `-trace` for an agent laid before the trace streamed to Weaver
 # Web, so a stray of either is still taken down by name.
 strip_suffix() {
   local n=${1#weaver-}
-  for suffix in -admincon -state -relay -trace -admin -gate; do
+  for suffix in -admincon -runner -state -relay -trace -admin -gate; do
     [ "${n%"$suffix"}" != "$n" ] && { printf '%s' "${n%"$suffix"}"; return; }
   done
   printf '%s' "$n"
@@ -350,6 +351,7 @@ for a in "${!AGENTS[@]}"; do
   line="$a:"
   id "weaver-$a" >/dev/null 2>&1 && line="$line user=weaver-$a"
   id "weaver-$a-state" >/dev/null 2>&1 && line="$line member=weaver-$a-state"
+  id "weaver-$a-runner" >/dev/null 2>&1 && line="$line runner=weaver-$a-runner"
   plan "$line"
 done
 plan "accounts: ${WEAVER_USERS[*]:-none}"
@@ -887,20 +889,71 @@ plan_home_quotas() {
     fi
   done
 }
+# **runner_projects FOLDER...: "<project> <mount point>" for each agent's
+# runner folder whose drive carries its project**. The runner's folder is
+# `<territory>/runner`, the project the runner account's uid, read from
+# passwd, the number create-agent.sh gives the folder and the one admin's
+# start step sets limits on at every load (weaver-gate-runner-contract
+# section 6). **A limit is the runner's only where the folder carries that
+# project**, so a stranger's limit of the same number is never lifted; the
+# folder's project is root's to set, and admin's load refuses one that is not
+# the runner's uid. A folder whose account is gone, or whose drive has no
+# project quotas, carries none. A folder whose mount or mark cannot be read
+# is printed as "? mount <folder>" or "? mark <folder>", as home_projects
+# prints one.
+runner_projects() {
+  local f r project marked _ options mount_point
+  for f in "$@"; do
+    r="$f/weaver-${f##*/}/runner"
+    [ -d "$r" ] && [ ! -L "$r" ] || continue
+    project=$(getent passwd "weaver-${f##*/}-runner" | cut -d: -f3) || continue
+    [[ "$project" =~ ^[1-9][0-9]*$ ]] || continue
+    { options=$(findmnt -n -o OPTIONS --target "$r" 2>/dev/null) \
+        && mount_point=$(findmnt -n -o TARGET --target "$r" 2>/dev/null); } \
+      || { printf '? mount %s\n' "$r"; continue; }
+    [[ ",$options," == *,prjquota,* ]] || continue
+    read -r marked _ < <(lsattr -pd -- "$r" 2>/dev/null) && [[ "$marked" =~ ^[0-9]+$ ]] \
+      || { printf '? mark %s\n' "$r"; continue; }
+    [ "$marked" = "$project" ] || continue
+    printf '%s %s\n' "$project" "$mount_point"
+  done
+}
+# **plan_runner_quotas "<project> <mount point>"...: one plan line each, and
+# HOME_QUOTAS and HOME_QUOTA_UNREAD extended**, after plan_home_quotas fills
+# them, so the runner's limits are archived, purged and rerun as the homes'
+# are, and a folder that cannot be read refuses the archive and the purge.
+plan_runner_quotas() {
+  local q project mount_point
+  for q in "$@"; do
+    read -r project mount_point <<< "$q"
+    if [ "$project" = "?" ]; then
+      case $mount_point in
+        "mount "*) plan "runner quota of ${mount_point#mount }: its drive's mount cannot be read (findmnt), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads"
+                   HOME_QUOTA_UNREAD+=("the mount of ${mount_point#mount } (findmnt)") ;;
+        *)         plan "runner quota of ${mount_point#mark }: the folder's mark cannot be read (lsattr), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads"
+                   HOME_QUOTA_UNREAD+=("the mark of ${mount_point#mark } (lsattr)") ;;
+      esac
+      continue
+    fi
+    HOME_QUOTAS+=("$project $mount_point")
+    plan "runner quota of project $project, the runner account's uid, on $mount_point: its limits are set to none at the purge, before the folder"
+  done
+}
 # **remove_home_quotas "<project> <mount point>"...: each project's limit set
-# to none**, one plan line each, returning 1 where any limit stands after it.
-# Setting a project with no limit to none changes nothing, so an agent made
-# without --home-quota on the same drive is no failure.
+# to none**, a home's or a runner folder's, one plan line each, returning 1
+# where any limit stands after it. Setting a project with no limit to none
+# changes nothing, so an agent made without --home-quota on the same drive,
+# or a runner never loaded, is no failure.
 remove_home_quotas() {
   local q project mount_point failed=0
   for q in "$@"; do
     project=${q%% *} mount_point=${q#* }
     if ! command -v setquota >/dev/null; then
-      plan "home quota of project $project on $mount_point: setquota is not on PATH, so its limit stands"; failed=1
+      plan "quota of project $project on $mount_point: setquota is not on PATH, so its limit stands"; failed=1
     elif setquota -P "$project" 0 0 0 0 "$mount_point"; then
-      plan "set the home quota of project $project on $mount_point to none"
+      plan "set the quota of project $project on $mount_point to none"
     else
-      plan "home quota of project $project on $mount_point: its limit was not removed"; failed=1
+      plan "quota of project $project on $mount_point: its limit was not removed"; failed=1
     fi
   done
   return "$failed"
@@ -928,6 +981,10 @@ HOME_PROJECTS=()
 HOME_PROJECTS_LISTED=$(home_projects "${AGENT_FOLDERS[@]}")
 [ -z "$HOME_PROJECTS_LISTED" ] || mapfile -t HOME_PROJECTS <<< "$HOME_PROJECTS_LISTED"
 plan_home_quotas "${HOME_PROJECTS[@]}"
+RUNNER_PROJECTS=()
+RUNNER_PROJECTS_LISTED=$(runner_projects "${AGENT_FOLDERS[@]}")
+[ -z "$RUNNER_PROJECTS_LISTED" ] || mapfile -t RUNNER_PROJECTS <<< "$RUNNER_PROJECTS_LISTED"
+plan_runner_quotas "${RUNNER_PROJECTS[@]}"
 # **territories_outside FOLDER... -- ROOT...: each root's own territory that no
 # agent's folder covers**, read from the root's `territory` key (the operator's ruling of
 # 2026-10-07 on #1), one per line. Under the new layout a territory is the
@@ -1164,7 +1221,7 @@ fi
 # (deploy/HowToDeployANewAgent.md section 7) and reruns.
 if [ ${#HOME_QUOTA_UNREAD[@]} -gt 0 ]; then
   unread=$(printf '%s; ' "${HOME_QUOTA_UNREAD[@]}")
-  die "${unread%; } cannot be read, so whether that home carries create-agent.sh's cap is unknown, and nothing is archived or purged: a purge would take the folder and the account that name the limit and leave the limit standing. Read or clear the mark by hand by deploy/HowToDeployANewAgent.md section 7, then rerun"
+  die "${unread%; } cannot be read, so whether that home or runner folder carries a project's limit is unknown, and nothing is archived or purged: a purge would take the folder and the account that name the limit and leave the limit standing. Read or clear the mark by hand by deploy/HowToDeployANewAgent.md section 7, then rerun"
 fi
 
 # **free_name NAME: a name no archive in DEST holds yet**, NAME itself or the
@@ -1693,7 +1750,7 @@ load_held() {
 # project's number names the account this purge judged at that number, which
 # still stands, or names no account and repquota shows the project with no
 # limit. A limit that will not go stops the first run with its account
-# standing (the home quotas step), so a limit whose account is gone was
+# standing (the project quotas step), so a limit whose account is gone was
 # removed, and a limit shown on the number since is another's: a newcomer
 # given the reused uid, or a project set by hand. That, a number naming an
 # account this purge did not judge, or quotas that cannot be read refuse.
@@ -1975,8 +2032,9 @@ if grep -qxF 'path /etc/weaver' -- "$PURGE_ACTED" && { [ -e /etc/weaver ] || [ -
   if rm -rf -- /etc/weaver; then plan "removed /etc/weaver"; else plan "/etc/weaver: not removed"; PURGE_FAILED=1; fi
 fi
 
-say "home quotas"
-# **Each capped home's limit goes before its folder and its account** (#585),
+say "project quotas"
+# **Each capped home's limit, and each runner folder's, goes before its
+# folder and its account** (#585, weaver-gate-runner-contract section 6),
 # so no stale limit stands in the drive's quota file for a later account of
 # the same uid. Only the limits this archive's PURGE-LIST names and the
 # derivation holds are removed, as with every other line, and they are on
@@ -1991,7 +2049,7 @@ while IFS= read -r line; do
   case $line in "quota "*) PURGE_QUOTAS+=("${line#quota }") ;; esac
 done < "$PURGE_ACTED"
 remove_home_quotas "${PURGE_QUOTAS[@]}" \
-  || die "a home quota's limit above was not removed, so nothing more is removed, no path and no account, and root's record is kept at $RECORD_PARENT/$RECORD_DIR_NAME/$COPY_SUM. Make setquota answer, then rerun the purge, which removes the limit before them"
+  || die "a project quota's limit above was not removed, so nothing more is removed, no path and no account, and root's record is kept at $RECORD_PARENT/$RECORD_DIR_NAME/$COPY_SUM. Make setquota answer, then rerun the purge, which removes the limit before them"
 
 say "paths"
 while IFS= read -r line; do
