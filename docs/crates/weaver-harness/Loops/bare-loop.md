@@ -38,11 +38,18 @@ the seated prompt, or nothing where no prompt is seated (`weaver-harness-Spec` s
 6.1: an agent not yet seeded opens with no prefix). The loop refuses the pass, with
 the frame `refuse`, where:
 
-- the flush answers `null` (refused, broken, or the pass halted), or
-- nothing is seated and the flush's `resident_after` is not 0.
+- the flush answers `null` (refused, broken, or the pass halted);
+- its `resident_after` is more than its `resident_before`, which no cut gives;
+- nothing is seated and `resident_after` is not 0; or
+- a prompt is seated and `resident_after` is 0, the prefix gone.
 
-So no reply comes from a context that an earlier turn left. The turn closes stopped by
-the loop.
+The turn closes stopped by the loop. **One case the loop cannot judge:** under a seated
+prompt, a cut that leaves the context as it was looks like a first pass, whose context
+holds the prefix alone. A loop holds nothing between passes
+(`weaver-harness-loop-contract` section 7), so it cannot compare the prefix's length
+with an earlier pass's. There the SPU's confirmation is the word, the SPU being the one
+authority on both counts (`weaver-harness-Spec` section 6, the context ports). With
+nothing seated, the check above is complete.
 
 **2.03. The delta.** Each message has one text block.
 

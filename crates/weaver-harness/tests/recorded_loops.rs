@@ -543,11 +543,13 @@ fn the_context_keeping_loop_asks_and_sends_what_compose_recorded() {
 /// **The bare loop** (`weaver-harness-loop-contract` section 8, `Loops/bare-loop.md`):
 /// every pass asks `seated`, then `flush` with `keep` 0, then one decode of the request
 /// with the load's sampling and adapter, and ends with it. Where nothing is seated the
-/// request is led by an empty system message. A flush answered `null`, or one that leaves
-/// an unseeded context holding a token, refuses the pass before any decode.
+/// request is led by an empty system message. A flush answered `null`, one that grows the
+/// context, one that leaves an unseeded context holding a token, and one that leaves a
+/// seated context empty refuse the pass before any decode.
 /// Perturbations, each in the bare loop: the empty system message sent where a prompt is
 /// seated, or left out where none is; `keep` 0 to 1; the unseeded `resident_after` check
-/// dropped; a `null` flush let through to the decode. Each fails here.
+/// dropped; the seated one dropped; the growth check dropped; a `null` flush let through
+/// to the decode; `seated` asked after the flush; the request stripped. Each fails here.
 #[test]
 fn the_bare_loop_flushes_to_empty_and_decodes_the_request_once() {
     let unseeded = |text: &str| json!([["system", [""]], ["user", [text]]]);
@@ -605,6 +607,24 @@ fn the_bare_loop_flushes_to_empty_and_decodes_the_request_once() {
             "stopped by the loop",
         ),
         (
+            "a flush that grows the context",
+            json!({"text": "the request", "seated": false, "flush": [3, 5]}),
+            refused.clone(),
+            "stopped by the loop",
+        ),
+        (
+            "a flush that leaves a seated context with no prefix",
+            json!({"text": "the request", "seated": true, "flush": [1200, 0]}),
+            refused.clone(),
+            "stopped by the loop",
+        ),
+        (
+            "a seated flush that leaves the context as it was, the SPU's word",
+            json!({"text": "the request", "seated": true, "flush": [340, 340]}),
+            decoded(seated("the request")),
+            "answered: the answer",
+        ),
+        (
             "a flush the harness does not confirm under a seated prompt",
             json!({"text": "the request", "seated": true, "flush": null}),
             refused,
@@ -623,8 +643,8 @@ fn the_bare_loop_flushes_to_empty_and_decodes_the_request_once() {
         .collect();
     let (ran, ended_by_end) = run_cases(BARE, &inputs);
     assert_eq!(
-        ended_by_end, 7,
-        "every case but the three refusals ends with an end"
+        ended_by_end, 8,
+        "every case but the five refusals ends with an end"
     );
     for ((name, _, asks, answer), (asked, said)) in cases.iter().zip(ran) {
         assert_eq!(&asked, asks, "{name}: the bare loop asked otherwise");

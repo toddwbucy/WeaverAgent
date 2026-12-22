@@ -4,9 +4,11 @@ added to it. Each pass flushes the context to its identity prefix, then asks one
 of the turn's request and ends with that decode as its reply, or with none where it
 halted. Where nothing is seated the request is led by an empty system message, as the
 model's own template leads a conversation that carries no system message. It reads and
-writes no state, recalls nothing and calls no tool. A flush the harness does not
-confirm, or one that leaves an unseeded context holding any token, refuses the pass, so
-no reply comes from a context an earlier turn left.
+writes no state, recalls nothing and calls no tool. The pass is refused where the
+flush is not confirmed, where it grew the context, where an unseeded context still
+holds a token, and where a seated context holds none. A seated cut that leaves the
+context as it was cannot be told from a first pass, since a loop keeps nothing between
+passes, so there the SPU's confirmation is the word.
 crates/weaver-harness/tests/recorded_loops.rs holds it to its cases."""
 
 
@@ -17,7 +19,11 @@ def message(role, text):
 def on_turn(board, text):
     seated = board.seated()
     flushed = board.flush(0)
-    if flushed is None or (not seated and flushed["resident_after"] != 0):
+    if flushed is None or flushed["resident_after"] > flushed["resident_before"]:
+        board.refuse()
+        return
+    # An unseeded context cuts to nothing, and a seated one keeps its prefix.
+    if (seated and flushed["resident_after"] == 0) or (not seated and flushed["resident_after"] != 0):
         board.refuse()
         return
     if seated:
