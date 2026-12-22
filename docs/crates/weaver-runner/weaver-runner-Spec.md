@@ -146,7 +146,12 @@ laid. The install is `deploy/runner_tree.py install PREFIX TAR TAR_SHA256 MANIFE
 MANIFEST_SHA256`, which refuses unless it runs as root. `TAR_SHA256` and
 `MANIFEST_SHA256` are the two sha256s the carry names for the tar file and the
 manifest, and the second is the tree's identity. Each refusal exits 1 with one
-`REFUSED:` line. In this order, as root:
+`REFUSED:` line. **It takes `<prefix>/lib/`'s lock first** (`flock`) and holds it to
+its end, so a second install while one runs refuses. **A staging folder or temporary
+an earlier run left refuses the install, named**, and the install removes none of
+them: a run killed between steps 6 and 7 leaves the only copy of the tree that stood in
+its staging folder, so the operator reads what is there before removing it. In this
+order, as root:
 
 1. **The carried tar file is copied into an empty staging folder** beside the tree's
    place, made root's and `0700` by the install, and the copy's sha256 must equal
@@ -172,17 +177,24 @@ manifest, and the second is the tree's identity. Each refusal exits 1 with one
 5. **The new manifest is written first**, as a temporary beside the manifest's place,
    whole and synced, before anything standing moves, and so is the closure file below,
    computed from the staged tree.
-6. **The staged tree is put in place.** With no tree standing, `renameat` moves it to
-   the tree's path. With one standing, `renameat2` with `RENAME_EXCHANGE` swaps the two
-   in one step, since a rename onto a standing folder fails, and the old tree is then
-   in the staging folder.
+6. **The staged tree reaches the drive, and is put in place.** `syncfs` on the
+   staging folder's filesystem comes first, so a power cut after the renames never
+   leaves a placed tree of lost or empty files, which the runner, judging the tree's
+   shape alone, would start. With no tree standing, `renameat` moves it to the tree's
+   path. With one standing, `renameat2` with `RENAME_EXCHANGE` swaps the two in one
+   step, since a rename onto a standing folder fails, and the old tree is then in the
+   staging folder.
 7. **The temporary manifest is renamed over the old one**, straight after the swap,
-   and then the temporary closure over the old closure. Where either rename fails,
-   `RENAME_EXCHANGE` swaps the old tree back, or, with none having stood, `renameat`
-   moves the new tree back into the staging folder. A file this step already replaced
-   is restored from a link to the old one, taken in the staging folder before step 6,
-   or removed where none stood. So the tree, its manifest and its closure never
-   disagree. Only then is the staging folder removed, with the old tree in it.
+   and then the temporary closure over the old closure, and `<prefix>/lib/` is synced.
+   Where anything ends the install between the swap and the last rename (a failed
+   rename, an output closed early, an interrupt), `RENAME_EXCHANGE` swaps the old tree
+   back, or, with none having stood, `renameat` moves the new tree back into the
+   staging folder. Whether the swap happened is read off the folders, not a flag, so
+   an interrupt between two steps cannot mislead it. A file this step already
+   replaced is restored from a link to the old one, taken in the staging folder before
+   step 6, or removed where none stood. So the tree, its manifest and its closure
+   never disagree. Only then is the staging folder removed, with the old tree in it;
+   an interrupt is raised again once all this is done.
 
 The install runs in the stack's install window, with every agent unloaded, so no
 runner starts between steps 6 and 7. No stack script calls it yet: the call lands
@@ -190,8 +202,11 @@ with the carry set that holds the tree, and until then the operator runs it from
 root shell in that window. A refusal at any step removes the staging folder, which is
 made new under a name of its own, and the temporaries, and leaves any standing tree,
 manifest and closure as they were. Where step 7's put-back fails too, the staging
-folder holds the only copy of what stood, so it is kept and named, and nothing there
-is removed.
+folder may hold the only copy of what stood, so it is kept, nothing there is removed,
+and the refusal says what stands where: which tree is at the tree's path, and which
+manifest and closure, with the kept copy of each that was replaced. A staging folder
+or temporary the clean-up cannot remove is named after the outcome, never in its
+place.
 
 **The runner checks the tree's shape at each start, not its bytes** (section 4, step 7):
 it reads the manifest whole and takes its sha256, checks the tree's root, which has no
@@ -229,7 +244,21 @@ read<TAB><absolute path>
   interpreter over that set. A library found inside the tree is walked and named in no
   row. The interpreter and every file it reaches are of one machine, x86_64 or
   aarch64. A name it cannot resolve, and an ELF file it cannot read, refuse the
-  install.
+  install. **So does one ELF file of another machine, or a 32-bit one, anywhere in the
+  tree**, a test fixture inside a package included, since every ELF file in the tree
+  is walked: the tree is built for one machine, and such a file is removed when the
+  tree is built, not passed over here.
+- **Where the walk differs from glibc**, each a named limit:
+  - A `DT_NEEDED` name with a slash is read beside the needing file. glibc opens it
+    relative to the process's working folder.
+  - `$ORIGIN` is the folder of the canonical path the walk reached a library by. glibc
+    takes the folder of the path it opened, which differs where the library was
+    reached through a link.
+  - A `dlopen` an extension module makes is walked as if from the interpreter. Where
+    the interpreter's `libpython` is a shared library and the call is its, glibc
+    searches `libpython`'s `RPATH` too.
+  - `$LIB` and `$PLATFORM` are not expanded, so a path carrying either offers nothing.
+  The acceptance test of contract section 9 is the proof of the closure over each.
 - Exactly one `exec` row, the ELF loader the interpreter names (`PT_INTERP`).
 - One `read` row per shared library outside the tree, each a regular file named by its
   canonical path, never a directory and never a library root (contract section 8.3).
