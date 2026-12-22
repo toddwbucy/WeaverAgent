@@ -1,5 +1,6 @@
-//! **Two loops held to their records** (`weaver-harness-loop-contract` section 8): the
-//! relay's one-line fixture and the loop library's context-keeping loop. Each wire file
+//! **Three loops held to their records** (`weaver-harness-loop-contract` section 8): the
+//! relay's one-line fixture and the loop library's context-keeping and bare loops. Each
+//! wire file
 //! runs under `loop-runner/runner.py` and
 //! `/usr/bin/python3 -I -B -S` behind the loop relay, against a seat that answers each
 //! case from a fixture and records every ask with its arguments and the delta's roles and
@@ -17,6 +18,9 @@
 //!   compose recorded it, with the turn-context election's cases and its ask removed and
 //!   its turn read as version 2's decode and end: changing it changes what the loop is
 //!   held to.
+//! - The bare loop, `loop-runner/library/bare.py` (`Loops/bare-loop.md`), flushes to the
+//!   identity prefix and asks one decode of the request. Its cases and what each asks are
+//!   written in its test, since the loop is short enough to read whole.
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -40,6 +44,10 @@ const ONE_LINE_LOOP: &str = concat!(
 const CONTEXT_KEEPING: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../loop-runner/library/context-keeping.py"
+);
+const BARE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../loop-runner/library/bare.py"
 );
 const RUNNER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../loop-runner/runner.py");
 const ONE_LINE_EXPECTED: &str = concat!(
@@ -529,5 +537,91 @@ fn the_context_keeping_loop_asks_and_sends_what_compose_recorded() {
             "{name}: the library loop asked otherwise"
         );
         assert_eq!(answer, text(&case["answer"]), "{name}");
+    }
+}
+
+/// **The bare loop** (`weaver-harness-loop-contract` section 8, `Loops/bare-loop.md`):
+/// every pass asks `seated`, then `flush` with `keep` 0, then one decode of the request
+/// with the load's sampling and adapter, and ends with it. Where nothing is seated the
+/// request is led by an empty system message. A flush answered `null`, or one that leaves
+/// an unseeded context holding a token, refuses the pass before any decode.
+/// Perturbations, each in the bare loop: the empty system message sent where a prompt is
+/// seated, or left out where none is; `keep` 0 to 1; the unseeded `resident_after` check
+/// dropped; a `null` flush let through to the decode. Each fails here.
+#[test]
+fn the_bare_loop_flushes_to_empty_and_decodes_the_request_once() {
+    let unseeded = |text: &str| json!([["system", [""]], ["user", [text]]]);
+    let seated = |text: &str| json!([["user", [text]]]);
+    let decoded =
+        |delta: Value| json!(["seated", {"flush": 0}, {"decode": delta}, {"end": {"decode": 1}}]);
+    let refused = json!(["seated", {"flush": 0}, "refuse"]);
+    let cases: Vec<(&str, Value, Value, &str)> = vec![
+        (
+            "a first request, nothing seated",
+            json!({"text": "the request", "seated": false, "flush": [0, 0]}),
+            decoded(unseeded("the request")),
+            "answered: the answer",
+        ),
+        (
+            "a later request, nothing seated, the last turn's context cut",
+            json!({"text": "the next request", "seated": false, "flush": [907, 0]}),
+            decoded(unseeded("the next request")),
+            "answered: the answer",
+        ),
+        (
+            "a request under a seated prompt, cut back to it",
+            json!({"text": "the request", "seated": true, "flush": [1200, 340]}),
+            decoded(seated("the request")),
+            "answered: the answer",
+        ),
+        (
+            "an empty request",
+            json!({"text": "", "seated": false, "flush": [0, 0]}),
+            decoded(unseeded("")),
+            "answered: the answer",
+        ),
+        (
+            "a fenced request of three lines past the ASCII range",
+            json!({"text": "```\nna\u{ef}ve \u{1f600}\n```\n", "seated": false, "flush": [12, 0]}),
+            decoded(unseeded("```\nna\u{ef}ve \u{1f600}\n```\n")),
+            "answered: the answer",
+        ),
+        (
+            "a flush the harness does not confirm",
+            json!({"text": "the request", "seated": false, "flush": null}),
+            refused.clone(),
+            "stopped by the loop",
+        ),
+        (
+            "a flush that leaves an unseeded context holding tokens",
+            json!({"text": "the request", "seated": false, "flush": [907, 3]}),
+            refused.clone(),
+            "stopped by the loop",
+        ),
+        (
+            "a flush the harness does not confirm under a seated prompt",
+            json!({"text": "the request", "seated": true, "flush": null}),
+            refused,
+            "stopped by the loop",
+        ),
+        (
+            "a decode the directive halts",
+            json!({"text": "stop me", "seated": false, "flush": [0, 0], "decode": "directive"}),
+            json!(["seated", {"flush": 0}, {"decode": unseeded("stop me")}, {"end": null}]),
+            "stopped by the directive",
+        ),
+    ];
+    let inputs: Vec<Value> = cases
+        .iter()
+        .map(|(name, inputs, _, _)| json!({"name": name, "inputs": inputs}))
+        .collect();
+    let (ran, ended_by_end) = run_cases(BARE, &inputs);
+    assert_eq!(
+        ended_by_end, 6,
+        "every case but the three refusals ends with an end"
+    );
+    for ((name, _, asks, answer), (asked, said)) in cases.iter().zip(ran) {
+        assert_eq!(&asked, asks, "{name}: the bare loop asked otherwise");
+        assert_eq!(said, *answer, "{name}");
     }
 }

@@ -1,0 +1,70 @@
+# Bare loop
+
+**Version:** 0.1, 2026-12-22
+**Document ID:** `bare-loop`
+**Parent:** `weaver-harness-PRD`
+**Wire file:** `loop-runner/library/bare.py`
+**Test:** `crates/weaver-harness/tests/recorded_loops.rs`,
+`the_bare_loop_flushes_to_empty_and_decodes_the_request_once`
+
+## 1. Purpose and limits
+
+**1.01. Purpose.** The bare loop is the agent's own path with nothing added. It uses
+the gate, the worker, the loop relay, the decode seam, the model organ and the trace.
+It does not use state, recall, tools or a prompt of its own. It gives the baseline that
+every other loop is compared against: one request in, one generation out, from an
+empty context.
+
+**1.02. Limits.** The loop reads and writes no state, sends no `recall`, `shape`,
+`fullness`, `read`, `write` or `query`, and calls no tool. It sends no sampling, adapter
+or scale, so every decode uses the load's sampling and adapter at the declared scale.
+It sends one decode per pass and never retries.
+
+**1.03. Where it is laid.** No install lays it. It is in the loop library
+(`weaver-harness-loop-contract` section 8). An operator lays it as a wire file through
+admin's `install-loop` (`weaver-admin-Spec` section 4).
+
+## 2. The pass
+
+**2.01. Order.** Each pass sends these asks, in this order:
+
+1. `seated`.
+2. `flush` with `keep` 0 and `scale` `null`.
+3. One decode through `board.turn`. The pass then ends with that decode as its reply,
+   or with no reply where the decode halted.
+
+**2.02. The flush.** `keep` 0 cuts the context back to its identity prefix, which is
+the seated prompt, or nothing where no prompt is seated (`weaver-harness-Spec` section
+6.1: an agent not yet seeded opens with no prefix). The loop refuses the pass, with
+the frame `refuse`, where:
+
+- the flush answers `null` (refused, broken, or the pass halted), or
+- nothing is seated and the flush's `resident_after` is not 0.
+
+So no reply comes from a context that an earlier turn left. The turn closes stopped by
+the loop.
+
+**2.03. The delta.** Each message has one text block.
+
+- Where a prompt is seated: one message, role `user`, its text the turn's text
+  unchanged.
+- Where nothing is seated: first a message of role `system` with empty text, then the
+  `user` message above.
+
+**2.04. Why the empty system message.** A model's chat template can write a system
+turn when the conversation has no system message. The Granite template does this
+(`crates/weaver-spu/src/family/granite.rs`, the departures it names). The model organ's
+renderer writes only the turns the messages carry. The empty system message makes the
+rendered prompt the template's own, so a reply can be compared with one from a stock
+server given the same request. Where a prompt is seated, its turn is the system turn,
+and the loop adds none.
+
+## 3. What it shows
+
+**3.01. A baseline.** The loop holds every turn to the same start: the identity prefix
+alone. Two runs of the same requests on the same load therefore ask the model organ the
+same thing, turn by turn, in any order.
+
+**3.02. The record.** Each pass authors `flush`, the decode's events and `turn.closed`,
+as `weaver-harness-loop-contract` section 2.2 gives them. The flush event's counts show
+that each turn started empty.
