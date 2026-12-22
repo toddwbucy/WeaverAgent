@@ -547,6 +547,13 @@ def sync_folder(path):
         os.close(fd)
 
 
+def os_error_text(error):
+    """One line for an OSError: the file and the reason where it names a file, the
+    reason alone, or the error's kind where it carries neither."""
+    reason = error.strerror or type(error).__name__
+    return f"{error.filename}: {reason}" if error.filename else reason
+
+
 def same_entry(a, b):
     return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
 
@@ -719,7 +726,7 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
         failure = refusal
         raise
     except OSError as error:
-        failure = Refused(f"{error.filename}: {error.strerror}")
+        failure = Refused(os_error_text(error))
         raise failure from error
     except BaseException as error:
         failure = error
@@ -782,7 +789,7 @@ def main(argv):
     except OSError as error:
         # A step the box refuses (a full drive, a read error) refuses the
         # install the same way, after the same clean-up.
-        print(f"REFUSED: {error.filename}: {error.strerror}", file=sys.stderr)
+        print(f"REFUSED: {os_error_text(error)}", file=sys.stderr)
         return 1
     print(f"installed the runner's interpreter tree {sha} under {prefix}")
     return 0

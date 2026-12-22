@@ -14326,7 +14326,7 @@ class RunnerTreeTests(unittest.TestCase):
         tar = tar or self.tar(entries, extra)
         return self.rt.install(str(self.prefix), str(tar), kwargs.get("tar_sha256", hashlib.sha256(tar.read_bytes()).hexdigest()),
                                str(mfile), kwargs.get("manifest_sha256", hashlib.sha256(manifest).hexdigest()),
-                               owner=self.owner, rename=rename, say=self.said.append)
+                               owner=self.owner, rename=rename, say=kwargs.get("say", self.said.append))
 
     def lib_listing(self):
         return sorted(p.name for p in (self.prefix / "lib").iterdir())
@@ -14890,6 +14890,13 @@ class RunnerTreeTests(unittest.TestCase):
                     self.assertEqual(self.standing(), before)
                     self.assertFalse([p for p in lib.iterdir() if ".staging-" in p.name or ".new-" in p.name],
                                      self.lib_listing())
+        # An output closed before the swap refuses in a line that says so, and
+        # leaves what stood.
+        before = self.standing()
+        with self.assertRaises(self.rt.Refused) as caught:
+            self.install(self.entries(module=b"print('early')\n"), say=raising_at("2", BrokenPipeError))
+        self.assertEqual(str(caught.exception), "BrokenPipeError")
+        self.assertEqual(self.standing(), before)
         # An output closed after every rename: the new install stands whole.
         entries = self.entries(module=b"print('newer')\n")
         manifest = self.manifest(entries)
@@ -14989,18 +14996,20 @@ class RunnerTreeTests(unittest.TestCase):
         for case, interpreter, at, library, from_cache in cases:
             with self.subTest(case=case):
                 staged = self.staged_tree()
-                for folder in ("rp", "empty", "lib"):
-                    (staged / folder).mkdir(exist_ok=True)
-                (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libA.so.1"], interp=self.interp,
-                                                                     **interpreter))
-                (staged / at / "libA.so.1").write_bytes(self.elf(needed=["libZ.so.1"], **library))
-                (staged / "rp" / "libZ.so.1").write_bytes(self.elf())
-                closure = self.rt.compute_closure(str(staged), (final,), cache, defaults=())
-                if from_cache:
-                    self.assertIn(f"read\t{host}/libZ.so.1\n", closure)
-                else:
-                    self.assertNotIn("libZ", closure)
-                shutil.rmtree(staged)
+                try:
+                    for folder in ("rp", "empty", "lib"):
+                        (staged / folder).mkdir(exist_ok=True)
+                    (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libA.so.1"], interp=self.interp,
+                                                                         **interpreter))
+                    (staged / at / "libA.so.1").write_bytes(self.elf(needed=["libZ.so.1"], **library))
+                    (staged / "rp" / "libZ.so.1").write_bytes(self.elf())
+                    closure = self.rt.compute_closure(str(staged), (final,), cache, defaults=())
+                    if from_cache:
+                        self.assertIn(f"read\t{host}/libZ.so.1\n", closure)
+                    else:
+                        self.assertNotIn("libZ", closure)
+                finally:
+                    shutil.rmtree(staged)
 
     def test_the_default_folders_and_the_cache_s_machine_are_the_loader_s(self):
         """**A name the cache does not hold for the interpreter's machine is
