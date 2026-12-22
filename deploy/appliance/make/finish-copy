@@ -62,9 +62,9 @@ STARTING=weaver
 SUDO_RULE=/etc/sudoers.d/90-$STARTING
 SUDO_TEXT="$STARTING ALL=(ALL) NOPASSWD: ALL"
 # sudoers_last FILE: the last line of FILE that is no comment or blank, where sudo's
-# include lines (#include and #includedir, whose # is no comment) count as lines, as
-# check-parts reads it for 2.5
-sudoers_last() { awk '{ l = $0; sub(/^[ \t]+/, "", l); sub(/[ \t\r]+$/, "", l) } l == "" { next } l ~ /^#/ && l !~ /^#include(dir)?[ \t]/ { next } { last = l } END { print last }' "$1" 2>/dev/null; }
+# include lines (#include and #includedir) and a numeric user's rule (#1000), whose # is
+# no comment, count as lines, as check-parts reads it for 2.5
+sudoers_last() { awk '{ l = $0; sub(/^[ \t]+/, "", l); sub(/[ \t\r]+$/, "", l) } l == "" { next } l ~ /^#/ && l !~ /^#include(dir)?[ \t]/ && l !~ /^#[0-9]/ { next } { last = l } END { print last }' "$1" 2>/dev/null; }
 APPLIANCE_NAME=weaver-appliance
 UNIT=weaver-finish
 READ_UNIT=weaver-finish-read

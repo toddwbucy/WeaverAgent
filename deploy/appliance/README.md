@@ -911,8 +911,9 @@ copy" gives the procedure.
     file alone, so 2.5 also reads the root's `/etc/sudoers` and wants its last line that
     is no comment or blank to be the folder's include, `#includedir /etc/sudoers.d` (the
     `#` there is no comment) or `@includedir`. A rule after it could take the starting
-    account's back. Step 18 reads the same before the cut. Fedora's own file ends so;
-    the build target's is not read here.
+    account's back, and a line such as `#1000 ALL=(ALL) ALL` is a rule for a numeric
+    user, not a comment. Step 18 reads the same before the cut. Fedora's own file ends
+    so; the build target's is not read here.
   - **Made by hand,** after the preparing account and its rules are gone, as root:
 
         printf '%s\n' 'weaver ALL=(ALL) NOPASSWD: ALL' >/etc/sudoers.d/90-weaver.new

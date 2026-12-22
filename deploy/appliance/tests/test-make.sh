@@ -1020,6 +1020,7 @@ mutate 2.5 "a rule with a line beside is missing" 'chmod 0640 root/etc/sudoers.d
 mutate 2.5 "a rule visudo refuses is missing, with its words" 'touch visudo-fails' 'the starting account.s sudo rule as visudo reads it: >>> /'
 mutate 2.5 "an /etc/sudoers that does not read the folder is missing" 'sed -i "/^#includedir/d" root/etc/sudoers' '/etc/sudoers ending in the include of /etc/sudoers.d'
 mutate 2.5 "an /etc/sudoers with a rule after the folder's include is missing" 'echo "%wheel ALL=(ALL) ALL" >>root/etc/sudoers' '/etc/sudoers ending in the include of /etc/sudoers.d'
+mutate 2.5 "an /etc/sudoers with a numeric user's rule after the include is missing" 'echo "#1000 ALL=(ALL) PASSWD: ALL" >>root/etc/sudoers' '/etc/sudoers ending in the include of /etc/sudoers.d'
 mutate 2.5 "no /etc/sudoers is missing" 'rm root/etc/sudoers' '/etc/sudoers ending in the include of /etc/sudoers.d'
 complete at-include; sed -i 's/^#includedir /@includedir /' "$S/w/at-include/root/etc/sudoers"; printf '\n## end\n' >>"$S/w/at-include/root/etc/sudoers"
 rc=$(run_cp at-include at-include root)
@@ -1762,6 +1763,7 @@ chage|touch chage-fails|rm chage-fails|^Not finished\. chage did not expire weav
 usermod|touch usermod-fails|rm usermod-fails|^Not finished\. usermod did not lock root's password: usermod: cannot lock
 visudo|touch visudo-fails|rm visudo-fails|^Not finished\. visudo does not take the starting account's sudo rule: >>> /
 sudoers|sed -i '/^#includedir/d' root/etc/sudoers|echo '#includedir /etc/sudoers.d' >>root/etc/sudoers|^Not finished\. /etc/sudoers does not end in the include of /etc/sudoers\.d, so sudo would not read the starting account's rule\.$
+sudoers-uid|echo '#1000 ALL=(ALL) PASSWD: ALL' >>root/etc/sudoers|sed -i '/^#1000 /d' root/etc/sudoers|^Not finished\. /etc/sudoers does not end in the include of /etc/sudoers\.d, so sudo would not read the starting account's rule\.$
 dnf|touch dnf-fails|rm dnf-fails|^Not finished\. dnf did not empty the package caches: Failed to clean cache
 dnf-hang|echo "dnf clean all" >hangs|rm hangs|^Not finished\. dnf clean all did not end within 120 seconds\.$
 dnf-killed|echo "dnf clean all" >killed|rm killed|^Not finished\. dnf clean all did not end within 120 seconds\.$
