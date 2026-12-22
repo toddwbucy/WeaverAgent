@@ -12,7 +12,10 @@ manifest's, the tree's identity, both as the carry hands them over. Nothing is
 downloaded or built here: the tree is built once, off the run box, and carried.
 
 **The tar file is judged before a byte of it is extracted, and read once, from one
-copy, by one parser.** In the Spec's order:
+copy, by one parser.** An install first takes the lock on PREFIX/lib/ and holds it to
+its end, so no two runs overlap, and refuses, naming them, any staging folder or
+temporary an earlier run left, since a staging folder may hold the only copy of the
+tree that stood. Then, in the Spec's order:
 
 1. The carried tar file is copied into an empty staging folder beside the tree's
    place, root's and 0700, and the copy's sha256 must be TAR_SHA256. Nothing reads
@@ -31,18 +34,23 @@ copy, by one parser.** In the Spec's order:
    uid's and no file a hard link.
 5. The closure file is computed from the staged tree, and the new manifest and
    closure are written as temporaries beside their places, whole and synced.
-6. The staged tree is put in place: `renameat` where none stands, `renameat2` with
-   `RENAME_EXCHANGE` where one does, the old tree then in the staging folder.
-7. The temporaries are renamed over the manifest and the closure. Where either
-   rename fails, the tree is put back as it stood and so are the manifest and the
-   closure, from links to them taken before step 6, so the tree and its files never
-   disagree. Only then is the staging folder removed. Where putting back fails too,
-   the staging folder, which then holds the only copy of what stood, is kept and
-   named.
+6. The staging folder's filesystem is synced, so the staged tree is on the drive
+   before anything standing moves. The staged tree is put in place: `renameat` where
+   none stands, `renameat2` with `RENAME_EXCHANGE` where one does, the old tree then
+   in the staging folder.
+7. The temporaries are renamed over the manifest and the closure, and PREFIX/lib/ is
+   synced. Where anything ends the install between the swap and the last rename, a
+   failed rename, an output closed early or an interrupt, the tree is put back as it
+   stood and so are the manifest and the closure, from links to them taken before
+   step 6, so the tree and its files never disagree; an interrupt is raised again
+   once that is done. Only then is the staging folder removed. Where putting back
+   fails too, the staging folder, which may then hold the only copy of what stood, is
+   kept, and the refusal says what stands where.
 
 A refusal at any step removes the staging folder and the temporaries, and leaves any
-standing tree, manifest and closure as they were. Every refusal exits 1 with one
-`REFUSED:` line on standard error.
+standing tree, manifest and closure as they were. What the clean-up cannot remove is
+said after the outcome. Every refusal exits 1 with one `REFUSED:` line on standard
+error.
 
 **The closure** (weaver-runner-Spec section 3) names every file outside the tree the
 interpreter and the tree's ELF files load: `DT_NEEDED` walked transitively from each,
@@ -53,6 +61,7 @@ install. A library loaded by `dlopen` by name, outside every `DT_NEEDED`, is in 
 closure.
 """
 import ctypes
+import fcntl
 import hashlib
 import os
 import stat
@@ -273,7 +282,7 @@ class Elf:
             raise Refused(f"{path} is not a 64-bit little-endian ELF file")
         try:
             self._read(data)
-        except (struct.error, IndexError, ValueError, UnicodeDecodeError):
+        except (struct.error, IndexError, ValueError, OverflowError, UnicodeDecodeError):
             raise Refused(f"{path} is an ELF file the closure cannot read: its headers or strings run past the file")
 
     def _read(self, data):
@@ -363,12 +372,12 @@ def loader_cache(machine, cache=CACHE):
             names.setdefault(name, [])
             if path not in names[name]:
                 names[name].append(path)
-    except (struct.error, ValueError, UnicodeDecodeError):
+    except (struct.error, ValueError, OverflowError, UnicodeDecodeError):
         raise Refused(f"{cache} runs past its own end or holds a name that is not ASCII")
     return names
 
 
-def compute_closure(staged, finals, cache=CACHE):
+def compute_closure(staged, finals, cache=CACHE, defaults=None):
     """The closure file's text for the tree staged at `staged`, to be placed at each
     spelling in `finals` (the canonical one first): a path beneath a spelling is read
     beneath `staged`, and a library resolved inside the tree is walked and named in no
@@ -381,7 +390,8 @@ def compute_closure(staged, finals, cache=CACHE):
     name where it, or one of its `glibc-hwcaps` folders, holds a file of the
     interpreter's machine, and every such file is named, since the CPU picks among
     them. The interpreter's own load set is walked first, and every other ELF file in
-    the tree is then walked as a `dlopen` from the interpreter, over that set."""
+    the tree is then walked as a `dlopen` from the interpreter, over that set.
+    `defaults` stands in for the loader's default folders, `DEFAULT_DIRS`."""
     def staged_path(path):
         for final in finals:
             if path == final or path.startswith(final + "/"):
@@ -438,7 +448,7 @@ def compute_closure(staged, finals, cache=CACHE):
                 return found
         if found := [p for p in names.get(name, ()) if elf_fits(p, machine)]:
             return found
-        for folder in DEFAULT_DIRS[machine]:
+        for folder in DEFAULT_DIRS[machine] if defaults is None else defaults:
             if found := offered(folder, name):
                 return found
         return []
@@ -514,6 +524,33 @@ def renameat2_exchange(a, b):
         raise OSError(errno, os.strerror(errno), a)
 
 
+def sync_filesystem(path):
+    """`syncfs(2)` on the filesystem holding the folder `path`: every file written
+    there, the staged tree's among them, is on the drive before anything standing
+    moves, so a power cut never leaves a placed tree of empty files."""
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        if libc.syncfs(fd) != 0:
+            errno = ctypes.get_errno()
+            raise OSError(errno, os.strerror(errno), path)
+    finally:
+        os.close(fd)
+
+
+def sync_folder(path):
+    """`fsync(2)` on the folder `path`, so the renames made in it are on the drive."""
+    fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def same_entry(a, b):
+    return (a.st_dev, a.st_ino) == (b.st_dev, b.st_ino)
+
+
 def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cache=CACHE, rename=os.rename,
             say=print):
     """Lay the carried tree under `prefix`, every entry `owner`'s (root in production),
@@ -530,25 +567,41 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
     # The tree's place as the prefix spells it, beside its canonical place: a RUNPATH
     # built against either names the tree.
     finals = tuple(dict.fromkeys((tree, os.path.join(os.path.abspath(prefix), "lib", TREE))))
-    try:
-        with open(manifest_file, "rb") as f:
-            manifest = f.read()
-    except OSError as error:
-        raise Refused(f"the manifest {manifest_file} cannot be read: {error.strerror}")
-    if sha256_of(manifest) != manifest_sha256:
-        raise Refused(f"the manifest's sha256 is {sha256_of(manifest)}, not {manifest_sha256}")
-    rows = parse_manifest(manifest)
-    for at in (tree, manifest_at, closure_at):
-        if os.path.lexists(at):
-            st = os.lstat(at)
-            wanted = stat.S_ISDIR if at == tree else stat.S_ISREG
-            if not wanted(st.st_mode) or st.st_uid != owner:
-                raise Refused(f"{at} stands and is not the {'directory' if at == tree else 'file'} of uid {owner} an install lays")
+    # **One install at a time**: the lock is lib/'s own, held to the end, so no
+    # second run judges or moves what this one is moving.
+    lock = os.open(lib, os.O_RDONLY | os.O_DIRECTORY)
     old_umask = os.umask(0o077)
     staging = None
     keep_staging = False
     temporaries = []
+    problems = []
+    failure = None
     try:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Refused(f"another install holds the lock on {lib}")
+        # **What a killed run left refuses, named**: a staging folder may hold the
+        # only copy of the tree that stood, so the operator reads it, not the install.
+        left = sorted(n for n in os.listdir(lib)
+                      if n.startswith(f".{TREE}.staging-") or n.startswith(f"{MANIFEST}.new-")
+                      or n.startswith(f"{CLOSURE}.new-"))
+        if left:
+            raise Refused(f"{lib} holds what an earlier run left: {', '.join(left)}; a staging folder may hold the only copy of the tree that stood, so the install refuses until the operator has read and removed them")
+        try:
+            with open(manifest_file, "rb") as f:
+                manifest = f.read()
+        except OSError as error:
+            raise Refused(f"the manifest {manifest_file} cannot be read: {error.strerror}")
+        if sha256_of(manifest) != manifest_sha256:
+            raise Refused(f"the manifest's sha256 is {sha256_of(manifest)}, not {manifest_sha256}")
+        rows = parse_manifest(manifest)
+        for at in (tree, manifest_at, closure_at):
+            if os.path.lexists(at):
+                st = os.lstat(at)
+                wanted = stat.S_ISDIR if at == tree else stat.S_ISREG
+                if not wanted(st.st_mode) or st.st_uid != owner:
+                    raise Refused(f"{at} stands and is not the {'directory' if at == tree else 'file'} of uid {owner} an install lays")
         # A name of its own, made new: nothing another run made is taken for it.
         staging = tempfile.mkdtemp(prefix=f".{TREE}.staging-", dir=lib)
         copy = os.path.join(staging, "carried.tar")
@@ -585,8 +638,8 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
         say(f"   step 4: the staged tree read again: its {len(found)} entries are the manifest's")
         closure = compute_closure(staged, finals, cache).encode()
         suffix = os.path.basename(staging).rpartition("-")[2]
-        new_manifest, new_closure = manifest_at + f".new-{suffix}", closure_at + f".new-{suffix}"
-        for at, data in ((new_manifest, manifest), (new_closure, closure)):
+        pairs = ((manifest_at + f".new-{suffix}", manifest_at), (closure_at + f".new-{suffix}", closure_at))
+        for (at, _), data in zip(pairs, (manifest, closure)):
             write_synced(at, data, 0o644)
             temporaries.append(at)
         closure_rows = closure.count(b"\n") - 1
@@ -596,45 +649,104 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
             if os.path.lexists(at):
                 os.link(at, os.path.join(staging, name), follow_symlinks=False)
                 kept[at] = os.path.join(staging, name)
+        # The staged tree, the temporaries and the links reach the drive before
+        # anything standing moves.
+        sync_filesystem(staging)
+        new_tree = os.lstat(staged)
         stood = os.path.lexists(tree)
-        if stood:
-            renameat2_exchange(staged, tree)
-        else:
-            rename(staged, tree)
-        say(f"   step 6: the tree placed at {tree}" + (", the old one swapped into the staging folder" if stood else ""))
-        placed = []
         try:
-            for new, at in ((new_manifest, manifest_at), (new_closure, closure_at)):
+            # From the swap on, the staging folder may hold the only copy of what
+            # stood: it is kept until step 7 or a put-back has finished.
+            keep_staging = True
+            if stood:
+                renameat2_exchange(staged, tree)
+            else:
+                rename(staged, tree)
+            say(f"   step 6: the tree placed at {tree}" + (", the old one swapped into the staging folder" if stood else ""))
+            for new, at in pairs:
                 rename(new, at)
-                placed.append(at)
-        except OSError as error:
+        except BaseException as error:
+            # Whether the swap happened is read off the folders, not a flag, so an
+            # interrupt between two lines cannot mislead the put-back.
+            if not (os.path.lexists(tree) and same_entry(os.lstat(tree), new_tree)):
+                keep_staging = False
+                raise
+            why = error.strerror if isinstance(error, OSError) else type(error).__name__
             # Only what was replaced is put back: the old tree swapped in again,
-            # or the new one moved out, then each file this step replaced
-            # restored from its link, or removed where none stood.
+            # or the new one moved out, then each file a rename replaced restored
+            # from its link, or removed where none stood.
+            tree_back, restored = False, []
             try:
                 if stood:
                     renameat2_exchange(staged, tree)
                 else:
-                    os.rename(tree, staged)
-                for at in placed:
-                    if at in kept:
-                        os.rename(kept[at], at)
-                    else:
-                        os.unlink(at)
-            except OSError as second:
-                # The staging folder holds the only copy of what stood: it is kept.
-                keep_staging = True
-                raise Refused(f"the manifest or the closure could not be put in place ({error.strerror}), and putting back what stood failed too ({second.strerror}): the old tree, manifest and closure are kept in {staging}, and nothing there is removed")
-            raise Refused(f"the manifest or the closure could not be put in place ({error.strerror}), so the tree, the manifest and the closure are put back as they stood")
+                    rename(tree, staged)
+                tree_back = True
+                for new, at in pairs:
+                    if not os.path.lexists(new):
+                        if at in kept:
+                            rename(kept[at], at)
+                        else:
+                            os.unlink(at)
+                        restored.append(at)
+            except BaseException as second:
+                if tree_back:
+                    where = f"the tree that stood is back at {tree}" if stood else f"the new tree is moved back to {staged}"
+                else:
+                    where = f"the new tree stands at {tree}" + (f" and the tree that stood is in {staged}" if stood else "")
+                for new, at in pairs:
+                    if not os.path.lexists(new) and at not in restored:
+                        where += f"; {at} is the new one" + (f", the one that stood kept as {kept[at]}" if at in kept else "")
+                second_why = second.strerror if isinstance(second, OSError) else type(second).__name__
+                raise Refused(f"the tree, the manifest or the closure could not be put in place ({why}), and putting back what stood failed too ({second_why}): {where}; {staging} is kept, and nothing there is removed") from second
+            keep_staging = False
+            if isinstance(error, Exception):
+                raise Refused(f"the tree, the manifest or the closure could not be put in place ({why}), so the tree, the manifest and the closure are put back as they stood") from error
+            raise
         temporaries = []
-        say(f"   step 7: {manifest_at} and {closure_at} in place")
+        keep_staging = False
+        try:
+            sync_folder(lib)
+        except OSError as error:
+            problems.append(f"{lib} could not be synced after the renames ({error.strerror})")
+        try:
+            say(f"   step 7: {manifest_at} and {closure_at} in place")
+        except OSError:
+            # The tree, the manifest and the closure stand together: an output that
+            # closed early changes nothing laid.
+            pass
+    except Refused as refusal:
+        failure = refusal
+        raise
+    except OSError as error:
+        failure = Refused(f"{error.filename}: {error.strerror}")
+        raise failure from error
+    except BaseException as error:
+        failure = error
+        raise
     finally:
         os.umask(old_umask)
         for t in temporaries:
-            if os.path.lexists(t):
-                os.unlink(t)
+            try:
+                if os.path.lexists(t):
+                    os.unlink(t)
+            except OSError as error:
+                problems.append(f"the temporary {t} could not be removed ({error.strerror})")
         if staging is not None and not keep_staging and os.path.lexists(staging):
-            remove_tree(staging)
+            try:
+                remove_tree(staging)
+            except OSError as error:
+                problems.append(f"the staging folder {staging} could not be removed ({error.strerror}), so the next install refuses until it is")
+        os.close(lock)
+        # What the clean-up could not do is said after the outcome, never in its place.
+        if problems:
+            if failure is None:
+                for problem in problems:
+                    say(f"   afterwards: {problem}")
+            elif isinstance(failure, Refused):
+                failure.args = (f"{failure.args[0]}; afterwards " + "; ".join(problems),)
+            else:
+                failure.add_note("afterwards " + "; ".join(problems))
     return manifest_sha256
 
 

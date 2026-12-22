@@ -14381,13 +14381,15 @@ class RunnerTreeTests(unittest.TestCase):
 
     def cache(self, entries):
         """A loader cache in glibc's format glibc-ld.so.cache1.1 holding ENTRIES,
-        `(name, path)` pairs, each of the interpreter's machine."""
+        `(name, path)` pairs, each of the interpreter's machine, or `(name, path,
+        flags)` with flags of their own."""
         import struct
         machine = self.rt.Elf(self.python).machine
-        flags = 0x03 | self.rt.CACHE_ARCH[machine]
         strings_at = 48 + 24 * len(entries)
         strings, rows = b"", b""
-        for name, path in entries:
+        for entry in entries:
+            name, path = entry[:2]
+            flags = entry[2] if len(entry) > 2 else 0x03 | self.rt.CACHE_ARCH[machine]
             key = strings_at + len(strings)
             strings += name.encode() + b"\0"
             value = strings_at + len(strings)
@@ -14690,8 +14692,10 @@ class RunnerTreeTests(unittest.TestCase):
         """**An ELF file the reader cannot read refuses, naming it**, rather
         than ending the install in a traceback: one truncated past its
         headers, one whose string runs past the file, one whose string table
-        lies in no loaded segment. Perturbations: drop the reader's catch, or
-        the segment lookup's default, and a case raises another error."""
+        lies in no loaded segment, one whose program headers' offset is past
+        any size Python indexes. Perturbations: drop the reader's catch, the
+        segment lookup's default, or OverflowError from the catch, and a case
+        raises another error."""
         final = "/opt/weaver/lib/weaver-runner-python"
         staged = self.staged_tree()
         (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libc.so.6"], interp=self.interp))
@@ -14704,8 +14708,10 @@ class RunnerTreeTests(unittest.TestCase):
         for at in range(dyn_at, len(cut), 16):
             if struct.unpack_from("<q", cut, at)[0] == 5:
                 struct.pack_into("<Q", stray, at + 8, 0x7fff0000)
+        huge = bytearray(cut)
+        struct.pack_into("<Q", huge, 32, 1 << 63)
         for case, data in (("truncated", b"\x7fELF\x02\x01\x01" + b"\0" * 9), ("string past the end", cut[:-40]),
-                           ("string table in no segment", bytes(stray))):
+                           ("string table in no segment", bytes(stray)), ("offset past any size", bytes(huge))):
             with self.subTest(case=case):
                 (staged / "lib" / "python3.10" / "bad.so").write_bytes(data)
                 with self.assertRaises(self.rt.Refused) as caught:
@@ -14757,26 +14763,334 @@ class RunnerTreeTests(unittest.TestCase):
         self.addCleanup(setattr, self.rt, "renameat2_exchange", real)
         with self.assertRaises(self.rt.Refused) as caught:
             self.install(self.entries(module=b"print('new')\n"), rename=rename)
-        self.assertIn("are kept in", str(caught.exception))
         kept = [p for p in (self.prefix / "lib").iterdir() if ".staging-" in p.name]
         self.assertEqual(len(kept), 1, self.lib_listing())
-        self.assertIn(str(kept[0]), str(caught.exception))
+        lib = self.prefix / "lib"
+        said = str(caught.exception)
+        # The refusal says what stands where, as it stands.
+        self.assertIn(f"the new tree stands at {lib}/weaver-runner-python and the tree that stood is in {kept[0]}/tree", said)
+        self.assertIn(f"{lib}/weaver-runner-python.manifest is the new one, the one that stood kept as {kept[0]}/old.manifest", said)
+        self.assertNotIn("weaver-runner-python.closure is the new one", said)
+        self.assertIn(f"{kept[0]} is kept, and nothing there is removed", said)
         self.assertEqual((kept[0] / "tree" / "lib" / "python3.10" / "os.py").read_bytes(), b"print('one')\n")
         self.assertTrue((kept[0] / "old.manifest").exists())
         self.assertTrue((kept[0] / "old.closure").exists())
 
-    def test_a_staging_folder_another_run_left_is_not_taken(self):
-        """**The staging folder is made new under a name of its own**: a
-        folder of the pid-named shape another run left stands untouched, and
-        the install lays the tree beside it. Perturbation: name the folder by
-        the pid alone, and the case refuses and removes the other run's
-        folder."""
-        other = self.prefix / "lib" / f".weaver-runner-python.staging-{os.getpid()}"
-        other.mkdir(mode=0o700)
-        (other / "theirs").write_text("another run's\n")
+    def test_a_put_back_that_fails_part_way_says_what_stands(self):
+        """**The put-back's refusal names what is truly where**: on a first
+        install whose new tree cannot be moved back, the new tree stands and
+        no tree stood; over a standing tree whose old manifest cannot be
+        restored, the old tree is back and the manifest is the new one, the
+        old kept by name. Perturbation: say the old tree is kept whatever the
+        failure, and a case fails."""
+        def rename(dst_at="\0", src_at="\0"):
+            def go(src, dst):
+                if dst.endswith("weaver-runner-python.closure") or dst.endswith(dst_at) or src.endswith(src_at):
+                    raise OSError(errno.EIO, "a rename the test fails", dst)
+                os.rename(src, dst)
+            return go
+        lib = self.prefix / "lib"
+        with self.assertRaises(self.rt.Refused) as caught:
+            self.install(self.entries(), rename=rename(dst_at="/tree"))
+        said = str(caught.exception)
+        self.assertIn(f"the new tree stands at {lib}/weaver-runner-python;", said)
+        self.assertNotIn("the tree that stood", said)
+        self.assertIn(f"{lib}/weaver-runner-python.manifest is the new one;", said)
+        for kept in [p for p in lib.iterdir() if ".staging-" in p.name]:
+            self.rt.remove_tree(str(kept))
+        for name in ("weaver-runner-python", "weaver-runner-python.manifest"):
+            path = lib / name
+            self.rt.remove_tree(str(path)) if path.is_dir() else path.unlink()
         self.install(self.entries())
-        self.assertEqual((other / "theirs").read_text(), "another run's\n")
+        with self.assertRaises(self.rt.Refused) as caught:
+            self.install(self.entries(module=b"print('new')\n"), rename=rename(src_at="/old.manifest"))
+        said = str(caught.exception)
+        kept = [p for p in lib.iterdir() if ".staging-" in p.name]
+        self.assertEqual(len(kept), 1, self.lib_listing())
+        self.assertIn(f"the tree that stood is back at {lib}/weaver-runner-python;", said)
+        self.assertIn(f"{lib}/weaver-runner-python.manifest is the new one, the one that stood kept as {kept[0]}/old.manifest", said)
+        self.assertEqual((lib / "weaver-runner-python" / "lib" / "python3.10" / "os.py").read_bytes(), b"print('one')\n")
+
+    def test_what_an_earlier_run_left_refuses_naming_it_and_runs_never_overlap(self):
+        """**A killed run's staging folder or temporary refuses, named, and
+        untouched**, since a staging folder may hold the only copy of the tree
+        that stood; and **an install holds lib/'s lock to its end**, so a
+        second run while one holds it refuses. With neither, it lays the tree.
+        Perturbations: drop the leftover check, or the lock, and a case lays
+        the tree."""
+        import fcntl
+        lib = self.prefix / "lib"
+        for name in (".weaver-runner-python.staging-x1y2z3", "weaver-runner-python.manifest.new-x1y2z3",
+                     "weaver-runner-python.closure.new-x1y2z3"):
+            with self.subTest(left=name):
+                path = lib / name
+                path.mkdir(mode=0o700) if "staging" in name else path.write_text("a killed run's\n")
+                with self.assertRaises(self.rt.Refused) as caught:
+                    self.install(self.entries())
+                self.assertIn(f"{lib} holds what an earlier run left: {name}", str(caught.exception))
+                self.assertEqual(self.lib_listing(), [name])
+                path.rmdir() if path.is_dir() else path.unlink()
+        fd = os.open(lib, os.O_RDONLY | os.O_DIRECTORY)
+        self.addCleanup(os.close, fd)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        with self.assertRaises(self.rt.Refused) as caught:
+            self.install(self.entries())
+        self.assertIn(f"another install holds the lock on {lib}", str(caught.exception))
+        self.assertEqual(self.lib_listing(), [])
+        fcntl.flock(fd, fcntl.LOCK_UN)
+        self.install(self.entries())
         self.assertIn("weaver-runner-python.manifest", self.lib_listing())
+
+    def test_an_exception_after_the_swap_puts_back_what_stood(self):
+        """**Whatever ends the install after the swap, what stood is put back or
+        the new install stands whole**, never a new tree under the old files
+        with the old tree removed: an output closed early (BrokenPipeError) or
+        an interrupt (KeyboardInterrupt) at step 6's line or at step 7's
+        closure rename puts the tree, the manifest and the closure back as they
+        stood, on a first install and over a standing tree, and removes the
+        staging folder; an output closed at step 7's line, after every rename,
+        leaves the new install standing whole. Perturbations: keep the
+        put-back for OSError alone, or judge the swap by a flag set after it,
+        and a case loses the old tree or leaves the three disagreeing."""
+        def raising_at(step, kind):
+            def say(line):
+                if line.startswith(f"   step {step}:"):
+                    raise kind()
+                self.said.append(line)
+            return say
+
+        def rename_raising(kind):
+            def go(src, dst):
+                if dst.endswith("weaver-runner-python.closure"):
+                    raise kind()
+                os.rename(src, dst)
+            return go
+        lib = self.prefix / "lib"
+        for over in (False, True):
+            if over:
+                self.install(self.entries())
+            for where, kind in (("6", BrokenPipeError), ("6", KeyboardInterrupt),
+                                ("7 rename", BrokenPipeError), ("7 rename", KeyboardInterrupt)):
+                with self.subTest(over_a_standing_tree=over, at=where, kind=kind.__name__):
+                    before = self.standing()
+                    entries = self.entries(module=b"print('new')\n")
+                    manifest = self.manifest(entries)
+                    mfile = self.root / "carried.manifest"
+                    mfile.write_bytes(manifest)
+                    tar = self.tar(entries)
+                    say = raising_at("6", kind) if where == "6" else self.said.append
+                    rename = rename_raising(kind) if where != "6" else os.rename
+                    expected = self.rt.Refused if kind is BrokenPipeError else KeyboardInterrupt
+                    with self.assertRaises(expected) as caught:
+                        self.rt.install(str(self.prefix), str(tar), hashlib.sha256(tar.read_bytes()).hexdigest(),
+                                        str(mfile), hashlib.sha256(manifest).hexdigest(), owner=self.owner,
+                                        rename=rename, say=say)
+                    if expected is self.rt.Refused:
+                        self.assertIn("put back as they stood", str(caught.exception))
+                    self.assertEqual(self.standing(), before)
+                    self.assertFalse([p for p in lib.iterdir() if ".staging-" in p.name or ".new-" in p.name],
+                                     self.lib_listing())
+        # An output closed after every rename: the new install stands whole.
+        entries = self.entries(module=b"print('newer')\n")
+        manifest = self.manifest(entries)
+        mfile = self.root / "carried.manifest"
+        mfile.write_bytes(manifest)
+        tar = self.tar(entries)
+        self.rt.install(str(self.prefix), str(tar), hashlib.sha256(tar.read_bytes()).hexdigest(), str(mfile),
+                        hashlib.sha256(manifest).hexdigest(), owner=self.owner, say=raising_at("7", BrokenPipeError))
+        tree = lib / "weaver-runner-python"
+        self.assertEqual((lib / "weaver-runner-python.manifest").read_bytes(), manifest)
+        self.assertEqual(self.rt.read_tree(str(tree), self.owner), self.rt.parse_manifest(manifest))
+        self.assertEqual(self.lib_listing(), ["weaver-runner-python", "weaver-runner-python.closure",
+                                              "weaver-runner-python.manifest"])
+
+    def test_the_tree_reaches_the_drive_before_it_moves_and_its_renames_after(self):
+        """**The staged tree is synced before the swap, and lib/ after the
+        renames**: syncfs on the staging folder's filesystem comes before the
+        exchange, and lib/'s fsync after both files' renames. Perturbations:
+        drop either sync, or move the first after the swap, and the order read
+        below fails."""
+        self.install(self.entries())
+        events = []
+        real_exchange, real_fs, real_folder = self.rt.renameat2_exchange, self.rt.sync_filesystem, self.rt.sync_folder
+
+        def exchange(a, b):
+            events.append("exchange")
+            real_exchange(a, b)
+
+        def fs(path):
+            events.append(("syncfs", ".staging-" in os.path.basename(path)))
+            real_fs(path)
+
+        def folder(path):
+            events.append(("fsync", path))
+            real_folder(path)
+
+        def rename(src, dst):
+            events.append(("rename", os.path.basename(dst)))
+            os.rename(src, dst)
+        for name, value in (("renameat2_exchange", exchange), ("sync_filesystem", fs), ("sync_folder", folder)):
+            setattr(self.rt, name, value)
+        self.addCleanup(setattr, self.rt, "renameat2_exchange", real_exchange)
+        self.addCleanup(setattr, self.rt, "sync_filesystem", real_fs)
+        self.addCleanup(setattr, self.rt, "sync_folder", real_folder)
+        self.install(self.entries(module=b"print('two')\n"), rename=rename)
+        self.assertEqual(events, [("syncfs", True), "exchange", ("rename", "weaver-runner-python.manifest"),
+                                  ("rename", "weaver-runner-python.closure"),
+                                  ("fsync", str(self.prefix / "lib"))])
+
+    def test_what_the_clean_up_cannot_do_is_said_after_the_outcome(self):
+        """**A staging folder that cannot be removed is said after the outcome,
+        never in its place**: an install that succeeds says so and then names
+        the folder; a refusal keeps its own reason first and names the folder
+        after it. Perturbation: let remove_tree's error escape the clean-up,
+        and the success raises and the refusal's reason is lost."""
+        real = self.rt.remove_tree
+
+        def failing(path):
+            raise OSError(errno.EBUSY, "a removal the test fails", path)
+        self.rt.remove_tree = failing
+        self.addCleanup(setattr, self.rt, "remove_tree", real)
+        lib = self.prefix / "lib"
+        sha = self.install(self.entries())
+        self.assertEqual(sha, hashlib.sha256(self.manifest(self.entries())).hexdigest())
+        self.assertTrue(self.said[-1].startswith("   afterwards: the staging folder "), self.said[-1])
+        self.assertIn("could not be removed (a removal the test fails)", self.said[-1])
+        for kept in [p for p in lib.iterdir() if ".staging-" in p.name]:
+            real(str(kept))
+        with self.assertRaises(self.rt.Refused) as caught:
+            self.install(self.entries(), tar_sha256="00" * 32)
+        said = str(caught.exception)
+        self.assertTrue(said.startswith("the tar file's sha256 is"), said)
+        self.assertIn("; afterwards the staging folder ", said)
+        for kept in [p for p in lib.iterdir() if ".staging-" in p.name]:
+            real(str(kept))
+
+    def test_rpath_and_runpath_meet_as_glibc_has_them(self):
+        """**A file's DT_RPATH is ignored where it carries DT_RUNPATH, and the
+        loaders' DT_RPATH serves only a needing file with no DT_RUNPATH**
+        (glibc's get-dynamic-info and dl-load): an interpreter carrying both
+        lends its RPATH to no library, so a library's need is the cache's; a
+        library with a RUNPATH of its own takes no loader's RPATH, so its need
+        is the cache's; the same library without one takes the interpreter's
+        RPATH, and its need is the tree's. Perturbations: keep DT_RPATH beside
+        DT_RUNPATH, or search the loaders' RPATH whatever the needing file
+        carries, and a case names the tree's file in place of the cache's."""
+        final = "/opt/weaver/lib/weaver-runner-python"
+        host = self.root / "host"
+        host.mkdir()
+        (host / "libZ.so.1").write_bytes(self.elf())
+        cache = self.cache([("libZ.so.1", str(host / "libZ.so.1"))])
+        cases = (
+            ("the interpreter carries both", dict(rpath="$ORIGIN/../rp", runpath="$ORIGIN/../lib"), "lib", {}, True),
+            ("the library carries a RUNPATH", dict(rpath="$ORIGIN/../rp"), "rp", dict(runpath="$ORIGIN/../empty"), True),
+            ("the library carries none", dict(rpath="$ORIGIN/../rp"), "rp", {}, False),
+        )
+        for case, interpreter, at, library, from_cache in cases:
+            with self.subTest(case=case):
+                staged = self.staged_tree()
+                for folder in ("rp", "empty", "lib"):
+                    (staged / folder).mkdir(exist_ok=True)
+                (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libA.so.1"], interp=self.interp,
+                                                                     **interpreter))
+                (staged / at / "libA.so.1").write_bytes(self.elf(needed=["libZ.so.1"], **library))
+                (staged / "rp" / "libZ.so.1").write_bytes(self.elf())
+                closure = self.rt.compute_closure(str(staged), (final,), cache, defaults=())
+                if from_cache:
+                    self.assertIn(f"read\t{host}/libZ.so.1\n", closure)
+                else:
+                    self.assertNotIn("libZ", closure)
+                shutil.rmtree(staged)
+
+    def test_the_default_folders_and_the_cache_s_machine_are_the_loader_s(self):
+        """**A name the cache does not hold for the interpreter's machine is
+        searched in the default folders**: a library found only in a default
+        folder is named there, and a cache entry flagged for another machine is
+        passed over for the default folder's file, though the file it names
+        fits. Perturbations: drop the default folders' search, or the cache's
+        machine flag, and a case refuses or names the cache's file."""
+        final = "/opt/weaver/lib/weaver-runner-python"
+        default = self.root / "default"
+        default.mkdir()
+        (default / "libdef.so.1").write_bytes(self.elf())
+        (default / "libq.so.1").write_bytes(self.elf())
+        other = self.root / "other"
+        other.mkdir()
+        (other / "libq.so.1").write_bytes(self.elf())
+        ours = self.rt.CACHE_ARCH[self.rt.Elf(self.python).machine]
+        foreign = next(flag for flag in (0x0a00, 0x0300) if flag != ours)
+        cache = self.cache([("libq.so.1", str(other / "libq.so.1"), 0x03 | foreign)])
+        staged = self.staged_tree()
+        (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libdef.so.1", "libq.so.1"], interp=self.interp))
+        closure = self.rt.compute_closure(str(staged), (final,), cache, defaults=(str(default),))
+        self.assertIn(f"read\t{default}/libdef.so.1\n", closure)
+        self.assertIn(f"read\t{default}/libq.so.1\n", closure)
+        self.assertNotIn(str(other), closure)
+
+    def test_lib_and_what_stands_at_the_three_places_are_judged_first(self):
+        """**lib/ is a directory of the installing uid written by no group and
+        no other, and what stands at the tree's, the manifest's and the
+        closure's places is what an install lays**: a group-writable lib/, a
+        lib/ that is a link, a missing lib/, a tree that is a link, a manifest
+        that is a directory and a closure that is a link each refuse before
+        anything is made. Perturbations: drop judge_root_dir, or the check of
+        the three places, and a case lays the tree."""
+        lib = self.prefix / "lib"
+        lib.chmod(0o775)
+        with self.assertRaises(self.rt.Refused) as caught:
+            self.install(self.entries())
+        self.assertIn("written by no group and no other", str(caught.exception))
+        self.assertEqual(self.lib_listing(), [])
+        lib.chmod(0o755)
+        elsewhere = self.root / "elsewhere"
+        (elsewhere / "lib").mkdir(parents=True)
+        linked = self.root / "linked"
+        linked.mkdir()
+        (linked / "lib").symlink_to(elsewhere / "lib")
+        missing = self.root / "missing"
+        missing.mkdir()
+        for prefix, said in ((linked, "is not a directory of uid"), (missing, "cannot be read")):
+            with self.subTest(prefix=prefix.name):
+                manifest = self.manifest(self.entries())
+                (self.root / "carried.manifest").write_bytes(manifest)
+                tar = self.tar(self.entries())
+                with self.assertRaises(self.rt.Refused) as caught:
+                    self.rt.install(str(prefix), str(tar), hashlib.sha256(tar.read_bytes()).hexdigest(),
+                                    str(self.root / "carried.manifest"), hashlib.sha256(manifest).hexdigest(),
+                                    owner=self.owner, say=self.said.append)
+                self.assertIn(said, str(caught.exception))
+        self.assertEqual(os.listdir(elsewhere / "lib"), [])
+        target = self.root / "target"
+        target.mkdir()
+        for name, make in (("weaver-runner-python", lambda p: p.symlink_to(target)),
+                           ("weaver-runner-python.manifest", lambda p: p.mkdir()),
+                           ("weaver-runner-python.closure", lambda p: p.symlink_to(target / "closure"))):
+            with self.subTest(standing=name):
+                place = lib / name
+                make(place)
+                with self.assertRaises(self.rt.Refused) as caught:
+                    self.install(self.entries())
+                self.assertIn(f"{place} stands and is not the", str(caught.exception))
+                self.assertEqual(self.lib_listing(), [name])
+                self.assertEqual(os.listdir(target), [])
+                place.rmdir() if place.is_dir() and not place.is_symlink() else place.unlink()
+
+    def test_the_staged_tree_is_read_as_it_stands(self):
+        """**Step 4 reads each entry as it stands**: a directory's own mode,
+        not the grammar's, so a 0700 folder differs from its row; and a file
+        with a second name refuses as a hard link. The owner check is the same
+        read's, of an entry not the installing uid's, which no test here can
+        make. Perturbations: record every directory 0755, or drop the link
+        count's check, and a case passes."""
+        staged = self.root / "read"
+        (staged / "closed").mkdir(parents=True)
+        (staged / "closed").chmod(0o700)
+        (staged / "one").write_bytes(b"x")
+        self.assertEqual(self.rt.read_tree(str(staged), self.owner)["closed"], ("dir", None, 0o700))
+        os.link(staged / "one", staged / "two")
+        with self.assertRaises(self.rt.Refused) as caught:
+            self.rt.read_tree(str(staged), self.owner)
+        self.assertIn("is a hard link", str(caught.exception))
 
     def test_the_command_line_installs_as_root_and_refuses_otherwise(self):
         """**The command runs as root alone**: as the suite's uid it refuses
