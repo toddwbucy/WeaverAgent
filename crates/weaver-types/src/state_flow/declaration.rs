@@ -466,6 +466,10 @@ mod tests {
             write_file: None,
         };
         assert!(policies.validate(&["sh".into()]).is_ok());
+        assert!(
+            policies.validate(&["sh".into(), "sh".into()]).is_err(),
+            "a name elected twice, its policy present"
+        );
         assert!(policies.validate(&[]).is_err());
         policies.sh.as_mut().unwrap().clock_ms += 1;
         assert!(policies.validate(&["sh".into()]).is_err());

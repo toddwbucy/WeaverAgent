@@ -610,9 +610,12 @@ fn tool_policy_presence_matches_the_existing_tool_election() {
         &replace(&full(), "tool-set", "[]"),
         "state-management.tools",
     );
+    // A name elected twice is refused at `tool-set` itself, before the
+    // policies are read (`weaver-types-Spec` section 2); the policies' own
+    // refusal of it stands for validation that reads no declaration.
     assert_bad(
         &replace(&full(), "tool-set", "[\"sh\", \"sh\"]"),
-        "state-management.tools",
+        "tool-set",
     );
     let no_policy = without(
         &without(&full(), "state-management.tools.sh.clock-ms"),
