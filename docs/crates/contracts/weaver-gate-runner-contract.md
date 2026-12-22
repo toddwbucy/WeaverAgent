@@ -380,9 +380,12 @@ Whether the folder is kept across loads or emptied at each load is open (section
 The folder shares its drive with the member's room and the save points, so a request
 that fills it must not fill theirs.
 
-- `create-agent.sh` lays the folder with a project of its own, and sets no limit.
-- `create-agent.sh` refuses to make the folder where its drive offers no project
-  quota, naming the drive.
+- `create-agent.sh` lays the folder with a project of its own, the runner account's
+  uid with the inherit flag, and sets no limit.
+- `create-agent.sh` refuses to make the folder where its drive enforces no project
+  quota, naming the drive: only ext4 or XFS mounted `prjquota`, and not XFS mounted
+  `pqnoenforce`, which counts project usage and enforces no limit, as admin's load
+  judges it below.
 - At every load admin's start step sets the project's limits of bytes and files from
   the declaration's folder bound (section 4), as root and before the runner stands,
   and reads them back (the planning seat's ruling of 2026-12-19). A folder with no
