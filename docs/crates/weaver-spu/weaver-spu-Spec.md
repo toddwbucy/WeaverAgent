@@ -2367,6 +2367,8 @@ from the artifact, since the module is what judged.
 **The family renders an `UnrecoveredCall` block back as written**, the fragment's bytes
 unchanged and no marker added or dropped, so a context the harness rebuilds from the
 message kinds, at a re-entry after a flush or a recall, gives the model what it emitted.
+The one exception is a thinking-on turn, whose thought the message does not hold, and
+section 5.1 names it as a limit.
 A renderer that dropped the block would rebuild a turn the model never had, and one that
 rendered it as text would hand the model a call disguised as prose. **A re-feed's answer
 carries the parse as a generation's does**, its content and its report, the diagnostic
@@ -2413,7 +2415,9 @@ assistant turn that one session renders then followed one opener.
   entry's own refusals land (section 5). A switch that the entry cannot honour is a
   mistake in the declaration, and is never served as thinking off.
 - **The disposition is section 8's.** The shipped binary elects `OperatorTunable`, as
-  it does for the other two.
+  it does for the other two. Its tunable side reads through a resolve of its own, which
+  takes an absent value as off. The counts' resolve refuses an absent value, and does
+  not serve the switch.
 
 No other crate's code moves. The floor's map carries the value and checks that it is
 finite, and the harness forwards it with the instruction, as it forwards every name
@@ -2422,9 +2426,12 @@ but the six sampling defaults.
 **With thinking on, every generation of the load opens with the thinking opener**, in
 place of `Declaration::generation_opener`. Nothing else in the render moves: the
 identity prefix, the delta and the fold render as they do with thinking off.
-`model.request`'s `rendered` ends with the opener that the generation followed. So the
-record tells a thinking-on generation from a thinking-off one byte for byte, with no new
-member.
+**The record states the switch.** `model.request`'s payload, which this crate renders
+(section 8), carries `"thinking": true` beside `template` where the switch is on, and no
+member where it is off. So a thinking-off record is byte for byte as it was, and a
+reader that derives a declaration from the record, as `weaver-analysis-PRD` section 3
+does with every tunable, reads absence as off and is right. `rendered` also ends with
+the opener that the generation followed.
 
 **With thinking on, the parse splits the emission at the first close.** The emission
 starts inside the thought that the opener opened:
@@ -2442,9 +2449,15 @@ starts inside the thought that the opener opened:
 
 No content block carries the thought. The floor has no such block, and adding one is a
 change to `weaver-traits-Spec` section 3 that this switch does not need. With thinking
-off, the parse is as before, and it reads the whole emission. A re-feed parses under the
-switch of the load that it runs in, so a re-feed of a thinking-on generation is made in
-a load with `thinking` `1`.
+off, the parse is as before, and it reads the whole emission.
+
+**A re-feed is judged against the form it carries.** A re-feed renders nothing: its
+recorded `rendered` form appends verbatim (section 4.6), and that form ends with the
+opener that the source generation followed. Where the resolved entry declares a thinking
+form, a re-feed whose form ends with the opener of the other setting refuses, naming
+`thinking`, before any token is appended. So a thinking-on generation re-feeds only in a
+load with `thinking` `1`, and a thinking-off one only in a load without it, and the
+parse of a re-feed always splits as the source's did.
 
 **The gate's text is the answer.** The harness builds the assistant message from the
 content. So with thinking on, the gate gives the answer after the close
@@ -3267,7 +3280,9 @@ and routed from the agent's configuration at load. The machinery beneath takes a
 value and never learns which side supplied it, so the two dispositions cost the same,
 and a change between them is one line and a recompile. An `OperatorTunable` parameter
 that the declaration does not supply refuses the load, naming it. The thinking switch is
-the one exception: its absence reads as off (section 5.1). A parameter left without an
+the one exception: its absence reads as off (section 5.1). The exception is in how the
+declaration is read and not in the type: the switch keeps a `Disposition`, so its
+election is compelled as the others' is. A parameter left without an
 election does not compile: the type carries no third case and no default, which is the
 claim section 10 sorts under the compiler.
 
@@ -3921,7 +3936,7 @@ than a code fact.
 **Requiring a perturbation-verified test.**
 
 - The thinking switch leaves thinking off as it was, and serves thinking on where an
-  entry declares a thinking form (section 5.1). Five claims, each with its own watch:
+  entry declares a thinking form (section 5.1). Six claims, each with its own watch:
   - `thinking` absent, and `thinking` `0`, render the pinned thinking-off prompt
     unchanged: the code benchmark's first prompt in 557 octets, with the baseline
     server's sha256. Watched by opening with the thinking opener when the switch is
@@ -3929,7 +3944,10 @@ than a code fact.
   - `1` on a Granite load renders the thinking opener: the same prompt in 550 octets,
     with the server's thinking-on sha256. Watched by dropping the opener's line feed.
   - `1` on an entry with no thinking form, and any value but `0` or `1`, refuse the
-    load naming `thinking`. Watched by serving thinking off in their place.
+    load naming `thinking`, and a re-feed whose form ends with the other setting's
+    opener refuses naming `thinking`. Watched by serving each in their place.
+  - The request payload carries `"thinking": true` where the switch is on and no member
+    where it is off. Watched by writing the member as `false` with thinking off.
   - The parse's answer is the text after the first close, with its leading line feeds
     removed. The emission stays verbatim, a call marker inside the thought is not
     scanned, and an unclosed thought gives an empty answer. Watched by splitting at the
@@ -4467,8 +4485,9 @@ Each names what settles it, and none is this Spec's to settle alone.
 - **Which session parameters this binary leaves tunable.** The election is the
   builder's per charter section 13.8 and it is a deployment's question rather
   than this Spec's, the way the family set is. What this Spec fixes is that
-  every session parameter carries an election and none defaults, not which way
-  any deployment casts it.
+  every session parameter carries an election, and that none defaults but the thinking
+  switch, whose absence reads as off (section 5.1), not which way any deployment casts
+  it.
 - **The dispositions' retirement for the carried set, and the ceiling's split.**
   Both are the operator's to rule on (section 8). A production lock, if the
   operator asks for one, takes the shape section 8 states.
