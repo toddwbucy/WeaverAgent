@@ -747,35 +747,39 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
         failure = error
         raise
     finally:
-        os.umask(old_umask)
-        for t in temporaries:
-            try:
-                if os.path.lexists(t):
-                    os.unlink(t)
-            except OSError as error:
-                problems.append(f"the temporary {t} could not be removed ({error.strerror})")
-        if staging is not None and not keep_staging and os.path.lexists(staging):
-            try:
-                remove_tree(staging)
-            except OSError as error:
-                problems.append(f"the staging folder {staging} could not be removed ({error.strerror}), so the next install refuses until it is")
-        os.close(lock)
-        # What the clean-up could not do is said after the outcome, never in its place.
-        if problems:
-            if failure is None:
-                for problem in problems:
-                    try:
-                        say(f"   afterwards: {problem}")
-                    except OSError:
-                        # The install stands whole; an output closed early does not
-                        # make it a refusal.
-                        pass
-            elif isinstance(failure, Refused):
-                failure.args = (f"{failure.args[0]}; afterwards " + "; ".join(problems),)
-            else:
-                failure.add_note("afterwards " + "; ".join(problems))
-        if held is not None and release:
-            signal.pthread_sigmask(signal.SIG_SETMASK, held)
+        try:
+            os.umask(old_umask)
+            for t in temporaries:
+                try:
+                    if os.path.lexists(t):
+                        os.unlink(t)
+                except OSError as error:
+                    problems.append(f"the temporary {t} could not be removed ({error.strerror})")
+            if staging is not None and not keep_staging and os.path.lexists(staging):
+                try:
+                    remove_tree(staging)
+                except OSError as error:
+                    problems.append(f"the staging folder {staging} could not be removed ({error.strerror}), so the next install refuses until it is")
+            os.close(lock)
+            # What the clean-up could not do is said after the outcome, never in its place.
+            if problems:
+                if failure is None:
+                    for problem in problems:
+                        try:
+                            say(f"   afterwards: {problem}")
+                        except OSError:
+                            # The install stands whole; an output closed early does not
+                            # make it a refusal.
+                            pass
+                elif isinstance(failure, Refused):
+                    failure.args = (f"{failure.args[0]}; afterwards " + "; ".join(problems),)
+                else:
+                    failure.add_note("afterwards " + "; ".join(problems))
+        finally:
+            # Let go whatever the clean-up meets, so no caller returns with the
+            # window's signals still held unasked.
+            if held is not None and release:
+                signal.pthread_sigmask(signal.SIG_SETMASK, held)
     return manifest_sha256
 
 

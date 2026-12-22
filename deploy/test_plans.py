@@ -14996,6 +14996,25 @@ class RunnerTreeTests(unittest.TestCase):
         self.assertEqual(signal.pthread_sigmask(signal.SIG_BLOCK, set()) & self.rt.WINDOW_SIGNALS,
                          self.rt.WINDOW_SIGNALS)
         let_go(before)
+        # A clean-up that meets an error of another kind still lets the signals
+        # go where the caller leaves it to the install. Perturbation: let go only
+        # after a clean-up that ended well, and the three stay held.
+        self.rt.renameat2_exchange = real
+        lib = self.prefix / "lib"
+        for kept in [p for p in lib.iterdir() if ".staging-" in p.name]:
+            self.rt.remove_tree(str(kept))
+        real_remove = self.rt.remove_tree
+
+        def broken(path):
+            raise RuntimeError("a clean-up the test breaks")
+        self.rt.remove_tree = broken
+        self.addCleanup(setattr, self.rt, "remove_tree", real_remove)
+        with self.assertRaises(RuntimeError):
+            self.install(self.entries(module=b"print('three')\n"))
+        self.assertEqual(signal.pthread_sigmask(signal.SIG_BLOCK, set()) & self.rt.WINDOW_SIGNALS, set())
+        self.rt.remove_tree = real_remove
+        for kept in [p for p in lib.iterdir() if ".staging-" in p.name]:
+            real_remove(str(kept))
 
     def test_the_tree_reaches_the_drive_before_it_moves_and_its_renames_after(self):
         """**The staged tree is synced before the swap, and lib/ after the
