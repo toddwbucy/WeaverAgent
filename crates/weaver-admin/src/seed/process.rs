@@ -93,6 +93,7 @@ impl OperationGroup {
             self.directory.as_fd(),
             &self.agent,
             agent_cgroup::Concluding::Run(&self.record.run),
+            None,
             containment::CONTAINMENT_BOUND,
         ))
     }

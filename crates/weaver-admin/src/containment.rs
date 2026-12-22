@@ -64,6 +64,11 @@ pub const LAYOUT_DEEPEST_FIRST: [&str; 4] =
 /// the runner is elected and removed with the rest where it stands.
 pub const RUNNER_DEEPEST_FIRST: [&str; 3] = ["runner/request", "runner/serve", "runner"];
 
+/// The runner's cgroup beneath the agent's, and the leaf it serves from,
+/// which the run end's signal reads (6.1, the runner's signal).
+pub const RUNNER: &str = "runner";
+pub const RUNNER_SERVE: &str = "serve";
+
 /// The three `cgroup.procs` the runner's account owns (6.1): the one write
 /// the kernel needs to move a child from `serve/` into `request/`.
 pub const RUNNER_PROCS: [&str; 3] = [
@@ -697,6 +702,29 @@ impl Cgroup {
         }
     }
 
+    /// **The runner's signal's target** (6.1, the runner's signal): each pid
+    /// this cgroup's `cgroup.procs` lists is pinned by a pidfd, the listing
+    /// is read again, and `signal` goes through the pidfd to each pinned pid
+    /// still listed. A pid gone before its pin or its second reading is
+    /// skipped, as is a listing that does not read. Answers the pids
+    /// signalled.
+    pub fn signal_listed(&self, signal: i32) -> Vec<i32> {
+        let pinned: Vec<(i32, OwnedFd)> = self
+            .procs()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|pid| crate::start::pidfd_open(pid).map(|pidfd| (pid, pidfd)))
+            .collect();
+        let listed = self.procs().unwrap_or_default();
+        pinned
+            .into_iter()
+            .filter(|(pid, pidfd)| {
+                listed.contains(pid) && crate::start::pidfd_signal(pidfd, signal)
+            })
+            .map(|(pid, _)| pid)
+            .collect()
+    }
+
     /// **The fallback step** (6.1, the run end's): passes repeated within
     /// `bound` until the cgroup has [`emptied`](Self::emptied), so it is its
     /// own wait. Answers whether it emptied, the run end's
@@ -927,8 +955,8 @@ pub fn make_layout(agent: &Cgroup, owners: impl Into<Owners>) -> Result<(), Made
         }
     }
     if let Some(runner) = runner {
-        let cgroup = agent.make_child("runner").map_err(failed)?;
-        cgroup.make_child("serve").map_err(failed)?;
+        let cgroup = agent.make_child(RUNNER).map_err(failed)?;
+        cgroup.make_child(RUNNER_SERVE).map_err(failed)?;
         cgroup.make_child("request").map_err(failed)?;
         let root = nix::unistd::geteuid().as_raw();
         let given = RUNNER_PROCS

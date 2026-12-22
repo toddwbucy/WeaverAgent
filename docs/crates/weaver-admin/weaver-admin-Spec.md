@@ -152,10 +152,10 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
   0.31 exposing no extended attributes; `ioctl`'s `FS_IOC_FSGETXATTR`, for the runner's
   folder's project id the inventory reads (section 9); and, by system call number
   through `syscall`, `pidfd_open` and `pidfd_send_signal`, for the escalation's pinned
-  signal (section 3) and the run end's fallback (section 6.1), `close_range`, for the
-  start step's descriptor sweep before exec (section 6), and `quotactl_fd`'s
-  `Q_XGETQSTATV` for the project quota's state, for whether the runner's folder's drive
-  enforces project limits (section 9).
+  signal (section 3), the run end's fallback and the runner's signal (section 6.1),
+  `close_range`, for the start step's descriptor sweep before exec (section 6), and
+  `quotactl_fd`'s `Q_XGETQSTATV` for the project quota's state, for whether the
+  runner's folder's drive enforces project limits (section 9).
 - **The start step's process set-up** (section 6), in the spawn's pre-exec hooks and
   around them: `chdir`, `umask`, `prctl` (no-new-privileges), `setsid`, `signal`,
   `sigemptyset`, `sigprocmask` and `dup2` in `start.rs` (`dup2` and `fcntl` again in
@@ -3193,9 +3193,11 @@ Where any step fails, the runner is not stood, its cgroup is killed, and the loa
 back naming the step. **The runner is observed, not reaped**, as the state member is:
 it is not this crate's child once the start step ends, its lifetime is the scope's, and
 pid 1 reaps it. **At an unload**, once the worker has answered `Left`, the run end
-signals the runner `SIGTERM`, so it refuses with `stopping` and exits, and then kills
-the agent's cgroup, the runner's beneath it, within the containment bound (section
-6.1).
+signals the runner `SIGTERM`, so it refuses with `stopping` and exits, waits a grace for
+it to end, and then kills the agent's cgroup, the runner's beneath it, within the
+containment bound (section 6.1, the runner's signal), on the operator's approval of
+2026-12-21. `force-unload`, a rollback and a run end over an ended run (S0d) send no
+signal and take the kill alone.
 
 **The runtime directory is made by the start step, with its owner and mode stated**:
 `<coordination-root>/weaver-<agent>/`, `/run/weaver-<agent>/` by default, owned by the
@@ -4293,6 +4295,25 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
     run (S0d) concludes the run its record names.
   - **Never lock-free:** the escalation's lock-free phase ends the run lock's holders
     and never writes a cgroup.
+  - **The runner's signal** (section 6, on the operator's approval of 2026-12-21), at
+    `unload`'s conclusion of a run that answered `Left` alone, before the kill and where
+    the runner's cgroup stands:
+    - **The target:** the run end reads `runner/serve/cgroup.procs` beneath the agent's
+      cgroup, opened as the kill's files are, after the record's judgment. It pins each
+      pid it lists by `pidfd_open`, reads `serve/` again, and signals `SIGTERM` by
+      `pidfd_send_signal` only to a pinned pid still listed there, the escalation's
+      pinned signal (section 3). After `Left` the gate is lowered and no request runs,
+      so `serve/` holds the runner alone. A pid that is gone when it is pinned or read
+      again is skipped, and nothing is refused. No record file is added.
+    - **The grace:** the run end then waits on `runner/cgroup.events` for `populated 0`,
+      up to 15 seconds, the runner's own containment bound (`weaver-runner-Spec`), so a
+      runner ending a request is not cut short.
+    - **Whatever the wait met, the kill follows**, below. A runner still standing at the
+      grace's end is said in `admin.log` with its pids and refuses nothing: the kill
+      contains it.
+    - **The other ends send no signal:** `force-unload`, a joined force's conclusion
+      after its escalation, a rollback and a run end over an ended run (S0d) take the
+      kill alone.
   - **The kill and the removal:** admin writes `cgroup.kill` on `weaver-<agent>/` and
     waits for it to empty. It then removes `run/`, `tools/`, `worker/`, `constituents/`,
     the runner cgroup's `request/`, `serve/` and `runner/` where they stand, and

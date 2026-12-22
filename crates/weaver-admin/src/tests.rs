@@ -8475,3 +8475,25 @@ fn check_model_parses_as_its_line_alone() {
         Err(LifecycleRefusal::NoSuchAgent)
     );
 }
+
+/// **Only `unload`'s conclusion signals the runner** (Spec 6.1, the runner's
+/// signal, on the operator's approval of 2026-12-21): its grace is the
+/// runner's own 15 s bound, and `force-unload` and `seed` take the kill
+/// alone.
+///
+/// Perturbation: grant a grace to every verb, and `force-unload`'s
+/// assertion fails.
+#[test]
+fn only_unload_signals_the_runner_before_the_kill() {
+    assert_eq!(
+        runner_grace("unload"),
+        Some(std::time::Duration::from_secs(15))
+    );
+    assert_eq!(
+        agent_cgroup::RUNNER_GRACE,
+        std::time::Duration::from_secs(15)
+    );
+    for verb in ["force-unload", "seed", "load"] {
+        assert_eq!(runner_grace(verb), None, "{verb}");
+    }
+}

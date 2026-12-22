@@ -259,12 +259,14 @@ fn containment_the_run_end_kills_and_removes_the_cgroup() {
         fd.as_fd(),
         "alpha",
         Concluding::Run("run-1"),
+        None,
         Duration::from_secs(5),
     );
     match ended {
         Ok(Ended::Removed {
             standing,
             record_removed: true,
+            runner: RunnerSignal::NotSent,
         }) => assert!(standing.contains(&(stray.id() as i32)), "{standing:?}"),
         other => panic!("killed and removed, not {other:?}"),
     }
@@ -292,7 +294,7 @@ fn containment_a_run_end_leaves_another_runs_cgroup() {
     drop(made);
     let mut stray = escaper_in(&agent(&scratch).unwrap().child("worker/run").unwrap());
     assert_eq!(
-        run_end(fd.as_fd(), "alpha", Concluding::Run("run-2"), BOUND),
+        run_end(fd.as_fd(), "alpha", Concluding::Run("run-2"), None, BOUND),
         Ok(Ended::NotOwned)
     );
     assert!(alive(&mut stray), "another run's process runs on");
@@ -318,7 +320,7 @@ fn containment_a_failed_removal_refuses_and_keeps_the_record() {
         .unwrap()
         .make_child("extra")
         .unwrap();
-    let ended = run_end(fd.as_fd(), "alpha", Concluding::Run("run-1"), BOUND);
+    let ended = run_end(fd.as_fd(), "alpha", Concluding::Run("run-1"), None, BOUND);
     assert!(matches!(ended, Err(EndRefused::Unverified(_))), "{ended:?}");
     assert!(
         containment::read_record(fd.as_fd(), "alpha")
@@ -911,4 +913,127 @@ fn containment_a_scope_not_opening_after_its_open_reads_unread() {
     std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(standing, scope::ScopeStanding::Unread);
     assert!(held.is_some(), "the opened scope is held for its refusal");
+}
+
+/// The agent's cgroup made for `run` with the runner's cgroup beside
+/// `worker/`, its owners the suite's own account.
+fn made_with_runner(tag: &str, run: &str) -> (ScratchCgroup, crate::scratch::Scratch, OwnedFd) {
+    let scratch = ScratchCgroup::new(tag);
+    mark_delegated(&scratch.cgroup);
+    let (dir, fd) = run_directory(tag);
+    let (uid, gid) = owner();
+    let owners = containment::Owners {
+        uid,
+        gid,
+        runner: Some(containment::RunnerOwner { uid, gid }),
+    };
+    drop(
+        make_beneath(host(&scratch), fd.as_fd(), "alpha", run, owners, uid)
+            .expect("the agent's cgroup is made with the runner's"),
+    );
+    (scratch, dir, fd)
+}
+
+/// The signal a child of [`escaper_in`] ended by.
+fn ended_by(child: &mut std::process::Child) -> Option<i32> {
+    use std::os::unix::process::ExitStatusExt;
+    child.wait().ok().and_then(|status| status.signal())
+}
+
+/// **The runner is signalled `SIGTERM` and ends within its grace, before
+/// the kill** (6.1, the runner's signal, on the operator's approval of
+/// 2026-12-21): every pid `runner/serve/` lists is signalled, `runner/`
+/// empties, and the run end then removes the cgroup as ever.
+///
+/// Perturbation: send no signal, and the runner ends by `SIGKILL` and the
+/// grace runs out.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_the_runner_is_signalled_and_ends_within_its_grace() {
+    let (scratch, _dir, fd) = made_with_runner("runner-term", "run-1");
+    let mut runner = escaper_in(&agent(&scratch).unwrap().child("runner/serve").unwrap());
+    let pid = runner.id() as i32;
+    let started = Instant::now();
+    let ended = run_end(
+        fd.as_fd(),
+        "alpha",
+        Concluding::Run("run-1"),
+        Some(Duration::from_secs(5)),
+        BOUND,
+    );
+    match ended {
+        Ok(Ended::Removed {
+            record_removed: true,
+            runner: RunnerSignal::Ended { signalled },
+            ..
+        }) => assert!(signalled.contains(&pid), "{signalled:?}"),
+        other => panic!("signalled, ended and removed, not {other:?}"),
+    }
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "within the grace"
+    );
+    assert_eq!(ended_by(&mut runner), Some(nix::libc::SIGTERM));
+    assert!(scratch.cgroup.child("weaver-alpha").is_err(), "removed");
+}
+
+/// **Only `serve/` is signalled, and the kill follows whatever the grace
+/// met** (6.1, the runner's signal): a process standing in
+/// `runner/request/` is not signalled, so `runner/` does not empty, the
+/// grace runs out naming it, and the kill ends it.
+///
+/// Perturbation: signal the runner's whole cgroup, and the request ends by
+/// `SIGTERM`; refuse past the grace in place of the kill, and nothing is
+/// removed.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_request_is_never_signalled_and_the_kill_follows_the_grace() {
+    let (scratch, _dir, fd) = made_with_runner("runner-grace", "run-1");
+    let agent = agent(&scratch).unwrap();
+    let mut runner = escaper_in(&agent.child("runner/serve").unwrap());
+    let mut request = escaper_in(&agent.child("runner/request").unwrap());
+    let request_pid = request.id() as i32;
+    let ended = run_end(
+        fd.as_fd(),
+        "alpha",
+        Concluding::Run("run-1"),
+        Some(Duration::from_millis(300)),
+        BOUND,
+    );
+    match ended {
+        Ok(Ended::Removed {
+            record_removed: true,
+            runner: RunnerSignal::Outlived { standing },
+            ..
+        }) => assert!(standing.contains(&request_pid), "{standing:?}"),
+        other => panic!("outlived, then killed and removed, not {other:?}"),
+    }
+    assert_eq!(ended_by(&mut runner), Some(nix::libc::SIGTERM));
+    assert_eq!(ended_by(&mut request), Some(nix::libc::SIGKILL));
+    assert!(scratch.cgroup.child("weaver-alpha").is_err(), "removed");
+}
+
+/// **A run end with no grace takes the kill alone** (6.1, the other ends
+/// send no signal): the runner standing in `serve/` ends by `SIGKILL`.
+///
+/// Perturbation: signal the runner whatever the grace, and it ends by
+/// `SIGTERM`.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_run_end_with_no_grace_takes_the_kill_alone() {
+    let (scratch, _dir, fd) = made_with_runner("runner-kill", "run-1");
+    let mut runner = escaper_in(&agent(&scratch).unwrap().child("runner/serve").unwrap());
+    let ended = run_end(fd.as_fd(), "alpha", Concluding::Run("run-1"), None, BOUND);
+    assert!(
+        matches!(
+            ended,
+            Ok(Ended::Removed {
+                record_removed: true,
+                runner: RunnerSignal::NotSent,
+                ..
+            })
+        ),
+        "{ended:?}"
+    );
+    assert_eq!(ended_by(&mut runner), Some(nix::libc::SIGKILL));
 }

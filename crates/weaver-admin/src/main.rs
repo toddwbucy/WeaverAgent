@@ -3592,10 +3592,40 @@ fn start_agent_cgroup(
 /// processes standing, and a record that did not remove, are said in
 /// `admin.log`. Past the bound it refuses `WorkerWouldNotExit`, naming the
 /// pids, and a removal or a record that fails refuses `BoundaryUnverified`.
+/// **It takes the kill alone** (6.1, the runner's signal): `force-unload`'s,
+/// a joined force's, a rollback's, an ended run's (S0d) and a run that
+/// answered no `Left`; [`end_agent_cgroup_after_left`] is the one that
+/// signals the runner first.
 fn end_agent_cgroup(
     config: &ServiceConfig,
     verb: &'static str,
     concluding: agent_cgroup::Concluding<'_>,
+) -> Result<(), LifecycleRefusal> {
+    end_agent_cgroup_with(config, verb, concluding, None)
+}
+
+/// **The run end of a run that answered `Left`** (6.1, the runner's signal,
+/// on the operator's approval of 2026-12-21): at `unload`'s conclusion the
+/// runner is signalled `SIGTERM` and given [`agent_cgroup::RUNNER_GRACE`]
+/// before the kill; any other verb takes the kill alone.
+fn end_agent_cgroup_after_left(
+    config: &ServiceConfig,
+    verb: &'static str,
+    concluding: agent_cgroup::Concluding<'_>,
+) -> Result<(), LifecycleRefusal> {
+    end_agent_cgroup_with(config, verb, concluding, runner_grace(verb))
+}
+
+/// The grace the runner's signal waits, `unload`'s alone (6.1).
+fn runner_grace(verb: &str) -> Option<std::time::Duration> {
+    (verb == "unload").then_some(agent_cgroup::RUNNER_GRACE)
+}
+
+fn end_agent_cgroup_with(
+    config: &ServiceConfig,
+    verb: &'static str,
+    concluding: agent_cgroup::Concluding<'_>,
+    runner_grace: Option<std::time::Duration>,
 ) -> Result<(), LifecycleRefusal> {
     use std::os::fd::AsFd;
     let run_directory = agent_cgroup::open_run_directory(&config.run_directory())
@@ -3604,12 +3634,24 @@ fn end_agent_cgroup(
         run_directory.as_fd(),
         &config.agent,
         concluding,
+        runner_grace,
         containment::CONTAINMENT_BOUND,
     ) {
         Ok(agent_cgroup::Ended::Removed {
             standing,
             record_removed,
+            runner,
         }) => {
+            if let agent_cgroup::RunnerSignal::Outlived { standing } = &runner {
+                record(
+                    config,
+                    verb,
+                    &format!(
+                        "the runner outlived its signal's grace ({}); the kill contains it",
+                        name_pids(standing)
+                    ),
+                );
+            }
             if !standing.is_empty() {
                 record(
                     config,
@@ -4494,7 +4536,7 @@ fn conclude_answered_as(
     // as the escalation's conclusion does, so this path too passes the run
     // end before it prints.
     let Some(run) = run else {
-        end_agent_cgroup(config, verb, agent_cgroup::Concluding::Recorded)?;
+        end_agent_cgroup_after_left(config, verb, agent_cgroup::Concluding::Recorded)?;
         return unloaded_by_ladder(config);
     };
     // **The run end comes first, under the lock, the run lock free** (6.1;
@@ -4502,7 +4544,7 @@ fn conclude_answered_as(
     // it made for this run, and a refusal publishes nothing and writes no
     // marker. Where the marker-write rule leaves the marker alone, nothing
     // is published and the answer is the ladder's.
-    end_agent_cgroup(config, verb, agent_cgroup::Concluding::Run(run))?;
+    end_agent_cgroup_after_left(config, verb, agent_cgroup::Concluding::Run(run))?;
     if !matches!(
         read_marker_or_refuse(config)?,
         Some(save_points::Marker::Open { run: ref open }) if open == run

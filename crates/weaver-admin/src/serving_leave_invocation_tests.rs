@@ -237,6 +237,7 @@ impl Drop for Children<'_> {
             dir.as_fd(),
             &self.config.agent,
             agent_cgroup::Concluding::Run(RUN),
+            None,
             Duration::from_secs(3),
         );
         let _ = self.worker.kill();
