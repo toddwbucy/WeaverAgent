@@ -341,7 +341,10 @@ pub(crate) fn spawn(start: RunnerStart<'_>) -> std::io::Result<std::process::Chi
 /// **The readiness wait** (contract section 8.4): up to `bound` for one
 /// line on the runner's standard output. The line is judged whole by
 /// [`stand::judge_line`]; output that closes first is the runner's exit,
-/// its status read where it has one.
+/// its status read where it has one. The read end closes when the wait
+/// answers: the runner writes nothing more on its standard output, putting
+/// `/dev/null` over it after its line (`weaver-runner-Spec` section 4, step
+/// 11), so no later write of the runner meets the closed pipe.
 pub(crate) fn wait_ready(child: &mut std::process::Child, bound: Duration) -> Readiness {
     let Some(stdout) = child.stdout.take() else {
         return Readiness::Exited(None);

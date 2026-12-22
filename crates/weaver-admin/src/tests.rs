@@ -8566,7 +8566,7 @@ fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
         drive.set.get(),
         Some((
             nix::unistd::geteuid().as_raw(),
-            runner::stand::limits(&bounds)
+            runner::stand::limits(&bounds, 4096)
         )),
         "the quota is set before the cgroup is opened"
     );

@@ -101,20 +101,39 @@ fn the_tmpfs_data_carries_size_inodes_and_mode() {
 }
 
 /// **The folder's limits are the declaration's in the kernel's units**
-/// (Spec section 9): bytes in 512-byte blocks, rounded down, never above the
-/// bound; files as declared.
+/// (Spec section 9): bytes rounded down to the granule, never above the
+/// bound, counted in 512-byte blocks; files as declared.
 ///
 /// Perturbation: round up, and the odd bound's limit exceeds it.
 #[test]
 fn the_folder_limits_round_bytes_down_to_blocks() {
     let mut b = bounds();
-    b.folder_bytes = 67_108_864 + 511;
+    b.folder_bytes = 67_108_864 + 4095;
     b.folder_files = 1000;
-    let set = limits(&b);
+    let set = limits(&b, 4096);
     assert_eq!(set.blocks, 67_108_864 / 512);
     assert!(set.blocks * QUOTA_BLOCK <= b.folder_bytes);
     assert_eq!(set.files, 1000);
-    assert_eq!(limits(&bounds()).blocks, bounds().folder_bytes / 512);
+    assert_eq!(limits(&b, 1024).blocks, (67_108_864 + 3072) / 512);
+    assert_eq!(limits(&bounds(), 4096).blocks, bounds().folder_bytes / 512);
+}
+
+/// **The granule is the drive's block, at least 1024 bytes** (Spec section
+/// 9): a drive of 512-byte blocks still has ext4's quota file's 1024; a
+/// block size that is not a power of two of at least 512 refuses.
+///
+/// Perturbation: drop the 1024 floor, and the 512-byte drive's granule is
+/// 512.
+#[test]
+fn the_granule_is_the_drives_block_and_at_least_1024() {
+    assert_eq!(granule(512), Ok(1024));
+    assert_eq!(granule(1024), Ok(1024));
+    assert_eq!(granule(4096), Ok(4096));
+    assert_eq!(granule(65_536), Ok(65_536));
+    for odd in [0, 256, 1000, 3072] {
+        let why = granule(odd).unwrap_err();
+        assert!(why.contains(&format!("block size of {odd} ")), "{why}");
+    }
 }
 
 /// **The readiness line is judged whole** (contract section 8.4,

@@ -1865,13 +1865,8 @@ fn stand_runner(
         LifecycleRefusal::BoundaryUnverified
     };
     let bounds = weaver_types::RunnerBounds::resolve(inventory.config.runner.as_ref());
-    runner::set_folder_quota(
-        quota,
-        judged.folder.as_fd(),
-        judged.project,
-        runner::stand::limits(&bounds),
-    )
-    .map_err(refuse)?;
+    runner::set_folder_quota(quota, judged.folder.as_fd(), judged.project, &bounds)
+        .map_err(refuse)?;
     let runner_cgroup = containment::Cgroup::open(agent_cgroup)
         .and_then(|agent| agent.child(containment::RUNNER))
         .map_err(|why| refuse(format!("its cgroup does not open: {why}")))?;

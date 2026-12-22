@@ -354,13 +354,20 @@ impl ProjectQuota for Stood {
     fn limits(&self, _: BorrowedFd<'_>, _: u32) -> std::io::Result<stand::Limits> {
         Err(std::io::ErrorKind::Unsupported.into())
     }
+
+    fn block_size(&self, _: BorrowedFd<'_>) -> std::io::Result<u64> {
+        Ok(4096)
+    }
 }
 
-/// A drive that keeps the limits set, for the quota's set and read-back:
-/// `refuses` fails the set, and `skew` adds to the files read back.
+/// A drive that keeps the limits set, for the quota's set and read-back,
+/// rounding the bytes' limit up to its block as XFS does: `block` is its
+/// block size (4096 where `None`), `refuses` fails the set, and `skew` adds
+/// to the files read back.
 #[derive(Default)]
 pub(crate) struct Drive {
     pub(crate) set: std::cell::Cell<Option<(u32, stand::Limits)>>,
+    pub(crate) block: Option<u64>,
     pub(crate) refuses: bool,
     pub(crate) skew: u64,
 }
@@ -383,7 +390,12 @@ impl ProjectQuota for Drive {
         if self.refuses {
             return Err(std::io::Error::from_raw_os_error(nix::libc::EPERM));
         }
-        self.set.set(Some((project, limits)));
+        let per_block = self.block.unwrap_or(4096) / stand::QUOTA_BLOCK;
+        let kept = stand::Limits {
+            blocks: limits.blocks.div_ceil(per_block) * per_block,
+            ..limits
+        };
+        self.set.set(Some((project, kept)));
         Ok(())
     }
 
@@ -396,39 +408,74 @@ impl ProjectQuota for Drive {
             _ => Err(std::io::Error::from_raw_os_error(nix::libc::ESRCH)),
         }
     }
+
+    fn block_size(&self, _: BorrowedFd<'_>) -> std::io::Result<u64> {
+        Ok(self.block.unwrap_or(4096))
+    }
 }
 
 /// **The folder's quota is set and read back** (Spec section 9): the
-/// project's two hard limits are set as the declaration's, read back equal;
-/// a set that fails, or a read-back that differs, refuses naming the folder.
+/// project's two hard limits are set as the declaration's, the bytes'
+/// rounded down to the drive's granule, and read back equal on a drive that
+/// rounds up to its block as XFS does, whatever its block size; a set that
+/// fails, a read-back that differs, or a block size out of shape refuses
+/// naming the folder.
 ///
-/// Perturbation: skip the read-back's comparison, and the skewed drive
-/// passes.
+/// Perturbation: set the bytes in 512-byte blocks whatever the drive's
+/// block, and the drives' read-back is larger than the limit set; skip the
+/// read-back's comparison, and the skewed drive passes.
 #[test]
 fn the_folder_quota_is_set_and_read_back() {
     let root = scratch("quota-set");
     let folder = territory(&root);
-    let limits = stand::Limits {
-        blocks: 8_388_608,
-        files: 100_000,
+    let mut bounds = weaver_types::RunnerBounds::resolve(None);
+    bounds.folder_bytes = 67_108_864 + 65_535;
+    bounds.folder_files = 100_000;
+    for block in [512, 4096, 65_536] {
+        let drive = Drive {
+            block: Some(block),
+            ..Drive::default()
+        };
+        assert_eq!(
+            set_folder_quota(&drive, folder.as_fd(), 4242, &bounds),
+            Ok(()),
+            "a drive of {block}-byte blocks"
+        );
+        let (project, kept) = drive.set.get().expect("the limits are kept");
+        assert_eq!(project, 4242);
+        assert!(
+            kept.blocks * stand::QUOTA_BLOCK <= bounds.folder_bytes,
+            "{block}"
+        );
+        assert_eq!(
+            kept.blocks * stand::QUOTA_BLOCK % block.max(1024),
+            0,
+            "{block}"
+        );
+        assert_eq!(kept.files, 100_000);
+    }
+    let odd = Drive {
+        block: Some(1000),
+        ..Drive::default()
     };
-    let drive = Drive::default();
+    let why = set_folder_quota(&odd, folder.as_fd(), 4242, &bounds).unwrap_err();
+    assert!(why.contains("block size of 1000"), "{why}");
     assert_eq!(
-        set_folder_quota(&drive, folder.as_fd(), 4242, limits),
-        Ok(())
+        odd.set.get(),
+        None,
+        "nothing is set on a drive out of shape"
     );
-    assert_eq!(drive.set.get(), Some((4242, limits)));
     let refused = Drive {
         refuses: true,
         ..Drive::default()
     };
-    let why = set_folder_quota(&refused, folder.as_fd(), 4242, limits).unwrap_err();
+    let why = set_folder_quota(&refused, folder.as_fd(), 4242, &bounds).unwrap_err();
     assert!(why.contains("does not set"), "{why}");
     let skewed = Drive {
         skew: 1,
         ..Drive::default()
     };
-    let why = set_folder_quota(&skewed, folder.as_fd(), 4242, limits).unwrap_err();
+    let why = set_folder_quota(&skewed, folder.as_fd(), 4242, &bounds).unwrap_err();
     assert!(why.contains("reads back"), "{why}");
 }
 

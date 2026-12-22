@@ -156,7 +156,8 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
   `close_range`, for the start step's descriptor sweep before exec (section 6),
   `quotactl_fd`'s `Q_XGETQSTATV` for the project quota's state, for whether the
   runner's folder's drive enforces project limits, and its `Q_XSETQLIM` and
-  `Q_XGETQUOTA` for the folder's hard limits, set and read back (section 9), and
+  `Q_XGETQUOTA` for the folder's hard limits, set and read back in the unit of the
+  drive's block size, which `fstatfs` reads (section 9), and
   `open_tree` and `move_mount`, for the runner's namespace (section 6).
 - **The start step's process set-up** (section 6), in the spawn's pre-exec hooks and
   around them: `chdir`, `umask`, `prctl` (no-new-privileges), `setsid`, `signal`,
@@ -5543,8 +5544,11 @@ as root and before the runner stands (section 6), the project's hard limits of b
 of files by `quotactl_fd`'s `Q_XSETQLIM` to the declaration's `folder-bytes` and
 `folder-files` (`weaver-types-Spec` section 2), their defaults where the keys are
 absent, and reads them back by `Q_XGETQUOTA`. The kernel counts the bytes' limit in
-512-byte blocks, so `folder-bytes` is set as its blocks rounded down, never above the
-bound declared, and read back in blocks. A limit it cannot set, or one that reads back otherwise, refuses the load
+512-byte blocks, and a drive keeps it in its own unit, rounding up: XFS in its filesystem
+blocks, ext4's quota file in 1024 bytes. So `folder-bytes` is set rounded down to a
+multiple of the drive's block size, as `fstatfs` reads it on the folder, and of 1024
+bytes, never above the bound declared, and reads back as set. A block size that is not
+a power of two of at least 512 bytes refuses the same way. A limit it cannot set, or one that reads back otherwise, refuses the load
 `BoundaryUnverified`, naming the folder. So raising or lowering a bound in the
 declaration takes effect at the next load, and nothing is fixed by hand. Lowering a
 bound below what the folder already holds leaves the folder over its quota: every

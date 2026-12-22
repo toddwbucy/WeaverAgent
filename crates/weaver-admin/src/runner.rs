@@ -277,18 +277,25 @@ pub trait ProjectQuota {
         limits: stand::Limits,
     ) -> std::io::Result<()>;
     fn limits(&self, folder: BorrowedFd<'_>, project: u32) -> std::io::Result<stand::Limits>;
+    /// The folder's drive's block size, as `fstatfs` reads it.
+    fn block_size(&self, folder: BorrowedFd<'_>) -> std::io::Result<u64>;
 }
 
 /// **The folder's quota is set from the declaration and read back** (Spec
 /// section 9), as root before the runner stands: the project's hard limits
-/// of 512-byte blocks and of files. A limit that does not set, or that reads
-/// back otherwise, refuses, naming the folder.
+/// of 512-byte blocks, rounded down to the drive's granule, and of files. A
+/// drive whose block size is out of shape, a limit that does not set, or one
+/// that reads back otherwise, refuses, naming the folder.
 pub(crate) fn set_folder_quota(
     quota: &impl ProjectQuota,
     folder: BorrowedFd<'_>,
     project: u32,
-    limits: stand::Limits,
+    bounds: &weaver_types::ResolvedRunnerBounds,
 ) -> Result<(), String> {
+    let block_size = quota
+        .block_size(folder)
+        .map_err(|why| format!("the folder's drive's block size does not read: {why}"))?;
+    let limits = stand::limits(bounds, stand::granule(block_size)?);
     quota
         .set_limits(folder, project, limits)
         .map_err(|why| format!("the folder's quota of project {project} does not set: {why}"))?;
@@ -505,6 +512,12 @@ impl ProjectQuota for Kernel {
             blocks: record.blk_hardlimit,
             files: record.ino_hardlimit,
         })
+    }
+
+    fn block_size(&self, folder: BorrowedFd<'_>) -> std::io::Result<u64> {
+        let answer = nix::sys::statfs::fstatfs(folder)?;
+        u64::try_from(answer.block_size())
+            .map_err(|_| std::io::Error::other("the block size is negative"))
     }
 }
 

@@ -59,20 +59,38 @@ pub(crate) fn tmpfs_data(size_bytes: u64) -> String {
 pub(crate) const QUOTA_BLOCK: u64 = 512;
 
 /// **The folder's hard limits in the kernel's units** (Spec section 9): the
-/// declaration's `folder-bytes` in 512-byte blocks, rounded down so the
-/// limit set is never above the one declared, and `folder-files` as it
-/// stands. The read-back compares these.
+/// declaration's `folder-bytes` rounded down to a multiple of the drive's
+/// [`granule`], so the limit set is never above the one declared and the
+/// drive keeps it as set, then counted in 512-byte blocks; and
+/// `folder-files` as it stands. The read-back compares these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Limits {
     pub(crate) blocks: u64,
     pub(crate) files: u64,
 }
 
-pub(crate) fn limits(bounds: &ResolvedRunnerBounds) -> Limits {
+pub(crate) fn limits(bounds: &ResolvedRunnerBounds, granule: u64) -> Limits {
     Limits {
-        blocks: bounds.folder_bytes / QUOTA_BLOCK,
+        blocks: bounds.folder_bytes / granule * (granule / QUOTA_BLOCK),
         files: bounds.folder_files,
     }
+}
+
+/// **The unit a drive keeps a byte limit in** (Spec section 9): a drive
+/// rounds the limit set up to its own unit, XFS to its filesystem block and
+/// ext4's quota file to 1024 bytes, so a limit that is not a multiple of
+/// that unit reads back larger than it was set. The granule is the drive's
+/// block size as `fstatfs` reads it on the folder, and at least 1024 bytes;
+/// a block size that is not a power of two of at least 512 bytes is out of
+/// shape.
+pub(crate) fn granule(block_size: u64) -> Result<u64, String> {
+    if block_size < QUOTA_BLOCK || !block_size.is_power_of_two() {
+        return Err(format!(
+            "the folder's drive answers a block size of {block_size} bytes, not a power of two \
+             of at least {QUOTA_BLOCK}"
+        ));
+    }
+    Ok(block_size.max(1024))
 }
 
 /// **The ten words of a runner that does not stand** (`weaver-runner-Spec`
