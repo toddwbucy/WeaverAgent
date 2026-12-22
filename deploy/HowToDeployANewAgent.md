@@ -455,8 +455,8 @@ update again. Where `loop/` is a symlink or not a folder, it refuses naming the 
 too, and a rollback puts back every move the update may have made. The loop library's
 `loop-runner/library/context-keeping.py` is one wire file to start from, and
 `loop-runner/library/bare.py`, the bare loop (`Loops/bare-loop.md`), another: every turn
-from an empty context, one decode, for a baseline. Seeding the prompt (below) needs no
-loop.
+from the identity prefix, or an empty context where nothing is seated, one decode, for a
+baseline. Seeding the prompt (below) needs no loop.
 
 **Then, the model's check** (`weaver-admin-Spec` section 4, the model's check at
 pairing). With the agent down, `check-model` reads the declared base as root beneath the

@@ -12,9 +12,10 @@
 **1.01. Purpose.** The bare loop is the agent's own path with nothing added. It uses
 the gate, the worker, the loop relay, the decode seam, the model organ and the trace.
 It does not use state, recall, tools or a prompt of its own. It gives the baseline that
-every other loop is compared against: one request in, one generation out, from an
-empty context. That its prompt is a stock server's for the same request is measured
-for the Granite family alone (2.04), and is not claimed for any other family.
+every other loop is compared against: one request in, one generation out, from the
+identity prefix alone, which is empty only where nothing is seated. That its prompt is
+a stock server's for the same request is measured for the Granite family alone (2.04),
+and is not claimed for any other family.
 
 **1.02. Limits.** The loop reads and writes no state, sends no `recall`, `shape`,
 `fullness`, `read`, `write` or `query`, and calls no tool. It sends no sampling, adapter
@@ -84,4 +85,6 @@ same thing, turn by turn, in any order.
 
 **3.02. The record.** Each pass authors `flush`, the decode's events and `turn.closed`,
 as `weaver-harness-loop-contract` section 2.2 gives them. The flush event's counts show
-that each turn started empty.
+that each turn started from the identity prefix alone: 0 resident tokens where nothing
+is seated, and the prefix's length where a prompt is (`[1200, 340]` in the recorded
+pass leaves 340).
