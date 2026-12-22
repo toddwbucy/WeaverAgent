@@ -35,6 +35,14 @@ operator's home, so the source goes on standard input, and the prompts file and 
 done file must be readable by it. The driver writes no file: the operator's shell
 appends its standard output to the card's file.
 
+**Before `send`, confirm that nothing is seated on the agent.** A seated prompt takes
+the place of the empty system turn (`Loops/bare-loop.md` 2.03), so the prompt is no
+longer the stock run's, and a reply line cannot show that. Ask admin's `read-prompt`
+(`weaver-admin-operator-contract` section 8.12) and send only where it answers
+`{"prompt":{"none":{}}}`: an `unkept` or `unknown` answer is not "none". In the run's
+record each turn's `flush` then shows a `resident_after` of 0 (`Loops/bare-loop.md`
+3.02).
+
 ```bash
 sudo -n -u weaver-gatecon python3 -I - send <agent> --prompts <prompts.jsonl> \
     --config 1 --budget 1024 --card 0 --share 0/2 --done <replies.c1.card0.jsonl> \
@@ -51,8 +59,12 @@ sudo -n -u weaver-gatecon python3 -I - send <agent> --prompts <prompts.jsonl> \
 - `--context N` (default 8192): a task whose `n_prompt` plus `--budget` passes it is
   written unsent with reason `too_long`, as the stock run's client does, whatever its
   length; the gate's line bound refuses the run only for a task that would be sent.
-- `--bound SECONDS` (default 3600): a turn that does not answer in time stops the run
-  with status 3, and its task has no line. The turn may still be running in the agent,
+- `--bound SECONDS`: a turn that does not answer in time stops the run with status 3,
+  and its task has no line. The default is 120 seconds for the prompt's read plus the
+  budget at 2 tokens a second: 632 seconds at budget 1024, 760 at 1280. No decode speed
+  of the agent on its machine is measured yet, so that floor is stated rather than
+  measured, set far under any card that holds the model so a turn past it is held, not
+  slow. `send` names the bound it uses on standard error. The turn may still be running in the agent,
   so read the agent's state before resuming. A trace buffer held full stops turns this
   way (`weaver-admin-operator-contract` section 8.5.2).
 - `--socket PATH` names the gate's socket in place of the one under the agent's
@@ -65,7 +77,9 @@ python3 -I tools/bare-baseline/drive.py merge --prompts <prompts.jsonl> --config
     <replies.c1.card0.jsonl> <replies.c1.card1.jsonl> > <replies.jsonl>
 ```
 
-`merge` refuses unless the files hold every task of the configuration exactly once.
+`merge` refuses unless the files hold every task of the configuration exactly once,
+every line was sent with one budget, and each line's `prompt_sha256` is the prompts
+file's for its task.
 
 ## A reply line
 

@@ -32,6 +32,14 @@ def task(config, index, content=None, n_prompt=100):
             "prompt": "(rendered)", "prompt_sha256": "%064x" % index, "n_prompt": n_prompt}
 
 
+def card_line(index, **over):
+    """A card file's line for task T/<index> of configuration 1, as send writes it."""
+    line = {"task_id": "T/%d" % index, "config": 1, "budget": 1024,
+            "prompt_sha256": "%064x" % index}
+    line.update(over)
+    return line
+
+
 class Gate:
     """A stub gate. answer(text) gives the close as a dict, or a callable's bytes, or
     None to close unanswered; delay(text) gives seconds to wait first."""
@@ -135,7 +143,28 @@ class Driver(unittest.TestCase):
                              (0, 1024, 1, 0))
             self.assertEqual(line["prompt_sha256"], sent["prompt_sha256"])
             self.assertEqual(line["gate"], {"kind": "answered", "run": "r-1", "turn": "t-1"})
-        self.assertIn("4 tasks, 0 done, 4 to send", said)
+        self.assertIn("4 tasks, 0 done, 4 to send; 632 seconds a turn", said)
+
+    def test_the_answer_is_the_gate_s_text_to_the_byte(self):
+        # White space at both ends, inner newlines and tabs, a carriage return and
+        # non-ASCII text, all kept: the scorer reads answer as the model wrote it.
+        text = " \n\t```python\r\ndef f():\n    return '\u00e9'\n```\n\n  \t"
+        prompts = self.prompts([task(1, 0)])
+        self.stub(lambda request: answered(request, text=text))
+        status, lines, said = self.send(prompts)
+        self.assertEqual(status, 0, said)
+        self.assertEqual(lines[0]["answer"].encode(), text.encode())
+        self.assertEqual(lines[0]["content"].encode(), text.encode())
+        self.assertEqual(lines[0]["reason"], None)
+
+    def test_the_bound_s_default_follows_the_budget(self):
+        prompts = self.prompts([task(3, 0)])
+        self.stub()
+        status, lines, said = self.send(prompts, config="3", budget="1280")
+        self.assertEqual(status, 0, said)
+        self.assertIn("760 seconds a turn", said)
+        status, lines, said = self.send(prompts, "--bound", "45", config="3", budget="1280")
+        self.assertIn("45 seconds a turn", said)
 
     def test_a_share_takes_every_mth_task_in_file_order(self):
         prompts = self.prompts([task(3, i) for i in range(5)])
@@ -245,7 +274,7 @@ class Driver(unittest.TestCase):
         status, lines, said = self.send(prompts, "--bound", "1")
         self.assertEqual(status, 3, said)
         self.assertEqual([line["task_id"] for line in lines], ["T/0"])
-        self.assertIn("no answer within 1 seconds", said)
+        self.assertIn("T/1: no answer within 1 seconds", said)
 
     def test_a_gate_that_closes_unanswered_exits_1_and_earlier_lines_stand(self):
         prompts = self.prompts([task(1, i) for i in range(3)])
@@ -253,7 +282,7 @@ class Driver(unittest.TestCase):
         status, lines, said = self.send(prompts)
         self.assertEqual(status, 1, said)
         self.assertEqual([line["task_id"] for line in lines], ["T/0"])
-        self.assertIn("closed without an answer", said)
+        self.assertIn("T/1: the gate closed without an answer", said)
 
     def test_an_answer_the_driver_cannot_read_writes_its_line_and_exits_1(self):
         # The turn ran, so it gets a line and a resume does not run it again.
@@ -279,7 +308,20 @@ class Driver(unittest.TestCase):
         os.unlink(self.gate.path)
         status, lines, said = self.send(prompts)
         self.assertEqual((status, lines), (1, []))
-        self.assertIn("no gate at", said)
+        self.assertIn("T/0: no gate at", said)
+
+    def test_a_connect_that_fails_otherwise_exits_1_naming_the_task(self):
+        # A socket path past the kernel's limit fails connect with an OSError of no
+        # named kind, which once ended in a traceback.
+        prompts = self.prompts([task(1, 0)])
+        self.stub()
+        long_path = os.path.join(self.dir, "x" * 200)
+        status, lines, said = self.run_drive("send", "an-agent", "--prompts", prompts, "--config",
+                                             "1", "--budget", "1024", "--card", "0", "--socket",
+                                             long_path)
+        self.assertEqual((status, lines), (1, []), said)
+        self.assertIn("T/0: cannot reach the gate at", said)
+        self.assertNotIn("Traceback", said)
 
     def test_a_thinking_on_configuration_refuses_before_any_send(self):
         prompts = self.prompts([task(2, 0), task(1, 1)])
@@ -336,21 +378,20 @@ class Driver(unittest.TestCase):
 
     def test_merge_writes_every_task_once_sorted_by_task_id(self):
         prompts = self.prompts([task(1, i) for i in (3, 1, 2, 10)])
-        cards = self.card_files([[{"task_id": "T/3", "config": 1}, {"task_id": "T/2", "config": 1}],
-                                 [{"task_id": "T/1", "config": 1}, {"task_id": "T/10", "config": 1}]])
+        cards = self.card_files([[card_line(3), card_line(2)], [card_line(1), card_line(10)]])
         status, lines, said = self.run_drive("merge", "--prompts", prompts, "--config", "1", *cards)
         self.assertEqual(status, 0, said)
         self.assertEqual([line["task_id"] for line in lines], ["T/1", "T/10", "T/2", "T/3"])
 
-    def test_merge_refuses_a_task_twice_missing_foreign_or_of_another_configuration(self):
+    def test_merge_refuses_a_task_twice_missing_foreign_of_another_configuration_or_unlike(self):
         prompts = self.prompts([task(1, i) for i in range(2)])
         cases = {
-            "a second time": [[{"task_id": "T/0", "config": 1}], [{"task_id": "T/0", "config": 1},
-                                                                  {"task_id": "T/1", "config": 1}]],
-            "have no line": [[{"task_id": "T/0", "config": 1}]],
-            "no task of configuration": [[{"task_id": "T/0", "config": 1}, {"task_id": "T/1", "config": 1},
-                                          {"task_id": "T/9", "config": 1}]],
-            "a line of configuration": [[{"task_id": "T/0", "config": 1}, {"task_id": "T/1", "config": 3}]],
+            "a second time": [[card_line(0)], [card_line(0), card_line(1)]],
+            "have no line": [[card_line(0)]],
+            "no task of configuration": [[card_line(0), card_line(1), card_line(9)]],
+            "a line of configuration": [[card_line(0), card_line(1, config=3)]],
+            "carries prompt_sha256": [[card_line(0)], [card_line(1, prompt_sha256="%064x" % 7)]],
+            "was sent with budget 1280": [[card_line(0)], [card_line(1, budget=1280)]],
         }
         for said_part, groups in cases.items():
             status, lines, said = self.run_drive("merge", "--prompts", prompts, "--config", "1",

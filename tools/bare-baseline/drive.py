@@ -28,7 +28,8 @@ that account:
         < tools/bare-baseline/drive.py >> replies.c1.card0.jsonl
 
 **merge** reads the card files, checks that together they hold every task of the
-configuration exactly once, and writes them to standard output sorted by `task_id`:
+configuration exactly once, all sent with one budget and each with the prompts file's
+`prompt_sha256`, and writes them to standard output sorted by `task_id`:
 the `replies.jsonl` the stock run's scorer reads.
 
 Exit status: 0 when every task has its line; 1 when the gate cannot be reached, closes
@@ -52,6 +53,19 @@ THINKING_OFF = {1, 3, 5}
 
 # A gate close's kinds (weaver-gate-world-contract section 3).
 KINDS = {"answered", "ended", "stopped", "refused"}
+
+# The default bound on one turn: the prompt's read, then the budget decoded at the
+# slowest speed the driver allows. No decode speed of this agent on its machine is
+# measured yet, so the floor is stated, not measured: 2 tokens a second is far under
+# any card that holds the model, so a turn past it is held, not slow (a trace buffer
+# held full stops turns this way). At budget 1024 that is 632 seconds, at 1280 760.
+# --bound overrides it.
+READ_SECONDS = 120
+SLOWEST_TOKENS_PER_SECOND = 2
+
+
+def default_bound(budget):
+    return READ_SECONDS + -(-budget // SLOWEST_TOKENS_PER_SECOND)
 
 
 class Usage(Exception):
@@ -179,27 +193,37 @@ class Unreadable(Exception):
         self.line = line
 
 
-def ask(path, line, bound):
-    """One request line to the gate, its answer line back, and the seconds taken."""
+def ask(path, line, bound, task_id):
+    """One request line to the gate, its answer line back, and the seconds taken. Every
+    failure names the task, which has no line."""
     started = time.monotonic()
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
         s.settimeout(bound)
         try:
             s.connect(path)
         except (FileNotFoundError, ConnectionRefusedError):
-            raise Unanswered("no gate at %s: is the agent loaded?" % path)
+            raise Unanswered("%s: no gate at %s: is the agent loaded?" % (task_id, path))
         except PermissionError:
-            raise Unanswered("refused at %s: this uid does not hold the gate's group" % path)
+            raise Unanswered("%s: refused at %s: this uid does not hold the gate's group"
+                             % (task_id, path))
+        except socket.timeout:
+            raise Unanswered("%s: the gate at %s did not accept within %d seconds"
+                             % (task_id, path, bound))
+        except OSError as e:
+            raise Unanswered("%s: cannot reach the gate at %s: %s" % (task_id, path, e))
         try:
             s.sendall(line + b"\n")
             answer = s.makefile("rb").readline()
         except socket.timeout:
-            raise Overdue("no answer within %d seconds" % bound)
+            raise Overdue("%s: no answer within %d seconds; the turn may still be running"
+                          % (task_id, bound))
         except (BrokenPipeError, ConnectionResetError):
             answer = b""
+        except OSError as e:
+            raise Unanswered("%s: the gate's connection failed: %s" % (task_id, e))
     if not answer.endswith(b"\n"):
-        raise Unanswered("the gate closed without an answer: this uid may not be in the "
-                         "declaration's allowed-uids")
+        raise Unanswered("%s: the gate closed without an answer: this uid may not be in "
+                         "the declaration's allowed-uids" % task_id)
     return answer, time.monotonic() - started
 
 
@@ -288,7 +312,7 @@ def send(args):
     budget = integer(named, "budget", least=1)
     card = integer(named, "card")
     context = integer(named, "context", default=8192, least=1)
-    bound = integer(named, "bound", default=3600, least=1)
+    bound = integer(named, "bound", default=default_bound(budget), least=1)
     share = named.get("share", "0/1")
     parts = share.split("/")
     if (len(parts) != 2 or not all(p.isascii() and p.isdigit() for p in parts)
@@ -328,13 +352,14 @@ def send(args):
                         % (task["task_id"], len(line), LINE_BOUND))
         requests.append((task, line))
     path = named["socket"] if "socket" in named else gate_path(agent)
-    print("send: configuration %d, share %s: %d tasks, %d done, %d to send"
-          % (config, share, len(mine), len(mine) - len(requests), len(requests)), file=sys.stderr)
+    print("send: configuration %d, share %s: %d tasks, %d done, %d to send; %d seconds a turn"
+          % (config, share, len(mine), len(mine) - len(requests), len(requests), bound),
+          file=sys.stderr)
     for task, line in requests:
         if line is None:
             emit(unsent(task, "too_long", card, budget, config))
             continue
-        answer, seconds = ask(path, line, bound)
+        answer, seconds = ask(path, line, bound, task["task_id"])
         try:
             emit(reply_line(task, answer, seconds, card, budget, config))
         except Unreadable as e:
@@ -351,8 +376,10 @@ def merge(args):
     if "prompts" not in named or not rest:
         raise Usage("merge takes --prompts, --config and at least one replies file")
     config = integer(named, "config", least=1)
-    expected = {task["task_id"] for task in tasks_of(read_lines(named["prompts"]), config)}
+    expected = {task["task_id"]: task.get("prompt_sha256")
+                for task in tasks_of(read_lines(named["prompts"]), config)}
     merged = {}
+    budget = None
     for path in rest:
         for line in read_lines(path):
             task = line.get("task_id")
@@ -362,8 +389,16 @@ def merge(args):
                 raise Usage("%s names %r, no task of configuration %d" % (path, task, config))
             if line.get("config") != config:
                 raise Usage("%s: %r is a line of configuration %r" % (path, task, line.get("config")))
+            if line.get("prompt_sha256") != expected[task]:
+                raise Usage("%s: %r carries prompt_sha256 %r, and the prompts file %r"
+                            % (path, task, line.get("prompt_sha256"), expected[task]))
+            if budget is None:
+                budget = line.get("budget")
+            if line.get("budget") != budget:
+                raise Usage("%s: %r was sent with budget %r, and an earlier line with %r"
+                            % (path, task, line.get("budget"), budget))
             merged[task] = line
-    missing = expected - set(merged)
+    missing = set(expected) - set(merged)
     if missing:
         raise Usage("%d tasks have no line, among them %s" % (len(missing), sorted(missing)[0]))
     for task in sorted(merged):
