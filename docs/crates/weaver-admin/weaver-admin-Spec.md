@@ -5531,7 +5531,14 @@ project quota's state by `quotactl_fd`'s `Q_XGETQSTATV`. A project id of 0, a fo
 without `FS_XFLAG_PROJINHERIT`, whose entries would land in project 0 outside its quota,
 a drive that offers no project quota, or one that counts project usage and enforces no
 limit (no `FS_QUOTA_PDQ_ENFD`: ext4 mounted without `prjquota`, XFS with `pqnoenforce`)
-refuses the same way. The start step then sets,
+refuses the same way. **The folder's project id is the runner account's uid** (the
+planning seat's ruling of 2026-12-22): a folder carrying any other project refuses the
+same way, naming both numbers, so the quota the start step sets is the runner's own
+project and not one another folder of the drive was laid under. What this does not
+prove: that no other directory on the drive carries the same project id. The kernel
+offers no lookup from a project to its directories, so a directory laid under that id
+elsewhere shares the folder's quota unseen; one runner account per agent, and its uid
+laid on its folder alone, is the installer's part. The start step then sets,
 as root and before the runner stands (section 6), the project's hard limits of bytes and
 of files by `quotactl_fd`'s `Q_XSETQLIM` to the declaration's `folder-bytes` and
 `folder-files` (`weaver-types-Spec` section 2), their defaults where the keys are

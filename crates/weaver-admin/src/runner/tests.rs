@@ -323,12 +323,22 @@ pub(crate) struct Stood {
     pub(crate) enforced: Result<bool, std::io::ErrorKind>,
 }
 
+/// **The project a folder laid in shape carries**: [`Stood`] answers the
+/// folder's owner's uid for it, as a folder laid by `chattr -p <runner uid>`
+/// reads (Spec section 9). Never a project id the kernel hands out.
+pub(crate) const FOLDER_OWNER: u32 = u32::MAX;
+
 impl ProjectQuota for Stood {
-    fn attributes(&self, _: BorrowedFd<'_>) -> std::io::Result<Attributes> {
+    fn attributes(&self, folder: BorrowedFd<'_>) -> std::io::Result<Attributes> {
+        let owner = nix::sys::stat::fstat(folder)?.st_uid;
         self.project
             .map(|project| Attributes {
                 xflags: self.xflags,
-                project,
+                project: if project == FOLDER_OWNER {
+                    owner
+                } else {
+                    project
+                },
             })
             .map_err(std::io::Error::from)
     }
@@ -423,7 +433,7 @@ fn the_folder_quota_is_set_and_read_back() {
 }
 
 pub(crate) const QUOTA: Stood = Stood {
-    project: Ok(4242),
+    project: Ok(FOLDER_OWNER),
     xflags: FS_XFLAG_PROJINHERIT,
     enforced: Ok(true),
 };
@@ -456,20 +466,22 @@ fn a_folder_in_shape_answers_its_project() {
     std::fs::set_permissions(root.join(FOLDER), std::fs::Permissions::from_mode(0o700)).unwrap();
     let (folder, project) =
         judge_folder(territory(&root).as_fd(), own_account(), &QUOTA).expect("in shape");
-    assert_eq!(project, 4242);
+    assert_eq!(project, own_uid(), "the runner's uid");
     let stat = nix::sys::stat::fstat(folder.as_fd()).unwrap();
     let path = nix::sys::stat::stat(&root.join(FOLDER)).unwrap();
     assert_eq!((stat.st_dev, stat.st_ino), (path.st_dev, path.st_ino));
 }
 
 /// **A folder out of shape refuses, naming why** (Spec section 9): absent,
-/// a link, a file, open to its group, another account's, on project 0,
-/// passing no project to what is made in it, on a drive that counts project
+/// a link, a file, open to its group, another account's, on project 0, on a
+/// project other than the runner's uid, passing no project to what is made in it, on a drive that counts project
 /// usage and enforces no limit, on one offering no project quota, or one
 /// whose project does not read.
 ///
 /// Perturbation: drop the mode's judgment, and the `0750` case passes;
-/// drop the inherit flag's, and the flagless case passes; take the quota's
+/// drop the inherit flag's, and the flagless case passes; drop the
+/// project's equality with the runner's uid, and the other project's case
+/// passes; take the quota's
 /// presence for its enforcement, and the counted-only case passes.
 #[test]
 fn a_folder_out_of_shape_refuses() {
@@ -507,6 +519,14 @@ fn a_folder_out_of_shape_refuses() {
             "project id 0",
         ),
         (
+            "another project",
+            Stood {
+                project: Ok(own_uid() + 1),
+                ..QUOTA
+            },
+            "not the runner's uid",
+        ),
+        (
             "no inherit flag",
             Stood { xflags: 0, ..QUOTA },
             "FS_XFLAG_PROJINHERIT",
@@ -541,7 +561,11 @@ fn a_folder_out_of_shape_refuses() {
             .expect_err(case);
         assert!(why.contains(said), "{case}: {why}");
     }
-    assert_eq!(judged(own_account(), &QUOTA), Ok(4242), "in shape at last");
+    assert_eq!(
+        judged(own_account(), &QUOTA),
+        Ok(own_uid()),
+        "in shape at last"
+    );
 }
 
 /// **A folder carrying an access entry refuses** (Spec section 9), even one

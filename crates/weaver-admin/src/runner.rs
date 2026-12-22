@@ -537,8 +537,9 @@ fn quotactl_fd(
 /// **The folder, judged on its descriptor** (Spec section 9, contract
 /// section 6): `runner/` opened beneath the territory's descriptor with no
 /// link followed, a directory owned by the runner's account, mode `0700`,
-/// carrying no access-control entry, with a project id other than 0 that it
-/// passes to what is made in it, on a drive that enforces project limits. Answers the descriptor and the
+/// carrying no access-control entry, with a project id other than 0 and
+/// equal to the runner's uid that it passes to what is made in it, on a
+/// drive that enforces project limits. Answers the descriptor and the
 /// project id, or why the folder is out of shape.
 pub fn judge_folder(
     territory: BorrowedFd<'_>,
@@ -577,6 +578,13 @@ pub fn judge_folder(
         .map_err(|error| format!("its project id does not read: {error}"))?;
     if attributes.project == 0 {
         return Err("carries project id 0, so no quota of its own bounds it".to_string());
+    }
+    if attributes.project != account.uid {
+        return Err(format!(
+            "carries project id {}, not the runner's uid {}, so its quota is not shown to be \
+             the runner's own",
+            attributes.project, account.uid
+        ));
     }
     if attributes.xflags & FS_XFLAG_PROJINHERIT == 0 {
         return Err(

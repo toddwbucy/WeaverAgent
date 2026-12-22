@@ -6353,7 +6353,7 @@ fn a_serving_inventory_carries_the_runners_grant() {
         .runner
         .as_ref()
         .expect("the runner is kept");
-    assert_eq!(judged.project, 4242);
+    assert_eq!(judged.project, nix::unistd::geteuid().as_raw());
     assert_eq!(judged.account.uid, nix::unistd::geteuid().as_raw());
 }
 
@@ -8564,7 +8564,10 @@ fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
     let bounds = weaver_types::RunnerBounds::resolve(None);
     assert_eq!(
         drive.set.get(),
-        Some((4242, runner::stand::limits(&bounds))),
+        Some((
+            nix::unistd::geteuid().as_raw(),
+            runner::stand::limits(&bounds)
+        )),
         "the quota is set before the cgroup is opened"
     );
 }
