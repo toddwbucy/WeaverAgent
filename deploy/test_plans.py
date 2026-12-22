@@ -14689,13 +14689,23 @@ class RunnerTreeTests(unittest.TestCase):
     def test_a_malformed_elf_file_in_the_tree_refuses_in_one_line(self):
         """**An ELF file the reader cannot read refuses, naming it**, rather
         than ending the install in a traceback: one truncated past its
-        headers, one whose string runs past the file. Perturbation: drop the
-        reader's catch, and the case raises another error."""
+        headers, one whose string runs past the file, one whose string table
+        lies in no loaded segment. Perturbations: drop the reader's catch, or
+        the segment lookup's default, and a case raises another error."""
         final = "/opt/weaver/lib/weaver-runner-python"
         staged = self.staged_tree()
         (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libc.so.6"], interp=self.interp))
         cut = self.elf(needed=["libc.so.6"])
-        for case, data in (("truncated", b"\x7fELF\x02\x01\x01" + b"\0" * 9), ("string past the end", cut[:-40])):
+        # DT_STRTAB at an address no PT_LOAD covers: the dynamic entry's
+        # value is patched past the one segment's end.
+        import struct
+        dyn_at = struct.unpack_from("<Q", cut, 120 + 8)[0]
+        stray = bytearray(cut)
+        for at in range(dyn_at, len(cut), 16):
+            if struct.unpack_from("<q", cut, at)[0] == 5:
+                struct.pack_into("<Q", stray, at + 8, 0x7fff0000)
+        for case, data in (("truncated", b"\x7fELF\x02\x01\x01" + b"\0" * 9), ("string past the end", cut[:-40]),
+                           ("string table in no segment", bytes(stray))):
             with self.subTest(case=case):
                 (staged / "lib" / "python3.10" / "bad.so").write_bytes(data)
                 with self.assertRaises(self.rt.Refused) as caught:

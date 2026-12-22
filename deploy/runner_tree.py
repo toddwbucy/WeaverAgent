@@ -304,7 +304,9 @@ class Elf:
             entries.append((tag, value))
         if strtab is None:
             raise ValueError("no string table")
-        base = next(off + strtab - va for va, off, size in loads if va <= strtab < va + size)
+        base = next((off + strtab - va for va, off, size in loads if va <= strtab < va + size), None)
+        if base is None:
+            raise ValueError("the string table lies in no loaded segment")
 
         def text(offset):
             end = data.index(b"\0", base + offset)
