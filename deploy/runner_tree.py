@@ -43,10 +43,11 @@ tree that stood. Then, in the Spec's order:
    failed rename, an output closed early or an interrupt, the tree is put back as it
    stood and so are the manifest and the closure, from links to them taken before
    step 6, so the tree and its files never disagree; an interrupt is raised again
-   once that is done. SIGINT, SIGTERM and SIGHUP are held from the swap until step 7
-   or the put-back has finished, so a signal lands only once the three agree; a
-   SIGKILL in that window leaves the staging folder, which the next run refuses,
-   named. Only then is the staging folder removed. Where putting back
+   once that is done. Only then is the staging folder removed. SIGINT, SIGTERM and
+   SIGHUP are held from the swap to the end of the install, past the line that says
+   its outcome, so a signal lands only once the three agree and the outcome is said;
+   a SIGKILL in that window leaves the staging folder, which the next run refuses,
+   named. Where putting back
    fails too, the staging folder, which may then hold the only copy of what stood, is
    kept, and the refusal says what stands where.
 
@@ -565,9 +566,11 @@ def same_entry(a, b):
 
 
 def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cache=CACHE, rename=os.rename,
-            say=print):
+            say=print, release=True):
     """Lay the carried tree under `prefix`, every entry `owner`'s (root in production),
-    or raise Refused, leaving what stood as it was."""
+    or raise Refused, leaving what stood as it was. The signals held from the swap are
+    let go at the end of the clean-up, or, with `release` false, left held for the
+    caller to let go once it has said the outcome."""
     if not os.path.isabs(prefix):
         raise Refused(f"the prefix is an absolute path: {prefix!r}")
     if not (lower_hex(tar_sha256, 64) and lower_hex(manifest_sha256, 64)):
@@ -589,6 +592,7 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
     temporaries = []
     problems = []
     failure = None
+    held = None
     try:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -668,63 +672,61 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
         new_tree = os.lstat(staged)
         stood = os.path.lexists(tree)
         # **The window is closed to signals**: SIGINT, SIGTERM and SIGHUP are held
-        # from the swap until step 7 or the put-back has finished, so an interrupt
-        # lands only once the tree, the manifest and the closure agree.
+        # from the swap to the end of the install's clean-up, and, run as a command,
+        # past its last line, so a signal lands only once the tree, the manifest and
+        # the closure agree and the outcome is said.
         held = signal.pthread_sigmask(signal.SIG_BLOCK, WINDOW_SIGNALS)
         try:
+            # From the swap on, the staging folder may hold the only copy of what
+            # stood: it is kept until step 7 or a put-back has finished.
+            keep_staging = True
+            if stood:
+                renameat2_exchange(staged, tree)
+            else:
+                rename(staged, tree)
+            say(f"   step 6: the tree placed at {tree}" + (", the old one swapped into the staging folder" if stood else ""))
+            for new, at in pairs:
+                rename(new, at)
+        except BaseException as error:
+            # Whether the swap happened is read off the folders, not a flag, so an
+            # interrupt between two lines cannot mislead the put-back.
+            if not (os.path.lexists(tree) and same_entry(os.lstat(tree), new_tree)):
+                keep_staging = False
+                raise
+            why = error.strerror if isinstance(error, OSError) else type(error).__name__
+            # Only what was replaced is put back: the old tree swapped in again,
+            # or the new one moved out, then each file a rename replaced restored
+            # from its link, or removed where none stood.
+            tree_back, restored = False, []
             try:
-                # From the swap on, the staging folder may hold the only copy of what
-                # stood: it is kept until step 7 or a put-back has finished.
-                keep_staging = True
                 if stood:
                     renameat2_exchange(staged, tree)
                 else:
-                    rename(staged, tree)
-                say(f"   step 6: the tree placed at {tree}" + (", the old one swapped into the staging folder" if stood else ""))
+                    rename(tree, staged)
+                tree_back = True
                 for new, at in pairs:
-                    rename(new, at)
-            except BaseException as error:
-                # Whether the swap happened is read off the folders, not a flag, so an
-                # interrupt between two lines cannot mislead the put-back.
-                if not (os.path.lexists(tree) and same_entry(os.lstat(tree), new_tree)):
-                    keep_staging = False
-                    raise
-                why = error.strerror if isinstance(error, OSError) else type(error).__name__
-                # Only what was replaced is put back: the old tree swapped in again,
-                # or the new one moved out, then each file a rename replaced restored
-                # from its link, or removed where none stood.
-                tree_back, restored = False, []
-                try:
-                    if stood:
-                        renameat2_exchange(staged, tree)
-                    else:
-                        rename(tree, staged)
-                    tree_back = True
-                    for new, at in pairs:
-                        if not os.path.lexists(new):
-                            if at in kept:
-                                rename(kept[at], at)
-                            else:
-                                os.unlink(at)
-                            restored.append(at)
-                except BaseException as second:
-                    if tree_back:
-                        where = f"the tree that stood is back at {tree}" if stood else f"the new tree is moved back to {staged}"
-                    else:
-                        where = f"the new tree stands at {tree}" + (f" and the tree that stood is in {staged}" if stood else "")
-                    for new, at in pairs:
-                        if not os.path.lexists(new) and at not in restored:
-                            where += f"; {at} is the new one" + (f", the one that stood kept as {kept[at]}" if at in kept else "")
-                    second_why = second.strerror if isinstance(second, OSError) else type(second).__name__
-                    raise Refused(f"the tree, the manifest or the closure could not be put in place ({why}), and putting back what stood failed too ({second_why}): {where}; {staging} is kept, and nothing there is removed") from second
-                keep_staging = False
-                if isinstance(error, Exception):
-                    raise Refused(f"the tree, the manifest or the closure could not be put in place ({why}), so the tree, the manifest and the closure are put back as they stood") from error
-                raise
-            temporaries = []
+                    if not os.path.lexists(new):
+                        if at in kept:
+                            rename(kept[at], at)
+                        else:
+                            os.unlink(at)
+                        restored.append(at)
+            except BaseException as second:
+                if tree_back:
+                    where = f"the tree that stood is back at {tree}" if stood else f"the new tree is moved back to {staged}"
+                else:
+                    where = f"the new tree stands at {tree}" + (f" and the tree that stood is in {staged}" if stood else "")
+                for new, at in pairs:
+                    if not os.path.lexists(new) and at not in restored:
+                        where += f"; {at} is the new one" + (f", the one that stood kept as {kept[at]}" if at in kept else "")
+                second_why = second.strerror if isinstance(second, OSError) else type(second).__name__
+                raise Refused(f"the tree, the manifest or the closure could not be put in place ({why}), and putting back what stood failed too ({second_why}): {where}; {staging} is kept, and nothing there is removed") from second
             keep_staging = False
-        finally:
-            signal.pthread_sigmask(signal.SIG_SETMASK, held)
+            if isinstance(error, Exception):
+                raise Refused(f"the tree, the manifest or the closure could not be put in place ({why}), so the tree, the manifest and the closure are put back as they stood") from error
+            raise
+        temporaries = []
+        keep_staging = False
         try:
             sync_folder(lib)
         except OSError as error:
@@ -772,6 +774,8 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
                 failure.args = (f"{failure.args[0]}; afterwards " + "; ".join(problems),)
             else:
                 failure.add_note("afterwards " + "; ".join(problems))
+        if held is not None and release:
+            signal.pthread_sigmask(signal.SIG_SETMASK, held)
     return manifest_sha256
 
 
@@ -799,18 +803,24 @@ def main(argv):
         print("REFUSED: the install runs as root, since the tree, its manifest and its closure are root's", file=sys.stderr)
         return 1
     _, prefix, tar, tar_sha256, manifest_file, manifest_sha256 = argv
+    # The signals the install holds from its swap are let go here, once the outcome
+    # is said: a held SIGTERM ends the process after the line, not in its place.
+    before = signal.pthread_sigmask(signal.SIG_BLOCK, set())
     try:
-        sha = install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner=0)
-    except Refused as refusal:
-        print(f"REFUSED: {refusal}", file=sys.stderr)
-        return 1
-    except OSError as error:
-        # A step the box refuses (a full drive, a read error) refuses the
-        # install the same way, after the same clean-up.
-        print(f"REFUSED: {os_error_text(error)}", file=sys.stderr)
-        return 1
-    print(f"installed the runner's interpreter tree {sha} under {prefix}")
-    return 0
+        try:
+            sha = install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner=0, release=False)
+        except Refused as refusal:
+            print(f"REFUSED: {refusal}", file=sys.stderr)
+            return 1
+        except OSError as error:
+            # A step the box refuses (a full drive, a read error) refuses the
+            # install the same way, after the same clean-up.
+            print(f"REFUSED: {os_error_text(error)}", file=sys.stderr)
+            return 1
+        print(f"installed the runner's interpreter tree {sha} under {prefix}")
+        return 0
+    finally:
+        signal.pthread_sigmask(signal.SIG_SETMASK, before)
 
 
 if __name__ == "__main__":

@@ -14929,6 +14929,68 @@ class RunnerTreeTests(unittest.TestCase):
         self.assertEqual(self.lib_listing(), ["weaver-runner-python", "weaver-runner-python.closure",
                                               "weaver-runner-python.manifest"])
 
+    def test_a_signal_in_the_window_waits_until_the_outcome_is_said(self):
+        """**A signal held in the window is let go only once the outcome is
+        said**: run as the command runs it (release false), an install whose
+        window takes a SIGINT returns its success, and one whose put-back fails
+        raises its refusal naming what stands where, each with the signal
+        still held; it lands when the caller lets it go. Perturbation: let the
+        signals go inside the install whatever the caller asks, and the
+        interrupt takes the outcome's place."""
+        import signal
+        import threading
+
+        def interrupted(line):
+            if line.startswith("   step 6:"):
+                signal.pthread_kill(threading.get_ident(), signal.SIGINT)
+            self.said.append(line)
+
+        def let_go(before):
+            with self.assertRaises(KeyboardInterrupt):
+                signal.pthread_sigmask(signal.SIG_SETMASK, before)
+                for _ in range(100):
+                    pass
+        before = signal.pthread_sigmask(signal.SIG_BLOCK, set())
+        self.addCleanup(signal.pthread_sigmask, signal.SIG_SETMASK, before)
+        entries = self.entries()
+        mfile = self.root / "carried.manifest"
+        mfile.write_bytes(self.manifest(entries))
+        tar = self.tar(entries)
+        sha = self.rt.install(str(self.prefix), str(tar), hashlib.sha256(tar.read_bytes()).hexdigest(), str(mfile),
+                              hashlib.sha256(self.manifest(entries)).hexdigest(), owner=self.owner,
+                              say=interrupted, release=False)
+        self.assertEqual(sha, hashlib.sha256(self.manifest(entries)).hexdigest())
+        self.assertEqual(signal.pthread_sigmask(signal.SIG_BLOCK, set()) & self.rt.WINDOW_SIGNALS,
+                         self.rt.WINDOW_SIGNALS)
+        let_go(before)
+        # A put-back that fails too: its refusal is raised, the signal held.
+        real = self.rt.renameat2_exchange
+        calls = []
+
+        def exchange(a, b):
+            calls.append(a)
+            if len(calls) > 1:
+                raise OSError(errno.EIO, "a swap back the test fails", a)
+            real(a, b)
+
+        def rename(src, dst):
+            if dst.endswith("weaver-runner-python.closure"):
+                raise OSError(errno.EIO, "a rename the test fails", dst)
+            os.rename(src, dst)
+        self.rt.renameat2_exchange = exchange
+        self.addCleanup(setattr, self.rt, "renameat2_exchange", real)
+        entries = self.entries(module=b"print('new')\n")
+        mfile.write_bytes(self.manifest(entries))
+        tar = self.tar(entries)
+        with self.assertRaises(self.rt.Refused) as caught:
+            self.rt.install(str(self.prefix), str(tar), hashlib.sha256(tar.read_bytes()).hexdigest(), str(mfile),
+                            hashlib.sha256(self.manifest(entries)).hexdigest(), owner=self.owner,
+                            rename=rename, say=interrupted, release=False)
+        self.assertIn("is kept, and nothing there is removed", str(caught.exception))
+        self.assertEqual(signal.pthread_sigmask(signal.SIG_BLOCK, set()) & self.rt.WINDOW_SIGNALS,
+                         self.rt.WINDOW_SIGNALS)
+        let_go(before)
+
     def test_the_tree_reaches_the_drive_before_it_moves_and_its_renames_after(self):
         """**The staged tree is synced before the swap, and lib/ after the
         renames**: syncfs on the staging folder's filesystem comes before the
