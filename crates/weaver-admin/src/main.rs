@@ -54,6 +54,7 @@ mod prompt_seed;
 mod prompts;
 mod random;
 mod restore_input;
+mod runner;
 mod save_points;
 mod scope;
 // Dormant root lifecycle composition; selected only with the qualified worker.
@@ -112,6 +113,11 @@ struct ServiceConfig {
     /// **The shell's static busybox**, per section 9 (#29): required where
     /// the declaration elects `sh`, judged at the inventory (section 4).
     shell_binary: Option<PathBuf>,
+    /// **The runner and its pinned interpreter**, per section 9: required
+    /// where the declaration elects `run_python` or `write_file`, judged at
+    /// the inventory (section 4).
+    runner_binary: Option<PathBuf>,
+    runner_interpreter: Option<PathBuf>,
     /// The bound on the enter's answer, per section 2: 900 seconds, or the
     /// root's `load-bound-seconds`.
     load_bound: std::time::Duration,
@@ -1699,6 +1705,136 @@ fn grant_shell(
     Ok(())
 }
 
+/// **The runner's grant, built at the inventory where `tool-set` elects
+/// `run_python` or `write_file`** (Spec sections 4 and 9,
+/// `weaver-gate-runner-contract` sections 6 and 9): the two keys judged and
+/// of their one shape, the tree's manifest digested, the account
+/// `weaver-<agent>-runner` judged, and the folder `runner/` judged on its
+/// descriptor beneath the territory's. Every failure refuses, nothing is
+/// repaired, and the grant goes on a serving binding.
+fn grant_runner(
+    config: &ServiceConfig,
+    inventory: &mut inventory::Inventory,
+    quota: &impl runner::ProjectQuota,
+    look_up: impl Fn(&str) -> (Option<runner::Found>, Option<u32>),
+) -> Result<(), LifecycleRefusal> {
+    let tools = runner::elected(&inventory.config.tool_set);
+    if tools.is_empty() {
+        return Ok(());
+    }
+    let owner = nix::unistd::geteuid().as_raw();
+    let (binary, interpreter) = runner::judge_keys(
+        config.runner_binary.as_deref(),
+        config.runner_interpreter.as_deref(),
+        owner,
+    )?;
+    let tree_sha256 = runner::manifest_digest(&binary, owner)?;
+    // **The runner's ids are its own** (Spec section 9): none of the
+    // agent's, whose uid is the gate's peer and whose own group holds
+    // `runner/cgroup.kill`, nor the member's, whose uid owns the room.
+    let (agent, agent_group) = look_up(&inventory.identity);
+    let Some(agent) = agent.zip(agent_group).map(|(found, gid)| runner::Account {
+        uid: found.uid,
+        gid,
+    }) else {
+        diag!(
+            "boundary unverified: the agent's account {} or its own group does not resolve",
+            inventory.identity
+        );
+        return Err(LifecycleRefusal::BoundaryUnverified);
+    };
+    let member = runner::Account {
+        uid: inventory.member_account.uid,
+        gid: inventory.member_account.gid,
+    };
+    let name = runner::account_name(&inventory.identity);
+    let (found, group) = look_up(&name);
+    let account = runner::judge_account(
+        &name,
+        found,
+        group,
+        &[("the agent", agent), ("the state member", member)],
+    )
+    .map_err(|why| {
+        diag!("boundary unverified: {why}");
+        LifecycleRefusal::BoundaryUnverified
+    })?;
+    let (folder, project) =
+        runner::judge_folder(config.territory_fd()?, account, quota).map_err(|why| {
+            diag!(
+                "boundary unverified: the runner's folder {}/{} {why}",
+                config.territory.display(),
+                runner::FOLDER
+            );
+            LifecycleRefusal::BoundaryUnverified
+        })?;
+    let judged = runner::Judged {
+        binary,
+        interpreter,
+        tree_sha256,
+        account,
+        folder: std::sync::Arc::new(folder),
+        project,
+    };
+    let capture_bytes =
+        weaver_types::RunnerBounds::resolve(inventory.config.runner.as_ref()).capture_bytes;
+    if let weaver_types::EnterBinding::Serving { runner, .. } = &mut inventory.binding {
+        *runner = Some(runner::grant(
+            tools,
+            &config.run_directory(),
+            &judged,
+            capture_bytes,
+        ));
+    }
+    inventory.runner = Some(judged);
+    Ok(())
+}
+
+/// **The runner the start step lays and stands**: the judged runner where
+/// the run raises a gate that holds its grant, a serving load, and `None`
+/// otherwise. A `Seeding` run raises no gate, so nothing would dial the
+/// runner, and it lays none of the runner's parts (Spec section 6).
+fn stood_runner(inventory: &inventory::Inventory) -> Option<&runner::Judged> {
+    match &inventory.binding {
+        weaver_types::EnterBinding::Serving {
+            runner: Some(_), ..
+        } => inventory.runner.as_ref(),
+        _ => None,
+    }
+}
+
+/// **Who the agent's cgroup's delegated files go to** (Spec 6.1): the agent's
+/// account, and the runner's where [`stood_runner`] stands one.
+fn layout_owners(account: &AgentAccount, inventory: &inventory::Inventory) -> containment::Owners {
+    containment::Owners {
+        uid: account.uid,
+        gid: account.gid,
+        runner: stood_runner(inventory).map(|judged| containment::RunnerOwner {
+            uid: judged.account.uid,
+            gid: judged.account.gid,
+        }),
+    }
+}
+
+/// **The runner's socket folder, laid empty at a load that stands the
+/// runner** (Spec section 6, step 1), the runner's and the agent's own
+/// group's; a load that stands none lays none.
+fn lay_runner_socket_folder(
+    config: &ServiceConfig,
+    inventory: &inventory::Inventory,
+    agent_gid: u32,
+) -> Result<(), LifecycleRefusal> {
+    let Some(judged) = stood_runner(inventory) else {
+        return Ok(());
+    };
+    runner::lay_socket_folder(&config.run_directory(), judged.account.uid, agent_gid).map_err(
+        |why| {
+            diag!("weaver-admin: the runner's socket folder: {why}");
+            LifecycleRefusal::BoundaryUnverified
+        },
+    )
+}
+
 /// [`grant_shell`]'s judgment, of the values alone: `None` where the shell is
 /// not elected, the judged busybox and the grant where it is.
 fn shell_grant(
@@ -1745,6 +1881,7 @@ fn room_inventory(
     // the shell with no grant.
     let mut inventory = inventory;
     grant_shell(config, &mut inventory)?;
+    grant_runner(config, &mut inventory, &runner::Kernel, runner::look_up)?;
     Ok(inventory)
 }
 
@@ -2310,7 +2447,13 @@ fn run_load(
         channel::mint_run_reference(&agent.0).ok_or(LifecycleRefusal::BoundaryUnverified)?;
     // **The agent's cgroup is made holding both locks, before any
     // constituent forks** (Spec section 3, the order within a load; 6.1).
-    let cgroup = make_agent_cgroup(config, verb, agent, &run_reference.0, &account)?;
+    let cgroup = make_agent_cgroup(
+        config,
+        verb,
+        agent,
+        &run_reference.0,
+        layout_owners(&account, &inventory),
+    )?;
     standing.cgroup_run = Some(run_reference.0.clone());
     // **The act's record names the run from here** (Spec section 8): a load
     // refused after its cgroup stands still stood that run, and one refused
@@ -2326,6 +2469,11 @@ fn run_load(
             LifecycleRefusal::BoundaryUnverified
         })?;
     }
+    // **The runner's socket folder is laid empty at every load where the
+    // runner is elected** (Spec section 6, step 1), after the agent's
+    // cgroup so the rollback's run end removes it, and before any
+    // constituent forks.
+    lay_runner_socket_folder(config, &inventory, account.gid)?;
     record(
         config,
         verb,
@@ -3383,7 +3531,7 @@ fn make_agent_cgroup(
     verb: &'static str,
     agent: &AgentName,
     run: &str,
-    account: &AgentAccount,
+    owners: containment::Owners,
 ) -> Result<agent_cgroup::Made, LifecycleRefusal> {
     use std::os::fd::AsFd;
     let run_directory = agent_cgroup::open_run_directory(&config.run_directory())
@@ -3392,7 +3540,7 @@ fn make_agent_cgroup(
         run_directory.as_fd(),
         &agent.0,
         run,
-        (account.uid, account.gid),
+        owners,
     )
     .map_err(|refused| match refused {
         agent_cgroup::StartRefused::RunLockHeld => LifecycleRefusal::AgentRunning,
@@ -3429,7 +3577,7 @@ fn start_agent_cgroup(
     run_directory: std::os::fd::BorrowedFd<'_>,
     agent: &str,
     run: &str,
-    owner: (u32, u32),
+    owner: containment::Owners,
 ) -> Result<agent_cgroup::Made, agent_cgroup::StartRefused> {
     #[cfg(test)]
     if TEST_BENEATH_OWN_CGROUP.with(std::cell::Cell::get) {
@@ -5684,6 +5832,8 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
         headroom_bytes: optional("headroom-bytes")?.filter(|v| !v.is_empty()),
         library_path: optional_path("library-path")?,
         shell_binary: optional_path("shell-binary")?,
+        runner_binary: optional_path("runner-binary")?,
+        runner_interpreter: optional_path("runner-interpreter")?,
         load_bound,
         models_root: optional("models-root"),
         territory: path("territory")?,
@@ -5792,10 +5942,10 @@ fn models_root(
 #[cfg(test)]
 mod tests;
 
-/// **The run directory's `commands/`, removed after the agent's cgroup and its
-/// record** (#29, Spec section 6.1), a rollback's run end included. A removal
-/// that fails is said in `admin.log`, and the next load removes the stale one
-/// before it builds.
+/// **The run directory's `commands/` and `runner/`, removed after the
+/// agent's cgroup and its record** (#29, Spec sections 6 and 6.1), a
+/// rollback's run end included. A removal that fails is said in
+/// `admin.log`, and the next load removes the stale one before it lays.
 fn remove_commands(config: &ServiceConfig, verb: &'static str) {
     if let Err(error) = shell::remove_commands(&config.run_directory()) {
         record(
@@ -5803,6 +5953,15 @@ fn remove_commands(config: &ServiceConfig, verb: &'static str) {
             verb,
             &format!(
                 "the shell's commands directory did not remove ({error}); the next load removes it"
+            ),
+        );
+    }
+    if let Err(error) = runner::remove_socket_folder(&config.run_directory()) {
+        record(
+            config,
+            verb,
+            &format!(
+                "the runner's socket folder did not remove ({error}); the next load removes it"
             ),
         );
     }

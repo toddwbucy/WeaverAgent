@@ -117,7 +117,7 @@ fn compare(
 
 /// A regular file, not a link, owned by `owner` and writable by no group or
 /// other.
-fn closed_file(path: &Path, owner: u32) -> Result<(), String> {
+pub(crate) fn closed_file(path: &Path, owner: u32) -> Result<(), String> {
     let metadata = std::fs::symlink_metadata(path)
         .map_err(|e| format!("{} does not stand: {e}", path.display()))?;
     if !metadata.file_type().is_file() {

@@ -225,6 +225,7 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
         }),
         member_account: crate::inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        runner: None,
         loops: vec![weaver_types::laid_loop::LaidLoop {
             name: "default".into(),
             file: "loop.py".into(),
@@ -813,6 +814,7 @@ pub(crate) fn schema_inventory() -> crate::inventory::Inventory {
         lineage: None,
         member_account: crate::inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,

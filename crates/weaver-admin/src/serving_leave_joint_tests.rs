@@ -57,6 +57,8 @@ fn existing_config(root: &Path, agent: String) -> ServiceConfig {
         headroom_bytes: None,
         library_path: None,
         shell_binary: None,
+        runner_binary: None,
+        runner_interpreter: None,
         load_bound: Duration::from_secs(30),
         models_root: Ok(None),
         territory_fd: Some(save_points::open_directory(&territory).unwrap()),

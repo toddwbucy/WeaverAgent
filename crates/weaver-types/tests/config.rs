@@ -301,6 +301,26 @@ fn tool_set_elects_registered_names_only() {
     }
 }
 
+/// **`tool-set` elects each tool once** (`weaver-types-Spec` section 2): a
+/// registered name elected twice refuses `BadValue` naming `tool-set`, and
+/// two different names parse.
+///
+/// Perturbation: drop the duplicate check, and the doubled names parse.
+#[test]
+fn tool_set_elects_each_tool_once() {
+    for doubled in [
+        r#"["sh", "sh"]"#,
+        r#"["run_python", "write_file", "run_python"]"#,
+    ] {
+        let source = full_config().replace("tool-set = []", &format!("tool-set = {doubled}"));
+        let err = parse(&source).expect_err("refuses");
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{doubled}");
+        assert_eq!(err.field, Some(FieldName("tool-set".into())), "{doubled}");
+    }
+    let both = full_config().replace("tool-set = []", r#"tool-set = ["sh", "write_file"]"#);
+    parse(&both).expect("two different tools parse");
+}
+
 /// **An absent `tool-set` is the empty list** (#29): nothing offered and
 /// nothing run, the ruled meaning of the field's absence.
 ///
