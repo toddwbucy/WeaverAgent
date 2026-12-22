@@ -1828,14 +1828,15 @@ of that name stands:
   connector holds for the agent.
 
 **`-runner` refuses always** (`weaver-gate-runner-contract` section 8, the operator's
-ruling of 2026-12-19 on the runner's account): `deploy/create-agent.sh` makes the
-account `weaver-<name>-runner` for every agent, so an agent named `foo-runner` would own
+ruling of 2026-12-19 on the runner's account): `deploy/create-agent.sh --runner` makes
+the account `weaver-<name>-runner` (the operator's approval of 2026-12-22), and any agent
+may be made with it, so an agent named `foo-runner` would own
 `weaver-foo-runner`, agent `foo`'s runner uid, the owner of `foo`'s runner folder and
 the
 one uid `foo`'s gate admits as its runner (`weaver-gate-runner-contract` section 1).
 `deploy/create-agent.sh`'s name rule refuses the suffix too, and
-`deploy/decommission.sh` removes the account and the folder with the agent's other
-accounts and its territory.
+`deploy/decommission.sh` removes the account and the folder, where they stand, with the
+agent's other accounts and its territory.
 
 **The account `weaver-admin` is the box's third account**, beside the two connectors'.
 The administrative service runs as it, on the operator's ruling of 2026-11-26. No agent
