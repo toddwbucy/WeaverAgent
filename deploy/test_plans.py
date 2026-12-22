@@ -14890,6 +14890,24 @@ class RunnerTreeTests(unittest.TestCase):
                     self.assertEqual(self.standing(), before)
                     self.assertFalse([p for p in lib.iterdir() if ".staging-" in p.name or ".new-" in p.name],
                                      self.lib_listing())
+        # A real SIGINT at step 6 is held until the window has closed: it lands
+        # once the new install stands whole. Perturbation: hold no signal, and
+        # the put-back runs and the old install stands.
+        import signal
+        import threading
+
+        def interrupted(line):
+            if line.startswith("   step 6:"):
+                signal.pthread_kill(threading.get_ident(), signal.SIGINT)
+            self.said.append(line)
+        entries = self.entries(module=b"print('signalled')\n")
+        with self.assertRaises(KeyboardInterrupt):
+            self.install(entries, say=interrupted)
+        self.assertEqual((lib / "weaver-runner-python.manifest").read_bytes(), self.manifest(entries))
+        self.assertEqual(self.rt.read_tree(str(lib / "weaver-runner-python"), self.owner),
+                         self.rt.parse_manifest(self.manifest(entries)))
+        self.assertFalse([p for p in lib.iterdir() if ".staging-" in p.name or ".new-" in p.name], self.lib_listing())
+        self.assertEqual(signal.pthread_sigmask(signal.SIG_BLOCK, set()) & self.rt.WINDOW_SIGNALS, set())
         # An output closed before the swap refuses in a line that says so, and
         # leaves what stood.
         before = self.standing()
@@ -14949,9 +14967,10 @@ class RunnerTreeTests(unittest.TestCase):
     def test_what_the_clean_up_cannot_do_is_said_after_the_outcome(self):
         """**A staging folder that cannot be removed is said after the outcome,
         never in its place**: an install that succeeds says so and then names
-        the folder; a refusal keeps its own reason first and names the folder
-        after it. Perturbation: let remove_tree's error escape the clean-up,
-        and the success raises and the refusal's reason is lost."""
+        the folder, and stays a success where the output has closed; a refusal
+        keeps its own reason first and names the folder after it.
+        Perturbations: let remove_tree's error escape the clean-up, or the
+        closed output's error escape the line, and the success raises."""
         real = self.rt.remove_tree
 
         def failing(path):
@@ -14963,6 +14982,15 @@ class RunnerTreeTests(unittest.TestCase):
         self.assertEqual(sha, hashlib.sha256(self.manifest(self.entries())).hexdigest())
         self.assertTrue(self.said[-1].startswith("   afterwards: the staging folder "), self.said[-1])
         self.assertIn("could not be removed (a removal the test fails)", self.said[-1])
+        for kept in [p for p in lib.iterdir() if ".staging-" in p.name]:
+            real(str(kept))
+        # An output closed at that line leaves the success a success.
+        def closed(line):
+            if line.startswith("   afterwards:"):
+                raise BrokenPipeError()
+        self.install(self.entries(module=b"print('two')\n"), say=closed)
+        self.assertEqual((lib / "weaver-runner-python.manifest").read_bytes(),
+                         self.manifest(self.entries(module=b"print('two')\n")))
         for kept in [p for p in lib.iterdir() if ".staging-" in p.name]:
             real(str(kept))
         with self.assertRaises(self.rt.Refused) as caught:

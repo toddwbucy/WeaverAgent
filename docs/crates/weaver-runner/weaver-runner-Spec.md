@@ -194,7 +194,11 @@ order, as root:
    replaced is restored from a link to the old one, taken in the staging folder before
    step 6, or removed where none stood. So the tree, its manifest and its closure
    never disagree. Only then is the staging folder removed, with the old tree in it;
-   an interrupt is raised again once all this is done.
+   an interrupt is raised again once all this is done. **SIGINT, SIGTERM and SIGHUP
+   are held from the swap until step 7 or the put-back has finished**, so a signal
+   lands only once the tree and its files agree. A SIGKILL in that window, which no
+   process can hold, leaves the staging folder with the old tree in it, and the next
+   install refuses, naming it.
 
 The install runs in the stack's install window, with every agent unloaded, so no
 runner starts between steps 6 and 7. No stack script calls it yet: the call lands
