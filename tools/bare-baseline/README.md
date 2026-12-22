@@ -55,18 +55,22 @@ sudo -n -u weaver-gatecon python3 -I - send <agent> --prompts <prompts.jsonl> \
   not sent again, so a stopped run resumes with the same command. A file that does not
   exist yet is no error; one this account cannot read is refused. Task ids repeat across
   configurations, so every line of a done file must be of `--config`, or `send` refuses:
-  keep one file per configuration and card, as the names above do.
+  keep one file per configuration and card, as the names above do. Each line must also
+  carry `--budget` and its task's `prompt_sha256` in the prompts file, so a resume at
+  another budget or after the prompts changed refuses before anything is sent.
 - `--context N` (default 8192): a task whose `n_prompt` plus `--budget` passes it is
   written unsent with reason `too_long`, as the stock run's client does, whatever its
   length; the gate's line bound refuses the run only for a task that would be sent.
 - `--bound SECONDS`: a turn that does not answer in time stops the run with status 3,
-  and its task has no line. The default is 120 seconds for the prompt's read plus the
-  budget at 2 tokens a second: 632 seconds at budget 1024, 760 at 1280. No decode speed
-  of the agent on its machine is measured yet, so that floor is stated rather than
-  measured, set far under any card that holds the model so a turn past it is held, not
-  slow. `send` names the bound it uses on standard error. The turn may still be running in the agent,
-  so read the agent's state before resuming. A trace buffer held full stops turns this
-  way (`weaver-admin-operator-contract` section 8.5.2).
+  and its task has no line. The bound holds the whole turn, from the connect to the
+  answer's last byte, so an answer that trickles in cannot outlast it. The default is
+  120 seconds for the prompt's read plus the budget at 2 tokens a second: 632 seconds at
+  budget 1024, 760 at 1280. No decode speed of the agent on its machine is measured yet,
+  so that floor is stated rather than measured, set far under any card that holds the
+  model so a turn past it is held, not slow. `send` names the bound it uses on standard
+  error. The turn may still be running in the agent, so read the agent's state before
+  resuming. A trace buffer held full stops turns this way
+  (`weaver-admin-operator-contract` section 8.5.2).
 - `--socket PATH` names the gate's socket in place of the one under the agent's
   coordination root. The tests use it.
 
@@ -78,8 +82,8 @@ python3 -I tools/bare-baseline/drive.py merge --prompts <prompts.jsonl> --config
 ```
 
 `merge` refuses unless the files hold every task of the configuration exactly once,
-every line was sent with one budget, and each line's `prompt_sha256` is the prompts
-file's for its task.
+each under a string `task_id`, every line carries one budget, a positive integer, and
+each line's `prompt_sha256` is the prompts file's for its task.
 
 ## A reply line
 
@@ -109,7 +113,8 @@ from what it holds. An empty answer scores as no reply.
 - 1: the gate cannot be reached or closes without an answer; or it answers with a line
   the driver cannot read, whose task gets its `gate_unreadable` line first, since its
   turn ran.
-- 2: a usage or input error, before anything is sent.
+- 2: a usage or input error, before anything is sent: a file that is not UTF-8 or not
+  JSON lines among them.
 - 3: a turn passes `--bound`.
 - 4: the agent stops or refuses a turn (a `stopped` or `refused` close, named on
   standard error). That task gets no line, so a resume sends it again; the close stands

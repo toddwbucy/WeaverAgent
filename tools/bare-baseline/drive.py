@@ -12,7 +12,9 @@ configuration in file order, and keeps task i where i mod M is K. For each task 
 in a `--done` file it sends the one user message's text through the gate, as
 `deploy/turn.py` does, and writes one reply line to standard output when the gate
 answers. The operator's shell appends it to the card's file, so the driver writes no
-file, and a stopped run resumes by naming that file in `--done`.
+file, and a stopped run resumes by naming that file in `--done`. A done line must carry
+this run's configuration and budget and its task's `prompt_sha256`, or nothing is sent.
+`--bound` holds the whole turn, from the connect to the answer's last byte.
 
 The agent runs the bare loop (`docs/crates/weaver-harness/Loops/bare-loop.md`) with
 nothing seated, and its declaration's `max-tokens-per-turn` is `--budget`. The driver
@@ -28,9 +30,9 @@ that account:
         < tools/bare-baseline/drive.py >> replies.c1.card0.jsonl
 
 **merge** reads the card files, checks that together they hold every task of the
-configuration exactly once, all sent with one budget and each with the prompts file's
-`prompt_sha256`, and writes them to standard output sorted by `task_id`:
-the `replies.jsonl` the stock run's scorer reads.
+configuration exactly once, all sent with one budget, a positive integer, and each
+with the prompts file's `prompt_sha256`, and writes them to standard output sorted by
+`task_id`: the `replies.jsonl` the stock run's scorer reads.
 
 Exit status: 0 when every task has its line; 1 when the gate cannot be reached, closes
 without an answer, or answers with a line the driver cannot read (that task's line is
@@ -122,6 +124,8 @@ def read_lines(path, absent_is_empty=False):
         if absent_is_empty:
             return []
         raise Usage("cannot read %s: it does not exist" % path)
+    except UnicodeDecodeError as e:
+        raise Usage("cannot read %s: it is not UTF-8 (byte %d)" % (path, e.start))
     except OSError as e:
         raise Usage("cannot read %s: %s" % (path, e.strerror or e))
     lines = []
@@ -195,11 +199,21 @@ class Unreadable(Exception):
 
 def ask(path, line, bound, task_id):
     """One request line to the gate, its answer line back, and the seconds taken. Every
-    failure names the task, which has no line."""
+    failure names the task, which has no line. The bound holds the whole turn: each
+    connect, send and read waits only for what is left of it, so an answer that trickles
+    in cannot outlast it."""
     started = time.monotonic()
+    deadline = started + bound
+
+    def left():
+        seconds = deadline - time.monotonic()
+        if seconds <= 0:
+            raise socket.timeout("the bound has passed")
+        return seconds
+
     with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
-        s.settimeout(bound)
         try:
+            s.settimeout(left())
             s.connect(path)
         except (FileNotFoundError, ConnectionRefusedError):
             raise Unanswered("%s: no gate at %s: is the agent loaded?" % (task_id, path))
@@ -212,8 +226,20 @@ def ask(path, line, bound, task_id):
         except OSError as e:
             raise Unanswered("%s: cannot reach the gate at %s: %s" % (task_id, path, e))
         try:
+            s.settimeout(left())
             s.sendall(line + b"\n")
-            answer = s.makefile("rb").readline()
+            received = bytearray()
+            while True:
+                s.settimeout(left())
+                chunk = s.recv(65536)
+                if not chunk:
+                    answer = bytes(received)
+                    break
+                end = chunk.find(b"\n")
+                if end >= 0:
+                    answer = bytes(received + chunk[:end + 1])
+                    break
+                received += chunk
         except socket.timeout:
             raise Overdue("%s: no answer within %d seconds; the turn may still be running"
                           % (task_id, bound))
@@ -238,7 +264,8 @@ def reply_line(task, answer, seconds, card, budget, config):
     except ValueError:
         close = None
     unreadable = None
-    if not isinstance(close, dict) or close.get("kind") not in KINDS:
+    if (not isinstance(close, dict) or not isinstance(close.get("kind"), str)
+            or close["kind"] not in KINDS):
         unreadable = "the gate's answer is not a close"
     elif close["kind"] in ("stopped", "refused"):
         raise Stopped("the agent %s %s: %s" % (close["kind"], task["task_id"], answer.decode(
@@ -298,6 +325,23 @@ def emit(line):
     sys.stdout.flush()
 
 
+def task_id_of(path, line):
+    """A reply line's task id, which must be a string."""
+    task = line.get("task_id")
+    if not isinstance(task, str):
+        raise Usage("%s holds a line whose task_id %r is not a string" % (path, task))
+    return task
+
+
+def is_budget(value):
+    """A budget as a reply line records it: a positive integer, and not a boolean."""
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 1
+
+
+def same_budget(value, budget):
+    return is_budget(value) and value == budget
+
+
 def send(args):
     named, rest = options(args, multiple=("done",))
     if len(rest) != 1:
@@ -327,17 +371,24 @@ def send(args):
         raise Usage("--prompts is required")
     tasks = tasks_of(read_lines(named["prompts"]), config)
     mine = [task for index, task in enumerate(tasks) if index % every == first]
+    expected = {task["task_id"]: task.get("prompt_sha256") for task in tasks}
     done = set()
     for path in named.get("done", []):
         for line in read_lines(path, absent_is_empty=True):
             if line.get("config") != config:
                 raise Usage("%s holds a line of configuration %r, not %d: name this "
                             "configuration's files alone" % (path, line.get("config"), config))
-            done.add(line.get("task_id"))
-    unknown = done - {task["task_id"] for task in tasks}
-    if unknown:
-        raise Usage("a done file names a task of no line of configuration %d: %s"
-                    % (config, sorted(unknown)[0]))
+            task = task_id_of(path, line)
+            if task not in expected:
+                raise Usage("a done file names a task of no line of configuration %d: %s"
+                            % (config, task))
+            if not same_budget(line.get("budget"), budget):
+                raise Usage("%s: %s was sent with budget %r, and this run's is %d: a resume "
+                            "keeps the budget" % (path, task, line.get("budget"), budget))
+            if line.get("prompt_sha256") != expected[task]:
+                raise Usage("%s: %s carries prompt_sha256 %r, and the prompts file %r"
+                            % (path, task, line.get("prompt_sha256"), expected[task]))
+            done.add(task)
     requests = []
     for task in mine:
         if task["task_id"] in done:
@@ -382,7 +433,7 @@ def merge(args):
     budget = None
     for path in rest:
         for line in read_lines(path):
-            task = line.get("task_id")
+            task = task_id_of(path, line)
             if task in merged:
                 raise Usage("%s names %r a second time" % (path, task))
             if task not in expected:
@@ -392,11 +443,14 @@ def merge(args):
             if line.get("prompt_sha256") != expected[task]:
                 raise Usage("%s: %r carries prompt_sha256 %r, and the prompts file %r"
                             % (path, task, line.get("prompt_sha256"), expected[task]))
-            if budget is None:
-                budget = line.get("budget")
-            if line.get("budget") != budget:
+            if not is_budget(line.get("budget")):
+                raise Usage("%s: %r carries budget %r: a budget is a positive integer"
+                            % (path, task, line.get("budget")))
+            if not merged:
+                budget = line["budget"]
+            elif not same_budget(line["budget"], budget):
                 raise Usage("%s: %r was sent with budget %r, and an earlier line with %r"
-                            % (path, task, line.get("budget"), budget))
+                            % (path, task, line["budget"], budget))
             merged[task] = line
     missing = set(expected) - set(merged)
     if missing:
