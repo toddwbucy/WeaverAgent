@@ -14956,9 +14956,12 @@ class RunnerTreeTests(unittest.TestCase):
         mfile = self.root / "carried.manifest"
         mfile.write_bytes(self.manifest(entries))
         tar = self.tar(entries)
-        sha = self.rt.install(str(self.prefix), str(tar), hashlib.sha256(tar.read_bytes()).hexdigest(), str(mfile),
-                              hashlib.sha256(self.manifest(entries)).hexdigest(), owner=self.owner,
-                              say=interrupted, release=False)
+        try:
+            sha = self.rt.install(str(self.prefix), str(tar), hashlib.sha256(tar.read_bytes()).hexdigest(),
+                                  str(mfile), hashlib.sha256(self.manifest(entries)).hexdigest(), owner=self.owner,
+                                  say=interrupted, release=False)
+        except KeyboardInterrupt:
+            self.fail("the held interrupt landed inside the install, in the success's place")
         self.assertEqual(sha, hashlib.sha256(self.manifest(entries)).hexdigest())
         self.assertEqual(signal.pthread_sigmask(signal.SIG_BLOCK, set()) & self.rt.WINDOW_SIGNALS,
                          self.rt.WINDOW_SIGNALS)
@@ -14982,10 +14985,13 @@ class RunnerTreeTests(unittest.TestCase):
         entries = self.entries(module=b"print('new')\n")
         mfile.write_bytes(self.manifest(entries))
         tar = self.tar(entries)
-        with self.assertRaises(self.rt.Refused) as caught:
-            self.rt.install(str(self.prefix), str(tar), hashlib.sha256(tar.read_bytes()).hexdigest(), str(mfile),
-                            hashlib.sha256(self.manifest(entries)).hexdigest(), owner=self.owner,
-                            rename=rename, say=interrupted, release=False)
+        try:
+            with self.assertRaises(self.rt.Refused) as caught:
+                self.rt.install(str(self.prefix), str(tar), hashlib.sha256(tar.read_bytes()).hexdigest(), str(mfile),
+                                hashlib.sha256(self.manifest(entries)).hexdigest(), owner=self.owner,
+                                rename=rename, say=interrupted, release=False)
+        except KeyboardInterrupt:
+            self.fail("the held interrupt landed inside the install, in the refusal's place")
         self.assertIn("is kept, and nothing there is removed", str(caught.exception))
         self.assertEqual(signal.pthread_sigmask(signal.SIG_BLOCK, set()) & self.rt.WINDOW_SIGNALS,
                          self.rt.WINDOW_SIGNALS)
