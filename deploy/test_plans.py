@@ -14341,38 +14341,62 @@ class RunnerTreeTests(unittest.TestCase):
 
     # ---- the ELF files the closure is judged on
 
-    def elf(self, needed=(), runpath=None, interp=None):
-        """A minimal 64-bit little-endian x86_64 ELF file: one PT_LOAD over the
-        whole file, PT_INTERP where given, and PT_DYNAMIC with DT_NEEDED,
-        DT_RUNPATH and DT_STRTAB."""
+    def elf(self, needed=(), runpath=None, interp=None, rpath=None, soname=None, machine=None):
+        """A minimal 64-bit little-endian ELF file: one PT_LOAD over the whole
+        file, PT_INTERP where given, and PT_DYNAMIC with DT_NEEDED, DT_SONAME,
+        DT_RPATH, DT_RUNPATH and DT_STRTAB; of the interpreter's machine
+        unless MACHINE is given."""
         import struct
-        strings = b"\0"
-        offsets = []
-        for name in list(needed) + ([runpath] if runpath else []) + ([interp] if interp else []):
-            offsets.append(len(strings))
-            strings += name.encode() + b"\0"
-        dyn = [(1, offsets[i]) for i in range(len(needed))]
-        if runpath:
-            dyn.append((29, offsets[len(needed)]))
+        strings, dyn = b"\0", []
+
+        def string(text):
+            nonlocal strings
+            at = len(strings)
+            strings += text.encode() + b"\0"
+            return at
+        for name in needed:
+            dyn.append((1, string(name)))
+        for tag, text in ((14, soname), (15, rpath), (29, runpath)):
+            if text:
+                dyn.append((tag, string(text)))
+        interp_at = string(interp) if interp else None
         phnum = 3 if interp else 2
-        header_size = 64 + phnum * 56
-        strtab_at = header_size
+        strtab_at = 64 + phnum * 56
         dyn_at = strtab_at + len(strings)
         dyn_at += (-dyn_at) % 8
-        dyn.append((5, strtab_at))
-        dyn.append((0, 0))
+        dyn += [(5, strtab_at), (0, 0)]
         body = bytearray(dyn_at + 16 * len(dyn))
         body[0:16] = b"\x7fELF\x02\x01\x01" + b"\0" * 9
-        struct.pack_into("<HHIQQQIHHHHHH", body, 16, 3, self.rt.Elf(self.python).machine, 1, 0, 64, 0, 0, 64, 56, phnum, 0, 0, 0)
+        struct.pack_into("<HHIQQQIHHHHHH", body, 16, 3, machine or self.rt.Elf(self.python).machine, 1, 0, 64, 0, 0,
+                         64, 56, phnum, 0, 0, 0)
         struct.pack_into("<IIQQQQQQ", body, 64, 1, 5, 0, 0, 0, len(body), len(body), 0x1000)
         struct.pack_into("<IIQQQQQQ", body, 120, 2, 6, dyn_at, dyn_at, dyn_at, 16 * len(dyn), 16 * len(dyn), 8)
         if interp:
-            at = strtab_at + offsets[-1]
+            at = strtab_at + interp_at
             struct.pack_into("<IIQQQQQQ", body, 176, 3, 4, at, at, at, len(interp) + 1, len(interp) + 1, 1)
         body[strtab_at:strtab_at + len(strings)] = strings
         for i, (tag, value) in enumerate(dyn):
             struct.pack_into("<qQ", body, dyn_at + 16 * i, tag, value)
         return bytes(body)
+
+    def cache(self, entries):
+        """A loader cache in glibc's format glibc-ld.so.cache1.1 holding ENTRIES,
+        `(name, path)` pairs, each of the interpreter's machine."""
+        import struct
+        machine = self.rt.Elf(self.python).machine
+        flags = 0x03 | self.rt.CACHE_ARCH[machine]
+        strings_at = 48 + 24 * len(entries)
+        strings, rows = b"", b""
+        for name, path in entries:
+            key = strings_at + len(strings)
+            strings += name.encode() + b"\0"
+            value = strings_at + len(strings)
+            strings += path.encode() + b"\0"
+            rows += struct.pack("<iIIIQ", flags, key, value, 0, 0)
+        head = b"glibc-ld.so.cache1.1" + struct.pack("<II", len(entries), len(strings)) + b"\0" * 20
+        path = self.root / "ld.so.cache"
+        path.write_bytes(head + rows + strings)
+        return str(path)
 
     # ---- the cases
 
@@ -14398,7 +14422,7 @@ class RunnerTreeTests(unittest.TestCase):
         for name in ("weaver-runner-python.manifest", "weaver-runner-python.closure"):
             self.assertEqual(stat.S_IMODE((lib / name).stat().st_mode), 0o644, name)
         closure = (lib / "weaver-runner-python.closure").read_text()
-        self.assertEqual(closure, self.rt.compute_closure(str(tree), str(tree)))
+        self.assertEqual(closure, self.rt.compute_closure(str(tree), (str(tree),)))
         self.assertIn(f"exec\t{os.path.realpath(self.interp)}\n", closure)
         self.assertTrue(closure.startswith("# weaver runner closure 1\n"))
         self.assertEqual([line.split()[1] for line in self.said], ["1:", "2:", "3:", "4:", "5:", "6:", "7:"])
@@ -14566,23 +14590,168 @@ class RunnerTreeTests(unittest.TestCase):
         final = "/opt/weaver/lib/weaver-runner-python"
         (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libin.so.1"], runpath="$ORIGIN/../lib", interp=self.interp))
         (staged / "lib" / "libin.so.1").write_bytes(self.elf(needed=["libc.so.6"]))
-        closure = self.rt.compute_closure(str(staged), final)
-        libc = os.path.realpath(self.rt.loader_cache(self.rt.Elf(self.python).machine)["libc.so.6"])
+        closure = self.rt.compute_closure(str(staged), (final,))
+        libc = os.path.realpath(self.rt.loader_cache(self.rt.Elf(self.python).machine)["libc.so.6"][0])
         self.assertIn(f"read\t{libc}\n", closure)
         self.assertIn(f"exec\t{os.path.realpath(self.interp)}\n", closure)
         self.assertNotIn("libin", closure)
         # An absolute RUNPATH naming the placed tree is read in the staged one.
         (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libin.so.1"], runpath=final + "/lib", interp=self.interp))
-        self.assertEqual(self.rt.compute_closure(str(staged), final), closure)
+        self.assertEqual(self.rt.compute_closure(str(staged), (final,)), closure)
         (staged / "lib" / "libin.so.1").write_bytes(self.elf(needed=["libnot-on-this-box.so.9"]))
         with self.assertRaises(self.rt.Refused) as caught:
-            self.rt.compute_closure(str(staged), final)
+            self.rt.compute_closure(str(staged), (final,))
         self.assertIn("lib/libin.so.1 needs libnot-on-this-box.so.9, which does not resolve on this box", str(caught.exception))
         # The runner's own closure grammar takes what is written.
         self.assertTrue(closure.endswith("\n"))
         rows = closure.splitlines()[1:]
         self.assertEqual(rows, sorted(rows, key=lambda r: r.split("\t")[1].encode()))
         self.assertEqual([r.split("\t")[0] for r in rows].count("exec"), 1)
+
+    def staged_tree(self):
+        staged = self.root / "staged"
+        (staged / "bin").mkdir(parents=True)
+        (staged / "lib" / "python3.10").mkdir(parents=True)
+        return staged
+
+    def test_the_closure_follows_rpath_up_its_loaders_and_names_already_loaded(self):
+        """**A name resolves as glibc resolves it, not by the needing file
+        alone**: a library with no RUNPATH finds a sibling through the
+        interpreter's DT_RPATH, the loader's chain; a name the interpreter's
+        RUNPATH already loaded is that object for a library with no path of
+        its own, and for an extension module walked as a dlopen; neither
+        refuses, and nothing inside the tree is named. Perturbations: search
+        the needing file's RPATH alone, or skip the already-loaded names, and
+        a case refuses."""
+        final = "/opt/weaver/lib/weaver-runner-python"
+        for how in ("rpath", "runpath"):
+            with self.subTest(interpreter=how):
+                staged = self.staged_tree()
+                paths = {how: "$ORIGIN/../lib"}
+                needed = ["libA.so.1"] if how == "rpath" else ["libB.so.1", "libA.so.1"]
+                (staged / "bin" / "python3.10").write_bytes(self.elf(needed=needed, interp=self.interp, **paths))
+                (staged / "lib" / "libA.so.1").write_bytes(self.elf(needed=["libB.so.1"], soname="libA.so.1"))
+                (staged / "lib" / "libB.so.1").write_bytes(self.elf(needed=["libc.so.6"], soname="libB.so.1"))
+                (staged / "lib" / "python3.10" / "ext.so").write_bytes(self.elf(needed=["libA.so.1"]))
+                closure = self.rt.compute_closure(str(staged), (final,))
+                self.assertNotIn("libA", closure)
+                self.assertNotIn("libB", closure)
+                self.assertIn("libc.so.6", closure)
+                shutil.rmtree(staged)
+
+    def test_the_closure_names_every_variant_and_passes_over_another_machine(self):
+        """**The CPU picks among a library's glibc-hwcaps variants, so each is
+        named**: two cache entries for one name are two read rows, and a
+        search folder holding the name only in its glibc-hwcaps folder offers
+        it; a file of another machine in an earlier RUNPATH folder is passed
+        over for the fit one after it, as the loader passes it. Perturbations:
+        keep the first cache entry alone, read no glibc-hwcaps folder, or take
+        any file, and a read below fails."""
+        final = "/opt/weaver/lib/weaver-runner-python"
+        host = self.root / "host"
+        (host / "glibc-hwcaps" / "x86-64-v3").mkdir(parents=True)
+        (host / "glibc-hwcaps" / "x86-64-v3" / "libfake.so.1").write_bytes(self.elf())
+        (host / "libfake.so.1").write_bytes(self.elf())
+        only = self.root / "only-variants"
+        (only / "glibc-hwcaps" / "x86-64-v2").mkdir(parents=True)
+        (only / "glibc-hwcaps" / "x86-64-v2" / "libv.so.1").write_bytes(self.elf())
+        wrong = self.root / "wrong"
+        wrong.mkdir()
+        (wrong / "libin.so.1").write_bytes(self.elf(machine=40))
+        cache = self.cache([("libfake.so.1", str(host / "glibc-hwcaps" / "x86-64-v3" / "libfake.so.1")),
+                            ("libfake.so.1", str(host / "libfake.so.1"))])
+        staged = self.staged_tree()
+        (staged / "bin" / "python3.10").write_bytes(self.elf(
+            needed=["libfake.so.1", "libv.so.1", "libin.so.1"], interp=self.interp,
+            runpath=f"{only}:{wrong}:$ORIGIN/../lib"))
+        (staged / "lib" / "libin.so.1").write_bytes(self.elf())
+        closure = self.rt.compute_closure(str(staged), (final,), cache)
+        self.assertIn(f"read\t{host}/glibc-hwcaps/x86-64-v3/libfake.so.1\n", closure)
+        self.assertIn(f"read\t{host}/libfake.so.1\n", closure)
+        self.assertIn(f"read\t{only}/glibc-hwcaps/x86-64-v2/libv.so.1\n", closure)
+        self.assertNotIn("libin", closure)
+
+    def test_a_malformed_elf_file_in_the_tree_refuses_in_one_line(self):
+        """**An ELF file the reader cannot read refuses, naming it**, rather
+        than ending the install in a traceback: one truncated past its
+        headers, one whose string runs past the file. Perturbation: drop the
+        reader's catch, and the case raises another error."""
+        final = "/opt/weaver/lib/weaver-runner-python"
+        staged = self.staged_tree()
+        (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libc.so.6"], interp=self.interp))
+        cut = self.elf(needed=["libc.so.6"])
+        for case, data in (("truncated", b"\x7fELF\x02\x01\x01" + b"\0" * 9), ("string past the end", cut[:-40])):
+            with self.subTest(case=case):
+                (staged / "lib" / "python3.10" / "bad.so").write_bytes(data)
+                with self.assertRaises(self.rt.Refused) as caught:
+                    self.rt.compute_closure(str(staged), (final,))
+                self.assertIn("lib/python3.10/bad.so is an ELF file the closure cannot read", str(caught.exception))
+
+    def test_a_prefix_spelled_through_a_link_names_the_tree(self):
+        """**A RUNPATH built against the prefix as the caller spells it names
+        the tree**, where that spelling passes a link: the install maps it to
+        the staged tree as it maps the canonical one, so the tree's library
+        is walked there and named in no row. Perturbation: map the canonical
+        spelling alone, and the install refuses."""
+        link = self.root / "prefix-link"
+        link.symlink_to(self.prefix)
+        entries = self.entries()
+        entries["bin/python3.10"] = ("file", self.elf(needed=["libin.so.1", "libc.so.6"], interp=self.interp,
+                                                      runpath=f"{link}/lib/weaver-runner-python/lib"), 0o755)
+        entries["lib/libin.so.1"] = ("file", self.elf(), 0o755)
+        manifest = self.manifest(entries)
+        mfile = self.root / "carried.manifest"
+        mfile.write_bytes(manifest)
+        tar = self.tar(entries)
+        self.rt.install(str(link), str(tar), hashlib.sha256(tar.read_bytes()).hexdigest(), str(mfile),
+                        hashlib.sha256(manifest).hexdigest(), owner=self.owner, say=self.said.append)
+        closure = (self.prefix / "lib" / "weaver-runner-python.closure").read_text()
+        self.assertNotIn("libin", closure)
+        self.assertIn("libc.so.6", closure)
+
+    def test_a_failed_put_back_keeps_what_stood(self):
+        """**Where step 7's put-back fails too, the old tree is not
+        removed**: the staging folder that holds it is kept and named, its
+        manifest and closure beside it. Perturbation: remove the staging
+        folder anyway, and the old tree is gone."""
+        self.install(self.entries())
+        real = self.rt.renameat2_exchange
+        calls = []
+
+        def exchange(a, b):
+            calls.append(a)
+            if len(calls) > 1:
+                raise OSError(errno.EIO, "a swap back the test fails", a)
+            real(a, b)
+
+        def rename(src, dst):
+            if dst.endswith("weaver-runner-python.closure"):
+                raise OSError(errno.EIO, "a rename the test fails", dst)
+            os.rename(src, dst)
+        self.rt.renameat2_exchange = exchange
+        self.addCleanup(setattr, self.rt, "renameat2_exchange", real)
+        with self.assertRaises(self.rt.Refused) as caught:
+            self.install(self.entries(module=b"print('new')\n"), rename=rename)
+        self.assertIn("are kept in", str(caught.exception))
+        kept = [p for p in (self.prefix / "lib").iterdir() if ".staging-" in p.name]
+        self.assertEqual(len(kept), 1, self.lib_listing())
+        self.assertIn(str(kept[0]), str(caught.exception))
+        self.assertEqual((kept[0] / "tree" / "lib" / "python3.10" / "os.py").read_bytes(), b"print('one')\n")
+        self.assertTrue((kept[0] / "old.manifest").exists())
+        self.assertTrue((kept[0] / "old.closure").exists())
+
+    def test_a_staging_folder_another_run_left_is_not_taken(self):
+        """**The staging folder is made new under a name of its own**: a
+        folder of the pid-named shape another run left stands untouched, and
+        the install lays the tree beside it. Perturbation: name the folder by
+        the pid alone, and the case refuses and removes the other run's
+        folder."""
+        other = self.prefix / "lib" / f".weaver-runner-python.staging-{os.getpid()}"
+        other.mkdir(mode=0o700)
+        (other / "theirs").write_text("another run's\n")
+        self.install(self.entries())
+        self.assertEqual((other / "theirs").read_text(), "another run's\n")
+        self.assertIn("weaver-runner-python.manifest", self.lib_listing())
 
     def test_the_command_line_installs_as_root_and_refuses_otherwise(self):
         """**The command runs as root alone**: as the suite's uid it refuses

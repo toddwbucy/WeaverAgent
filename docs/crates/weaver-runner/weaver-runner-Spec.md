@@ -184,10 +184,14 @@ manifest, and the second is the tree's identity. Each refusal exits 1 with one
    or removed where none stood. So the tree, its manifest and its closure never
    disagree. Only then is the staging folder removed, with the old tree in it.
 
-The install runs in the stack's install window, with every agent unloaded
-(`deploy/update-stack.sh`), so no runner starts between steps 6 and 7. A refusal at
-any step removes the staging folder and the temporary manifest, and leaves any standing
-tree and manifest as they were.
+The install runs in the stack's install window, with every agent unloaded, so no
+runner starts between steps 6 and 7. No stack script calls it yet: the call lands
+with the carry set that holds the tree, and until then the operator runs it from a
+root shell in that window. A refusal at any step removes the staging folder, which is
+made new under a name of its own, and the temporaries, and leaves any standing tree,
+manifest and closure as they were. Where step 7's put-back fails too, the staging
+folder holds the only copy of what stood, so it is kept and named, and nothing there
+is removed.
 
 **The runner checks the tree's shape at each start, not its bytes** (section 4, step 7):
 it reads the manifest whole and takes its sha256, checks the tree's root, which has no
@@ -210,13 +214,22 @@ read<TAB><absolute path>
 
 - **The install computes it** by walking `DT_NEEDED` from the interpreter and from every
   ELF file in the tree, transitively, each name resolved as the run box's loader
-  resolves it: the needing file's own `RUNPATH` (its `RPATH` where it has none), with
-  `$ORIGIN` the needing file's folder as the placed tree will hold it, then the
-  loader's cache (`/etc/ld.so.cache`, glibc's format, the entries of the
-  interpreter's machine), then its default folders. A library found inside the tree is
-  walked and named in no row. The interpreter and every file it reaches are 64-bit
-  little-endian ELF files of one machine, x86_64 or aarch64. A name it cannot resolve
-  refuses the install.
+  resolves it, in glibc's order: an object already loaded under that name or soname;
+  where the needing file has no `RUNPATH`, its `RPATH`, then each loading object's
+  `RPATH` up to the interpreter; the needing file's `RUNPATH`; the loader's cache
+  (`/etc/ld.so.cache`, glibc's format, the entries of the interpreter's machine); its
+  default folders. `$ORIGIN` is a file's folder as the placed tree will hold it, and a
+  path naming the tree by the prefix as given or by its canonical spelling is read in
+  the staged tree. A search folder offers a name where it, or one of its
+  `glibc-hwcaps` folders, holds a 64-bit little-endian ELF file of the interpreter's
+  machine, and the loader passes over any other file. Every file offered for the name
+  is named, each cache entry for it included, since the loader picks among the
+  `glibc-hwcaps` variants by the CPU it runs on. The interpreter's own load set is
+  walked first, then every other ELF file in the tree as a `dlopen` from the
+  interpreter over that set. A library found inside the tree is walked and named in no
+  row. The interpreter and every file it reaches are of one machine, x86_64 or
+  aarch64. A name it cannot resolve, and an ELF file it cannot read, refuse the
+  install.
 - Exactly one `exec` row, the ELF loader the interpreter names (`PT_INTERP`).
 - One `read` row per shared library outside the tree, each a regular file named by its
   canonical path, never a directory and never a library root (contract section 8.3).

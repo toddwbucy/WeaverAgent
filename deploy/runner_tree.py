@@ -36,7 +36,9 @@ copy, by one parser.** In the Spec's order:
 7. The temporaries are renamed over the manifest and the closure. Where either
    rename fails, the tree is put back as it stood and so are the manifest and the
    closure, from links to them taken before step 6, so the tree and its files never
-   disagree. Only then is the staging folder removed.
+   disagree. Only then is the staging folder removed. Where putting back fails too,
+   the staging folder, which then holds the only copy of what stood, is kept and
+   named.
 
 A refusal at any step removes the staging folder and the temporaries, and leaves any
 standing tree, manifest and closure as they were. Every refusal exits 1 with one
@@ -44,11 +46,11 @@ standing tree, manifest and closure as they were. Every refusal exits 1 with one
 
 **The closure** (weaver-runner-Spec section 3) names every file outside the tree the
 interpreter and the tree's ELF files load: `DT_NEEDED` walked transitively from each,
-each name resolved as the loader resolves it (the needing file's own `DT_RUNPATH`,
-or its `DT_RPATH` where it has none, with `$ORIGIN`, then the loader's cache
-`/etc/ld.so.cache`, then its default folders), one `exec` row for the loader `bin/python3.10` names (`PT_INTERP`) and one
-`read` row per library outside the tree, by its canonical path. A name that does not
-resolve refuses the install. A library loaded by `dlopen` is in no closure.
+each name resolved in the loader's order (`compute_closure` states it), one `exec` row
+for the loader `bin/python3.10` names (`PT_INTERP`) and one `read` row per library
+outside the tree, by its canonical path. A name that does not resolve refuses the
+install. A library loaded by `dlopen` by name, outside every `DT_NEEDED`, is in no
+closure.
 """
 import ctypes
 import hashlib
@@ -57,6 +59,7 @@ import stat
 import struct
 import sys
 import tarfile
+import tempfile
 
 TREE = "weaver-runner-python"
 MANIFEST = "weaver-runner-python.manifest"
@@ -259,14 +262,21 @@ def read_tree(root, owner):
 
 
 class Elf:
-    """What the closure needs of one ELF file: its machine, `PT_INTERP`, `DT_NEEDED` and
-    `DT_RUNPATH`, read from its program headers alone."""
+    """What the closure needs of one ELF file: its machine, `PT_INTERP`, `DT_NEEDED`,
+    `DT_SONAME`, `DT_RUNPATH` and `DT_RPATH`, read from its program headers alone. A
+    file the reader cannot read whole as one refuses, naming the file."""
 
     def __init__(self, path):
         with open(path, "rb") as f:
             data = f.read()
-        if data[:4] != b"\x7fELF" or data[4] != 2 or data[5] != 1:
+        if data[:4] != b"\x7fELF" or data[4:6] != b"\x02\x01":
             raise Refused(f"{path} is not a 64-bit little-endian ELF file")
+        try:
+            self._read(data)
+        except (struct.error, IndexError, ValueError, UnicodeDecodeError):
+            raise Refused(f"{path} is an ELF file the closure cannot read: its headers or strings run past the file")
+
+    def _read(self, data):
         self.machine = struct.unpack_from("<H", data, 18)[0]
         phoff, = struct.unpack_from("<Q", data, 32)
         phentsize, phnum = struct.unpack_from("<HH", data, 54)
@@ -278,8 +288,10 @@ class Elf:
             elif p_type == 2:
                 dynamic = (p_offset, p_filesz)
             elif p_type == 3:
-                self.interp = data[p_offset:p_offset + p_filesz].split(b"\0")[0].decode()
-        self.needed, self.runpath, rpath = [], [], []
+                if p_offset + p_filesz > len(data):
+                    raise IndexError(p_offset)
+                self.interp = data[p_offset:p_offset + p_filesz].split(b"\0")[0].decode("ascii")
+        self.needed, self.runpath, self.rpath, self.soname = [], [], [], None
         if dynamic is None:
             return
         entries, strtab = [], None
@@ -291,29 +303,44 @@ class Elf:
                 strtab = value
             entries.append((tag, value))
         if strtab is None:
-            raise Refused(f"{path} has a dynamic section and no string table")
-        base = next((off + strtab - va for va, off, size in loads if va <= strtab < va + size), None)
-        if base is None:
-            raise Refused(f"{path}'s string table lies in no loaded segment")
+            raise ValueError("no string table")
+        base = next(off + strtab - va for va, off, size in loads if va <= strtab < va + size)
 
         def text(offset):
             end = data.index(b"\0", base + offset)
-            return data[base + offset:end].decode()
+            return data[base + offset:end].decode("ascii")
         for tag, value in entries:
             if tag == 1:
                 self.needed.append(text(value))
+            elif tag == 14:
+                self.soname = text(value)
             elif tag == 29:
                 self.runpath.extend(p for p in text(value).split(":") if p)
             elif tag == 15:
-                rpath.extend(p for p in text(value).split(":") if p)
-        # The loader reads DT_RPATH only where the file carries no DT_RUNPATH.
-        if not self.runpath:
-            self.runpath = rpath
+                self.rpath.extend(p for p in text(value).split(":") if p)
+        # The loader ignores DT_RPATH where the file carries DT_RUNPATH.
+        if self.runpath:
+            self.rpath = []
+
+
+def elf_fits(path, machine):
+    """Is `path` a regular file the loader would take for `machine`: a 64-bit
+    little-endian ELF file of that machine? The loader passes over one that is not and
+    goes on searching."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(20)
+    except OSError:
+        return False
+    return (os.path.isfile(path) and len(head) == 20 and head[:6] == b"\x7fELF\x02\x01"
+            and struct.unpack_from("<H", head, 18)[0] == machine)
 
 
 def loader_cache(machine, cache=CACHE):
-    """The loader cache's names for `machine`, `{name: path}`, first entry kept, read
-    from glibc's format `glibc-ld.so.cache1.1`; nothing where the cache is absent."""
+    """The loader cache's names for `machine`, `{name: [path, ...]}`, read from glibc's
+    format `glibc-ld.so.cache1.1`; nothing where the cache is absent. A name keeps every
+    entry the cache holds for it, each glibc-hwcaps variant among them, since the
+    loader picks among those by the CPU it runs on."""
     try:
         with open(cache, "rb") as f:
             data = f.read()
@@ -322,27 +349,124 @@ def loader_cache(machine, cache=CACHE):
     magic = b"glibc-ld.so.cache1.1"
     if not data.startswith(magic):
         raise Refused(f"{cache} is not in glibc's cache format {magic.decode()}")
-    count, = struct.unpack_from("<I", data, len(magic))
     names, arch = {}, CACHE_ARCH.get(machine)
-    for i in range(count):
-        flags, key, value, _, _ = struct.unpack_from("<iIIIQ", data, 48 + i * 24)
-        if flags & 0xFF != 0x03 or flags & 0xFF00 != arch:
-            continue
-        name = data[key:data.index(b"\0", key)].decode()
-        names.setdefault(name, data[value:data.index(b"\0", value)].decode())
+    try:
+        count, = struct.unpack_from("<I", data, len(magic))
+        for i in range(count):
+            flags, key, value, _, _ = struct.unpack_from("<iIIIQ", data, 48 + i * 24)
+            if flags & 0xFF != 0x03 or flags & 0xFF00 != arch:
+                continue
+            name = data[key:data.index(b"\0", key)].decode("ascii")
+            path = data[value:data.index(b"\0", value)].decode("ascii")
+            names.setdefault(name, [])
+            if path not in names[name]:
+                names[name].append(path)
+    except (struct.error, ValueError, UnicodeDecodeError):
+        raise Refused(f"{cache} runs past its own end or holds a name that is not ASCII")
     return names
 
 
-def compute_closure(staged, final, cache=CACHE):
-    """The closure file's text for the tree staged at `staged` and placed at `final`: a
-    path under `final` is read beneath `staged`, and a library resolved inside the tree
-    is walked and named in no row."""
+def compute_closure(staged, finals, cache=CACHE):
+    """The closure file's text for the tree staged at `staged`, to be placed at each
+    spelling in `finals` (the canonical one first): a path beneath a spelling is read
+    beneath `staged`, and a library resolved inside the tree is walked and named in no
+    row.
+
+    Each `DT_NEEDED` name resolves in the loader's own order: an object already loaded
+    under that name or soname; where the needing file has no `DT_RUNPATH`, its
+    `DT_RPATH`, then each loading object's `DT_RPATH` up to the interpreter; its
+    `DT_RUNPATH`; the loader's cache; the default folders. A search folder offers the
+    name where it, or one of its `glibc-hwcaps` folders, holds a file of the
+    interpreter's machine, and every such file is named, since the CPU picks among
+    them. The interpreter's own load set is walked first, and every other ELF file in
+    the tree is then walked as a `dlopen` from the interpreter, over that set."""
     def staged_path(path):
-        if path == final or path.startswith(final + "/"):
-            return staged + path[len(final):]
+        for final in finals:
+            if path == final or path.startswith(final + "/"):
+                return staged + path[len(final):]
         return path
 
-    interpreter = Elf(os.path.join(staged, INTERPRETER))
+    def inside(path):
+        return path == staged or path.startswith(staged + "/")
+
+    def shown(path):
+        return os.path.relpath(path, staged) if inside(path) else path
+
+    parsed = {}
+
+    def elf(path):
+        if path not in parsed:
+            parsed[path] = Elf(path)
+            if parsed[path].machine != machine:
+                raise Refused(f"{shown(path)} is for ELF machine {parsed[path].machine}, not the interpreter's {machine}")
+        return parsed[path]
+
+    def offered(folder, name):
+        """The files `folder` offers for `name`: its glibc-hwcaps variants, then its own."""
+        found = []
+        hwcaps = os.path.join(folder, "glibc-hwcaps")
+        if os.path.isdir(hwcaps):
+            for level in sorted(os.listdir(hwcaps)):
+                if elf_fits(os.path.join(hwcaps, level, name), machine):
+                    found.append(os.path.join(hwcaps, level, name))
+        if elf_fits(os.path.join(folder, name), machine):
+            found.append(os.path.join(folder, name))
+        return found
+
+    def expand(folder, origin):
+        placed = origin
+        if inside(origin):
+            placed = finals[0] + origin[len(staged):]
+        return staged_path(folder.replace("${ORIGIN}", placed).replace("$ORIGIN", placed))
+
+    def resolve(name, path, chain, loaded):
+        if name in loaded:
+            return loaded[name]
+        if "/" in name:
+            at = staged_path(name) if name.startswith("/") else os.path.join(os.path.dirname(path), name)
+            return [at] if elf_fits(at, machine) else []
+        needing = elf(path)
+        folders = []
+        if not needing.runpath:
+            for loader_path in [path] + chain:
+                folders += [expand(f, os.path.dirname(loader_path)) for f in elf(loader_path).rpath]
+        folders += [expand(f, os.path.dirname(path)) for f in needing.runpath]
+        for folder in folders:
+            if found := offered(folder, name):
+                return found
+        if found := [p for p in names.get(name, ()) if elf_fits(p, machine)]:
+            return found
+        for folder in DEFAULT_DIRS[machine]:
+            if found := offered(folder, name):
+                return found
+        return []
+
+    def walk(root, chain, loaded):
+        """Every file the load of `root`, by `chain` (its loaders, nearest first),
+        reaches, with `loaded` grown by each name and soname it loads."""
+        queue, reached = [(root, chain)], []
+        if elf(root).soname:
+            loaded.setdefault(elf(root).soname, [root])
+        while queue:
+            path, loaders = queue.pop(0)
+            for name in elf(path).needed:
+                found = resolve(name, path, loaders, loaded)
+                if not found:
+                    raise Refused(f"{shown(path)} needs {name}, which does not resolve on this box")
+                if name in loaded:
+                    continue
+                loaded[name] = found
+                for at in found:
+                    canonical = os.path.realpath(at)
+                    reached.append(canonical)
+                    soname = elf(canonical).soname
+                    if soname:
+                        loaded.setdefault(soname, found)
+                    queue.append((canonical, [path] + loaders))
+        return reached
+
+    interpreter_path = os.path.join(staged, INTERPRETER)
+    interpreter = Elf(interpreter_path)
     if interpreter.interp is None:
         raise Refused(f"{INTERPRETER} names no loader (PT_INTERP)")
     machine = interpreter.machine
@@ -350,65 +474,26 @@ def compute_closure(staged, final, cache=CACHE):
         raise Refused(f"{INTERPRETER} is for ELF machine {machine}, neither x86_64 nor aarch64")
     names = loader_cache(machine, cache)
     loader = os.path.realpath(interpreter.interp)
-    if not os.path.isfile(loader):
-        raise Refused(f"the loader {interpreter.interp} {INTERPRETER} names does not stand")
-    queue = [os.path.join(staged, INTERPRETER)]
-    for here, _, files in os.walk(staged):
+    if not elf_fits(loader, machine):
+        raise Refused(f"the loader {interpreter.interp} {INTERPRETER} names does not stand as an ELF file of its machine")
+    base = {}
+    reached = walk(interpreter_path, [], base)
+    for here, dirs, files in os.walk(staged):
+        dirs.sort()
         for name in sorted(files):
             full = os.path.join(here, name)
-            if not os.path.islink(full):
-                with open(full, "rb") as f:
-                    if f.read(4) == b"\x7fELF":
-                        queue.append(full)
-    seen, outside = set(), set()
-    while queue:
-        path = queue.pop(0)
-        real = os.path.realpath(path)
-        if real in seen:
-            continue
-        seen.add(real)
-        elf = Elf(real)
-        if elf.machine != machine:
-            raise Refused(f"{path} is for ELF machine {elf.machine}, not the interpreter's {machine}")
-        origin = os.path.dirname(path)
-        for needed in elf.needed:
-            if "/" in needed:
-                found = staged_path(needed) if needed.startswith("/") else os.path.join(origin, needed)
-                found = found if os.path.isfile(found) else None
-            else:
-                found = None
-                for folder in elf.runpath:
-                    folder = folder.replace("${ORIGIN}", final_of(origin, staged, final)).replace("$ORIGIN", final_of(origin, staged, final))
-                    candidate = os.path.join(staged_path(folder), needed)
-                    if os.path.isfile(candidate):
-                        found = candidate
-                        break
-                if found is None and needed in names and os.path.isfile(names[needed]):
-                    found = names[needed]
-                if found is None:
-                    found = next((os.path.join(d, needed) for d in DEFAULT_DIRS[machine]
-                                  if os.path.isfile(os.path.join(d, needed))), None)
-            if found is None:
-                raise Refused(f"{os.path.relpath(path, staged) if path.startswith(staged) else path} needs {needed}, which does not resolve on this box")
-            canonical = os.path.realpath(found)
-            if canonical == staged or canonical.startswith(staged + "/"):
-                queue.append(canonical)
-            else:
-                outside.add(canonical)
-                queue.append(canonical)
-    rows = sorted([("exec", loader)] + [("read", p) for p in outside if p != loader], key=lambda r: r[1].encode())
+            if full == interpreter_path or os.path.islink(full):
+                continue
+            with open(full, "rb") as f:
+                if f.read(4) == b"\x7fELF":
+                    elf(full)
+                    reached += walk(full, [interpreter_path], dict(base))
+    outside = {p for p in reached if not inside(p) and p != loader}
+    rows = sorted([("exec", loader)] + [("read", p) for p in outside], key=lambda r: r[1].encode())
     for _, path in rows:
-        if "\t" in path or "\n" in path or not manifest_path(path[1:]):
+        if not manifest_path(path[1:]):
             raise Refused(f"the closure's {path} is out of the path grammar")
     return CLOSURE_HEAD + "\n" + "".join(f"{kind}\t{path}\n" for kind, path in rows)
-
-
-def final_of(origin, staged, final):
-    """`$ORIGIN` as the placed tree will read it: a folder beneath `staged` named
-    beneath `final`."""
-    if origin == staged or origin.startswith(staged + "/"):
-        return final + origin[len(staged):]
-    return origin
 
 
 def write_synced(path, data, mode):
@@ -440,6 +525,9 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
     lib = os.path.join(os.path.realpath(prefix), "lib")
     judge_root_dir(lib, owner)
     tree, manifest_at, closure_at = (os.path.join(lib, n) for n in (TREE, MANIFEST, CLOSURE))
+    # The tree's place as the prefix spells it, beside its canonical place: a RUNPATH
+    # built against either names the tree.
+    finals = tuple(dict.fromkeys((tree, os.path.join(os.path.abspath(prefix), "lib", TREE))))
     try:
         with open(manifest_file, "rb") as f:
             manifest = f.read()
@@ -456,10 +544,11 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
                 raise Refused(f"{at} stands and is not the {'directory' if at == tree else 'file'} of uid {owner} an install lays")
     old_umask = os.umask(0o077)
     staging = None
+    keep_staging = False
     temporaries = []
     try:
-        staging = os.path.join(lib, f".{TREE}.staging-{os.getpid()}")
-        os.mkdir(staging, 0o700)
+        # A name of its own, made new: nothing another run made is taken for it.
+        staging = tempfile.mkdtemp(prefix=f".{TREE}.staging-", dir=lib)
         copy = os.path.join(staging, "carried.tar")
         got = copy_hashed(tar, copy)
         if got != tar_sha256:
@@ -492,11 +581,12 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
             differ = sorted(set(found) ^ set(rows)) or sorted(p for p in rows if found[p] != rows[p])
             raise Refused(f"the staged tree is not its manifest: first at {differ[0]}")
         say(f"   step 4: the staged tree read again: its {len(found)} entries are the manifest's")
-        closure = compute_closure(staged, tree, cache).encode()
-        new_manifest, new_closure = manifest_at + f".new-{os.getpid()}", closure_at + f".new-{os.getpid()}"
-        temporaries = [new_manifest, new_closure]
-        write_synced(new_manifest, manifest, 0o644)
-        write_synced(new_closure, closure, 0o644)
+        closure = compute_closure(staged, finals, cache).encode()
+        suffix = os.path.basename(staging).rpartition("-")[2]
+        new_manifest, new_closure = manifest_at + f".new-{suffix}", closure_at + f".new-{suffix}"
+        for at, data in ((new_manifest, manifest), (new_closure, closure)):
+            write_synced(at, data, 0o644)
+            temporaries.append(at)
         closure_rows = closure.count(b"\n") - 1
         say(f"   step 5: the manifest and the closure ({closure_rows} rows) written beside their places")
         kept = {}
@@ -519,15 +609,20 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
             # Only what was replaced is put back: the old tree swapped in again,
             # or the new one moved out, then each file this step replaced
             # restored from its link, or removed where none stood.
-            if stood:
-                renameat2_exchange(staged, tree)
-            else:
-                os.rename(tree, staged)
-            for at in placed:
-                if at in kept:
-                    os.rename(kept[at], at)
+            try:
+                if stood:
+                    renameat2_exchange(staged, tree)
                 else:
-                    os.unlink(at)
+                    os.rename(tree, staged)
+                for at in placed:
+                    if at in kept:
+                        os.rename(kept[at], at)
+                    else:
+                        os.unlink(at)
+            except OSError as second:
+                # The staging folder holds the only copy of what stood: it is kept.
+                keep_staging = True
+                raise Refused(f"the manifest or the closure could not be put in place ({error.strerror}), and putting back what stood failed too ({second.strerror}): the old tree, manifest and closure are kept in {staging}, and nothing there is removed")
             raise Refused(f"the manifest or the closure could not be put in place ({error.strerror}), so the tree, the manifest and the closure are put back as they stood")
         temporaries = []
         say(f"   step 7: {manifest_at} and {closure_at} in place")
@@ -536,7 +631,7 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
         for t in temporaries:
             if os.path.lexists(t):
                 os.unlink(t)
-        if staging is not None and os.path.lexists(staging):
+        if staging is not None and not keep_staging and os.path.lexists(staging):
             remove_tree(staging)
     return manifest_sha256
 
