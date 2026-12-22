@@ -251,7 +251,7 @@ fn run_mode(
         }
         // No Left: there is no clean conclusion and no marker write. The
         // actual failed run still ends under the same invocation lock.
-        let cleanup = end_run(config, bounds, &leave.observed.facts.run, verb)
+        let cleanup = end_run(config, bounds, &leave.observed.facts.run, verb, false)
             .err()
             .map(Box::new);
         return Err(Failure {
@@ -363,14 +363,29 @@ fn conclude_workerless(config: &ServiceConfig, verb: &'static str) -> Result<Con
     })
 }
 
+/// The run's end after its leave, `left` where the run answered `Left`, so
+/// an `unload` signals the runner first (admin Spec 6.1, the runner's
+/// signal) and a run that answered none takes the kill alone.
 fn end_run(
     config: &ServiceConfig,
     bounds: UnloadBounds,
     run: &RunId,
     verb: &'static str,
+    left: bool,
 ) -> Result<(), LifecycleRefusal> {
     crate::end_after_left(&config.run_directory(), bounds)?;
-    crate::end_agent_cgroup(config, verb, agent_cgroup::Concluding::Run(&run.0))
+    let concluding = agent_cgroup::Concluding::Run(&run.0);
+    if left {
+        crate::end_agent_cgroup_after_left(config, verb, directed_of(verb), concluding)
+    } else {
+        crate::end_agent_cgroup(config, verb, concluding)
+    }
+}
+
+/// The leave this invocation directed, by the verb [`crate::verb_of`] named
+/// from its `forced`: the serving path names each leave by its own verb.
+fn directed_of(verb: &str) -> crate::LeaveDirected {
+    crate::LeaveDirected::of_unload(verb != "unload")
 }
 
 fn conclude(
@@ -388,8 +403,13 @@ fn conclude(
         if !start::wait_free(&config.run_directory(), bounds.after_left) {
             return Err(Fault::Admission(LifecycleRefusal::AgentRunning));
         }
-        crate::end_agent_cgroup(config, leave.verb(), agent_cgroup::Concluding::Run(&run.0))
-            .map_err(Fault::Admission)?;
+        crate::end_agent_cgroup_after_left(
+            config,
+            leave.verb(),
+            directed_of(leave.verb()),
+            agent_cgroup::Concluding::Run(&run.0),
+        )
+        .map_err(Fault::Admission)?;
         return crate::unloaded_by_ladder(config).map_err(Fault::Admission);
     }
     // A validated Left and this run's eligible marker complete the exact
@@ -405,7 +425,7 @@ fn conclude(
     } else {
         Ok(())
     };
-    let ended = end_run(config, bounds, &run, leave.verb());
+    let ended = end_run(config, bounds, &run, leave.verb(), true);
     if let Err(cause) = publication {
         *cleanup = ended.err().map(Box::new);
         return Err(cause);

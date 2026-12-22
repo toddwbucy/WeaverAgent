@@ -2585,6 +2585,7 @@ fn a_closed_marker_is_never_rewritten() {
         for (forced, no_state) in [(true, false), (false, true)] {
             let answered = conclude_answered(
                 &config,
+                LeaveDirected::of_unload(forced),
                 Some("r-1"),
                 &Left {
                     save_point: None,
@@ -2614,6 +2615,7 @@ fn another_runs_open_marker_is_left_alone() {
     save_points::write_marker(&config.root, Some(&theirs)).unwrap();
     let answered = conclude_answered(
         &config,
+        LeaveDirected::Forced,
         Some("r-1"),
         &Left {
             save_point: None,
@@ -5859,6 +5861,25 @@ fn agent_cgroup_for(
     tag: &str,
     run: &str,
 ) -> (containment::tests::ScratchCgroup, containment::Cgroup) {
+    agent_cgroup_owned_for(
+        config,
+        tag,
+        run,
+        (
+            nix::unistd::getuid().as_raw(),
+            nix::unistd::getgid().as_raw(),
+        ),
+    )
+}
+
+/// [`agent_cgroup_for`], its files given to `owners`, the runner's among
+/// them where it names one.
+fn agent_cgroup_owned_for(
+    config: &ServiceConfig,
+    tag: &str,
+    run: &str,
+    owners: impl Into<containment::Owners>,
+) -> (containment::tests::ScratchCgroup, containment::Cgroup) {
     use std::os::fd::AsFd;
     let scratch = containment::tests::ScratchCgroup::new(tag);
     containment::tests::mark_delegated(&scratch.cgroup);
@@ -5868,10 +5889,7 @@ fn agent_cgroup_for(
         run_directory.as_fd(),
         &config.agent,
         run,
-        (
-            nix::unistd::getuid().as_raw(),
-            nix::unistd::getgid().as_raw(),
-        ),
+        owners,
         nix::unistd::getuid().as_raw(),
     )
     .expect("the agent's cgroup is made");
@@ -5937,7 +5955,7 @@ fn containment_a_conclusion_never_ends_another_loads_cgroup() {
         forced: true,
         no_state: false,
     };
-    match conclude_answered(&config, Some("r-1"), &left) {
+    match conclude_answered(&config, LeaveDirected::Forced, Some("r-1"), &left) {
         Ok(LifecycleAnswer::InTransition { constituents }) => {
             assert!(constituents.contains(&stray.id()), "{constituents:?}");
         }
@@ -6077,7 +6095,10 @@ fn containment_a_left_no_marker_names_still_passes_the_run_end() {
         forced: true,
         no_state: false,
     };
-    assert_eq!(conclude_answered(&config, None, &left), unloaded());
+    assert_eq!(
+        conclude_answered(&config, LeaveDirected::Forced, None, &left),
+        unloaded()
+    );
     assert!(stray.wait().is_ok(), "the stray is ended");
     assert!(
         scratch
@@ -6353,7 +6374,7 @@ fn a_serving_inventory_carries_the_runners_grant() {
         .runner
         .as_ref()
         .expect("the runner is kept");
-    assert_eq!(judged.project, 4242);
+    assert_eq!(judged.project, nix::unistd::geteuid().as_raw());
     assert_eq!(judged.account.uid, nix::unistd::geteuid().as_raw());
 }
 
@@ -8473,5 +8494,198 @@ fn check_model_parses_as_its_line_alone() {
             surface::Request::CheckModel(AgentName("bravo".into()))
         ),
         Err(LifecycleRefusal::NoSuchAgent)
+    );
+}
+
+/// **Only an `unload`'s graceful leave signals the runner** (Spec 6.1, the
+/// runner's signal, on the operator's approval of 2026-12-21): its grace is
+/// the runner's own 15 s bound; a forced leave, though its conclusion is
+/// logged as `unload`'s, and `force-unload` and `seed` take the kill alone.
+///
+/// Perturbation: grant a grace to every verb, and `force-unload`'s
+/// assertion fails; key it on the verb alone, and the forced leave's does.
+#[test]
+fn only_unload_signals_the_runner_before_the_kill() {
+    assert_eq!(
+        runner_grace("unload", LeaveDirected::Graceful),
+        Some(std::time::Duration::from_secs(15))
+    );
+    assert_eq!(
+        agent_cgroup::RUNNER_GRACE,
+        std::time::Duration::from_secs(15)
+    );
+    assert_eq!(runner_grace("unload", LeaveDirected::Forced), None);
+    for verb in ["force-unload", "seed", "load"] {
+        for directed in [LeaveDirected::Graceful, LeaveDirected::Forced] {
+            assert_eq!(runner_grace(verb, directed), None, "{verb} {directed:?}");
+        }
+    }
+}
+
+/// **A force-unload answered `Left` kills the runner with no signal, and an
+/// unload's graceful `Left` signals it first** (Spec 6, at an unload; 6.1,
+/// the runner's signal, G3): the verb's own leave, answered by a stand-in
+/// worker, concludes the run, and the runner standing in `runner/serve/`
+/// ends by `SIGKILL` under the force and by `SIGTERM` under the unload.
+///
+/// Perturbation: conclude the forced leave as graceful, and the force's
+/// runner ends by `SIGTERM`.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_forced_left_kills_the_runner_with_no_signal() {
+    for (forced, by) in [(true, nix::libc::SIGKILL), (false, nix::libc::SIGTERM)] {
+        use std::os::unix::process::ExitStatusExt;
+        let tag = format!("cg-left-{forced}");
+        let (config, _report, base) = territory_with_one_room_file(&tag);
+        let (uid, gid) = (
+            nix::unistd::getuid().as_raw(),
+            nix::unistd::getgid().as_raw(),
+        );
+        let (_scratch, agent) = agent_cgroup_owned_for(
+            &config,
+            &tag,
+            "r-1",
+            containment::Owners {
+                uid,
+                gid,
+                runner: Some(containment::RunnerOwner { uid, gid }),
+            },
+        );
+        let mut runner = containment::tests::escaper_in(&agent.child("runner/serve").unwrap());
+        let answered = concluded_by(
+            &config,
+            forced,
+            LifecycleAnswer::Left {
+                save_point: None,
+                forced,
+                no_state: true,
+            },
+        );
+        let ended = runner.wait().ok().and_then(|status| status.signal());
+        assert!(answered.is_ok(), "forced {forced}: {answered:?}");
+        assert_eq!(ended, Some(by), "forced {forced}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+/// **A joined force's conclusion kills the runner with no signal** (Spec 6.1,
+/// the other ends; G3): the force joins an `unload` that ended after `Left`
+/// without concluding, concludes by its own forced `Left`, and the runner
+/// standing in `runner/serve/` ends by `SIGKILL`.
+///
+/// Perturbation: conclude the joined force as graceful, and the runner ends
+/// by `SIGTERM`.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_joined_force_kills_the_runner_with_no_signal() {
+    use std::os::unix::process::ExitStatusExt;
+    let (config, _report, base) = territory_with_one_room_file("cg-join-runner");
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open { run: "r-1".into() }),
+    )
+    .unwrap();
+    let (uid, gid) = (
+        nix::unistd::getuid().as_raw(),
+        nix::unistd::getgid().as_raw(),
+    );
+    let (_scratch, agent) = agent_cgroup_owned_for(
+        &config,
+        "cg-join-runner",
+        "r-1",
+        containment::Owners {
+            uid,
+            gid,
+            runner: Some(containment::RunnerOwner { uid, gid }),
+        },
+    );
+    let mut runner = containment::tests::escaper_in(&agent.child("runner/serve").unwrap());
+    let run = stand_in_holder(&config);
+    let holder = holding_as(&config, "unload");
+    let worker = recording_worker(&config, vec![left_forced()]);
+    let ender = std::thread::spawn(move || {
+        let _ = worker.join();
+        end(run);
+        end(holder);
+    });
+    let answered = unload_within(&config, TEST_UNLOAD_BOUNDS, true);
+    ender.join().unwrap();
+    let ended = runner.wait().ok().and_then(|status| status.signal());
+    assert_eq!(answered, unloaded());
+    assert_eq!(ended, Some(nix::libc::SIGKILL));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **The runner's stand, up to its fork** (Spec sections 6 and 9): a run
+/// that stands no runner forks nothing; a serving one sets the folder's
+/// quota first, a quota that does not read back refusing
+/// `BoundaryUnverified` before anything is opened, and then opens the
+/// runner's cgroup, whose absence refuses with the quota already set. The
+/// fork and the readiness wait run as root (the root lane, R3.9).
+///
+/// Perturbation: skip the quota's set, and the drive records nothing; stand
+/// a runner for a `Seeding` binding, and the first case forks.
+#[test]
+fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
+    let mut fixture = runner_fixture("stand");
+    grant_runner(
+        &fixture.config,
+        &mut fixture.inventory,
+        &runner::tests::QUOTA,
+        fixture_accounts,
+    )
+    .expect("the runner judges");
+    let account = AgentAccount {
+        uid: 980,
+        gid: nix::unistd::getegid().as_raw(),
+        gate_gid: 982,
+        home: PathBuf::from("/nonexistent/home"),
+    };
+    let absent = "/nonexistent-cgroup/weaver-alpha";
+    let mut seeding = fixture.inventory.clone();
+    seeding.binding = weaver_types::EnterBinding::Seeding {
+        prompt: Some("p".into()),
+        entries: None,
+    };
+    let drive = runner::tests::Drive::default();
+    assert_eq!(
+        stand_runner(&fixture.config, "load", &seeding, absent, &account, &drive),
+        Ok(false)
+    );
+    assert_eq!(drive.set.get(), None, "a seeding run sets no quota");
+    let refused = runner::tests::Drive {
+        skew: 1,
+        ..runner::tests::Drive::default()
+    };
+    assert_eq!(
+        stand_runner(
+            &fixture.config,
+            "load",
+            &fixture.inventory,
+            absent,
+            &account,
+            &refused
+        ),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert_eq!(
+        stand_runner(
+            &fixture.config,
+            "load",
+            &fixture.inventory,
+            absent,
+            &account,
+            &drive
+        ),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    let bounds = weaver_types::RunnerBounds::resolve(None);
+    assert_eq!(
+        drive.set.get(),
+        Some((
+            nix::unistd::geteuid().as_raw(),
+            runner::stand::limits(&bounds, 4096)
+        )),
+        "the quota is set before the cgroup is opened"
     );
 }

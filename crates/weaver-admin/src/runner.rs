@@ -58,20 +58,11 @@ pub struct Account {
 /// on the descriptor it was judged on, with its project id.
 #[derive(Debug, Clone)]
 pub struct Judged {
-    #[expect(
-        dead_code,
-        reason = "the start step execs it when it stands the runner, R3.6b"
-    )]
     pub binary: PathBuf,
     pub interpreter: PathBuf,
     pub tree_sha256: String,
     pub account: Account,
-    #[expect(dead_code, reason = "the start step attaches it at /run/work, R3.6b")]
     pub folder: Arc<OwnedFd>,
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "the start step sets its quota by quotactl, R3.6b")
-    )]
     pub project: u32,
 }
 
@@ -272,12 +263,62 @@ pub fn look_up(name: &str) -> (Option<Found>, Option<u32>) {
 }
 
 /// **The folder's drive, as the kernel answers it**: the folder's file
-/// attributes, its flags and its project id, and whether the drive enforces
-/// project quota limits. The production reading is [`Kernel`]; the tests
-/// stand one in, since no drive they write offers a project quota.
+/// attributes, its flags and its project id, whether the drive enforces
+/// project quota limits, and the project's hard limits, set and read. The
+/// production reading is [`Kernel`]; the tests stand one in, since no drive
+/// they write offers a project quota.
 pub trait ProjectQuota {
     fn attributes(&self, folder: BorrowedFd<'_>) -> std::io::Result<Attributes>;
     fn enforced(&self, folder: BorrowedFd<'_>) -> std::io::Result<bool>;
+    fn set_limits(
+        &self,
+        folder: BorrowedFd<'_>,
+        project: u32,
+        limits: stand::Limits,
+    ) -> std::io::Result<()>;
+    fn limits(&self, folder: BorrowedFd<'_>, project: u32) -> std::io::Result<stand::Limits>;
+    /// The folder's drive's block size, as `fstatfs` reads it.
+    fn block_size(&self, folder: BorrowedFd<'_>) -> std::io::Result<u64>;
+}
+
+/// **The folder's quota is set from the declaration and read back** (Spec
+/// section 9), as root before the runner stands: the project's hard limits
+/// of 512-byte blocks, rounded down to the drive's granule, and of files. A
+/// drive whose block size is out of shape, a limit that rounds to 0, a limit
+/// that does not set, or one that reads back otherwise, refuses, naming the
+/// folder.
+pub(crate) fn set_folder_quota(
+    quota: &impl ProjectQuota,
+    folder: BorrowedFd<'_>,
+    project: u32,
+    bounds: &weaver_types::ResolvedRunnerBounds,
+) -> Result<(), String> {
+    let block_size = quota
+        .block_size(folder)
+        .map_err(|why| format!("the folder's drive's block size does not read: {why}"))?;
+    let limits = stand::limits(bounds, stand::granule(block_size)?);
+    // **A limit of 0 is no limit** to the kernel, so one that rounds to 0
+    // refuses rather than leave the folder unbounded.
+    if limits.blocks == 0 || limits.files == 0 {
+        return Err(format!(
+            "the folder's quota rounds to {} blocks and {} files, and the kernel reads 0 as no \
+             limit",
+            limits.blocks, limits.files
+        ));
+    }
+    quota
+        .set_limits(folder, project, limits)
+        .map_err(|why| format!("the folder's quota of project {project} does not set: {why}"))?;
+    let read = quota
+        .limits(folder, project)
+        .map_err(|why| format!("the folder's quota of project {project} does not read: {why}"))?;
+    if read != limits {
+        return Err(format!(
+            "the folder's quota of project {project} reads back {} blocks and {} files, not {} and {}",
+            read.blocks, read.files, limits.blocks, limits.files
+        ));
+    }
+    Ok(())
 }
 
 /// The folder's flags and project id, as `FS_IOC_FSGETXATTR` reads them.
@@ -352,6 +393,62 @@ const PRJQUOTA: u32 = 2;
 const FS_QSTATV_VERSION1: i8 = 1;
 /// `FS_QUOTA_PDQ_ENFD`: project quota limits are enforced, not only counted.
 pub const FS_QUOTA_PDQ_ENFD: u16 = 1 << 5;
+/// `Q_XGETQUOTA`, `XQM_CMD(3)`, and `Q_XSETQLIM`, `XQM_CMD(4)`.
+pub(crate) const Q_XGETQUOTA: u32 = (b'X' as u32) << 8 | 3;
+pub(crate) const Q_XSETQLIM: u32 = (b'X' as u32) << 8 | 4;
+/// `FS_DQUOT_VERSION`, `FS_PROJ_QUOTA`, and the two hard limits'
+/// `d_fieldmask` bits, `FS_DQ_IHARD` and `FS_DQ_BHARD`.
+const FS_DQUOT_VERSION: i8 = 1;
+const FS_PROJ_QUOTA: i8 = 2;
+pub(crate) const FS_DQ_IHARD: u16 = 1 << 1;
+pub(crate) const FS_DQ_BHARD: u16 = 1 << 3;
+
+/// `struct fs_disk_quota` (`linux/dqblk_xfs.h`), 112 bytes: the limits in
+/// 512-byte blocks and in inodes, for `Q_XSETQLIM` and `Q_XGETQUOTA`, which
+/// the VFS answers for ext4 and XFS alike.
+#[repr(C)]
+#[derive(Debug, Default, Clone, Copy)]
+pub(crate) struct FsDiskQuota {
+    pub(crate) version: i8,
+    pub(crate) flags: i8,
+    pub(crate) fieldmask: u16,
+    pub(crate) id: u32,
+    pub(crate) blk_hardlimit: u64,
+    blk_softlimit: u64,
+    pub(crate) ino_hardlimit: u64,
+    ino_softlimit: u64,
+    bcount: u64,
+    icount: u64,
+    itimer: i32,
+    btimer: i32,
+    iwarns: u16,
+    bwarns: u16,
+    itimer_hi: i8,
+    btimer_hi: i8,
+    rtbtimer_hi: i8,
+    padding2: i8,
+    rtb_hardlimit: u64,
+    rtb_softlimit: u64,
+    rtbcount: u64,
+    rtbtimer: i32,
+    rtbwarns: u16,
+    padding3: i16,
+    padding4: [u8; 8],
+}
+
+/// **The record `Q_XSETQLIM` takes**: the project's two hard limits, the
+/// field mask naming those two alone, so the soft limits and timers stand.
+pub(crate) fn hard_limits(project: u32, limits: stand::Limits) -> FsDiskQuota {
+    FsDiskQuota {
+        version: FS_DQUOT_VERSION,
+        flags: FS_PROJ_QUOTA,
+        fieldmask: FS_DQ_BHARD | FS_DQ_IHARD,
+        id: project,
+        blk_hardlimit: limits.blocks,
+        ino_hardlimit: limits.files,
+        ..FsDiskQuota::default()
+    }
+}
 
 pub(crate) const fn qcmd(command: u32, kind: u32) -> u32 {
     (command << 8) | (kind & 0xff)
@@ -407,13 +504,65 @@ impl ProjectQuota for Kernel {
         }
         Ok(limits_enforced(state.flags))
     }
+
+    fn set_limits(
+        &self,
+        folder: BorrowedFd<'_>,
+        project: u32,
+        limits: stand::Limits,
+    ) -> std::io::Result<()> {
+        let mut record = hard_limits(project, limits);
+        quotactl_fd(folder, Q_XSETQLIM, project, &mut record)
+    }
+
+    fn limits(&self, folder: BorrowedFd<'_>, project: u32) -> std::io::Result<stand::Limits> {
+        let mut record = FsDiskQuota::default();
+        quotactl_fd(folder, Q_XGETQUOTA, project, &mut record)?;
+        Ok(stand::Limits {
+            blocks: record.blk_hardlimit,
+            files: record.ino_hardlimit,
+        })
+    }
+
+    fn block_size(&self, folder: BorrowedFd<'_>) -> std::io::Result<u64> {
+        let answer = nix::sys::statfs::fstatfs(folder)?;
+        u64::try_from(answer.block_size())
+            .map_err(|_| std::io::Error::other("the block size is negative"))
+    }
+}
+
+/// `quotactl_fd` by number on the project quota, `record` one `struct
+/// fs_disk_quota` the kernel reads or writes.
+fn quotactl_fd(
+    folder: BorrowedFd<'_>,
+    command: u32,
+    project: u32,
+    record: &mut FsDiskQuota,
+) -> std::io::Result<()> {
+    // SAFETY: `quotactl_fd` by number, reading or writing one `struct
+    // fs_disk_quota` in a buffer of that layout, on a descriptor this frame
+    // borrows.
+    let answered = unsafe {
+        nix::libc::syscall(
+            nix::libc::SYS_quotactl_fd,
+            folder.as_raw_fd(),
+            qcmd(command, PRJQUOTA),
+            project,
+            record as *mut FsDiskQuota,
+        )
+    };
+    if answered < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
 }
 
 /// **The folder, judged on its descriptor** (Spec section 9, contract
 /// section 6): `runner/` opened beneath the territory's descriptor with no
 /// link followed, a directory owned by the runner's account, mode `0700`,
-/// carrying no access-control entry, with a project id other than 0 that it
-/// passes to what is made in it, on a drive that enforces project limits. Answers the descriptor and the
+/// carrying no access-control entry, with a project id other than 0 and
+/// equal to the runner's uid that it passes to what is made in it, on a
+/// drive that enforces project limits. Answers the descriptor and the
 /// project id, or why the folder is out of shape.
 pub fn judge_folder(
     territory: BorrowedFd<'_>,
@@ -452,6 +601,13 @@ pub fn judge_folder(
         .map_err(|error| format!("its project id does not read: {error}"))?;
     if attributes.project == 0 {
         return Err("carries project id 0, so no quota of its own bounds it".to_string());
+    }
+    if attributes.project != account.uid {
+        return Err(format!(
+            "carries project id {}, not the runner's uid {}, so its quota is not shown to be \
+             the runner's own",
+            attributes.project, account.uid
+        ));
     }
     if attributes.xflags & FS_XFLAG_PROJINHERIT == 0 {
         return Err(
@@ -543,5 +699,7 @@ pub(crate) fn socket_folder_shape(run_directory: &Path) -> std::io::Result<(u32,
     Ok((metadata.uid(), metadata.gid(), metadata.mode() & 0o7777))
 }
 
+pub(crate) mod spawn;
+pub(crate) mod stand;
 #[cfg(test)]
 pub(crate) mod tests;

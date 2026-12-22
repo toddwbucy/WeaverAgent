@@ -323,12 +323,22 @@ pub(crate) struct Stood {
     pub(crate) enforced: Result<bool, std::io::ErrorKind>,
 }
 
+/// **The project a folder laid in shape carries**: [`Stood`] answers the
+/// folder's owner's uid for it, as a folder laid by `chattr -p <runner uid>`
+/// reads (Spec section 9). Never a project id the kernel hands out.
+pub(crate) const FOLDER_OWNER: u32 = u32::MAX;
+
 impl ProjectQuota for Stood {
-    fn attributes(&self, _: BorrowedFd<'_>) -> std::io::Result<Attributes> {
+    fn attributes(&self, folder: BorrowedFd<'_>) -> std::io::Result<Attributes> {
+        let owner = nix::sys::stat::fstat(folder)?.st_uid;
         self.project
             .map(|project| Attributes {
                 xflags: self.xflags,
-                project,
+                project: if project == FOLDER_OWNER {
+                    owner
+                } else {
+                    project
+                },
             })
             .map_err(std::io::Error::from)
     }
@@ -336,10 +346,152 @@ impl ProjectQuota for Stood {
     fn enforced(&self, _: BorrowedFd<'_>) -> std::io::Result<bool> {
         self.enforced.map_err(std::io::Error::from)
     }
+
+    fn set_limits(&self, _: BorrowedFd<'_>, _: u32, _: stand::Limits) -> std::io::Result<()> {
+        Ok(())
+    }
+
+    fn limits(&self, _: BorrowedFd<'_>, _: u32) -> std::io::Result<stand::Limits> {
+        Err(std::io::ErrorKind::Unsupported.into())
+    }
+
+    fn block_size(&self, _: BorrowedFd<'_>) -> std::io::Result<u64> {
+        Ok(4096)
+    }
+}
+
+/// A drive that keeps the limits set, for the quota's set and read-back,
+/// rounding the bytes' limit up to its block as XFS does: `block` is its
+/// block size (4096 where `None`), `refuses` fails the set, and `skew` adds
+/// to the files read back.
+#[derive(Default)]
+pub(crate) struct Drive {
+    pub(crate) set: std::cell::Cell<Option<(u32, stand::Limits)>>,
+    pub(crate) block: Option<u64>,
+    pub(crate) refuses: bool,
+    pub(crate) skew: u64,
+}
+
+impl ProjectQuota for Drive {
+    fn attributes(&self, _: BorrowedFd<'_>) -> std::io::Result<Attributes> {
+        unreachable!("the quota's set reads no attributes")
+    }
+
+    fn enforced(&self, _: BorrowedFd<'_>) -> std::io::Result<bool> {
+        unreachable!("the quota's set reads no enforcement")
+    }
+
+    fn set_limits(
+        &self,
+        _: BorrowedFd<'_>,
+        project: u32,
+        limits: stand::Limits,
+    ) -> std::io::Result<()> {
+        if self.refuses {
+            return Err(std::io::Error::from_raw_os_error(nix::libc::EPERM));
+        }
+        let per_block = self.block.unwrap_or(4096) / stand::QUOTA_BLOCK;
+        let kept = stand::Limits {
+            blocks: limits.blocks.div_ceil(per_block) * per_block,
+            ..limits
+        };
+        self.set.set(Some((project, kept)));
+        Ok(())
+    }
+
+    fn limits(&self, _: BorrowedFd<'_>, project: u32) -> std::io::Result<stand::Limits> {
+        match self.set.get() {
+            Some((set, limits)) if set == project => Ok(stand::Limits {
+                files: limits.files + self.skew,
+                ..limits
+            }),
+            _ => Err(std::io::Error::from_raw_os_error(nix::libc::ESRCH)),
+        }
+    }
+
+    fn block_size(&self, _: BorrowedFd<'_>) -> std::io::Result<u64> {
+        Ok(self.block.unwrap_or(4096))
+    }
+}
+
+/// **The folder's quota is set and read back** (Spec section 9): the
+/// project's two hard limits are set as the declaration's, the bytes'
+/// rounded down to the drive's granule, and read back equal on a drive that
+/// rounds up to its block as XFS does, whatever its block size; a set that
+/// fails, a read-back that differs, a block size out of shape, or a limit
+/// that rounds to 0, which the kernel reads as none, refuses naming the
+/// folder.
+///
+/// Perturbation: set the bytes in 512-byte blocks whatever the drive's
+/// block, and the drives' read-back is larger than the limit set; skip the
+/// read-back's comparison, and the skewed drive passes; set a zero limit,
+/// and the bound of fewer bytes than a block is set.
+#[test]
+fn the_folder_quota_is_set_and_read_back() {
+    let root = scratch("quota-set");
+    let folder = territory(&root);
+    let mut bounds = weaver_types::RunnerBounds::resolve(None);
+    bounds.folder_bytes = 67_108_864 + 65_535;
+    bounds.folder_files = 100_000;
+    for block in [512, 4096, 65_536] {
+        let drive = Drive {
+            block: Some(block),
+            ..Drive::default()
+        };
+        assert_eq!(
+            set_folder_quota(&drive, folder.as_fd(), 4242, &bounds),
+            Ok(()),
+            "a drive of {block}-byte blocks"
+        );
+        let (project, kept) = drive.set.get().expect("the limits are kept");
+        assert_eq!(project, 4242);
+        assert!(
+            kept.blocks * stand::QUOTA_BLOCK <= bounds.folder_bytes,
+            "{block}"
+        );
+        assert_eq!(
+            kept.blocks * stand::QUOTA_BLOCK % block.max(1024),
+            0,
+            "{block}"
+        );
+        assert_eq!(kept.files, 100_000);
+    }
+    let odd = Drive {
+        block: Some(1000),
+        ..Drive::default()
+    };
+    let why = set_folder_quota(&odd, folder.as_fd(), 4242, &bounds).unwrap_err();
+    assert!(why.contains("block size of 1000"), "{why}");
+    assert_eq!(
+        odd.set.get(),
+        None,
+        "nothing is set on a drive out of shape"
+    );
+    let refused = Drive {
+        refuses: true,
+        ..Drive::default()
+    };
+    let why = set_folder_quota(&refused, folder.as_fd(), 4242, &bounds).unwrap_err();
+    assert!(why.contains("does not set"), "{why}");
+    let skewed = Drive {
+        skew: 1,
+        ..Drive::default()
+    };
+    let why = set_folder_quota(&skewed, folder.as_fd(), 4242, &bounds).unwrap_err();
+    assert!(why.contains("reads back"), "{why}");
+    for (bytes, files) in [(4095, 100_000), (67_108_864, 0)] {
+        let mut zero = bounds;
+        zero.folder_bytes = bytes;
+        zero.folder_files = files;
+        let drive = Drive::default();
+        let why = set_folder_quota(&drive, folder.as_fd(), 4242, &zero).unwrap_err();
+        assert!(why.contains("0 as no limit"), "{bytes} {files}: {why}");
+        assert_eq!(drive.set.get(), None, "{bytes} {files}: nothing is set");
+    }
 }
 
 pub(crate) const QUOTA: Stood = Stood {
-    project: Ok(4242),
+    project: Ok(FOLDER_OWNER),
     xflags: FS_XFLAG_PROJINHERIT,
     enforced: Ok(true),
 };
@@ -372,20 +524,22 @@ fn a_folder_in_shape_answers_its_project() {
     std::fs::set_permissions(root.join(FOLDER), std::fs::Permissions::from_mode(0o700)).unwrap();
     let (folder, project) =
         judge_folder(territory(&root).as_fd(), own_account(), &QUOTA).expect("in shape");
-    assert_eq!(project, 4242);
+    assert_eq!(project, own_uid(), "the runner's uid");
     let stat = nix::sys::stat::fstat(folder.as_fd()).unwrap();
     let path = nix::sys::stat::stat(&root.join(FOLDER)).unwrap();
     assert_eq!((stat.st_dev, stat.st_ino), (path.st_dev, path.st_ino));
 }
 
 /// **A folder out of shape refuses, naming why** (Spec section 9): absent,
-/// a link, a file, open to its group, another account's, on project 0,
-/// passing no project to what is made in it, on a drive that counts project
+/// a link, a file, open to its group, another account's, on project 0, on a
+/// project other than the runner's uid, passing no project to what is made in it, on a drive that counts project
 /// usage and enforces no limit, on one offering no project quota, or one
 /// whose project does not read.
 ///
 /// Perturbation: drop the mode's judgment, and the `0750` case passes;
-/// drop the inherit flag's, and the flagless case passes; take the quota's
+/// drop the inherit flag's, and the flagless case passes; drop the
+/// project's equality with the runner's uid, and the other project's case
+/// passes; take the quota's
 /// presence for its enforcement, and the counted-only case passes.
 #[test]
 fn a_folder_out_of_shape_refuses() {
@@ -423,6 +577,14 @@ fn a_folder_out_of_shape_refuses() {
             "project id 0",
         ),
         (
+            "another project",
+            Stood {
+                project: Ok(own_uid() + 1),
+                ..QUOTA
+            },
+            "not the runner's uid",
+        ),
+        (
             "no inherit flag",
             Stood { xflags: 0, ..QUOTA },
             "FS_XFLAG_PROJINHERIT",
@@ -457,7 +619,11 @@ fn a_folder_out_of_shape_refuses() {
             .expect_err(case);
         assert!(why.contains(said), "{case}: {why}");
     }
-    assert_eq!(judged(own_account(), &QUOTA), Ok(4242), "in shape at last");
+    assert_eq!(
+        judged(own_account(), &QUOTA),
+        Ok(own_uid()),
+        "in shape at last"
+    );
 }
 
 /// **A folder carrying an access entry refuses** (Spec section 9), even one
@@ -505,6 +671,24 @@ fn the_kernel_structures_are_laid_as_the_headers() {
         "accounting alone enforces nothing"
     );
     assert_eq!(qcmd(Q_XGETQSTATV, PRJQUOTA), 0x0058_0802);
+    assert_eq!(qcmd(Q_XGETQUOTA, PRJQUOTA), 0x0058_0302);
+    assert_eq!(qcmd(Q_XSETQLIM, PRJQUOTA), 0x0058_0402);
+    assert_eq!(std::mem::size_of::<FsDiskQuota>(), 112);
+    assert_eq!(std::mem::offset_of!(FsDiskQuota, id), 4);
+    assert_eq!(std::mem::offset_of!(FsDiskQuota, blk_hardlimit), 8);
+    assert_eq!(std::mem::offset_of!(FsDiskQuota, ino_hardlimit), 24);
+    let record = hard_limits(
+        7,
+        stand::Limits {
+            blocks: 3,
+            files: 5,
+        },
+    );
+    assert_eq!(
+        (record.version, record.flags, record.fieldmask, record.id),
+        (1, 2, FS_DQ_BHARD | FS_DQ_IHARD, 7)
+    );
+    assert_eq!((record.blk_hardlimit, record.ino_hardlimit), (3, 5));
 }
 
 /// **The grant carries what the inventory judged** (`weaver-types-Spec`
