@@ -2416,11 +2416,19 @@ every assistant turn that one session renders then followed one opener.
 - **The election is section 8's.** The shipped binary elects `OperatorTunable`, as it
   does for the other two. Its tunable side reads through a resolve of its own, which
   takes an absent value as off. The counts' resolve refuses an absent value, and does
-  not serve the switch.
+  not serve the switch. A binary that freezes the switch ignores a supplied `thinking`,
+  as it ignores every name it froze (`weaver-types-Spec` section 2). This is a limit,
+  and the record shows it: no `thinking` member appears where the frozen value is off.
+- **Admission does not tell Granite 4 from Granite 3** (section 5, #483). A Granite 3
+  artifact admitted under this entry with `thinking` `1` opens with Granite 4's
+  thinking opener, a form that artifact was not trained on. This is a named limit
+  until #483 closes.
 
-No other crate's code moves. The floor's map carries the value and checks that it is
-finite, and the harness forwards it with the instruction, as it forwards every name but
-the six sampling defaults. The refusal is the floor's existing `ConfigInvalid`.
+The floor's code does not move. Its map carries the value and checks that it is finite,
+and the harness forwards it with the instruction, as it forwards every name but the six
+sampling defaults. The refusal is the floor's existing `ConfigInvalid`. Two other
+crates' code moves, and each is named where its rule is stated below: the harness's
+replay comparison, and admin's restore.
 
 **With thinking on, the switch changes two renders, and nothing else.**
 
@@ -2436,17 +2444,35 @@ the six sampling defaults. The refusal is the floor's existing `ConfigInvalid`.
 The identity prefix, the user and system turns and the fold render as they do with
 thinking off.
 
-**The parse, the gate and the re-feed do not move.** The parse reads the whole emission,
-as it does today. The gate carries the emission verbatim as the answered close's
-`text` (`weaver-gate-world-contract`), so with thinking on the gate's text holds the
-thought, the close and the answer. A re-feed renders nothing: its recorded form appends
-verbatim (section 4.6), so the switch of the load it runs in changes nothing that it
-appends, and nothing that it parses.
+**The parse and the gate do not move.** The parse reads the whole emission, as it does
+today. The gate carries the emission verbatim as the answered close's `text`, so with
+thinking on the gate's text holds the thought, the close and the answer.
+`weaver-gate-world-contract` section 3 says so, and names this section's answer rule.
+
+**A re-feed appends what it carries, and the replay compares the switch.** A re-feed
+renders nothing: its recorded form appends verbatim (section 4.6), so the switch of the
+load it runs in changes nothing that it appends, and nothing that it parses. Its own
+request payload states the switch of the load that it ran in, by the rule below. The
+harness's replay comparison holds the template and the sampling block against the
+source's, and it holds the `thinking` member the same way: a re-feed under the other
+setting is an identity break, named as the template's is. That comparison is the
+harness's code (`weaver-harness-Spec`), and it moves with this act's code.
 
 **The record states the switch.** `model.request`'s payload, which this crate renders
 (section 8), carries `"thinking": true` beside `template` where the switch is on, and no
 member where it is off. So a thinking-off record is byte for byte as it was. `rendered`
-also ends with the opener that the generation followed.
+also ends with the opener that the generation followed. **Open's request box stays
+exactly `rendered` and `template`**, which the harness's Open evidence checks as a
+closed shape. The identity prefix renders the same under both settings, so the
+generations' requests carry the switch and Open's does not.
+
+**A restore under the other setting refuses.** A turn rebuilt from its message holds
+what the live context held only under the switch that turn was generated under. A save
+point records the declaration it was published under, `tunable-values` included. So a
+restore whose save point's `thinking` reads otherwise than the loading declaration's,
+absent reading as off, refuses naming `tunable-values.thinking`, and nothing is
+rebuilt. That judgment is admin's code (`weaver-admin-Spec`, the restore), and it moves
+with this act's code. A flush and a recall stay inside one load, under one switch.
 
 **The answer rule is the family's, and a reader applies it.** It is the rule of IBM's
 thinking parser for Granite, as the code benchmark baseline of 2026-12-22 applies it to
@@ -3923,7 +3949,7 @@ than a code fact.
 **Requiring a perturbation-verified test.**
 
 - The thinking switch leaves thinking off as it was, and serves thinking on where an
-  entry declares a thinking form (section 5.1). Six claims, each with its own watch:
+  entry declares a thinking form (section 5.1). Seven claims, each with its own watch:
   - `thinking` absent, and `thinking` `0`, render the pinned thinking-off prompt
     unchanged: the code benchmark's first prompt in 557 octets, with the baseline
     server's sha256. Watched by opening with the thinking opener when the switch is
@@ -3940,6 +3966,12 @@ than a code fact.
     member where it is off. Watched by writing the member as `false` with thinking off.
   - The parse of one emission is the same under both settings. Watched by splitting the
     emission at the close when the switch is on.
+  - Open's request box is `rendered` and `template` under both settings. Watched by
+    writing the member into it.
+
+  Two claims of the act fall to other crates' tests: the replay comparison breaks on a
+  `thinking` that differs from the source's (`weaver-harness`), and a restore under the
+  other setting refuses (`weaver-admin`).
 
 - The native path judges the architecture before the shapes: a config declaring an
   architecture it does not serve refuses naming that architecture, and one

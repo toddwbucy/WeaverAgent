@@ -177,6 +177,12 @@ nothing on the whole ones.
 it. The agent puts no answer into English, and a loop that answers in STE answers the
 client in STE (`state-management-spec-15` section 1).
 
+**Where the agent's model thinks, the response holds the thought.** On a load that
+elects a thinking form (`weaver-spu-Spec` section 5.1), a reply that is the model's
+emission carries it whole: the thought, the close and then the answer. The family's
+answer rule, stated in that section, is the split a client applies. A load that does
+not elect one answers as before.
+
 **A close is one of four kinds.** The agent's loop chooses `answered` or `ended`, or
 `stopped` by refusing its turn, since the end of a turn is the loop's to declare (the
 operator's ruling of 2026-12-02, `weaver-harness-loop-contract` section 0):
