@@ -4,20 +4,23 @@
 //! The bare harness baseline sends a coding benchmark's prompts through the agent and
 //! compares the replies with a stock llama-server's on the same model. That server
 //! rendered each prompt with the GGUF's own chat template, from one `user` message and
-//! no system message. The agent sends the same text through the bare loop
-//! (`docs/crates/weaver-harness/Loops/bare-loop.md`): with nothing seated, its delta is
-//! an empty `system` message and the `user` message. This file checks that the SPU's
-//! granite renderer turns that delta, with its generation opener, into the server's
-//! prompt.
+//! no system message, and the template wrote an empty system turn itself. The agent
+//! sends the same text with nothing seated, through a loop that leads it with an empty
+//! `system` message, since the SPU's renderer writes only the turns a delta carries.
+//! This file checks that the granite renderer turns that delta, with its generation
+//! opener, into the server's prompt.
 //!
 //! - `the_granite_renderer_writes_the_baseline_s_first_prompt` runs in the gate on the
 //!   first task, HumanEval/0, pinned by the sha256 the server's run recorded.
 //! - `the_granite_renderer_writes_every_baseline_prompt` is an explicit instrument, run
 //!   with `--ignored`. `WEAVER_G23_PROMPTS` names the prompts file: one JSON line per
 //!   configuration and task, with the `messages` sent, the rendered `prompt`, its
-//!   `prompt_sha256` and the server's `n_prompt`. Where `WEAVER_VOCAB_GRANITE` names the
-//!   granite GGUF, it also tokenizes each prompt as the SPU does and compares the count
-//!   with `n_prompt`. A missing input fails by name.
+//!   `prompt_sha256` and `n_prompt`. `n_prompt` is the server's `/tokenize` count of the
+//!   whole rendered prompt, with `add_special` and `parse_special` true, so no prompt
+//!   cache bears on it; it is null on a line the server has not yet answered. Where
+//!   `WEAVER_VOCAB_GRANITE` names the granite GGUF, the instrument tokenizes each prompt
+//!   as the SPU does and compares the count with `n_prompt`, and names how many lines
+//!   carried none. A missing input fails by name.
 //!
 //! **Thinking on is not served.** The SPU has one granite opener, thinking off. For a
 //! line rendered with thinking on, the instrument checks that the prompt is our turns
@@ -153,7 +156,7 @@ fn the_granite_renderer_writes_every_baseline_prompt() {
     };
 
     let mut differ: Vec<String> = Vec::new();
-    let (mut off, mut on, mut counted) = (0usize, 0usize, 0usize);
+    let (mut off, mut on, mut counted, mut uncounted) = (0usize, 0usize, 0usize, 0usize);
     for line in &lines {
         let name = format!(
             "configuration {} {}",
@@ -195,7 +198,15 @@ fn the_granite_renderer_writes_every_baseline_prompt() {
             ));
             continue;
         }
-        let (Some(model), Some(expected)) = (&model, line["n_prompt"].as_u64()) else {
+        let Some(model) = &model else {
+            continue;
+        };
+        let Some(expected) = line["n_prompt"].as_u64() else {
+            assert!(
+                line["n_prompt"].is_null(),
+                "{name}: n_prompt is neither a count nor null"
+            );
+            uncounted += 1;
             continue;
         };
         // As the SPU tokenizes a delta: no leading special token, specials parsed.
@@ -211,14 +222,20 @@ fn the_granite_renderer_writes_every_baseline_prompt() {
         counted += 1;
     }
     eprintln!(
-        "{} prompts: {off} thinking off and {on} thinking on rendered; {counted} token counts compared{}",
+        "{} prompts: {off} thinking off and {on} thinking on rendered; {}",
         lines.len(),
         if model.is_none() {
-            " (no WEAVER_VOCAB_GRANITE)"
+            "no token count compared (no WEAVER_VOCAB_GRANITE)".to_string()
         } else {
-            ""
+            format!("{counted} token counts compared, {uncounted} lines carrying no n_prompt")
         }
     );
+    if model.is_some() {
+        assert!(
+            counted > 0,
+            "a vocabulary was given and no token count was compared"
+        );
+    }
     assert!(
         differ.is_empty(),
         "{} of {} prompts differ:\n  {}",
