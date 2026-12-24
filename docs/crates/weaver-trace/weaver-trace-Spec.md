@@ -2009,8 +2009,9 @@ rebuild of a declared table from these records is written in `weaver-state-Spec`
 
 **`state.filtered` records what the operator's rules landed, the thirty-sixth kind**,
 on the operator's approval of 2026-12-17 (`state-management-spec-16` TF-RECORD).
-**Specified, not yet built:** no build writes this kind; the harness authors it once the
-code act of `state-management-spec-16` is complete (that Spec's section 10). Its
+**Specified, not yet built:** no build writes this kind. It joins the `Kind` enum, and
+so the counts of this section, with the first code child of `state-management-spec-16`'s
+act, and the harness authors it once that act is complete (that Spec's section 10). Its
 payload is `StateFiltered`:
 
 - `through`, the highest sequence the state member had landed when it answered;
@@ -2291,7 +2292,9 @@ member differing from its container by one letter is the collision the Working
 Rules ask us to avoid, and because `tee` says whose rule it is. The type is this
 crate's own `Election`, which the tee already holds, so the record carries the
 rule in the shape the tee applied it in and no reader reconstructs it from a
-neighbour's spelling.
+neighbour's spelling. **Specified, not yet built:** no build writes the election's
+`carried`; it arrives with the code act of `state-management-spec-16` (TF-CARRY, section
+11).
 
 **The record spells it as the seam spells it, and that is not the schema file's
 spelling.** `weaver-types-Spec` section 2.1 renames the declared type's fields to
