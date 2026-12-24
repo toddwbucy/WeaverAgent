@@ -1038,7 +1038,11 @@ yet acknowledged (`FILTER_OUTCOME_BOUND`), a bound on what is held between asks 
 per run. Past it, it holds a gap instead, `{"from_n":N1,"through_n":N2,
 "from_sequence":S1,"through_sequence":S2,"landed":L,"refused":F}`, naming the outcomes
 it did not hold, which are contiguous, since the holding stays full until an ask
-acknowledges it. It keeps `through`, the highest sequence it has landed in the run.
+acknowledges it. **Room an ask frees holds the next outcomes while a gap still
+stands**, a gap that grew after the answer the ask acknowledges, so the gap stops
+growing and the next ask drops it. Where the holding fills again before that ask, the
+outcomes held after the gap join it, so one gap still names one contiguous run. It keeps
+`through`, the highest sequence it has landed in the run.
 
 **The `filtered` ask answers the rules' outcomes**:
 `{"ask":"filtered","run":R,"ordinal":K,"acknowledged":A}`. The member drops every
@@ -1048,7 +1052,8 @@ with every outcome it still holds, in number order, and the gap where one stands
 (`weaver-harness-state-contract` section 2). An outcome leaves the member only once an
 ask says the harness recorded it. It is answered against the holdings the stream
 carried before it, immediately, parking never, so it covers every line the harness
-recorded before it asked.
+recorded before it asked. `through` is absent where the member has landed no line of the
+run the ask names, `outcomes` is then empty, and that ask drops nothing.
 
 **The `append` ask answers one append's outcome**: `{"ask":"append","run":R,
 "sequence":S}` answers `{"answer":{"append":"landed"}}`,
