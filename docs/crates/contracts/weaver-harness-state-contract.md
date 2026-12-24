@@ -580,8 +580,8 @@ this ask and its answer is a JSON number**, a sequence included, as the `append`
 the `read` answer spell one; the record's `state.filtered` spells its sequences as
 decimal strings, as the canonical form and the distillate's envelope do. `outcomes` is
 always present, empty where the member holds none; `through` is absent where the member
-has landed no line of the run `R`, and `gap` where none stands. An answer at its widest stays inside the mebibyte of section 3. **The
-harness asks after each serving turn and once in a leave**, while the tee stands, drops
+has landed no line of the run `R`, and `gap` where none stands. An answer at its widest
+stays inside the mebibyte of section 3. **The harness asks after each serving turn and once in a leave**, while the tee stands, drops
 an answer whose ordinal is not its ask's, and authors one `state.filtered` of what is
 new in it (`weaver-harness-Spec` section 4, `weaver-trace-Spec` section 3). It awaits
 the answer inside two seconds, as it awaits `query`, and the next frame waits that long
