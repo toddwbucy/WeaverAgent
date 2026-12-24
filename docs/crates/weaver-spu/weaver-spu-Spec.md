@@ -120,6 +120,8 @@ takes the walk rather than trusting them.
     src/family/mod.rs           the family surface and its registry, section 5
     src/family/rendered.rs      a render, its spans of outside text and the pieces the
                                 tokenizer takes, section 5
+    src/family/recorded.rs      a recorded render's markers, read by the recorded
+                                identifiers, section 4.6
     src/family/<name>.rs        one module per family, seven of them, template
                                 and parsing
     src/decoder/mod.rs          the decode submodule, section 4
@@ -1830,12 +1832,12 @@ ask.
 the decode contract's sixth exchange, added 2026-08-31. The drive is the append's
 machinery with the draw's destination changed and the renderer bypassed: the rendered
 contribution tokenizes and appends verbatim, no renderer on the way per the ruling of
-2026-08-12 and with the limit stated below, the per-position loop
-runs the derived seed of section 8.5 and the sampling
-values the re-feed carries (section 8) through the sampler exactly as a generation runs
-them, and where a generation emits the drawn token and streams its piece, the drive
-records the draw's identifier into the measurement's output slots and appends the
-recorded token instead, streaming nothing. The penalty window follows the appended
+2026-08-12 and its markers read as stated below, the per-position loop runs the derived
+seed of section 8.5 and the sampling values the re-feed carries (section 8) through the
+sampler exactly as a generation runs them, and where a generation emits the drawn token
+and streams its piece, the drive records the draw's identifier into the measurement's
+output slots and appends the recorded token instead, streaming nothing. The penalty
+window follows the appended
 tokens, so it holds the recorded path and not the draws (section 8.5). The field and the
 column intermediates cross where their elections stand, on the same sites the generation
 crosses them. The completed answer wraps the generation shape under the floor's own
@@ -1874,14 +1876,44 @@ and require the two terminal answers in order. Separate cases cover a completed 
 crossing Cancel, a foreign turn, a failed terminator and a failed intermediate send.
 Removing any count, framing, correlation, order or failure check must fail its case.
 
-**A re-feed reads every marker in the recorded string as a marker.** The directive
-carries the string and not the spans section 5 tokenizes by. A record whose outside text
-spells no marker re-feeds on the tokens it recorded, and so does a record made by a
-build from before section 5's rule. A later record whose outside text spells one
-re-feeds on other input tokens, and the harness's comparison of the input tokens reports
-the divergence. **The directive is to carry the recorded input tokens**, approved on
-2026-12-24 as an act of its own, which ends this limit. Until that act lands, the limit
-stands.
+**The recorded input identifiers say which spelled markers were plain text**, on the
+operator's approval of 2026-12-24. The record holds a render's string and not the spans
+section 5 tokenizes by, so the string alone does not say how a marker spelled in it was
+read. The re-feed therefore carries the `input_tokens` the generation's
+`model.measurement` recorded, beside the string.
+
+**The SPU appends its own tokenizer's answer and never the carried list.** It takes
+these steps:
+
+1. It tokenizes the string whole. Where that equals the carried identifiers, it appends
+   it. A record whose outside text spells no marker takes this step, and so does a
+   record made by a build from before section 5's rule.
+2. Otherwise it walks the string from marker to marker. At each one it tries the marker
+   as the marker, then as plain text cut where section 5 cuts it, and keeps the reading
+   whose tokens the list holds next.
+3. It tokenizes the pieces those cuts leave. Where their tokens equal the carried
+   identifiers in full, it appends them.
+4. Where no reading is found, it appends the whole string's tokens. The harness's
+   comparison of the input tokens then reports the divergence at the first position that
+   differs. An empty list ends here, and so does a list the string cannot give.
+
+So a certified input is one this tokenizer produced from the recorded string, and a
+changed tokenizer still diverges. A carried identifier is compared and never looked up,
+so one outside the vocabulary reaches no engine call. The list adds no refusal.
+
+**The walk's work is bounded.** It hands the tokenizer at most eight bytes for each byte
+of the string and makes at most four calls for each carried identifier, over a floor of
+65,536 bytes and 1,024 calls. One call for each distinct marker and one pass over the
+pieces stand beside that.
+Past either bound it stops, and step 4 answers. The GGUF engine's time in one call grows
+with the square of the markers in it, so on this path a text is handed to it in
+stretches of 1,024 markers, each opening at a marker that no other spelling overlaps,
+which changes no token. The runs of white space that some vocabularies declare as
+special tokens are not counted, and cost on this path what they cost the generation.
+
+**One reading can be missed.** Where a vocabulary declares a marker that overlaps itself,
+as `::` does in `:::`, a long run of it has more readings than the bound allows. Such a
+record diverges though a reading exists. It is never certified wrongly.
 
 **A known limit: some structure can still be forged from outside text.** A tag that the
 vocabulary declares no token for is ordinary text wherever it stands, so no tokenizer can
@@ -3994,6 +4026,14 @@ than a code fact.
 - Ordinary text tokenizes as the whole render does (section 5): over a corpus with line
   feeds, spaces and punctuation at both ends of the content. Confirmed by watching the
   tokens differ when the render is cut at every span's bounds.
+- A recorded render gives its recorded tokens again (section 4.6): over renders whose
+  outside text spells every marker, against each vocabulary a run can reach, and over
+  mixtures of both kinds of text against a synthetic one. Confirmed by watching the
+  whole string's tokens answer where the walk is taken out.
+- Identifiers no reading gives are never appended (section 4.6): a list with a foreign
+  identifier, a short one and an empty one each answer the whole string's tokens, and
+  the walk stays inside its bounds. Confirmed by watching the carried list answer where
+  the comparison of the pieces is taken out.
 - The parse reports an unrecovered call: an emission opening a renderer's call marker
   and naming nothing the parser can recover answers with that fact rather than with a
   clean turn's content, an `UnrecoveredCall` block in its content and a report naming

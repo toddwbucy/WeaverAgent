@@ -3240,6 +3240,7 @@ pub enum TokenDirective {
     ReFeed {
         turn: TurnKey,
         rendered: String,
+        input_tokens: Vec<u32>,
         path: Vec<u32>,
         sampling: Sampling,
         draw: Option<Draw>,
@@ -3417,9 +3418,11 @@ AppendAndGenerate     the delta is authored as the turn's message kinds
                       its content in the record. The sampling set, the
                       bound and the `draw` are carried: a refused
                       generation writes no request, so no event holds them
-ReFeed                the rendered form, the path and the sampling values
-                      are the recorded generation's, which its request
-                      holds inside the span the replay's recall names
+ReFeed                the rendered form and the sampling values are the
+                      recorded generation's, which its request holds,
+                      and the input identifiers and the path are its
+                      measurement's, both inside the span the replay's
+                      recall names
 Cancel                the turn is the envelope's field on every event
 Flush { keep }        carried: no event holds the cut a flush asked for
 Elide { from, to }    carried: no event holds a span that was refused,

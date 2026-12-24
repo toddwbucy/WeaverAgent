@@ -3413,13 +3413,16 @@ generations of one decode differ only in the `generation_seed` the SPU derives a
 re-feed carries the values its recorded generation ran under**: the six members of the
 recorded `model.request`'s `sampling` block, which input identity has already required
 whole (`Loops/diagnostic-replay-loop.md` section 3), and `draw`, that block's `tag` and
-`round`, where it names `seed_rule` 2. The reader requires none of the six there
-and uses none that it finds. Where the field is elected, input identity judges each
-recorded `top_k` against its depth and refuses the source naming both, before any
+`round`, where it names `seed_rule` 2. It carries that generation's recorded
+`input_tokens` as recorded and never recomputed, by which the SPU reads the markers in
+the recorded string (`weaver-spu-Spec` section 4.6). The reader requires none of the six
+there and uses none that it finds. Where the field is elected, input identity judges
+each recorded `top_k` against its depth and refuses the source naming both, before any
 re-feed. **The instruments are perturbation**, each watched to fail under its change: a
 tool round sent with a set that differs from the turn's first generation, a re-feed sent
-with the declaration's defaults in place of the recorded block, an admit that forwards a
-sampling name, and an input identity that passes a recorded `top_k` above the field's
+with the declaration's defaults in place of the recorded block, one sent with an empty
+input list in place of the recorded one, an admit that forwards a sampling name, and an
+input identity that passes a recorded `top_k` above the field's
 depth.
 
 ```graph
