@@ -2281,7 +2281,10 @@ is short and its cancel is never sent (`weaver-gate-runner-contract` section 5),
 longer clock would only lengthen how long a stop waits on a hung write. A clock is at
 most the tool's declared maximum by construction, so the runner's `timeout_refused` is
 not met. **The rule stands until `state-management-spec-05`'s TOOL-CLOCK lands**, which
-gives each tool a declared clock and retires this one. One value holds a run's elected
+gives each tool a declared clock and retires this one. Until that Spec's cutover no
+declared clock reaches this crate: the `clock-ms` its tables carry is read by the
+foundation's serving parse alone, and the declaration a running agent loads cannot name
+those tables (`weaver-types-Spec` section 2). One value holds a run's elected
 tools and their clocks, and the election, the clock sent and the schema's stated clock
 are each read from it.
 

@@ -298,8 +298,11 @@ gate accepts no dial during it.
 **What the consumer states of its own waits, as of 2026-12-24.** Weaver Web states that
 none of its connectors times out under 240 s, and that a person's turn page answers 202
 after 60 s by default while the turn goes on. These are the consumer's stated behaviour
-and no guarantee of this repository's: a declaration that raises `clock-max-seconds`
-past a consumer's wait is the operator's to weigh.
+and no guarantee of this repository's. **One call at the default clock already lasts as
+long as the shortest of those connector waits**, before its containment bound and the
+model's own generations, and a turn may run several calls, so a turn that runs a program
+to its clock can outlast a connector that waits 240 s. A declaration's
+`clock-max-seconds` is the operator's to weigh against the consumer's waits.
 
 **Cancel the execution, on the operator's ruling of 2026-09-22.** Sent by
 the harness inside an open execution exchange, at the continue position the
