@@ -807,7 +807,7 @@ log connection `log_behind` and `ask_malformed` close it.
 | `busy` | control, opening | another run of the agent stands, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted. The answer names it as `run`. On an `intake` it answers the opening line where an intake of the agent stands, and names no `run`, since an intake has none. Where that intake's worker has closed, the service first waits up to 5 seconds for its run to end |
 | `stopping` | opening | the purpose is `intake` and the service is stopping (`weaver-admin-Spec` section 5) |
 | `buffer_full` | opening, control | the purpose is `intake`, or the ask is a `trace_full` that changes `on_full`, and the agent's buffer has no room for the service's own lines until lines are taken (section 8.5.2). On a control connection it changes nothing, `buffer` included, and the connection stands |
-| `not_started` | control | sudo could not be started on the root program's line, or its output could not be read, or an `install_loop`'s, a `gate_adopt`'s, an `install_prompt`'s, a `seed_state`'s, a `lay_schema`'s, an `install_state`'s, an `install_tables`'s, a `restore_named`'s, a `held_turn`'s or a `set_conversation`'s input could not be fed (its feed did not start), or an `install_series`'s line could not be written to the root program's standard input, so nothing ran |
+| `not_started` | control | sudo could not be started on the root program's line, or its output could not be read, or an `install_loop`'s, a `gate_adopt`'s, an `install_prompt`'s, a `seed_state`'s, a `lay_schema`'s, an `install_state`'s, an `install_tables`'s, a `restore_named`'s, a `held_turn`'s or a `set_conversation`'s input could not be fed (its feed did not start), so nothing ran |
 | `buffer_refused` | control | a `trace_full`'s `buffer` is not an integer from 33554432 to the service's ceiling (section 8.5.4). The answer names `ceiling`. The connection stands |
 | `agent_unknown` | control | the ask is a `trace_full` and no agent of the name stands: its root is no folder under the base (section 8.5.4). It changes nothing, and the connection stands |
 | `log_behind` | log | 1 MiB stands unsent (section 8.6). Best effort: a connector that does not read may never receive it |
@@ -1301,12 +1301,15 @@ new `instance`. The ask runs no root line, and no grant names it.
   refused `busy`** until then: the service answers its intake `busy` after the 5 seconds
   it waits for a run whose worker has closed (section 8.2), and the start step refuses
   the load `DescriptorsUnusable` naming `busy`. Weaver Web therefore sees loads of that
-  agent refused until it takes lines. Once it has, the feed's `end` says `closed` with
-  no `unload` before it, and a load proceeds. It first publishes as recovered the save
-  point the leave took, where it stands finished in the state member's room
-  (`weaver-admin-Spec` section 6), then resets `NoCleanUnload` to the latest save
-  point published (`weaver-admin-Spec` section 3), since the marker stayed
-  `Open`. A load then can still meet `buffer_full` where the lines taken left no room
+  agent refused until it takes lines. **The save point the leave took stands finished
+  in the state member's room, and the first `load`, `unload` or `install-state` after
+  it publishes it as recovered** before it asks for the intake, a load refused `busy`
+  among them (`weaver-admin-Spec` sections 3.0 and 6). Once Weaver Web has taken
+  lines, the feed's `end` says `closed` with no `unload` before it, and a load
+  proceeds and resets `NoCleanUnload` to the latest save point published, the
+  recovered one where no newer stands (`weaver-admin-Spec` section 3), since the
+  marker stayed `Open`. A load then can still meet `buffer_full` where the lines taken
+  left no room
   for the run's own lines (section 8.5.2), until more are taken. **`mark_gap` is the
   setting that lets an unload finish while Weaver Web is away:** set before the unload,
   it sends the worker `go`, and the drain finishes at the cost of a marked gap.
@@ -1428,7 +1431,7 @@ service:
 | A frame's line in an open series | 10 seconds from `started`, or from the `fed` before it | `refused` `ask_malformed`, closed. The input ends, and the run goes on to its refusal |
 | A frame's bytes in an open series | 10 seconds from its line | `refused` `ask_malformed`, closed. The input ends, and the run goes on to its refusal |
 | A series, from `started` to its last frame's last byte | 120 seconds | `refused` `ask_malformed`, closed. The input ends, and the run goes on to its refusal |
-| The root program's standard input on a series | the series' line and each frame within 30 seconds of what came before it, and the end of input within 150 seconds of the root program's start (`weaver-admin-Spec` section 4.1) | the root program refuses `PromptRefused` `frame`, answered `ran` where the connection stands, nothing written. The service stops feeding a frame the root program has not taken within 30 seconds, and closes the connection |
+| The root program's standard input on a series | the series' line within 30 seconds of the root program's start, each frame within 60 seconds of what came before it, and the end of input within 180 seconds of the start (`weaver-admin-Spec` section 4.1) | the root program refuses `PromptRefused` `frame`, answered `ran` where the connection stands, nothing written. The service stops feeding a frame the root program has not taken within 30 seconds, and closes the connection |
 | The root program's standard input on a `lay-schema` | the whole frame and the end of input within 30 seconds of the root program's start (`weaver-admin-Spec` section 4) | the root program refuses `SchemaRefused` `frame`, answered `ran`, nothing laid. The service stops feeding at the same bound, and the run's final line waits for its feed to end |
 | The root program's standard input on a `gate-adopt` | the whole frame and the end of input within 30 seconds of the root program's start (`weaver-admin-Spec` section 4) | the root program refuses `GateRefused` `frame`, answered `ran`, nothing laid. The service stops feeding at the same bound, and the run's final line waits for its feed to end |
 | The root program's standard input on an `install-loop` | the whole frame and the end of input within 30 seconds of the root program's start (`weaver-admin-Spec` section 4) | the root program refuses `LoopRefused` `frame`, answered `ran`, nothing laid. The service stops feeding at the same bound, and the run's final line waits for its feed to end |
@@ -1502,7 +1505,7 @@ the M events.
 | K3 | V: the grants of the version opened read | K2, `grants` naming the granted lines |
 | K3 | V: a read fails, or 10 seconds pass | K2, `refused` `grants_unread` |
 | K3 | C: close | K9 |
-| K4 | V: granted, machine A admits the run, and sudo starts on its line | K5, `started` with the run's id. For an `install_series` the service first writes the series' line to the root program's standard input, and the next state is K12 |
+| K4 | V: granted, machine A admits the run, and sudo starts on its line | K5, `started` with the run's id. For an `install_series` the next state is K12, and the service writes the series' line to the root program's standard input there, before any frame |
 | K4 | V: not granted | K2, `refused` `not_granted` |
 | K4 | V: the grant cannot be read within 10 seconds | K2, `refused` `grant_unread` |
 | K4 | V: granted, and machine A refuses the run | K2, `refused` `busy` naming the run that holds the agent |
@@ -1521,6 +1524,7 @@ the M events.
 | K10 | C: close | K9. Nothing starts |
 | K12 | C: the line of the series' next frame, of its shape, its `length` within what the series' `bytes` leave | K13 |
 | K12 | C: any other line: a frame's line out of order, of another shape, or one whose `length` passes what the series' `bytes` leave or, on the last frame, leaves them short | K9, `refused` `ask_malformed`. The input ends, and the run goes on to its end |
+| K12 | V: the series' line is not written whole to the root program within 30 seconds of `started` | K9, closed. The input ends, and the run goes on to its end, kept as every started run is |
 | K12 | V: 10 seconds pass from `started`, or from the last `fed`, with no frame's line | K9, `refused` `ask_malformed`. The input ends, and the run goes on to its end |
 | K13 | C: the last of the frame's bytes | the service writes the frame's line and its bytes to the root program's standard input. Once they are written whole: `fed` naming the frame, and K12, or K5 after the series' last frame, the input ended there |
 | K13 | C: bytes after the frame's last, before its `fed` | no change. The service reads nothing from the connector between a frame's last byte and its `fed`: the bytes wait, and are read in K12 as the next line |
@@ -3294,10 +3298,12 @@ sends, names it on the ask, and reads the same value back in the answer.
 2. **The service treats the line as a verb ask of section 8.4 by the verb
    `install-state`.** It reads the grant of `install-state` now, and refuses
    `not_granted` or `grant_unread`. Machine A admits the run or refuses it `busy`,
-   naming the run that holds the agent. It starts sudo on the fixed line, writes the
-   series' line to the root program's standard input, and sends
+   naming the run that holds the agent. It starts sudo on the fixed line and sends
    `{"started":{"run":"<16 hex>"}}`, or refuses `not_started`. Each of those four
-   refusals leaves the connection standing, and no frame was sent.
+   refusals leaves the connection standing, and no frame was sent. From `started`
+   the run stands and is kept, as every run is (section 8.4). The service then writes
+   the series' line to the root program's standard input, and closes the connection
+   where it cannot.
 3. **The connector sends frame 1**: its line, within 10 seconds of `started`, then
    exactly `length` bytes, within 10 seconds of the line:
 
@@ -3425,10 +3431,10 @@ lines, and the root program's travel inside `ran` at exit 1 (section 8.8, S8):
 | `refused` `not_granted` | the operator's rule does not grant `install-state` | nothing ran. The connection stands | shows the install as not granted |
 | `refused` `grant_unread` | the grant could not be read in 10 seconds | nothing ran. The connection stands | asks again |
 | `refused` `busy`, naming a run | another run of the agent stands | nothing ran. The connection stands | waits for that run's end, by a `run` ask, and asks again |
-| `refused` `not_started` | sudo did not start, or the series' line could not be written | nothing ran. The connection stands | asks again, and tells the operator where it repeats |
-| `refused` `ask_malformed` after `started` | a frame's line was out of order or out of shape, or a frame, or the series, came late | the input was cut, and the connection is closed. The run ends with `PromptRefused` naming `frame`. State is as it was | opens a connection, asks `run` until the run is `ended`, and sends the whole series again |
-| the connection closed with no line, after `started` and before the last `fed` | the service did not write a frame to the root program within 30 seconds, could not send within 10, or stopped | as the row above. Under a new `instance` no run is kept (section 8.4) | as the row above, and reads `show` where the `instance` is new |
-| the connection closed with no line, after the last `fed` | the service could not send within 10 seconds, or stopped | not known from the close. The series was fed whole, and the run went on: it may have refused, published, or left its save point to be recovered | never sends the series again on the close alone. It opens a connection and asks `run` until the run is `ended`, and reads that final line. Under a new `instance` it reads `show` and `save_points`, and `prompt`, whose `sha256` tells the new state from the old where the prompt changed |
+| `refused` `not_started` | sudo did not start | nothing ran. The connection stands | asks again, and tells the operator where it repeats |
+| `refused` `ask_malformed` after `started` | a frame's line was out of order or out of shape, or a frame, or the series, came late | the input was cut, and the connection is closed. The run ends with the first refusal the root program had met, `PromptRefused` naming `frame` where it had met none. State is as it was | opens a connection, asks `run` until the run is `ended`, and sends the whole series again |
+| the connection closed with no line, after `started` and before the sender has sent its last frame's last byte | the service did not write the series' line or a frame to the root program within 30 seconds, could not send within 10, or stopped | as the row above. Under a new `instance` no run is kept (section 8.4) | as the row above, and reads `show` where the `instance` is new |
+| the connection closed with no line, after the sender has sent its last frame's last byte, the last `fed` read or not | the service could not send within 10 seconds, or stopped | not known from the close. The series may have been fed whole, and the run then went on: it may have refused, published, or left its save point to be recovered | opens a connection and asks `run` until no run stands. Where `ended` is this run's, it reads that final line. Under a new `instance` no run is kept and the outcome stays unknown: it sends the whole series again. An install replaces all of state, so the state after the second install is the same whichever became of the first |
 | `ran` or `fault`, then the connection closed, before the last `fed` | the root program ended before the series did: it was ended, or its own wait for its input ran out | nothing was written: a root program reading its input holds no lock | reads `show`, and sends the whole series again |
 | `ran`, `PromptRefused` naming `frame` | the series is not the one the ask named: a frame's line, a frame missing, the lengths not summing to `bytes`, a frame's object out of its shape, or the input cut or late | nothing written | has a defect or was cut. It sends the whole series again once |
 | `ran`, `PromptRefused` naming `digest` | a frame's bytes do not digest to its line's `sha256`, or the entries received are not `entries.count` of them digesting to `entries.sha256` | nothing written | computes the digests again by this section and sends the whole series again. A second such refusal is a defect in its canonical form |
@@ -3443,20 +3449,24 @@ lines, and the root program's travel inside `ran` at exit 1 (section 8.8, S8):
 | `ran`, any other refusal | the `Seeding` run refused at its load or its leave, as a load's or an unload's would read | the old state, or, where the run had taken its save point, the new state whole once a later verb recovers it (below) | shows the install as not known, never as refused content, and reads `save_points` and the next load's trace |
 | `fault`, after the last `fed` | the root program ended without its object | not known from the line | reads `show` and `save_points`, as after any `fault` (section 8.4) |
 
-**When the exchange is cut.** Nothing of a series is kept anywhere until the root
-program has read and judged all of it: not by the service, which holds one frame,
-and not on disk. So a cut before the last `fed` leaves nothing to clean up and
-nothing to resume, and the sender always sends a series again from frame 1:
+**When the exchange is cut.** Nothing of a series' content is kept anywhere until the
+root program has read and judged all of it: not by the service, which holds one
+frame, and not on disk, where a refused series leaves only its line in the
+operations log and its act record, which name no content. So a cut before the last
+frame is written to the root program leaves nothing to clean up and nothing to
+resume, and the sender always sends a series again from frame 1:
 
 - **The connector's connection closes**, or the connector stops: the service ends
-  the root program's input, and the root program refuses the cut series before any
-  lock. The refusal is kept as `ended`.
+  the root program's input, and the root program refuses the cut series before it
+  takes the agent's locks, with the first refusal it had met, or `frame`. The
+  refusal is kept as `ended`.
 - **The service stops**: its end ends no root program it started (section 8.4), the
   root program meets the end of its input and refuses the same way, and the new
   `instance` keeps no run.
 - **The machine loses power** while frames cross: nothing was written, and the agent
   starts with the state it had.
-- **After the last `fed`** the run goes on whatever becomes of the connection, as
+- **Once the last frame is written to the root program**, which the sender knows
+  only by the last `fed`, the run goes on whatever becomes of the connection, as
   every run does (section 8.4), and its outcome is `ended` in a `run` answer. A
   service that stops then ends the run's sink, as it ends every loaded agent's
   (section 8.5.5): the run publishes nothing, and the state is the old one, or the
@@ -3491,9 +3501,10 @@ as it meets any line, and a `Seeding` run has no turn for `hold` to stop:
   applies: the run's leave waits at most 150 seconds for the worker's records to
   leave it, then forfeits the records still queued and is refused
   `DescriptorsUnusable`, and nothing is published by that run. The save point it took
-  stays in the state member's room, and the next load publishes it as recovered once
-  the catcher has taken lines enough (`weaver-admin-Spec` section 4.1). So the
-  install can become the state whole while the record lacks the forfeited lines. A
+  stays in the state member's room, and the first `load`, `unload` or install after
+  it publishes it as recovered, whether or not the catcher has taken a line
+  (`weaver-admin-Spec` section 4.1). So the install can become the state whole while
+  the record lacks the forfeited lines. A
   run whose entries cannot all be queued instead waits in its enter, passes the bound
   on a load (section 8.7), and is refused with nothing kept.
 - **Under `mark_gap`** the lines that do not fit are dropped and counted by a `gap`

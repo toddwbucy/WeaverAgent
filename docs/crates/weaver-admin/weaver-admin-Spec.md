@@ -3049,11 +3049,14 @@ frame's last byte. The service writes these bytes for the operator contract's
 judges as it reads, keeps the first refusal it meets, and from there reads the rest
 and judges none of it. So its one answer always follows its input's end, and a sender
 that is still writing frames never meets a closed pipe in place of the refusal's
-word. **It waits at most 30 seconds for the first line, 30 seconds for each frame
-after what came before it, and 150 seconds from its start for the end of input**, and
-past any of them refuses `PromptRefused` naming `frame`. The 150 seconds are the 120
-the service gives a series (operator contract section 8.20) and 30 more for the start
-and the end.
+word. **It waits at most 30 seconds for the first line, 60 seconds for each frame
+after what came before it, and 180 seconds from its start for the end of input**, and
+past any of them refuses `PromptRefused` naming `frame`. Each is longer than the
+service lets a sender take, so a sender inside the operator contract's bounds never
+meets one (its section 8.20): between two frames the service waits 10 seconds to send
+`fed`, 10 for the next line and 10 for its bytes, and the root program waits those 30
+and as much again. The 180 seconds are the 120 the service gives a series, the 30 it
+gives the root program to take the last frame, and 30 more for the start.
 
 **The judgments, in order**, each before any lock is taken, and each refusing
 `PromptRefused` naming its cause but where another refusal is named:
@@ -3100,7 +3103,9 @@ and the end.
   and `bytes`. The manifest line's `entries` is unchanged in form.
 - **The act record's `stdin` input** (`weaver-trace-Spec` section 3, `admin.act`) names
   the sha256 of the frames' bytes in their order, joined with nothing between, and
-  `bytes`, their sum.
+  `bytes`, their sum. It is named only where every frame was read and digested to
+  its line and the frames were `F` and summed to `B`. The record of a series cut or
+  refused before that names no `stdin`.
 
 **The install's states**, from the ask to the answer. The connection's own states are
 the operator contract's (section 8.8), and the harness's writes are
@@ -3122,7 +3127,8 @@ the operator contract's (section 8.8), and the harness's writes are
 | --- | --- | --- | --- |
 | N0 | an `install_series` granted and admitted, or the line run at a root shell | N1 | |
 | N1, N2 | a frame written to the root program | N2, or N3 after the last and the end of input | |
-| N1, N2 | the caller goes away: the connection closes, the service cuts a frame out of its order or late, or the service stops | N0. The input ends, and the root program refuses `frame` | the old state |
+| N1, N2 | the caller goes away before the last frame is written: the connection closes, the service cuts a frame out of its order or late, or the service stops | N0. The input ends, and the root program answers the first refusal it had met, `frame` where it had met none | the old state |
+| N2 | the connection closes after the last frame is written and the input ended | N3. Nothing was cut, and the run goes on with no caller (section 2) | |
 | N1, N2, N3 | a judgment refuses: a frame, a digest, the bound, an entry, the agent | N0, once the input has ended | the old state |
 | N1, N2, N3 | the root program is killed, or the machine loses power | N0 | the old state: nothing was written |
 | N3 | every judgment passes | N4 | |
@@ -3147,9 +3153,12 @@ the operator contract's (section 8.8), and the harness's writes are
 - **W2. One write decides.** The install takes effect at the append of the manifest's
   line that names its save point, by the run in N6 or by the recovery of a file the
   run left. Before that line a load seats the old state, and after it the new.
-- **W3. Nothing is kept of a series that did not reach N4.** The service holds one
-  frame, and the root program holds the entries in memory and writes no file before
-  its locks. A cut series leaves nothing to remove and nothing to resume.
+- **W3. Nothing of a series' content is kept where it did not reach N4.** The service
+  holds one frame, and the root program holds the entries in memory. Before N4 it
+  takes neither the invocation lock nor the run lock, lays no copy of the prompt and
+  stands no run. A refused or cut series leaves what every refused act leaves, its
+  `admin.log` line and its queued act record (section 8), and nothing to remove or
+  resume.
 - **W4. An install is never resumed.** Every attempt starts at frame 1 and stands a
   run of its own.
 - **W5. The answer's digest is the run's.** `StateInstalled`'s `entries` is what the
@@ -3170,8 +3179,9 @@ the operator contract's (section 8.8), and the harness's writes are
 | Entries in a series | 0 to 8192 | fixed | 256 frames of 32 | `PromptRefused` `frame` |
 | Parts of one table | 2 to 8192 | fixed | the series' entries bound them, and no other number does | `PromptRefused` `entries` |
 | The nine tables' entries | in frame 1 | fixed | the `tables` ask's bound (judgment 5) | `PromptRefused` `entries` |
-| The first line, and each frame after what came before it | 30 seconds | fixed | section 4's bound on a frame, kept | `PromptRefused` `frame` |
-| The end of input | 150 seconds from the root program's start | fixed | the service's 120 seconds for a series, and 30 more | `PromptRefused` `frame` |
+| The first line | 30 seconds from the root program's start | fixed | section 4's bound on a frame, kept | `PromptRefused` `frame` |
+| Each frame after what came before it | 60 seconds | fixed | twice the 30 seconds the service lets a sender take between two frames | `PromptRefused` `frame` |
+| The end of input | 180 seconds from the root program's start | fixed | the service's 120 seconds for a series, its 30 to feed the last frame, and 30 more | `PromptRefused` `frame` |
 | The enter, with every entry's write and read | the load's bound, 900 seconds or the root's `load-bound-seconds` (section 2) | the machine's operator's | unchanged: at most 8192 writes and reads to a member in memory. The code act measures the widest series against it | the load's refusal |
 | The leave | 150 seconds, and 120 for the save point's answer (`weaver-harness-Spec` section 6.1) | fixed | unchanged. The code act measures the largest store against it | the leave's refusal |
 | The save point | at most 1 GiB (section 6) | fixed | unchanged | the leave's refusal |
@@ -3182,8 +3192,8 @@ the operator contract's (section 8.8), and the harness's writes are
 own, which is a planning figure. The default of 33554432 bytes holds that about twice.
 **A library of 40 MB of text is about 44 MB of frames**, past the default: the
 machine's operator writes that agent's `install-bound-bytes` as 67108864, the top,
-which holds it about one and a half times, and reads the two tables below at 44 MB
-before doing so. A library past the top is not installed by this section.
+which holds it about one and a half times, and reads the memory and disk figures
+below at 44 MB before doing so. A library past the top is not installed by this section.
 
 **Memory is planned, not enforced by this crate.** No bound of this Spec refuses an
 install for the memory it will take. The figures are planning figures, for an install
@@ -3239,7 +3249,9 @@ already stands:
    seconds the queued records are forfeited, the leave is refused
    `DescriptorsUnusable`, and nothing is published by the run (operator contract
    section 8.5.5, an unload under `hold`). The save point stays in the room, and the
-   load that follows Weaver Web's return publishes it as recovered. **So the install
+   first `load`, `unload` or `install-state` after it publishes it as recovered,
+   before it asks for the intake and so whether or not Weaver Web has returned. **So
+   the install
    can become the state, whole, while the record lacks the forfeited lines**, which is
    the loss that section already states for any run. Where the lines do not fit the
    queue, a submit waits, the enter passes the load's bound, and the run is rolled back
@@ -3282,8 +3294,10 @@ carries the nine tables alone in one frame.
 **What the code act owes**, each a behaviour with a test that fails when the property
 is removed (`weaver-agent-PRD` section 11):
 
-- A series cut after any frame writes no file and takes no lock, watched by a
-  perturbation that lays or locks before the end of input.
+- A series cut after any frame lays no copy of the prompt, takes neither the
+  invocation lock nor the run lock and stands no run, and leaves its `admin.log` line
+  and its act record alone, watched by a perturbation that lays or locks before the
+  end of input.
 - A refusal met in frame 1 is answered after the last frame's last byte, and never
   before.
 - A series whose entries' digest or count is not the first line's refuses `digest`
