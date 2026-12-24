@@ -1302,8 +1302,10 @@ new `instance`. The ask runs no root line, and no grant names it.
   it waits for a run whose worker has closed (section 8.2), and the start step refuses
   the load `DescriptorsUnusable` naming `busy`. Weaver Web therefore sees loads of that
   agent refused until it takes lines. Once it has, the feed's `end` says `closed` with
-  no `unload` before it, and a load proceeds and resets `NoCleanUnload` to the latest
-  save point published before (`weaver-admin-Spec` section 3), since the marker stayed
+  no `unload` before it, and a load proceeds. It first publishes as recovered the save
+  point the leave took, where it stands finished in the state member's room
+  (`weaver-admin-Spec` section 6), then resets `NoCleanUnload` to the latest save
+  point published (`weaver-admin-Spec` section 3), since the marker stayed
   `Open`. A load then can still meet `buffer_full` where the lines taken left no room
   for the run's own lines (section 8.5.2), until more are taken. **`mark_gap` is the
   setting that lets an unload finish while Weaver Web is away:** set before the unload,
@@ -1422,7 +1424,7 @@ service:
 | An `install_prompt`'s, a `seed_state`'s, a `lay_schema`'s, an `install_state`'s or an `install_tables`'s bytes | 10 seconds from its line | `refused` `ask_malformed`, closed, nothing started |
 | An `install_series`'s frames (section 8.20) | 1 to 256, each of 1 to 262144 bytes with its sha256, and 1 to 67108864 bytes in all | a line or a frame outside it is `refused` `ask_malformed`, closed |
 | An `install_series`'s entries | at most 8192 in all, and at most 32 in one frame | a line that names more is `refused` `ask_malformed`, closed. A frame that holds more than 32 is the root program's refusal, `PromptRefused` naming `entries`, answered `ran` |
-| The bytes of an install in force for an agent | the agent's `install-bound-bytes`, 262144 to 67108864, and 33554432 where the operator has set none (`weaver-admin-Spec` section 4.1) | the root program refuses a series past it `PromptRefused` naming `bound`, answered `ran`, nothing written |
+| The bytes of an install in force for an agent | the agent's `install-bound-bytes`, 262144 to 67108864, and 33554432 where the operator has set none (`weaver-admin-Spec` section 4.1) | the root program refuses a series past it `PromptRefused` naming `bound`, answered `ran`, nothing written. A key that does not read or is out of that range refuses a series `ConfigInvalid` naming `install-bound-bytes` |
 | A frame's line in an open series | 10 seconds from `started`, or from the `fed` before it | `refused` `ask_malformed`, closed. The input ends, and the run goes on to its refusal |
 | A frame's bytes in an open series | 10 seconds from its line | `refused` `ask_malformed`, closed. The input ends, and the run goes on to its refusal |
 | A series, from `started` to its last frame's last byte | 120 seconds | `refused` `ask_malformed`, closed. The input ends, and the run goes on to its refusal |
@@ -1521,6 +1523,7 @@ the M events.
 | K12 | C: any other line: a frame's line out of order, of another shape, or one whose `length` passes what the series' `bytes` leave or, on the last frame, leaves them short | K9, `refused` `ask_malformed`. The input ends, and the run goes on to its end |
 | K12 | V: 10 seconds pass from `started`, or from the last `fed`, with no frame's line | K9, `refused` `ask_malformed`. The input ends, and the run goes on to its end |
 | K13 | C: the last of the frame's bytes | the service writes the frame's line and its bytes to the root program's standard input. Once they are written whole: `fed` naming the frame, and K12, or K5 after the series' last frame, the input ended there |
+| K13 | C: bytes after the frame's last, before its `fed` | no change. The service reads nothing from the connector between a frame's last byte and its `fed`: the bytes wait, and are read in K12 as the next line |
 | K13 | V: 10 seconds pass from the frame's line before its last byte | K9, `refused` `ask_malformed`. The input ends, and the run goes on to its end |
 | K13 | V: the root program does not take the frame within 30 seconds | K9, closed. The input ends, and the run goes on to its end |
 | K12, K13 | V: 120 seconds pass from `started` before the last frame's last byte | K9, `refused` `ask_malformed`. The input ends, and the run goes on to its end |
@@ -3308,7 +3311,9 @@ sends, names it on the ask, and reads the same value back in the answer.
    `{"fed":{"n":1}}`.
 5. **The connector sends the next frame only after the `fed` before it**, its line
    within 10 seconds of that `fed`, until the frame numbered `frames` is fed. The
-   service then ends the root program's input.
+   service then ends the root program's input. The service reads nothing from the
+   connector between a frame's last byte and its `fed`, so bytes sent sooner wait and
+   are read as the next line once the `fed` is sent.
 6. **The final line follows the last `fed`**: `ran` or `fault`, as for every verb ask
    (section 8.4). The run's time is in it (section 8.15).
 
@@ -3422,7 +3427,8 @@ lines, and the root program's travel inside `ran` at exit 1 (section 8.8, S8):
 | `refused` `busy`, naming a run | another run of the agent stands | nothing ran. The connection stands | waits for that run's end, by a `run` ask, and asks again |
 | `refused` `not_started` | sudo did not start, or the series' line could not be written | nothing ran. The connection stands | asks again, and tells the operator where it repeats |
 | `refused` `ask_malformed` after `started` | a frame's line was out of order or out of shape, or a frame, or the series, came late | the input was cut, and the connection is closed. The run ends with `PromptRefused` naming `frame`. State is as it was | opens a connection, asks `run` until the run is `ended`, and sends the whole series again |
-| the connection closed with no line, after `started` | the service did not write a frame to the root program within 30 seconds, could not send within 10, or stopped | as the row above. Under a new `instance` no run is kept (section 8.4) | as the row above, and reads `show` where the `instance` is new |
+| the connection closed with no line, after `started` and before the last `fed` | the service did not write a frame to the root program within 30 seconds, could not send within 10, or stopped | as the row above. Under a new `instance` no run is kept (section 8.4) | as the row above, and reads `show` where the `instance` is new |
+| the connection closed with no line, after the last `fed` | the service could not send within 10 seconds, or stopped | not known from the close. The series was fed whole, and the run went on: it may have refused, published, or left its save point to be recovered | never sends the series again on the close alone. It opens a connection and asks `run` until the run is `ended`, and reads that final line. Under a new `instance` it reads `show` and `save_points`, and `prompt`, whose `sha256` tells the new state from the old where the prompt changed |
 | `ran` or `fault`, then the connection closed, before the last `fed` | the root program ended before the series did: it was ended, or its own wait for its input ran out | nothing was written: a root program reading its input holds no lock | reads `show`, and sends the whole series again |
 | `ran`, `PromptRefused` naming `frame` | the series is not the one the ask named: a frame's line, a frame missing, the lengths not summing to `bytes`, a frame's object out of its shape, or the input cut or late | nothing written | has a defect or was cut. It sends the whole series again once |
 | `ran`, `PromptRefused` naming `digest` | a frame's bytes do not digest to its line's `sha256`, or the entries received are not `entries.count` of them digesting to `entries.sha256` | nothing written | computes the digests again by this section and sends the whole series again. A second such refusal is a defect in its canonical form |
@@ -3431,7 +3437,7 @@ lines, and the root program's travel inside `ran` at exit 1 (section 8.8, S8):
 | `ran`, `PromptRefused` naming `identity` | the prompt cannot be seated (`weaver-admin-Spec` section 4) | nothing written | corrects the prompt |
 | `ran`, `PromptRefused` naming `bound` | `bytes` is past the agent's bound. The refusal names it, as in `{"kind":"prompt_refused","cause":"bound","bound":33554432}` | nothing written | sends nothing again as it is. It shows the bound in force and the install's size, and the operator raises `install-bound-bytes` or the person installs less |
 | `ran`, `TablesRefused` | a row fails a check of section 8.16 | nothing written | corrects the rows |
-| `ran`, `ConfigInvalid` | the declaration or the laid schema does not judge (section 8.16) | nothing written | lays the schema first, or shows the declaration's fault |
+| `ran`, `ConfigInvalid` | the declaration or the laid schema does not judge (section 8.16), or, naming `install-bound-bytes`, the operator's key for the bound does not read or is out of its range | nothing written | lays the schema first, or shows the declaration's fault. Where it names `install-bound-bytes` it changes nothing and shows that the appliance's operator corrects the key |
 | `ran`, `AgentRunning` | the agent is loaded | nothing written | unloads first. An install is answered only while the agent is down |
 | `ran`, `InvocationInFlight` | another command holds the agent | nothing written | asks again once that command ends |
 | `ran`, any other refusal | the `Seeding` run refused at its load or its leave, as a load's or an unload's would read | the old state, or, where the run had taken its save point, the new state whole once a later verb recovers it (below) | shows the install as not known, never as refused content, and reads `save_points` and the next load's trace |
@@ -3451,7 +3457,11 @@ nothing to resume, and the sender always sends a series again from frame 1:
 - **The machine loses power** while frames cross: nothing was written, and the agent
   starts with the state it had.
 - **After the last `fed`** the run goes on whatever becomes of the connection, as
-  every run does (section 8.4), and its outcome is `ended` in a `run` answer.
+  every run does (section 8.4), and its outcome is `ended` in a `run` answer. A
+  service that stops then ends the run's sink, as it ends every loaded agent's
+  (section 8.5.5): the run publishes nothing, and the state is the old one, or the
+  new one whole where the run had taken its save point, once a later verb recovers
+  it (below).
 
 **All of it or none.** An agent's load seats a published save point. A series' run
 publishes one save point, taken only after every entry of the series was written and
