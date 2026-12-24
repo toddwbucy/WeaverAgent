@@ -880,6 +880,51 @@ fn an_entry_naming_a_declared_table_is_judged_as_its_rows() {
     );
 }
 
+/// **No install fills a rule's table** (`state-management-spec-16` TF-ROW,
+/// `weaver-admin-operator-contract` section 8.16): an entry whose key names
+/// one refuses `PromptRefused` naming `entries`, holding rows, no row or
+/// rows in the rule's own shape, and so does a part of one, a table beside it
+/// no rule names landing as before. Perturbation: drop the rule's arm, and
+/// the empty table passes.
+#[test]
+fn an_entry_for_a_rules_table_or_its_part_is_refused() {
+    let mut inventory = schema_inventory();
+    inventory.schema = Some(
+        weaver_types::parse_schema(include_bytes!(
+            "../../../weaver-types/tests/fixtures/schema-one-rule.toml"
+        ))
+        .expect("the rule's schema parses"),
+    );
+    let judge = |key: &str, spelling: &str| {
+        judge_table_entries(
+            &inventory,
+            Some(&StateEntries::of(vec![
+                weaver_types::write_grammar::SeedEntry {
+                    key: key.into(),
+                    spelling: spelling.into(),
+                },
+            ])),
+            InstallWord::InstallState,
+            || Ok(principal()),
+        )
+    };
+    let refused = Err(LifecycleRefusal::PromptRefused {
+        cause: PromptInput::Entries,
+    });
+    let row = r#"[{"id":1,"event_run":"r","event_sequence":"4","origin":"filter"}]"#;
+    for (key, spelling) in [
+        ("seen", "[]"),
+        ("seen", row),
+        ("seen", r#"{"parts":2,"rows":[]}"#),
+        ("seen.2", "[]"),
+        ("seen.02", "[]"),
+    ] {
+        assert_eq!(judge(key, spelling), refused, "{key} {spelling}");
+    }
+    assert_eq!(judge("notes", r#"[{"k":"a"}]"#), Ok(()));
+    assert_eq!(judge("unseen", "[]"), Ok(()), "a key naming no table");
+}
+
 /// **A table crosses as parts** (Spec section 4, step 2, the operator's
 /// ruling of 2026-12-14): the table's name is its first part and its name,
 /// a `.` and a number from 2 a further part, each after the one before it,

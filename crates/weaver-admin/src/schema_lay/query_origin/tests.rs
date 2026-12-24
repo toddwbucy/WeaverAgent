@@ -69,6 +69,36 @@ fn the_reading_answers_the_probes_and_agrees_but_for_the_named_gaps() {
     }
 }
 
+/// **A rule's table is read as an append's is** (`state-management-spec-16`
+/// TF-ROW): a query of one that selects no `origin` is refused by its place,
+/// where the schema lays no append at all, and one that selects it, or reads
+/// a table no rule names, is admitted. Perturbation: build the list from the
+/// appends alone, and the first query passes.
+#[test]
+fn a_query_of_a_rules_table_selects_its_origin() {
+    const RULED: &str =
+        include_str!("../../../../weaver-types/tests/fixtures/schema-one-rule.toml");
+    let hiding = |statements: &[&str]| {
+        let queries: String = statements
+            .iter()
+            .enumerate()
+            .map(|(at, sql)| format!("[[query]]\nname = \"q{at}\"\nsql = \"{sql}\"\n"))
+            .collect();
+        let source = format!("{RULED}\n{queries}");
+        query_hiding_origin(&weaver_types::parse_schema(source.as_bytes()).expect("parses"))
+    };
+    assert_eq!(hiding(&["SELECT request FROM seen"]), Some(0));
+    assert_eq!(
+        hiding(&[
+            "SELECT request, origin FROM seen",
+            "SELECT k FROM notes",
+            "SELECT count(*) FROM seen"
+        ]),
+        Some(2)
+    );
+    assert_eq!(hiding(&["SELECT * FROM seen", "SELECT k FROM notes"]), None);
+}
+
 /// **The tokens**: a word lowercased, a quoted identifier in each of its
 /// three quotings keeping its mark and its whole text, a string literal as
 /// one `'`, comments dropped and every other mark its own token.
