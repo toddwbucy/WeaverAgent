@@ -556,7 +556,11 @@ opener whole and answers `restored` with `rule-refused: <name>` (section 4). **T
 rules' tables are bounded together**, `RULE_TABLES_BOUND`, 268435456 bytes of copied
 values' spellings across every rule's table: the member sums them from the restored
 rows at open and by each row it lands, and refuses a row that would pass the sum,
-`tables-full` (section 4), so the rules' rows cannot exhaust the member's memory. A
+`tables-full` (section 4), so the rules' rows cannot exhaust the member's memory. **The
+sum measures each value as its column holds it**, spelled as JSON, at the landing and at
+open alike, so a save point and its restore stand the same sum: a decimal string landed
+in an `integer` column counts its digits and not its quotes, which the column no longer
+holds. A `NULL`, the key and the three filled columns count nothing. A
 rule's row is held as an appended row is, by the save point, and one landed since the latest
 save point is lost on an unclean stop, and the rebuild below does not restore it in
 this act. A rule's rows are a function of the record's lines and the laid schema, so the
