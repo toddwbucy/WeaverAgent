@@ -2007,11 +2007,23 @@ earlier ask. From an answer it authors one turnless `state.filtered`
 number it named, the gap's included, once the recorder accepts that record. An answer
 with nothing new authors nothing. Where no answer comes, or the state seam is dead, it
 authors `state.filtered` with `unanswered` true and keeps `acknowledged`, so nothing the
-member holds is lost. **Where the recorder's tee has detached**, the next
-`state.filtered` carries `tee_lost_at`, the first sequence the tee did not carry, and
-this crate sends no further `filtered` ask in the load, since no later line reaches a
-rule. The ask runs between turns, so no turn waits on a rule, and it reads no table and
-judges no row: the rules are the member's.
+member holds is lost. **A missed `filtered` answer retires nothing**, unlike a missed
+`query` or `append`, since its number tells a late one from the next: the seam settles
+before its next ask as it does after a missed save-point leg (section 6), and a
+`filtered` answer that arrives while any other ask is awaited is dropped and said, and
+the wait goes on inside that ask's own bound. A send that fails, or a line that is
+neither an answer of this ask nor a late one, is the dead peer, as for every ask.
+**Where the recorder's tee has detached**, the next `state.filtered` carries
+`tee_lost_at`, the first sequence the tee did not carry, and this crate sends no further
+`filtered` ask in the load, since no later line reaches a rule. A detachment met as the
+ask's own record crossed the tee is recorded at once, in a `state.filtered` of its own,
+since a leave has no later one. **Every leave asks**, a forced one and a load's rollback
+included, after the gate is lowered and the loop stopped. An unwind that ends service
+with no leave directed asks nothing, and so does a run that stood no tee, where no
+member runs a rule. **In a leave the record waits on room**: where the queue holds only
+the slots `unload` keeps, the leave neither asks nor authors it, as it leaves out its
+other optional records. The ask runs between turns, so no turn waits on a rule, and it
+reads no table and judges no row: the rules are the member's.
 
 ## 5. Prompt assembly's deterministic floor
 
@@ -3067,10 +3079,11 @@ dropped and said while the wait goes on inside the bound, so a
 member whose every snapshot outruns the bound never leaves the retry one answer behind,
 which a longer bound would not close, the race being one of order and not of time.
 **A snapshot-protocol frame is never another ask's answer**: one that lands past the
-drain while any other ask is awaited, `recall`, `grants`, `shape`, `identity`, `replay`
-or `restored`, is dropped and said and the wait goes on inside that ask's own
-bound, so a late save-point frame never misses the next ask and never retires the seam;
-only a line that is neither the awaited answer nor such a frame misses it. A
+drain while any other ask is awaited, `recall`, `grants`, `shape`, `identity`, `replay`,
+`restored`, `read`, `query` or `filtered`, is dropped and said and the wait goes on
+inside that ask's own bound, so a late save-point frame never misses the next ask and
+never retires the seam. A late `filtered` answer is dropped the same way (section 4).
+Only a line that is neither the awaited answer nor such a frame misses it. A
 late finished answer's file stands in the room unrecorded and is published as recovered
 at the next publication, the leave's at the latest. A missed write, the ask itself unsent, is the dead peer as every send failure is.
 **A save point on demand

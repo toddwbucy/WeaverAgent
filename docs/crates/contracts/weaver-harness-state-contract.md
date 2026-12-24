@@ -586,7 +586,9 @@ once in a leave**, while the tee stands, drops an answer whose ordinal is not it
 and authors one `state.filtered` of what is new in it (`weaver-harness-Spec` section 4,
 `weaver-trace-Spec` section 3). It awaits the answer inside two seconds, as it awaits
 `query`, and the next frame waits that long at most. A missed answer is recorded as
-`unanswered`, and nothing is dropped, so the next answer carries it. No turn waits on a
+`unanswered`, and nothing is dropped, so the next answer carries it. **It retires
+nothing**: the harness asks again after the next turn, and tells a late answer by its
+ordinal (`weaver-harness-Spec` section 4). No turn waits on a
 rule: the rules run as the member lands the line, and the ask runs between turns. The
 state table of one ask is `state-management-spec-16` TF-RECORD's.
 
@@ -742,7 +744,9 @@ turn without the fact, and no retry follows on this standing of the channel. A m
 ask is dropped by the custodian without an answer, which the harness's bound converts
 into the same missing-answer outcome, and a malformed answer is dropped by the harness
 to the same effect. In every one of these the record remains whole and the next load's
-channel asks again against holdings that never moved. The `identity` ask of section 2 at
+channel asks again against holdings that never moved. The `filtered` ask is retried on
+the same standing (section 2), its answer carrying the ordinal that tells a late one.
+The `identity` ask of section 2 at
 a diagnostic load is the stated exception, ruled 2026-09-04 and narrowed 2026-10-02: its
 miss refuses the enter rather than costing an answer, the turn it would cost being every
 turn of the replay. The `restored` ask at a serving enter is the second, ruled
