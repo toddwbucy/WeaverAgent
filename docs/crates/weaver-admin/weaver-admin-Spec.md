@@ -3093,7 +3093,10 @@ program to take the last frame, and 30 more for the start.
    are then laid by one frame of at most 262144 bytes whatever the series holds, which
    is what a serving load's read of them is bounded by (`weaver-state-Spec` section
    4, the `tables` ask). The enter is rendered at its widest with the `entries`
-   member's count at 8192.
+   member's count at 8192. **The agent's name and the declaration's `session`, as JSON
+   spells it, are at most 640 bytes together**, or the series refuses `ConfigInvalid`
+   naming `session`: every line of the run carries both, and the operator contract's
+   section 8.20 counts them so. No other verb and no one-frame form judges it.
 
 **From there the run is section 4's**, steps 3 to 7, with these differences alone:
 
@@ -3147,6 +3150,7 @@ the operator contract's (section 8.8), and the harness's writes are
 | N1, N2, N3 | the root program is killed, or the machine loses power | N0 | the old state: nothing was written |
 | N3 | every judgment passes | N4 | |
 | N3 | the agent is loaded, or another command holds it | N0, `AgentRunning` or `InvocationInFlight` | the old state |
+| N4 | the service refuses the run's intake, `buffer_short` or any word that refuses a load's (section 5), before the marker is written and before a worker is forked | N0, `DescriptorsUnusable`, the agent down as it was | the old state |
 | N4 | every entry reads back | N5 | |
 | N4 | an entry does not read back, a part's row is refused by its table, the recorder refuses a write, or the enter passes its bound | N0, the run rolled back and its refusal answered (section 3) | the old state: the member answers no `snapshot` after a refused part (`weaver-state-Spec` section 4) |
 | N4, N5 | the run dies, the service stops, which ends the run's sink, or the machine loses power | N0, the marker left `Open` | the old state, the load recording `NoCleanUnload` |
@@ -3191,7 +3195,7 @@ the operator contract's (section 8.8), and the harness's writes are
 | An entry's spelling, a table's part among them | at most 61440 bytes, so a row's at most 61438 | fixed | the tee's socket (`weaver-harness-loop-contract` section 2.2) | `PromptRefused` `entries` |
 | Frames in a series | 1 to 256 | fixed | with the frame's bound it is the series' top in bytes | `PromptRefused` `frame` |
 | Bytes in a series, the frames' lengths summed | 1 to 67108864 | fixed | 256 frames of 262144. It keeps the worker's lines of one install inside the feed's largest buffer, and the member's holding of it and one save point far inside the save point's 1 GiB | `PromptRefused` `frame` |
-| Bytes of an install in force for an agent | `install-bound-bytes`, 262144 to 67108864, and 33554432 where the root names none | the machine's operator's, for each agent (section 9) | what a loaded agent holds in memory and every save point holds on disk is the machine's to spend (below) | `PromptRefused` `bound`, naming the bound |
+| Bytes of an install in force for an agent | `install-bound-bytes`, 262144 to 67108864, and 33554432 where the root names none | the machine's operator's, for each agent (section 9) | what a loaded agent holds in memory and every save point holds on disk is the machine's to spend (below). **Raised past 56623104, 54 MiB, the trace buffer is raised with it** (below) | `PromptRefused` `bound`, naming the bound |
 | Entries in a series | 0 to 8192 | fixed | 256 frames of 32 | `PromptRefused` `frame` |
 | Parts of one table | 2 to 8192 | fixed | the series' entries bound them, and no other number does | `PromptRefused` `entries` |
 | The nine tables' entries | in frame 1 | fixed | the `tables` ask's bound (judgment 5) | `PromptRefused` `entries` |
@@ -3202,6 +3206,29 @@ the operator contract's (section 8.8), and the harness's writes are
 | The leave | 150 seconds, and 120 for the save point's answer (`weaver-harness-Spec` section 6.1) | fixed | unchanged. The code act measures the largest store against it | the leave's refusal |
 | The save point | at most 1 GiB (section 6) | fixed | unchanged | the leave's refusal |
 | Free space to publish | the save point's size and 64 MiB (section 6) | fixed | unchanged | the publication deferred |
+
+**A larger bound may need a larger trace buffer.** Under `hold` an install needs its
+bytes and up to 10 MiB more of the agent's buffer (operator contract section 8.20,
+`needs`), and the buffer is 64 MiB where nobody has set it. So the default bound of
+33554432 bytes always fits an empty default buffer, needing at most 42 MiB, a bound past
+56623104 bytes, 54 MiB, may not, and **an install at the fixed top never does: it needs
+77594624 bytes, 74 MiB**. The machine's operator who raises `install-bound-bytes` past
+54 MiB therefore raises the service's `--trace-buffer` with it (section 1), to the bound
+and 10 MiB and what the agent's untaken lines may hold beside it. 134217728, 128 MiB,
+holds any install with 54 MiB to spare. It is set in a drop-in of the service's unit,
+`weaver-admin.service.d/trace-buffer.conf` beside the unit's own file, which the scripts
+that lay the stack write anew:
+
+```ini
+[Service]
+ExecStart=
+ExecStart=<prefix>/bin/weaver-admin-service --trace-buffer 134217728
+```
+
+Then `systemctl daemon-reload` and a restart of the service, with no agent loaded, since
+a restart ends every run (section 5, its stop). Weaver Web, where it set the agent a
+`buffer`, raises that too. The ceiling is each agent's, so the memory it may take is the
+ceiling for every agent whose lines are untaken.
 
 **The corpus measured** is a documentation table built from a Python tree: one row for
 each of 85,475 documented names of 169 packages, and a second table of one row a
@@ -3290,8 +3317,9 @@ already stands:
 
 1. **The recorder's queue** holds 1023 records before a submit waits
    (`weaver-trace-Spec` section 6). A series of more than 768 entries can cross the
-   queue's high-water mark, and the harness then authors its pressure `fault`, naming
-   `RecorderCommitPressure`, which reports a full queue and refuses and loses nothing
+   queue's high-water mark. The harness reads the queue once in a `Seeding` run, at the
+   leave, and authors at most one pressure `fault` there, naming
+   `RecorderCommitPressure`, which reports a deep queue and refuses and loses nothing
    (`weaver-harness-Spec` section 4). In a `Seeding` run it is no alarm. The corpus's
    690 stay under it.
 2. **The tee** is not the trace's path out: each write is read back from the member
@@ -3299,57 +3327,42 @@ already stands:
 3. **The service's buffer for the agent** takes the lines until it is full. A `Seeding`
    run has no turn, so `hold` stops nothing in it, and the room that counts is the
    buffer's whole size above the lines not yet taken. **Under `hold` the service judges
-   that room at the ask, before `started`**, on the review of 2026-12-24: a series needs
-   its `bytes` and 1 KiB for each of its entries, and where the size set for the agent's
-   next run less the bytes held is under that, the ask is refused `buffer_short` and no
-   run stands (operator contract section 8.20). The corpus needs 42,648,548 bytes, which
-   an empty buffer of the default 64 MiB holds with 24.5 MB to spare, and an install at
-   the default bound needs at most 40 MiB. **An install at the fixed top is never taken
-   under `hold` at the default ceiling**, not even by an empty buffer: it needs 67108864
-   bytes and 1 KiB for each entry, 72 MiB at 8192 entries. For it the machine's operator
-   raises the service's `--trace-buffer` (section 1) to 72 MiB and what the agent's
-   untaken lines may hold beside it, in a drop-in of the service's unit, since the
-   scripts that lay the stack write the unit's own file anew, and Weaver Web, where it
-   set the agent a size, raises that too.
-4. **Past a full buffer, under `hold`**, the service stops reading the worker. With the
-   room judged, the entries' lines fit, and the leave's drain waits on the service's
-   reading alone, never on Weaver Web. **The judgment does not reach five cases**, each
-   of which can still fill the buffer:
-   - **The run's other lines.** Its `load`, `save_point` and `unload` are small, and the
-     prompt is among the `bytes`, but the enter may hand up to 256 queued act records of
-     up to 4096 bytes each (section 8), about 1.2 MB with their envelopes. They fit in
-     what 1 KiB leaves over a line's own envelope, except where the backlog is long and
-     the entries are few.
-   - **A room that falls after the ask.** The size is fixed where the run's intake
-     opens, after the frames have crossed, so a `trace_full` that lowers `buffer`
-     meanwhile lowers it for this run, and a run that ended with lines the service had
-     not read yet puts them in the buffer meanwhile.
-   - **A change from `mark_gap` to `hold` after the ask**, which was not judged.
-   - **An install the service does not judge**: a series run at a root shell, and every
-     one-frame form.
-   - **Names so long that a line's envelope passes 1 KiB.**
-
-   In each, where the lines still to come fit the recorder's queue, the enter finishes,
-   the save point is taken, and the leave's drain waits for Weaver Web. Past the leave's
-   150 seconds the queued records are forfeited, the leave is refused
-   `DescriptorsUnusable`, and nothing is published by the run (operator contract section
-   8.5.5, an unload under `hold`). The save point stays in the room, and the first
-   `load`, `unload` or `install-state` after it publishes it as recovered, before it
-   asks for the intake and so whether or not Weaver Web has returned. **So in these five
-   an install can still become the state, whole, after a refusal, while the record lacks
-   the forfeited lines**, which is the loss that section states for any run. Where the
-   lines do not fit the queue, a submit waits, the enter passes the load's bound, and
-   the run is rolled back with nothing kept.
-5. **Under `mark_gap`** the room is not judged. The lines that do not fit are dropped
+   that room twice**, on the review of 2026-12-24: at the ask, before `started`, and at
+   the run's intake, before an entry is written (section 5). Each compares the room with
+   the operator contract's `needs` (its section 8.20, the one place the formula stands),
+   and refuses `buffer_short`. The corpus needs 44,745,700 bytes, which an empty buffer
+   of the default 64 MiB holds with 22.4 MB to spare. **An install at the fixed top is
+   never taken under `hold` at the default ceiling**, not even by an empty buffer (the
+   bounds, above).
+4. **With the room judged at the intake, the buffer does not fill in the run.** The
+   size is fixed at that step, a change of the setting waits for the run's `end`
+   (operator contract section 8.5.4), one run of an agent stands at a time, and `needs`
+   counts every line the run may write. So the service reads every line, and the leave's
+   drain waits on that reading alone, never on Weaver Web.
+5. **What is still left**, each a way an install can become the state, whole, after a
+   refusal or with no answer, while the record lacks lines. Each needs a save point the
+   run had taken, which the first `load`, `unload` or `install-state` after it publishes
+   as recovered:
+   - **A one-frame install**, `install-state`'s prompt form or state form or
+     `install-tables`, whose room nothing judges: they stand as before the series. Past
+     a full buffer the leave's drain waits for Weaver Web, and past its 150 seconds the
+     queued records are forfeited and the leave is refused `DescriptorsUnusable`
+     (operator contract section 8.5.5, an unload under `hold`). Such a run writes at
+     most 256 KiB of entries beside its other lines, so it meets this only where the
+     untaken lines nearly fill the buffer already.
+   - **A stop after the save point**: the worker killed, the service stopped or dead, or
+     the machine's power lost. The lines not yet taken, or not yet written, are lost, as
+     for every run (operator contract section 8.5.5).
+   - **A machine so starved that the service does not read the queue's last lines within
+     the leave's 150 seconds**: the drain passes its deadline and forfeits them, with
+     room to spare in the buffer.
+6. **Under `mark_gap`** the room is not judged. The lines that do not fit are dropped
    and counted by a `gap`, and the install finishes and is answered `StateInstalled`:
    the record is short, and says so.
-6. **A service that stops, or a machine that loses power**, loses the lines not yet
-   taken, as for every run (operator contract section 8.5.5), also where the run had
-   taken its save point and a later verb recovers it.
 
 So the record holds an install's every part wherever Weaver Web takes lines while the
 install runs, or the buffer has room for it, and under `hold` the service sees to the
-second before it starts a series.
+second before a series writes an entry.
 
 **Spec gap, for the operator's ruling: a part on the trace as its digest and its
 length.** It is not specified here, and nothing in this section depends on it. The
@@ -3417,6 +3430,25 @@ is removed (`weaver-agent-PRD` section 11):
   no line held
   (`under_hold_a_series_past_the_buffers_room_is_refused_before_started`). The
   perturbations drop the judgment, and judge the size with no regard to the lines held.
+- `needs` is one function, the operator contract's formula, at the ask and at the intake
+  (`a_series_needs_the_same_room_at_the_ask_and_at_the_intake`), and a run with 256 act
+  records of the most bytes a handing holds, the widest names and the widest entries
+  writes no more than it (`the_widest_run_of_a_series_writes_no_more_than_it_needs`).
+  The perturbations drop the 2097152, and the 1024.
+- An intake that names a series past the room is refused `buffer_short` with no worker
+  forked, no marker written and no save point taken, after a `buffer` lowered since the
+  ask, after a change to `hold` since the ask, and for a series at a root shell
+  (`a_series_intake_past_the_room_is_refused_before_an_entry_is_written`). The
+  perturbation leaves `series` out of the opening. Every other run's opening line is
+  version 11's, byte for byte (`a_plain_loads_intake_is_opened_as_before`).
+- While a series' run stands, a `trace_full` that changes `on_full` is refused `busy`
+  and changes nothing, one that lowers `buffer` is answered and leaves the run's size,
+  and one beside a plain load changes the setting at once
+  (`the_setting_waits_for_the_end_of_a_series`). The perturbation lets the change
+  through.
+- A series for an agent whose name and session pass 640 bytes refuses `ConfigInvalid`
+  naming `session` before any lock, one of exactly 640 is taken, and a load of the first
+  agent is not refused for it (`a_series_whose_names_pass_the_bound_is_refused`).
 - A refused series whose run left a finished save point in the room names the file on
   standard error, the leave refused after the save point included
   (`a_refused_install_names_the_save_point_it_left`), and each other refusal of the run
@@ -3499,12 +3531,23 @@ lock, before it forks the worker:
 2. It sends the opening line, `{"weaver_admin":{"version":11,"purpose":"intake",
    "agent":"<agent>"}}`, and reads the service's answer within 10 seconds. The answer is
    `{"open":{"version":11,"instance":"<16 hex>"}}`, or a `refused` line, which refuses
-   the load `DescriptorsUnusable` naming the service's word. The service answers
-   `refused` `busy` where an intake of the agent already stands, since one run of an
-   agent stands at a time, after waiting up to 5 seconds for one whose worker has
-   closed to end, as an unload's has, `stopping` where the service is stopping, and `buffer_full`
-   where the agent's buffer has no room for the run's own lines
-   (`weaver-admin-operator-contract` section 8.5.2).
+   the load `DescriptorsUnusable` naming the service's word. **A series' run alone opens
+   at version 12 and names the series**,
+   `{"weaver_admin":{"version":12,"purpose":"intake","agent":"<agent>",
+   "series":{"bytes":B,"entries":N}}}`, `B` and `N` its first line's (section 4.1), and
+   the answer names version 12. Every other run sends the line above, unchanged, and
+   meets none of what follows for a series. The service answers `refused` `busy` where
+   an intake of the agent already stands, since one run of an agent stands at a time,
+   after waiting up to 5 seconds for one whose worker has closed to end, as an unload's
+   has, `stopping` where the service is stopping, and `buffer_full` where the agent's
+   buffer has no room for the run's own lines (`weaver-admin-operator-contract` section
+   8.5.2). To an opening that names a series it answers `buffer_short` after those
+   three, where the setting is `hold` and the room is less than the series needs (the
+   same contract's section 8.20), judged in the step that fixes the run's size. Any
+   refused intake comes before the marker is written, before the channels' conversations
+   are emptied and before anything forks, so the agent is down as it was, and what the
+   room held has been published as at any load. The refusal's standard error names the
+   word, for `buffer_short` its four numbers, and that nothing new is published.
 3. On `open`, the service writes the run's `run` line into the agent's feed, and the
    start step hands the connected socket to the worker, as the record's sink, by the
    same descriptor passing that `weaver-admin-harness-contract` section 5 names. Its own
@@ -3550,11 +3593,12 @@ to: admin-sink-path-dies-at-open-site
   fall to half, and stops reading the worker when the buffer is full. Under `mark_gap`
   it never sends `hold` and drops what does not fit, counting it. Where an agent's
   buffer is past the mark when a run's intake opens under the `hold` setting, it sends
-  `hold` at once. Under `hold` it refuses an `install_series` whose lines the buffer has
-  no room for, `buffer_short`, before a run stands (section 4.1). Its own lines count in
-  the buffer, in a room of 64 KiB above the size, and a run's intake opens only where
-  the run's own lines fit it (`weaver-admin-operator-contract` section 8.5.2). It holds
-  a setting and a size only for an agent whose root stands under the base, and refuses a
+  `hold` at once. Under `hold` it refuses a series whose lines the buffer has no room
+  for, `buffer_short`, at the ask and at the run's intake, and while that run stands it
+  refuses a change of the setting `busy` (section 4.1). Its own lines count in the
+  buffer, in a room of 64 KiB above the size, and a run's intake opens only where the
+  run's own lines fit it (`weaver-admin-operator-contract` section 8.5.2). It holds a
+  setting and a size only for an agent whose root stands under the base, and refuses a
   `trace_full` for any other name `agent_unknown` (section 8.5.4).
 - **Its stop.** On `SIGTERM` it writes `end` `stopping` into every open intake's run and
   closes every intake at once, an intake answered `open` as the stop begins among them,
@@ -5538,11 +5582,12 @@ the boundary file `roles.toml` with the trace door on the operator's approval of
 in a series may carry (section 4.1), a decimal integer from 262144 to 67108864 with no
 sign and no leading zero, 33554432 where no file stands, which the machine's operator
 writes for an agent whose library needs more and no script of this repository writes.
-**`install-state` alone judges it, and for a series alone**, as `check-model` alone
-judges `models-root` below: the root's read keeps the file's text, and an empty file,
-a file that does not read or a value out of the rules refuses a series `ConfigInvalid`
-naming `install-bound-bytes`, while every other verb and the one-frame forms read on.
-And `models-root`, the models root `check-model` reads
+**Past 56623104, 54 MiB, the service's `--trace-buffer` is raised with it**, as section
+4.1 states beside the bounds. **`install-state` alone judges it, and for a series
+alone**, as `check-model` alone judges `models-root` below: the root's read keeps the
+file's text, and an empty file, a file that does not read or a value out of the rules
+refuses a series `ConfigInvalid` naming `install-bound-bytes`, while every other verb
+and the one-frame forms read on. And `models-root`, the models root `check-model` reads
 beneath (section 4, the model's check at pairing, step 2), `/mnt/weaver/models` where no
 file stands, an absolute path in printable ASCII ending in no space, spelled one way (no
 trailing `/`, no empty, `.` or `..` component) and not `/` itself, the shape
