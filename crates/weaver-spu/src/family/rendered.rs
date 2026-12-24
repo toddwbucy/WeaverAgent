@@ -155,13 +155,29 @@ impl MarkerTexts {
     }
 
     /// The length of the longest marker that opens `bytes`, or zero.
+    fn longest_at(&self, bytes: &[u8]) -> usize {
+        let mut longest = 0;
+        self.each_at(bytes, |length| longest = length);
+        longest
+    }
+
+    /// The first position at or after `from` where a marker opens, and the
+    /// lengths of the markers that open there, the shortest first.
+    pub(super) fn next_opening(&self, text: &str, from: usize) -> Option<(usize, Vec<usize>)> {
+        let bytes = text.as_bytes();
+        let at = (from..bytes.len()).find(|at| self.longest_at(&bytes[*at..]) > 0)?;
+        let mut lengths = Vec::new();
+        self.each_at(&bytes[at..], |length| lengths.push(length));
+        Some((at, lengths))
+    }
+
+    /// The length of each marker that opens `bytes`, the shortest first.
     ///
     /// The candidates narrow one byte at a time, so a text built to look like
     /// the start of many markers costs a few comparisons a byte and not one
     /// comparison a marker.
-    fn longest_at(&self, bytes: &[u8]) -> usize {
+    fn each_at(&self, bytes: &[u8], mut found: impl FnMut(usize)) {
         let mut held = self.sorted.as_slice();
-        let mut longest = 0;
         for (depth, byte) in bytes.iter().enumerate() {
             // Every text still held is longer than `depth` and agrees with
             // `bytes` before it.
@@ -172,14 +188,13 @@ impl MarkerTexts {
             if let Some((first, rest)) = held.split_first()
                 && first.len() == depth + 1
             {
-                longest = depth + 1;
+                found(depth + 1);
                 held = rest;
             }
             if held.is_empty() {
                 break;
             }
         }
-        longest
     }
 }
 

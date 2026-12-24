@@ -50,7 +50,8 @@ use llama_cpp_2::token::LlamaToken;
 use llama_cpp_2::token_type::LlamaTokenAttr;
 use llama_cpp_2::vocab::LlamaVocab;
 
-use weaver_spu::decoder::gguf::{marker_texts, tokenize_rendered};
+use weaver_spu::decoder::backend::TokenId;
+use weaver_spu::decoder::gguf::{marker_texts, tokenize_recorded, tokenize_rendered};
 use weaver_spu::family::{
     Declaration, FamilyName, REGISTRY, gemma4, gpt_oss, granite, llama, mistral3, phi, qwen2,
     render_generation, same_key,
@@ -813,4 +814,80 @@ fn ordinary_text_tokenizes_as_the_whole_render_does() {
         }
     }
     assert!(differ_apart > 0, "no body here would show a cut at a join");
+}
+
+/// **A recorded render gives its recorded tokens again**, per
+/// `weaver-spu-Spec` section 4.6, against each vocabulary this run can reach:
+/// the string and the identifiers a record holds are enough, where the outside
+/// text spells every special token the vocabulary declares and where it spells
+/// none. Each shape puts the same markers in the framing, and an assistant's
+/// turn holds the model's own copies.
+///
+/// **Identifiers no reading gives answer the whole text's tokens**, which is
+/// what the harness's comparison then reports. One past the vocabulary's end
+/// aborts the engine where it is looked up, so that this test ends is the
+/// claim that none is.
+///
+/// Perturbation: answer the whole text's tokens always and the first claim
+/// fails for every vocabulary.
+#[test]
+fn a_recorded_render_gives_its_recorded_tokens_again() {
+    let (models, _) = reached();
+    for (probe, model) in &models {
+        let vocab = model.vocab();
+        let entry = entry_of(probe);
+        let markers = marker_texts(&vocab);
+        let whole = |text: &str| -> Vec<TokenId> {
+            let tokens = vocab.tokenize(text.as_bytes(), false, true);
+            tokens.iter().map(|token| TokenId(token.0 as u32)).collect()
+        };
+        let texts: Vec<String> = special_ids(&vocab, vocab.tokens().map(|token| token.0))
+            .into_iter()
+            .filter_map(|id| Some(vocab.text(LlamaToken(id))?.to_str().ok()?.to_owned()))
+            .filter(|text| text.chars().count() > 1 && !text.trim().is_empty())
+            .collect();
+        let rendered = probe.rendered.concat();
+        let bodies = [
+            texts.concat(),
+            texts.join(" \n\n"),
+            rendered.repeat(40),
+            format!("a{rendered}b  {rendered}\n"),
+            "foo \u{2581} cafe\u{301}\n\n".to_string(),
+        ];
+        let mut plain = 0;
+        for body in &bodies {
+            for shape in SHAPES {
+                let delta = [shape(body), message(Role::Assistant, body), shape(body)];
+                let Ok(render) =
+                    render_generation((entry.renderer)(), &delta, &[], entry.generation_opener)
+                else {
+                    continue;
+                };
+                let recorded = tokenize_rendered(&vocab, &markers, &render).expect("tokenizes");
+                let again = |recorded: &[TokenId]| {
+                    tokenize_recorded(&vocab, &markers, render.text(), recorded).expect("tokenizes")
+                };
+                let read_whole = whole(render.text());
+                plain += usize::from(recorded != read_whole);
+                assert_eq!(again(&recorded), recorded, "{}", probe.family);
+                for id in [vocab.n_tokens() as u32, u32::MAX] {
+                    let mut foreign = recorded.clone();
+                    let middle = foreign.len() / 2;
+                    foreign[middle] = TokenId(id);
+                    assert_eq!(again(&foreign), read_whole, "{}", probe.family);
+                }
+                assert_eq!(again(&[]), read_whole, "{}", probe.family);
+            }
+        }
+        assert!(plain >= 8, "{}: {plain} renders held one", probe.family);
+        // Many markers read as markers are tokenized in stretches, which
+        // changes no token.
+        let many = format!("{rendered} x\n").repeat(3000);
+        assert_eq!(
+            tokenize_recorded(&vocab, &markers, &many, &[]).expect("tokenizes"),
+            whole(&many),
+            "{}",
+            probe.family
+        );
+    }
 }

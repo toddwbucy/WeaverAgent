@@ -170,6 +170,19 @@ fn a_marker_spelled_in_outside_text_is_plain_text() {
             assert!(added(tokenizer, &whole(&rendered)).len() > framing.len());
             let ids: Vec<u32> = tokens.iter().map(|token| token.0).collect();
             assert_eq!(tokenizer.decode(&ids, false).unwrap(), rendered.text());
+
+            // **The record's text and identifiers give the same tokens
+            // again**, per section 4.6, and identifiers no reading gives,
+            // one outside the vocabulary and none at all among them, answer
+            // the whole text's. Perturbation: answer the whole text's always.
+            let again = |recorded: &[TokenId]| {
+                tokenize_recorded(tokenizer, &markers, rendered.text(), recorded).unwrap()
+            };
+            assert_eq!(again(&tokens), tokens, "{body:?}");
+            let mut foreign = tokens.clone();
+            foreign[4] = TokenId(u32::MAX);
+            assert_eq!(again(&foreign), whole(&rendered));
+            assert_eq!(again(&[]), whole(&rendered));
         }
         for body in ["", "\n\nfoo\n\n", "  foo ", "a < b |> c", "caf\u{e9}\n"] {
             let rendered = render(body);
