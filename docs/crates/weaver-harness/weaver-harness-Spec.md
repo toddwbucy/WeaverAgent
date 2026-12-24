@@ -3254,12 +3254,15 @@ by `fstat` before reading it, then its four seals, its count and its sha256 agai
 enter's, and bytes that are not UTF-8, since they ride the opener as one JSON string and
 the schema grammar admin judged them by never passes such bytes; any that fails refuses
 the enter `Malformed` before `load`, as a diagnostic enter naming `schema` does. **It
-reads one thing more, each `[[rule]]`'s `kind`**, by the floor's `parse_schema`, and
-refuses the enter `Malformed` before `load` where a rule names no kind of the trace's
-vocabulary (`weaver-trace-Spec` section 3, `state-management-spec-16` TF-RULE). The
+judges each rule's kind too, as the enter carries it**: the election's `carried` holds
+one entry for each kind a `[[rule]]` names (`weaver-admin-Spec` section 4), and an entry
+that names no kind of the trace's vocabulary refuses the enter `Malformed` before `load`
+(`weaver-trace-Spec` section 3, `state-management-spec-16` TF-RULE). The
 parse already judges the kind against the floor's `TRACE_KINDS`, and this is the
 backstop where the two lists could part: this crate links both, and a test here pins
-`TRACE_KINDS` to the trace's kinds. It parses nothing else in them, and carries the
+`TRACE_KINDS` to the trace's kinds. It parses nothing in the schema's bytes, whose
+grammar sits behind the floor's `config` feature, which this crate does not take
+(section 1), and carries the
 bytes and their sha256 unchanged in the state channel's opener
 (`weaver-harness-state-contract` section 2), under the serving and the `Seeding` binding
 alike, holding no opinion about what it says. `Tee::open` sends that opener blocking,
