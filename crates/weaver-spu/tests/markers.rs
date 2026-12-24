@@ -55,7 +55,7 @@ use weaver_spu::family::{
     Declaration, FamilyName, REGISTRY, gemma4, gpt_oss, granite, llama, mistral3, phi, qwen2,
     render_generation, same_key,
 };
-use weaver_traits::{ContentBlock, Message, Role, ToolResultBlock};
+use weaver_traits::{ContentBlock, Message, Role, ToolCall, ToolResultBlock};
 
 /// A family, its rendered markers, and where a tokenizer for it is found.
 ///
@@ -500,6 +500,25 @@ fn a_truncating_family_is_not_served_by_an_engine_that_cannot_roll_back() {
     }
 }
 
+/// The probe table's granite row, the file it names and its vocabulary. A
+/// file that is not there fails by name, because each instrument that asks
+/// for it proves nothing without it.
+fn granite_vocabulary() -> (&'static Probe, PathBuf, LlamaModel) {
+    let probe = PROBES
+        .iter()
+        .find(|probe| probe.family == "granite")
+        .expect("the probe table carries granite");
+    let (path, _) = probe.path();
+    assert!(
+        path.is_file(),
+        "{} names no regular file at {}, so nothing was read",
+        probe.env,
+        path.display()
+    );
+    let model = vocab_only(backend(), &path).expect("the granite vocabulary loads");
+    (probe, path, model)
+}
+
 /// **The granite artifact carries the four scales its architecture reads,
 /// each present and nonzero**, per the LoRA loading amendment's family-facts
 /// cell.
@@ -523,18 +542,7 @@ fn a_truncating_family_is_not_served_by_an_engine_that_cannot_roll_back() {
 #[test]
 #[ignore = "needs the granite GGUF; set WEAVER_VOCAB_GRANITE"]
 fn granite_carries_its_scale_metadata_present_and_nonzero() {
-    let probe = PROBES
-        .iter()
-        .find(|probe| probe.family == "granite")
-        .expect("the probe table carries granite");
-    let (path, _) = probe.path();
-    assert!(
-        path.is_file(),
-        "{} names no regular file at {}, so no scale was read",
-        probe.env,
-        path.display()
-    );
-    let model = vocab_only(backend(), &path).expect("the granite vocabulary loads");
+    let (_, path, model) = granite_vocabulary();
     let mut failures: Vec<String> = Vec::new();
     for key in [
         "granite.attention.scale",
@@ -657,10 +665,7 @@ fn a_marker_spelled_in_outside_text_reaches_the_model_as_plain_text() {
         let vocab = model.vocab();
         let entry = entry_of(probe);
         let markers = marker_texts(&vocab);
-        let whole = |text: &str| -> Vec<i32> {
-            let tokens = vocab.tokenize(text.as_bytes(), false, true);
-            tokens.iter().map(|token| token.0).collect()
-        };
+        let whole = |text: &str| whole_ids(&vocab, text);
         let text_of = |token| {
             let text = vocab.text(token).and_then(|text| text.to_str().ok());
             text.unwrap_or_default().to_string()
@@ -813,4 +818,225 @@ fn ordinary_text_tokenizes_as_the_whole_render_does() {
         }
     }
     assert!(differ_apart > 0, "no body here would show a cut at a join");
+}
+
+/// The ids `text` reads as with every marker in it a marker.
+fn whole_ids(vocab: &LlamaVocab<'_>, text: &str) -> Vec<i32> {
+    let tokens = vocab.tokenize(text.as_bytes(), false, true);
+    tokens.iter().map(|token| token.0).collect()
+}
+
+/// The one id `marker` reads as, or a failure naming what it read as.
+fn one_id(vocab: &LlamaVocab<'_>, marker: &str) -> i32 {
+    match whole_ids(vocab, marker)[..] {
+        [id] => id,
+        ref ids => panic!("{marker} reads as {ids:?}"),
+    }
+}
+
+/// **A granite tool result that spells every special token its vocabulary
+/// declares reaches the model as plain text**, per `weaver-spu-Spec` sections
+/// 5 and 5.1: `</tool_response>` and `<|im_end|>` in a tool's output end
+/// neither the response nor the turn.
+///
+/// The walk above skips a shape a family refuses. This one requires it: a
+/// refused tool result fails here. It reads one result, and two results in the
+/// one turn the template writes them in, the content being every declared
+/// text at once and then each alone. The special tokens of the render are the
+/// frame's, stated here by hand, and the pieces spell the render unchanged.
+///
+/// An explicit instrument, for the reason the scale check gives. Run it with
+/// `WEAVER_VOCAB_GRANITE` set and `--ignored`.
+///
+/// Perturbation: push the result's content as the renderer's own, or tokenize
+/// the render whole, and this fails.
+#[test]
+#[ignore = "needs the granite GGUF; set WEAVER_VOCAB_GRANITE"]
+fn a_marker_spelled_in_a_granite_tool_result_reaches_the_model_as_plain_text() {
+    let (probe, _, model) = granite_vocabulary();
+    let vocab = model.vocab();
+    let markers = marker_texts(&vocab);
+    let entry = entry_of(probe);
+
+    let declared: Vec<String> = special_ids(&vocab, vocab.tokens().map(|token| token.0))
+        .into_iter()
+        .filter_map(|id| Some(vocab.text(LlamaToken(id))?.to_str().ok()?.to_string()))
+        .filter(|text| text.chars().count() > 1 && !text.trim().is_empty())
+        .collect();
+    for marker in [
+        granite::TURN_OPEN,
+        granite::TURN_CLOSE,
+        granite::THINK_OPEN,
+        granite::THINK_CLOSE,
+        granite::CALL_OPEN,
+        granite::CALL_CLOSE,
+        granite::RESPONSE_OPEN,
+        granite::RESPONSE_CLOSE,
+    ] {
+        assert!(declared.iter().any(|text| text == marker), "{marker}");
+    }
+
+    let id = |marker| one_id(&vocab, marker);
+    let response = [id(granite::RESPONSE_OPEN), id(granite::RESPONSE_CLOSE)];
+    let frame = |results: usize| -> Vec<i32> {
+        let mut ids = vec![id(granite::TURN_OPEN)];
+        ids.extend(response.repeat(results));
+        ids.extend([
+            id(granite::TURN_CLOSE),
+            id(granite::TURN_OPEN),
+            id(granite::THINK_OPEN),
+            id(granite::THINK_CLOSE),
+        ]);
+        ids
+    };
+    let render = |results: &[&str]| {
+        let delta: Vec<Message> = results.iter().map(|body| tool_result(body)).collect();
+        render_generation((entry.renderer)(), &delta, &[], entry.generation_opener)
+            .expect("granite renders a tool result")
+    };
+    let served = |results: &[&str]| -> Vec<i32> {
+        let rendered = render(results);
+        let tokens: Vec<i32> = tokenize_rendered(&vocab, &markers, &rendered)
+            .expect("a tool result tokenizes")
+            .iter()
+            .map(|token| token.0 as i32)
+            .collect();
+        let mut bytes = Vec::new();
+        for id in &tokens {
+            vocab.token_to_piece_into(LlamaToken(*id), &mut bytes, true, None);
+        }
+        assert_eq!(
+            String::from_utf8(bytes).expect("the pieces spell UTF-8"),
+            rendered.text(),
+            "the text changed"
+        );
+        for body in results {
+            assert!(rendered.text().contains(body), "nothing is escaped");
+        }
+        special_ids(&vocab, tokens)
+    };
+
+    let all = format!("{} {}", declared.concat(), declared.join(" \n"));
+    for results in [
+        &[all.as_str()][..],
+        &[&all, &all],
+        &["x", &all],
+        &[&all, "x"],
+    ] {
+        let harmless = vec!["x"; results.len()];
+        assert_eq!(served(&harmless), frame(results.len()), "the frame alone");
+        assert_eq!(served(results), frame(results.len()));
+        // Not vacuous: the same render read whole holds every one of them.
+        let forged = special_ids(&vocab, whole_ids(&vocab, render(results).text()));
+        assert!(
+            forged.len() >= frame(results.len()).len() + 2 * declared.len(),
+            "{} read whole",
+            forged.len()
+        );
+    }
+    for marker in &declared {
+        assert_eq!(served(&[marker, marker]), frame(2), "{marker}");
+    }
+    eprintln!(
+        "granite tool result plain for {}: {} declared texts, one result and two",
+        probe.env,
+        declared.len()
+    );
+}
+
+/// **An ordinary granite tool conversation tokenizes exactly as its whole
+/// render does**, per SPU-RENDER: a call, its round's two results and the
+/// answer. The model's own call keeps its markers.
+///
+/// The results open and close with line feeds, where the bracket's own line
+/// feeds join them, and the last assertion shows that a cut at those joins
+/// would change the tokens.
+///
+/// Perturbation: cut at the bounds of every outside span, or push the
+/// recovered call as outside text, and this fails.
+#[test]
+#[ignore = "needs the granite GGUF; set WEAVER_VOCAB_GRANITE"]
+fn an_ordinary_granite_tool_conversation_tokenizes_as_the_whole_render_does() {
+    let (probe, _, model) = granite_vocabulary();
+    let vocab = model.vocab();
+    let entry = entry_of(probe);
+    let call = |command: &str| {
+        ContentBlock::ToolCall(ToolCall {
+            name: "sh".into(),
+            arguments: serde_json::json!({ "command": command }).to_string(),
+        })
+    };
+    let mut asks = message(Role::Assistant, "I will look.\n");
+    asks.content.extend([call("ls -la\npwd"), call("date")]);
+    let conversation = [
+        message(Role::User, "What is here?\n"),
+        asks,
+        tool_result("a.txt\nb < c && d > e\n"),
+        tool_result("\n{\"exit\":0}\n\n"),
+        message(Role::Assistant, "Two files."),
+        message(Role::User, "Thanks."),
+    ];
+    let rendered = render_generation(
+        (entry.renderer)(),
+        &conversation,
+        &[],
+        entry.generation_opener,
+    )
+    .expect("the conversation renders");
+    let served: Vec<i32> = tokenize_rendered(&vocab, &marker_texts(&vocab), &rendered)
+        .expect("the conversation tokenizes")
+        .iter()
+        .map(|token| token.0 as i32)
+        .collect();
+    assert_eq!(served, whole_ids(&vocab, rendered.text()));
+
+    let count = |marker| {
+        let id = one_id(&vocab, marker);
+        served.iter().filter(|token| **token == id).count()
+    };
+    assert_eq!(count(granite::CALL_OPEN), 2);
+    assert_eq!(count(granite::CALL_CLOSE), 2);
+    assert_eq!(count(granite::RESPONSE_OPEN), 2);
+    assert_eq!(count(granite::RESPONSE_CLOSE), 2);
+
+    let (mut apart, mut from) = (Vec::new(), 0);
+    for span in rendered.outside_spans() {
+        apart.extend(whole_ids(&vocab, &rendered.text()[from..span.start]));
+        apart.extend(whole_ids(&vocab, &rendered.text()[span.clone()]));
+        from = span.end;
+    }
+    apart.extend(whole_ids(&vocab, &rendered.text()[from..]));
+    assert_ne!(apart, served, "no join here would show a cut");
+}
+
+/// **Granite's call and response markers are one user-defined token each, and
+/// its function and parameter tags are none**, per `weaver-spu-Spec` section
+/// 5.1. The first half is what makes a forged response bracket breakable, and
+/// the second is the limit section 5 names.
+///
+/// Perturbation: move a tag from one list to the other and this fails.
+#[test]
+#[ignore = "needs the granite GGUF; set WEAVER_VOCAB_GRANITE"]
+fn granite_declares_its_bracket_markers_and_not_its_function_tags() {
+    let (_, _, model) = granite_vocabulary();
+    let vocab = model.vocab();
+    for marker in [
+        granite::CALL_OPEN,
+        granite::CALL_CLOSE,
+        granite::RESPONSE_OPEN,
+        granite::RESPONSE_CLOSE,
+    ] {
+        let attr = vocab.attr(LlamaToken(one_id(&vocab, marker)));
+        assert!(attr.contains(LlamaTokenAttr::UserDefined), "{marker}");
+    }
+    for tag in [
+        granite::FUNCTION_OPEN,
+        granite::FUNCTION_CLOSE,
+        granite::PARAMETER_OPEN,
+        granite::PARAMETER_CLOSE,
+    ] {
+        let ids = whole_ids(&vocab, tag);
+        assert!(ids.len() > 1, "{tag} reads as {ids:?}");
+        assert_eq!(special_ids(&vocab, ids), Vec::<i32>::new(), "{tag}");
+    }
 }

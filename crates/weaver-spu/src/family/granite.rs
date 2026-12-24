@@ -131,10 +131,10 @@ pub const TEMPLATE: &str = "<|im_start|>{role}\n{message}<|im_end|>\n";
 /// **The markers this family's renderer emits into a prompt**: the turn
 /// markers and the thought pair the opener carries.
 ///
-/// The tool bracket's tags are not in the set. The renderer writes them as
-/// the template's text, as it writes any other text of a turn, and whether
-/// the Granite vocabulary promotes any of them to one token is not measured
-/// (Spec section 5.1).
+/// The tool bracket's tags are not in the set, and `tests/markers.rs` reads
+/// them apart, because they are of two kinds in the Granite vocabulary (Spec
+/// section 5.1): the call and the response markers are one token each, and the
+/// function and parameter tags are ordinary text.
 pub const RENDERED_MARKERS: &[&str] = &[TURN_OPEN, TURN_CLOSE, THINK_OPEN, THINK_CLOSE];
 
 /// **The markers that select this entry where `granite` is contested**: the
