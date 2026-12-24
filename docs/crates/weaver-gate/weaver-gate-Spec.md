@@ -1929,7 +1929,10 @@ escaped. Its room there is section 8's: 65,356 bytes, measured as the message re
 the object's text. **An object that fits crosses byte for byte and is never rebuilt.**
 One that does not is a `result` or a `killed` whose captured streams are too long, and
 this crate rebuilds it: its members in the runner's order, each value the runner's own
-text, but the two streams' members and the `_dropped` counts of the streams cut.
+text, but the two streams' members and the `_dropped` counts of the streams cut. The
+rebuilt object has no space between its members and its streams in `serde_json`'s own
+escapes, so an object too long only by the runner's spacing or escapes fits once
+rebuilt, with no stream cut and no count changed.
 
 1. The object is costed with each stream empty and each stream's count at 20 digits.
    What is left of the room is the streams'.

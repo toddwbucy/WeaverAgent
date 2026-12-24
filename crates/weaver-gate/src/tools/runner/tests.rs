@@ -1609,10 +1609,20 @@ fn an_answer_that_cannot_be_cut_is_a_loss() {
             ),
             "its stdout_base64 is not base64",
         ),
+        // Whole groups of the alphabet's own length, so only the padding
+        // rule refuses each: a padded group that is not the last, and a last
+        // group of three padding characters.
         (
             "a base64 stream padded inside",
             format!(
-                "{{\"result\":{{{id},\"stdout_base64\":\"x===\\n{long}\",\"stdout_dropped\":0}}}}"
+                "{{\"result\":{{{id},\"stdout_base64\":\"{long}QQ==xxxx\",\"stdout_dropped\":0}}}}"
+            ),
+            "its stdout_base64 is not base64",
+        ),
+        (
+            "a base64 stream of three padding characters",
+            format!(
+                "{{\"result\":{{{id},\"stdout_base64\":\"{long}x===\",\"stdout_dropped\":0}}}}"
             ),
             "its stdout_base64 is not base64",
         ),
