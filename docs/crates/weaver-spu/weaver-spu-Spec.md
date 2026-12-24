@@ -2596,10 +2596,13 @@ template's rendering. The harness's own schema text still follows in its user tu
 not measured**, and neither is how it writes several lines of code in one value. The
 first live run takes both.
 
-**The bracket's tags are text to the tokenizer as far as this crate knows.** The
-renderer writes the call, function, parameter and response tags as the template's
-text, none is in the rendered marker set section 10 tokenizes, and whether the Granite
-vocabulary promotes any of them to one token is not measured.
+**The bracket's tags are of two kinds in the Granite vocabulary**, read on 2026-12-24
+from the metadata of the published Granite 4.2 30B GGUF. `<tool_call>`, `</tool_call>`,
+`<tool_response>` and `</tool_response>` are one user-defined token each.
+`<function=`, `</function>`, `<parameter=` and `</parameter>` are no token and read as
+ordinary text, which is the limit section 5 names. The renderer writes all of them as
+the template's text and none is in the rendered marker set section 10 tokenizes, so
+the instrument below reads them apart.
 
 | Behaviour | Test, in `family/granite/tests.rs` | Perturbation that fails it |
 |---|---|---|
@@ -2618,6 +2621,16 @@ vocabulary promotes any of them to one token is not measured.
 | Named limit: a call's own white space is not kept | `limit_a_calls_own_white_space_is_not_kept` | Refuse white space the template does not write |
 | A call the form cannot carry refuses | `a_call_the_form_cannot_carry_refuses` | Remove the refusal |
 | The instruction above is the template's words, and a call made under it recovers | `the_seated_instruction_is_the_templates_own_words`, `a_call_made_under_the_seated_instruction_recovers` | Change a word of the block, or of the function tag |
+
+Three more need the Granite vocabulary and no model. They are explicit instruments in
+`tests/markers.rs`, run with `--ignored`, and each fails by name where
+`WEAVER_VOCAB_GRANITE` names no file:
+
+| Behaviour | Test, in `tests/markers.rs` | Perturbation that fails it |
+|---|---|---|
+| A tool result that spells every special token the vocabulary declares is plain text, one result and two in one turn | `a_marker_spelled_in_a_granite_tool_result_reaches_the_model_as_plain_text` | Push the result's content as the renderer's own, or tokenize the render whole |
+| An ordinary conversation of a call, its results and the answer tokenizes as its whole render does | `an_ordinary_granite_tool_conversation_tokenizes_as_the_whole_render_does` | Cut at every span's bounds, or push the recovered call as outside text |
+| The call and response markers are one token each, and the function and parameter tags are none | `granite_declares_its_bracket_markers_and_not_its_function_tags` | Move a tag from one list to the other |
 
 ## 6. Measurement production
 
@@ -4189,10 +4202,10 @@ than a code fact.
 - An `UnrecoveredCall` block renders back as written: a fixture fragment renders to the
   same bytes the emission carried, confirmed by watching the render differ when the
   renderer emits the block's fragment without its markers.
-- Granite's tool bracket: each row of section 5.1's table of behaviours, tests and
-  perturbations. Every fixture is a rendered string against the family module or a
-  rendering of the pinned template by its reference engine, so the watch reaches
-  neither a model nor a device.
+- Granite's tool bracket: each row of section 5.1's tables of behaviours, tests and
+  perturbations. Every fixture is a rendered string against the family module, a
+  rendering of the pinned template by its reference engine, or the Granite vocabulary,
+  so the watch reaches neither a model nor a device.
 - A closer that is the stop that ended the generation is met at the end of the emission:
   a well-formed llama call ended by `<|eom_id|>` and a well-formed gpt-oss call ended by
   `<|end|>`, each without its closer as a live emission carries it, recover rather than
