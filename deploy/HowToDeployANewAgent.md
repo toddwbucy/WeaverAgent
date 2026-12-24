@@ -373,10 +373,13 @@ deploy/create-agent.sh <name> --artifact <path> --sha256 <hex> --file-type bf16 
 
 It refuses an unknown name, a name given twice and an empty item, `--tools ""` among
 them, before it makes anything. `run_python` and `write_file` run in the runner, so a
-list naming either refuses unless `--runner` is given too (below). A list naming `sh`
-refuses where the stack record names no `shell-binary`, and one naming either of the
-other two where it names no `runner-binary` or no `runner-interpreter`, since admin
-would refuse the agent at `validate`.
+list naming either refuses unless `--runner` is given too (below). What the tools need
+must stand first: for `sh`, the stack record's `shell-binary` and its applet list, and
+for the other two its `runner-binary`, its `runner-interpreter` and the interpreter
+tree's manifest. A key the record lacks, or a file that is absent, a link or not held
+closed by root, refuses before anything is made, since admin would refuse the agent at
+`validate`. The interpreter's tree is laid by `deploy/runner_tree.py`, apart from the
+stack's scripts, so a record can name it before it stands.
 
 **A changed tool set makes a new agent, as a changed schema does** (the operator's
 approval of 2026-12-24, `weaver-types-Spec` section 2). To change an agent's tools, take

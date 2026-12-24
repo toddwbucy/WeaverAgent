@@ -754,16 +754,32 @@ while True:
   esac
 fi
 refuse_python_install "$PREFIX" "$(dirname -- "$WORKER_BINARY")"
-# **The stack keys the elected tools need**, optional in the record and
-# required by admin's inventory where `tool-set` elects the tool
-# (weaver-admin-Spec section 9): one the record lacks would leave an agent
-# every validate refuses. The files they name are admin's to judge.
+# **What the elected tools need stands before anything is made**: the stack
+# keys admin's inventory requires where `tool-set` elects the tool
+# (weaver-admin-Spec section 9), and the files they lead to, the shell's applet
+# list and the runner's tree manifest among them. Each file is a regular one,
+# no link, held closed by admin's rule. The record names the interpreter
+# whether or not its tree was laid, since the tree is laid apart, and a file
+# missing here would otherwise be met by the closing validate, after the agent
+# was admitted. What the files hold is admin's to judge there.
+tool_file() { # tool_file WHAT PATH: refuses where PATH is not such a file
+  local bad
+  [ -f "$2" ] && [ ! -L "$2" ] \
+    || die "--tools names ${TOOL_SET[*]}, and $1 $2 is not a regular file on this box, so admin would refuse the agent at validate: install it, then rerun"
+  bad=$(held_closed "$2") \
+    || die "--tools names ${TOOL_SET[*]}, and $1 $2 is not held closed by root at $bad, so admin would refuse the agent at validate"
+}
 TOOL_KEYS=()
 ! named_in sh "${TOOL_SET[@]}" || TOOL_KEYS+=(shell-binary)
 [ "${#RUNNER_ELECTED[@]}" -eq 0 ] || TOOL_KEYS+=(runner-binary runner-interpreter)
 for key in "${TOOL_KEYS[@]}"; do
   value=$(stack_key "$key" optional) || exit 1
   [ -n "$value" ] || die "--tools names ${TOOL_SET[*]}, and the stack record $STACK names no $key, so admin would refuse the agent at validate: bootstrap-stack.sh and update-stack.sh write it"
+  tool_file "the stack record's $key" "$value"
+  case $key in
+    shell-binary) tool_file "the shell's applet list" "$value.applets" ;;
+    runner-binary) tool_file "the runner's interpreter tree's manifest" "$(dirname -- "$(dirname -- "$value")")/lib/weaver-runner-python.manifest" ;;
+  esac
 done
 # **The rule names the program sudo runs as root, so it is judged first**: the
 # installed weaver-admin, by its canonical path, held closed by admin's rule.

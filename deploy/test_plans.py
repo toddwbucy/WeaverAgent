@@ -2324,11 +2324,20 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
 
     def name_the_tools_keys(self):
         """The stack record's three keys admin requires where the shell or the
-        runner is elected, as bootstrap-stack.sh writes them."""
+        runner is elected, as bootstrap-stack.sh writes them, and the files
+        they lead to. Answers the files."""
         prefix = self.stack_keys["prefix"]
+        files = [Path(prefix) / name for name in (
+            "bin/busybox", "bin/busybox.applets", "bin/weaver-runner", "lib/weaver-runner-python/bin/python3.10",
+            "lib/weaver-runner-python.manifest")]
+        for file in files:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.unlink(missing_ok=True)
+            file.write_text("fixture\n")
         for key, value in (("shell-binary", f"{prefix}/bin/busybox"), ("runner-binary", f"{prefix}/bin/weaver-runner"),
                            ("runner-interpreter", f"{prefix}/lib/weaver-runner-python/bin/python3.10")):
             (self.stack / key).write_text(value + "\n")
+        return files
 
     def test_the_tool_names_are_the_floors(self):
         """**--tools takes the names the parse registers** (weaver-types-Spec
@@ -2425,6 +2434,36 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 plain = self.create("--runner")
                 self.assertEqual(plain.returncode, 0, plain.stderr)
         self.assert_unprivileged()
+
+    def test_a_tool_whose_files_do_not_stand_refuses_before_anything(self):
+        """**The record names the interpreter whether or not its tree was
+        laid**, so each file the elected tools need is looked at in both
+        modes, before any account is made: the shell and its applet list, the
+        runner, its interpreter and the tree's manifest (weaver-admin-Spec
+        sections 4 and 9). An absent file refuses naming it, and so do a link
+        in its place and a file another principal can write, which admin
+        refuses. An agent that elects no tool needs none of them.
+        Perturbations: drop any one file from the check, admit a link, or
+        drop the judgment of who can write it, and its case plans on."""
+        self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
+        for at, given in enumerate((("--tools", "sh"),) * 2 + (("--tools", "run_python", "--runner"),) * 3):
+            for shape, said in (("absent", "is not a regular file on this box"),
+                                ("link", "is not a regular file on this box"),
+                                ("open", "is not held closed by root at")):
+                file = self.name_the_tools_keys()[at]
+                if shape == "open": file.chmod(0o666)
+                else: file.rename(self.root / "aside-file")
+                if shape == "link": file.symlink_to(self.root / "aside-file")
+                for mode in ((), ("--apply",)):
+                    with self.subTest(file=file.name, shape=shape, mode=mode):
+                        self.log.unlink(missing_ok=True)
+                        result = self.create(*mode, *given)
+                        self.assertEqual(result.returncode, 1, result.stderr)
+                        self.assertIn(f"{file} {said}", result.stderr)
+                        self.assert_no_provisioning()
+                        self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
+                plain = self.create()
+                self.assertEqual(plain.returncode, 0, plain.stderr)
 
     def test_a_malformed_decoder_value_refuses_before_anything(self):
         # **#580**: each value refuses in both modes before any command, as a
