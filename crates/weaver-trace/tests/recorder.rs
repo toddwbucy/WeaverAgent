@@ -2744,6 +2744,40 @@ fn a_tee_stands_only_while_one_is_attached_and_not_lost() {
     assert!(r.tee_lost());
 }
 
+/// **The recorder names the first line the tee did not carry**
+/// (`weaver-trace-Spec` section 3, `state.filtered`'s `tee_lost_at`): none
+/// before a tee stands or while one does, then the sequence of the line whose
+/// feed failed, which no later line moves.
+///
+/// Perturbations: name the next sequence, or the latest line's, and this
+/// fails.
+#[test]
+fn a_lost_tee_names_the_first_line_it_did_not_carry() {
+    let (mut r, _path) = empty_recorder();
+    let (ours, theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+    let every_kind = weaver_trace::Election {
+        all_kinds: true,
+        ..electing_nothing()
+    };
+    r.attach_tee(weaver_trace::Tee::open(ours, String::new(), every_kind, None).unwrap());
+    r.submit(empty_event(Kind::Load, None, Some(elections())))
+        .unwrap();
+    assert_eq!(r.tee_lost_at(), None, "the tee carried the load");
+    drop(theirs);
+    let first = r
+        .submit(empty_event(Kind::TurnStarted, Some(""), started()))
+        .unwrap();
+    r.submit(empty_event(
+        Kind::StateWrite,
+        Some(""),
+        Some(state_write("k", "1")),
+    ))
+    .unwrap();
+    assert_eq!(first, weaver_trace::Sequence(1));
+    assert_eq!(r.tee_lost_at(), Some(first));
+    assert!(r.tee_lost());
+}
+
 /// **The worst `state.write` distills to 63,100 bytes and crosses an undrained
 /// socket whole**, per `weaver-harness-loop-contract` section 2.2 and
 /// `weaver-trace-Spec` section 3: the bound keeps the distillate under a third
