@@ -550,7 +550,10 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
     for path in sorted(set(others) - set(roots) - reached):
         reached.update(walk(path, [interpreter_path], dict(base)))
     if missed:
-        pairs = "; ".join(f"{path} needs {name}" for path, name in sorted(missed))
+        # A name is the ELF file's own text: quoted where it could break the line or
+        # pass for a second pair.
+        pairs = "; ".join(f"{path} needs {name if name.isprintable() and ' ' not in name else ascii(name)}"
+                          for path, name in sorted(missed))
         raise Refused(f"{pairs}, which {'does' if len(missed) == 1 else 'do'} not resolve on this box")
     outside = {p for p in reached if not inside(p) and p != loader}
     rows = sorted([("exec", loader)] + [("read", p) for p in outside], key=lambda r: r[1].encode())

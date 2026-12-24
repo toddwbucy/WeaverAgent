@@ -15178,8 +15178,9 @@ class RunnerTreeTests(unittest.TestCase):
         however many there are, and none where a name resolved. No closure is
         written. Another refusal, of a file of another machine, still comes
         alone. Perturbations: stop at the first miss, leave a file's needs at
-        its first miss, name the last pair met alone, keep each walk's own
-        misses, or write the closure whatever was missed, and a case fails."""
+        its first miss, name the last pair met alone, name a pair each time it
+        is met, write a name as it stands, or write the closure whatever was
+        missed, and a case fails."""
         rpath = {"rpath": "$ORIGIN/v.libs"}
         files = {"lib/liba.so": self.elf(needed=["libgone-loop.so", "libb.so", "libc.so.6"], runpath="$ORIGIN"),
                  "lib/libb.so": self.elf(needed=["liba.so"], runpath="$ORIGIN"),
@@ -15198,6 +15199,11 @@ class RunnerTreeTests(unittest.TestCase):
             said = self.closure_refusal(self.lay(many))
             self.assertEqual([said.count(f"m{n:03}.so needs libgone-{n:03}.so") for n in range(300)], [1] * 300)
             self.assertNotIn("\n", said)
+        with self.subTest(case="a name that could break the line"):
+            for name, shown in (("a\nREFUSED: b", r"'a\nREFUSED: b'"), ("a\x1b[2J", r"'a\x1b[2J'"),
+                                ("a; x needs b", "'a; x needs b'")):
+                self.assertEqual(self.closure_refusal(self.lay({"lib/mod.so": self.elf(needed=[name])})),
+                                 f"lib/mod.so needs {shown}, which does not resolve on this box")
         with self.subTest(case="another refusal comes alone"):
             foreign = {**files, "lib/python3.10/z.so": self.elf(machine=40)}
             self.assertRegex(self.closure_refusal(self.lay(foreign, interpreter)),
