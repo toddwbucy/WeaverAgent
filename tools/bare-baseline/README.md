@@ -57,10 +57,18 @@ sudo -n -u weaver-gatecon python3 -I - send <agent> --prompts <prompts.jsonl> \
   configurations, so every line of a done file must be of `--config`, or `send` refuses:
   keep one file per configuration and card, as the names above do. Each line must also
   carry `--budget` and its task's `prompt_sha256` in the prompts file, so a resume at
-  another budget or after the prompts changed refuses before anything is sent.
+  another budget or after the prompts changed refuses before anything is sent. A line's
+  `sent_sha256` is held to its task's text in the same way. A line without that member
+  was written before the driver recorded it: the resume keeps it, does not send its task
+  again, and counts such lines on standard error.
 - `--context N` (default 8192): a task whose `n_prompt` plus `--budget` passes it is
   written unsent with reason `too_long`, as the stock run's client does, whatever its
   length; the gate's line bound refuses the run only for a task that would be sent.
+- **No two tasks send the same text.** Before the first send, `send` refuses with
+  status 2, naming the tasks, where two tasks of the configuration would send one text:
+  over every share and the tasks already done, leaving out those written unsent. No
+  option passes it. A text with no UTF-8 form, a lone surrogate from a JSON escape,
+  refuses the same way.
 - `--bound SECONDS`: a turn that does not answer in time stops the run with status 3,
   and its task has no line. The bound holds the whole turn, from the connect to the
   answer's last byte, so an answer that trickles in cannot outlast it. The default is
@@ -83,13 +91,20 @@ python3 -I tools/bare-baseline/drive.py merge --prompts <prompts.jsonl> --config
 
 `merge` refuses unless the files hold every task of the configuration exactly once,
 each under a string `task_id`, every line carries one budget, a positive integer, and
-each line's `prompt_sha256` is the prompts file's for its task.
+each line's `prompt_sha256` is the prompts file's for its task. It carries `sent_sha256`
+through, and refuses one that is not the sha256 of the task's text in the prompts file.
+A line without the member passes as it is, never filled in, and `merge` counts such
+lines on standard error.
 
 ## A reply line
 
 Sorted keys, one object per line:
 
 - `task_id`, `config`, `card`, `budget`, and the prompts file's `prompt_sha256`.
+- `sent_sha256`: the sha256, in lowercase hex, of the text sent, over its UTF-8 bytes.
+  It is null on a `too_long` line, whose text was not sent, and absent only from a line
+  written before the driver recorded it. It is not `prompt_sha256`, which is copied from
+  the prompts file and is of the rendered prompt.
 - `content`: the gate's `answered` text. `answer` is the same text, since thinking is
   off. `thinking_chars` is 0.
 - `reason`: null for an answer that reached the model's own end; `stop_limit` where the
@@ -106,6 +121,20 @@ Sorted keys, one object per line:
 
 The stock run's scorer reads `task_id`, `answer` and `reason`. A cut answer is scored
 from what it holds. An empty answer scores as no reply.
+
+## Joining a turn to its task
+
+The harness records the text it was sent, unchanged and whole, as `request` on the
+turn's `turn.started` (`weaver-trace-Spec` section 3).
+
+1. Hash the UTF-8 bytes of the decoded `request`, and find the line with that
+   `sent_sha256`. The unload's own turn matches none: its text is the harness's.
+2. One text can match more than one turn. A turn that was stopped, passed its bound or
+   lost its line is sent again on a resume, and another configuration may send the same
+   text, so join within one configuration's run.
+3. The turn that stands is the one the line's `gate` names by `run` and `turn`. Where
+   `gate` holds only `raw`, it is the last turn with that text, since a task with a line
+   is not sent again. A turn whose task has no line stands for nothing yet.
 
 ## Exit status
 
