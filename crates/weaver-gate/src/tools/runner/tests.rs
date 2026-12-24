@@ -1893,8 +1893,9 @@ fn a_quoted_name_is_held_to_the_echo_bound() {
 /// near the room its compact form is: at the room itself, and 1 to 40 bytes
 /// short of it.
 ///
-/// Perturbation: hold a count at more digits than it has, and the objects
-/// nearest the room lose stream bytes.
+/// Perturbation: hold room back for digits no count has, and the objects
+/// nearest the room lose stream bytes; cut a stream that exactly fills its
+/// room, and the object at the room itself loses one unit.
 #[test]
 fn an_object_too_long_only_by_its_writing_loses_nothing() {
     let lead = "\"exit\":0";
@@ -2143,17 +2144,18 @@ fn a_stderr_that_keeps_its_start_carries_no_start_count() {
     // The runner discarded 9 bytes past its capture bound: all after the
     // text, so the count stands alone.
     let stderr = Captured::plain("Traceback (most recent call last):\nValueError: 7\n").dropping(9);
-    let stdout = Captured::plain(&"x".repeat(150_000));
-    let (head, tail) = cut_of("result", lead, &stdout, &stderr);
-    assert!(head.dropped > 0, "stdout is cut");
-    assert_eq!(tail, stderr, "stderr crosses whole, its count the runner's");
 
     let small = ran(lead, &Captured::plain("out\n"), &stderr);
+    assert!(!small.contains("dropped_before"));
     let spaced = format!("{{{}{}", " ".repeat(fit::ROOM), &small[1..]);
     let outcome = carried(format!("{{\"result\":{spaced}}}").as_bytes(), ID, None)
         .expect("the answer is carried");
     assert_eq!(own(&outcome), small);
-    assert!(!small.contains("dropped_before"));
+
+    let stdout = Captured::plain(&"x".repeat(150_000));
+    let (head, tail) = cut_of("result", lead, &stdout, &stderr);
+    assert!(head.dropped > 0, "stdout is cut");
+    assert_eq!(tail, stderr, "stderr crosses whole, its count the runner's");
 }
 
 /// **The start count is this crate's alone to write** (contract section 3):
