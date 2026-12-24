@@ -30,7 +30,7 @@ serving contract remains applicable.
 **SPU-RENDER.** Factor the existing append rendering into
 family/mod.rs::render_generation(family,delta,tool_schemas,generation_opener). It
 returns one render, or the existing MalformedDelta refusal: the rendered text, and the
-spans of it that came from outside the model (SPU Spec section 5). delta remains
+spans of it that are outside text (SPU Spec section 5). delta remains
 canonical Vec<Message>. If tool_schemas is nonempty, append one canonical user Message
 with one Text block containing those strings joined in order by a single LF. Run the
 complete sequence through family::render_each once, preserving its fold and role rules,
@@ -38,11 +38,12 @@ then append the existing generation opener. With no schemas the bytes are the cu
 render_delta plus opener. Tokenize the complete render through the resident tokenizer,
 its outside text as plain text under SPU Spec section 5's rule: tool result text, and
 any other text from outside the model, is never read as a marker, in any family (the
-operator's approval of 2026-12-24). That is one call over the complete string wherever
-no outside text spells a marker. Where some does, the string is broken inside that
-spelling and nowhere else. Do not sum independently tokenized fragments otherwise.
-Reason: measurement and append
-need identical rendering, including schema and boundary tokens, without moving a
+operator's approval of 2026-12-24). Neither are the names and the values' text of a call
+rebuilt from its message (the planning seat's answer of 2026-12-24), which count as
+outside text here. That is one call over the complete string wherever no outside text
+spells a marker. Where some does, the string is broken inside that spelling and nowhere
+else. Do not sum independently tokenized fragments otherwise. Reason: measurement and
+append need identical rendering, including schema and boundary tokens, without moving a
 family's markers into the harness, and a tool's output must not write a turn's framing.
 [PLACE-1, PLACE-3, PLACE-5, FLOW-3]
 
@@ -219,7 +220,7 @@ serving contract remains applicable.
 
 | Claim | Instrument and evidence | Protective change that must fail |
 | --- | --- | --- |
-| SPU-RENDER | Family fixture for empty/nonempty schemas, tool content, folding and generation opener, and for a marker spelled in each kind of outside text | Use separate render paths, omit schemas, tokenize fragments independently, or read a marker in outside text as a marker |
+| SPU-RENDER | Family fixture for empty/nonempty schemas, tool content, folding and generation opener, and for a marker spelled in each kind of outside text and in a rebuilt call's names and values | Use separate render paths, omit schemas, tokenize fragments independently, or read a marker in outside text as a marker |
 | SPU-OPEN | Real session for every admitted family, actual render/token vector and prefix count, fixed/tunable limits, refusal and bounded-answer cases | Tokenize twice, omit preamble, add schema/opener, change identity-prefix byte range, invent a reading, truncate evidence or answer Opened on refusal |
 | SPU-MEASURE | Every protocol row with exact datagram/segment boundaries | Queue an out-of-order request, accept partial answer or truncate a count |
 | SPU-UNCHANGED | Session/backend/RNG counter snapshot around a measurement | Perform any decode, clear a reduction, advance RNG or alter resident tokens |

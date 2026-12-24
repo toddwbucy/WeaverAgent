@@ -1887,7 +1887,8 @@ these steps:
 
 1. It tokenizes the string whole. Where that equals the carried identifiers, it appends
    it. A record whose outside text spells no marker takes this step, and so does a
-   record made by a build from before section 5's rule.
+   record made by a build from before section 5's rule. A record from between that rule
+   and its reach over a rebuilt call's text holds both readings, and step 2 finds them.
 2. Otherwise it walks the string from marker to marker. At each one it tries the marker
    as the marker, then as plain text cut where section 5 cuts it, and keeps the reading
    whose tokens the list holds next.
@@ -2382,12 +2383,22 @@ and a tool result that could write a marker could end its own turn and open anot
 | A `User` turn's text: the gate's input, and what a loop puts in one | Outside | Is plain text |
 | A `System` message's text in a delta: a loop's framing, and the state rows it carries | Outside | Is plain text |
 | The granted tool schemas | Outside | Is plain text |
-| An `Assistant` turn: its text, its recovered call and its `UnrecoveredCall` fragment | The model's | Is a marker, as before |
+| A recovered call rebuilt in an `Assistant` turn: its argument values' text, its argument names and its name | The model's, written as characters | Is plain text |
+| The rest of an `Assistant` turn: its text, its thought markers and its `UnrecoveredCall` fragment | The model's | Is a marker, as before |
 | The seated identity prefix | The operator's | Is a marker, as before |
 
 - **The renderer says which bytes are outside text, and the text does not change.** A
   render is one string and the spans of it that are outside text. `model.request`
   records the string. Nothing in it is escaped, dropped or added.
+- **A rebuilt call's text is held to the same rule**, on the planning seat's answer of
+  2026-12-24, and counts as outside text in this Spec. The parse recovered those
+  characters from inside the call, so a rebuild keeps them characters: a value copied
+  from a tool's output must not become a marker when its call is written back. The names
+  are held to it as well as the values, because the parse takes any string there. The
+  spans are the strings of the call's JSON at every depth, as escaped in the render. The
+  wrapper around the call and the JSON's punctuation, numbers and literals are the
+  renderer's. The message does not say whether the model drew a special token inside a
+  string, so a rebuild writes that one as characters too.
 - **The markers are the vocabulary's.** They are the text of every token the loaded
   artifact declares as a control, a user-defined or an unknown token, and on the Native
   container every added token. No list is held in code. A text of one character, or of
@@ -2403,14 +2414,16 @@ and a tool result that could write a marker could end its own turn and open anot
   before each text it is given, and a piece whose added space does not come away ends
   the exchange as a decode fault. No altered text reaches the model.
 - **The system prompt keeps its markers** because it is the operator's own text and it
-  is where a call's form is taught. The model's own turn keeps them because a call it
-  wrote is rendered back as it was written.
+  is where a call's form is taught. The text of the model's own turn keeps them because
+  the message does not say which of them the model drew as markers, and its thought
+  markers are among them.
 
 **Two limits stand.** A family's textual structure that its vocabulary does not declare
 is ordinary text on both sides, so no tokenizer can tell the framing's from the
 content's: granite's `<function=` and `<parameter=`, a role name, and `<tool_response>`
-under a vocabulary that declares no such token. And an `Assistant` turn that quotes a
-marker in ordinary tokens reads as the marker when it is rebuilt from its message.
+under a vocabulary that declares no such token. And an `Assistant` turn whose text, or
+whose `UnrecoveredCall` fragment, quotes a marker in ordinary tokens reads as the marker
+when it is rebuilt from its message. A recovered call's names and values do not.
 
 **The unrecovered call crosses the decode seam as data, with its reason and the grammar
 that judged it**, on the operator's ruling of 2026-10-13 on #31, which retires the
@@ -4022,13 +4035,21 @@ than a code fact.
   Confirmed by watching the special tokens multiply when the render is tokenized whole,
   and when the outside spans are tokenized with the engine's special-token switch off
   instead of being broken.
+- A rebuilt call's text is plain, per renderer that renders a call (section 5): a call
+  whose name, argument names and values at every depth spell every marker holds the
+  special tokens of the same call spelling none, the wrapper's among them. Read against
+  the same vocabularies. Confirmed by watching the special tokens multiply when the
+  values, or the names, are pushed as the renderer's own.
 - Ordinary text tokenizes as the whole render does (section 5): over a corpus with line
-  feeds, spaces and punctuation at both ends of the content. Confirmed by watching the
+  feeds, spaces and punctuation at both ends of the content, and over calls holding
+  code, quotes, line feeds and characters outside ASCII. Confirmed by watching the
   tokens differ when the render is cut at every span's bounds.
 - A recorded render gives its recorded tokens again (section 4.6): over renders whose
   outside text spells every marker, against each vocabulary a run can reach, and over
-  mixtures of both kinds of text against a synthetic one. Confirmed by watching the
-  whole string's tokens answer where the walk is taken out.
+  mixtures of both kinds of text against a synthetic one. A call whose value spells them
+  is read back both ways, as a record made before section 5 covered it and as one made
+  after. Confirmed by watching the whole string's tokens answer where the walk is taken
+  out.
 - Identifiers no reading gives are never appended (section 4.6): a list with a foreign
   identifier, a short one and an empty one each answer the whole string's tokens, and
   the walk stays inside its bounds. Confirmed by watching the carried list answer where
