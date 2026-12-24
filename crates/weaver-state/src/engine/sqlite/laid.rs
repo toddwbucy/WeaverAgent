@@ -2,9 +2,9 @@
 //! section 3: each declared table stood beside `event` and `field` as a
 //! `STRICT` table, each named query proved on a scratch connection under an
 //! authorizer that allows reading alone, and a `Seeding` run's rows landed in
-//! their table. The schema is Weaver Web's and laid by admin, so nothing here
-//! writes, repairs or extends one: a schema this engine cannot stand refuses
-//! whole.
+//! their table. The operator's trace filter rules are the [`rules`] module's.
+//! The schema is Weaver Web's and laid by admin, so nothing here writes,
+//! repairs or extends one: a schema this engine cannot stand refuses whole.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -41,9 +41,14 @@ pub(crate) fn nine_tables(schema: &SchemaFile) -> Result<(), SchemaRefusal> {
     }
 }
 
-/// The tables some named append of the file names, the tables taking appends.
-fn appended_tables(schema: &SchemaFile) -> BTreeSet<String> {
-    schema.append.iter().map(|a| a.table.clone()).collect()
+pub(crate) mod rules;
+
+/// **The tables taking appends or rules**: those some named append or some
+/// rule of the file names, whose rows' origins mark an answer.
+fn marked_tables(schema: &SchemaFile) -> BTreeSet<String> {
+    let appended = schema.append.iter().map(|a| a.table.clone());
+    let ruled = schema.rule.iter().map(|r| r.table.clone());
+    appended.chain(ruled).collect()
 }
 
 /// **One declared table's statement**: the table under its name, its key the
@@ -226,7 +231,7 @@ pub(crate) fn prove_queries(
             Authorization::Deny
         }
     }));
-    let appended = appended_tables(schema);
+    let marked = marked_tables(schema);
     let mut proven = Vec::with_capacity(schema.query.len());
     for query in &schema.query {
         if let Ok(mut held) = denied.lock() {
@@ -260,11 +265,12 @@ pub(crate) fn prove_queries(
         };
         let mut judged = judge_statement(schema, query, &statement).map_err(refused)?;
         let reads = read.lock().map(|held| held.clone()).unwrap_or_default();
-        judged.reads_appended = reads.intersection(&appended).cloned().collect();
+        judged.reads_appended = reads.intersection(&marked).cloned().collect();
         judged.reads_part = reads.contains("part");
-        // **A query that reads a table taking appends selects its `origin`**:
-        // one of its result columns originates from that table's `origin`
-        // column, for each such table it reads (`weaver-state-Spec` section 3).
+        // **A query that reads a table taking appends or rules selects its
+        // `origin`**: one of its result columns originates from that table's
+        // `origin` column, for each such table it reads (`weaver-state-Spec`
+        // section 3).
         for table in &judged.reads_appended {
             let selects = (0..statement.column_count()).any(|index| {
                 statement.column_metadata(index).ok().flatten().is_some_and(
@@ -276,7 +282,7 @@ pub(crate) fn prove_queries(
             });
             if !selects {
                 return Err(refused(format!(
-                    "it reads {table}, which takes appends, and selects no column of its origin"
+                    "it reads {table}, which takes appends or rules, and selects no column of its origin"
                 )));
             }
         }
@@ -288,14 +294,13 @@ pub(crate) fn prove_queries(
 /// **Prove every named append**, per `weaver-state-Spec` section 3
 /// (`state-management-spec-15` VB-APPEND), on the scratch connection the
 /// queries were proved on, after them. The member builds each one's statement
-/// from the file's bindings and nothing else, `INSERT INTO "<table>" ("<c1>",
-/// ...) VALUES (:c1, ...)`, with no conflict clause, and prepares it under an
-/// authorizer that allows `SQLITE_INSERT` of that one table and no other
-/// action. Before it prepares, it refuses an append whose table is one of the
-/// nine or no declared table, whose key is no one `integer` column or is
-/// bound, or whose table carries no required `text` `origin` column bound to
-/// the input `origin`, as the backstop to the parse. Answers the proven
-/// appends in the file's order, or the first that does not prove.
+/// from the file's bindings and nothing else ([`insert_statement`]), and
+/// proves it writes that one table alone ([`prove_insert`]). Before it
+/// prepares, it refuses an append whose table is one of the nine or no
+/// declared table, whose key is no one `integer` column or is bound, or whose
+/// table carries no required `text` `origin` column bound to the input
+/// `origin`, as the backstop to the parse. Answers the proven appends in the
+/// file's order, or the first that does not prove.
 pub(crate) fn prove_appends(
     scratch: &Connection,
     schema: &SchemaFile,
@@ -307,39 +312,14 @@ pub(crate) fn prove_appends(
             fault,
         };
         let statement = append_statement(schema, append).map_err(refused)?;
-        let table = append.table.clone();
-        let denied: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-        let hook_denied = Arc::clone(&denied);
-        scratch.authorizer(Some(move |context: AuthContext<'_>| {
-            if matches!(context.action, AuthAction::Insert { table_name } if table_name == table) {
-                Authorization::Allow
-            } else {
-                if let Ok(mut held) = hook_denied.lock() {
-                    held.push(format!("{:?}", context.action));
-                }
-                Authorization::Deny
-            }
-        }));
-        let prepared = scratch.prepare(&statement).map(|_| ());
-        scratch.authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
-        match prepared {
+        match prove_insert(scratch, &append.table, &statement) {
             Ok(()) => {}
-            Err(e) if store_failed(&e) => {
+            Err(InsertFault::Store(e)) => {
                 return Err(SchemaRefusal::Store {
                     fault: format!("the store failed under append {}: {e}", append.name),
                 });
             }
-            Err(e) => {
-                let held = denied.lock().map(|held| held.clone()).unwrap_or_default();
-                return Err(refused(if held.is_empty() {
-                    format!("its statement does not prepare: {e}")
-                } else {
-                    format!(
-                        "its statement takes an action the proof denies: {}",
-                        held.join(", ")
-                    )
-                }));
-            }
+            Err(InsertFault::Refused(why)) => return Err(refused(why)),
         }
         proven.push(ProvenAppend {
             name: append.name.clone(),
@@ -351,6 +331,73 @@ pub(crate) fn prove_appends(
     Ok(proven)
 }
 
+/// Why a member-built insert did not prove: the store failed under it, or the
+/// statement is refused, which the caller names by its append or its rule.
+pub(crate) enum InsertFault {
+    Store(rusqlite::Error),
+    Refused(String),
+}
+
+/// **Prove one insert the member built**, an append's or a rule's: prepared on
+/// the scratch connection under an authorizer that allows `SQLITE_INSERT` of
+/// `table` and no other action, removed after.
+fn prove_insert(scratch: &Connection, table: &str, statement: &str) -> Result<(), InsertFault> {
+    let table = table.to_string();
+    let denied: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let hook_denied = Arc::clone(&denied);
+    scratch.authorizer(Some(move |context: AuthContext<'_>| {
+        if matches!(context.action, AuthAction::Insert { table_name } if table_name == table) {
+            Authorization::Allow
+        } else {
+            if let Ok(mut held) = hook_denied.lock() {
+                held.push(format!("{:?}", context.action));
+            }
+            Authorization::Deny
+        }
+    }));
+    let prepared = scratch.prepare(statement).map(|_| ());
+    scratch.authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
+    prepared.map_err(|e| {
+        if store_failed(&e) {
+            return InsertFault::Store(e);
+        }
+        let held = denied.lock().map(|held| held.clone()).unwrap_or_default();
+        InsertFault::Refused(if held.is_empty() {
+            format!("its statement does not prepare: {e}")
+        } else {
+            format!(
+                "its statement takes an action the proof denies: {}",
+                held.join(", ")
+            )
+        })
+    })
+}
+
+/// **The one insert the member builds**, `INSERT INTO "<table>" ("<c1>", ...)
+/// VALUES (:c1, ...)`, with no conflict clause: each column's parameter is its
+/// name, in the order given.
+fn insert_statement(table: &str, columns: &[&str]) -> String {
+    let names: Vec<String> = columns.iter().map(|c| format!("\"{c}\"")).collect();
+    let parameters: Vec<String> = columns.iter().map(|c| format!(":{c}")).collect();
+    format!(
+        "INSERT INTO \"{table}\" ({}) VALUES ({})",
+        names.join(", "),
+        parameters.join(", ")
+    )
+}
+
+/// A table's key where it is one `integer` column, which the store assigns.
+fn integer_key(table: &DeclaredTable) -> Option<&str> {
+    match &table.key {
+        TableKey::One(key) => table
+            .column
+            .iter()
+            .any(|c| &c.name == key && c.column_type == ColumnType::Integer)
+            .then_some(key.as_str()),
+        TableKey::Two(_) => None,
+    }
+}
+
 /// One append's statement, built from its bindings, or why the append is
 /// refused before any statement is prepared.
 fn append_statement(schema: &SchemaFile, append: &NamedAppend) -> Result<String, String> {
@@ -360,18 +407,10 @@ fn append_statement(schema: &SchemaFile, append: &NamedAppend) -> Result<String,
     let Some(table) = schema.table.iter().find(|t| t.name == append.table) else {
         return Err(format!("its table {} is not declared", append.table));
     };
-    let key = match &table.key {
-        TableKey::One(key)
-            if table
-                .column
-                .iter()
-                .any(|c| &c.name == key && c.column_type == ColumnType::Integer) =>
-        {
-            key
-        }
-        _ => return Err(format!("{}'s key is not one integer column", table.name)),
+    let Some(key) = integer_key(table) else {
+        return Err(format!("{}'s key is not one integer column", table.name));
     };
-    if append.binding.iter().any(|b| &b.column == key) {
+    if append.binding.iter().any(|b| b.column == key) {
         return Err(format!("it binds {key}, the key the store assigns"));
     }
     let origin_column = table
@@ -392,22 +431,8 @@ fn append_statement(schema: &SchemaFile, append: &NamedAppend) -> Result<String,
     if let Some(twice) = append.binding.iter().find(|b| !bound.insert(&b.column)) {
         return Err(format!("it binds {} twice", twice.column));
     }
-    let columns: Vec<String> = append
-        .binding
-        .iter()
-        .map(|b| format!("\"{}\"", b.column))
-        .collect();
-    let parameters: Vec<String> = append
-        .binding
-        .iter()
-        .map(|b| format!(":{}", b.column))
-        .collect();
-    Ok(format!(
-        "INSERT INTO \"{}\" ({}) VALUES ({})",
-        table.name,
-        columns.join(", "),
-        parameters.join(", ")
-    ))
+    let columns: Vec<&str> = append.binding.iter().map(|b| b.column.as_str()).collect();
+    Ok(insert_statement(&table.name, &columns))
 }
 
 /// **Land one append's row, inside the caller's transaction**, per
@@ -498,7 +523,7 @@ fn members_written(object: &str) -> usize {
     if any { commas + 1 } else { 0 }
 }
 
-/// **Each table taking appends' least trusted origin**, read from the rows it
+/// **Each table taking appends or rules' least trusted origin**, read from the rows it
 /// holds (`weaver-state-Spec` section 4): its place in the order of trust, or
 /// none where the table holds no row. Read at open and after a restore stands
 /// its rows.

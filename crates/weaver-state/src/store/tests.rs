@@ -181,3 +181,66 @@ fn the_query_ask_parses_exactly() {
         assert_eq!(parse_ask(frame), None, "{frame}");
     }
 }
+
+/// **The `filtered` ask names itself as a string and carries its run, its
+/// ordinal and what is acknowledged**, and nothing else
+/// (`weaver-harness-state-contract` section 2): a member missing, extra or of
+/// another type is no ask. Perturbation: admit any length, and the frame with
+/// a fifth member is one.
+#[test]
+fn the_filtered_ask_parses_exactly() {
+    assert_eq!(
+        parse_ask(r#"{"ask":"filtered","run":"r-1","ordinal":3,"acknowledged":0}"#),
+        Some(Ask::Filtered {
+            run: "r-1".into(),
+            ordinal: 3,
+            acknowledged: 0
+        })
+    );
+    for frame in [
+        r#"{"ask":"filtered"}"#,
+        r#"{"ask":"filtered","run":"r-1","ordinal":3}"#,
+        r#"{"ask":"filtered","run":"r-1","ordinal":3,"acknowledged":0,"more":1}"#,
+        r#"{"ask":"filtered","run":"r-1","ordinal":3,"acked":0}"#,
+        r#"{"ask":"filtered","run":7,"ordinal":3,"acknowledged":0}"#,
+        r#"{"ask":"filtered","run":"r-1","ordinal":"3","acknowledged":0}"#,
+        r#"{"ask":"filtered","run":"r-1","ordinal":3,"acknowledged":-1}"#,
+        r#"{"ask":{"filtered":{"run":"r-1","ordinal":3,"acknowledged":0}}}"#,
+    ] {
+        assert_eq!(parse_ask(frame), None, "{frame}");
+    }
+}
+
+/// **A frame's `carried` pairs and `elided` paths are read apart from its
+/// pairs**, the values raw as they crossed, and each absent where the tee sent
+/// none (`weaver-trace-Spec` section 11). One of another shape refuses the
+/// frame whole. Perturbation: read a malformed member as empty and the frames
+/// below parse.
+#[test]
+fn a_frames_carried_pairs_and_elided_paths_are_read_apart() {
+    let frame = |members: &str| {
+        format!(
+            r#"{{"envelope":{{"session":"s","run":"r","kind":"tool.call.completed","sequence":"1"}},"pairs":{{"a":1}}{members}}}"#
+        )
+    };
+    let read = parse_distillate(&frame(
+        r#","carried":{"b.c":{"z":1, "a":2}},"elided":["d"]"#,
+    ))
+    .expect("parses");
+    assert_eq!(read.pairs, [("a".to_string(), "1".to_string())]);
+    assert_eq!(
+        read.carried,
+        [("b.c".to_string(), r#"{"z":1, "a":2}"#.to_string())]
+    );
+    assert_eq!(read.elided, ["d"]);
+    let bare = parse_distillate(&frame("")).expect("parses");
+    assert!(bare.carried.is_empty() && bare.elided.is_empty());
+    for members in [
+        r#","carried":["b"]"#,
+        r#","carried":null"#,
+        r#","elided":"d""#,
+        r#","elided":[1]"#,
+    ] {
+        assert_eq!(parse_distillate(&frame(members)), None, "{members}");
+    }
+}

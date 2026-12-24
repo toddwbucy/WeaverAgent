@@ -21,6 +21,8 @@ fn raw_objects_survive_the_engine_and_answers(store: &mut dyn crate::store::Stor
     const RAW: &str = r#"{"z": 1.00, "a": {"second":2,"first":1}}"#;
     store
         .land(&Distillate {
+            carried: Vec::new(),
+            elided: Vec::new(),
             session: "raw-session".into(),
             run: "raw-run".into(),
             turn: None,
@@ -183,6 +185,8 @@ fn a_nul_in_a_message_lands_verbatim_and_serves_whole(store: &mut dyn crate::sto
     use crate::store::Distillate;
     let content = r#"[{"type":"text","text":"before\u0000after"}]"#;
     let sent = Distillate {
+        carried: Vec::new(),
+        elided: Vec::new(),
         session: "nul-session".into(),
         run: "nul-run".into(),
         turn: Some("t-1".into()),
