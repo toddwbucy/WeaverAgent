@@ -1038,10 +1038,11 @@ yet acknowledged (`FILTER_OUTCOME_BOUND`), a bound on what is held between asks 
 per run. Past it, it holds a gap instead, `{"from_n":N1,"through_n":N2,
 "from_sequence":S1,"through_sequence":S2,"landed":L,"refused":F}`, naming the outcomes
 it did not hold, which are contiguous, since the holding stays full until an ask
-acknowledges it. **Room an ask frees holds the next outcomes while a gap still
-stands**, a gap that grew after the answer the ask acknowledges, so the gap stops
-growing and the next ask drops it. Where the holding fills again before that ask, the
-outcomes held after the gap join it, so one gap still names one contiguous run. It keeps
+acknowledges it. **A gap an answer has named does not grow**, so no outcome is recorded
+twice: the outcomes past the bound after that answer open the next gap, which stands
+alone once an ask acknowledges the first. Where the next ask does not acknowledge the
+first, its answer was never recorded, and that ask joins the two gaps and the outcomes
+held between them into one, so one gap still names one contiguous run. It keeps
 `through`, the highest sequence it has landed in the run.
 
 **The `filtered` ask answers the rules' outcomes**:
