@@ -3019,14 +3019,14 @@ that stands today, read against a library of 40 MB:
 | The root line takes no caller-chosen argument, and its input is its standard input through sudo (section 2) | holds at any size | holds: the same line and the same standard input, so no new root line and no new grant |
 | The service holds a frame whole before it reads the grant, on each of an agent's eight control connections (operator contract section 8.8, K10) | 40 MB held on each, before a grant is read | the grant is read before a byte of state is sent, and the service holds one frame of at most 262144 bytes |
 | A frame's bytes arrive within 10 seconds, and the root program reads its input within 30 (operator contract section 8.7, section 4) | both bounds are sized for 262144 bytes and would be set again | each frame keeps both |
-| The root program parses its frame as one object (section 4, step 1) | one object of 40 MB parsed as root, held as bytes and as parsed values at once | each parse is at most 262144 bytes, and the root program holds the entries once |
+| The root program parses its frame as one object (section 4, step 1) | one object of 40 MB parsed as root, held as bytes and as parsed values at once | each parse is of at most 262144 bytes of a caller's input |
 | A frame carries one digest | a lost byte is known only after all 40 MB | each frame carries its own |
 | A written value is at most 61440 bytes, so that it crosses the tee's socket whole (`weaver-harness-loop-contract` section 2.2) | does not grow: 40 MB is at least 652 entries | the same |
 | The answer names every entry, inside 64 KiB (section 4, why 32) | gives way | gives way: the answer names the entries' digest and count |
 
 So one larger frame would hold the install in the service before a grant is read and
-twice in the root program, and would still change the count of entries and the
-answer, which no shape keeps. The series changes those two alone.
+have root parse one object of the install's size, and would still change the count of
+entries and the answer, which no shape keeps. The series changes those two alone.
 
 **Its standard input is the series form.** The first line is exactly
 `{"form":"series","frames":F,"bytes":B,"entries":{"count":N,"sha256":"<hex>"}}`, at
@@ -3213,7 +3213,7 @@ column "Starved" is a run at low priority that had little of the processor:
 
 | Step | Measured | Starved | Its bound |
 | --- | --- | --- | --- |
-| Judging the rows, before any lock and again under the run lock (section 4, step 2) | 4.4 s each time | not measured | none |
+| Judging the rows, before any lock and again under the run lock (section 4, step 2) | 4.4 s each time | not measured | none that refuses. The code act's test holds a million rows to 60 s |
 | The 681 writes with their index, and their reads | 3.4 s | 21.5 s | the load's, 900 s |
 | The longest single write, then the longest read | 57 ms, 14 ms | 240 ms, 88 ms | 2 s for the read's answer |
 | The save point rendered, written and synced | 0.9 s | 5.1 s | 120 s |
@@ -3231,7 +3231,7 @@ of `B` bytes of which nearly all is one table's rows, and the code act measures 
 | Who holds it | When | About |
 | --- | --- | --- |
 | The service | while frames cross | one frame, at most 262144 bytes |
-| The root program | from the first frame to its end | `B` in the sealed memfd it hands on, and about five times `B` as the judgment stands before the code act: 201 MiB at its peak measured, for the entries, their canonical form and every table's rows parsed |
+| The root program | from the first frame to its end | `B` in the sealed memfd it hands on, and about five times `B` as the judgment stands before the code act: 201 MiB at its peak measured, for the entries, their canonical form and every table's rows parsed. The code act owes a judgment that parses and drops a documentation table's rows part by part (below), which leaves the entries and their canonical form, about twice `B`, beside the memfd |
 | The worker | from the enter to its end | `B` as the memfd's bytes read whole, and the entries parsed from them |
 | The recorder's queue | while the service reads slower than the harness writes | at most 1023 lines of at most about 63 KB, so at most about `B` |
 | The service's buffer for the agent | until Weaver Web takes the lines | about `B`, inside the buffer's size (operator contract section 8.5.2) |
@@ -3239,9 +3239,13 @@ of `B` bytes of which nearly all is one table's rows, and the code act measures 
 | The state member, at its peak | as it renders a save point, and as it adopts one at a load | about eight times `B`, 317 MiB measured at a load: the image, its scratch copy and the store at once |
 | The root program, publishing | at the leave | the save point's image once (section 6), about 2.4 times `B` |
 
-So an install at the default bound plans for about 100 MB in the member while the
-agent is loaded and about 270 MB at its peak, and one at the top for about 200 MB and
-540 MB, beside the model.
+**The member alone, while the agent is loaded**, plans for about 100 MB at the default
+bound and about 200 MB at the top, beside the model, and at a load's peak for about
+270 MB and 540 MB. **The install needs more, since its holders stand together.** At the
+save point the root program holds about six times `B`, the worker twice, the service's
+buffer once and the member eight times: about seventeen times `B` in all, 700 MB for
+the corpus, 570 MB at the default bound and 1.1 GB at the top. The agent is down while
+an install runs, so no model stands beside it.
 
 **Disk is the save point's.** A save point is the member's whole store
 (`weaver-state-Spec`
@@ -3343,7 +3347,7 @@ is removed (`weaver-agent-PRD` section 11):
   square. The judgment that stands compares each key with every key before it: 4.4
   seconds for the corpus's 83,537 rows, and by that measure about ten minutes, twice,
   for the million short rows a series at the top can hold. The test judges a table of
-  a million rows inside a stated time, and the restored comparison fails it.
+  a million rows inside 60 seconds, and the restored comparison fails it.
 - The judgment holds the parsed rows of the nine tables and of the tables an append
   names, which its later checks read, and of no other table.
 - The widest series, 8192 entries and 67108864 bytes, is measured against the load's
