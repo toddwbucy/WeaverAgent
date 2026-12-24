@@ -161,9 +161,11 @@ fn find_docs_answers_the_names_the_loop_seeks() {
 /// **A member's own name is placed before the names that only hold it**: the
 /// index splits `drop_duplicates` at its underscore, so `"drop"` matches it,
 /// and five such rows with less text than `DataFrame.drop` would fill the
-/// answer. An alias's last part is placed as a name's is. Perturbations, each
-/// in the example: drop the arm that places a name by its last part and
-/// `DataFrame.drop` is cut off; drop the alias's arm and `get` is.
+/// answer. Of two such members the shorter name comes first, whatever its
+/// text's length. An alias's last part is placed as a name's is.
+/// Perturbations, each in the example: drop the arm that places a name by its
+/// last part and `DataFrame.drop` is cut off; order that place by rank and
+/// `Index.drop` leads it; drop the alias's arm and `get` is cut off.
 #[test]
 fn a_members_own_name_comes_before_the_names_that_hold_it() {
     let mut store = example();
@@ -181,6 +183,10 @@ fn a_members_own_name_comes_before_the_names_that_hold_it() {
     rows.push(format!(
         r#"{{"id":8,"name":"p.inner.fetch","kind":"function","package":"p","signature":"def fetch()","aliases":"p.api.get p.fetch","body":"{long}"}}"#
     ));
+    rows.push(
+        r#"{"id":9,"name":"p.indexes.base.Index.drop","kind":"method","package":"p","signature":"def drop(self)","body":"Short."}"#
+            .to_string(),
+    );
     for (n, key, value) in [
         (
             1,
@@ -196,13 +202,13 @@ fn a_members_own_name_comes_before_the_names_that_hold_it() {
     for (q, first) in [
         (
             r#"{name aliases} : "drop" AND {name aliases} : "p""#,
-            "p.frame.DataFrame.drop",
+            vec!["p.frame.DataFrame.drop", "p.indexes.base.Index.drop"],
         ),
-        (r#"{name aliases} : "get""#, "p.inner.fetch"),
+        (r#"{name aliases} : "get""#, vec!["p.inner.fetch"]),
     ] {
         let answer = find(&store, q);
         assert_eq!(names(&answer).len(), 5, "{q}");
-        assert_eq!(names(&answer)[0], first, "{q}");
+        assert_eq!(names(&answer)[..first.len()], first, "{q}");
     }
 }
 
