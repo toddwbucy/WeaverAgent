@@ -1,6 +1,8 @@
 # State management Spec 15 - The vocabulary table and the behaviour tables
 
-**Status:** DRAFT, for review. It authorizes no code until it merges.
+**Status:** MERGED.
+
+**Landing PR:** #838
 
 **Version:** 0.1 **Date filed:** 2026-12-16 **Document ID:** state-management-spec-15
 **Parent:** state-management-primitives-PRD
