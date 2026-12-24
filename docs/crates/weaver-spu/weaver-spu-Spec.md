@@ -2399,7 +2399,7 @@ included.
 | The body | `<function=` name `>`, then the parameters, then `</function>` | One function. White space alone stands before, between and after the parts |
 | A parameter | `<parameter=` name `>` value `</parameter>` | The value ends at the first `</parameter>` and holds no `<parameter=` |
 | A name | The text up to the first `>` | Not empty, and it holds no white space and no `<` |
-| A value | Any text | One line feed after the tag and one before the closer are the form's and are dropped. Every other byte is the value's |
+| A value | Any text | One line ending after the tag and one before the closer are the form's and are dropped, each a line feed or a carriage return and a line feed. Every other byte is the value's |
 
 **The recovered call is the name and one JSON object, every value a string.** The
 call's name is the function's name as written. Its arguments are one JSON object
@@ -2450,10 +2450,13 @@ before a call or after it, because the parse keeps the text around a call as tex
 line feeds the template writes after the thought, between calls and before the turn's
 close arrive in the emission and are carried by the message. So the turn the template
 writes for a call is recovered into a message that renders back as the template's
-bytes, which is the golden evidence, and a turn the model wrote otherwise renders back
-as the model wrote it, a call's own white space apart. A member whose value is a JSON
-string renders as the string's text, and any other JSON value as its JSON text, where
-the template spells a boolean and a null as Python does and the parse produces neither.
+bytes, which is the golden evidence. **A recovered call keeps its name and its values
+and not its spacing, and that is a named limit**: the common call holds no fragment,
+so a call the model wrote in other white space than the template's, which the recovery
+accepts, is rebuilt in the template's, and the rebuilt turn differs from the emission
+by that white space alone. A member whose value is a JSON string renders as the
+string's text, and any other JSON value as its JSON text, where the template spells a
+boolean and a null as Python does and the parse produces neither.
 **A call the form cannot carry refuses `MalformedForFamily`**: a call in any role but
 the assistant's, arguments that are not one JSON object, a name the name rule refuses,
 a member given twice, and a value holding `</parameter>`, `<parameter=` or a call
@@ -2466,7 +2469,12 @@ as the template writes them: the renderer's fold joins a run of tool-result mess
 into one message before rendering, and the harness sends a round's results as one
 delta. The join is within one render call and does not span two, as the system fold
 above does not. A tool-result message holding no result, or any block that is not a
-result, refuses `MalformedForFamily`.
+result, refuses `MalformedForFamily`. **A result's content is written as it stands**,
+as the template writes it and as every family writes every text. The rendered string
+is tokenized whole with its markers recognized, under SPU-RENDER, so a result that
+holds a turn marker or `</tool_response>` is read as that marker, as a user's text or
+a qwen2 result that holds one is. Nothing here escapes it or refuses it, and what
+would is a decision about the whole render path and not this family's (section 12).
 
 **The offered schemas are not rendered where the template puts them, and the seated
 prompt carries the template's instruction instead.** The template writes offered tools
@@ -2539,6 +2547,8 @@ vocabulary promotes any of them to one token is not measured.
 | The template's own call turns recover, and render back as its bytes | `the_templates_call_turns_recover_and_render_back` | Add a line feed before a rendered call, or drop the one after `</tool_response>` |
 | A live-shaped turn renders back as the cache held it | `a_recovered_call_renders_back_as_the_model_wrote_it` | Add a line feed before a rendered call |
 | A tool result is the template's user turn, and adjacent results are one | `a_tool_result_renders_as_the_templates_user_turn`, `adjacent_tool_results_fold_into_one_turn` | Render an empty result message, or remove the fold |
+| A value's line ending may carry a carriage return | `a_values_line_ending_may_carry_a_carriage_return` | Drop a bare line feed alone |
+| Named limit: a call's own white space is not kept | `limit_a_calls_own_white_space_is_not_kept` | Refuse white space the template does not write |
 | A call the form cannot carry refuses | `a_call_the_form_cannot_carry_refuses` | Remove the refusal |
 | The instruction above is the template's words, and a call made under it recovers | `the_seated_instruction_is_the_templates_own_words`, `a_call_made_under_the_seated_instruction_recovers` | Change a word of the block, or of the function tag |
 
@@ -4556,6 +4566,12 @@ Each names what settles it, and none is this Spec's to settle alone.
   template writes them into its system turn and SPU-RENDER carries them in a trailing
   user turn, so the seated prompt carries the template's instruction. Rendering the
   block where the template puts it changes what the open carries, and is the
+  operator's ruling.
+- **A marker inside rendered content.** A rendered string is tokenized whole with its
+  markers recognized, so a tool result, a user's text or a seated prompt that holds a
+  family's turn marker is read as that marker (section 5.1 names it for Granite's tool
+  results). Escaping such content, refusing it, or tokenizing content apart from the
+  markers each changes SPU-RENDER's one tokenization, for every family, and is the
   operator's ruling.
 - **Shard widths beyond two.** The salvaged path is a two-device
   implementation and the capability declaration is what a wider one would
