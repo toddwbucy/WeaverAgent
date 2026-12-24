@@ -3015,7 +3015,7 @@ that stands today, read against a library of 40 MB:
 
 | The bound | One frame of 40 MB | A series |
 | --- | --- | --- |
-| A connector's line is at most 4096 bytes (operator contract section 8.7) | holds: the line names a length and a digest | holds: the ask names counts and one digest, 216 bytes at its longest |
+| A connector's line is at most 4096 bytes (operator contract section 8.7) | holds: the line names a length and a digest | holds: the ask names counts and one digest, 215 bytes at its longest before its newline |
 | The root line takes no caller-chosen argument, and its input is its standard input through sudo (section 2) | holds at any size | holds: the same line and the same standard input, so no new root line and no new grant |
 | The service holds a frame whole before it reads the grant, on each of an agent's eight control connections (operator contract section 8.8, K10) | 40 MB held on each, before a grant is read | the grant is read before a byte of state is sent, and the service holds one frame of at most 262144 bytes |
 | A frame's bytes arrive within 10 seconds, and the root program reads its input within 30 (operator contract section 8.7, section 4) | both bounds are sized for 262144 bytes and would be set again | each frame keeps both |
@@ -3045,18 +3045,22 @@ frame's last byte. The service writes these bytes for the operator contract's
 - **The series' entries are the frames' entries in the frames' order**, and their
   canonical form and its digest are section 4's, over all of them.
 
-**The root program reads the series to the end of its input before it answers.** It
-judges as it reads, keeps the first refusal it meets, and from there reads the rest
-and judges none of it. So its one answer always follows its input's end, and a sender
-that is still writing frames never meets a closed pipe in place of the refusal's
-word. **It waits at most 30 seconds for the first line, 60 seconds for each frame
+**The root program reads the series to the end of its input before it answers, but for
+one judgment, the bound in force** (judgment 2 below). It judges as it reads, keeps the
+first refusal it meets, and from there reads the rest and judges none of it, so a
+refusal of a frame's content always follows the input's end. **The bound is known at the
+first line, and is answered there**, on the review of 2026-12-24: the root program
+answers, reads no frame and ends, so nobody sends a whole library to learn that the
+agent does not take it. The service meets the ended root program as the operator
+contract's section 8.8 states (K12, K13): it sends the refusal and closes the
+connection. **It waits at most 30 seconds for the first line, 60 seconds for each frame
 after what came before it, and 180 seconds from its start for the end of input**, and
-past any of them refuses `PromptRefused` naming `frame`. Each is longer than the
-service lets a sender take, so a sender inside the operator contract's bounds never
-meets one (its section 8.20): between two frames the service waits 10 seconds to send
-`fed`, 10 for the next line and 10 for its bytes, and the root program waits those 30
-and as much again. The 180 seconds are the 120 the service gives a series, the 30 it
-gives the root program to take the last frame, and 30 more for the start.
+past any of them refuses `PromptRefused` naming `frame`. Each is longer than the service
+lets a sender take, so a sender inside the operator contract's bounds never meets one
+(its section 8.20): between two frames the service waits 10 seconds to send `fed`, 10
+for the next line and 10 for its bytes, and the root program waits those 30 and as much
+again. The 180 seconds are the 120 the service gives a series, the 30 it gives the root
+program to take the last frame, and 30 more for the start.
 
 **The judgments, in order**, each before any lock is taken, and each refusing
 `PromptRefused` naming its cause but where another refusal is named:
@@ -3066,7 +3070,8 @@ gives the root program to take the last frame, and 30 more for the start.
 2. **The bound in force**: the agent's root is read for `install-bound-bytes` (section
    9), and a series whose `bytes` pass the bound refuses `bound`, the refusal naming
    the bound in force as `bound`. A key that does not read or is out of its rules
-   refuses `ConfigInvalid` naming `install-bound-bytes`.
+   refuses `ConfigInvalid` naming `install-bound-bytes`. Both are answered at once,
+   before a frame is read.
 3. **Each frame as it arrives**: `frame` where its line is not the form above, where
    `n` is not the next number, where `L` passes what the series' `bytes` leave, or
    where the input ends inside it. `digest` where its bytes do not digest to its line.
@@ -3095,10 +3100,15 @@ gives the root program to take the last frame, and 30 more for the start.
   canonical form of a series is never longer than its frames
   (`weaver-admin-harness-contract` section 3).
 - **The answer is `StateInstalled`**, naming the prompt's `sha256` and `bytes`, the
-  `save_point` published, and `entries`, the digest and the count the harness reported
-  at the leave (`weaver-types-Spec` section 4.2). It names no entry one by one. A save
-  point whose reported digest or count is not the first line's is no install, as
-  step 7 has it.
+  `save_point` published, `save_point_sha256`, and `entries`, the digest and the count
+  the harness reported at the leave (`weaver-types-Spec` section 4.2). It names no entry
+  one by one. A save point whose reported digest or count is not the first line's is no
+  install, as step 7 has it. **`save_point_sha256` is the published file's sha256**,
+  over the whole file, its stamp line, its check line and the engine's image. The root
+  program computes it from the published copy as it reads that copy back, before the
+  manifest's line is written (section 6), and the line holds it. So it is the `sha256`
+  that `list-save-points` answers for that save point, the 64 hex digits in the
+  published name, and the digest the next load's `lineage` names as its `save_point`.
 - **The `admin.log` line** names what a state form's names and the series' `frames`
   and `bytes`. The manifest line's `entries` is unchanged in form.
 - **The act record's `stdin` input** (`weaver-trace-Spec` section 3, `admin.act`) names
@@ -3126,10 +3136,12 @@ the operator contract's (section 8.8), and the harness's writes are
 | State | Event | Next | What a load seats after it |
 | --- | --- | --- | --- |
 | N0 | an `install_series` granted and admitted, or the line run at a root shell | N1 | |
+| N0 | an `install_series` granted under `hold`, the room in the agent's buffer short of what the series needs (the trace, item 3 below) | N0, `buffer_short`, no run started | the old state |
 | N1, N2 | a frame written to the root program | N2, or N3 after the last and the end of input | |
 | N1, N2 | the caller goes away before the last frame is written: the connection closes, the service cuts a frame out of its order or late, or the service stops | N0. The input ends, and the root program answers the first refusal it had met, `frame` where it had met none | the old state |
 | N2 | the connection closes after the last frame is written and the input ended | N3. Nothing was cut, and the run goes on with no caller (section 2) | |
-| N1, N2, N3 | a judgment refuses: a frame, a digest, the bound, an entry, the agent | N0, once the input has ended | the old state |
+| N1 | the bound refuses, or its key does not read | N0 at once, no frame read | the old state |
+| N1, N2, N3 | another judgment refuses: a frame, a digest, an entry, the agent | N0, once the input has ended | the old state |
 | N1, N2, N3 | the root program is killed, or the machine loses power | N0 | the old state: nothing was written |
 | N3 | every judgment passes | N4 | |
 | N3 | the agent is loaded, or another command holds it | N0, `AgentRunning` or `InvocationInFlight` | the old state |
@@ -3188,56 +3200,60 @@ the operator contract's (section 8.8), and the harness's writes are
 | Free space to publish | the save point's size and 64 MiB (section 6) | fixed | unchanged | the publication deferred |
 
 **The corpus measured** is a documentation table built from a Python tree: one row for
-each of 83,537 documented names of 169 packages, and a second table of one row a
-package. Its rows hold 33,453,392 bytes of text, of which the names, aliases and
-bodies a search reads are 28,844,259. Cut by the packing of the operator contract's
-section 8.20 it is **41,409,568 bytes in 171 frames and 681 entries**, a quarter more
+each of 85,475 documented names of 169 packages, and a second table of one row a
+package. Its rows hold 33,815,745 bytes of text, of which the names, aliases and
+bodies a search reads are 29,160,727. Cut by the packing of the operator contract's
+section 8.20 it is **41,941,988 bytes in 173 frames and 690 entries**, a quarter more
 than its text, for JSON's escapes and the rows' members. Every figure below that says
 "measured" is this corpus's.
 
-**The corpus needs the bound raised.** It is 1.23 times the default of 33554432 bytes,
+**The corpus needs the bound raised.** It is 1.25 times the default of 33554432 bytes,
 so its agent's root declares `install-bound-bytes`, as every setting a run uses is
 declared, and the machine's operator reads the memory and disk figures below before
 doing so. The default holds a library of 15 MB of text, about 19 MB of frames at the
 corpus's ratio, with about four fifths as much again to spare. **The corpus is
-inside every fixed bound**: 62 percent of the top in bytes, 67 percent in frames and 8
-percent in entries, and with a tenth more rows it is 45,607,137 bytes in 188 frames
-and 750 entries. **The frames bind before the bytes**: four parts near 61440 bytes
+inside every fixed bound**: 62 percent of the top in bytes, 68 percent in frames and 8
+percent in entries, and with a tenth more rows it is 46,174,282 bytes in 190 frames
+and 759 entries. **The frames bind before the bytes**: four parts near 61440 bytes
 fill a frame, so 256 frames hold about 62 MB of such a table and not 67. A library
 past that is not installed by this section.
 
 **How long it takes.** Measured in a release build of the member's store and of this
 crate's judgment, driven by an instrument and not by a whole run, on a machine of 16
-cores that other builds kept busy, the table carrying the sibling act's index. The
-column "Starved" is a run at low priority that had little of the processor:
+cores that other builds kept busy, the table carrying the sibling act's index. Each
+figure is the slower of two runs. The column "Starved" is a run held to one processor
+that nine busy programs of its own priority shared:
 
 | Step | Measured | Starved | Its bound |
 | --- | --- | --- | --- |
-| Judging the rows, before any lock and again under the run lock (section 4, step 2) | 4.4 s each time | not measured | none that refuses. The code act's test holds a million rows to 60 s |
-| The 681 writes with their index, and their reads | 3.4 s | 21.5 s | the load's, 900 s |
-| The longest single write, then the longest read | 57 ms, 14 ms | 240 ms, 88 ms | 2 s for the read's answer |
-| The save point rendered, written and synced | 0.9 s | 5.1 s | 120 s |
-| At each later load, the save point checked, judged and adopted, its index built anew | 1.3 s | 20.9 s | 120 s |
+| Judging the rows, before any lock and again under the run lock (section 4, step 2) | 3.7 s each time | not measured | none that refuses. The code act's test holds a million rows to 60 s |
+| The 690 writes with their index, and their reads | 2.9 s | 31.2 s | the load's, 900 s |
+| The longest single write, then the longest read | 56 ms, 4 ms | 350 ms, 91 ms | 2 s for the read's answer |
+| The save point rendered, written and synced | 1.2 s | 6.2 s | 120 s |
+| At each later load, the save point checked, judged and adopted, its index built anew | 1.8 s | 12.6 s | 120 s |
 
-So an install of the corpus is about 13 seconds of work once its frames are in, and a
-load of it adds about 1.3 seconds in the member, beside the model's. The frames'
+So an install of the corpus is about 12 seconds of work once its frames are in, and a
+load of it adds about 1.8 seconds in the member, beside the model's. The frames'
 crossing, the publication's copy and the trace's path are not in these figures, and
 the code act measures the whole run.
 
 **Memory is planned, not enforced by this crate.** No bound of this Spec refuses an
 install for the memory it will take. The figures are planning figures except where one
 says "measured", for an install of `B` bytes of which nearly all is one table's rows,
-and the code act measures them:
+and the code act measures them. **They are the corpus's shape, about 490 bytes a row.**
+A row costs its holders something whatever it holds, so a table of very short rows
+costs more for each byte, and by how much is not known until the code act measures the
+most rows the bytes can hold (below):
 
 | Who holds it | When | About |
 | --- | --- | --- |
 | The service | while frames cross | one frame, at most 262144 bytes |
-| The root program | from the first frame to its end | `B` in the sealed memfd it hands on, and about five times `B` as the judgment stands before the code act: 201 MiB at its peak measured, for the entries, their canonical form and every table's rows parsed. The code act owes a judgment that parses and drops a documentation table's rows part by part (below), which leaves the entries and their canonical form, about twice `B`, beside the memfd |
+| The root program | from the first frame to its end | `B` in the sealed memfd it hands on, and about five times `B` as the judgment stands before the code act: 205 MiB at its peak measured, for the entries, their canonical form and every table's rows parsed. The code act owes a judgment that parses and drops a documentation table's rows part by part (below), which leaves the entries and their canonical form, about twice `B`, beside the memfd |
 | The worker | from the enter to its end | `B` as the memfd's bytes read whole, and the entries parsed from them |
 | The recorder's queue | while the service reads slower than the harness writes | at most 1023 lines of at most about 63 KB, so at most about `B` |
 | The service's buffer for the agent | until Weaver Web takes the lines | about `B`, inside the buffer's size (operator contract section 8.5.2) |
-| The state member | while the run stands, and while the agent is loaded | about three times `B`, 124 MiB measured: each part as written, in its write's `field` row, 42.0 MB, the same rows in their table (`weaver-state-Spec` section 4), 40.5 MB, and the table's index, 16.8 MB |
-| The state member, at its peak | as it renders a save point, and as it adopts one at a load | about eight times `B`, 317 MiB measured at a load: the image, its scratch copy and the store at once |
+| The state member | while the run stands, and while the agent is loaded | about three times `B`, 125 MiB measured: each part as written, in its write's `field` row, 42.5 MB, the same rows in their table (`weaver-state-Spec` section 4), 41.0 MB, and the table's index, 16.9 MB |
+| The state member, at its peak | as it renders a save point, and as it adopts one at a load | about eight times `B`, 321 MiB measured at a load: the image, its scratch copy and the store at once |
 | The root program, publishing | at the leave | the save point's image once (section 6), about 2.4 times `B` |
 
 **The member alone, while the agent is loaded**, plans for about 100 MB at the default
@@ -3250,11 +3266,13 @@ an install runs, so no model stands beside it.
 
 **Disk is the save point's.** A save point is the member's whole store
 (`weaver-state-Spec` section 3), so one that holds a library is about 2.4 times `B`:
-99.8 MB measured, under a tenth of the save point's 1 GiB. The publication needs that
+102.2 MB measured, under a tenth of the save point's 1 GiB. The publication needs that
 and 64 MiB free, and the room's file and its published copy stand together until the
 copy is read back. **Every later save point of the agent holds the library again**,
 each clean unload publishing one, and this Spec removes no published save point: what
-is kept is the machine's operator's.
+is kept is the machine's operator's. **The act that states a retention rule is due
+before such an agent runs routinely**, on the review of 2026-12-24: at 102.2 MB for each
+clean unload, ten unloads are a gigabyte.
 
 **The trace carries every part whole, as an install always has.** The harness authors
 one turnless `state.write` for each entry of the series, carrying its value, and the
@@ -3262,45 +3280,71 @@ tee carries it to the member (`weaver-trace-Spec` sections 3 and 11). This secti
 adds no kind and no payload member, and changes no statement that state is rebuildable
 from the trace. An install of `B` bytes in `E` entries is `E` lines of at most about
 63 KB each, about `B` in all with under 1 KiB of envelope for each line at ordinary
-names: 681 lines and about 42 MB for the corpus. No line comes near the feed's bound
+names: 690 lines and about 42 MB for the corpus. No line comes near the feed's bound
 of 16,777,216 bytes on a line. **What a slow consumer does to it** follows from what
 already stands:
 
 1. **The recorder's queue** holds 1023 records before a submit waits
    (`weaver-trace-Spec` section 6). A series of more than 768 entries can cross the
-   queue's high-water mark, and the harness then authors its pressure `fault`, which
-   reports and refuses nothing (`weaver-harness-Spec` section 4). The corpus's 681 stay
-   under it.
+   queue's high-water mark, and the harness then authors its pressure `fault`, naming
+   `RecorderCommitPressure`, which reports a full queue and refuses and loses nothing
+   (`weaver-harness-Spec` section 4). In a `Seeding` run it is no alarm. The corpus's
+   690 stay under it.
 2. **The tee** is not the trace's path out: each write is read back from the member
    before the next, which drains the tee's socket, at any size of series.
 3. **The service's buffer for the agent** takes the lines until it is full. A
    `Seeding` run has no turn, so `hold` stops nothing in it, and the room that counts
-   is the buffer's whole size above the lines not yet taken. An empty buffer of the
-   default 64 MiB takes an install at the default bound about twice, and the corpus
-   once. An install at the top, 64 MiB, does not fit it: the machine's operator
-   raises the service's `--trace-buffer` (section 1) or Weaver Web takes lines while
-   the install runs.
-4. **Past a full buffer, under `hold`**, the service stops reading the worker. Where
-   the lines still to come fit the recorder's queue, the enter finishes, the save
-   point is taken, and the leave's drain waits for Weaver Web. Past the leave's 150
-   seconds the queued records are forfeited, the leave is refused
-   `DescriptorsUnusable`, and nothing is published by the run (operator contract
-   section 8.5.5, an unload under `hold`). The save point stays in the room, and the
-   first `load`, `unload` or `install-state` after it publishes it as recovered,
-   before it asks for the intake and so whether or not Weaver Web has returned. **So
-   the install
-   can become the state, whole, while the record lacks the forfeited lines**, which is
-   the loss that section already states for any run. Where the lines do not fit the
-   queue, a submit waits, the enter passes the load's bound, and the run is rolled back
-   with nothing kept.
-5. **Under `mark_gap`** the lines that do not fit are dropped and counted by a `gap`,
-   and the install finishes.
+   is the buffer's whole size above the lines not yet taken. **Under `hold` the service
+   judges that room at the ask, before `started`**, on the review of 2026-12-24: a
+   series needs its `bytes` and 1 KiB for each of its entries, and where the size set
+   for the agent's next run less the bytes held is under that, the ask is refused
+   `buffer_short` and no run stands (operator contract section 8.20). The corpus needs
+   42,648,548 bytes, which an empty buffer of the default 64 MiB holds with 24.5 MB to
+   spare, and an install at the default bound needs at most 40 MiB. **An install at the
+   fixed top is never taken under `hold` at the default ceiling**, not even by an empty
+   buffer: it needs 67108864 bytes and 1 KiB for each entry, 72 MiB at 8192 entries. For
+   it the machine's operator raises the service's `--trace-buffer` (section 1) to 72 MiB
+   and what the agent's untaken lines may hold beside it, and Weaver Web, where it set
+   the agent a size, raises that too.
+4. **Past a full buffer, under `hold`**, the service stops reading the worker. With the
+   room judged, the entries' lines fit, and the leave's drain waits on the service's
+   reading alone, never on Weaver Web. **The judgment does not reach five cases**, each
+   of which can still fill the buffer:
+   - **The run's other lines.** Its `load`, `save_point` and `unload` are small, and the
+     prompt is among the `bytes`, but the enter may hand up to 256 queued act records of
+     up to 4096 bytes each (section 8), about 1.2 MB with their envelopes. They fit in
+     what 1 KiB leaves over a line's own envelope, except where the backlog is long and
+     the entries are few.
+   - **A room that falls after the ask.** The size is fixed where the run's intake
+     opens, after the frames have crossed, so a `trace_full` that lowers `buffer`
+     meanwhile lowers it for this run, and a run that ended with lines the service had
+     not read yet puts them in the buffer meanwhile.
+   - **A change from `mark_gap` to `hold` after the ask**, which was not judged.
+   - **An install the service does not judge**: a series run at a root shell, and every
+     one-frame form.
+   - **Names so long that a line's envelope passes 1 KiB.**
+
+   In each, where the lines still to come fit the recorder's queue, the enter finishes,
+   the save point is taken, and the leave's drain waits for Weaver Web. Past the leave's
+   150 seconds the queued records are forfeited, the leave is refused
+   `DescriptorsUnusable`, and nothing is published by the run (operator contract section
+   8.5.5, an unload under `hold`). The save point stays in the room, and the first
+   `load`, `unload` or `install-state` after it publishes it as recovered, before it
+   asks for the intake and so whether or not Weaver Web has returned. **So in these five
+   an install can still become the state, whole, after a refusal, while the record lacks
+   the forfeited lines**, which is the loss that section states for any run. Where the
+   lines do not fit the queue, a submit waits, the enter passes the load's bound, and
+   the run is rolled back with nothing kept.
+5. **Under `mark_gap`** the room is not judged. The lines that do not fit are dropped
+   and counted by a `gap`, and the install finishes and is answered `StateInstalled`:
+   the record is short, and says so.
 6. **A service that stops, or a machine that loses power**, loses the lines not yet
-   taken, as for every run (operator contract section 8.5.5).
+   taken, as for every run (operator contract section 8.5.5), also where the run had
+   taken its save point and a later verb recovers it.
 
 So the record holds an install's every part wherever Weaver Web takes lines while the
-install runs, or the buffer has room for it, and the operator contract tells the
-consumer to arrange one of the two (its section 8.20).
+install runs, or the buffer has room for it, and under `hold` the service sees to the
+second before it starts a series.
 
 **Spec gap, for the operator's ruling: a part on the trace as its digest and its
 length.** It is not specified here, and nothing in this section depends on it. The
@@ -3320,6 +3364,22 @@ Weaver Web, which keeps them
 under no contract today. **The alternative that needs no ruling is this section's**:
 every part whole, and the buffer sized or the lines taken.
 
+**A library is refreshed only by an install of all state.** No ask replaces one table
+and keeps the rest, but `install-tables` for the nine. So every refresh of a library's
+table sends the prompt and every entry again and replaces all of state: what a loop
+wrote since the last install is gone from the next load, and stays on the trace (section
+4).
+
+**What a refusal says of a save point left behind.** Where the run took its save point
+and did not publish it, the refusal says so on standard error, naming the file and that
+it stays in the member's room, as section 4 has every `install-state` say, and the
+`admin.log` line names the file. The service carries standard error as `stderr`
+(operator contract section 8.4), and the sender shows by it that the install may take
+effect at the next load. **It is said in every such case, a leave refused after the save
+point included.** The code that stands says it only where the leave was answered, and of
+a leave refused or unanswered says that nothing new is published. The code act finds the
+file by the run its stamp names, by section 6's scan of the room, and says it there too.
+
 **What does not change.** The prompt's own bounds. That `install-state` is answered
 only in S0 and S0d (section 3.0), and replaces all of state. The `Seeding` binding: no
 gate, no SPU, no loop, no turn, and the agent's containment as section 6 stands it.
@@ -3337,6 +3397,23 @@ is removed (`weaver-agent-PRD` section 11):
   end of input.
 - A refusal met in frame 1 is answered after the last frame's last byte, and never
   before.
+- A series past the bound, and one whose bound's key does not read, is answered with no
+  frame read, and the service sends that answer where a frame it was writing met the
+  ended root program (`a_series_past_the_bound_is_answered_at_its_first_line`). The
+  perturbation reads to the end of input first.
+- Under `hold`, a series that needs one byte more than the room is refused
+  `buffer_short` with no run drawn and no root program started, one that needs exactly
+  the room is started, and lines held count against the room. The same series under
+  `mark_gap` is started, and one at the fixed top is refused at the default ceiling with
+  no line held
+  (`under_hold_a_series_past_the_buffers_room_is_refused_before_started`). The
+  perturbations drop the judgment, and judge the size with no regard to the lines held.
+- A refused series whose run left a finished save point in the room names the file on
+  standard error, the leave refused after the save point included
+  (`a_refused_install_names_the_save_point_it_left`), and one that left none names none.
+- `StateInstalled`'s `save_point_sha256` is the sha256 of the published file's bytes and
+  the `sha256` `list-save-points` answers for it
+  (`state_installed_names_the_published_files_digest`).
 - A series whose entries' digest or count is not the first line's refuses `digest`
   before any lock, and so does one frame whose bytes are not its line's.
 - One of the nine tables in a later frame refuses `entries`.
@@ -3344,15 +3421,20 @@ is removed (`weaver-agent-PRD` section 11):
   its floor and at its top.
 - A run that dies between two entries seats the old state at the next load, and one
   that dies after its save point seats the new state whole.
-- A table's keys are judged in time that grows with its rows and not with their
-  square. The judgment that stands compares each key with every key before it: 4.4
-  seconds for the corpus's 83,537 rows, and by that measure about ten minutes, twice,
-  for the million short rows a series at the top can hold. The test judges a table of
-  a million rows inside 60 seconds, and the restored comparison fails it.
+- A table's keys are judged in time that grows with its rows and not with their square.
+  The judgment that stands compares each key with every key before it: 3.7 seconds for
+  the corpus's 85,475 rows, and by that measure about eight minutes for a million and
+  about four hours for the most rows a series can hold, each twice. The test judges a
+  table of a million rows inside 60 seconds, and the restored comparison fails it.
 - The judgment holds the parsed rows of the nine tables and of the tables an append
   names, which its later checks read, and of no other table.
-- The widest series, 8192 entries and 67108864 bytes, is measured against the load's
-  bound, the leave's bounds and the memory figures above, on the machine's hardware.
+- The widest series is measured in both its shapes, 8192 entries and 67108864 bytes, and
+  the most rows those bytes can hold, against the load's bound, the leave's bounds and
+  the memory figures above, on the machine's hardware. **The second is the worst case**:
+  a table of one `text` key column named by one letter, its rows spelled `{"a":"wxyz"}`,
+  about 5.2 million rows at 13 bytes each. The measurement states the rows and the
+  bytes, the time of the judgment, the landing, the save point and the adoption, and the
+  peak each holder reached.
 
 **Open questions for the operator.** The Spec above stands on the recommended answer
 to each:
@@ -3363,18 +3445,18 @@ to each:
    the corpus with half as much again to spare. A larger library needs the feed's
    buffer, the save point's size and the member's memory measured first, and is a
    later act.
-3. **May a library's table be installed alone, keeping the rest of state?**
-   Recommended: not in this act. A series replaces all of state, as every
-   `install-state` does, so a library's refresh sends the prompt and every entry
-   again. `install-tables` keeps the rest and carries the nine tables alone. Widening
-   it to another table is a design of its own, with its own state table.
+3. **May a library's table be installed alone, keeping the rest of state?** Recommended:
+   not in this act. A series replaces all of state, as every `install-state` does, so
+   every refresh of a library replaces all of it (above). `install-tables` keeps the
+   rest and carries the nine tables alone. Widening it to another table is a design of
+   its own, with its own state table.
 4. **Is a part's second copy in the store wanted?** The member holds each part as
    written and again as its table's rows, and the run's read-back reads the first.
    Recommended: keep both in this act, and decide on the code act's measurement. The
-   first copy is 42.0 MB of the corpus's 99.8 MB save point.
+   first copy is 42.5 MB of the corpus's 102.2 MB save point.
 5. **Who removes old save points, now that each may hold a library?** Recommended: a
-   retention rule of the machine's operator's, stated in its own act. This act adds
-   none.
+   retention rule of the machine's operator's, stated in its own act, which is due
+   before the agent runs routinely. This act adds none.
 6. **Is `bound` a refusal cause of its own?** Recommended: yes. It is the one refusal
    of a series that a person can lift without changing the content, and its number is
    what they need. The alternative that adds no word is `frame`, which reads as a
@@ -3457,11 +3539,12 @@ to: admin-sink-path-dies-at-open-site
   fall to half, and stops reading the worker when the buffer is full. Under `mark_gap`
   it never sends `hold` and drops what does not fit, counting it. Where an agent's
   buffer is past the mark when a run's intake opens under the `hold` setting, it sends
-  `hold` at once. Its own
-  lines count in the buffer, in a room of 64 KiB above the size, and a run's intake
-  opens only where the run's own lines fit it (`weaver-admin-operator-contract` section
-  8.5.2). It holds a setting and a size only for an agent whose root stands under the
-  base, and refuses a `trace_full` for any other name `agent_unknown` (section 8.5.4).
+  `hold` at once. Under `hold` it refuses an `install_series` whose lines the buffer has
+  no room for, `buffer_short`, before a run stands (section 4.1). Its own lines count in
+  the buffer, in a room of 64 KiB above the size, and a run's intake opens only where
+  the run's own lines fit it (`weaver-admin-operator-contract` section 8.5.2). It holds
+  a setting and a size only for an agent whose root stands under the base, and refuses a
+  `trace_full` for any other name `agent_unknown` (section 8.5.4).
 - **Its stop.** On `SIGTERM` it writes `end` `stopping` into every open intake's run and
   closes every intake at once, an intake answered `open` as the stop begins among them,
   so it reads no line the worker writes after the `end`:

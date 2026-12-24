@@ -2033,7 +2033,7 @@ pub enum LifecycleAnswer {
     GateAdopted { agent: String, agent_id: String, sha256: String },
     PromptSeeded { sha256: String, bytes: u64, save_point: String },
     StateSeeded { sha256: String, bytes: u64, save_point: String, entries: Vec<SeededEntry> },
-    StateInstalled { sha256: String, bytes: u64, save_point: String, entries: SeedEntries },
+    StateInstalled { sha256: String, bytes: u64, save_point: String, save_point_sha256: String, entries: SeedEntries },
     PromptHeld { sha256: String, bytes: u64, save_point: String },
     NoPrompt,
     PromptUnkept { sha256: String, save_point: String },
@@ -2252,11 +2252,12 @@ binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
   64 KiB a verb's answer carries (`weaver-admin-Spec` section 4).
 - **`StateInstalled`** answers `install-state`'s series, on the operator's approval of
   2026-12-24 (`weaver-admin-Spec` section 4.1): the prompt's `sha256` and byte count,
-  the save point its run published, and `entries`, the `SeedEntries` the harness
-  reported at the leave, the sha256 of the entries' canonical form and their `count`,
-  at most 8192. It names no entry one by one, since a series' entries pass what the 64
-  KiB hold, and it is the digest and the count the manifest line carries. Its `kind`
-  is `state_installed`.
+  the save point its run published, `save_point_sha256`, the sha256 of the published
+  file's bytes, which `SavePoints` answers as that line's `sha256`, and `entries`, the
+  `SeedEntries` the harness reported at the leave, the sha256 of the entries' canonical
+  form and their `count`, at most 8192. It names no entry one by one, since a series'
+  entries pass what the 64 KiB hold, and it is the digest and the count the manifest
+  line carries. Its `kind` is `state_installed`.
 - **`PromptHeld`** answers `read-prompt` where the manifest's latest line holds a prompt
   whose copy is kept. It names the `sha256`, the byte count and the save point, and is
   followed on standard output by exactly `bytes` raw bytes after its line, as
