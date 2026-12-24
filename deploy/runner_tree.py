@@ -57,8 +57,9 @@ said after the outcome. Every refusal exits 1 with one `REFUSED:` line on standa
 error.
 
 **The closure** (weaver-runner-Spec section 3) names every file outside the tree the
-interpreter and the tree's ELF files load: `DT_NEEDED` walked transitively from each,
-each name resolved in the loader's order (`compute_closure` states it), one `exec` row
+interpreter and the tree's ELF files load: `DT_NEEDED` walked transitively, a library
+from the files that need it, each name resolved in the loader's order
+(`compute_closure` states both), one `exec` row
 for the loader `bin/python3.10` names (`PT_INTERP`) and one `read` row per library
 outside the tree, by its canonical path. A name that does not resolve refuses the
 install. A library loaded by `dlopen` by name, outside every `DT_NEEDED`, is in no
@@ -396,8 +397,15 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
     `DT_RUNPATH`; the loader's cache; the default folders. A search folder offers the
     name where it, or one of its `glibc-hwcaps` folders, holds a file of the
     interpreter's machine, and every such file is named, since the CPU picks among
-    them. The interpreter's own load set is walked first, and every other ELF file in
-    the tree is then walked as a `dlopen` from the interpreter, over that set.
+    them. A name with a slash is a path, opened with no search, its `$ORIGIN` the
+    needing file's folder.
+
+    The interpreter's own load set is walked first. Then every ELF file no other file
+    of the tree needs is walked as a `dlopen` from the interpreter, over that set, and
+    so reaches the libraries it needs by its own chain. Then every ELF file none of
+    those walks reached is walked as a `dlopen` too, so no file goes unwalked. A file is
+    needed where a `DT_NEEDED` name's last component is its file name or its soname:
+    the match only orders the walks and resolves nothing.
     `defaults` stands in for the loader's default folders, `DEFAULT_DIRS`."""
     def staged_path(path):
         for final in finals:
@@ -432,11 +440,16 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
             found.append(os.path.join(folder, name))
         return found
 
-    def expand(folder, origin):
+    def expand(path, origin):
+        """`path` with `$ORIGIN` the folder `origin`, as the placed tree will hold it,
+        read in the staged tree where it stays inside the tree and as it stands on
+        this box where a `..` leaves it."""
         placed = origin
         if inside(origin):
             placed = finals[0] + origin[len(staged):]
-        return staged_path(folder.replace("${ORIGIN}", placed).replace("$ORIGIN", placed))
+        path = path.replace("${ORIGIN}", placed).replace("$ORIGIN", placed)
+        at, plain = staged_path(path), os.path.normpath(path)
+        return plain if at != path and staged_path(plain) == plain else at
 
     def resolve(name, path, chain, loaded):
         if name in loaded:
@@ -468,10 +481,13 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
             loaded.setdefault(elf(root).soname, [root])
         while queue:
             path, loaders = queue.pop(0)
-            for name in elf(path).needed:
+            for needed in elf(path).needed:
+                # Expanded before the loaded names are read, as the loader expands it:
+                # one `$ORIGIN` spelling in two folders is two files.
+                name = expand(needed, os.path.dirname(path)) if "/" in needed and "$" in needed else needed
                 found = resolve(name, path, loaders, loaded)
                 if not found:
-                    raise Refused(f"{shown(path)} needs {name}, which does not resolve on this box")
+                    raise Refused(f"{shown(path)} needs {needed}, which does not resolve on this box")
                 if name in loaded:
                     continue
                 loaded[name] = found
@@ -496,17 +512,34 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
     if not elf_fits(loader, machine):
         raise Refused(f"the loader {interpreter.interp} {INTERPRETER} names does not stand as an ELF file of its machine")
     base = {}
-    reached = walk(interpreter_path, [], base)
-    for here, dirs, files in os.walk(staged):
-        dirs.sort()
-        for name in sorted(files):
+    reached = set(walk(interpreter_path, [], base))
+    others = []
+    for here, _, files in os.walk(staged):
+        for name in files:
             full = os.path.join(here, name)
             if full == interpreter_path or os.path.islink(full):
                 continue
             with open(full, "rb") as f:
                 if f.read(4) == b"\x7fELF":
-                    elf(full)
-                    reached += walk(full, [interpreter_path], dict(base))
+                    others.append(full)
+    # Sorted, so neither the rows nor the first refusal hangs on the folder's order.
+    others.sort()
+    needers = {}
+    for path in [interpreter_path] + others:
+        for name in elf(path).needed:
+            needers.setdefault(os.path.basename(name), set()).add(path)
+
+    def is_needed(path):
+        return any(needers.get(name, set()) - {path} for name in (os.path.basename(path), elf(path).soname))
+
+    roots = [p for p in others if not is_needed(p)]
+    for path in roots:
+        reached.update(walk(path, [interpreter_path], dict(base)))
+    # Two files that need only each other, or a file whose needers all found its name
+    # elsewhere. The list is whole before the first of them is walked, so one walk
+    # cannot excuse another.
+    for path in sorted(set(others) - set(roots) - reached):
+        reached.update(walk(path, [interpreter_path], dict(base)))
     outside = {p for p in reached if not inside(p) and p != loader}
     rows = sorted([("exec", loader)] + [("read", p) for p in outside], key=lambda r: r[1].encode())
     for _, path in rows:
