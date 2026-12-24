@@ -53,10 +53,10 @@ use llama_cpp_2::vocab::LlamaVocab;
 use weaver_spu::decoder::backend::TokenId;
 use weaver_spu::decoder::gguf::{marker_texts, tokenize_recorded, tokenize_rendered};
 use weaver_spu::family::{
-    Declaration, FamilyName, REGISTRY, gemma4, gpt_oss, granite, llama, mistral3, phi, qwen2,
-    render_generation, same_key,
+    Declaration, FamilyName, REGISTRY, Rendered, gemma4, gpt_oss, granite, llama, mistral3, phi,
+    qwen2, render_generation, same_key,
 };
-use weaver_traits::{ContentBlock, Message, Role, ToolResultBlock};
+use weaver_traits::{ContentBlock, Message, Role, ToolCall, ToolResultBlock};
 
 /// A family, its rendered markers, and where a tokenizer for it is found.
 ///
@@ -627,6 +627,33 @@ const SHAPES: [fn(&str) -> Message; 3] = [
     tool_result,
 ];
 
+/// An assistant's turn that thinks, speaks and makes one call.
+fn calling(name: &str, arguments: &str) -> Message {
+    let mut turn = message(Role::Assistant, "<think>a</think>b");
+    turn.content.push(ContentBlock::ToolCall(ToolCall {
+        name: name.into(),
+        arguments: arguments.into(),
+    }));
+    turn
+}
+
+/// A call's arguments holding `body` as a value, as a value further in, and as
+/// the start of an argument's name.
+fn arguments(body: &str) -> String {
+    serde_json::json!({"a": body, "b": [1, {"c": [body, true]}], format!("{body}k"): null})
+        .to_string()
+}
+
+/// The text of every special token a vocabulary declares, less those that mark
+/// nothing.
+fn declared_texts(vocab: &LlamaVocab<'_>) -> Vec<String> {
+    special_ids(vocab, vocab.tokens().map(|token| token.0))
+        .into_iter()
+        .filter_map(|id| Some(vocab.text(LlamaToken(id))?.to_str().ok()?.to_owned()))
+        .filter(|text| text.chars().count() > 1 && !text.trim().is_empty())
+        .collect()
+}
+
 /// The special tokens among `tokens`, by the three attributes the engine's
 /// special-token pass reads.
 fn special_ids(vocab: &LlamaVocab<'_>, tokens: impl IntoIterator<Item = i32>) -> Vec<i32> {
@@ -841,11 +868,7 @@ fn a_recorded_render_gives_its_recorded_tokens_again() {
             let tokens = vocab.tokenize(text.as_bytes(), false, true);
             tokens.iter().map(|token| TokenId(token.0 as u32)).collect()
         };
-        let texts: Vec<String> = special_ids(&vocab, vocab.tokens().map(|token| token.0))
-            .into_iter()
-            .filter_map(|id| Some(vocab.text(LlamaToken(id))?.to_str().ok()?.to_owned()))
-            .filter(|text| text.chars().count() > 1 && !text.trim().is_empty())
-            .collect();
+        let texts = declared_texts(&vocab);
         let rendered = probe.rendered.concat();
         let bodies = [
             texts.concat(),
@@ -889,5 +912,179 @@ fn a_recorded_render_gives_its_recorded_tokens_again() {
             "{}",
             probe.family
         );
+    }
+}
+
+/// **A marker spelled in a rebuilt call reaches the model as plain text**, per
+/// `weaver-spu-Spec` section 5: in a value, in an argument's name and in the
+/// call's name, while the wrapper and the thought around it keep the special
+/// tokens they had.
+///
+/// The one form a renderer builds is qwen2's, and a ChatML artifact may carry
+/// any tokenizer, so it is read against every vocabulary this run can reach.
+/// An entry whose own renderer builds a call builds this one.
+///
+/// Perturbation: push a call's strings as the renderer's own and this fails
+/// for every vocabulary.
+#[test]
+fn a_marker_spelled_in_a_rebuilt_call_reaches_the_model_as_plain_text() {
+    let (models, _) = reached();
+    for (probe, model) in &models {
+        let vocab = model.vocab();
+        let markers = marker_texts(&vocab);
+        let whole = |text: &str| -> Vec<i32> {
+            let tokens = vocab.tokenize(text.as_bytes(), false, true);
+            tokens.iter().map(|token| token.0).collect()
+        };
+        let render = |name: &str, arguments: &str| {
+            let delta = [calling(name, arguments)];
+            let rendered = render_generation(qwen2::renderer(), &delta, &[], "").expect("renders");
+            let own = render_generation((entry_of(probe).renderer)(), &delta, &[], "");
+            assert!(
+                own.is_err() || own.as_ref() == Ok(&rendered),
+                "{}",
+                probe.family
+            );
+            rendered
+        };
+        let texts = declared_texts(&vocab);
+        let spelled = format!("{} {}", texts.concat(), texts.join(" \n"));
+        let benign = render("sh", &arguments("x"));
+        let expected = special_ids(&vocab, whole(benign.text()));
+        for hostile in [
+            render("sh", &arguments(&spelled)),
+            render(&spelled, &arguments("x")),
+            render("sh", &spelled),
+        ] {
+            let tokens: Vec<i32> = tokenize_rendered(&vocab, &markers, &hostile)
+                .expect("the call tokenizes")
+                .iter()
+                .map(|token| token.0 as i32)
+                .collect();
+            let held = special_ids(&vocab, tokens.iter().copied());
+            assert_eq!(held, expected, "{}", probe.family);
+            let mut bytes = Vec::new();
+            for id in &tokens {
+                vocab.token_to_piece_into(LlamaToken(*id), &mut bytes, true, None);
+            }
+            let bytes = String::from_utf8(bytes).expect("the pieces spell UTF-8");
+            assert!(bytes.contains(hostile.text()), "{}", probe.family);
+            // Not vacuous: the text read whole holds more of them.
+            let forged = special_ids(&vocab, whole(hostile.text())).len() - expected.len();
+            assert!(forged > 0, "{}: nothing was spelled", probe.family);
+        }
+    }
+}
+
+/// **A rebuilt call that spells no marker tokenizes exactly as the whole
+/// render does**, per `weaver-spu-Spec` section 5, over the values real calls
+/// hold: code, quotes, line feeds, escapes and characters outside ASCII.
+///
+/// Perturbation: cut at the bounds of every outside span and this fails.
+#[test]
+fn an_ordinary_call_tokenizes_as_the_whole_render_does() {
+    let bodies = [
+        "",
+        "ls -la /tmp | grep 'a b' && echo \"done\" > out.txt 2>&1",
+        "\n\ndef f(x):\n    return x[\"k\"] if x else None\n\n\nprint(f({'k': 1}))\n",
+        "fn main() {\r\n\tprintln!(\"{}\", a < b && c > d);\r\n}",
+        "<html><b class=\"x\">bold</b></html> <| |> im_end tool_call",
+        "C:\\dir\\n \\\" \u{1}\u{7f}\u{2028}",
+        "caf\u{e9} cafe\u{301} \u{4e16}\u{754c} \u{1f600}\u{1f469}\u{200d}\u{1f52c}",
+        "   spaced   \t",
+        "{\"nested\": \"{\\\"json\\\": [1, 2.50]}\"}",
+    ];
+    let (models, _) = reached();
+    let (mut read, mut differ_apart) = (0, 0);
+    for (probe, model) in &models {
+        let vocab = model.vocab();
+        let markers = marker_texts(&vocab);
+        let whole = |text: &str| -> Vec<u32> {
+            let tokens = vocab.tokenize(text.as_bytes(), false, true);
+            tokens.iter().map(|token| token.0 as u32).collect()
+        };
+        for body in bodies {
+            for (name, arguments) in [("read_file", arguments(body)), ("sh", body.into())] {
+                let delta = [
+                    message(Role::User, body),
+                    calling(name, &arguments),
+                    tool_result(body),
+                ];
+                let rendered =
+                    render_generation(qwen2::renderer(), &delta, &[], qwen2::GENERATION_OPENER)
+                        .expect("the call renders");
+                let served: Vec<u32> = tokenize_rendered(&vocab, &markers, &rendered)
+                    .expect("the call tokenizes")
+                    .iter()
+                    .map(|token| token.0)
+                    .collect();
+                let expected = whole(rendered.text());
+                assert_eq!(served, expected, "{}: {body:?}", probe.family);
+                read += 1;
+
+                let (mut apart, mut from) = (Vec::new(), 0);
+                for span in rendered.outside_spans() {
+                    apart.extend(whole(&rendered.text()[from..span.start]));
+                    apart.extend(whole(&rendered.text()[span.clone()]));
+                    from = span.end;
+                }
+                apart.extend(whole(&rendered.text()[from..]));
+                differ_apart += usize::from(apart != expected);
+            }
+        }
+    }
+    assert!(differ_apart > 0, "no body here would show a cut at a join");
+    eprintln!("{read} ordinary calls over {} vocabularies", models.len());
+}
+
+/// **A record holding a rebuilt call replays whichever way its text was
+/// read**, per `weaver-spu-Spec` section 4.6. One string has three sets of
+/// tokens: every marker the marker, from before section 5's rule; the tool's
+/// words plain and the call's the marker, from before the rule reached a call;
+/// and both plain. The re-feed gives back the one the record holds.
+///
+/// Perturbation: answer the whole text's tokens always and this fails for
+/// every vocabulary.
+#[test]
+fn a_record_of_a_rebuilt_call_replays_from_before_and_after_the_rule_reached_it() {
+    let (models, _) = reached();
+    for (probe, model) in &models {
+        let vocab = model.vocab();
+        let markers = marker_texts(&vocab);
+        let texts = declared_texts(&vocab);
+        for body in [texts.concat(), format!("a{} b", texts.join(" \n\n"))] {
+            let part = |message: Message| {
+                render_generation(qwen2::renderer(), &[message], &[], "").expect("renders")
+            };
+            let (asked, called, answered) = (
+                part(message(Role::User, &body)),
+                part(calling("sh", &arguments(&body))),
+                part(tool_result(&body)),
+            );
+            let joined = |called: &Rendered| {
+                let mut render = asked.clone();
+                render.append(called);
+                render.append(&answered);
+                render
+            };
+            let after = joined(&called);
+            let between = joined(&Rendered::own(called.text()));
+            let before = Rendered::own(after.text());
+            assert_eq!(between.text(), after.text());
+            let mut readings = Vec::new();
+            for render in [&before, &between, &after] {
+                let recorded = tokenize_rendered(&vocab, &markers, render).expect("tokenizes");
+                assert_eq!(
+                    tokenize_recorded(&vocab, &markers, render.text(), &recorded)
+                        .expect("tokenizes"),
+                    recorded,
+                    "{}",
+                    probe.family
+                );
+                readings.push(recorded);
+            }
+            readings.dedup();
+            assert_eq!(readings.len(), 3, "{}: three readings", probe.family);
+        }
     }
 }
