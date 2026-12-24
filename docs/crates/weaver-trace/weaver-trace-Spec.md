@@ -1938,7 +1938,7 @@ under `all_kinds` true it crosses, and under `all_kinds` false it crosses only w
 for the kind included. A payload holds the world's text (a `held` record's English) and
 facts of the run with no origin, and state takes the world's text only through an
 action's save or append, under VB-ORIGIN, or through an operator's rule marked
-`external`, which may name no payload path of these two kinds
+`filter`, which may name no payload path of these two kinds
 (`state-management-spec-16` TF-RULE). Weaver Web and WeaverAnalysis read these
 records from the trace, not from state.
 
@@ -3310,7 +3310,12 @@ operator elected. A line of a carried kind crosses with its carried paths' pairs
 frame's own `carried` member, beside `pairs`, under a bound this crate holds: no carried
 pair whose raw spelling passes 61,440 bytes, and none whose addition would take the
 frame's carried pairs past `CARRY_FRAME_BOUND`, 131,072 bytes, each path left out for
-size named in the frame's `elided`. A path `keys` already names crosses in `pairs`
+size named in the frame's `elided`. A carried pair is measured as the frame renders
+it: its key's JSON spelling, the colon, the value's raw spelling and one comma. The
+paths are judged in the order `carried` names them, and a path left out stops none
+after it. A path the line's payload does not hold is in neither member, and each member
+is absent from a frame where it would be empty, so a frame no rule reads is the frame
+it was. A path `keys` already names crosses in `pairs`
 alone. So the rules add at most 131,072 bytes to any frame, under the socket's send
 buffer, and no rule can be what detaches the tee. The tee measures sizes and selects,
 and the rules run in the member, never here. The authority split of section 3 governs
