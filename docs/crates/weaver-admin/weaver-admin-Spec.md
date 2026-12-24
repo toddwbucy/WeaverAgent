@@ -3199,7 +3199,7 @@ than its text, for JSON's escapes and the rows' members. Every figure below that
 so its agent's root declares `install-bound-bytes`, as every setting a run uses is
 declared, and the machine's operator reads the memory and disk figures below before
 doing so. The default holds a library of 15 MB of text, about 19 MB of frames at the
-corpus's ratio, with about three quarters as much again to spare. **The corpus is
+corpus's ratio, with about four fifths as much again to spare. **The corpus is
 inside every fixed bound**: 62 percent of the top in bytes, 67 percent in frames and 8
 percent in entries, and with a tenth more rows it is 45,607,137 bytes in 188 frames
 and 750 entries. **The frames bind before the bytes**: four parts near 61440 bytes
@@ -3219,14 +3219,14 @@ column "Starved" is a run at low priority that had little of the processor:
 | The save point rendered, written and synced | 0.9 s | 5.1 s | 120 s |
 | At each later load, the save point checked, judged and adopted, its index built anew | 1.3 s | 20.9 s | 120 s |
 
-So an install of the corpus is about 14 seconds of work once its frames are in, and a
+So an install of the corpus is about 13 seconds of work once its frames are in, and a
 load of it adds about 1.3 seconds in the member, beside the model's. The frames'
 crossing, the publication's copy and the trace's path are not in these figures, and
 the code act measures the whole run.
 
 **Memory is planned, not enforced by this crate.** No bound of this Spec refuses an
-install for the memory it will take. The figures are planning figures, for an install
-of `B` bytes of which nearly all is one table's rows, and the code act measures them:
+install for the memory it will take. The figures are planning figures except where one
+says "measured", for an install of `B` bytes of which nearly all is one table's rows, and the code act measures them:
 
 | Who holds it | When | About |
 | --- | --- | --- |
@@ -3248,12 +3248,12 @@ the corpus, 570 MB at the default bound and 1.1 GB at the top. The agent is down
 an install runs, so no model stands beside it.
 
 **Disk is the save point's.** A save point is the member's whole store
-(`weaver-state-Spec`
-section 3), so one that holds a library is about 2.4 times `B`: 99.8 MB measured,
-under a tenth of the save point's 1 GiB. The publication needs that and 64 MiB free,
-and the room's file and its published copy stand together until the copy is read back. **Every later save
-point of the agent holds the library again**, each clean unload publishing one, and
-this Spec removes no published save point: what is kept is the machine's operator's.
+(`weaver-state-Spec` section 3), so one that holds a library is about 2.4 times `B`:
+99.8 MB measured, under a tenth of the save point's 1 GiB. The publication needs that
+and 64 MiB free, and the room's file and its published copy stand together until the
+copy is read back. **Every later save point of the agent holds the library again**,
+each clean unload publishing one, and this Spec removes no published save point: what
+is kept is the machine's operator's.
 
 **The trace carries every part whole, as an install always has.** The harness authors
 one turnless `state.write` for each entry of the series, carrying its value, and the
