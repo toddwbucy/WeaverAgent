@@ -336,33 +336,59 @@ left as it is. A gate-con already running takes the new agent's gate group only 
 WeaverWeb restarts it.
 
 The declaration the script writes is a working default: the artifact, the devices and
-the context the options above name (`[0]` and 32768 tokens by default), an empty tool
-set (no tool is offered, #29), surprisal on, and the store's engine, and no sink, the
-record streaming to the weaver-admin service. Its `allowed-uids` names the gate-con
-account's uid alone. It carries no
-system prompt: the prompt is state, on the operator's ruling of 2026-10-06, and enters
-state through admin's `install-state` verb alone (section 4), the gate refusing every `system`
-line. Beside the declaration the script writes the draft, `<territory>/system-prompt.md`, a plain prompt that is
-yours to edit. To change a value later, edit `agent.toml` before validating. Both files
-are root:weaver-<name>-admin 0640: `sudoedit
-<agent-directory>/<name>/weaver-<name>/agent.toml` edits one, and you read either
-through the access group. The fields are in
+the context the options above name (`[0]` and 32768 tokens by default), the tools
+`--tools` names (none by default, #29), surprisal on, and the store's engine, and no
+sink, the record streaming to the weaver-admin service. Its `allowed-uids` names the
+gate-con account's uid alone. It carries no system prompt: the prompt is state, on the
+operator's ruling of 2026-10-06, and enters state through admin's `install-state` verb
+alone (section 4), the gate refusing every `system` line. Beside the declaration the
+script writes the draft, `<territory>/system-prompt.md`, a plain prompt that is yours to
+edit. To change a value later, edit `agent.toml` before validating, all but `tool-set`:
+a changed tool set makes a new agent (below). Both files are root:weaver-<name>-admin
+0640: `sudoedit <agent-directory>/<name>/weaver-<name>/agent.toml` edits one, and you
+read either through the access group. The fields are in
 `docs/technical/weaver-agent/agent-declaration.md`, a snapshot of 2026-08-25 that still
 shows an identity table, and `docs/crates/weaver-types/weaver-types-Spec.md` section 2
 is the authority. A required key absent, or any key misspelled, refuses the parse by
 name, and the optional keys (`tool-set`, `binding-kind`, `gate-instruction`,
-`state-schema`, `state-store`, `lifecycle`, `turn-context`) carry the
-absence their Spec rules. `state-schema` is admin's to write, by `lay-schema`
-alone (section 4), and the election the state member applies is the laid
-schema's `[election]`: a declaration carrying the retired `[state-election]`
-refuses naming it. `turn-context = "independent"` (#423), a top-level key that
-`--turn-context independent` writes, answers every turn from the seated prompt and that
-turn's request alone, the decode context returned to the prompt before each turn and the
-load event naming the election. Absent, it is `continuous`, the conversation
-accumulating as before. The key retires with a later code act (`weaver-types-Spec`
-section 2): a flush is then the loop's alone.
+`state-schema`, `state-store`, `lifecycle`, `turn-context`) carry the absence their Spec
+rules. `state-schema` is admin's to write, by `lay-schema` alone (section 4), and the
+election the state member applies is the laid schema's `[election]`: a declaration
+carrying the retired `[state-election]` refuses naming it. `turn-context =
+"independent"` (#423), a top-level key that `--turn-context independent` writes, answers
+every turn from the seated prompt and that turn's request alone, the decode context
+returned to the prompt before each turn and the load event naming the election. Absent,
+it is `continuous`, the conversation accumulating as before. The key retires with a
+later code act (`weaver-types-Spec` section 2): a flush is then the loop's alone.
 
-**Electing the shell** (#29). `tool-set = ["sh"]` offers the agent one tool, a POSIX `sh`
+**The tools are chosen when the agent is made: `--tools`.** It takes the registered
+tools' names, comma-separated, each once and in any order: `sh`, `run_python` and
+`write_file`. The script writes them into the declaration's `tool-set`, and without the
+option it writes `tool-set = []`, no tool:
+
+```sh
+deploy/create-agent.sh <name> --artifact <path> --sha256 <hex> --file-type bf16 \
+  --tools sh,run_python,write_file --runner --apply
+```
+
+It refuses an unknown name, a name given twice and an empty item, `--tools ""` among
+them, before it makes anything. `run_python` and `write_file` run in the runner, so a
+list naming either refuses unless `--runner` is given too (below). What the tools need
+must stand first: for `sh`, the stack record's `shell-binary` and its applet list, and
+for the other two its `runner-binary`, its `runner-interpreter` and the interpreter
+tree's manifest. A key the record lacks, or a file that is absent, a link or not held
+closed by root, refuses before anything is made, since admin would refuse the agent at
+`validate`. The interpreter's tree is laid by `deploy/runner_tree.py`, apart from the
+stack's scripts, so a record can name it before it stands.
+
+**A changed tool set makes a new agent, as a changed schema does** (the operator's
+approval of 2026-12-24, `weaver-types-Spec` section 2). To change an agent's tools, take
+it down by section 7 and make it again with the `--tools` it should have. Do not change
+`tool-set` on a standing agent with `sudoedit`. Nothing stops you today: no verb
+compares the tool set with the one the agent was made with, so an edited one loads where
+its tools' own checks pass.
+
+**The shell** (#29). `--tools sh` offers the agent one tool, a POSIX `sh`
 (busybox's ash) over the stack's listed commands (`<prefix>/bin/busybox.applets`), in
 the agent's home, with no network, confined as `weaver-gate-Spec` section 8.1 states.
 The agent's root needs `shell-binary`, which `create-agent.sh` copies from the stack
@@ -404,23 +430,24 @@ like a change of base.
 
 **`--runner` gives the agent the runner's account and folder**
 (`weaver-gate-runner-contract` sections 6 and 8), on the operator's approval of
-2026-12-22: give it to an agent whose declaration will elect `run_python` or
-`write_file`. Without it, no part of the runner's is laid and the drive is not judged
-for the runner, and the plan and the run each say so. Admin's load refuses a
-declaration that elects `run_python` or `write_file` where the runner's account or its
-folder is absent, so an agent made without `--runner` cannot elect the runner: take it
-down by section 7 and make it again with `--runner`. The name `weaver-<name>-runner`
-is refused either way where an account or group of it stands. With `--runner`, the
-account `weaver-<name>-runner` is laid after the member's, as the member's is. Once the
-territory stands, `<territory>/runner/` is laid the runner's and 0700, and root gives it
-the runner account's uid as its project and the inherit flag, so what a request makes
-in it counts against the folder. No limit is set here: admin's start step sets the
-limits the declaration's `[runner]` names at every load and reads them back. A project
-the drive already carries with any usage or any limit refuses once the runner's account
-stands, as the home's does. At `--apply`, once the territory stands, the run checks
-that the runner's uid cannot pass it, and refuses where it can. The stack record's `runner-binary` and `runner-interpreter` are copied
-into the root where it names them; admin requires them only where the tool-set elects
-the runner, and the interpreter's tree is laid apart from these scripts.
+2026-12-22: give it to an agent whose `--tools` names `run_python` or `write_file`,
+which the script refuses without it. `--runner` alone elects neither tool. Without it,
+no part of the runner's is laid and the drive is not judged for the runner, and the plan
+and the run each say so. Admin's load refuses a declaration that elects `run_python` or
+`write_file` where the runner's account or its folder is absent, so an agent made
+without `--runner` cannot elect the runner: take it down by section 7 and make it again
+with `--runner`. The name `weaver-<name>-runner` is refused either way where an account
+or group of it stands. With `--runner`, the account `weaver-<name>-runner` is laid after
+the member's, as the member's is. Once the territory stands, `<territory>/runner/` is
+laid the runner's and 0700, and root gives it the runner account's uid as its project
+and the inherit flag, so what a request makes in it counts against the folder. No limit
+is set here: admin's start step sets the limits the declaration's `[runner]` names at
+every load and reads them back. A project the drive already carries with any usage or
+any limit refuses once the runner's account stands, as the home's does. At `--apply`,
+once the territory stands, the run checks that the runner's uid cannot pass it, and
+refuses where it can. The stack record's `runner-binary` and `runner-interpreter` are
+copied into the root where it names them; admin requires them only where the tool-set
+elects the runner, and the interpreter's tree is laid apart from these scripts.
 
 ## 3. No agent without a store
 

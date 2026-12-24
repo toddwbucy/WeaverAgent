@@ -6,7 +6,9 @@
 //! with the `config` feature, which is the parser's whole surface.
 #![cfg(feature = "config")]
 
-use weaver_types::{ConfigErrorKind, FieldName, TurnContext, parse};
+use weaver_types::{
+    BindingKind, ConfigErrorKind, FieldName, REGISTERED_TOOLS, ToolName, TurnContext, parse,
+};
 
 fn full_config() -> String {
     // Top-level keys first, then one table per section: TOML reads a bare key
@@ -1352,6 +1354,43 @@ fn the_runner_tools_are_registered() {
         let config = parse(&full_config().replace("tool-set = []", &format!("tool-set = {set}")))
             .unwrap_or_else(|err| panic!("{set} parses: {err:?}"));
         assert!(!config.tool_set.is_empty(), "{set}");
+    }
+}
+
+/// The declaration `deploy/create-agent.sh` writes, made with every tool.
+/// `deploy/test_plans.py` holds the script's written text to this file, so a
+/// change to either without the other fails there.
+const CREATED_AGENT: &str = include_str!("fixtures/created-agent.toml");
+
+/// **A made agent's declaration parses with every set of the registered
+/// tools** (`weaver-types-Spec` section 2), the empty one included, each as
+/// the script writes it: the elected names in the registered order.
+///
+/// Perturbations: drop a name from `REGISTERED_TOOLS`, or write the fixture's
+/// line after a table header, and this fails.
+#[test]
+fn a_created_agents_declaration_parses_with_every_tool_set() {
+    let every = r#"tool-set = ["sh", "run_python", "write_file"]"#;
+    assert_eq!(format!("tool-set = {REGISTERED_TOOLS:?}"), every);
+    assert_eq!(CREATED_AGENT.matches(every).count(), 1);
+    for mask in 0..1u32 << REGISTERED_TOOLS.len() {
+        let set: Vec<&str> = REGISTERED_TOOLS
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| mask & (1 << at) != 0)
+            .map(|(_, name)| *name)
+            .collect();
+        let line = format!("tool-set = {set:?}");
+        let config = parse(&CREATED_AGENT.replace(every, &line))
+            .unwrap_or_else(|err| panic!("{line} parses: {err:?}"));
+        let elected: Vec<&str> = config
+            .tool_set
+            .iter()
+            .map(|ToolName(name)| name.as_str())
+            .collect();
+        assert_eq!(elected, set, "{line}");
+        assert!(matches!(config.binding_kind, Some(BindingKind::Serving)));
+        assert!(config.runner.is_none(), "the script writes no [runner]");
     }
 }
 
