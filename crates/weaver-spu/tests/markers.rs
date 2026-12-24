@@ -920,9 +920,10 @@ fn a_recorded_render_gives_its_recorded_tokens_again() {
 /// call's name, while the wrapper and the thought around it keep the special
 /// tokens they had.
 ///
-/// The one form a renderer builds is qwen2's, and a ChatML artifact may carry
-/// any tokenizer, so it is read against every vocabulary this run can reach.
-/// An entry whose own renderer builds a call builds this one.
+/// qwen2's form is read against every vocabulary this run can reach, since a
+/// ChatML artifact may carry any tokenizer, and so is the form of the entry
+/// the vocabulary serves where its renderer builds one of its own. A form that
+/// cannot carry a name or a value refuses it, and qwen2's carries them all.
 ///
 /// Perturbation: push a call's strings as the renderer's own and this fails
 /// for every vocabulary.
@@ -936,42 +937,44 @@ fn a_marker_spelled_in_a_rebuilt_call_reaches_the_model_as_plain_text() {
             let tokens = vocab.tokenize(text.as_bytes(), false, true);
             tokens.iter().map(|token| token.0).collect()
         };
-        let render = |name: &str, arguments: &str| {
-            let delta = [calling(name, arguments)];
-            let rendered = render_generation(qwen2::renderer(), &delta, &[], "").expect("renders");
-            let own = render_generation((entry_of(probe).renderer)(), &delta, &[], "");
-            assert!(
-                own.is_err() || own.as_ref() == Ok(&rendered),
-                "{}",
-                probe.family
-            );
-            rendered
-        };
         let texts = declared_texts(&vocab);
         let spelled = format!("{} {}", texts.concat(), texts.join(" \n"));
-        let benign = render("sh", &arguments("x"));
-        let expected = special_ids(&vocab, whole(benign.text()));
-        for hostile in [
-            render("sh", &arguments(&spelled)),
-            render(&spelled, &arguments("x")),
-            render("sh", &spelled),
+        for (own, family) in [
+            (false, qwen2::renderer()),
+            (true, (entry_of(probe).renderer)()),
         ] {
-            let tokens: Vec<i32> = tokenize_rendered(&vocab, &markers, &hostile)
-                .expect("the call tokenizes")
-                .iter()
-                .map(|token| token.0 as i32)
-                .collect();
-            let held = special_ids(&vocab, tokens.iter().copied());
-            assert_eq!(held, expected, "{}", probe.family);
-            let mut bytes = Vec::new();
-            for id in &tokens {
-                vocab.token_to_piece_into(LlamaToken(*id), &mut bytes, true, None);
+            let render = |name: &str, arguments: &str| {
+                let rendered = render_generation(family, &[calling(name, arguments)], &[], "");
+                assert!(own || rendered.is_ok(), "qwen2's form carries any call");
+                rendered.ok()
+            };
+            let Some(benign) = render("sh", &arguments("x")) else {
+                continue;
+            };
+            let expected = special_ids(&vocab, whole(benign.text()));
+            let hostile = [
+                render("sh", &arguments(&spelled)),
+                render(&spelled, &arguments("x")),
+                render("sh", &spelled),
+            ];
+            for hostile in hostile.into_iter().flatten() {
+                let tokens: Vec<i32> = tokenize_rendered(&vocab, &markers, &hostile)
+                    .expect("the call tokenizes")
+                    .iter()
+                    .map(|token| token.0 as i32)
+                    .collect();
+                let held = special_ids(&vocab, tokens.iter().copied());
+                assert_eq!(held, expected, "{}", probe.family);
+                let mut bytes = Vec::new();
+                for id in &tokens {
+                    vocab.token_to_piece_into(LlamaToken(*id), &mut bytes, true, None);
+                }
+                let bytes = String::from_utf8(bytes).expect("the pieces spell UTF-8");
+                assert!(bytes.contains(hostile.text()), "{}", probe.family);
+                // Not vacuous: the text read whole holds more of them.
+                let forged = special_ids(&vocab, whole(hostile.text())).len() - expected.len();
+                assert!(forged > 0, "{}: nothing was spelled", probe.family);
             }
-            let bytes = String::from_utf8(bytes).expect("the pieces spell UTF-8");
-            assert!(bytes.contains(hostile.text()), "{}", probe.family);
-            // Not vacuous: the text read whole holds more of them.
-            let forged = special_ids(&vocab, whole(hostile.text())).len() - expected.len();
-            assert!(forged > 0, "{}: nothing was spelled", probe.family);
         }
     }
 }
