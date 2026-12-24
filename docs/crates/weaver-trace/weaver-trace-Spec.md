@@ -1933,7 +1933,8 @@ members:
 **`turn.path` and `match` cross the state tee by the election, as envelopes only**
 (section 11). The election decides whether the envelope crosses, as for every kind:
 under `all_kinds` true it crosses, and under `all_kinds` false it crosses only where
-`keys` names the kind, so an election that names neither carries neither, the turnless
+`keys` names the kind or a rule does, by the election's `carried` (section 11), so an
+election that names neither carries neither, the turnless
 `answer_dropped` included. No election carries a member of their payloads, paths named
 for the kind included. A payload holds the world's text (a `held` record's English) and
 facts of the run with no origin, and state takes the world's text only through an
@@ -3298,7 +3299,8 @@ of the schema: `weaver-types-Spec` section 2.1's schema file declares it as its
 enter, and a changed election is a new agent. Where the rule is written moves none of
 the floors below, each kind that crosses whole or never crosses doing so whatever the
 election. With `all_kinds` true every kind crosses with its envelope, with it false only
-the kinds named in `keys` cross at all, and each `ElectedKind` names one kind as the
+the kinds named in `keys` cross at all, beside the kinds `carried` names (below), and
+each `ElectedKind` names one kind as the
 canonical form spells it beside the payload key paths elected for it, each path dotted
 from the payload root. An entry with no paths is a meaningful election, presence itself
 being state. `Default` is the charter's default election, `all_kinds` true and `keys`
@@ -3306,7 +3308,13 @@ empty: the envelope of every kind and nothing more, and the meaning of a schema 
 with no `[election]`. **`carried` holds what the operator's rules read**
 (`state-management-spec-16` TF-CARRY): each rule's kind with every payload path its
 conditions and copies name, resolved by admin beside `keys`, which it leaves as the
-operator elected. A line of a carried kind crosses with its carried paths' pairs in the
+operator elected. **A line of a carried kind crosses whatever `all_kinds` and `keys`
+say**, since a rule runs on every line of its kind the recorder accepted
+(`state-management-spec-16` section 1 and TF-LOSS): where the election names the kind
+its pairs are the election's, and where it does not the frame holds the envelope and no
+pair. The floors below hold: `save_point` and `admin.act` never cross, and `turn.path`
+and `match` cross as their envelopes only, a carried path included. A line of a carried
+kind crosses with its carried paths' pairs in the
 frame's own `carried` member, beside `pairs`, under a bound this crate holds: no carried
 pair whose raw spelling passes 61,440 bytes, and none whose addition would take the
 frame's carried pairs past `CARRY_FRAME_BOUND`, 131,072 bytes, each path left out for
