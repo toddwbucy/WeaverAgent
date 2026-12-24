@@ -884,6 +884,17 @@ and a mode that read as a control where the kernel is the control was the thing
 as an unknown field, by the derive below, the operator's ruling of 2026-10-08 on #1
 carrying no old layout forward.
 
+**A changed tool set makes a new agent, as a changed schema does** (section 2.1), on the
+operator's approval of 2026-12-24. The tools are chosen when the agent is made:
+`deploy/create-agent.sh --tools` writes `tool-set`, and an agent made without it holds
+`[]`. To change them, the agent is taken down and made again with the tools it should
+have. Editing `tool-set` in a standing agent's declaration is not a way to change them.
+**Nothing enforces this rule today.** The parse and admin's inventory judge `tool-set`
+as the declaration states it, and no verb compares it with the set the agent was made
+with, so an agent whose `tool-set` was edited loads where its tools' own checks pass.
+**The order of the names carries no meaning**, and `create-agent.sh` writes the elected
+names in the registered order above, so one set has one text.
+
 **The shell's grant crosses beside the gate instruction, not inside it.** Admin builds
 it at inventory and the start step, and the enter's serving binding and the gate's raise
 carry it as their own field, `shell: Option<ShellGrant>` (section 4.2), present exactly
@@ -4143,6 +4154,9 @@ already discharged.
   carrying the retired `permission-mode` refuses as an unknown field (#29), each watched to fail when its
   check is dropped. The watch is the
   derive's removal while the surface is one type's, and it moves with the surface.
+- In this crate: the declaration `deploy/create-agent.sh` writes parses with every set
+  of the registered tools, over a fixture that `deploy/test_plans.py` holds the script's
+  written text to.
 - In this crate: an identity message refuses the parse unless it is a
   `System` message carrying at least one `Text` block and every block carries
   text. **Four ways of seating nothing or seating the unwritable, and each is
@@ -4279,7 +4293,7 @@ the claim divides are both open and section 6 carries them together.
   Recorded as closed rather than deleted, this list naming what settled each
   entry.
 - **The `tool-set` field's element shape.** Closed by #29: a list of names judged
-  against the registered names, `sh` the one, at the parse.
+  against the registered names of section 2, at the parse.
 - **`SessionId`, `RunId`, `TurnKey`, `AgentName`, and `FieldName`.** Named in the
   signatures above and shaped in this crate, their representations being
   identifier choices with no cross-crate consequence.

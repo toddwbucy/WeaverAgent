@@ -374,7 +374,10 @@ fn an_absent_grant_refuses_every_execution_by_name() {
     let ToolOutcome::Refused { reason } = outcome else {
         panic!("refused: {outcome:?}");
     };
-    assert!(reason.contains("no tool is granted"), "{reason}");
+    assert!(
+        reason.contains("does not elect the shell"),
+        "says what is not elected: {reason}"
+    );
     assert!(reason.contains(SHELL_NAME), "names the call: {reason}");
 }
 
@@ -394,6 +397,37 @@ fn a_name_that_is_not_the_shells_refuses_by_name() {
         reason.contains("no tool named calculator"),
         "the refusal names the name: {reason}"
     );
+}
+
+/// **A refusal quotes the name it refuses within the echo bound**, with a
+/// grant and with none: the name is the model's own text, and one that
+/// renders long would carry the refusal past its message.
+///
+/// Perturbation: quote the name whole, and neither refusal sends.
+#[test]
+fn a_refusal_quotes_a_long_name_within_the_echo_bound() {
+    use super::fit::tests::assert_sends;
+    let name = "\u{1}".repeat(12_000);
+    let execution = ToolExecution {
+        name: ToolName(name.clone()),
+        arguments: r#"{"command":"true"}"#.into(),
+        clock_ms: 1_000,
+    };
+    let (near, _far) = pair();
+    let ungranted = super::execute(&execution, &near, &exchange(), &BTreeSet::new())
+        .expect("an answer")
+        .outcome;
+    for outcome in [refuse(&execution), ungranted] {
+        let ToolOutcome::Refused { reason } = &outcome else {
+            panic!("a refusal answers: {outcome:?}");
+        };
+        assert!(
+            reason.contains("[cut at 256 of 12000 octets]"),
+            "{} octets",
+            reason.len()
+        );
+        assert_sends(&outcome);
+    }
 }
 
 /// **The clock is validated before anything runs, refused and never
@@ -493,7 +527,7 @@ fn a_chatty_command_and_a_straggler_both_answer_promptly() {
         panic!("a chatty command still answers: {outcome:?}");
     };
     assert!(
-        content.contains("[output truncated at 32 KiB]"),
+        content.contains("\n[stdout cut: more bytes dropped after this]"),
         "the bound marks itself: {} octets",
         content.len()
     );
@@ -606,7 +640,10 @@ fn a_completed_nonzero_exit_keeps_its_account_with_a_short_clock() {
 #[ignore = "runs a shell: needs a delegated cgroup scope"]
 fn a_detached_descendant_does_not_hide_truncation_or_exit_status() {
     require_setsid();
-    for redirect in ["", " >&2"] {
+    for (redirect, marker) in [
+        ("", "\n[stdout cut: more bytes dropped after this]"),
+        (" >&2", "\n[stderr cut: more bytes dropped after this]"),
+    ] {
         let command = with_detached_descendant(&format!(
             "head -c 200000 /dev/zero | tr '\\0' x{redirect}; sleep 5"
         ));
@@ -619,7 +656,7 @@ fn a_detached_descendant_does_not_hide_truncation_or_exit_status() {
             panic!("expected captured output before the 500 ms timeout: {outcome:?}");
         };
         assert!(
-            partial.contains("[output truncated at 32 KiB]"),
+            partial.contains(marker),
             "discarded output must be marked, got {} bytes",
             partial.len()
         );
@@ -631,7 +668,7 @@ fn a_detached_descendant_does_not_hide_truncation_or_exit_status() {
         panic!("a completed noisy command keeps its account: {outcome:?}");
     };
     assert!(
-        content.contains("[output truncated at 32 KiB]"),
+        content.contains("\n[stdout cut: more bytes dropped after this]"),
         "capture must mark truncation"
     );
     assert!(

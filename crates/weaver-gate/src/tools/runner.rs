@@ -3,8 +3,10 @@
 //! `run_python` and `write_file`, and executes neither itself. Each call dials
 //! the runner once, judges it by `SO_PEERCRED` before a byte crosses, writes
 //! one request line, sends at most one cancel line, and reads one answer
-//! line, which crosses as the exchange's content. Where the runner is lost,
-//! nothing is answered until the runner's whole cgroup reads empty.
+//! line, which crosses as the exchange's content: as sent where it fits the
+//! harness's message, and otherwise with its captured streams cut to fit
+//! ([`fit`]). Where the runner is lost, nothing is answered until the
+//! runner's whole cgroup reads empty.
 
 use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::net::UnixStream;
@@ -14,11 +16,12 @@ use std::time::{Duration, Instant};
 
 use serde_json::value::RawValue;
 use weaver_types::{
-    ExchangeId, KillCause, RUN_PYTHON_TOOL, RUNNER_TOOLS, RunnerGrant, ToolExecution, ToolOutcome,
-    WRITE_FILE_TOOL,
+    ExchangeId, KillCause, MAX_ENVELOPE_BYTES, RUN_PYTHON_TOOL, RUNNER_TOOLS, RunnerGrant,
+    ToolExecution, ToolOutcome, WRITE_FILE_TOOL, echoed,
 };
 
 use super::cgroup::{self, Tools};
+use super::fit::{self, Kept};
 use super::{ContainmentSupervisor, ExecutionAnswer, ShellEnd, Supervision, Unanswered};
 
 /// **How long past the clock the gate waits for the answer**, or past the
@@ -532,9 +535,12 @@ pub(super) fn request_line(
     } else {
         &["path", "content"]
     };
+    // The member's name is the model's own text, so the refusal quotes it
+    // within the echo bound, as every refusal that quotes a caller does.
     if let Some(stray) = members.keys().find(|key| !named.contains(&key.as_str())) {
         return Err(format!(
-            "the arguments carry a member {tool} does not take: {stray}"
+            "the arguments carry a member {tool} does not take: {}",
+            echoed(stray)
         ));
     }
     let text = |key: &str| -> Result<&str, String> {
@@ -628,9 +634,12 @@ impl Members {
 
 /// **The runner's answer, carried** (section 8.2): one member naming its kind,
 /// whose object repeats the call's `id` (a `refused` may carry `null`), with
-/// no key repeated in either object, crossing as that object's own text.
-/// `sent` is the word of the cancel line this crate sent, if any. The line's
-/// shape is read and never its content. Anything else is a loss.
+/// no key repeated in either object and no member of this crate's own name
+/// ([`DROPPED_BEFORE`]), crossing as that object's own text
+/// where it fits the harness's message ([`fitted`]). `sent` is the word of
+/// the cancel line this crate sent, if any. The line's shape is read, and its
+/// content only where a `result` or a `killed` must be cut to fit. Anything
+/// else is a loss.
 pub(super) fn carried(line: &[u8], id: &str, sent: Option<&str>) -> Result<ToolOutcome, String> {
     let out_of_shape =
         |what: &str| format!("the runner's answer is out of the contract's shape: {what}");
@@ -643,8 +652,20 @@ pub(super) fn carried(line: &[u8], id: &str, sent: Option<&str>) -> Result<ToolO
     };
     let fields: Members = serde_json::from_str(inner.get())
         .map_err(|_| out_of_shape("its member is not an object"))?;
-    if let Some(key) = fields.repeated {
-        return Err(out_of_shape(&format!("its object's key {key} repeats")));
+    // The key is the runner's own text, quoted within the echo bound: the
+    // loss's reason crosses as an `Errored` and must fit its message.
+    if let Some(key) = &fields.repeated {
+        return Err(out_of_shape(&format!(
+            "its object's key {} repeats",
+            echoed(key)
+        )));
+    }
+    // The start count is this crate's alone to write ([`cut`]): one the
+    // runner wrote would reach the reader as this crate's.
+    if fields.members.iter().any(|(key, _)| key == DROPPED_BEFORE) {
+        return Err(out_of_shape(&format!(
+            "its object carries {DROPPED_BEFORE}, which is the gate's to write"
+        )));
     }
     // **A `refused` may carry `id` `null`** (contract section 3): the runner
     // refuses a line it could not read an id from, and its `busy`,
@@ -656,11 +677,20 @@ pub(super) fn carried(line: &[u8], id: &str, sent: Option<&str>) -> Result<ToolO
         _ => return Err(out_of_shape("its id is not the call's")),
     }
     let word = || fields.value("word").is_some_and(|word| word.is_string());
-    let own = inner.get().to_string();
+    // The object as the exchange carries it. Only a `result` and a `killed`
+    // hold streams, so only they can be cut.
+    let own =
+        |streams: bool| fitted(&fields, inner.get(), streams).map_err(|what| out_of_shape(&what));
     match kind.as_str() {
-        "result" => Ok(ToolOutcome::Result { content: own }),
-        "refused" if word() => Ok(ToolOutcome::Refused { reason: own }),
-        "errored" if word() => Ok(ToolOutcome::Errored { detail: own }),
+        "result" => Ok(ToolOutcome::Result {
+            content: own(true)?,
+        }),
+        "refused" if word() => Ok(ToolOutcome::Refused {
+            reason: own(false)?,
+        }),
+        "errored" if word() => Ok(ToolOutcome::Errored {
+            detail: own(false)?,
+        }),
         "killed" => {
             // `by` is the runner's, and a cancel's or an unload's word must be
             // the cancel line this crate sent. An `unload` stays `Unload`
@@ -682,7 +712,7 @@ pub(super) fn carried(line: &[u8], id: &str, sent: Option<&str>) -> Result<ToolO
                 }
             };
             Ok(ToolOutcome::Killed {
-                partial: Some(own),
+                partial: Some(own(true)?),
                 by,
             })
         }
@@ -690,6 +720,321 @@ pub(super) fn carried(line: &[u8], id: &str, sent: Option<&str>) -> Result<ToolO
             "its kind is not result, refused, errored or killed",
         )),
     }
+}
+
+/// **The answer's object as its message can carry it** (section 8.2, the
+/// operator's approval of 2026-12-24). `own` is the object's text as the
+/// runner sent it. Where that fits the message it crosses byte for byte and
+/// is never rebuilt. Where it does not, a `result` or a `killed` has its
+/// captured streams cut to fit ([`cut`]), and any other answer, which the
+/// contract bounds far below the message, is out of shape: a loss.
+fn fitted(fields: &Members, own: &str, streams: bool) -> Result<String, String> {
+    if fit::fits(own) {
+        return Ok(own.to_string());
+    }
+    let past = |what: &str| {
+        format!("it is past the message's bound of {MAX_ENVELOPE_BYTES} bytes, and {what}")
+    };
+    if !streams {
+        return Err(past("its kind carries no stream to cut"));
+    }
+    cut(fields).map_err(|what| past(&what))
+}
+
+/// One captured stream of a `result` or a `killed`, read only where the
+/// answer is past the message's room.
+struct Stream {
+    /// The member that carries it: the plain one, or the `_base64` one.
+    member: String,
+    /// What that member holds: the stream's text, or its base64.
+    text: String,
+    base64: bool,
+    /// The member that counts the stream's dropped bytes.
+    count: &'static str,
+    /// The runner's count, where that member is a count.
+    dropped: Option<u64>,
+    /// Whether the cut keeps the stream's end: stderr's, since an error's
+    /// last line is the one that matters. Stdout keeps its start.
+    end: bool,
+}
+
+impl Stream {
+    /// The stream `name` of `fields`, or none where the answer carries
+    /// neither of its members. The two together, a member that is not a
+    /// string, or a `_base64` that is not whole base64 groups cannot be cut.
+    fn read(
+        fields: &Members,
+        name: &str,
+        count: &'static str,
+        end: bool,
+    ) -> Result<Option<Self>, String> {
+        let encoded = format!("{name}_base64");
+        let has = |member: &str| fields.members.iter().any(|(key, _)| key == member);
+        let (member, base64) = match (has(name), has(&encoded)) {
+            (false, false) => return Ok(None),
+            (true, true) => return Err(format!("it carries both {name} and {encoded}")),
+            (true, false) => (name.to_string(), false),
+            (false, true) => (encoded, true),
+        };
+        let Some(serde_json::Value::String(text)) = fields.value(&member) else {
+            return Err(format!("its {member} is not a string"));
+        };
+        if base64 && !is_base64(&text) {
+            return Err(format!("its {member} is not base64"));
+        }
+        Ok(Some(Self {
+            member,
+            text,
+            base64,
+            count,
+            dropped: fields.value(count).and_then(|value| value.as_u64()),
+            end,
+        }))
+    }
+
+    /// **What `room` bytes of the message keep of the stream, the stream
+    /// charged what its own cut adds to the object** ([`Stream::added`]). A
+    /// plain stream is cut on a character, each costing what it takes
+    /// escaped inside the object and again inside the message. A base64 one
+    /// is cut on a group of four characters, which no escape touches, so
+    /// what is kept stays base64: a start of whole groups, or an end of
+    /// them, since the groups align from the start. None where the room
+    /// holds no cut of the stream at all.
+    fn kept(&self, room: usize) -> Option<Kept> {
+        let unit = |c: char| (fit::cost_twice(c), c.len_utf8());
+        if self.base64 {
+            self.most(std::iter::repeat_n((4, 4), self.text.len() / 4), room)
+        } else if self.end {
+            self.most(self.text.chars().rev().map(unit), room)
+        } else {
+            self.most(self.text.chars().map(unit), room)
+        }
+    }
+
+    /// **The most whole units, from the first, that fit `room`**: the whole
+    /// stream where it fits, and otherwise the longest cut whose units and
+    /// whose own additions together cost at most `room`. A unit is its cost
+    /// and its size in the member's text.
+    ///
+    /// Every cut is judged, and the longest that fits is kept: keeping one
+    /// more unit can shorten the count, so a cut may fit where a shorter one
+    /// does not. The walk ends at the first unit that passes `room` by the
+    /// units alone, since a cut adds bytes and never takes any away, so it
+    /// reads at most `room` units of cost however long the stream is. What
+    /// it answers costs at most `room`, and where it answers a cut, one more
+    /// unit would not have fitted.
+    fn most(&self, units: impl Iterator<Item = (usize, usize)>, room: usize) -> Option<Kept> {
+        let mut longest = None;
+        let (mut cost, mut size) = (0, 0);
+        for (unit_cost, unit_size) in units {
+            // Short of this unit, the stream is cut at `size`.
+            let charged = cost + self.added(size);
+            if charged <= room {
+                longest = Some(Kept {
+                    size,
+                    cost: charged,
+                    whole: false,
+                });
+            }
+            cost += unit_cost;
+            size += unit_size;
+            if cost > room {
+                return longest;
+            }
+        }
+        Some(Kept {
+            size,
+            cost,
+            whole: true,
+        })
+    }
+
+    /// **What a cut that keeps `size` of the member's text adds to the
+    /// object**, in the message's bytes: the digits the stream's count gains
+    /// once the cut is added to it, and for stderr the member that counts
+    /// what is gone from its start ([`DROPPED_BEFORE`]), which no stream
+    /// that crosses whole carries. A sum is never shorter than its term, so
+    /// the difference of the digits cannot pass below zero. The count the
+    /// runner sent is costed in the frame as its own text, which is those
+    /// digits: JSON writes a non-negative integer one way.
+    fn added(&self, size: usize) -> usize {
+        let gone = self.gone(size);
+        let count = self.dropped.map_or(0, |dropped| {
+            digits(dropped.saturating_add(gone)) - digits(dropped)
+        });
+        let before = if self.end {
+            fit::rendered(BEFORE_OPENS) + digits(gone)
+        } else {
+            0
+        };
+        count + before
+    }
+
+    /// The kept part of the member's text: its first `size` bytes, or for
+    /// stderr its last.
+    fn part(&self, size: usize) -> &str {
+        if self.end {
+            &self.text[self.text.len() - size..]
+        } else {
+            &self.text[..size]
+        }
+    }
+
+    /// The bytes of the program's output that `part` of the member's text
+    /// holds: its own bytes, or the bytes its base64 decodes to.
+    fn bytes(&self, part: &str) -> u64 {
+        if self.base64 {
+            let padding = part.bytes().rev().take_while(|byte| *byte == b'=').count();
+            (part.len() / 4 * 3 - padding) as u64
+        } else {
+            part.len() as u64
+        }
+    }
+
+    /// The bytes of the program's output that a cut keeping `size` of the
+    /// member's text drops.
+    fn gone(&self, size: usize) -> u64 {
+        self.bytes(&self.text) - self.bytes(self.part(size))
+    }
+}
+
+/// The decimal digits of `count`, as JSON writes it.
+fn digits(count: u64) -> usize {
+    count.checked_ilog10().map_or(1, |log| log as usize + 1)
+}
+
+/// The one spelling the two constants below are made of.
+macro_rules! dropped_before {
+    () => {
+        "stderr_dropped_before"
+    };
+}
+
+/// **The member this crate adds where it cuts stderr** (section 8.2,
+/// contract section 3): the bytes of the program's output gone from the
+/// start of the kept text. `stderr_dropped` is the total, the runner's own
+/// discard past its capture bound included, and that discard lies after the
+/// text, so a reader needs this count to know the text's start is not the
+/// stream's. Stdout has none: what it loses, by the runner or by this
+/// crate, lies after its kept start. The runner never writes it, and
+/// [`carried`] refuses an answer that does.
+const DROPPED_BEFORE: &str = dropped_before!();
+
+/// [`DROPPED_BEFORE`] as the rebuilt object opens it, right after
+/// `stderr_dropped`'s value: the comma, the quoted name and the colon. Its
+/// digits follow.
+const BEFORE_OPENS: &str = concat!(",\"", dropped_before!(), "\":");
+
+/// Whether `text` is whole groups of standard base64 (RFC 4648 section 4),
+/// at most two padding characters ending the last.
+fn is_base64(text: &str) -> bool {
+    let bytes = text.as_bytes();
+    let padding = bytes
+        .iter()
+        .rev()
+        .take(2)
+        .take_while(|byte| **byte == b'=')
+        .count();
+    bytes.len().is_multiple_of(4)
+        && bytes[..bytes.len() - padding]
+            .iter()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/'))
+}
+
+/// **A `result` or a `killed` past the message's room, with its streams cut
+/// to fit** (section 8.2): the object rebuilt with its members in the
+/// runner's order, each member's value the runner's own text but the streams
+/// and the counts of the streams cut, and with the one member this crate
+/// adds where it cuts stderr ([`DROPPED_BEFORE`]).
+///
+/// **The room is shared.** The object with both streams empty and both
+/// counts as the runner sent them is costed first, as the message renders
+/// it. Of what is left each stream is sure of half, and takes what the other
+/// does not use. **A stream that is cut pays from its own share for what its
+/// cut adds to the object** ([`Stream::added`]), and keeps the most whole
+/// units that fit its share so charged ([`Stream::most`]). So nothing is
+/// held back for a count beyond the digits it is written with: an object
+/// that fits once rebuilt has no stream cut, and where a stream is cut, the
+/// room left unused is less than one more unit of a cut stream.
+///
+/// **Stdout keeps its start and stderr its end**, the end of what the
+/// runner captured. **What is cut is added to the stream's `_dropped`**, in
+/// bytes of the program's output, so kept and dropped together still count
+/// what the runner read.
+///
+/// The error is why the answer cannot be cut, for the loss's reason.
+fn cut(fields: &Members) -> Result<String, String> {
+    let stdout = Stream::read(fields, "stdout", "stdout_dropped", false)?;
+    let stderr = Stream::read(fields, "stderr", "stderr_dropped", true)?;
+    if stdout.is_none() && stderr.is_none() {
+        return Err("it carries no stream to cut".to_string());
+    }
+    let string = |text: &str| serde_json::Value::from(text).to_string();
+    let empty: Vec<_> = [&stdout, &stderr]
+        .into_iter()
+        .flatten()
+        .map(|stream| (stream.member.as_str(), string("")))
+        .collect();
+    // No room for the streams, or none in a stream's share for what its own
+    // cut adds: the object's other members are too long for any cut to fit.
+    let no_room = || "its other members leave its streams no room".to_string();
+    let frame = fit::rendered(&rebuilt(fields, &empty, None));
+    let room = fit::ROOM.checked_sub(frame).ok_or_else(no_room)?;
+    let kept = |stream: &Option<Stream>, room: usize| match stream {
+        Some(stream) => stream.kept(room).ok_or_else(no_room),
+        None => Ok(Kept::NOTHING),
+    };
+    let alone = kept(&stderr, room)?;
+    let head = kept(&stdout, fit::head_room(room, &alone))?;
+    let tail = kept(&stderr, room - head.cost)?;
+    let mut cut = Vec::new();
+    let mut before = None;
+    for (stream, kept) in [(&stdout, &head), (&stderr, &tail)] {
+        let Some(stream) = stream else { continue };
+        cut.push((stream.member.as_str(), string(stream.part(kept.size))));
+        if !kept.whole {
+            let Some(dropped) = stream.dropped else {
+                return Err(format!("its {} is not a count", stream.count));
+            };
+            let gone = stream.gone(kept.size);
+            cut.push((stream.count, dropped.saturating_add(gone).to_string()));
+            if stream.end {
+                before = Some((stream.count, gone));
+            }
+        }
+    }
+    let own = rebuilt(fields, &cut, before);
+    // Held by the arithmetic above, and judged all the same: nothing leaves
+    // here that its message cannot carry.
+    if !fit::fits(&own) {
+        return Err("its cut does not fit either".to_string());
+    }
+    Ok(own)
+}
+
+/// The object of `fields` as text, its members in their order, each value
+/// the runner's own text but those `swaps` names. `before` is the count the
+/// member `stderr_dropped_before` holds and the member it follows, where
+/// the object gains it.
+fn rebuilt(fields: &Members, swaps: &[(&str, String)], before: Option<(&str, u64)>) -> String {
+    let mut own = String::from("{");
+    for (index, (key, value)) in fields.members.iter().enumerate() {
+        if index > 0 {
+            own.push(',');
+        }
+        own.push_str(&serde_json::Value::from(key.as_str()).to_string());
+        own.push(':');
+        match swaps.iter().find(|(member, _)| member == key) {
+            Some((_, swapped)) => own.push_str(swapped),
+            None => own.push_str(value.get()),
+        }
+        if let Some((_, gone)) = before.filter(|(after, _)| after == key) {
+            own.push_str(BEFORE_OPENS);
+            own.push_str(&gone.to_string());
+        }
+    }
+    own.push('}');
+    own
 }
 
 /// **The answer chosen after the controls already readable are drained**,

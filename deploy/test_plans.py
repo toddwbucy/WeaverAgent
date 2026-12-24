@@ -2306,6 +2306,165 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.assertEqual(declaration.get("turn-context"), turn)
                 self.assertNotIn("turn-context", decoder)
 
+    def floor_tools(self):
+        """The floor's registered tools and the runner's, read from
+        crates/weaver-types/src/config.rs in their order."""
+        import re as _re
+        source = (DEPLOY.parent / "crates" / "weaver-types" / "src" / "config.rs").read_text()
+        names = dict(_re.findall(r'^pub const (\w+_TOOL): &str = "([^"]+)";$', source, _re.M))
+        listed = []
+        for constant in ("REGISTERED_TOOLS", "RUNNER_TOOLS"):
+            found = _re.findall(rf"^pub const {constant}: \[&str; (\d+)\] = \[([^\]]*)\];$", source, _re.M)
+            self.assertEqual(len(found), 1, constant)
+            count, body = found[0]
+            tools = [names[word.strip()] for word in body.split(",") if word.strip()]
+            self.assertEqual(len(tools), int(count), constant)
+            listed.append(tools)
+        return listed
+
+    def name_the_tools_keys(self):
+        """The stack record's three keys admin requires where the shell or the
+        runner is elected, as bootstrap-stack.sh writes them, and the files
+        they lead to. Answers the files."""
+        prefix = self.stack_keys["prefix"]
+        files = [Path(prefix) / name for name in (
+            "bin/busybox", "bin/busybox.applets", "bin/weaver-runner", "lib/weaver-runner-python/bin/python3.10",
+            "lib/weaver-runner-python.manifest")]
+        for file in files:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.unlink(missing_ok=True)
+            file.write_text("fixture\n")
+        for key, value in (("shell-binary", f"{prefix}/bin/busybox"), ("runner-binary", f"{prefix}/bin/weaver-runner"),
+                           ("runner-interpreter", f"{prefix}/lib/weaver-runner-python/bin/python3.10")):
+            (self.stack / key).write_text(value + "\n")
+        return files
+
+    def test_the_tool_names_are_the_floors(self):
+        """**--tools takes the names the parse registers** (weaver-types-Spec
+        section 2): the script's two lists equal the floor's REGISTERED_TOOLS
+        and RUNNER_TOOLS, in their order. Perturbation: add, drop or reorder a
+        name in either list, or register a fourth tool, and this fails."""
+        registered, runner = self.floor_tools()
+        script = (DEPLOY / "create-agent.sh").read_text().splitlines()
+        self.assertEqual([line for line in script if line.startswith(("TOOL_NAMES=", "RUNNER_TOOL_NAMES="))],
+                         [f"TOOL_NAMES=({' '.join(registered)})", f"RUNNER_TOOL_NAMES=({' '.join(runner)})"])
+
+    def test_the_script_writes_the_tool_set_the_floor_parses(self):
+        """**--tools writes `tool-set`** (weaver-types-Spec section 2, the
+        operator's approval of 2026-12-24): for every set of the registered
+        tools, the declaration written is the floor's fixture
+        created-agent.toml with that set, which weaver-types' own test parses
+        with each set. The names are written in the registered order whatever
+        order they were given in, no `--tools` writes `tool-set = []`, a TOOLS
+        the environment carries is not the flag, and `--runner` with no runner
+        tool lays the runner and elects nothing. Perturbations: write the
+        names as given, read TOOLS from the environment, or change the
+        declaration's text without the fixture, and a case fails."""
+        import itertools
+        self.name_the_tools_keys()
+        self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT, TOOLS="sh")
+        registered, runner = self.floor_tools()
+        fixture = (DEPLOY.parent / "crates" / "weaver-types" / "tests" / "fixtures" / "created-agent.toml").read_text()
+        every = 'tool-set = ["sh", "run_python", "write_file"]\n'
+        self.assertEqual(fixture.count(every), 1)
+        cases = [((), ()), (("--runner",), ())]
+        for size in range(1, len(registered) + 1):
+            for tools in itertools.combinations(registered, size):
+                with_runner = ("--runner",) if set(tools) & set(runner) else ()
+                cases.append((("--tools", ",".join(tools), *with_runner), tools))
+        cases.append((("--tools", ",".join(reversed(registered)), "--runner"), tuple(registered)))
+        for given, tools in cases:
+            with self.subTest(given=given):
+                self.reset_made()
+                result = self.create(*given, "--apply")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                line = "tool-set = [" + ", ".join(f'"{tool}"' for tool in tools) + "]\n"
+                written = (self.decl / "agent.toml").read_text()
+                self.assertEqual(written.replace(str(self.artifact), "/opt/weaver/models/base.gguf"),
+                                 fixture.replace(every, line))
+                self.assertIn("tools           " + (" ".join(tools) or "none (no --tools)") + "\n", result.stdout)
+                laid = [c for c in self.calls() if c[:2] == ["sudo", "useradd"] and c[-1] == "weaver-m1-runner"]
+                self.assertEqual(len(laid), 1 if "--runner" in given else 0)
+
+    def test_a_malformed_tool_list_refuses_before_anything(self):
+        """**Each refusal names its fault, in both modes, before any command**:
+        no value, an empty list or item, a name the floor does not register, a
+        name given twice, and a runner tool without `--runner`, whose account
+        and folder every load of it requires (weaver-admin-Spec section 9).
+        Perturbations: drop any one check, and its cases run on."""
+        cases = [(("--tools",), "--tools needs tool names")]
+        for bad in ("", ",", "sh,", ",sh", "sh,,run_python"):
+            cases.append((("--tools", bad, "--runner"), "--tools holds an empty item"))
+        for bad, named in (("bash", "bash"), ("sh, run_python", " run_python"), ("sh run_python", "sh run_python"),
+                           ("Sh", "Sh"), ("sh,write", "write"), ("sh\n", "sh\n"), ('sh"', 'sh"'), ("*", "*")):
+            cases.append((("--tools", bad, "--runner"), f"--tools names '{named}', which is no registered tool"))
+        for bad, twice in (("sh,sh", "sh"), ("run_python,sh,run_python", "run_python")):
+            cases.append((("--tools", bad, "--runner"), f"--tools names {twice} twice"))
+        for bad, named in (("run_python", "run_python"), ("sh,write_file", "write_file"),
+                           ("write_file,run_python", "run_python write_file")):
+            cases.append((("--tools", bad), f"--tools names {named}, which the runner answers, so give --runner too"))
+        for given, said in cases:
+            for mode in ((), ("--apply",)):
+                with self.subTest(given=given, mode=mode):
+                    self.log.unlink(missing_ok=True)
+                    result = self.create(*mode, *given)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(said, result.stderr)
+                    self.assertEqual(self.calls(), [])
+
+    def test_a_tool_the_stack_record_cannot_serve_refuses(self):
+        """**A tool whose stack key the record lacks refuses** (weaver-admin-
+        Spec section 9): admin requires `shell-binary` where `sh` is elected
+        and the runner's two keys where a runner tool is, so an agent made
+        without them would refuse every validate. An agent that elects no tool
+        needs none of the three. Perturbation: drop a key from the check, and
+        its case plans on."""
+        self.env["FIXTURE_MOUNT"] = self.QUOTA_MOUNT
+        for key, given in (("shell-binary", ("--tools", "sh")),
+                           ("runner-binary", ("--tools", "run_python", "--runner")),
+                           ("runner-interpreter", ("--tools", "write_file", "--runner"))):
+            with self.subTest(key=key):
+                self.name_the_tools_keys()
+                whole = self.create(*given)
+                self.assertEqual(whole.returncode, 0, whole.stderr)
+                (self.stack / key).unlink()
+                result = self.create(*given)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"names no {key}, so admin would refuse the agent at validate", result.stderr)
+                plain = self.create("--runner")
+                self.assertEqual(plain.returncode, 0, plain.stderr)
+        self.assert_unprivileged()
+
+    def test_a_tool_whose_files_do_not_stand_refuses_before_anything(self):
+        """**The record names the interpreter whether or not its tree was
+        laid**, so each file the elected tools need is looked at in both
+        modes, before any account is made: the shell and its applet list, the
+        runner, its interpreter and the tree's manifest (weaver-admin-Spec
+        sections 4 and 9). An absent file refuses naming it, and so do a link
+        in its place and a file another principal can write, which admin
+        refuses. An agent that elects no tool needs none of them.
+        Perturbations: drop any one file from the check, admit a link, or
+        drop the judgment of who can write it, and its case plans on."""
+        self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
+        for at, given in enumerate((("--tools", "sh"),) * 2 + (("--tools", "run_python", "--runner"),) * 3):
+            for shape, said in (("absent", "is not a regular file on this box"),
+                                ("link", "is not a regular file on this box"),
+                                ("open", "is not held closed by root at")):
+                file = self.name_the_tools_keys()[at]
+                if shape == "open": file.chmod(0o666)
+                else: file.rename(self.root / "aside-file")
+                if shape == "link": file.symlink_to(self.root / "aside-file")
+                for mode in ((), ("--apply",)):
+                    with self.subTest(file=file.name, shape=shape, mode=mode):
+                        self.log.unlink(missing_ok=True)
+                        result = self.create(*mode, *given)
+                        self.assertEqual(result.returncode, 1, result.stderr)
+                        self.assertIn(f"{file} {said}", result.stderr)
+                        self.assert_no_provisioning()
+                        self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
+                plain = self.create()
+                self.assertEqual(plain.returncode, 0, plain.stderr)
+
     def test_a_malformed_decoder_value_refuses_before_anything(self):
         # **#580**: each value refuses in both modes before any command, as a
         # load would refuse it: an empty device set and a turn-context outside
