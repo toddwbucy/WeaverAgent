@@ -455,7 +455,7 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
         if name in loaded:
             return loaded[name]
         if "/" in name:
-            at = staged_path(name) if name.startswith("/") else os.path.join(os.path.dirname(path), name)
+            at = os.path.join(os.path.dirname(path), name)
             return [at] if elf_fits(at, machine) else []
         needing = elf(path)
         folders = []
@@ -483,8 +483,11 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
             path, loaders = queue.pop(0)
             for needed in elf(path).needed:
                 # Expanded before the loaded names are read, as the loader expands it:
-                # one `$ORIGIN` spelling in two folders is two files.
-                name = expand(needed, os.path.dirname(path)) if "/" in needed and "$" in needed else needed
+                # one `$ORIGIN` spelling in two folders is two files. A relative path
+                # with no `$ORIGIN` is left to `resolve`, which reads it beside `path`.
+                name = needed
+                if needed.startswith("/") or ("/" in needed and "$" in needed):
+                    name = expand(needed, os.path.dirname(path))
                 found = resolve(name, path, loaders, loaded)
                 if not found:
                     raise Refused(f"{shown(path)} needs {needed}, which does not resolve on this box")

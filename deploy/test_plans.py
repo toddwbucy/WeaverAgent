@@ -15034,9 +15034,10 @@ class RunnerTreeTests(unittest.TestCase):
         one spelling in two folders is two files, so the folder that lacks it
         refuses though the other holds it; and a `..` that leaves the tree
         leads where the placed tree's would, not where the staged tree's
-        does. Perturbations: drop the expansion, expand to the staged folder,
-        look the loaded names up by the spelling, or read every path in the
-        staged tree, and a case fails."""
+        does, an absolute name's too. Perturbations: drop the expansion,
+        expand to the staged folder, leave an absolute name unexpanded, look
+        the loaded names up by the spelling, or read every path in the staged
+        tree, and a case fails."""
         for spelled in ("$ORIGIN/../lib/libreal.so.1.0", "${ORIGIN}/../lib/libreal.so.1.0"):
             with self.subTest(spelled=spelled):
                 staged = self.lay({"lib/libstable.so": self.elf(needed=[spelled]),
@@ -15065,6 +15066,7 @@ class RunnerTreeTests(unittest.TestCase):
             (place / "extra" / "libout.so").write_bytes(self.elf())
             final = str(place / "weaver-runner-python")
             for needing in (self.elf(needed=["$ORIGIN/../../extra/libout.so"]),
+                            self.elf(needed=[final + "/../extra/libout.so"]),
                             self.elf(needed=["libout.so"], runpath="$ORIGIN/../../extra")):
                 staged = self.lay({"lib/mod.so": needing})
                 self.assertIn(f"read\t{place}/extra/libout.so\n", self.rt.compute_closure(str(staged), (final,)))
