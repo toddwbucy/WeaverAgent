@@ -167,16 +167,41 @@ fn a_turns_outcomes_are_recorded_before_the_next_frame_is_served() {
     );
 }
 
-/// **An agent whose laid schema lays no rule is asked as any other**
-/// (TF-RECORD, which states no condition): one ask after its turn, and the
-/// record of its answer. Perturbation: ask only where the election carries a
-/// kind for a rule, and the member hears none.
+/// **An agent with no filter rule laid is asked nothing and writes no
+/// `state.filtered`** (TF-RECORD, on the operator's approval of 2026-12-24),
+/// over several turns and in the leave that ends the run.
+///
+/// Perturbation: ask whatever the election carries, and the member hears one
+/// ask a turn and one in the leave, and the record holds the kind.
 #[test]
-fn an_agent_with_no_rule_is_asked_as_any_other() {
+fn an_agent_with_no_rule_records_no_outcomes_over_turns_or_in_a_leave() {
     let (mut entered, heard) = seated_with_rules(Vec::new());
-    entered.turn(1, "one");
-    assert_eq!(heard.lock().unwrap().len(), 1);
-    assert!(kinds(&entered.events()).contains(&"state.filtered"));
+    for ordinal in 1..=4 {
+        entered.turn(ordinal, "again");
+    }
+    assert!(heard.lock().unwrap().is_empty());
+    let events = entered.events();
+    let kinds_seen = kinds(&events);
+    let closed = kinds_seen.iter().filter(|kind| **kind == "turn.closed");
+    assert_eq!(closed.count(), 4, "{kinds_seen:?}");
+    assert!(!kinds_seen.contains(&"state.filtered"), "{kinds_seen:?}");
+
+    let (events, _, read, _, _) = enter_against_a_member_filtering(
+        None,
+        false,
+        EMPTY_RESTORED,
+        KARL_IDENTITY,
+        LeaveMode::Directive {
+            forced: false,
+            finished: true,
+        },
+        None,
+    );
+    let asked = |ask: &str| read.iter().any(|line| line.starts_with(ask));
+    assert!(asked(r#"{"ask":{"snapshot""#), "the leave ran: {read:?}");
+    assert!(!asked(r#"{"ask":"filtered""#), "{read:?}");
+    assert!(kinds(&events).contains(&"unload"));
+    assert!(!kinds(&events).contains(&"state.filtered"));
 }
 
 /// **Every leave asks, after its gate is lowered and before its `snapshot`
