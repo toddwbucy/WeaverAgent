@@ -277,11 +277,13 @@ read<TAB><absolute path>
   last walk has ended: each file and the name it needs, each pair once, sorted by the
   file and then the name. A walk that meets such a name goes on over the file's other
   needs, so no miss hides another. The line is never cut, however many pairs it names,
-  and no closure is written where it names one. Every other refusal ends the install
-  where it is met. **A pair may be another's consequence**: a library a walk missed was
-  lent no path, so it is walked alone by item 3 and its own needs may be named though
-  its module's path would serve them, and a name that library would have loaded may be
-  named for a file after it. Such a pair goes when the first is mended.
+  and no closure is written where it names one. A needed name that holds a space or a
+  control character is written quoted and escaped, so it neither breaks the line nor
+  passes for a second pair. Every other refusal ends the install where it is met. **A
+  pair may be another's consequence**: a library a walk missed was lent no path, so it
+  is walked alone by item 3 and its own needs may be named though its module's path
+  would serve them, and a name that library would have loaded may be named for a file
+  after it. Such a pair goes when the first is mended.
 - **Where the walk differs from glibc**, each a named limit:
   - A relative `DT_NEEDED` name with a slash and no `$ORIGIN` is read beside the
     needing file, in the staged tree whatever `..` it holds. glibc opens it relative to
