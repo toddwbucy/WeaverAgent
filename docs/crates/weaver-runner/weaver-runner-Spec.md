@@ -274,8 +274,9 @@ read<TAB><absolute path>
   in one walk at least, or the install refuses. The rows and the refusal do not depend
   on the order the folders are read in.
 - **Where the walk differs from glibc**, each a named limit:
-  - A relative `DT_NEEDED` name with a slash is read beside the needing file. glibc
-    opens it relative to the process's working folder.
+  - A relative `DT_NEEDED` name with a slash and no `$ORIGIN` is read beside the
+    needing file, in the staged tree whatever `..` it holds. glibc opens it relative to
+    the process's working folder.
   - A library the tree carries and a file of the tree needs is not also walked as a
     `dlopen` of its own. A program that opens such a library directly, before any
     module that lends it a path, may meet the loader's own refusal, or a library of the
