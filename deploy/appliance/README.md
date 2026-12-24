@@ -520,6 +520,42 @@ a pull are hashed whole, once, before its first progress shows.
 | `models_dir` in admin-con's config | W7's laying of the config (`lay_config`), from the place on record |
 | the admin link live at the press | W7's link step (started, admission waited for), and on a second run the link found running or started again |
 
+## The agent's tools, at Confirm: a member not built yet
+
+This section is text for WeaverWeb to build from. The laying is the agent's confirmed
+choices as `admin-con setup describe` answers them, and WeaverWeb owns it. It carries no
+tools yet, and nothing in this repository reads such a member until the walk's act takes
+it. On the operator's approval of 2026-12-24 the tools go in two steps: first the walk
+passes a fixed set to `create-agent.sh --tools`, then the laying carries the set that
+Weaver Web's setup page sends.
+
+**The member:**
+
+| | |
+|---|---|
+| Name | `tools` |
+| Type | a list of strings, each a tool's name |
+| Allowed names | `sh`, `run_python`, `write_file`: the registered names of `weaver-types-Spec` section 2, each at most once |
+| Order | carries no meaning: two orders of the same names are one tool set |
+| Absent | allowed, and means no tools, as an empty list does |
+
+**What its reader refuses**, before it runs `create-agent.sh`: a `tools` that is not a
+list, `null` included; an item that is not a string; a name outside the allowed names;
+and a name given twice. The refusal names `tools`.
+
+**What its reader does with it:** a list with names goes to `create-agent.sh` as
+`--tools`, the names joined by commas, with `--runner` where it holds `run_python` or
+`write_file`. An absent or empty one passes neither option. The act that takes the
+member also retires the walk's fixed set, since an absent member would otherwise mean
+two things.
+
+**Open, for WeaverWeb to settle: the tool set in the tuple's identity.** A changed tool
+set makes a new agent, as a changed schema does (`weaver-types-Spec` section 2). The
+laying's `tuple` is WeaverWeb's identity of the confirmed choices, and this repository
+does not define its recipe. So WeaverWeb says whether `tools` enters that identity, and,
+if it does, that an absent member and an empty list give one identity, and two orders of
+the same names do too.
+
 ## Recovery: the model by hand
 
 `admin-con setup pull` is a recovery only, for when the transfer at Confirm cannot run.
