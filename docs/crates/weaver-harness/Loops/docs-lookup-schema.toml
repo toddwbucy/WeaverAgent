@@ -84,7 +84,10 @@ columns = ["name", "aliases", "body"]
 # Inside: the index ranks and keeps the best 20000, more than the names of any one
 # package, so an exact name is always among them. Then a row whose whole name
 # stands between double quotes in `q` comes first, then one with such an alias,
-# then the rest by rank. An exact row answers more of its body than another.
+# then one whose own last part, or an alias's, stands so, then the rest by rank.
+# The index splits a name at its underscores, so `"drop"` matches `drop_duplicates`
+# too, and the third place is what puts `Index.drop` before it. An exact row answers
+# more of its body than another.
 [[query]]
 name = "find_docs"
 sql = """
@@ -97,7 +100,13 @@ placed AS (
          WHEN d.aliases IS NOT NULL AND EXISTS (
            SELECT 1 FROM json_each('["' || replace(d.aliases, ' ', '","') || '"]') AS a
            WHERE instr(:q, '"' || a.value || '"') > 0) THEN 1
-         ELSE 2 END AS place
+         WHEN instr(:q, '"' || substr(d.name,
+           length(rtrim(d.name, replace(d.name, '.', ''))) + 1) || '"') > 0 THEN 2
+         WHEN d.aliases IS NOT NULL AND EXISTS (
+           SELECT 1 FROM json_each('["' || replace(d.aliases, ' ', '","') || '"]') AS a
+           WHERE instr(:q, '"' || substr(a.value,
+             length(rtrim(a.value, replace(a.value, '.', ''))) + 1) || '"') > 0) THEN 2
+         ELSE 3 END AS place
   FROM hit JOIN docs d ON d.id = hit.id
   ORDER BY place, score, d.id LIMIT 5)
 SELECT d.name, d.kind, d.package, p.version, d.signature, d.aliases,
@@ -111,16 +120,29 @@ parameters = [{ name = "q", type = "text" }]
 # The newest tool result of the open turn, and no older turn's: the turn is the newest
 # `turn.started`'s, which lands before the loop hears its pass. No row means the turn
 # called no tool. A null `content` means the election carried no text.
+# `content` is the text the model saw, whole up to 8192 characters. A longer one would
+# pass a query's answer bound, so a program's object, alone or after a kill's sentence,
+# answers without its standard output and with the end of its standard error, and any
+# other text answers its start.
 [[query]]
 name = "last_tool_result"
 sql = """
-SELECT p.content
-FROM event r LEFT JOIN part p ON p.event_id = r.id AND p.block = 'tool_result'
-WHERE r.kind = 'message.tool_result'
-AND (r.run, r.turn) = (
-  SELECT s.run, s.turn FROM event s WHERE s.kind = 'turn.started'
-  ORDER BY s.id DESC LIMIT 1)
-ORDER BY r.id DESC, p.ordinal DESC LIMIT 1"""
+WITH newest AS (
+  SELECT p.content AS content,
+    CASE WHEN p.content LIKE 'the command %' THEN instr(p.content, '{') ELSE 1 END AS at
+  FROM event r LEFT JOIN part p ON p.event_id = r.id AND p.block = 'tool_result'
+  WHERE r.kind = 'message.tool_result'
+  AND (r.run, r.turn) = (
+    SELECT s.run, s.turn FROM event s WHERE s.kind = 'turn.started'
+    ORDER BY s.id DESC LIMIT 1)
+  ORDER BY r.id DESC, p.ordinal DESC LIMIT 1)
+SELECT CASE WHEN content IS NULL OR length(content) <= 8192 THEN content
+  WHEN json_valid(substr(content, at)) AND json_type(substr(content, at)) = 'object'
+  THEN substr(content, 1, at - 1) || json_set(
+    json_remove(substr(content, at), '$.stdout', '$.stdout_base64', '$.stderr_base64'),
+    '$.stderr', substr(json_extract(substr(content, at), '$.stderr'), -8192))
+  ELSE substr(content, 1, 8192) END AS content
+FROM newest"""
 
 # A tool result's text reaches the store's `part` table only where the election carries
 # it. Every kind crosses with its envelope alone otherwise.

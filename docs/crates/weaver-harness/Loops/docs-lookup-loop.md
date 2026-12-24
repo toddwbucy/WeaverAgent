@@ -85,9 +85,7 @@ that marks an outcome, and the two readings agree by this table:
 
 **Cannot say is never a failure**, and the pass ends with its first decode. These cannot
 say either: a query answered `null` or refused, a `null` content, a text in no shape of
-the table, and an answer with no row. A turn that called no tool has no row. Nor has an
-answer too large for the query's bound (65,280 bytes), its `more` true, so a program
-that printed close to the runner's whole answer is not read.
+the table, and an answer with no row. A turn that called no tool has no row.
 
 **2.04. The second message.** It has one text block, after the empty system message
 where nothing is seated:
@@ -107,10 +105,11 @@ The documentation of the installed libraries for the names in that error:
 Answer the request again, whole and corrected.
 ```
 
-- **The reply's code** is the text of the reply's last closed code fence, or the whole
-  reply where it has none, its first 6,144 bytes. An empty one leaves its two lines out.
-  The loop does not hold the program the tool ran, which is an argument of the call: the
-  message calls the two by two names.
+- **The reply's code** is the text of the reply's last closed code fence marked
+  `python`, `python3` or `py`, or of its last closed one where none is so marked, or the
+  whole reply where it has none, its first 6,144 bytes. An empty one leaves its two
+  lines out. The loop does not hold the program the tool ran, which is an argument of
+  the call: the message calls the two by two names.
 - **How it ended** is `it ended with exit status <n>.`, `it was ended by signal <n>.` or
   `it ran past its time limit and was killed.`
 - **The end of the error** is the last 1,024 bytes of the program's standard error,
@@ -150,7 +149,8 @@ shape:
   `pandas.core.generic.NDFrame.to_csv`.
 - A name alone is sought first inside the package the line names, or, where it names
   none, inside the innermost library frame's package, and then everywhere.
-- A name that the reply's code defines with `def` or `class` is not sought.
+- A name that the reply's code defines with `def` or `class` is not sought, nor is a
+  member of a class that it defines.
 - After the line's names come the function of the innermost library frame and that of
   the outermost one, the call the program made, each inside its module. A name that
   begins with an underscore is passed over.
@@ -181,10 +181,15 @@ An operator's schema file takes them beside its own tables.
 - **`last_tool_result`** answers one column, the text of the open turn's newest tool
   result. The turn is the newest `turn.started`'s, which lands before the pass opens
   (`weaver-harness-loop-contract` section 3.3), so an older turn's result never answers.
-  A turn that called no tool answers no row.
+  A turn that called no tool answers no row. A text past 8,192 characters could pass the
+  answer's bound, 65,280 bytes, and then no row would answer. So a longer one answers a
+  program's object without its standard output, its standard error's last 8,192
+  characters kept, and any other text's first 8,192.
 - **`find_docs`** takes `q`, the index's own expression, and answers at most 5 rows of
-  `name`, `kind`, `package`, `version`, `signature`, `aliases`, `body` and `exact`. The
-  loop reads the columns by name and passes over a row that lacks one it needs.
+  `name`, `kind`, `package`, `version`, `signature`, `aliases`, `body` and `exact`. A
+  row whose whole name is quoted in `q` comes first, then one with such an alias, then
+  one whose name or alias ends in a quoted name, then the rest by rank. The loop reads
+  the columns by name and passes over a row that lacks one it needs.
 - **The election carries `message.tool_result`'s `content`.** Without it the store holds
   the event and no text, `last_tool_result` answers a `null`, and the loop never sees a
   failure.
