@@ -634,7 +634,8 @@ impl Members {
 
 /// **The runner's answer, carried** (section 8.2): one member naming its kind,
 /// whose object repeats the call's `id` (a `refused` may carry `null`), with
-/// no key repeated in either object, crossing as that object's own text
+/// no key repeated in either object and no member of this crate's own name
+/// ([`DROPPED_BEFORE`]), crossing as that object's own text
 /// where it fits the harness's message ([`fitted`]). `sent` is the word of
 /// the cancel line this crate sent, if any. The line's shape is read, and its
 /// content only where a `result` or a `killed` must be cut to fit. Anything
@@ -657,6 +658,13 @@ pub(super) fn carried(line: &[u8], id: &str, sent: Option<&str>) -> Result<ToolO
         return Err(out_of_shape(&format!(
             "its object's key {} repeats",
             echoed(key)
+        )));
+    }
+    // The start count is this crate's alone to write ([`cut`]): one the
+    // runner wrote would reach the reader as this crate's.
+    if fields.members.iter().any(|(key, _)| key == DROPPED_BEFORE) {
+        return Err(out_of_shape(&format!(
+            "its object carries {DROPPED_BEFORE}, which is the gate's to write"
         )));
     }
     // **A `refused` may carry `id` `null`** (contract section 3): the runner
@@ -784,35 +792,91 @@ impl Stream {
         }))
     }
 
-    /// What `room` bytes of the message keep of the stream. A plain stream
-    /// is cut on a character, each costing what it takes escaped inside the
-    /// object and again inside the message. A base64 one is cut on a group
-    /// of four characters, which no escape touches, so what is kept stays
-    /// base64: a start of whole groups, or an end of them, since the groups
-    /// align from the start.
-    fn kept(&self, room: usize) -> Kept {
-        if self.base64 {
-            let size = (self.text.len() / 4).min(room / 4) * 4;
-            return Kept {
-                size,
-                cost: size,
-                whole: size == self.text.len(),
-            };
-        }
+    /// **What `room` bytes of the message keep of the stream, the stream
+    /// charged what its own cut adds to the object** ([`Stream::added`]). A
+    /// plain stream is cut on a character, each costing what it takes
+    /// escaped inside the object and again inside the message. A base64 one
+    /// is cut on a group of four characters, which no escape touches, so
+    /// what is kept stays base64: a start of whole groups, or an end of
+    /// them, since the groups align from the start. None where the room
+    /// holds no cut of the stream at all.
+    fn kept(&self, room: usize) -> Option<Kept> {
         let unit = |c: char| (fit::cost_twice(c), c.len_utf8());
-        if self.end {
-            fit::keep(self.text.chars().rev().map(unit), room)
+        if self.base64 {
+            self.most(std::iter::repeat_n((4, 4), self.text.len() / 4), room)
+        } else if self.end {
+            self.most(self.text.chars().rev().map(unit), room)
         } else {
-            fit::keep(self.text.chars().map(unit), room)
+            self.most(self.text.chars().map(unit), room)
         }
     }
 
-    /// The kept part of the member's text.
-    fn part(&self, kept: &Kept) -> &str {
-        if self.end {
-            &self.text[self.text.len() - kept.size..]
+    /// **The most whole units, from the first, that fit `room`**: the whole
+    /// stream where it fits, and otherwise the longest cut whose units and
+    /// whose own additions together cost at most `room`. A unit is its cost
+    /// and its size in the member's text.
+    ///
+    /// Every cut is judged, and the longest that fits is kept: keeping one
+    /// more unit can shorten the count, so a cut may fit where a shorter one
+    /// does not. The walk ends at the first unit that passes `room` by the
+    /// units alone, since a cut adds bytes and never takes any away, so it
+    /// reads at most `room` units of cost however long the stream is. What
+    /// it answers costs at most `room`, and where it answers a cut, one more
+    /// unit would not have fitted.
+    fn most(&self, units: impl Iterator<Item = (usize, usize)>, room: usize) -> Option<Kept> {
+        let mut longest = None;
+        let (mut cost, mut size) = (0, 0);
+        for (unit_cost, unit_size) in units {
+            // Short of this unit, the stream is cut at `size`.
+            let charged = cost + self.added(size);
+            if charged <= room {
+                longest = Some(Kept {
+                    size,
+                    cost: charged,
+                    whole: false,
+                });
+            }
+            cost += unit_cost;
+            size += unit_size;
+            if cost > room {
+                return longest;
+            }
+        }
+        Some(Kept {
+            size,
+            cost,
+            whole: true,
+        })
+    }
+
+    /// **What a cut that keeps `size` of the member's text adds to the
+    /// object**, in the message's bytes: the digits the stream's count gains
+    /// once the cut is added to it, and for stderr the member that counts
+    /// what is gone from its start ([`DROPPED_BEFORE`]), which no stream
+    /// that crosses whole carries. A sum is never shorter than its term, so
+    /// the difference of the digits cannot pass below zero. The count the
+    /// runner sent is costed in the frame as its own text, which is those
+    /// digits: JSON writes a non-negative integer one way.
+    fn added(&self, size: usize) -> usize {
+        let gone = self.gone(size);
+        let count = self.dropped.map_or(0, |dropped| {
+            digits(dropped.saturating_add(gone)) - digits(dropped)
+        });
+        let before = if self.end {
+            fit::rendered(BEFORE_OPENS) + digits(gone)
         } else {
-            &self.text[..kept.size]
+            0
+        };
+        count + before
+    }
+
+    /// The kept part of the member's text: its first `size` bytes, or for
+    /// stderr its last.
+    fn part(&self, size: usize) -> &str {
+        if self.end {
+            &self.text[self.text.len() - size..]
+        } else {
+            &self.text[..size]
         }
     }
 
@@ -826,7 +890,40 @@ impl Stream {
             part.len() as u64
         }
     }
+
+    /// The bytes of the program's output that a cut keeping `size` of the
+    /// member's text drops.
+    fn gone(&self, size: usize) -> u64 {
+        self.bytes(&self.text) - self.bytes(self.part(size))
+    }
 }
+
+/// The decimal digits of `count`, as JSON writes it.
+fn digits(count: u64) -> usize {
+    count.checked_ilog10().map_or(1, |log| log as usize + 1)
+}
+
+/// The one spelling the two constants below are made of.
+macro_rules! dropped_before {
+    () => {
+        "stderr_dropped_before"
+    };
+}
+
+/// **The member this crate adds where it cuts stderr** (section 8.2,
+/// contract section 3): the bytes of the program's output gone from the
+/// start of the kept text. `stderr_dropped` is the total, the runner's own
+/// discard past its capture bound included, and that discard lies after the
+/// text, so a reader needs this count to know the text's start is not the
+/// stream's. Stdout has none: what it loses, by the runner or by this
+/// crate, lies after its kept start. The runner never writes it, and
+/// [`carried`] refuses an answer that does.
+const DROPPED_BEFORE: &str = dropped_before!();
+
+/// [`DROPPED_BEFORE`] as the rebuilt object opens it, right after
+/// `stderr_dropped`'s value: the comma, the quoted name and the colon. Its
+/// digits follow.
+const BEFORE_OPENS: &str = concat!(",\"", dropped_before!(), "\":");
 
 /// Whether `text` is whole groups of standard base64 (RFC 4648 section 4),
 /// at most two padding characters ending the last.
@@ -847,12 +944,20 @@ fn is_base64(text: &str) -> bool {
 /// **A `result` or a `killed` past the message's room, with its streams cut
 /// to fit** (section 8.2): the object rebuilt with its members in the
 /// runner's order, each member's value the runner's own text but the streams
-/// and the counts of the streams cut.
+/// and the counts of the streams cut, and with the one member this crate
+/// adds where it cuts stderr ([`DROPPED_BEFORE`]).
 ///
 /// **The room is shared.** The object with both streams empty and both
-/// counts at 20 digits is costed first, as the message renders it. Of what
-/// is left each stream is sure of half, and takes what the other does not
-/// use. **Stdout keeps its start and stderr its end**, the end of what the
+/// counts as the runner sent them is costed first, as the message renders
+/// it. Of what is left each stream is sure of half, and takes what the other
+/// does not use. **A stream that is cut pays from its own share for what its
+/// cut adds to the object** ([`Stream::added`]), and keeps the most whole
+/// units that fit its share so charged ([`Stream::most`]). So nothing is
+/// held back for a count beyond the digits it is written with: an object
+/// that fits once rebuilt has no stream cut, and where a stream is cut, the
+/// room left unused is less than one more unit of a cut stream.
+///
+/// **Stdout keeps its start and stderr its end**, the end of what the
 /// runner captured. **What is cut is added to the stream's `_dropped`**, in
 /// bytes of the program's output, so kept and dropped together still count
 /// what the runner read.
@@ -865,37 +970,40 @@ fn cut(fields: &Members) -> Result<String, String> {
         return Err("it carries no stream to cut".to_string());
     }
     let string = |text: &str| serde_json::Value::from(text).to_string();
-    let mut empty = Vec::new();
-    for stream in [&stdout, &stderr].into_iter().flatten() {
-        empty.push((stream.member.as_str(), string("")));
-        if stream.dropped.is_some() {
-            empty.push((stream.count, u64::MAX.to_string()));
-        }
-    }
-    let Some(room) = fit::ROOM.checked_sub(fit::rendered(&rebuilt(fields, &empty))) else {
-        return Err("its other members leave its streams no room".to_string());
+    let empty: Vec<_> = [&stdout, &stderr]
+        .into_iter()
+        .flatten()
+        .map(|stream| (stream.member.as_str(), string("")))
+        .collect();
+    // No room for the streams, or none in a stream's share for what its own
+    // cut adds: the object's other members are too long for any cut to fit.
+    let no_room = || "its other members leave its streams no room".to_string();
+    let frame = fit::rendered(&rebuilt(fields, &empty, None));
+    let room = fit::ROOM.checked_sub(frame).ok_or_else(no_room)?;
+    let kept = |stream: &Option<Stream>, room: usize| match stream {
+        Some(stream) => stream.kept(room).ok_or_else(no_room),
+        None => Ok(Kept::NOTHING),
     };
-    let absent = |stream: &Option<Stream>, room: usize| {
-        stream
-            .as_ref()
-            .map_or(Kept::NOTHING, |stream| stream.kept(room))
-    };
-    let head = absent(&stdout, fit::head_room(room, &absent(&stderr, room)));
-    let tail = absent(&stderr, room - head.cost);
+    let alone = kept(&stderr, room)?;
+    let head = kept(&stdout, fit::head_room(room, &alone))?;
+    let tail = kept(&stderr, room - head.cost)?;
     let mut cut = Vec::new();
+    let mut before = None;
     for (stream, kept) in [(&stdout, &head), (&stderr, &tail)] {
         let Some(stream) = stream else { continue };
-        let part = stream.part(kept);
-        cut.push((stream.member.as_str(), string(part)));
+        cut.push((stream.member.as_str(), string(stream.part(kept.size))));
         if !kept.whole {
             let Some(dropped) = stream.dropped else {
                 return Err(format!("its {} is not a count", stream.count));
             };
-            let gone = stream.bytes(&stream.text) - stream.bytes(part);
+            let gone = stream.gone(kept.size);
             cut.push((stream.count, dropped.saturating_add(gone).to_string()));
+            if stream.end {
+                before = Some((stream.count, gone));
+            }
         }
     }
-    let own = rebuilt(fields, &cut);
+    let own = rebuilt(fields, &cut, before);
     // Held by the arithmetic above, and judged all the same: nothing leaves
     // here that its message cannot carry.
     if !fit::fits(&own) {
@@ -905,8 +1013,10 @@ fn cut(fields: &Members) -> Result<String, String> {
 }
 
 /// The object of `fields` as text, its members in their order, each value
-/// the runner's own text but those `swaps` names.
-fn rebuilt(fields: &Members, swaps: &[(&str, String)]) -> String {
+/// the runner's own text but those `swaps` names. `before` is the count the
+/// member `stderr_dropped_before` holds and the member it follows, where
+/// the object gains it.
+fn rebuilt(fields: &Members, swaps: &[(&str, String)], before: Option<(&str, u64)>) -> String {
     let mut own = String::from("{");
     for (index, (key, value)) in fields.members.iter().enumerate() {
         if index > 0 {
@@ -917,6 +1027,10 @@ fn rebuilt(fields: &Members, swaps: &[(&str, String)]) -> String {
         match swaps.iter().find(|(member, _)| member == key) {
             Some((_, swapped)) => own.push_str(swapped),
             None => own.push_str(value.get()),
+        }
+        if let Some((_, gone)) = before.filter(|(after, _)| after == key) {
+            own.push_str(BEFORE_OPENS);
+            own.push_str(&gone.to_string());
         }
     }
     own.push('}');

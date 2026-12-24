@@ -1137,6 +1137,9 @@ struct Captured {
     base64: bool,
     /// The answer's `_dropped` count.
     dropped: u64,
+    /// The answer's `_dropped_before` count, where it carries one: the bytes
+    /// this crate cut from the start of the kept text.
+    before: Option<u64>,
 }
 
 impl Captured {
@@ -1145,6 +1148,7 @@ impl Captured {
             bytes: text.as_bytes().to_vec(),
             base64: false,
             dropped: 0,
+            before: None,
         }
     }
 
@@ -1153,6 +1157,7 @@ impl Captured {
             bytes: bytes.to_vec(),
             base64: true,
             dropped: 0,
+            before: None,
         }
     }
 
@@ -1183,15 +1188,40 @@ impl Captured {
             bytes,
             base64,
             dropped: object[format!("{name}_dropped")].as_u64().expect("a count"),
+            before: object
+                .get(format!("{name}_dropped_before"))
+                .map(|before| before.as_u64().expect("a count")),
         }
+    }
+
+    /// The stream with nothing kept, its counts as they stand.
+    fn emptied(&self) -> Self {
+        Self {
+            bytes: Vec::new(),
+            ..self.clone()
+        }
+    }
+
+    /// The most a unit of the stream takes in the message: a `_base64`
+    /// group's four bytes, or the dearest character's doubled escape.
+    fn unit(&self) -> usize {
+        if self.base64 {
+            return 4;
+        }
+        let text = std::str::from_utf8(&self.bytes).expect("a plain stream is UTF-8");
+        text.chars().map(fit::cost_twice).max().unwrap_or(0)
     }
 }
 
 /// A `run_python` answer's object in the runner's own member order, `lead`
-/// its `exit` or its `by`.
+/// its `exit` or its `by`. Where stderr holds a start count, the member
+/// stands right after `stderr_dropped`, as this crate writes it.
 fn ran(lead: &str, stdout: &Captured, stderr: &Captured) -> String {
+    let before = stderr.before.map_or(String::new(), |before| {
+        format!(",\"stderr_dropped_before\":{before}")
+    });
     format!(
-        "{{\"id\":\"{ID}\",{lead},{},{},\"stdout_dropped\":{},\"stderr_dropped\":{},\"wall_ms\":41}}",
+        "{{\"id\":\"{ID}\",{lead},{},{},\"stdout_dropped\":{},\"stderr_dropped\":{}{before},\"wall_ms\":41}}",
         stdout.member("stdout"),
         stderr.member("stderr"),
         stdout.dropped,
@@ -1210,32 +1240,109 @@ fn own(outcome: &ToolOutcome) -> &str {
 }
 
 /// The room the two streams of `ran(lead, ..)` share: the message's room
-/// less the object with both streams empty and both counts at 20 digits,
-/// computed here apart from the code under test.
+/// less the object with both streams empty and both counts as the runner
+/// sent them, computed here apart from the code under test.
 fn shared_room(lead: &str, stdout: &Captured, stderr: &Captured) -> usize {
-    let empty = |stream: &Captured| Captured {
-        bytes: Vec::new(),
-        base64: stream.base64,
-        dropped: u64::MAX,
-    };
-    let frame = ran(lead, &empty(stdout), &empty(stderr));
+    let frame = ran(lead, &stdout.emptied(), &stderr.emptied());
     let escaped = serde_json::to_string(&frame).expect("a string renders");
     fit::ROOM - (escaped.len() - 2)
+}
+
+/// The digits of a count as JSON writes it.
+fn count_digits(count: u64) -> usize {
+    count.to_string().len()
+}
+
+/// The bytes the start count's member takes in the message beside its
+/// digits: the comma, the quoted name and the colon, as `serde_json` itself
+/// escapes them.
+fn start_count() -> usize {
+    serde_json::to_string(",\"stderr_dropped_before\":")
+        .expect("a string renders")
+        .len()
+        - 2
+}
+
+/// **What a cut adds to the object**, in the message's bytes: the digits the
+/// stream's count gains once `gone` is added to it, and for stderr the
+/// member that counts what is gone from its start.
+fn added(sent: &Captured, gone: u64, stderr: bool) -> usize {
+    let count = count_digits(sent.dropped.saturating_add(gone)) - count_digits(sent.dropped);
+    let before = if stderr {
+        start_count() + count_digits(gone)
+    } else {
+        0
+    };
+    count + before
+}
+
+/// **The cut's rule as arithmetic, apart from the code under test**: of
+/// `units` units costing `cost` bytes each, the most that fit `room` once
+/// the stream is charged what its cut adds. `gone` is the bytes of the
+/// program's output a cut to that many units drops. Answers the units kept
+/// and the bytes charged.
+fn most(
+    room: usize,
+    units: usize,
+    cost: usize,
+    gone: impl Fn(usize) -> u64,
+    sent: &Captured,
+    stderr: bool,
+) -> (usize, usize) {
+    if units * cost <= room {
+        return (units, units * cost);
+    }
+    (0..units)
+        .rev()
+        .map(|kept| (kept, kept * cost + added(sent, gone(kept), stderr)))
+        .find(|(_, charged)| *charged <= room)
+        .expect("some cut fits the room")
+}
+
+/// [`most`] for a plain stream of one-byte characters, each costing `cost`.
+fn most_plain(room: usize, cost: usize, sent: &Captured, stderr: bool) -> (usize, usize) {
+    let units = sent.bytes.len();
+    most(
+        room,
+        units,
+        cost,
+        |kept| (units - kept) as u64,
+        sent,
+        stderr,
+    )
 }
 
 /// **One answer past the message, carried, with every invariant of the cut
 /// asserted**: it leaves in one message whatever carries it; each stream
 /// keeps its member's kind; stdout keeps a start and stderr an end of what
-/// was sent; kept and dropped together are unchanged; and the object is the
-/// runner's own but for the two streams and their counts, member for member
-/// in the runner's order. Answers what the cut kept.
+/// was sent; kept and dropped together are unchanged; a stderr that lost
+/// its start, and no other stream, counts what was cut there; the object is
+/// the runner's own but for the two streams, their counts and that member,
+/// member for member in the runner's order; and the cut is no deeper than
+/// it must be. It is then rendered by the channel's own encoder in the
+/// longest message and sent on a real channel. Answers what the cut kept.
 fn cut_of(kind: &str, lead: &str, stdout: &Captured, stderr: &Captured) -> (Captured, Captured) {
+    let (outcome, kept) = judged_cut(kind, lead, stdout, stderr);
+    assert_sends(&outcome);
+    assert_delivers(outcome);
+    kept
+}
+
+/// [`cut_of`] short of the channel, for the suites that judge many cuts:
+/// every invariant held, and the object within the room, which the room's
+/// own suite holds to the longest message.
+fn judged_cut(
+    kind: &str,
+    lead: &str,
+    stdout: &Captured,
+    stderr: &Captured,
+) -> (ToolOutcome, (Captured, Captured)) {
     let sent = ran(lead, stdout, stderr);
     assert!(!fit::fits(&sent), "the case is past the message");
     let line = format!("{{\"{kind}\":{sent}}}");
     let outcome = carried(line.as_bytes(), ID, None).expect("the answer is carried");
-    assert_sends(&outcome);
     let text = own(&outcome);
+    assert!(fit::fits(text), "the cut object is within the room");
     let object: serde_json::Value = serde_json::from_str(text).expect("one JSON object");
     let kept = (
         Captured::of(&object, "stdout"),
@@ -1257,29 +1364,43 @@ fn cut_of(kind: &str, lead: &str, stdout: &Captured, stderr: &Captured) -> (Capt
         "stdout keeps a start"
     );
     assert!(stderr.bytes.ends_with(&kept.1.bytes), "stderr keeps an end");
+    // Only stderr loses its start, and its member counts exactly that.
+    let gone = (stderr.bytes.len() - kept.1.bytes.len()) as u64;
+    assert_eq!(kept.0.before, None, "stdout's start is never cut");
+    assert_eq!(
+        kept.1.before,
+        (gone > 0).then_some(gone),
+        "stderr counts what its start lost, and only where it lost any"
+    );
     assert_eq!(
         text,
         ran(lead, &kept.0, &kept.1),
         "the rest is the runner's own"
     );
-    // The cut is no deeper than its reserve: both counts at 20 digits, and
-    // one character or one group short in each stream.
+    // **The cut is no deeper than it must be**: the room left unused is less
+    // than one more unit of a stream that was cut, a character's doubled
+    // escape or a group, so no count is held at more digits than it has.
+    let unit = [(stdout, &kept.0), (stderr, &kept.1)]
+        .into_iter()
+        .filter(|(sent, kept)| kept.bytes.len() < sent.bytes.len())
+        .map(|(sent, _)| sent.unit())
+        .max()
+        .expect("an answer past the message has a stream cut");
+    let unused = fit::ROOM - fit::rendered(text);
     assert!(
-        fit::rendered(text) + 64 > fit::ROOM,
-        "the room is used: {} of {}",
-        fit::rendered(text),
-        fit::ROOM
+        unused < unit,
+        "{unused} bytes of the room are unused, and a unit is at most {unit}"
     );
-    assert_delivers(outcome);
-    kept
+    (outcome, kept)
 }
 
 /// **An answer that fits its message is never rebuilt**: it crosses byte
 /// for byte, its spacing and its escapes the runner's own, up to exactly the
-/// room. One byte more and it is cut.
+/// room. One byte more and it is cut by that one byte.
 ///
 /// Perturbation: rebuild every answer, and the spaced object's bytes
-/// change; judge the fit with `<`, and the exact one is cut.
+/// change; judge the fit with `<`, and the exact one is cut; hold the count
+/// at more digits than it has, and one byte past the room costs more.
 #[test]
 fn an_answer_that_fits_is_never_rebuilt() {
     let spaced = format!(
@@ -1303,15 +1424,16 @@ fn an_answer_that_fits_is_never_rebuilt() {
     assert_sends(&outcome);
     assert_delivers(outcome);
 
+    // The count stays at one digit, so the cut gives up nothing for it.
     let stdout = Captured::plain(&"x".repeat(fill + 1));
     let (kept, _) = cut_of("result", "\"exit\":0", &stdout, &nothing);
-    assert!(kept.dropped > 0, "one byte past the room is cut");
+    assert_eq!(kept.dropped, 1, "one byte past the room costs one byte");
 }
 
 /// **A character is charged what it costs in the message**: escaped inside
 /// the runner's object and again inside the message, a quote takes four
 /// bytes and a line feed three, and the cut keeps exactly as many as the
-/// shared room holds.
+/// shared room holds beside what the cut itself adds.
 ///
 /// Perturbation: charge a character its raw bytes, or its single escape,
 /// and the kept count is too large and the send faults; charge every
@@ -1324,22 +1446,26 @@ fn quotes_and_line_feeds_are_cut_by_what_they_cost() {
     let quotes = Captured::plain(&"\"".repeat(100_000));
     let room = shared_room(lead, &quotes, &nothing);
     let (kept, rest) = cut_of("result", lead, &quotes, &nothing);
-    assert_eq!(kept.bytes.len(), room / 4);
+    assert_eq!(kept.bytes.len(), most_plain(room, 4, &quotes, false).0);
     assert_eq!(rest, nothing);
 
     // Both streams line feeds: stdout is sure of half, and stderr takes
-    // what stdout's whole characters leave.
+    // what stdout's whole characters and its count leave.
     let feeds = Captured::plain(&"\n".repeat(100_000));
     let room = shared_room(lead, &feeds, &feeds);
     let (head, tail) = cut_of("result", lead, &feeds, &feeds);
-    assert_eq!(head.bytes.len(), room / 2 / 3);
-    assert_eq!(tail.bytes.len(), (room - head.bytes.len() * 3) / 3);
+    let (start, charged) = most_plain(room / 2, 3, &feeds, false);
+    assert_eq!(head.bytes.len(), start);
+    assert_eq!(
+        tail.bytes.len(),
+        most_plain(room - charged, 3, &feeds, true).0
+    );
 
     // Stderr alone, of backslashes: four bytes each, the end kept.
     let slashes = Captured::plain(&"\\".repeat(100_000));
     let room = shared_room(lead, &nothing, &slashes);
     let (rest, kept) = cut_of("result", lead, &nothing, &slashes);
-    assert_eq!(kept.bytes.len(), room / 4);
+    assert_eq!(kept.bytes.len(), most_plain(room, 4, &slashes, true).0);
     assert_eq!(rest, nothing);
 }
 
@@ -1376,13 +1502,30 @@ fn a_base64_stream_is_cut_on_whole_groups() {
         let stderr = Captured::encoded(&bytes);
         let room = shared_room("\"exit\":0", &stdout, &stderr);
         let (head, tail) = cut_of("result", "\"exit\":0", &stdout, &stderr);
+        let groups = length.div_ceil(3);
         // Whole groups of the half: three bytes for each four characters.
-        assert_eq!(head.bytes.len(), room / 2 / 4 * 3);
+        let (start, charged) = most(
+            room / 2,
+            groups,
+            4,
+            |kept| (length - kept * 3) as u64,
+            &stdout,
+            false,
+        );
+        assert_eq!(head.bytes.len(), start * 3);
         // The end's groups align from the start, so it holds the last
         // group's one, two or three bytes.
-        let groups = (room - head.bytes.len() / 3 * 4) / 4;
         let last = if length % 3 == 0 { 3 } else { length % 3 };
-        assert_eq!(tail.bytes.len(), (groups - 1) * 3 + last);
+        let end = |kept: usize| if kept == 0 { 0 } else { (kept - 1) * 3 + last };
+        let (ending, _) = most(
+            room - charged,
+            groups,
+            4,
+            |kept| (length - end(kept)) as u64,
+            &stderr,
+            true,
+        );
+        assert_eq!(tail.bytes.len(), end(ending));
     }
     // One stream plain and the other base64, each keeping its kind.
     let plain = Captured::plain(&"line\n".repeat(30_000));
@@ -1425,19 +1568,28 @@ fn each_stream_takes_what_the_other_does_not_use() {
         tail, short,
         "the short stderr crosses whole, its count kept"
     );
-    assert_eq!(head.bytes.len(), room - taken);
+    assert_eq!(
+        head.bytes.len(),
+        most_plain(room - taken, 1, &long, false).0
+    );
 
+    let room = shared_room(lead, &short, &long);
     let (head, tail) = cut_of("result", lead, &short, &long);
     assert_eq!(
         head, short,
         "the short stdout crosses whole, its count kept"
     );
-    assert_eq!(tail.bytes.len(), room - taken);
+    assert_eq!(tail.bytes.len(), most_plain(room - taken, 1, &long, true).0);
 
-    // Both long: each has its half.
+    // Both long: each has its half, and pays for its own count from it.
+    let room = shared_room(lead, &long, &long);
     let (head, tail) = cut_of("result", lead, &long, &long);
-    assert_eq!(head.bytes.len(), room / 2);
-    assert_eq!(tail.bytes.len(), room - room / 2);
+    let (start, charged) = most_plain(room / 2, 1, &long, false);
+    assert_eq!(head.bytes.len(), start);
+    assert_eq!(
+        tail.bytes.len(),
+        most_plain(room - charged, 1, &long, true).0
+    );
 }
 
 /// **Stdout keeps its start and stderr its end**: the first line the
@@ -1733,4 +1885,393 @@ fn a_quoted_name_is_held_to_the_echo_bound() {
     let reason = carried(answer.as_bytes(), ID, None).expect_err("a repeated key");
     assert!(reason.contains("[cut at 256 of 40000 octets] repeats"));
     assert_sends(&gate_errored(ID, "runner_lost", &reason));
+}
+
+/// **An object past the room only by how the runner wrote it loses
+/// nothing**: its spacing, or escapes JSON does not require. Rebuilt, it
+/// fits, so it crosses with no stream byte cut and no count changed, however
+/// near the room its compact form is: at the room itself, and 1 to 40 bytes
+/// short of it.
+///
+/// Perturbation: hold a count at more digits than it has, and the objects
+/// nearest the room lose stream bytes.
+#[test]
+fn an_object_too_long_only_by_its_writing_loses_nothing() {
+    let lead = "\"exit\":0";
+    type Streams = fn(usize) -> (Captured, Captured);
+    let cases: [(&str, Streams); 4] = [
+        ("stdout alone", |fill| {
+            (Captured::plain(&"/".repeat(fill)), Captured::plain(""))
+        }),
+        ("stderr alone, a count held", |fill| {
+            (
+                Captured::plain(""),
+                Captured::plain(&"e".repeat(fill)).dropping(7),
+            )
+        }),
+        ("both streams, a count held", |fill| {
+            (
+                Captured::plain(&"x".repeat(fill / 2)).dropping(123_456),
+                Captured::plain(&"e".repeat(fill - fill / 2)),
+            )
+        }),
+        ("a base64 stdout beside a plain stderr", |fill| {
+            let groups = fill / 2 / 4;
+            (
+                Captured::encoded(&vec![7u8; groups * 3]),
+                Captured::plain(&"e".repeat(fill - groups * 4)),
+            )
+        }),
+    ];
+    for near in [0usize, 1, 2, 9, 10, 19, 20, 37, 38, 40] {
+        for (case, streams) in cases {
+            let (stdout, stderr) = streams(0);
+            let frame = fit::rendered(&ran(lead, &stdout, &stderr));
+            let (stdout, stderr) = streams(fit::ROOM - near - frame);
+            let compact = ran(lead, &stdout, &stderr);
+            assert_eq!(fit::rendered(&compact), fit::ROOM - near, "{case}");
+            // The runner's spacing, and a solidus escaped though JSON does
+            // not require it.
+            let spaced = format!("{{{}{}", " ".repeat(64), &compact[1..]);
+            let escaped = compact.replace('/', "\\/");
+            for written in [spaced, escaped] {
+                if written == compact {
+                    continue;
+                }
+                assert!(!fit::fits(&written), "{case}: past the room as written");
+                let line = format!("{{\"result\":{written}}}");
+                let outcome = carried(line.as_bytes(), ID, None).expect("the answer is carried");
+                assert_eq!(
+                    own(&outcome),
+                    compact,
+                    "{case}, {near} short of the room: no byte cut, no count changed"
+                );
+                assert_sends(&outcome);
+            }
+        }
+    }
+}
+
+/// **A cut drops no more than it must**: an object `over` bytes past the
+/// room loses the fewest units whose loss, less what the cut itself adds to
+/// the object, covers `over`. What the cut adds is the digits the count
+/// gains and, for stderr, the start count's member. A one-byte character
+/// at one byte, a quote at four, and a `_base64` group at four for three
+/// bytes each lose exactly that.
+///
+/// Perturbation: hold a count at more digits than the cut writes, and every
+/// case loses more; charge the cut nothing for what it adds, and the object
+/// renders past the room.
+#[test]
+fn a_cut_drops_no_more_than_it_must() {
+    let lead = "\"exit\":0";
+    let nothing = Captured::plain("");
+    // The fewest units, each of `cost` bytes in the message and `bytes` of
+    // the program's output, that cover `over`.
+    let fewest = |over: usize, cost: usize, bytes: u64, sent: &Captured, stderr: bool| {
+        (1u64..)
+            .find(|units| *units as usize * cost >= over + added(sent, units * bytes, stderr))
+            .expect("some cut covers it")
+    };
+    for over in [1usize, 2, 9, 10, 11, 98, 99, 100, 1_000, 12_345] {
+        for dropped in [0u64, 95, 999_999] {
+            let held = nothing.clone().dropping(dropped);
+            let frame = fit::rendered(&ran(lead, &held, &nothing));
+            let span = fit::ROOM + over - frame;
+
+            let stdout = Captured::plain(&"x".repeat(span)).dropping(dropped);
+            let (_, (kept, _)) = judged_cut("result", lead, &stdout, &nothing);
+            assert_eq!(
+                kept.dropped - dropped,
+                fewest(over, 1, 1, &stdout, false),
+                "stdout, {over} over, {dropped} held"
+            );
+
+            let stderr = Captured::plain(&"e".repeat(span)).dropping(dropped);
+            let (_, (_, kept)) = judged_cut("result", lead, &nothing, &stderr);
+            assert_eq!(
+                kept.before,
+                Some(fewest(over, 1, 1, &stderr, true)),
+                "stderr, {over} over, {dropped} held"
+            );
+
+            // Units of four bytes, beside a short stderr that sets the
+            // object exactly `over` past the room.
+            let beside = Captured::plain(&"e".repeat(span % 4));
+            let quotes = Captured::plain(&"\"".repeat(span / 4)).dropping(dropped);
+            let (_, (kept, rest)) = judged_cut("result", lead, &quotes, &beside);
+            assert_eq!(rest, beside);
+            assert_eq!(
+                kept.dropped - dropped,
+                fewest(over, 4, 1, &quotes, false),
+                "quotes, {over} over, {dropped} held"
+            );
+
+            // The `_base64` member's name is longer, so its span is its own.
+            let held = Captured::encoded(&[]).dropping(dropped);
+            let span = fit::ROOM + over - fit::rendered(&ran(lead, &held, &nothing));
+            let beside = Captured::plain(&"e".repeat(span % 4));
+            let encoded = Captured::encoded(&vec![7u8; span / 4 * 3]).dropping(dropped);
+            let (_, (kept, rest)) = judged_cut("result", lead, &encoded, &beside);
+            assert_eq!(rest, beside);
+            assert_eq!(
+                kept.dropped - dropped,
+                fewest(over, 4, 3, &encoded, false) * 3,
+                "base64, {over} over, {dropped} held"
+            );
+        }
+    }
+}
+
+/// **A stream is cut to nothing before the answer is lost**: other members
+/// that leave a stream only the room its own cut adds to the object still
+/// cross, the stream empty and counted whole. One byte less and no cut
+/// fits, a loss.
+///
+/// Perturbation: charge the cut nothing for what it adds, and the smaller
+/// room keeps a byte the message cannot carry.
+#[test]
+fn a_stream_is_cut_to_nothing_before_the_answer_is_lost() {
+    for (name, stderr) in [("stdout", false), ("stderr", true)] {
+        let sent = Captured::plain(&"x".repeat(500));
+        let object = |note: usize| {
+            format!(
+                "{{\"id\":\"{ID}\",\"exit\":0,\"{name}\":\"{}\",\"{name}_dropped\":0,\"note\":\"{}\"}}",
+                "x".repeat(500),
+                "n".repeat(note)
+            )
+        };
+        // The note that leaves the stream no room at all, then less of it.
+        let fill = fit::ROOM - (fit::rendered(&object(0)) - 500);
+        let needs = added(&sent, 500, stderr);
+
+        let line = format!("{{\"result\":{}}}", object(fill - needs));
+        let outcome = carried(line.as_bytes(), ID, None).expect("the answer is carried");
+        let cut: serde_json::Value = serde_json::from_str(own(&outcome)).expect("JSON");
+        assert_eq!(cut[name], "", "{name} is cut to nothing");
+        assert_eq!(cut[format!("{name}_dropped")], 500);
+        assert_eq!(
+            cut.get("stderr_dropped_before")
+                .and_then(|count| count.as_u64()),
+            stderr.then_some(500)
+        );
+        assert_eq!(fit::rendered(own(&outcome)), fit::ROOM, "to the byte");
+        assert_sends(&outcome);
+
+        let line = format!("{{\"result\":{}}}", object(fill - needs + 1));
+        let reason = carried(line.as_bytes(), ID, None).expect_err("no cut fits");
+        assert!(
+            reason.ends_with("its other members leave its streams no room"),
+            "{name}: {reason}"
+        );
+    }
+}
+
+/// **A stderr cut at its start counts what went before** (contract section
+/// 3): the member `stderr_dropped_before`, right after `stderr_dropped`,
+/// holds the bytes this crate cut from the start of the kept text, a
+/// `_base64` stream's as decoded. `stderr_dropped` stays the total, so the
+/// difference is what the runner discarded after the text.
+///
+/// Perturbation: leave the member out, and a reader cannot tell the start
+/// is gone; write the total in it, and the runner's own discard is counted
+/// before the text; count a `_base64` stream's characters, and it is not
+/// the program's bytes.
+#[test]
+fn a_stderr_cut_at_its_start_counts_what_went_before() {
+    let nothing = Captured::plain("");
+    // The runner had already discarded 4,096 bytes past its capture bound.
+    let stderr = Captured::plain(&"e".repeat(150_000)).dropping(4_096);
+    let (_, tail) = cut_of("result", "\"exit\":1", &nothing, &stderr);
+    let before = tail.before.expect("a cut stderr counts its start");
+    assert_eq!(before, 150_000 - tail.bytes.len() as u64);
+    assert_eq!(tail.dropped, 4_096 + before, "the total is both");
+    assert_eq!(tail.dropped - before, 4_096, "after the text: the runner's");
+
+    // A `_base64` stderr of each padding, in a killed partial, beside a
+    // stdout that crosses whole.
+    let stdout = Captured::plain("out\n");
+    for length in [120_000usize, 120_001, 120_002] {
+        let bytes: Vec<u8> = (0..length).map(|index| (index % 251) as u8).collect();
+        let stderr = Captured::encoded(&bytes).dropping(9);
+        let (head, tail) = cut_of("killed", "\"by\":\"clock\"", &stdout, &stderr);
+        assert_eq!(head, stdout);
+        let before = tail.before.expect("a cut stderr counts its start");
+        assert_eq!(before as usize, length - tail.bytes.len());
+        assert_eq!(tail.dropped, 9 + before);
+    }
+
+    // Both streams cut: stderr alone carries the member, which `cut_of`
+    // holds, and it stands right after `stderr_dropped`.
+    let long = Captured::plain(&"x".repeat(150_000));
+    let sent = ran("\"exit\":1", &long, &long);
+    let outcome = carried(format!("{{\"result\":{sent}}}").as_bytes(), ID, None)
+        .expect("the answer is carried");
+    let text = own(&outcome);
+    let object: serde_json::Value = serde_json::from_str(text).expect("JSON");
+    let total = object["stderr_dropped"].as_u64().expect("a count");
+    assert!(text.contains(&format!(
+        "\"stderr_dropped\":{total},\"stderr_dropped_before\":{total},\"wall_ms\""
+    )));
+    assert!(!text.contains("stdout_dropped_before"));
+
+    // The total saturates, and the start count is still what was cut.
+    let held = Captured::plain(&"e".repeat(150_000)).dropping(u64::MAX - 1);
+    let sent = ran("\"exit\":1", &nothing, &held);
+    let outcome = carried(format!("{{\"result\":{sent}}}").as_bytes(), ID, None)
+        .expect("the answer is carried");
+    let object: serde_json::Value = serde_json::from_str(own(&outcome)).expect("JSON");
+    let kept = object["stderr"].as_str().expect("a string").len() as u64;
+    assert_eq!(object["stderr_dropped"].as_u64(), Some(u64::MAX));
+    assert_eq!(
+        object["stderr_dropped_before"].as_u64(),
+        Some(150_000 - kept)
+    );
+    assert_sends(&outcome);
+}
+
+/// **A stderr that keeps its start carries no start count**: one that
+/// crosses whole beside a stdout that is cut, whatever the runner's own
+/// count says; one in an object rebuilt only for its spacing; and stdout
+/// never, since what it loses is after its kept start.
+///
+/// Perturbation: write the member for every stderr of a rebuilt object, and
+/// a whole stderr reads as cut at its start.
+#[test]
+fn a_stderr_that_keeps_its_start_carries_no_start_count() {
+    let lead = "\"exit\":1";
+    // The runner discarded 9 bytes past its capture bound: all after the
+    // text, so the count stands alone.
+    let stderr = Captured::plain("Traceback (most recent call last):\nValueError: 7\n").dropping(9);
+    let stdout = Captured::plain(&"x".repeat(150_000));
+    let (head, tail) = cut_of("result", lead, &stdout, &stderr);
+    assert!(head.dropped > 0, "stdout is cut");
+    assert_eq!(tail, stderr, "stderr crosses whole, its count the runner's");
+
+    let small = ran(lead, &Captured::plain("out\n"), &stderr);
+    let spaced = format!("{{{}{}", " ".repeat(fit::ROOM), &small[1..]);
+    let outcome = carried(format!("{{\"result\":{spaced}}}").as_bytes(), ID, None)
+        .expect("the answer is carried");
+    assert_eq!(own(&outcome), small);
+    assert!(!small.contains("dropped_before"));
+}
+
+/// **The start count is this crate's alone to write** (contract section 3):
+/// an answer of any kind whose object carries `stderr_dropped_before` is
+/// out of shape, a loss, whether it fits the message or not. A value the
+/// runner wrote would otherwise reach the reader as this crate's.
+///
+/// Perturbation: carry the object as any other member is carried, and the
+/// runner's value crosses.
+#[test]
+fn a_start_count_the_runner_wrote_is_out_of_shape() {
+    let id = format!("\"id\":\"{ID}\"");
+    let long = "e".repeat(70_000);
+    let streams = |stderr: &str| {
+        format!(
+            "\"stdout\":\"\",\"stderr\":\"{stderr}\",\"stdout_dropped\":0,\"stderr_dropped\":5,\"stderr_dropped_before\":5,\"wall_ms\":41"
+        )
+    };
+    let cases = [
+        (
+            "a result that fits",
+            format!("{{\"result\":{{{id},\"exit\":1,{}}}}}", streams("oops")),
+        ),
+        (
+            "a result past the message",
+            format!("{{\"result\":{{{id},\"exit\":1,{}}}}}", streams(&long)),
+        ),
+        (
+            "a killed",
+            format!(
+                "{{\"killed\":{{{id},\"by\":\"clock\",{}}}}}",
+                streams("oops")
+            ),
+        ),
+        (
+            "a refused",
+            format!(
+                "{{\"refused\":{{{id},\"word\":\"busy\",\"detail\":\"\",\"stderr_dropped_before\":0}}}}"
+            ),
+        ),
+        (
+            "an errored",
+            format!(
+                "{{\"errored\":{{{id},\"word\":\"start_failed\",\"detail\":\"\",\"stderr_dropped_before\":0}}}}"
+            ),
+        ),
+    ];
+    for (case, answer) in &cases {
+        let reason = carried(answer.as_bytes(), ID, None).expect_err(case);
+        assert_eq!(
+            reason,
+            "the runner's answer is out of the contract's shape: its object carries \
+             stderr_dropped_before, which is the gate's to write",
+            "{case}"
+        );
+        assert_sends(&gate_errored(ID, "runner_lost", &reason));
+    }
+
+    // Through the dial: the loss is contained and latched as any is.
+    let bench = Bench::both();
+    let _seen = stand_in(bench.listen(), false, Some(cases[0].1.clone()));
+    let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 1000));
+    assert_lost(&bench, &outcome, "a start count the runner wrote");
+    assert_delivers(outcome);
+}
+
+/// **Every alignment of a cut fits its message and wastes less than a
+/// unit**: text of one- to four-byte characters and every escape the
+/// contract's plain stream may hold, set off a byte at a time through 40
+/// alignments, beside a stderr that is short, long, or `_base64`, with
+/// counts the runner already held. `judged_cut` holds each to every
+/// invariant.
+///
+/// Perturbation: judge only the cut that keeps nothing more, or hold a
+/// count at more digits than it has, and some alignment wastes room; charge
+/// the cut nothing for what it adds, and some alignment renders past it.
+#[test]
+fn every_alignment_of_a_cut_fits_and_wastes_less_than_a_unit() {
+    let mixed = "a\"b\\c\n\u{e9}\t\u{20ac}\r\u{1f600}/";
+    for shift in 1usize..=40 {
+        let stdout = Captured::plain(&format!("{}{}", "x".repeat(shift), mixed.repeat(4_000)))
+            .dropping(shift as u64 * 977);
+        for stderr in [
+            Captured::plain("oops\n"),
+            Captured::plain(&format!("{}{}", mixed.repeat(3_000), "y".repeat(shift)))
+                .dropping(u64::from(u32::MAX)),
+            Captured::encoded(&vec![9u8; 30_000 + shift]).dropping(99),
+        ] {
+            judged_cut("result", "\"signal\":9", &stdout, &stderr);
+        }
+        // A short stdout beside the long stderr, so stderr alone is cut.
+        let stderr = Captured::plain(&format!("{}{}", mixed.repeat(4_000), "y".repeat(shift)))
+            .dropping(9_999_999_990 + shift as u64);
+        judged_cut(
+            "killed",
+            "\"by\":\"clock\"",
+            &Captured::plain(&"o".repeat(shift)),
+            &stderr,
+        );
+    }
+}
+
+/// **A count's digits are the digits JSON writes**, at every power of ten
+/// and beside it.
+///
+/// Perturbation: count the digits one short at a power of ten, and a count
+/// that gains a digit is charged nothing for it.
+#[test]
+fn a_counts_digits_are_what_json_writes() {
+    let mut counts = vec![0u64, 1, u64::MAX - 1, u64::MAX];
+    for power in 1..=19u32 {
+        let ten = 10u64.pow(power);
+        counts.extend([ten - 1, ten, ten + 1]);
+    }
+    for count in counts {
+        assert_eq!(digits(count), count.to_string().len(), "{count}");
+    }
+    // The member's opening is the name both constants spell.
+    assert_eq!(BEFORE_OPENS, format!(",\"{DROPPED_BEFORE}\":"));
+    assert_eq!(fit::rendered(BEFORE_OPENS), start_count());
 }
