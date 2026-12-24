@@ -1941,9 +1941,10 @@ One that does not is a `result` or a `killed` whose captured streams are too lon
 this crate rebuilds it: its members in the runner's order, each value the runner's own
 text, but the two streams' members and the `_dropped` counts of the streams cut, and
 with the one member step 7 adds. The rebuilt object has no space between its members
-and its streams in `serde_json`'s own escapes, so an object too long only by the
-runner's spacing or escapes fits once rebuilt, with no stream cut and no count
-changed.
+and its two streams in `serde_json`'s own escapes, so an object too long only by the
+runner's spacing between its members, or by escapes in a stream that JSON does not
+require, fits once rebuilt, with no stream cut and no count changed. Every other
+member's value stays the runner's text, its own spacing and escapes with it.
 
 1. The object is costed with each stream empty and each stream's count as the runner
    sent it. What is left of the room is the streams'.
@@ -1953,7 +1954,8 @@ changed.
    with its digits. A stream keeps the most whole units (step 5) that fit its share so
    charged, so no room is held for a count beyond the digits it is written with. The
    rebuilt object therefore never renders past the room, and where a stream is cut the
-   room left unused is less than one more unit of a stream that was cut.
+   room left unused is less than one more unit of a stream that was cut. A stderr that
+   is cut at all gives up the member's 27 bytes and its digits beside what it loses.
 4. **Stdout keeps its start and stderr keeps its end**, an error's last line being the
    one that matters. The end is the end of what the runner captured: the runner keeps
    the first bytes of a stream up to the capture bound (contract section 3), so the end
@@ -1986,6 +1988,8 @@ not as a string, or as a `_base64` that is not whole groups of standard base64; 
 stream that must be cut whose `_dropped` is absent or is not a non-negative integer;
 and members other than the streams that pass the room by themselves, or that leave a
 stream's share too small for any cut of it, which costs at least what step 3 charges.
+A stream is sure of its half and no more than the other leaves, so the other does not
+yield its half to make such a share larger.
 **This crate's own
 refusal or loss that quotes the caller's or the runner's text quotes at most 256 bytes
 of it**, by the floor's `echoed` (`weaver-types-Spec` section 4): a member the tool
@@ -2043,8 +2047,9 @@ so none needs a delegated scope. Each is confirmed by the removal named:
   escapes, and one of exactly the room, cross byte for byte, and one byte more costs
   one byte of its stream. It fails where every object is rebuilt, or the fit is
   judged with `<`.
-- **An object too long only by its writing loses nothing**: spaced, or with an escape
-  JSON does not require, and compact at the room or 1 to 40 bytes short of it, it
+- **An object too long only by its writing loses nothing**: spaced between its
+  members, or with a stream escape JSON does not require, and compact at the room or
+  1 to 40 bytes short of it, it
   crosses compact with no stream byte cut and no count changed. It fails where room
   is held back for digits no count has, or a stream that exactly fills its room is
   cut.
@@ -2058,6 +2063,10 @@ so none needs a delegated scope. Each is confirmed by the removal named:
 - **A stream is cut to nothing before the answer is lost**: other members that leave
   a stream exactly what step 3 charges cross with the stream empty, to the byte, and
   one byte less is a loss. It fails where the cut is charged nothing for what it adds.
+- **A share too small for any cut of its stream is a loss**: with 50 bytes for the
+  two streams, a stdout that fills its half leaves a 40-byte stderr neither its whole
+  nor a cut, and with 100 the same answer crosses, stderr whole. It fails where stdout
+  is given only what a stderr that fits alone leaves.
 - **A stderr cut at its start counts what went before**: plain and `_base64` of each
   padding, in a `result` and a `killed`, the member stands right after
   `stderr_dropped` and holds the bytes cut, the total less it is the runner's own
