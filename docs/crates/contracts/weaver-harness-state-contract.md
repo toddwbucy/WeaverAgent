@@ -243,9 +243,9 @@ earlier session stay outside their view: that bound is each ask's own definition
 never the store's wall. An ask that reaches across sessions enters under section 7 like
 any further ask.
 
-**The ask vocabulary is closed and enumerated here, and it holds eleven names: `shape`,
+**The ask vocabulary is closed and enumerated here, and it holds twelve names: `shape`,
 `recall`, `replay`, `grants`, `identity`, `snapshot`, `restored`, `read`, `query`,
-`append` and `tables`.** **The live `restore` ask is retired**, on the operator's ruling
+`append`, `tables` and `filtered`.** **The live `restore` ask is retired**, on the operator's ruling
 of 2026-10-08 on #99: a restore is a reload of state, made only at a load through the
 save point admin
 hands the member at spawn, and the live restore belongs to A5 with the decode seam's
@@ -574,8 +574,13 @@ member drops what `A` acknowledges and answers
 `through` the highest sequence it has landed, each outcome
 `{"n":N,"sequence":S,"rule":R,"row":K}` or `{"n":N,"sequence":S,"rule":R,"refused":C}`,
 and the gap, where one stands, naming the outcomes past `FILTER_OUTCOME_BOUND`, 1024
-held between asks, by their numbers and sequences. An answer at its widest stays inside
-the mebibyte of section 3. **The harness asks after each serving turn and once in a
+held between asks, by their numbers and sequences, as `{"from_n":N1,"through_n":N2,
+"from_sequence":S1,"through_sequence":S2,"landed":L,"refused":F}`. **Every number on the
+seam is a JSON number**, a sequence included, as the `append` ask and the `read` answer
+spell one; the record's `state.filtered` spells its sequences as decimal strings, as the
+canonical form does. `outcomes` is always present, empty where the member holds none;
+`through` is absent where the member has landed no line of the run `R`, and `gap` where
+none stands. An answer at its widest stays inside the mebibyte of section 3. **The harness asks after each serving turn and once in a
 leave**, while the tee stands, drops an answer whose ordinal is not its ask's, and
 authors one `state.filtered` of what is new in it (`weaver-harness-Spec` section 4,
 `weaver-trace-Spec` section 3). It awaits the answer inside two seconds, as it awaits
