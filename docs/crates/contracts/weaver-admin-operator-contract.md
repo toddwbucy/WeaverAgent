@@ -2539,7 +2539,7 @@ answers `PromptSeeded` and `StateSeeded` keep their names at versions 8 to 11.
   (`weaver-types-Spec` section 2.1). The root program links no engine, so a query is
   proved only by the state member at its open (`weaver-state-Spec` section 3). It reads
   one thing more of a query, its text: a named query that reads a table some named
-  append names, in a `FROM` list or after a `JOIN`, and whose select lists hold no
+  append or some `[[rule]]` names, in a `FROM` list or after a `JOIN`, and whose select lists hold no
   `origin`, `*` or `t.*`, refuses `SchemaRefused` naming `grammar` with `field`
   `query.<n>`, the query's place (`state-management-spec-15` VB-APPEND,
   `weaver-admin-Spec` section 4). The reading leans to refusal, and the member's proof
@@ -2568,7 +2568,7 @@ answers `PromptSeeded` and `StateSeeded` keep their names at versions 8 to 11.
   naming `state-schema` where its binding stands no declared table, `SchemaRefused`
   naming `frame`, `digest` or `encoding` for the input, the member the schema grammar
   names for bytes it refuses, `query.<n>` beside `grammar` for a query that hides the
-  `origin` of a table taking appends, `routes` where the frame asks for `routes` and
+  `origin` of a table taking appends or rules, `routes` where the frame asks for `routes` and
   the schema declares none, or `laid` where another schema is laid or named,
   `BoundaryUnverified` where a laid file does not judge or the declaration changed
   under the lay (above, which the same lay asked again completes), `AgentRunning` or
@@ -2657,7 +2657,10 @@ answers `PromptSeeded` and `StateSeeded` keep their names at versions 8 to 11.
   A connector checks the rows before it sends, and the service judges none of them. The
   root program judges them against the laid schema before any lock and refuses an entry
   out of these rules `PromptRefused` naming `entries`, whichever word runs it, so a
-  `seed_state` meets the same rule. An entry whose key names no table lands as section
+  `seed_state` meets the same rule. **An entry whose key names a table some `[[rule]]`
+  of the laid schema names, or a part of one, is out of these rules**, an empty array
+  included, since only the rules write a rule's table (`state-management-spec-16`
+  TF-ROW). An entry whose key names no table lands as section
   8.14 states.
 - **The rows are then checked, before any lock**, on the planning seat's answer of
   2026-12-17 (`weaver-admin-Spec` section 4). A row of a table some named append names
