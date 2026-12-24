@@ -184,7 +184,10 @@ relay reads the delta itself. A delta is a list of at least one message. Each me
 an object of exactly `role` and `content`. `role` is `"system"` or `"user"`. `content` is
 a list of at least one block, and each block is an object of exactly `type`, which is
 `"text"`, and `text`, a string. **An empty `text` is legal**, since the turn's text may be
-empty and a loop may send it unchanged. Each of these is a break where it fails:
+empty and a loop may send it unchanged. **A `text` is read as text**: a model's marker
+spelled in it, under either role, reaches the model as plain text (`weaver-spu-Spec`
+section 5), so a loop escapes nothing it takes from a tool, from state or from the gate,
+and writes no framing of its own. Each of these is a break where it fails:
 
 - an empty delta, or a delta that is not a list.
 - a message with a member other than `role` and `content`, or missing one.

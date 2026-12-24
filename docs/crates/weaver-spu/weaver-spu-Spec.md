@@ -118,6 +118,8 @@ takes the walk rather than trusting them.
     src/sampling.rs             the carried set, its ranges, and the session
                                 parameters' dispositions, section 8
     src/family/mod.rs           the family surface and its registry, section 5
+    src/family/rendered.rs      a render, its spans of outside text and the pieces the
+                                tokenizer takes, section 5
     src/family/<name>.rs        one module per family, seven of them, template
                                 and parsing
     src/decoder/mod.rs          the decode submodule, section 4
@@ -1828,7 +1830,8 @@ ask.
 the decode contract's sixth exchange, added 2026-08-31. The drive is the append's
 machinery with the draw's destination changed and the renderer bypassed: the rendered
 contribution tokenizes and appends verbatim, no renderer on the way per the ruling of
-2026-08-12, the per-position loop runs the derived seed of section 8.5 and the sampling
+2026-08-12 and with the limit stated below, the per-position loop
+runs the derived seed of section 8.5 and the sampling
 values the re-feed carries (section 8) through the sampler exactly as a generation runs
 them, and where a generation emits the drawn token and streams its piece, the drive
 records the draw's identifier into the measurement's output slots and appends the
@@ -1870,6 +1873,14 @@ require the exact resident prefix and terminator, retain earlier field/column fr
 and require the two terminal answers in order. Separate cases cover a completed answer
 crossing Cancel, a foreign turn, a failed terminator and a failed intermediate send.
 Removing any count, framing, correlation, order or failure check must fail its case.
+
+**A re-feed reads every marker in the recorded string as a marker.** The directive
+carries the string and not the spans section 5 tokenizes by. A record whose outside text
+spells no marker re-feeds on the tokens it recorded, and so does a record made by a
+build from before section 5's rule. A later record whose outside text spells one
+re-feeds on other input tokens, and the harness's comparison of the input tokens reports
+the divergence. Carrying the recorded input tokens in the directive would end the limit.
+That changes a closed wire type and awaits the operator's ruling.
 
 **The session appends the recorded token whatever the draw said**, the
 drawn identifiers landing in the answer's output slots and one measurement
@@ -2318,6 +2329,48 @@ edge: asserts
 from: weaver-spu
 to: spu-parse-reports-unrecovered-call
 ```
+
+**Text from outside the model is tokenized as plain text, never as a marker**, in every
+family, on the operator's approval of 2026-12-24. Marker promotion above is a claim
+about the text the renderer writes. The same spelling inside a tool result is content,
+and a tool result that could write a marker could end its own turn and open another.
+
+| Text in a rendered input | Whose it is | A marker spelled in it |
+| --- | --- | --- |
+| The template's framing, the role names and the generation opener | The renderer's | Is a marker |
+| A tool result's content | Outside | Is plain text |
+| A `User` turn's text: the gate's input, and what a loop puts in one | Outside | Is plain text |
+| A `System` message's text in a delta: a loop's framing, and the state rows it carries | Outside | Is plain text |
+| The granted tool schemas | Outside | Is plain text |
+| An `Assistant` turn: its text, its recovered call and its `UnrecoveredCall` fragment | The model's | Is a marker, as before |
+| The seated identity prefix | The operator's | Is a marker, as before |
+
+- **The renderer says which bytes are outside text, and the text does not change.** A
+  render is one string and the spans of it that are outside text. `model.request`
+  records the string. Nothing in it is escaped, dropped or added.
+- **The markers are the vocabulary's.** They are the text of every token the loaded
+  artifact declares as a control, a user-defined or an unknown token, and on the Native
+  container every added token. No list is held in code. A text of one character, or of
+  white space alone, is not one: ordinary prose holds both.
+- **A marker that an outside byte is part of is broken for the tokenizer.** The string
+  is tokenized in two pieces that meet inside the spelling, so its tokens are ordinary
+  ones that spell the same characters. The tokenizer's own switch for special tokens
+  does not do this, because it still reads a user-defined token as one.
+- **Where no outside text spells a marker, the string is tokenized whole, in one call.**
+  An ordinary conversation's tokens are the ones it always had, the joins between the
+  framing and the content included.
+- **A text that cannot be broken faults.** A sentencepiece vocabulary puts a space
+  before each text it is given, and a piece whose added space does not come away ends
+  the exchange as a decode fault. No altered text reaches the model.
+- **The system prompt keeps its markers** because it is the operator's own text and it
+  is where a call's form is taught. The model's own turn keeps them because a call it
+  wrote is rendered back as it was written.
+
+**Two limits stand.** A family's textual structure that its vocabulary does not declare
+is ordinary text on both sides, so no tokenizer can tell the framing's from the
+content's: granite's `<function=` and `<parameter=`, a role name, and `<tool_response>`
+under a vocabulary that declares no such token. And an `Assistant` turn that quotes a
+marker in ordinary tokens reads as the marker when it is rebuilt from its message.
 
 **The unrecovered call crosses the decode seam as data, with its reason and the grammar
 that judged it**, on the operator's ruling of 2026-10-13 on #31, which retires the
@@ -3922,6 +3975,16 @@ than a code fact.
   special-token path is bypassed. **This is the inbound direction of section 5
   and only that,** the outbound direction taking the bullet below, which is why
   that clause reads as two records.
+- Outside text is plain, per renderer (section 5): a delta whose tool result, user
+  turn, system message and schemas spell every marker holds the special tokens of the
+  same delta spelling none. Read against each vocabulary a run can reach, and for every
+  registry entry against a synthetic vocabulary holding every family's markers.
+  Confirmed by watching the special tokens multiply when the render is tokenized whole,
+  and when the outside spans are tokenized with the engine's special-token switch off
+  instead of being broken.
+- Ordinary text tokenizes as the whole render does (section 5): over a corpus with line
+  feeds, spaces and punctuation at both ends of the content. Confirmed by watching the
+  tokens differ when the render is cut at every span's bounds.
 - The parse reports an unrecovered call: an emission opening a renderer's call marker
   and naming nothing the parser can recover answers with that fact rather than with a
   clean turn's content, an `UnrecoveredCall` block in its content and a report naming
