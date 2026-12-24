@@ -167,15 +167,16 @@ fn a_turns_outcomes_are_recorded_before_the_next_frame_is_served() {
     );
 }
 
-/// **An agent whose laid schema lays no rule is asked nothing**: its election
-/// carries nothing for a rule. Perturbation: ask whatever the election
-/// carries, and the member hears the turn's.
+/// **An agent whose laid schema lays no rule is asked as any other**
+/// (TF-RECORD, which states no condition): one ask after its turn, and the
+/// record of its answer. Perturbation: ask only where the election carries a
+/// kind for a rule, and the member hears none.
 #[test]
-fn an_agent_with_no_rule_is_not_asked() {
+fn an_agent_with_no_rule_is_asked_as_any_other() {
     let (mut entered, heard) = seated_with_rules(Vec::new());
     entered.turn(1, "one");
-    assert!(heard.lock().unwrap().is_empty());
-    assert!(!kinds(&entered.events()).contains(&"state.filtered"));
+    assert_eq!(heard.lock().unwrap().len(), 1);
+    assert!(kinds(&entered.events()).contains(&"state.filtered"));
 }
 
 /// **Every leave asks, after its gate is lowered and before its `snapshot`

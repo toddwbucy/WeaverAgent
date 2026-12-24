@@ -4384,12 +4384,11 @@ fn has_room(recorder: &crate::record::Record) -> bool {
 }
 
 /// **The run's one `filtered` ask and its record**, per `weaver-harness-Spec`
-/// section 4: after a serving turn and in a leave, by a run whose laid schema
-/// lays a rule.
+/// section 4: after a serving turn and in a leave. **Every run whose tee stood
+/// asks, whether or not its laid schema lays a rule**, as the Spec's text says
+/// with no condition: where the election carries a turn's lines `through`
+/// moves with them, so an agent with no rule gains one record a turn.
 fn record_filtered(run: &mut Run, room: impl Fn(&crate::record::Record) -> bool) {
-    if run.load.state_election.carried.is_empty() {
-        return;
-    }
     run.filtered.record(
         &run.run.0,
         run.state.as_mut(),
