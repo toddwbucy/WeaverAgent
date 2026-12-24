@@ -164,7 +164,8 @@ pub fn recover(
 /// finds, so its cost grows with the square of the markers in one call. A
 /// special token's own bounds part the text around it for the engine too,
 /// which is why a stretch may open there. A marker that another spelling
-/// overlaps is no such place, and the text is not parted at it.
+/// overlaps, from before it or from inside it, may not be the one the engine
+/// takes, and the text is not parted at it.
 ///
 /// The GGUF engine's alone: the native one takes a text of any length whole.
 #[cfg_attr(not(feature = "gguf"), allow(dead_code))]
@@ -172,7 +173,7 @@ pub(crate) fn stretches<'t>(text: &'t str, markers: &MarkerTexts, most: usize) -
     let mut parts = Vec::new();
     let (mut start, mut held, mut reach, mut next) = (0, 0, 0, 0);
     while let Some((at, end)) = markers.next_opening(text, next) {
-        if held >= most && at >= reach {
+        if held >= most && at >= reach && !overrun(text, markers, at, end) {
             parts.push(&text[start..at]);
             (start, held) = (at, 0);
         }
@@ -182,6 +183,12 @@ pub(crate) fn stretches<'t>(text: &'t str, markers: &MarkerTexts, most: usize) -
     }
     parts.push(&text[start..]);
     parts
+}
+
+/// Whether a spelling that opens inside `at..end` runs past its end.
+#[cfg_attr(not(feature = "gguf"), allow(dead_code))]
+fn overrun(text: &str, markers: &MarkerTexts, at: usize, end: usize) -> bool {
+    (at + 1..end).any(|inside| markers.end_of(text, inside) > end)
 }
 
 #[cfg(test)]

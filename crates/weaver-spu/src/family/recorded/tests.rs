@@ -17,7 +17,7 @@ fn vocabulary(markers: &[&str]) -> MarkerTexts {
 /// token a character, but for a few pairs that are one token together, so a
 /// cut in the wrong place shows.
 fn engine(markers: &[&str], text: &str) -> Vec<TokenId> {
-    const PAIRS: [&str; 6] = ["<|", "|>", "\n\n", " a", "<a", "en"];
+    const PAIRS: [&str; 7] = ["<|", "|>", "\n\n", " a", "<a", "en", "<<"];
     let longest = markers
         .iter()
         .enumerate()
@@ -208,11 +208,11 @@ fn the_work_is_bounded() {
 /// **Parting a text changes no token**, and no part but one that cannot be
 /// parted holds more markers than asked for.
 ///
-/// Perturbation: part at a marker another spelling overlaps and the tokens
-/// differ.
+/// Perturbation: part at a marker another spelling overlaps, from before it or
+/// from inside it, and the tokens differ.
 #[test]
 fn stretches_part_a_text_where_the_engine_does() {
-    let text = "u<|turn|>a<|end|>\n\nx<a>yx<a><b> <|end|><|turn|>[/<a><b>x<a>y<a>".repeat(3);
+    let text = "u<|turn|>a<|end|>\n\nx<a>yx<a><b> <|end|><|turn|>[/<<a><b>x<a>y<a>".repeat(3);
     let markers = vocabulary(&TANGLED);
     let whole = engine(&TANGLED, &text);
     for most in 1..12 {

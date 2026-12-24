@@ -157,10 +157,15 @@ impl MarkerTexts {
     /// The first position at or after `from` where a marker opens, and where
     /// the longest marker that opens there ends.
     pub(super) fn next_opening(&self, text: &str, from: usize) -> Option<(usize, usize)> {
-        let bytes = text.as_bytes();
-        (from..bytes.len())
-            .map(|at| (at, at + self.longest_at(&bytes[at..])))
+        (from..text.len())
+            .map(|at| (at, self.end_of(text, at)))
             .find(|(at, end)| end > at)
+    }
+
+    /// Where the longest marker that opens at the byte `at` ends, and `at`
+    /// itself where none opens there.
+    pub(super) fn end_of(&self, text: &str, at: usize) -> usize {
+        at + self.longest_at(&text.as_bytes()[at..])
     }
 
     /// The length of the longest marker that opens `bytes`, or zero.
