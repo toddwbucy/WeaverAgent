@@ -221,7 +221,7 @@ fn last_tool_result_answers_the_open_turn_alone() {
     let failed = r#"{"id":"0123456789abcdef","exit":1,"stdout":"","stderr":"Traceback: \"a\"\n","stdout_dropped":0,"stderr_dropped":0,"wall_ms":41}"#;
     let ended = r#"{"id":"0123456789abcdee","exit":0,"stdout":"2\n","stderr":"","stdout_dropped":0,"stderr_dropped":0,"wall_ms":40}"#;
     let mut store = example();
-    let mut land = |store: &mut Sqlite, turn: &str, n: i64, kind: &str, content: Option<&str>| {
+    let land = |store: &mut Sqlite, turn: &str, n: i64, kind: &str, content: Option<&str>| {
         store.land(&event(turn, n, kind, content)).expect("lands");
     };
     let none = serde_json::json!([]);
