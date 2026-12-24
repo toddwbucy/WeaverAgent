@@ -2020,7 +2020,10 @@ ask's own record crossed the tee is recorded at once, in a `state.filtered` of i
 since a leave has no later one. **Every leave asks**, a forced one and a load's rollback
 included, after the gate is lowered and the loop stopped. An unwind that ends service
 with no leave directed asks nothing, and so does a run that stood no tee, where no
-member runs a rule. **In a leave the record waits on room**: where the queue holds only
+member runs a rule. **A turn that holds a leave leaves its ask to that leave**, which
+comes next and covers the turn's lines: so a silent member costs the leave one wait of
+two seconds, as section 6's sum counts, and the turn's record never blocks a leave over
+a full queue. **In a leave the record waits on room**: where the queue holds only
 the slots `unload` keeps, the leave neither asks nor authors it, as it leaves out its
 other optional records. The ask runs between turns, so no turn waits on a rule, and it
 reads no table and judges no row: the rules are the member's.
