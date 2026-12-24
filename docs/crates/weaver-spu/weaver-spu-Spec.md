@@ -1879,8 +1879,17 @@ carries the string and not the spans section 5 tokenizes by. A record whose outs
 spells no marker re-feeds on the tokens it recorded, and so does a record made by a
 build from before section 5's rule. A later record whose outside text spells one
 re-feeds on other input tokens, and the harness's comparison of the input tokens reports
-the divergence. Carrying the recorded input tokens in the directive would end the limit.
-That changes a closed wire type and awaits the operator's ruling.
+the divergence. **The directive is to carry the recorded input tokens**, approved on
+2026-12-24 as an act of its own, which ends this limit. Until that act lands, the limit
+stands.
+
+**A known limit: some structure can still be forged from outside text.** A tag that the
+vocabulary declares no token for is ordinary text wherever it stands, so no tokenizer can
+tell one the framing wrote from one the content spells. These are granite's `<function=`
+and `<parameter=`, the role names, and `<tool_response>` under the first Qwen2
+vocabulary, which declares no such token. In a run and in its re-feed alike, the model
+can read such a tag in a tool's result as structure. Section 5 states the rule this
+limits.
 
 **The session appends the recorded token whatever the draw said**, the
 drawn identifiers landing in the answer's output slots and one measurement
