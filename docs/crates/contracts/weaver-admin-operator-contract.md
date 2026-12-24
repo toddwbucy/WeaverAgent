@@ -2539,8 +2539,8 @@ answers `PromptSeeded` and `StateSeeded` keep their names at versions 8 to 11.
   (`weaver-types-Spec` section 2.1). The root program links no engine, so a query is
   proved only by the state member at its open (`weaver-state-Spec` section 3). It reads
   one thing more of a query, its text: a named query that reads a table some named
-  append or some `[[rule]]` names, in a `FROM` list or after a `JOIN`, and whose select lists hold no
-  `origin`, `*` or `t.*`, refuses `SchemaRefused` naming `grammar` with `field`
+  append or some `[[rule]]` names, in a `FROM` list or after a `JOIN`, and whose
+  select lists hold no `origin`, `*` or `t.*`, refuses `SchemaRefused` naming `grammar` with `field`
   `query.<n>`, the query's place (`state-management-spec-15` VB-APPEND,
   `weaver-admin-Spec` section 4). The reading leans to refusal, and the member's proof
   at open stays the final judge: a query the reading admits and the proof refuses lays,
@@ -2568,8 +2568,8 @@ answers `PromptSeeded` and `StateSeeded` keep their names at versions 8 to 11.
   naming `state-schema` where its binding stands no declared table, `SchemaRefused`
   naming `frame`, `digest` or `encoding` for the input, the member the schema grammar
   names for bytes it refuses, `query.<n>` beside `grammar` for a query that hides the
-  `origin` of a table taking appends or rules, `routes` where the frame asks for `routes` and
-  the schema declares none, or `laid` where another schema is laid or named,
+  `origin` of a table taking appends or rules, `routes` where the frame asks for
+  `routes` and the schema declares none, or `laid` where another schema is laid or named,
   `BoundaryUnverified` where a laid file does not judge or the declaration changed
   under the lay (above, which the same lay asked again completes), `AgentRunning` or
   `InvocationInFlight`.

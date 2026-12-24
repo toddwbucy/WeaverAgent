@@ -2052,7 +2052,8 @@ Then, in order:
    (`weaver-types-Spec` section 2.1) refuse `SchemaRefused` naming the member the parse
    names. Then a frame asking for `routes` refuses a schema that declares none,
    `SchemaRefused` naming `routes`, and a named query that hides the `origin` of a table
-   taking appends or rules refuses `SchemaRefused` naming `grammar` with `query.<n>` (below).
+   taking appends or rules refuses `SchemaRefused` naming `grammar` with `query.<n>`
+   (below).
    **The lay judges the file under the grammar and proves no named query**: this
    crate links no engine, so a query is proved only by the state member at its open
    (`weaver-state-Spec` section 3). A laid file whose query does not prove refuses the
@@ -2253,8 +2254,8 @@ count, the save point and the entries' digest and count.
   can be read out, but `install-tables` refuses it at both its judgments (above), so
   no tables-form run stands on a schema whose clear would name no table.
 - **`lay-schema` refuses a named query that reads a table a named append or a
-  `[[rule]]` names and selects no `origin` column**, `SchemaRefused` naming `grammar` with `field`
-  `query.<n>`, the query's place, on the planning seat's answer of 2026-12-17
+  `[[rule]]` names and selects no `origin` column**, `SchemaRefused` naming
+  `grammar` with `field` `query.<n>`, the query's place, on the planning seat's answer of 2026-12-17
   (`state-management-spec-15` VB-APPEND). **The member's proof at open is the final
   judge** (`weaver-state-Spec` section 3): it asks the engine which table and column
   each result column comes from. Admin links no engine, since it runs as root and

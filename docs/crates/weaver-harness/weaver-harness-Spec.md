@@ -3004,14 +3004,16 @@ Where the declaration sets one, a leg past its bound turns the leave forced from
 stands, as a join does, with no `forced_by` and the cause staying the graceful caller's,
 `unload` and `Left` then carrying `forced` true and a missed leg coming down as a forced
 leave's does; with both set, admin's bound is as `weaver-admin-Spec` section 3's leave
-bound states it, from the leave's direction, which precedes this crate's hearing of it. Every other leg is bounded in this crate: the save point's ask and `finished`
-legs and the grants read-back under `ANSWER_BOUND_MS`, its answer leg under
+bound states it, from the leave's direction, which precedes this crate's hearing of it.
+Every other leg is bounded in this crate: the `filtered` ask, the save point's ask and
+`finished` legs and the grants read-back under `ANSWER_BOUND_MS`, its answer leg under
 `SNAPSHOT_ANSWER_BOUND_MS`, and `GateStopped` from a draining gate under the lower bound,
 10 seconds (`LOWER_BOUND_MS`, the operator's ruling of 2026-10-09 on #1, defined once in
 `weaver-types` and read by this crate and the gate), past which an unread delivery is lost
 per `weaver-gate-PRD` section 13.4; these, the trace's drain, the SPU's `Release` and the
-reaps sum inside admin's 150 seconds: the three two-second legs, the 120-second answer leg
-and the 10-second lower take 136 seconds, leaving 14 for the trace's drain, the release
+reaps sum inside admin's 150 seconds: the four two-second legs, the leave's `filtered`
+ask among them (section 4), the 120-second answer leg
+and the 10-second lower take 138 seconds, leaving 12 for the trace's drain, the release
 and the reaps. **Those three share one deadline**, the lower's start plus the leave bound,
 150 seconds (`LEAVE_BOUND_MS`, defined once in `weaver-types` and read by this crate and
 admin), so they get whatever the lower and the legs left (the Planner's ruling of
