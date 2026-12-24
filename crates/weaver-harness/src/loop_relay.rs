@@ -38,7 +38,7 @@ use crate::channel::{reassemble_if_series, send_segmented};
 use crate::engine::{Decoded, LoopWait, PassEnd, StepSampling, TurnError, TurnOutcome};
 use crate::failure::ChannelFault;
 use crate::seat::{Seat, wait_alone};
-use crate::state::{QueryAnswer, ReadAnswer, Recalled, SessionShape};
+use crate::state::{AnswerOrigin, QueryAnswer, ReadAnswer, Recalled, SessionShape};
 
 /// The `hello`'s `version`, the contract's section 2.1.
 pub const LOOP_VERSION: &str = "weaver-loop/5";
@@ -252,7 +252,8 @@ impl<W: Write> LoopRelay<W> {
                     };
                     // A found read's `written`, for its `loop.ask` alone.
                     let mut written: Option<weaver_trace::Written> = None;
-                    // A query's mark, for its `loop.ask` alone.
+                    // A query's mark as the record names it, for its
+                    // `loop.ask` alone.
                     let mut origin: Option<weaver_trace::Origin> = None;
                     let (name, arguments, value): (&str, Box<RawValue>, Box<RawValue>) = match ask {
                         Ask::End(reply) => {
@@ -393,7 +394,7 @@ impl<W: Write> LoopRelay<W> {
                                         value,
                                         origin: marked,
                                     }) => {
-                                        origin = marked;
+                                        origin = marked.map(AnswerOrigin::recorded);
                                         value
                                     }
                                 }

@@ -217,6 +217,9 @@ pub(super) fn seed_carrying(
                         }
                     };
                     echoed.as_str()
+                } else if let Some(answer) = filtered_answer(&line, NOTHING_FILTERED) {
+                    echoed = answer;
+                    echoed.as_str()
                 } else if line.starts_with(r#"{"ask":{"grants""#) {
                     r#"{"answer":{"grants":{"surface":[]}}}"#
                 } else if line.starts_with(r#"{"ask":{"snapshot""#) {

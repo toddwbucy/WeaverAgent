@@ -373,6 +373,7 @@ fn entered_run_on(
             gate_contained: None,
             diagnostic: None,
             state: None,
+            filtered: Default::default(),
             grants_at_enter: None,
             load: weaver_types::LoadFacts {
                 session: SessionId("s".into()),
@@ -2089,17 +2090,32 @@ fn member_lines(far: std::os::unix::net::UnixStream) -> impl Iterator<Item = Str
     BufReader::new(far).lines().map_while(move |line| {
         let line = line.ok()?;
         let answer = if line.starts_with(r#"{"ask":{"restored""#) {
-            Some(EMPTY_RESTORED)
+            Some(EMPTY_RESTORED.to_string())
         } else if line.starts_with(r#"{"ask":{"grants""#) {
-            Some(r#"{"answer":{"grants":{"surface":[]}}}"#)
+            Some(r#"{"answer":{"grants":{"surface":[]}}}"#.to_string())
         } else {
-            None
+            filtered_answer(&line, NOTHING_FILTERED)
         };
         if let Some(answer) = answer {
             let _ = answers.write_all(format!("{answer}\n").as_bytes());
         }
         Some(line)
     })
+}
+
+/// The members after `ordinal` of a `filtered` answer that names nothing.
+const NOTHING_FILTERED: &str = r#""outcomes":[]"#;
+
+/// A scripted member's answer where `line` is the `filtered` ask, carrying the
+/// ask's own ordinal and `members`, or none for any other line.
+fn filtered_answer(line: &str, members: &str) -> Option<String> {
+    let ask = line.strip_prefix(r#"{"ask":"filtered","#)?;
+    let ask: serde_json::Value =
+        serde_json::from_str(&format!("{{{ask}")).expect("the filtered ask parses");
+    let ordinal = ask["ordinal"].as_u64().expect("the ask's ordinal");
+    Some(format!(
+        r#"{{"answer":{{"filtered":{{"ordinal":{ordinal},{members}}}}}}}"#
+    ))
 }
 
 /// Enters a serving run against a scripted state member, one half of a
@@ -2221,6 +2237,33 @@ fn enter_against_a_member_seating(
     Option<weaver_types::Payload>,
     bool,
 ) {
+    enter_against_a_member_filtering(
+        restore,
+        diagnostic,
+        restored_answer,
+        identity_answer,
+        mode,
+        None,
+    )
+}
+
+/// [`enter_against_a_member_seating`] with a schema that lays a rule where
+/// `filtered` holds: the members the double answers each `filtered` ask with,
+/// after its ordinal.
+fn enter_against_a_member_filtering(
+    restore: Option<weaver_types::Lineage>,
+    diagnostic: bool,
+    restored_answer: &'static str,
+    identity_answer: &'static str,
+    mode: LeaveMode,
+    filtered: Option<&'static str>,
+) -> (
+    Vec<serde_json::Value>,
+    Option<LifecycleRefusal>,
+    Vec<String>,
+    Option<weaver_types::Payload>,
+    bool,
+) {
     use std::io::{BufRead, BufReader, Write};
     let finished_answered = !matches!(
         mode,
@@ -2301,7 +2344,13 @@ fn enter_against_a_member_seating(
         state_election: weaver_types::StateElection {
             all_kinds: true,
             keys: Vec::new(),
-            carried: Vec::new(),
+            carried: filtered
+                .map(|_| weaver_types::ElectedKindConfig {
+                    kind: "turn.started".into(),
+                    paths: Vec::new(),
+                })
+                .into_iter()
+                .collect(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
@@ -2328,6 +2377,11 @@ fn enter_against_a_member_seating(
                 r#"{"answer":{"grants":{"surface":[]}}}"#
             } else if line.starts_with(r#"{"ask":{"identity""#) {
                 identity_answer
+            } else if let Some(answer) =
+                filtered_answer(&line, filtered.unwrap_or(NOTHING_FILTERED))
+            {
+                echoed = answer;
+                echoed.as_str()
             } else if line.starts_with(r#"{"ask":{"restored""#) {
                 restored_answer
             } else if line.starts_with(r#"{"ask":{"snapshot""#) {
@@ -10603,6 +10657,9 @@ mod seated;
 
 #[path = "seeding_tests.rs"]
 mod seeding;
+
+#[path = "filtered_tests.rs"]
+mod filtered;
 
 #[path = "seeding_tables_tests.rs"]
 mod seeding_tables;

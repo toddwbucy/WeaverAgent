@@ -480,6 +480,9 @@ struct Run {
     /// state port. `None` where the leg is not standing, which the port
     /// serves as the same absence a missing answer does.
     state: Option<crate::state::StateSeam>,
+    /// What the operator's rules landed, as far as the record names it
+    /// (`weaver-harness-Spec` section 4).
+    filtered: crate::filtered::Filtered,
     /// The store's grant surface as the member stated it at the enter, per
     /// `weaver-trace-PRD` section 3.1 as of 2026-09-04, held for the leave
     /// to compare against. `None` where no member stood under a serving
@@ -1616,6 +1619,30 @@ impl Harness {
         }
     }
 
+    /// **One frame served, then what the operator's rules landed on its
+    /// turn** (`weaver-harness-Spec` section 4): the turn's close is authored
+    /// and sent, and the ask runs before the next frame is taken. A frame
+    /// refused before a turn opened asks nothing.
+    fn serve_turn(
+        &mut self,
+        exchange: ExchangeId,
+        frame: weaver_types::TurnFrame,
+        pending: &mut Option<OrganChannel>,
+    ) -> Result<(), ChannelFault> {
+        let turns = |state: &ChannelState| match state {
+            ChannelState::Entered(run) => run.turn_ordinal,
+            _ => 0,
+        };
+        let before = turns(&self.state);
+        self.serve_one_frame(exchange, frame, pending)?;
+        if turns(&self.state) != before
+            && let ChannelState::Entered(run) = &mut self.state
+        {
+            record_filtered(run, |_| true);
+        }
+        Ok(())
+    }
+
     /// One frame's turn, then the shelf, per [`Run::held_frames`]: the
     /// frames the turn held are served after its close, in arrival order. A
     /// client that spoke while an execution was awaited was neither dropped
@@ -1634,7 +1661,7 @@ impl Harness {
         frame: weaver_types::TurnFrame,
         pending: &mut Option<OrganChannel>,
     ) -> Result<(), ChannelFault> {
-        self.serve_one_frame(exchange, frame, pending)?;
+        self.serve_turn(exchange, frame, pending)?;
         self.serve_shelf(pending)
     }
 
@@ -1671,7 +1698,7 @@ impl Harness {
             }
             match held.payload {
                 weaver_types::Payload::Frame(frame) => {
-                    self.serve_one_frame(held.exchange, frame, pending)?;
+                    self.serve_turn(held.exchange, frame, pending)?;
                 }
                 weaver_types::Payload::Fault(report) => {
                     let ChannelState::Entered(run) = &mut self.state else {
@@ -2039,6 +2066,10 @@ impl Harness {
         if died {
             held.as_mut().expect("the leave").progress.leave = Leave::Forced;
         }
+        // **What the rules landed, before the leave's save point**
+        // (`weaver-harness-Spec` section 4): the turnless lines since the
+        // last turn, and a missed answer's, a rollback's leave included.
+        record_filtered(run, has_room);
         let latched = run.recorder.failed();
         hear_dials(
             &self.coordination,
@@ -2587,6 +2618,28 @@ impl Harness {
             }
         };
         drop(schema_memfd);
+        // **Each rule's kind, judged as the enter carries it**
+        // (`weaver-harness-Spec` section 6.1): the election's `carried` holds
+        // an entry for each kind a rule names, and one naming no kind of the
+        // trace's vocabulary would stand a rule that silently matches
+        // nothing. The parse judged it against the floor's `TRACE_KINDS`, and
+        // this is the backstop where the two lists could part.
+        if let Some(unknown) = payload
+            .state_election
+            .carried
+            .iter()
+            .find(|carried| Kind::named(&carried.kind).is_none())
+        {
+            let why = format!(
+                "the election carries `{}` for a rule, which is no kind of the trace",
+                unknown.kind
+            );
+            eprintln!(
+                "{}",
+                serde_json::json!({"organ": "harness", "refusal": "rule-kind", "why": why})
+            );
+            return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
+        }
         // **A `Seeding` run's prompt is judged before anything is
         // authored**, per `weaver-harness-Spec` section 6.1: the text not
         // empty, holding no control character but tab, line feed and
@@ -2855,8 +2908,8 @@ impl Harness {
             all_kinds: payload.state_election.all_kinds,
             keys: elected(&payload.state_election.keys),
             // What the enter names for the operator's rules crosses to the
-            // tee as `keys` does (`weaver-trace-Spec` section 11). It is
-            // empty until admin's inventory resolves it.
+            // tee as `keys` does (`weaver-trace-Spec` section 11), empty
+            // where the laid schema lays no rule.
             carried: elected(&payload.state_election.carried),
         };
         // The record carries the same rule the tee applies, cloned before
@@ -3190,6 +3243,7 @@ impl Harness {
             lower_anchor: None,
             gate_contained: None,
             state: state_seam,
+            filtered: crate::filtered::Filtered::default(),
             grants_at_enter,
             load: weaver_types::LoadFacts {
                 session: SessionId(payload.session.0.clone()),
@@ -4322,6 +4376,29 @@ fn lower_exchange(
     }
 }
 
+/// **A full queue takes nothing more but `unload`**, whose slot the writer
+/// reserves (`weaver-trace-Spec` section 7): any other record would block,
+/// so the leave's optional records wait on room below the reserve.
+fn has_room(recorder: &crate::record::Record) -> bool {
+    recorder.pressure().queued < weaver_trace::QUEUE_DEPTH - weaver_trace::UNLOAD_RESERVE
+}
+
+/// **The run's one `filtered` ask and its record**, per `weaver-harness-Spec`
+/// section 4: after a serving turn and in a leave, by a run whose laid schema
+/// lays a rule.
+fn record_filtered(run: &mut Run, room: impl Fn(&crate::record::Record) -> bool) {
+    if run.load.state_election.carried.is_empty() {
+        return;
+    }
+    run.filtered.record(
+        &run.run.0,
+        run.state.as_mut(),
+        &run.author,
+        &mut run.recorder,
+        room,
+    );
+}
+
 /// The leave after its gate is lowered: the rest of the unwind, whole.
 fn leave_after(
     run: &mut Run,
@@ -4386,13 +4463,7 @@ fn leave_after(
         }
     });
     // The pressure reading, then `unload`, the run's terminal event.
-    // **A full queue takes nothing more but `unload`**, whose slot the writer
-    // reserves (`weaver-trace-Spec` section 7): any other record would block,
-    // so the leave's optional records wait on room below the reserve.
-    let has_room = |run: &Run| {
-        run.recorder.pressure().queued < weaver_trace::QUEUE_DEPTH - weaver_trace::UNLOAD_RESERVE
-    };
-    if has_room(run) {
+    if has_room(&run.recorder) {
         crate::engine::report_pressure(&mut run.recorder, &run.author, &mut run.pressure_reported);
     }
     // **The trace's drain under the shared deadline**: what the writer has
@@ -4400,7 +4471,7 @@ fn leave_after(
     // can still take the naming, and forfeited unnamed where it cannot.
     if let Some(deadline) = shared
         && let Ok(weaver_trace::Drained::Expired { queued }) = run.recorder.drain_by(deadline)
-        && has_room(run)
+        && has_room(&run.recorder)
     {
         let account = serde_json::json!({
             "organ": "harness",
@@ -4537,9 +4608,7 @@ fn release_spu(
         _ => {
             use std::os::fd::AsFd;
             // Authored where the queue has room below `unload`'s reserve.
-            let room = run.recorder.pressure().queued
-                < weaver_trace::QUEUE_DEPTH - weaver_trace::UNLOAD_RESERVE;
-            if serving && room && hung_up(spu.lifecycle.as_fd()) {
+            if serving && has_room(&run.recorder) && hung_up(spu.lifecycle.as_fd()) {
                 let account = serde_json::json!({
                     "organ": "spu",
                     "death": "its channel was lost in the release",

@@ -103,6 +103,7 @@ mod channel;
 mod contexts;
 mod engine;
 mod failure;
+mod filtered;
 mod flow;
 mod lifecycle;
 mod lifecycle_table;
@@ -136,8 +137,8 @@ pub use record::{Record, RecordFailure};
 pub use seat::Seat;
 pub use spawn::fork_organ;
 pub use state::{
-    FILTER_OUTCOME_BOUND, FilteredAnswer, QueryAnswer, ReadAnswer, Recalled, RunShape,
-    SessionShape, StateSeam, filtered_ask,
+    AnswerOrigin, FILTER_OUTCOME_BOUND, FilteredAnswer, QueryAnswer, ReadAnswer, Recalled,
+    RunShape, SessionShape, StateSeam, filtered_ask,
 };
 pub use tools::ToolResult;
 pub use weaver_trace::LoopIdentity;
