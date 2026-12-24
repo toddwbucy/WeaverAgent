@@ -233,30 +233,56 @@ exec<TAB><absolute path>
 read<TAB><absolute path>
 ```
 
-- **The install computes it** by walking `DT_NEEDED` from the interpreter and from every
-  ELF file in the tree, transitively, each name resolved as the run box's loader
-  resolves it, in glibc's order: an object already loaded under that name or soname;
-  where the needing file has no `RUNPATH`, its `RPATH`, then each loading object's
-  `RPATH` up to the interpreter; the needing file's `RUNPATH`; the loader's cache
-  (`/etc/ld.so.cache`, glibc's format, the entries of the interpreter's machine); its
-  default folders. `$ORIGIN` is a file's folder as the placed tree will hold it, and a
-  path naming the tree by the prefix as given or by its canonical spelling is read in
-  the staged tree. A search folder offers a name where it, or one of its
-  `glibc-hwcaps` folders, holds a 64-bit little-endian ELF file of the interpreter's
-  machine, and the loader passes over any other file. Every file offered for the name
-  is named, each cache entry for it included, since the loader picks among the
-  `glibc-hwcaps` variants by the CPU it runs on. The interpreter's own load set is
-  walked first, then every other ELF file in the tree as a `dlopen` from the
-  interpreter over that set. A library found inside the tree is walked and named in no
-  row. The interpreter and every file it reaches are of one machine, x86_64 or
-  aarch64. A name it cannot resolve, and an ELF file it cannot read, refuse the
-  install. **So does one ELF file of another machine, or a 32-bit one, anywhere in the
-  tree**, a test fixture inside a package included, since every ELF file in the tree
-  is walked: the tree is built for one machine, and such a file is removed when the
-  tree is built, not passed over here.
+- **The install computes it** by walking `DT_NEEDED` transitively, from the roots the
+  next item names, each name resolved as the run box's loader resolves it, in glibc's
+  order: an object already loaded under that name or soname; where the needing file has
+  no `RUNPATH`, its `RPATH`, then each loading object's `RPATH` up to the interpreter;
+  the needing file's `RUNPATH`; the loader's cache (`/etc/ld.so.cache`, glibc's format,
+  the entries of the interpreter's machine); its default folders. A name with a slash is
+  a path, opened with no search. `$ORIGIN`, in such a name and in a search folder alike,
+  is the folder of the file that carries it, as the placed tree will hold it. A path
+  naming the tree by the prefix as given or by its canonical spelling is read in the
+  staged tree, and one that a `..` takes out of the tree is read where the placed tree
+  would lead. A search folder offers a name where it, or one of its `glibc-hwcaps`
+  folders, holds a 64-bit little-endian ELF file of the interpreter's machine, and the
+  loader passes over any other file. Every file offered for the name is named, each
+  cache entry for it included, since the loader picks among the `glibc-hwcaps` variants
+  by the CPU it runs on. A library found inside the tree is walked and named in no row.
+  The interpreter and every file it reaches are of one machine, x86_64 or aarch64. A
+  name it cannot resolve, and an ELF file it cannot read, refuse the install. **So does
+  one ELF file of another machine, or a 32-bit one, anywhere in the tree**, a test
+  fixture inside a package included, since every ELF file in the tree is read: the tree
+  is built for one machine, and such a file is removed when the tree is built, not
+  passed over here.
+- **A library is walked from the files that need it, with their chain**, as the loader
+  reaches it: a package's extension module lends its `RPATH` to the libraries the
+  package carries, which may name no path of their own. The walks run in this order:
+  1. The interpreter's own load set.
+  2. Each ELF file no other file of the tree needs, as a `dlopen` from the interpreter
+     over that set, each such walk on its own. A library two of them reach must
+     resolve in each.
+  3. Each ELF file none of those walks reached, as a `dlopen` in the same way: two
+     files that need only each other, or a file whose needers all found its name
+     elsewhere. The files are listed before the first of them is walked, so none is
+     excused by another's walk.
+
+  A file is needed where another file's `DT_NEEDED` name, its last component where it
+  holds a slash, is the file's name or its `DT_SONAME`. That match decides only which
+  walk comes first. It resolves nothing: a name is never taken as found because a file
+  of the tree bears it, and a file no walk of items 1 and 2 reached, though its name
+  matched, is walked by item 3. So every need of every ELF file in the tree is resolved
+  in one walk at least, or the install refuses. The rows and the refusal do not depend
+  on the order the folders are read in.
 - **Where the walk differs from glibc**, each a named limit:
-  - A `DT_NEEDED` name with a slash is read beside the needing file. glibc opens it
-    relative to the process's working folder.
+  - A relative `DT_NEEDED` name with a slash is read beside the needing file. glibc
+    opens it relative to the process's working folder.
+  - A library the tree carries and a file of the tree needs is not also walked as a
+    `dlopen` of its own. A program that opens such a library directly, before any
+    module that lends it a path, may meet the loader's own refusal, or a library of the
+    box no row names, which the request's domain refuses.
+  - A file that needs a library some other module has loaded already, with no path to it
+    and no `DT_NEEDED` joining the two, refuses the install, though the program's own
+    order of imports would serve it.
   - `$ORIGIN` is the folder of the canonical path the walk reached a library by. glibc
     takes the folder of the path it opened, which differs where the library was
     reached through a link.
