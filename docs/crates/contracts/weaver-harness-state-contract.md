@@ -515,8 +515,9 @@ cover). A missed answer is the dead peer of section 5, which the harness convert
 an absence, and so is an answer outside the two forms. Its answer frame is bounded by
 `QUERY_ANSWER_BOUND`: the value's spelling, its column names included, is at most 65280
 bytes, so the frame is at most 65,322 octets with its newline, the answer's mark
-included. **A query that reads a table taking appends answers its mark beside the
-value**, `"origin":O`, the least trusted origin any row of those tables has held, and
+included. **A query that reads a table taking appends or rules answers its mark beside
+the value**, `"origin":O`, the least trusted origin any row of those tables has held,
+one of the six a record carries or `filter`, and
 the harness gives the answer that origin, never one read from its columns
 (`weaver-state-Spec` section 4, `state-management-spec-15` VB-APPEND)
 (`weaver-harness-loop-contract` section 2.2), far inside the mebibyte of section 3.
