@@ -3221,8 +3221,9 @@ between entries:
 - **Every later frame's bytes** are one JSON object of exactly one member, `entries`,
   an array of at least one entry.
 - **Each frame is 1 to 262144 bytes and holds at most 32 entries.** The bytes are
-  UTF-8 and hold no NUL, and may spell the object with any white space JSON allows:
-  they cross untouched.
+  UTF-8 and hold no NUL byte, and may spell the object with any white space JSON
+  allows: they cross untouched. A string inside an entry may hold U+0000, spelled
+  `\u0000`, and lands whole.
 - **The series' entries are frame 1's, then frame 2's, and so on**, and that order is
   the order the run writes them in. Every rule sections 8.14 and 8.16 state for a
   frame's entries holds for the series' entries taken together: no key is named twice
@@ -3414,12 +3415,13 @@ operator sets:
 digest of all the entries and the 120 seconds run from `started`. It never relays a
 series it is still receiving.
 
-The default of 33554432 bytes holds 128 full frames. A library of 15 MB of text is
-about 17 MB once it is rows of JSON, with its escapes and its rows' members, so it
-fits with about as much again to spare. A library of 40 MB of text is about 44 MB,
-past the default: the appliance's operator raises that agent's `install-bound-bytes`
-to its top, 67108864, which holds it with about half as much again to spare. A larger
-install is not opened by version 12.
+The default of 33554432 bytes holds 128 full frames. **A whole documentation corpus is
+past it**: the one `weaver-admin-Spec` section 4.1 measures is 41,409,568 bytes in 171
+frames and 681 entries, so the appliance's operator declares a larger
+`install-bound-bytes` for that agent before the sender asks, and a sender that asks
+first is refused `bound`. The fixed bounds hold it with half as much again to spare.
+**Four parts near 61440 bytes fill a frame**, so 256 frames hold about 62 MB of such a
+table. A larger install is not opened by version 12.
 
 **Every refusal, and what the sender does.** The service's own refusals are `refused`
 lines, and the root program's travel inside `ran` at exit 1 (section 8.8, S8):

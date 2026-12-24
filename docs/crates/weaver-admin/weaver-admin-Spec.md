@@ -3187,13 +3187,42 @@ the operator contract's (section 8.8), and the harness's writes are
 | The save point | at most 1 GiB (section 6) | fixed | unchanged | the leave's refusal |
 | Free space to publish | the save point's size and 64 MiB (section 6) | fixed | unchanged | the publication deferred |
 
-**The default holds a library of 15 MB of text with margin.** 15 MB of text is about
-17 MB of frames, an eighth more for JSON's escapes, the rows' members and the frames'
-own, which is a planning figure. The default of 33554432 bytes holds that about twice.
-**A library of 40 MB of text is about 44 MB of frames**, past the default: the
-machine's operator writes that agent's `install-bound-bytes` as 67108864, the top,
-which holds it about one and a half times, and reads the memory and disk figures
-below at 44 MB before doing so. A library past the top is not installed by this section.
+**The corpus measured** is a documentation table built from a Python tree: one row for
+each of 83,537 documented names of 169 packages, and a second table of one row a
+package. Its rows hold 33,453,392 bytes of text, of which the names, aliases and
+bodies a search reads are 28,844,259. Cut by the packing of the operator contract's
+section 8.20 it is **41,409,568 bytes in 171 frames and 681 entries**, a quarter more
+than its text, for JSON's escapes and the rows' members. Every figure below that says
+"measured" is this corpus's.
+
+**The corpus needs the bound raised.** It is 1.23 times the default of 33554432 bytes,
+so its agent's root declares `install-bound-bytes`, as every setting a run uses is
+declared, and the machine's operator reads the memory and disk figures below before
+doing so. The default holds a library of 15 MB of text, about 19 MB of frames at the
+corpus's ratio, with about three quarters as much again to spare. **The corpus is
+inside every fixed bound**: 62 percent of the top in bytes, 67 percent in frames and 8
+percent in entries, and with a tenth more rows it is 45,607,137 bytes in 188 frames
+and 750 entries. **The frames bind before the bytes**: four parts near 61440 bytes
+fill a frame, so 256 frames hold about 62 MB of such a table and not 67. A library
+past that is not installed by this section.
+
+**How long it takes.** Measured in a release build of the member's store and of this
+crate's judgment, driven by an instrument and not by a whole run, on a machine of 16
+cores that other builds kept busy, the table carrying the sibling act's index. The
+column "Starved" is a run at low priority that had little of the processor:
+
+| Step | Measured | Starved | Its bound |
+| --- | --- | --- | --- |
+| Judging the rows, before any lock and again under the run lock (section 4, step 2) | 4.4 s each time | not measured | none |
+| The 681 writes with their index, and their reads | 3.4 s | 21.5 s | the load's, 900 s |
+| The longest single write, then the longest read | 57 ms, 14 ms | 240 ms, 88 ms | 2 s for the read's answer |
+| The save point rendered, written and synced | 0.9 s | 5.1 s | 120 s |
+| At each later load, the save point checked, judged and adopted, its index built anew | 1.3 s | 20.9 s | 120 s |
+
+So an install of the corpus is about 14 seconds of work once its frames are in, and a
+load of it adds about 1.3 seconds in the member, beside the model's. The frames'
+crossing, the publication's copy and the trace's path are not in these figures, and
+the code act measures the whole run.
 
 **Memory is planned, not enforced by this crate.** No bound of this Spec refuses an
 install for the memory it will take. The figures are planning figures, for an install
@@ -3202,21 +3231,23 @@ of `B` bytes of which nearly all is one table's rows, and the code act measures 
 | Who holds it | When | About |
 | --- | --- | --- |
 | The service | while frames cross | one frame, at most 262144 bytes |
-| The root program | from the first frame to its end | `B` once as the entries' canonical form, and once more in the sealed memfd it hands on |
+| The root program | from the first frame to its end | `B` in the sealed memfd it hands on, and about five times `B` as the judgment stands before the code act: 201 MiB at its peak measured, for the entries, their canonical form and every table's rows parsed |
 | The worker | from the enter to its end | `B` as the memfd's bytes read whole, and the entries parsed from them |
 | The recorder's queue | while the service reads slower than the harness writes | at most 1023 lines of at most about 63 KB, so at most about `B` |
 | The service's buffer for the agent | until Weaver Web takes the lines | about `B`, inside the buffer's size (operator contract section 8.5.2) |
-| The state member | while the run stands, and at every later load | about three times `B`: each part as written, in its write's `field` row, the same rows in their table (`weaver-state-Spec` section 4), and the table's index, which the sibling act's planning figure puts at about the text again |
-| The root program, publishing | at the leave | the save point's image once (section 6), about the member's holding |
+| The state member | while the run stands, and while the agent is loaded | about three times `B`, 124 MiB measured: each part as written, in its write's `field` row, 42.0 MB, the same rows in their table (`weaver-state-Spec` section 4), 40.5 MB, and the table's index, 16.8 MB |
+| The state member, at its peak | as it renders a save point, and as it adopts one at a load | about eight times `B`, 317 MiB measured at a load: the image, its scratch copy and the store at once |
+| The root program, publishing | at the leave | the save point's image once (section 6), about 2.4 times `B` |
 
 So an install at the default bound plans for about 100 MB in the member while the
-agent is loaded, and one at the top for about 200 MB, beside the model.
+agent is loaded and about 270 MB at its peak, and one at the top for about 200 MB and
+540 MB, beside the model.
 
 **Disk is the save point's.** A save point is the member's whole store
 (`weaver-state-Spec`
-section 3), so one that holds a library is about the member's holding of it, about
-three times `B`. The publication needs that and 64 MiB free, and the room's file and
-its published copy stand together until the copy is read back. **Every later save
+section 3), so one that holds a library is about 2.4 times `B`: 99.8 MB measured,
+under a tenth of the save point's 1 GiB. The publication needs that and 64 MiB free,
+and the room's file and its published copy stand together until the copy is read back. **Every later save
 point of the agent holds the library again**, each clean unload publishing one, and
 this Spec removes no published save point: what is kept is the machine's operator's.
 
@@ -3226,20 +3257,21 @@ tee carries it to the member (`weaver-trace-Spec` sections 3 and 11). This secti
 adds no kind and no payload member, and changes no statement that state is rebuildable
 from the trace. An install of `B` bytes in `E` entries is `E` lines of at most about
 63 KB each, about `B` in all with under 1 KiB of envelope for each line at ordinary
-names: about 43 MiB in at least 717 lines for 44 MB. No line comes near the feed's bound
+names: 681 lines and about 42 MB for the corpus. No line comes near the feed's bound
 of 16,777,216 bytes on a line. **What a slow consumer does to it** follows from what
 already stands:
 
 1. **The recorder's queue** holds 1023 records before a submit waits
    (`weaver-trace-Spec` section 6). A series of more than 768 entries can cross the
    queue's high-water mark, and the harness then authors its pressure `fault`, which
-   reports and refuses nothing (`weaver-harness-Spec` section 4).
+   reports and refuses nothing (`weaver-harness-Spec` section 4). The corpus's 681 stay
+   under it.
 2. **The tee** is not the trace's path out: each write is read back from the member
    before the next, which drains the tee's socket, at any size of series.
 3. **The service's buffer for the agent** takes the lines until it is full. A
    `Seeding` run has no turn, so `hold` stops nothing in it, and the room that counts
    is the buffer's whole size above the lines not yet taken. An empty buffer of the
-   default 64 MiB takes an install at the default bound about twice, and one of 44 MB
+   default 64 MiB takes an install at the default bound about twice, and the corpus
    once. An install at the top, 64 MiB, does not fit it: the machine's operator
    raises the service's `--trace-buffer` (section 1) or Weaver Web takes lines while
    the install runs.
@@ -3307,6 +3339,13 @@ is removed (`weaver-agent-PRD` section 11):
   its floor and at its top.
 - A run that dies between two entries seats the old state at the next load, and one
   that dies after its save point seats the new state whole.
+- A table's keys are judged in time that grows with its rows and not with their
+  square. The judgment that stands compares each key with every key before it: 4.4
+  seconds for the corpus's 83,537 rows, and by that measure about ten minutes, twice,
+  for the million short rows a series at the top can hold. The test judges a table of
+  a million rows inside a stated time, and the restored comparison fails it.
+- The judgment holds the parsed rows of the nine tables and of the tables an append
+  names, which its later checks read, and of no other table.
 - The widest series, 8192 entries and 67108864 bytes, is measured against the load's
   bound, the leave's bounds and the memory figures above, on the machine's hardware.
 
@@ -3315,26 +3354,23 @@ to each:
 
 1. **Do an install's parts stay whole on the trace?** Recommended: yes, as specified.
    The digest form is the Spec gap above.
-2. **Is the default bound of 33554432 bytes right, and is the bound the machine
-   operator's key?** Recommended: yes to both. It fits the 15 MB library twice and the
-   default trace buffer whole, and the top, 67108864, is one key away for the 40 MB
-   library.
-3. **Is 67108864 bytes the right fixed top?** Recommended: yes for this act. A larger
-   library needs the feed's buffer, the save point's size and the member's memory
-   measured first, and is a later act.
-4. **May a library's table be installed alone, keeping the rest of state?**
+2. **Is 67108864 bytes the right fixed top?** Recommended: yes for this act. It holds
+   the corpus with half as much again to spare. A larger library needs the feed's
+   buffer, the save point's size and the member's memory measured first, and is a
+   later act.
+3. **May a library's table be installed alone, keeping the rest of state?**
    Recommended: not in this act. A series replaces all of state, as every
    `install-state` does, so a library's refresh sends the prompt and every entry
    again. `install-tables` keeps the rest and carries the nine tables alone. Widening
    it to another table is a design of its own, with its own state table.
-5. **Is a part's second copy in the store wanted?** The member holds each part as
+4. **Is a part's second copy in the store wanted?** The member holds each part as
    written and again as its table's rows, and the run's read-back reads the first.
-   Recommended: keep both in this act, measure in the code act, and decide on the
-   measurement.
-6. **Who removes old save points, now that each may hold a library?** Recommended: a
+   Recommended: keep both in this act, and decide on the code act's measurement. The
+   first copy is 42.0 MB of the corpus's 99.8 MB save point.
+5. **Who removes old save points, now that each may hold a library?** Recommended: a
    retention rule of the machine's operator's, stated in its own act. This act adds
    none.
-7. **Is `bound` a refusal cause of its own?** Recommended: yes. It is the one refusal
+6. **Is `bound` a refusal cause of its own?** Recommended: yes. It is the one refusal
    of a series that a person can lift without changing the content, and its number is
    what they need. The alternative that adds no word is `frame`, which reads as a
    defect in the sender.
