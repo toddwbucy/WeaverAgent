@@ -1021,8 +1021,10 @@ rolls back alone: the event row, its field rows and every other rule's row stand
 refusal is no fault. A refusal is `type-mismatch`, `missing-member`, `row-too-large`
 past 61440 bytes of copied values or for a member the frame names in `elided`,
 `tables-full` past `RULE_TABLES_BOUND` (section 3), or `landing-refused` where the
-table refused the row. A store that fails under the landing is the landing's failure,
-as for any distillate, and records no outcome.
+table refused the row. **A row refused for more than one reason names the first met**:
+the first copy, in the rule's order, whose member refuses it, then the row's bound, then
+the tables' bound, then the table's own refusal. A store that fails under the landing is
+the landing's failure, as for any distillate, and records no outcome.
 
 **The member holds each matched rule's outcome until an ask acknowledges it**
 (`state-management-spec-16` TF-RECORD). It numbers a run's outcomes from 1, in landing
