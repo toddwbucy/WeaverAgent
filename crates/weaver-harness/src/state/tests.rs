@@ -1092,3 +1092,140 @@ fn a_full_member_frame_reads_and_one_byte_more_does_not() {
     ));
     assert!(parse_query_answer(&frame(QUERY_ANSWER_BOUND + 1)).is_none());
 }
+
+/// **The `filtered` ask is spelled as the member parses it**, the line the
+/// member's own parse test reads (`weaver-state`, `store/tests.rs`).
+#[test]
+fn the_filtered_ask_is_the_contracts_line() {
+    assert_eq!(
+        filtered_ask("r-1", 3, 0),
+        "{\"ask\":\"filtered\",\"run\":\"r-1\",\"ordinal\":3,\"acknowledged\":0}\n"
+    );
+}
+
+/// **The `filtered` answer reads into the record's own types**, from the lines
+/// the member's own tests spell (`weaver-state`, `filter/tests.rs`): each
+/// outcome by its number, a row by its key and a refusal by its reason, the
+/// gap, and an answer for a run the member landed no line of.
+///
+/// Perturbation: read `through` as required, and the bare answer is malformed.
+#[test]
+fn the_filtered_answer_reads_into_the_records_types() {
+    use weaver_trace::{RuleGap, RuleOutcome, RuleRefusal, RuleResult, Sequence};
+    let outcome = |n: u64, rule: &str, result: RuleResult| RuleOutcome {
+        n,
+        sequence: Sequence(4),
+        rule: rule.into(),
+        result,
+    };
+    assert_eq!(
+        FilteredAnswer::parse(concat!(
+            r#"{"answer":{"filtered":{"ordinal":1,"through":5,"outcomes":["#,
+            r#"{"n":1,"sequence":4,"rule":"chat_turns","row":7},"#,
+            r#"{"n":2,"sequence":4,"rule":"d","refused":"type-mismatch"}]}}}"#,
+            "\n"
+        )),
+        Some(FilteredAnswer {
+            ordinal: 1,
+            through: Some(Sequence(5)),
+            outcomes: vec![
+                outcome(1, "chat_turns", RuleResult::Row(7)),
+                outcome(2, "d", RuleResult::Refused(RuleRefusal::TypeMismatch)),
+            ],
+            gap: None,
+        })
+    );
+    let gapped = FilteredAnswer::parse(concat!(
+        r#"{"answer":{"filtered":{"ordinal":3,"through":1033,"outcomes":[],"#,
+        r#""gap":{"from_n":1025,"through_n":1027,"from_sequence":1030,"#,
+        r#""through_sequence":1033,"landed":1,"refused":2}}}}"#
+    ))
+    .expect("parses");
+    assert_eq!(
+        gapped.gap,
+        Some(RuleGap {
+            from_n: 1025,
+            through_n: 1027,
+            from_sequence: Sequence(1030),
+            through_sequence: Sequence(1033),
+            landed: 1,
+            refused: 2,
+        })
+    );
+    assert_eq!(
+        FilteredAnswer::parse(r#"{"answer":{"filtered":{"ordinal":9,"outcomes":[]}}}"#),
+        Some(FilteredAnswer {
+            ordinal: 9,
+            through: None,
+            outcomes: Vec::new(),
+            gap: None,
+        })
+    );
+    for (reason, refusal) in [
+        ("missing-member", RuleRefusal::MissingMember),
+        ("row-too-large", RuleRefusal::RowTooLarge),
+        ("tables-full", RuleRefusal::TablesFull),
+        ("landing-refused", RuleRefusal::LandingRefused),
+    ] {
+        let line = format!(
+            r#"{{"answer":{{"filtered":{{"ordinal":1,"through":4,"outcomes":[{{"n":1,"sequence":4,"rule":"r","refused":"{reason}"}}]}}}}}}"#
+        );
+        let read = FilteredAnswer::parse(&line).expect("parses");
+        assert_eq!(
+            read.outcomes,
+            [outcome(1, "r", RuleResult::Refused(refusal))]
+        );
+    }
+}
+
+/// **A `filtered` answer of any other shape is malformed**: a member missing,
+/// extra, `null` or of another type, an outcome with both results or neither,
+/// numbers that do not rise from 1, a gap whose counts are not its range, or
+/// more outcomes than the member holds.
+///
+/// Perturbations: drop the order's check, the gap's sum or the count.
+#[test]
+fn a_filtered_answer_of_any_other_shape_is_malformed() {
+    let body = |members: &str| format!(r#"{{"answer":{{"filtered":{{{members}}}}}}}"#);
+    let of = |outcomes: &str| {
+        body(&format!(
+            r#""ordinal":1,"through":4,"outcomes":[{outcomes}]"#
+        ))
+    };
+    let gap = |members: &str| body(&format!(r#""ordinal":1,"outcomes":[],"gap":{members}"#));
+    let one = r#"{"n":1,"sequence":4,"rule":"r","row":7}"#;
+    assert!(FilteredAnswer::parse(&of(one)).is_some());
+    for malformed in [
+        r#"{"answer":{"append":"landed"}}"#.to_string(),
+        body(r#""outcomes":[]"#),
+        body(r#""ordinal":1"#),
+        body(r#""ordinal":"1","outcomes":[]"#),
+        body(r#""ordinal":1,"through":null,"outcomes":[]"#),
+        body(r#""ordinal":1,"through":"4","outcomes":[]"#),
+        body(r#""ordinal":1,"outcomes":[],"gap":null"#),
+        body(r#""ordinal":1,"outcomes":[],"more":1"#),
+        of(r#"{"n":1,"sequence":4,"rule":"r"}"#),
+        of(r#"{"n":1,"sequence":4,"rule":"r","row":7,"refused":"tables-full"}"#),
+        of(r#"{"n":1,"sequence":4,"rule":"r","row":null}"#),
+        of(r#"{"n":1,"sequence":4,"rule":"r","refused":"other"}"#),
+        of(r#"{"n":0,"sequence":4,"rule":"r","row":7}"#),
+        of(&format!("{one},{one}")),
+        gap(
+            r#"{"from_n":3,"through_n":4,"from_sequence":1,"through_sequence":2,"landed":1,"refused":0}"#,
+        ),
+        gap(
+            r#"{"from_n":4,"through_n":3,"from_sequence":1,"through_sequence":2,"landed":0,"refused":0}"#,
+        ),
+        gap(r#"{"from_n":3,"through_n":3,"from_sequence":1,"through_sequence":2,"landed":1}"#),
+    ] {
+        assert_eq!(FilteredAnswer::parse(&malformed), None, "{malformed}");
+    }
+    let many = |count: u64| {
+        let outcomes: Vec<String> = (1..=count)
+            .map(|n| format!(r#"{{"n":{n},"sequence":4,"rule":"r","row":7}}"#))
+            .collect();
+        of(&outcomes.join(","))
+    };
+    assert!(FilteredAnswer::parse(&many(1024)).is_some());
+    assert!(FilteredAnswer::parse(&many(1025)).is_none());
+}

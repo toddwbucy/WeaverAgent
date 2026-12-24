@@ -175,6 +175,162 @@ pub enum QueryAnswer {
     },
 }
 
+/// **The outcomes one `filtered` answer may hold**, the state member's
+/// `FILTER_OUTCOME_BOUND` (`state-management-spec-16` TF-BOUND). The harness
+/// links no organ, so the number is written here, and an answer past it is
+/// malformed.
+pub const FILTER_OUTCOME_BOUND: usize = 1024;
+
+/// **The `filtered` ask's frame**, one line with its line feed, per the
+/// contract's twelfth ask of 2026-12-17:
+/// `{"ask":"filtered","run":R,"ordinal":K,"acknowledged":A}`. `ordinal` is the
+/// harness's ask ordinal in the run, from 1, which the answer echoes, and
+/// `acknowledged` the highest outcome number the harness has recorded, a
+/// recorded gap's last included, 0 for none: the member drops what it names.
+pub fn filtered_ask(run: &str, ordinal: u64, acknowledged: u64) -> String {
+    format!(
+        "{{\"ask\":\"filtered\",\"run\":{},\"ordinal\":{ordinal},\"acknowledged\":{acknowledged}}}\n",
+        serde_json::json!(run)
+    )
+}
+
+/// **The `filtered` answer**, per the contract's twelfth ask of 2026-12-17
+/// (`state-management-spec-16` TF-RECORD): what the operator's rules landed
+/// and refused, as the state member holds it. The outcomes and the gap are the
+/// record's own types, so a `state.filtered` is authored from them as they
+/// stand (`weaver-trace-Spec` section 3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilteredAnswer {
+    /// The ordinal of the ask this answers. One that is not the ask's is a
+    /// late answer to an earlier ask, which its reader drops.
+    pub ordinal: u64,
+    /// The highest sequence the member had landed in the run, `None` where it
+    /// had landed no line of the run the ask named.
+    pub through: Option<weaver_trace::Sequence>,
+    /// Every outcome the member still holds, in number order: those an
+    /// earlier answer named and no ask has acknowledged come again.
+    pub outcomes: Vec<weaver_trace::RuleOutcome>,
+    /// The outcomes the member could not hold, one contiguous run of numbers.
+    /// A gap no ask has acknowledged whole comes again, and may have grown.
+    pub gap: Option<weaver_trace::RuleGap>,
+}
+
+impl FilteredAnswer {
+    /// **Parse the answer's line**:
+    /// `{"answer":{"filtered":{"ordinal":K,"through":S,"outcomes":[...],"gap":{...}}}}`
+    /// and nothing else, every number a JSON number. `through` and `gap` may
+    /// be absent and are never `null`. An outcome holds exactly one of `row`
+    /// and `refused`, `refused` one of the five reasons, and the numbers rise
+    /// from 1. A gap's counts sum to its range. Anything else is malformed and
+    /// answers nothing.
+    pub fn parse(line: &str) -> Option<FilteredAnswer> {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Frame {
+            answer: Answer,
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Answer {
+            filtered: Body,
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Body {
+            ordinal: u64,
+            #[serde(default, deserialize_with = "present")]
+            through: Option<u64>,
+            outcomes: Vec<Outcome>,
+            #[serde(default, deserialize_with = "present")]
+            gap: Option<Gap>,
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Outcome {
+            n: u64,
+            sequence: u64,
+            rule: String,
+            #[serde(default, deserialize_with = "present")]
+            row: Option<i64>,
+            #[serde(default, deserialize_with = "present")]
+            refused: Option<String>,
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Gap {
+            from_n: u64,
+            through_n: u64,
+            from_sequence: u64,
+            through_sequence: u64,
+            landed: u64,
+            refused: u64,
+        }
+        /// A member present is read as its type, so a `null` one is
+        /// malformed: serde's own `Option` would read it as absent.
+        fn present<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de>>(
+            member: D,
+        ) -> Result<Option<T>, D::Error> {
+            T::deserialize(member).map(Some)
+        }
+        use weaver_trace::{RuleGap, RuleOutcome, RuleRefusal, RuleResult, Sequence};
+        let frame: Frame = serde_json::from_str(line).ok()?;
+        let body = frame.answer.filtered;
+        if body.outcomes.len() > FILTER_OUTCOME_BOUND {
+            return None;
+        }
+        let mut last = 0;
+        let mut outcomes = Vec::with_capacity(body.outcomes.len());
+        for outcome in body.outcomes {
+            if outcome.n <= last {
+                return None;
+            }
+            last = outcome.n;
+            let result = match (outcome.row, outcome.refused.as_deref()) {
+                (Some(row), None) => RuleResult::Row(row),
+                (None, Some(reason)) => RuleResult::Refused(match reason {
+                    "type-mismatch" => RuleRefusal::TypeMismatch,
+                    "missing-member" => RuleRefusal::MissingMember,
+                    "row-too-large" => RuleRefusal::RowTooLarge,
+                    "tables-full" => RuleRefusal::TablesFull,
+                    "landing-refused" => RuleRefusal::LandingRefused,
+                    _ => return None,
+                }),
+                _ => return None,
+            };
+            outcomes.push(RuleOutcome {
+                n: outcome.n,
+                sequence: Sequence(outcome.sequence),
+                rule: outcome.rule,
+                result,
+            });
+        }
+        let gap = match body.gap {
+            None => None,
+            Some(gap) => {
+                let named = gap.landed.checked_add(gap.refused)?;
+                let range = gap.through_n.checked_sub(gap.from_n)?.checked_add(1)?;
+                if gap.from_n == 0 || named != range {
+                    return None;
+                }
+                Some(RuleGap {
+                    from_n: gap.from_n,
+                    through_n: gap.through_n,
+                    from_sequence: Sequence(gap.from_sequence),
+                    through_sequence: Sequence(gap.through_sequence),
+                    landed: gap.landed,
+                    refused: gap.refused,
+                })
+            }
+        };
+        Some(FilteredAnswer {
+            ordinal: body.ordinal,
+            through: body.through.map(Sequence),
+            outcomes,
+            gap,
+        })
+    }
+}
+
 /// A save point's stamp as the member answers it, per
 /// `weaver-harness-state-contract` section 2: the save point's digest, and
 /// the trace position it covers, the run and sequence of the last distillate
