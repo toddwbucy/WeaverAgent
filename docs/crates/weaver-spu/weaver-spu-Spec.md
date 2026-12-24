@@ -2525,9 +2525,10 @@ so a call the model wrote in other white space than the template's, which the re
 accepts, is rebuilt in the template's, and the rebuilt turn differs from the emission
 by that white space alone. **A marker in a value is a marker in the rebuilt turn**, the
 second limit of section 5: a value into which the model copied a tool's `<|im_end|>` in
-ordinary tokens reads as that marker once the turn is rebuilt from its message. A member whose value is a JSON string renders as the
-string's text, and any other JSON value as its JSON text, where the template spells a
-boolean and a null as Python does and the parse produces neither.
+ordinary tokens reads as that marker once the turn is rebuilt from its message. A member
+whose value is a JSON string renders as the string's text, and any other JSON value as
+its JSON text, where the template spells a boolean and a null as Python does and the
+parse produces neither.
 **A call the form cannot carry refuses `MalformedForFamily`**: a call in any role but
 the assistant's, arguments that are not one JSON object, a name the name rule refuses,
 a member given twice, and a value holding `</parameter>`, `<parameter=` or a call
