@@ -2162,6 +2162,19 @@ do_after_pairing() {
     rec_put "$STATE/paired" "console=$(rec_get "$STATE/answered" console)" "agent=$agent" "since=$(date -u +%Y-%m-%d)" || rec_fail
 }
 
+# agent_named AGENT: the paired name is one create-agent.sh takes. The pairing admits names
+# it does not take (its rule for the name: a unix user, a group and a folder, and none of
+# the reserved words). Such a name is refused before the model step tells the operator to
+# press Confirm, so no model moves onto a machine that has to be made again. The agent's
+# step follows the model step in every run, so no such name reaches Weaver Web's ask or
+# create-agent.sh's command line.
+agent_named() {
+    local agent=$1
+    if ! [[ $agent =~ ^[a-z][a-z0-9]{1,15}$ ]] || [[ $agent =~ ^(gatecon|admincon|stack|admin.*)$ ]]; then
+        refuse "This machine is paired as the agent $agent, a name create-agent.sh does not take, so setup cannot set the agent up." \
+            "It takes 2 to 16 lowercase letters and digits that begin with a letter, and no reserved word. Make this machine again from the appliance file, and pair it under such a name."
+    fi
+}
 # ---------------------------------------------------------------- the model, at Confirm
 # model_step: the model moves onto the models disk at Weaver Web's Confirm (the operator's
 # ruling of 2026-11-29): Confirm alone starts admin-con's transfer into models_dir over the
@@ -2180,6 +2193,8 @@ do_after_pairing() {
 # hand").
 model_step() {
     local models
+    # Before the operator is told to press Confirm, which starts the model's move.
+    agent_named "$(rec_get "$STATE/paired" agent)"
     models=$(rec_get "$STATE/directories" models)
     heading "The model"
     say "In Weaver Web, pick the agent's model and press Confirm."
@@ -2312,6 +2327,8 @@ agent_files() {
     case $out in
     *$'\n'"checked "*) refuse "The agent's programs are not as this appliance was made, so setup does not run them." \
         "Each file is named in /var/lib/weaver-setup/files.log. Make this machine again from the appliance file." ;;
+    nomanifest | badmanifest) refuse "This appliance's record of its files, ${MANIFEST#"$R"}, is missing or damaged, so setup cannot check the agent's programs." \
+        "Make this machine again from the appliance file." ;;
     esac
     refuse "Setup cannot check the agent's programs against the appliance's record." "Its reason is in /var/lib/weaver-setup/files.log. Type $START to try again."
 }
@@ -2403,13 +2420,6 @@ make_agent() {
         return 0
     fi
     heading "The agent"
-    # The pairing admits names that create-agent.sh does not take (its rule for the name:
-    # a unix user, a group and a folder, and none of the reserved words). Such a name is
-    # refused here, before Weaver Web is asked, and never reaches a command line.
-    if ! [[ $agent =~ ^[a-z][a-z0-9]{1,15}$ ]] || [[ $agent =~ ^(gatecon|admincon|stack|admin.*)$ ]]; then
-        refuse "This machine is paired as the agent $agent, a name create-agent.sh does not take, so setup cannot set the agent up." \
-            "It takes 2 to 16 lowercase letters and digits that begin with a letter, and no reserved word. Make this machine again from the appliance file, and pair it under such a name."
-    fi
     # An earlier run that recorded create-agent.sh's end made the agent, where the disk
     # still agrees. This run goes on after it. A record the disk denies is dropped.
     outcome=$(rec_get "$STATE/making" outcome)

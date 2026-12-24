@@ -2545,7 +2545,7 @@ n1=$(grep -n "^The management link to Weaver Web is up" "$T/clean-pass.txt" | he
 [ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && ok "  and the link is said up before the survey's line and the end" || bad "the order of the link's line"
 world lk1; echo my-agent >"$S/w/lk1/web/agent"
 rc=$(rc_of walk root lk1 link-escaped "The agent's name holds a -: its instance is named by systemd-escape." < <(printf %s "$DISKS$PAIR"))
-# The pairing and the link take the name. The agent's step, which follows them, refuses it:
+# The pairing and the link take the name. The walk refuses it before the model step:
 # create-agent.sh takes no - in a name, so the walk ends there with 1.
 want "W7: an agent name with a - names its instance escaped, and the unit reads the config at the agent's folder" link-escaped 1 "$rc" \
     '^The management link to Weaver Web is up: Weaver Web admitted it\.$' 'as the agent my-agent' \
@@ -2889,6 +2889,7 @@ sed -i 's/^agent=Agent1$/agent=admin1/' "$S/w/agn/root$V/paired"; : >"$S/w/agn/u
 rc=$(rc_of walk_more root agn agent-name "The walk again: the machine is paired under a reserved word." </dev/null)
 want "The agent: a paired name that is a reserved word stops the walk as well" agent-name 1 "$rc" \
     '^This machine is paired as the agent admin1, a name create-agent\.sh does not take, so setup cannot set the agent up\.$'
+lacks "  and the operator is not told to press Confirm, which would start the model's move" agent-name '== The model ==|press Confirm|== The agent =='
 [ "$(calls agn 'admin-con setup describe ') $(calls agn 'create-agent ') $(calls agn 'weaver-admin ')" = "0 0 0" ] && [ ! -e "$S/w/agn/root$V/making" ] \
     && ok "  and neither asks Weaver Web nor runs create-agent.sh" || bad "The agent: a name create-agent.sh does not take went on: $(grep -c . "$S/w/agn/calls") calls"
 
@@ -2912,6 +2913,14 @@ want "The agent: a weaver-admin that differs stops a run that goes on at validat
 [ "$(grep -c "^The agent.s programs are not as this appliance was made" "$T/agent-files-differ.txt")" = 2 ] && [ "$(asked agf)" = "1 0 0 0" ] && [ ! -e "$S/w/agf/root$V/made" ] \
     && grep -qx 'differs /opt/weaver/bin/weaver-admin' "$S/w/agf/root$V/files.log" \
     && ok "  and weaver-admin is not run, and the agent is not recorded as made" || bad "The agent: a differing weaver-admin: $(asked agf) $(tail -n 3 "$S/w/agf/root$V/files.log" | tr '\n' '|')"
+# The record itself cut short: no run of the walk can mend it, so the walk does not say to
+# type it again.
+printf 'cut short\n' >"$S/w/agf/root/etc/weaver-appliance/MANIFEST"
+rc=$(rc_of walk_more root agf agent-files-differ "The walk again: the appliance's record of its files is cut short." </dev/null)
+want "The agent: a record of the files that is damaged stops the step, and says to make the machine again" agent-files-differ 1 "$rc" \
+    "^This appliance.s record of its files, /etc/weaver-appliance/MANIFEST, is missing or damaged, so setup cannot check the agent.s programs\\.\$"
+[ "$(grep -c '^Make this machine again from the appliance file\.$' "$T/agent-files-differ.txt")" = 1 ] && ! grep -q 'Setup cannot check the agent.s programs against' "$T/agent-files-differ.txt" && [ "$(asked agf)" = "1 0 0 0" ] \
+    && ok "  and it does not say to type weaver-setup again, and weaver-admin is not run" || bad "The agent: a damaged record of the files: $(asked agf) $(tail -n 2 "$T/agent-files-differ.txt" | tr '\n' '|')"
 
 # create-agent.sh's endings, as its exit trap and its refusals end it.
 for m in stopped refused refused0 signal noisy; do agent_world "ag-$m"; echo "$m" >"$S/w/ag-$m/create"; done

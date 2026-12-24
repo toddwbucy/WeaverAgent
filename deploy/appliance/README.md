@@ -573,14 +573,16 @@ check, the making, the link, and validate. Where nothing stops it, the operator 
     A new agent answers so. Its state and its loop come from Weaver Web's pages.
     The agent <agent> is set up.
 
-**Before the wait, the name.** The pairing admits names that `create-agent.sh` does not
-take. A paired name that is not 2 to 16 lowercase letters and digits beginning with a
-letter, or that is `gatecon`, `admincon`, `stack` or begins with `admin`
-(`create-agent.sh`'s own rule), stops the walk before Weaver Web is asked, so it never
-reaches a command line: "This machine is paired as the agent `<agent>`, a name
-create-agent.sh does not take, so setup cannot set the agent up." "It takes 2 to 16
-lowercase letters and digits that begin with a letter, and no reserved word. Make this
-machine again from the appliance file, and pair it under such a name."
+**Before the model step, the name.** The pairing admits names that `create-agent.sh`
+does not take. A paired name that is not 2 to 16 lowercase letters and digits beginning
+with a letter, or that is `gatecon`, `admincon`, `stack` or begins with `admin`
+(`create-agent.sh`'s own rule), stops the walk before the model step tells the operator
+to press Confirm. So no model moves onto a machine that has to be made again, Weaver Web
+is not asked, and the name never reaches a command line: "This machine is paired as the
+agent `<agent>`, a name create-agent.sh does not take, so setup cannot set the agent
+up." "It takes 2 to 16 lowercase letters and digits that begin with a letter, and no
+reserved word. Make this machine again from the appliance file, and pair it under such a
+name."
 
 **1. The wait.** `admin-con setup describe --config
 /etc/weaver-web/connectors/<agent>/admin/admin-con.toml`, as `weaver-admincon`, every 15
@@ -626,9 +628,12 @@ Each is followed by "Make a new setup in Weaver Web, then type weaver-setup."
   before anything is written for the agent, and again before validate is asked. A file
   that differs stops the walk: "The agent's programs are not as this appliance was made,
   so setup does not run them." "Each file is named in /var/lib/weaver-setup/files.log.
-  Make this machine again from the appliance file." Where the comparison itself fails:
-  "Setup cannot check the agent's programs against the appliance's record." "Its reason
-  is in /var/lib/weaver-setup/files.log. Type weaver-setup to try again."
+  Make this machine again from the appliance file." Where the MANIFEST is gone or cannot
+  be read whole: "This appliance's record of its files, /etc/weaver-appliance/MANIFEST,
+  is missing or damaged, so setup cannot check the agent's programs." "Make this machine
+  again from the appliance file." Where the comparison itself fails: "Setup cannot check
+  the agent's programs against the appliance's record." "Its reason is in
+  /var/lib/weaver-setup/files.log. Type weaver-setup to try again."
 - **A config root that stood before this run is never run over.** Where
   `/etc/weaver/admin/<agent>` stands, the walk stops: "The agent's config root,
   /etc/weaver/admin/`<agent>`, stood before this run, so setup did not run

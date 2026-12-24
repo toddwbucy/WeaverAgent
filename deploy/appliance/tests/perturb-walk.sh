@@ -657,6 +657,13 @@ finish@@the steps' order"
  "a reserved word is taken for an agent's name@@$F@@ || [[ \$agent =~ ^(gatecon|admincon|stack|admin.*)\$ ]]; then@@; then@@The agent: a paired name that is a reserved word stops the walk as well"
  "the model move's end is not said when the link starts again@@$F@@        say \"Starting the link again ends a model move that is under way. If Weaver Web says the move ended, press Confirm there again, and it resumes.\"
 @@@@The agent: the model move's end is said"
+ "the name is judged after the operator is told to press Confirm@@$F@@    # Before the operator is told to press Confirm, which starts the model's move.
+    agent_named \"\$(rec_get \"\$STATE/paired\" agent)\"
+@@    # Before the operator is told to press Confirm, which starts the model's move.
+@@and the operator is not told to press Confirm, which would start the model's move"
+ "a damaged record of the files is taken for a fault to try again@@$F@@    nomanifest | badmanifest) refuse \"This appliance's record of its files, \${MANIFEST#\"\$R\"}, is missing or damaged, so setup cannot check the agent's programs.\" \\
+        \"Make this machine again from the appliance file.\" ;;
+@@@@The agent: a record of the files that is damaged stops the step"
 )
 # **Every row's text to change stands once**, read as the run below reads it, in the file
 # it perturbs, before any row runs: a row that matches nothing, or two places or more, is

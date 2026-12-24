@@ -133,12 +133,5 @@ Setup waits up to 30 seconds for Weaver Web to admit the management link.
 The management link to Weaver Web is up: Weaver Web admitted it.
 The survey of this machine, /etc/weaver/survey.json, reached Weaver Web with the pairing.
 
-== The model ==
-In Weaver Web, pick the agent's model and press Confirm.
-The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
-If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
-
-== The agent ==
-
 This machine is paired as the agent my-agent, a name create-agent.sh does not take, so setup cannot set the agent up.
 It takes 2 to 16 lowercase letters and digits that begin with a letter, and no reserved word. Make this machine again from the appliance file, and pair it under such a name.
