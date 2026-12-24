@@ -1044,6 +1044,18 @@ pub struct DeclaredTable {
     pub about: Option<String>,
     pub key: TableKey,
     pub column: Vec<DeclaredColumn>,
+    pub search: Option<TableSearch>,
+}
+
+pub struct TableSearch {
+    pub name: String,
+    pub columns: Vec<String>,
+    #[serde(default)]
+    pub tokenizer: SearchTokenizer,
+}
+
+pub enum SearchTokenizer {
+    Unicode61,
 }
 
 #[serde(untagged)]
@@ -1143,15 +1155,17 @@ here from `[election]` rather than from the declaration. A file past 65536 bytes
 whose bytes are not UTF-8, refuses `Malformed` naming no field. A key no member names
 refuses `UnknownField` naming it, at the top level and inside every table alike. Every
 refusal inside a list names its place by index from zero, as `identity.<n>.role` does:
-`table.<n>.column.<m>.type`, `query.<n>.parameters.<m>.name`,
-`append.<n>.binding.<m>.column`, `rule.<n>.copy.<m>.path`.
+`table.<n>.column.<m>.type`, `table.<n>.search.columns.<m>`,
+`query.<n>.parameters.<m>.name`, `append.<n>.binding.<m>.column`,
+`rule.<n>.copy.<m>.path`.
 
 **A name is an identifier**: a lowercase ASCII letter, then at most 62 lowercase ASCII
 letters, digits or underscores, `[a-z][a-z0-9_]{0,62}`. The rule holds every table,
 column, query, append, rule and parameter name, and a name outside it refuses `BadValue`
-naming the member. Table names are unique in the file, column names unique in their
-table, parameter names unique in their query, and query, append and rule names unique
-in the file together, since a behaviour row's `action` names a query or an append
+naming the member. Table names are unique in the file, and with them the names of the
+tables' search indexes (below), column names unique in their table, parameter names
+unique in their query, and query, append and rule names unique in the file together,
+since a behaviour row's `action` names a query or an append
 (`state-management-spec-15` section 3). A second use refuses `BadValue` naming the
 second. **A table never takes a name the store holds
 for itself**: `event`, `field`, `message`, `part`, `measurement`, `series` and
@@ -1226,6 +1240,82 @@ adds any of them by addition. The store stands each table `STRICT`, with a check
 a `boolean` column to 0 and 1 and one holding a `json` column to well-formed JSON, its
 own spelling of the four types and not a check expression of the file's
 (`weaver-state-Spec` section 3).
+
+**A table may carry one search index, its `search` member**, on the operator's approval
+of 2026-12-24 that state holds a full-text table: `[table.search]`, a `name`, its
+`columns` and a `tokenizer`. The index is the engine's FTS5 table over the table's
+rows, which the member stands and keeps (`weaver-state-Spec` section 3), and a named
+query reads it by its name, `<name> MATCH :q`. It is added by addition: a file whose
+tables carry none reads as before. A `search` that is no table refuses `BadValue`
+naming `table.<n>.search`, a key outside the three `UnknownField` naming
+`table.<n>.search.<key>`, and an absent `name` or `columns` `MissingField` naming it.
+Every other refusal is `BadValue`:
+
+- `name` is held to a table's own rule, the names the store holds for itself included,
+  naming `table.<n>.search.name`. The index stands in the tables' namespace, so table
+  and index names are unique in the file together, a second use naming the second.
+- **The engine holds five names beside each index**, its shadow tables:
+  `<name>_data`, `<name>_idx`, `<name>_content`, `<name>_docsize` and `<name>_config`.
+  No table and no index of the file takes one of them, and none of them is a name the
+  store holds for itself, else the refusal names `table.<n>.search.name`, the index
+  whose shadow name it is.
+- `columns` lists 1 to 32 of the table's columns, the text the index holds, a list
+  outside that bound naming `table.<n>.search.columns`. Each entry names a `text`
+  column of the table, once, and none is `rank`, `rowid` or the index's own `name`,
+  which the engine keeps for itself in every index, else the refusal names
+  `table.<n>.search.columns.<m>`.
+- `tokenizer` is `unicode61` and nothing else, `unicode61` where the file does not
+  state it, any other value naming `table.<n>.search.tokenizer`. It is the engine's
+  default, it is given no argument, and it splits text at Unicode's separators and
+  punctuation and folds case, so what a word matches is a function of the text alone.
+  The others are left out on purpose: `porter` stems English and changes what a word
+  matches, `trigram` indexes every three characters and multiplies the store, `ascii`
+  is `unicode61` without Unicode, and a tokenizer's arguments are free text inside a
+  statement. A later act adds one by addition.
+- **The table's key is one `integer` column**, by which the index holds each row, and
+  the table is none of the nine below, each naming `table.<n>.search`.
+- **No append and no rule names a searched table**, naming `append.<n>.table` or
+  `rule.<n>.table`: the member proves each one's `INSERT` under an authorizer that
+  admits that one table alone, and a searched table's `INSERT` writes its index too
+  (`weaver-state-Spec` section 3). So a searched table's rows are Install state's, and
+  a query that reads its index answers no mark (`weaver-state-Spec` section 4). An
+  append or a rule into a searched table is a later act's, with the mark its index's
+  readers then owe.
+
+A searched table, and a query that answers the passages a search finds:
+
+```toml
+[[table]]
+name = "docs"
+key = "id"
+
+[[table.column]]
+name = "id"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "title"
+type = "text"
+required = true
+
+[[table.column]]
+name = "body"
+type = "text"
+required = true
+
+[table.search]
+name = "docs_search"
+columns = ["title", "body"]
+
+[[query]]
+name = "find_docs"
+sql = """
+SELECT d.title, snippet(docs_search, 1, '[', ']', '...', 16)
+FROM docs_search JOIN docs d ON d.id = docs_search.rowid
+WHERE docs_search MATCH :q ORDER BY docs_search.rank"""
+parameters = [{ name = "q", type = "text" }]
+```
 
 **`[election]` is `[state-election]`'s grammar unchanged**: `all-kinds` and `keys`, each
 `keys` entry a `kind` and its `paths`, both members required where the table stands, and
@@ -1435,10 +1525,10 @@ serving and `Seeding` inventory is this parse beside the digest. What the parse 
 see is the member's at open, against the tables it stood (`weaver-state-Spec` section
 3): each query prepares against the stood schema as exactly one statement under an
 authorizer that allows only the `SQLITE_SELECT`, `SQLITE_FUNCTION` and
-`SQLITE_RECURSIVE` actions and `SQLITE_READ` only of a table the laid schema declares or
-the eponymous `json_each` and `json_tree`, or of the store's own `turn`, `event`,
-`message` and `part` (the operator's ruling of 2026-12-16 at 18:43 UTC), never of its
-other tables or the engine's,
+`SQLITE_RECURSIVE` actions and `SQLITE_READ` only of a table the laid schema declares, a
+search index it declares, or the eponymous `json_each` and `json_tree`, or of the
+store's own `turn`, `event`, `message` and `part` (the operator's ruling of 2026-12-16
+at 18:43 UTC), never of its other tables or the engine's,
 the engine reports it writes nothing and is no `EXPLAIN`, and the parameters it names
 are exactly the declared ones, each spelled `:name`. So a recursive common table
 expression, for which the engine raises `SQLITE_RECURSIVE`, proves, the table-valued
@@ -3990,6 +4080,19 @@ schema and a diagnostic one carrying it refuses `BadValue`, and a digest of 63
 characters, one in upper case, a `version` of zero, an empty `origin`, one of 256 bytes
 and one carrying a control byte each refuse naming `state-schema.<member>`. Watched to fail when each
 check is removed from the parse.
+
+**A search index's tests are the parse's too**, in the code act that lands the `search`
+member, each perturbation-verified: section 2.1's example parses whole, a `search`
+stating no `tokenizer` parses to `unicode61`, and a file with no `search` parses as
+before. Each of these refuses naming its place: an index name outside the identifier
+rule, one the store holds for itself, one that is a table's name or another index's, a
+table or an index named as an index's shadow table, in either order in the file, an
+index whose shadow name the store holds for itself, an empty `columns`, an entry naming
+no column, a column that is not `text`, a column twice, `rank`, `rowid` and the index's
+own name, a tokenizer other than `unicode61`, a key of two columns or of a `text`
+column, one of the nine carrying a `search`, an unknown key, an absent `name`, and an
+append naming a searched table. Watched to fail when each check is removed from the
+parse. The rule's half of the last lands with the rule's parse.
 
 **A rule's tests are the parse's too** (`state-management-spec-16` TF-RULE), in the code
 act that lands the rule: 32 rules and 8 conditions parse and one past each refuses; each
