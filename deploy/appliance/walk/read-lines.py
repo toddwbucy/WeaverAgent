@@ -35,6 +35,19 @@ Modes, and what each prints:
   report FILE     on standard input: a report the survey wrote now. FILE is the survey
                   file written at the first run
                     same | differs WHAT... | nofile | fault
+  describe AGENT  on standard input: admin-con setup describe's lines, then "exit N"
+                    none | confirmed ID ARTIFACT SHA256S FILE_TYPE DEVICES CONTEXT TURN
+                    ADAPTER ADAPTER_SHA256 BASE_BLAKE3 SCALE | unusable ID WHAT
+                    | other | refused REASON | unreachable | fault
+                  none: Confirm does not stand. SHA256S and DEVICES are comma-separated,
+                  as create-agent.sh takes them, and the adapter's four are "-" where the
+                  choices hold none. ID is the confirmed choices' identity, dt- and
+                  sixteen hex digits. unusable: the choices hold a value create-agent.sh
+                  cannot be given, WHAT naming it. other: the answer names another agent
+  validate        on standard input: the one line weaver-admin validate printed, then
+                  "exit N"
+                    validated | refused KIND FIELD | fault
+                  FIELD is "-" where the refusal names none
 
 CODE is ten characters, FINGERPRINT sixty-four hex digits, both without their spaces.
 REASON is one of the reasons WeaverWeb names for that command, else "other".
@@ -44,7 +57,10 @@ beside it. A bound with no citation is this walk's own, and says so. Each was re
 at the connectors' commit 3dbd79e4a27b43bbb87581f96ed4a97685bfa772 (WeaverWeb's main of
 2026-12-01), whose admin-con takes the same arguments and prints the same lines; the line
 numbers cited are the earlier commit's. The walk reads no pull: the model moves at Weaver
-Web's Confirm (the ruling of 2026-12-01).
+Web's Confirm (the ruling of 2026-12-01). describe's grammar is the one exception: it was
+read at WeaverWeb's main of 2026-12-12, a90b3854f7cf444df26093a9a3c5cc246f879d35, for
+the walk's draft of that date, and has not been read again since. validate's is
+WeaverAgent's own (weaver-types, the lifecycle answer and refusal).
 """
 import hashlib
 import json
@@ -77,6 +93,11 @@ LIFE_SECS = 600
 # 4c76a06690fea62ee56dfb58f713efc6e678bcd4, the head of WeaverWeb's survey reader, in its
 # main by 3dbd79e4. adopt: src/link/key_config.rs:280-283. Any other reads as other.
 REASONS = {
+    # setup describe: src/link/frames.rs:938-954 at a90b3854.
+    "setup": {"not_live", "roster_mismatch", "already_connected", "silence", "wrong_plane",
+              "malformed", "store_unavailable", "admission_incomplete", "no_setup",
+              "setup_closed", "too_large", "not_verified", "not_picked", "busy", "cache_fault",
+              "wrong_door", "no_ticket"},
     "pair": {"busy", "box_and_name_live", "setup_closed", "request_refused", "frame_refused",
              "no_report", "code_missed", "report_refused", "format_refused"},
     "adopt": {"key_mismatch", "not_signed"},
@@ -117,6 +138,32 @@ MEMBERS = ("image", "kernel", "machine", "cpu", "memory", "driver", "cuda_runtim
 # a drive's free_bytes, which changes on any machine in use (the word of
 # 2026-11-26).
 DRIVE_MEMBERS = ("mounted", "label", "filesystem", "bytes", "project_quota")
+# The confirmed choices, as setup describe answers them once Confirm stands, in the
+# answer's member CHOICES: src/link/frames.rs:673-700 at a90b3854. Their identity:
+# src/store/identity.rs:137-140.
+CHOICES = "laying"  # the wire's member name
+CONFIRMED = re.compile(r"dt-[0-9a-f]{16}")
+# The member that carries the identity: a name on the wire, which nothing the walk prints
+# shows (the walk's words, rule 2). This one line is the words check's one exemption
+# (tests/test-walk.sh, the words).
+ID_MEMBER = "tuple"  # the wire's member name
+SHA256 = re.compile(r"[0-9a-f]{64}")
+# An artifact is a file's place in its snapshot under the models disk,
+# models--OWNER--NAME/snapshots/COMMIT/PATH (src/hugging_face/cache.rs:56-67). WeaverWeb
+# admits a PATH of any byte but a control byte or a backslash (src/hugging_face/mod.rs:219);
+# the walk passes a narrower spelling, its own bound, so the path reaches create-agent.sh as
+# one word with no character a shell or TOML would read.
+ARTIFACT = re.compile(r"models--[A-Za-z0-9._-]{1,96}--[A-Za-z0-9._-]{1,96}/snapshots/[0-9a-f]{40}"
+                      r"/[A-Za-z0-9._+@-]{1,255}(/[A-Za-z0-9._+@-]{1,255}){0,15}")
+# What create-agent.sh's --file-type and --turn-context take (WeaverAgent's
+# deploy/create-agent.sh).
+FILE_TYPES = ("bf16", "f16", "q8_0")
+TURN_CONTEXTS = ("continuous", "independent")
+# weaver-admin's answer and refusal hold the floor's tag in kind, in snake case, and a
+# refusal that names a field of the declaration carries it in field (weaver-types, the
+# wire's lifecycle refusal). Their bounds are this walk's own.
+KIND = re.compile(r"[a-z][a-z0-9_]{0,63}")
+FIELD = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}")
 # A frame is one line within 4 MiB (weaver-web-Spec section 8.2, LINE_BOUND), so no
 # command's output runs past 8 MiB: this walk's own bound.
 INPUT_MOST = 8 * 1024 * 1024
@@ -276,6 +323,134 @@ def answer(path):
         raise Bad()
     emit("answer", whole(AGENT, obj.get("agent")), whole(AGENT_ID, obj.get("agent_id")),
          box(obj.get("box")))
+
+
+class Unusable(Exception):
+    """A confirmed value create-agent.sh cannot be given."""
+
+
+def artifact(value):
+    if not isinstance(value, str) or not ARTIFACT.fullmatch(value):
+        raise Unusable()
+    if any(c in (".", "..") for c in value.split("/")):
+        raise Unusable()
+    return value
+
+
+def scale(value):
+    """A JSON number as a plain decimal with a point, as create-agent.sh's --adapter-scale
+    takes it: no exponent, no sign but a minus."""
+    import decimal
+    import math
+    if type(value) is bool or not isinstance(value, (int, float)):
+        raise Unusable()
+    if isinstance(value, float) and not math.isfinite(value):
+        raise Unusable()
+    text = format(decimal.Decimal(repr(value)), "f")
+    return text if "." in text else text + ".0"
+
+
+def choice_words(lay):
+    """The confirmed choices as create-agent.sh's options take them, or the first one it
+    cannot be given, by its member's name."""
+    confirmed = whole(CONFIRMED, lay.get(ID_MEMBER))
+    what = None
+    try:
+        what = "artifact"
+        art = artifact(lay.get("artifact"))
+        what = "sha256"
+        digests = lay.get("sha256")
+        if isinstance(digests, str):
+            digests = [digests]
+        if not isinstance(digests, list) or not digests or len(digests) > 64:
+            raise Unusable()
+        for d in digests:
+            if not isinstance(d, str) or not SHA256.fullmatch(d):
+                raise Unusable()
+        what = "file_type"
+        if lay.get("file_type") not in FILE_TYPES:
+            raise Unusable()
+        what = "devices"
+        devices = lay.get("devices")
+        if not isinstance(devices, list) or not devices or len(devices) > 64:
+            raise Unusable()
+        for d in devices:
+            if type(d) is not int or not 0 <= d <= 2 ** 31 - 1:
+                raise Unusable()
+        what = "context_capacity"
+        ctx = lay.get("context_capacity")
+        if type(ctx) is not int or not 1 <= ctx <= 2 ** 32 - 1:
+            raise Unusable()
+        what = "turn_context"
+        if lay.get("turn_context") not in TURN_CONTEXTS:
+            raise Unusable()
+        what = "adapter"
+        ad = lay.get("adapter")
+        if ad is None:
+            adapter = ["-", "-", "-", "-"]
+        elif isinstance(ad, dict):
+            adapter = [artifact(ad.get("artifact"))]
+            for k in ("sha256", "base_blake3"):
+                if not isinstance(ad.get(k), str) or not SHA256.fullmatch(ad[k]):
+                    raise Unusable()
+                adapter.append(ad[k])
+            adapter.append(scale(ad.get("scale")))
+        else:
+            raise Unusable()
+    except Unusable:
+        return ["unusable", confirmed, what]
+    return (["confirmed", confirmed, art, ",".join(digests), lay["file_type"],
+             ",".join(str(d) for d in devices), str(ctx), lay["turn_context"]] + adapter)
+
+
+def describe(agent):
+    whole(AGENT, agent)
+    lines, status = read_lines()
+    if len(lines) != 1:
+        raise Bad()
+    obj = outcome(lines, status)
+    # src/link/box_commands.rs:534-595 at a90b3854.
+    if obj["event"] == "described" and status == STATUS["done"]:
+        if obj.get("agent") != agent:
+            emit("other")
+            return
+        lay = obj.get(CHOICES)
+        if lay is None:
+            emit("none")
+        elif isinstance(lay, dict):
+            emit(*choice_words(lay))
+        else:
+            raise Bad()
+    elif obj["event"] == "refused" and status == STATUS["refused"]:
+        emit("refused", reason_word("setup", obj.get("reason")))
+    elif obj["event"] == "unreachable" and status == STATUS["unreachable"]:
+        emit("unreachable")
+    else:
+        raise Bad()
+
+
+def validate():
+    """weaver-admin validate's one line and its status, which agree (weaver-admin's
+    surface): an answer exits 0, a refusal 1."""
+    lines, status = read_lines()
+    if len(lines) != 1:
+        raise Bad()
+    try:
+        obj = json.loads(lines[0], object_pairs_hook=no_twice, parse_constant=no_constant)
+    except ValueError:
+        raise Bad()
+    if not isinstance(obj, dict):
+        raise Bad()
+    kind = whole(KIND, obj.get("kind"))
+    if kind == "validated":
+        if status != 0:
+            raise Bad()
+        emit("validated")
+    elif status == 1:
+        field = obj.get("field")
+        emit("refused", kind, "-" if field is None else whole(FIELD, field))
+    else:
+        raise Bad()
 
 
 class Damaged(Exception):
@@ -603,6 +778,10 @@ def main():
             unsealed(*sys.argv[2:5])
         elif mode == "report" and len(sys.argv) == 3:
             report(sys.argv[2])
+        elif mode == "describe" and len(sys.argv) == 3:
+            describe(sys.argv[2])
+        elif mode == "validate" and len(sys.argv) == 2:
+            validate()
         else:
             raise Bad()
     except Exception as e:  # any error is a fault, never a traceback on the console

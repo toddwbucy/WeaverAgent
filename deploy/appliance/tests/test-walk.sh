@@ -7,8 +7,8 @@
 # umount, findmnt, nvidia-smi, mokutil, ip, tty, id, stat (a path's owner), df, getent, setpriv,
 # chown, ldd, nmcli, sleep, systemctl and journalctl. Each world's MANIFEST is written before each walk, as the seal writes it,
 # over the files the walk checks (seal, below), unless the case keeps its own.
-# The box commands (gate-con, admin-con) and the survey stand in the scratch root, where the walk
-# looks for them. A second guard folder stands
+# The box commands (gate-con, admin-con), the survey, and, for the agent's step,
+# create-agent.sh and weaver-admin stand in the scratch root, where the walk looks for them. A second guard folder stands
 # behind them, so a call that slips past a stand-in fails and is logged. The suite's
 # tripwire stands behind both.
 #
@@ -110,15 +110,17 @@ cat >"$B/wipefs" <<'EOF'
 #!/bin/bash
 echo "wipefs $*" >>"$WALK_WORLD/calls"
 d=$WALK_WORLD/disks/$(basename -- "${@: -1}"); [ -d "$d" ] || exit 1
-rm -f "$d/fstype" "$d/label" "$d/uuid" "$d/parts"
+rm -f "$d/fstype" "$d/label" "$d/uuid" "$d/parts" "$d/project"
 EOF
 cat >"$B/mkfs.ext4" <<'EOF'
 #!/bin/bash
 echo "mkfs.ext4 $*" >>"$WALK_WORLD/calls"
 [ -e "$WALK_WORLD/mkfs-fails" ] && exit 1
-label=; while [ $# -gt 1 ]; do [ "$1" = -L ] && { label=$2; shift; }; shift; done
+# -O quota,project: the filesystem carries project quotas, kept in the disk's file project
+label= feat=; while [ $# -gt 1 ]; do case $1 in -L) label=$2; shift ;; -O) feat=$2; shift ;; esac; shift; done
 d=$WALK_WORLD/disks/$(basename -- "$1"); [ -d "$d" ] || exit 1
 echo ext4 >"$d/fstype"; echo "$label" >"$d/label"
+rm -f "$d/project"; case ,$feat, in *,quota,*) case ,$feat, in *,project,*) : >"$d/project" ;; esac ;; esac
 h=$(printf '%s' "$(basename -- "$1")" | sha256sum | cut -c1-12); echo "0000aaaa-0000-4000-8000-$h" >"$d/uuid"
 EOF
 cat >"$B/blkid" <<'EOF'
@@ -128,7 +130,7 @@ EOF
 cat >"$B/mount" <<'EOF'
 #!/bin/bash
 echo "mount $*" >>"$WALK_WORLD/calls"
-args=(); ro=0 bind=0; while [ $# -gt 0 ]; do case $1 in -o) case $2 in ro | ro,*) ro=1 ;; esac; shift ;; --bind) bind=1 ;; --) ;; *) args+=("$1") ;; esac; shift; done
+args=(); ro=0 bind=0 opts=; while [ $# -gt 0 ]; do case $1 in -o) opts=$2; case $2 in ro | ro,*) ro=1 ;; esac; shift ;; --bind) bind=1 ;; --) ;; *) args+=("$1") ;; esac; shift; done
 src=${args[0]} dir=${args[1]}
 # --bind SRC DIR: DIR becomes a link to SRC, so the two read as one file, and the mount is
 # recorded with the UUID of the disk whose place holds SRC, or the system disk's
@@ -148,7 +150,13 @@ p=$WALK_WORLD/root/proc/sys/kernel/printk
 [ ! -f "$p" ] || echo "console-level-at-mount $(cut -f1 "$p")" >>"$WALK_WORLD/calls"
 [ -e "$WALK_WORLD/mount-fails" ] && exit 32
 u=${src#UUID=}; grep -lqx "$u" "$WALK_WORLD"/disks/*/uuid 2>/dev/null || exit 32
-printf '%s\t%s\n' "$dir" "$u" >>"$WALK_WORLD/mounts"
+# A filesystem without the project feature refuses prjquota, as ext4 does. The mount's
+# options are kept in a third field, which the survey reads.
+case ,$opts, in *,prjquota,*)
+    f=$(grep -lx -- "$u" "$WALK_WORLD"/disks/*/uuid 2>/dev/null); f=${f%%$'\n'*}
+    [ -e "${f%/uuid}/project" ] || exit 32 ;;
+esac
+printf '%s\t%s\t%s\n' "$dir" "$u" "$opts" >>"$WALK_WORLD/mounts"
 # A world's net-after-mount stands for a card whose address changes while the disks are set up.
 [ ! -f "$WALK_WORLD/net-after-mount" ] || mv -f "$WALK_WORLD/net-after-mount" "$WALK_WORLD/net"
 EOF
@@ -608,6 +616,13 @@ DFEOF
 cat >"$B/id" <<'EOF'
 #!/bin/bash
 [ "$1" = -u ] && { cat "$WALK_WORLD/uid" 2>/dev/null || echo 0; exit; }
+# -g -- NAME: the account's primary group, from the world's accounts (NAME [UID GID ...]),
+# 1000 for one that names no GID, and 1 for one the world does not hold.
+if [ "$1" = -g ] && [ $# -gt 1 ]; then
+    n=${!#}; l=$(awk -v n="$n" '$1 == n' "$WALK_WORLD/accounts" 2>/dev/null | head -n 1)
+    [ -n "$l" ] || { echo "id: '$n': no such user" >&2; exit 1; }
+    set -- $l; echo "${3:-1000}"; exit 0
+fi
 exec /usr/bin/id "$@"
 EOF
 cat >"$B/getent" <<'GETEOF'
@@ -725,10 +740,11 @@ cat >"$S/connector" <<'CONEOF'
 # lines and taking the exit status WeaverWeb's own command does at
 # 4263a2dbd0f0c6e5cf81f029c1cb0d984fb375be, and request and adopt as its main has them at
 # 46cfbd5ed4b2802c579a5500a2a2b209e05fae1d. Every line is cited where it is printed.
-# The walk asks no setup command (the model moves at Weaver Web's Confirm, the
-# ruling of 2026-12-01), so this stand-in has none. The world chooses the outcome:
-# web/pair-outcomes (one per dial), web/agent, web/adopt-refuses, web/adopt-writes and
-# web/request-bad.
+# The walk asks one setup command, setup describe, at the agent's step (the operator's
+# ruling of 2026-12-22), in the shape WeaverWeb's main had at
+# a90b3854f7cf444df26093a9a3c5cc246f879d35, answered here beside the live link. It asks
+# no pull and no report. The world chooses the outcome: web/pair-outcomes (one per dial),
+# web/agent, web/adopt-refuses, web/adopt-writes, web/request-bad and web/describe (below).
 import json, os, sys
 w = os.environ["WALK_WORLD"]
 web = os.path.join(w, "web")
@@ -887,8 +903,89 @@ if cmd == "adopt":
         os.link(real, out)
     line("adopted", agent=a["agent"], agent_id=a["agent_id"], plane=plane); sys.exit(0)
 
+if cmd == "setup describe":
+    # src/link/box_commands.rs:534-595 at a90b3854: setup_link reads the config, then one
+    # outcome line and its status. web/describe holds one answer a line, "STATUS LINE",
+    # taken first to last, the last kept for every later ask. With no such file the
+    # answer is the confirmed choices (src/link/frames.rs:673-700).
+    cfg = opt("--config")
+    if not cfg or not adopted_config(cfg):
+        ended("usage", 2, "%s: not a config of admin-con's" % cfg)
+    answers = os.path.join(web, "describe")
+    if os.path.exists(answers):
+        rows = open(answers).read().splitlines()
+        if len(rows) > 1:
+            open(answers, "w").write("\n".join(rows[1:]) + "\n")
+        code, text = rows[0].split(" ", 1)
+        print(text, flush=True)
+        sys.exit(int(code))
+    # The answer holds a made-up SSH key, as Weaver Web's may: the walk reads it past.
+    line("described", agent=AGENT, agent_id=AGENT_ID, replacement=False, bytes=0,
+         ssh_keys=["ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMadeUpForTheTestsOnly0000000000000000000 someone@example"],
+         laying={"tuple": "dt-0123456789abcdef",
+                 "artifact": "models--ibm-granite--granite-3.3-8b-instruct/snapshots/"
+                             "0123456789abcdef0123456789abcdef01234567/model-bf16.gguf",
+                 "sha256": "5" * 64, "file_type": "bf16", "devices": [0],
+                 "context_capacity": 8192, "turn_context": "continuous"})
+    sys.exit(0)
+
 ended("usage", 2, "no such command")
 CONEOF
+cat >"$S/create-agent" <<'CAEOF'
+#!/bin/bash
+# stand-in create-agent.sh: its arguments and the account it runs as logged, then what the
+# world's file create names (made where it names nothing), each as WeaverAgent's
+# create-agent.sh ends (its exit trap's STANDS MADE line and its REFUSED lines):
+#   made       the config root made, its words on standard output, 0
+#   stopped    the config root made, then a later step failed: STANDS MADE on standard
+#              error, 1
+#   refused    nothing made: REFUSED on standard error, 1
+#   refused0   nothing made, and 0: words on standard output alone
+#   signal     the config root made, then killed by SIGKILL, 137
+#   noisy      the config root made, then 40 lines, a line of 600 bytes and one with control
+#              bytes on standard error, 1
+# What its standard input is goes to the world's create-stdin in every case.
+# The world's file create-stops-walk, where it stands, kills the walk that started it once
+# the config root is made, as a walk killed outright ends, and goes.
+echo "create-agent as=${WALK_AS:-root} $*" >>"$WALK_WORLD/calls"
+echo "settings of create-agent: WEAVER_ADMIN_CONFIG=${WEAVER_ADMIN_CONFIG-unset} WEAVER_STACK_RECORD=${WEAVER_STACK_RECORD-unset}" >>"$WALK_WORLD/calls"
+root=$WALK_WORLD/root/etc/weaver/admin/$1
+readlink /proc/$$/fd/0 >"$WALK_WORLD/create-stdin"
+case $(cat "$WALK_WORLD/create" 2>/dev/null || echo made) in
+made) mkdir -p "$root"; echo "plan   the agent $1"; echo "Made $1." ;;
+stopped) mkdir -p "$root"; echo "made the accounts"
+    echo "FAILED: systemctl exited 1" >&2
+    echo "STANDS MADE: $1 was admitted before this run stopped, and needs no take-down. Finish by hand: systemctl restart weaver-admin.service" >&2; exit 1 ;;
+refused) echo "REFUSED: --context-capacity 2048 is below the max-tokens-per-turn of 4096" >&2; exit 1 ;;
+refused0) echo "nothing to do" ;;
+signal) mkdir -p "$root"; echo "made the accounts"; kill -KILL $$ ;;
+noisy) mkdir -p "$root"; for i in $(seq 1 40); do echo "step $i failed" >&2; done
+    printf 'x%.0s' $(seq 1 600) >&2; echo >&2; printf '\t\033[31mred\n' >&2; exit 1 ;;
+esac
+# Root's walk runs it as its own child, so the walk is its parent.
+if [ -e "$WALK_WORLD/create-stops-walk" ]; then rm -f "$WALK_WORLD/create-stops-walk"; kill -KILL "$PPID"; fi
+CAEOF
+cat >"$S/admin" <<'ADEOF'
+#!/bin/bash
+# stand-in weaver-admin VERB AGENT: its call logged with the account, what it reads and
+# the base setting it was given, then for validate what the world's file validate holds,
+# one answer a line, "STATUS LINE", taken first to last, the last kept for every later
+# ask. With no such file it answers as WeaverAgent's weaver-admin answers validate for a
+# new agent with no loop (weaver-admin-operator-contract section 8, version 8): the
+# refusal config_invalid naming loop, and 1. A line of standard error goes with it, as
+# admin writes a refusal's reason there.
+fd0=$(readlink /proc/$$/fd/0); [ -t 0 ] && fd0=tty
+echo "weaver-admin as=${WALK_AS:-root} $* stdin=$fd0 WEAVER_ADMIN_CONFIG=${WEAVER_ADMIN_CONFIG-unset}" >>"$WALK_WORLD/calls"
+[ "$1" = validate ] && [ $# = 2 ] || { echo '{"kind":"malformed"}'; exit 1; }
+f=$WALK_WORLD/validate
+if [ -f "$f" ]; then
+    row=$(head -n 1 -- "$f"); [ "$(wc -l <"$f")" -le 1 ] || sed -i 1d "$f"
+    printf '%s\n' "${row#* }"; exit "${row%% *}"
+fi
+echo "weaver-admin: $2 holds no loop" >&2
+echo '{"kind":"config_invalid","field":"loop"}'; exit 1
+ADEOF
+chmod 0755 "$S/create-agent" "$S/admin"
 cat >"$S/survey" <<'SURVEOF'
 #!/usr/bin/python3 -I
 # stand-in weaver-survey: weaver-survey/2 as WeaverTools' draft pull request 57 has it
@@ -928,7 +1025,13 @@ if os.path.exists(os.path.join(w, "survey-print")):
     sys.stdout.write(rd("survey-print") + "\n"); sys.exit(0)
 if os.path.exists(os.path.join(w, "survey-fails")):
     fail("findmnt at %s exited 2" % given["--models-at"])
-mounts = dict(l.split("\t") for l in rd("mounts").splitlines() if l)
+# A mount's line is its place, its UUID and, where the walk gave any, its options.
+mounts, quotas = {}, {}
+for l in rd("mounts").splitlines():
+    f = l.split("\t")
+    if len(f) >= 2:
+        mounts[f[0]] = f[1]
+        quotas[f[0]] = "prjquota" in (f[2].split(",") if len(f) > 2 else [])
 drives = []
 for role, place in (("state", given["--state-at"]), ("models", given["--models-at"])):
     u = mounts.get(R + place)
@@ -938,7 +1041,7 @@ for role, place in (("state", given["--state-at"]), ("models", given["--models-a
     size = int(rd("disks/%s/size" % disk[0]))
     drives.append({"role": role, "mount_point": place, "mounted": True, "label": rd("disks/%s/label" % disk[0]),
                    "filesystem": "ext4", "bytes": size, "free_bytes": int(rd("disks/%s/avail" % disk[0], str(size))),
-                   "project_quota": False})
+                   "project_quota": quotas.get(R + place, False)})
 # Each address must be listed with global scope and its prefix length on a card that is up.
 cards, card, net = {}, None, {}
 for l in rd("net").splitlines():
@@ -1006,9 +1109,16 @@ world() {
         mkdir -p "$w/units"; : >"$w/units/$u.enabled"; : >"$w/units/$u.active"
     done
     mkdir -p "$w/root/etc/weaver/stack" "$w/root/opt/weaver/bin"
-    for b in worker weaver-spu weaver-gate weaver-admin weaver-state; do printf '#!/bin/sh\nexit 0\n' >"$w/root/opt/weaver/bin/$b"; chmod 0755 "$w/root/opt/weaver/bin/$b"; done
+    for b in worker weaver-spu weaver-gate weaver-state; do printf '#!/bin/sh\nexit 0\n' >"$w/root/opt/weaver/bin/$b"; chmod 0755 "$w/root/opt/weaver/bin/$b"; done
+    cp "$S/admin" "$w/root/opt/weaver/bin/weaver-admin"
     echo /opt/weaver/bin/worker >"$w/root/etc/weaver/stack/worker-binary"; echo /opt/weaver/bin/weaver-spu >"$w/root/etc/weaver/stack/spu-binary"
     echo /opt/weaver/bin/weaver-gate >"$w/root/etc/weaver/stack/gate-binary"; echo /run >"$w/root/etc/weaver/stack/coordination-root"
+    # The deploy copy under the stack's prefix, as install-carry.sh lays it, with a
+    # stand-in create-agent.sh and the three files it sources, and the install's default
+    # agent-directory, which the walk moves to the state disk's place.
+    echo /opt/weaver >"$w/root/etc/weaver/stack/prefix"; echo /var/lib/weaver-agent >"$w/root/etc/weaver/stack/agent-directory"
+    mkdir -p "$w/root/opt/weaver/deploy"; cp "$S/create-agent" "$w/root/opt/weaver/deploy/create-agent.sh"
+    for f in retired-python.sh admin-service.sh account-drop.sh; do printf '# %s, as the deploy copy carries it\n' "$f" >"$w/root/opt/weaver/deploy/$f"; done
     mkdir -p "$w/root/etc/weaver-appliance"; echo "appliance.version = 1.0" >"$w/root/etc/weaver-appliance/stamp"
     mkdir -p "$w/root/usr/lib64"; echo "a library" >"$w/root/usr/lib64/libweaver-model.so.1"
     echo "/opt/weaver/bin/weaver-spu /usr/lib64/libweaver-model.so.1" >"$w/libs"
@@ -1020,7 +1130,7 @@ world() {
         echo "the library $l" >"$w/root/opt/weaver/lib/$l.0.1"; ln -s "$l.0.1" "$w/root/opt/weaver/lib/$l"
         echo "/opt/weaver/bin/weaver-spu via /opt/weaver/lib/$l" >>"$w/libs"
     done
-    printf 'weaver-gatecon\nweaver-admincon\nweaver-admin\nweaver-pair\nnobody\n' >"$w/accounts"
+    printf 'weaver-gatecon\nweaver-admincon\nweaver-admin\nweaver-pair\nnobody\nweaver 1000 1000 /bin/bash\n' >"$w/accounts"
     chmod 0755 "$w/root/etc/weaver-web" "$w/root/etc/weaver-web/pairing" "$w/root/etc/weaver-web/connectors" "$w/root/etc/weaver-web/pairing/exchange"
     chmod 0700 "$w/root/etc/weaver-web/pairing/gate" "$w/root/etc/weaver-web/pairing/admin"
     printf '%s 981\n%s 983\n' "$w/root/etc/weaver-web/pairing/gate" "$w/root/etc/weaver-web/pairing/exchange" >"$w/owners"
@@ -1080,6 +1190,8 @@ lacks() { # lacks DESC CASE REGEX: the transcript does not hold REGEX
     if grep -qE -- "$3" "$T/$2.txt"; then bad "$1: /$3/ found"; else ok "$1"; fi
 }
 calls() { grep -c "^$2" "$S/w/$1/calls" 2>/dev/null || true; }
+# before_agent WORLD: the world's calls before create-agent.sh ran, all of them where it did not
+before_agent() { awk '/^create-agent / { exit } { print }' "$S/w/$1/calls"; }
 rc_of() { "$@"; echo $?; }
 # block DESC CASE AFTER LINE...: the lines that follow the line matching AFTER, past one
 # blank line, are exactly LINE..., in order
@@ -1130,8 +1242,15 @@ want "the clean pass runs from start to end" clean-pass 0 "$rc" \
     '^In Weaver Web, pick the agent.s model and press Confirm\.$' \
     '^The model then moves onto the models disk at /mnt/weaver/models over the management link\. Weaver Web shows its progress, and says when it is done\.$' \
     '^If Weaver Web says the move failed or ended, press Confirm there again, and it resumes\.$' \
-    '^The weaver-admin service is running, and the management link is up through it, so the model moves at Confirm in Weaver Web\.$' \
-    '^Setting up the agent.s loop is not part of this version of setup\.$'
+    '^Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed\.$' \
+    '^Weaver Web confirmed the agent.s setup\.$' '^The agent.s folder goes on the state disk, at /mnt/weaver/state\.$' \
+    '^create-agent\.sh runs as weaver, and asks for that account.s password through sudo where sudo needs it\.$' \
+    '^create-agent\.sh ended with 0\. Its last words:$' '^  Made first\.$' \
+    '^Setup starts the management link again, now that the agent stands\.$' \
+    '^Setup asked weaver-admin to validate the agent first\. It answers config_invalid, naming loop: the agent has no loop yet\.$' \
+    '^A new agent answers so\. Its state and its loop come from Weaver Web.s pages\.$' '^The agent first is set up\.$' \
+    '^The agent.s folder is under /mnt/weaver/state, and the management link is up through the weaver-admin service\.$' \
+    '^The agent.s state and its loop come from Weaver Web.s pages\. Setup brings neither, and loads nothing\.$'
 lacks "Done: the walk says nothing of SSH's passwords or keys, since the appliance ships with SSH off" clean-pass 'ssh-copy-id|Password login|sshd'
 lacks "  and no longer says the link only holds its certificate" clean-pass 'holds its certificate'
 ! grep -q 'sshd' "$S/w/clean/calls" && [ -z "$(grep '^systemctl ' "$S/w/clean/calls" | grep -vE -- ' -- (weaver-web-admin-con@first\.service|weaver-admin\.socket|weaver-admin\.service|weaver-admin\.socket weaver-admin\.service)$')" ] \
@@ -1176,16 +1295,26 @@ c=$(grep -n '^Setup calls Weaver Web at ' "$T/clean-pass.txt" | head -n 1 | cut 
 [ -n "$a" ] && [ -n "$b" ] && [ -n "$c" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ] \
     && ok "W7: Weaver Web's address is asked first, then the name, then the call" || bad "W7: Weaver Web's address is asked first, then the name, then the call ($a $b $c)"
 order=$(grep -nE '^== .* ==$' "$T/clean-pass.txt" | cut -d: -f2- | tr '\n' '|')
-[ "$order" = "== This machine ==|== The network ==|== The disks ==|== Where the disks are mounted ==|== The disks are ready ==|== The survey ==|== This machine's key ==|== Pairing with Weaver Web ==|== After pairing ==|== The model ==|== Done ==|" ] \
+[ "$order" = "== This machine ==|== The network ==|== The disks ==|== Where the disks are mounted ==|== The disks are ready ==|== The survey ==|== This machine's key ==|== Pairing with Weaver Web ==|== After pairing ==|== The model ==|== The agent ==|== Done ==|" ] \
     && ok "the steps come in the order the person meets them" || bad "the steps' order: $order"
 F=$S/w/clean/root/etc/fstab
-grep -qx 'UUID=0000aaaa-0000-4000-8000-[0-9a-f]* /mnt/weaver/state auto defaults,nofail 0 2' "$F" \
+grep -qx 'UUID=0000aaaa-0000-4000-8000-[0-9a-f]* /mnt/weaver/state auto defaults,nofail,prjquota 0 2' "$F" \
     && grep -qx 'UUID=0000aaaa-0000-4000-8000-[0-9a-f]* /mnt/weaver/models auto defaults,nofail 0 2' "$F" \
     && grep -qx 'UUID=1111 / xfs defaults 0 0' "$F" \
-    && ok "fstab: both disks by UUID with nofail, and the system's own line kept" || { bad "fstab lines (nofail)"; sed 's/^/      | /' "$F"; }
-[ "$(calls clean mkfs.ext4)" = 2 ] && grep -q 'mkfs.ext4 -q -F -L weaver-state -- /dev/sdb' "$S/w/clean/calls" \
-    && grep -q 'mkfs.ext4 -q -F -L weaver-models -- /dev/sdc' "$S/w/clean/calls" \
-    && ok "two disks formatted, each with its label" || bad "the formatting calls"
+    && ok "fstab: both disks by UUID with nofail, the state disk setup formatted with prjquota, and the system's own line kept" || { bad "fstab lines (nofail)"; sed 's/^/      | /' "$F"; }
+# The state disk the walk formats carries project quotas, and it alone (the operator's
+# approval of 2026-12-24): its format, its record, its mount now and its line in fstab.
+[ "$(calls clean mkfs.ext4)" = 2 ] && grep -qx 'mkfs.ext4 -q -F -O quota,project -L weaver-state -- /dev/sdb' "$S/w/clean/calls" \
+    && grep -qx 'mkfs.ext4 -q -F -L weaver-models -- /dev/sdc' "$S/w/clean/calls" \
+    && ok "two disks formatted, each with its label, the state disk alone with project quotas" || bad "the formatting calls: $(grep '^mkfs' "$S/w/clean/calls" | tr '\n' '|')"
+grep -qx "mount -o prjquota -- UUID=$(cat "$S/w/clean/disks/sdb/uuid") $S/w/clean/root/mnt/weaver/state" "$S/w/clean/calls" \
+    && grep -qx "mount -- UUID=$(cat "$S/w/clean/disks/sdc/uuid") $S/w/clean/root/mnt/weaver/models" "$S/w/clean/calls" \
+    && ok "  and the state disk is mounted with project quotas at once, the models disk as before" || bad "the mount calls: $(grep '^mount' "$S/w/clean/calls" | tr '\n' '|')"
+grep -qx 'quota=project' "$S/w/clean/root/var/lib/weaver-setup/disk-state" && ! grep -q '^quota=' "$S/w/clean/root/var/lib/weaver-setup/disk-models" \
+    && ok "  and the state disk's record says so, and the models disk's does not" || bad "the disks' records of project quotas: $(tr '\n' ' ' <"$S/w/clean/root/var/lib/weaver-setup/disk-state")"
+[ "$(python3 -I -c 'import json, sys; print([(d["role"], d["project_quota"]) for d in json.load(open(sys.argv[1]))["drives"]])' "$S/w/clean/root/etc/weaver/survey.json" 2>&1)" = "[('state', True), ('models', False)]" ] \
+    && ok "  and the survey reads project_quota true for the state drive, false for the models drive" || bad "the survey's project_quota"
+lacks "  and the walk says nothing of the runner's tools where the state disk has project quotas" clean-pass 'project quotas|runner'
 [ -d "$S/w/clean/root/mnt/weaver/state" ] && [ -d "$S/w/clean/root/mnt/weaver/models" ] && [ "$(wc -l <"$S/w/clean/mounts")" = 2 ] \
     && ok "both places made under the scratch root and mounted" || bad "the places or mounts"
 grep -qx 'state=/mnt/weaver/state' "$S/w/clean/root/var/lib/weaver-setup/directories" && grep -qx 'models=/mnt/weaver/models' "$S/w/clean/root/var/lib/weaver-setup/directories" \
@@ -1197,12 +1326,30 @@ grep -qx 'state=/mnt/weaver/state' "$S/w/clean/root/var/lib/weaver-setup/directo
 # the same machine again: the result stands, so nothing is asked and nothing changes
 world clean2
 rc=$(rc_of walk root clean2 rerun-first "A first run whose answers end at the pairing." < <(printf %s "$NETY"$'2\nsdb\n3\nerase\nsdc\n\n\n'))
+cp "$S/w/clean2/root/etc/fstab" "$S/clean2-fstab"; n=$(calls clean2 mount)
 rc=$(rc_of walk root clean2 rerun-done "The walk run again on a machine whose disks are set up, not yet paired: the cards confirmed again." < <(printf %s "$NETY"))
 want "a run on a machine whose disks are set up says so and goes on to the pairing" rerun-done 1 "$rc" 'The disks were set up before' \
     '^Which plane does enp1s0 serve\? Type management, data or both, or press Enter for management, as set before: management$' \
     '^The two planes are on separate cards and networks, as recommended\.$' "Type its address on the management network"
 lacks "  and asks for no disk" rerun-done 'Which disk is'
 [ "$(calls clean2 mkfs.ext4)" = 2 ] && ok "  and formats nothing more" || bad "a set-up machine was formatted again"
+grep -q 'defaults,nofail,prjquota 0 2$' "$S/clean2-fstab" && cmp -s "$S/clean2-fstab" "$S/w/clean2/root/etc/fstab" && [ "$(calls clean2 mount)" = "$n" ] \
+    && ok "  and the state disk's line with prjquota is matched as it stands: fstab is not written again, and nothing is mounted" || bad "a set-up machine's fstab or mounts changed on a rerun"
+lacks "  and says nothing of the runner's tools" rerun-done 'project quotas|runner'
+# The same machine as the setup before project quotas left it: the state disk's line and
+# record without them. The line is matched as that setup wrote it. Nothing is written,
+# formatted or mounted again, and the walk says what the machine lacks.
+sed -i 's/defaults,nofail,prjquota 0 2$/defaults,nofail 0 2/' "$S/w/clean2/root/etc/fstab"; sed -i '/^quota=/d' "$S/w/clean2/root/var/lib/weaver-setup/disk-state"
+cut -f1,2 "$S/w/clean2/mounts" >"$S/w/clean2/mounts.new"; mv "$S/w/clean2/mounts.new" "$S/w/clean2/mounts"
+rm -f "$S/w/clean2/disks/sdb/project"; cp "$S/w/clean2/root/etc/fstab" "$S/clean2-fstab"
+rc=$(rc_of walk root clean2 rerun-earlier-setup "The walk run again on a machine an earlier setup made, whose state disk has no project quotas." < <(printf %s "$NETY"))
+want "a machine an earlier setup made, its state disk without project quotas, is found set up and told what it lacks" rerun-earlier-setup 1 "$rc" 'The disks were set up before' \
+    '^State here has no project quotas: setup gives them only to a state disk it formats\.$' \
+    "^So this machine's agents cannot use the runner's tools\\. Setup goes on\\.\$" "Type its address on the management network"
+lacks "  and asks for no disk and no place" rerun-earlier-setup 'Which disk is|will be mounted at'
+cmp -s "$S/clean2-fstab" "$S/w/clean2/root/etc/fstab" && [ "$(calls clean2 mount)" = "$n" ] && [ "$(calls clean2 mkfs.ext4)" = 2 ] \
+    && ! grep -q '^quota=' "$S/w/clean2/root/var/lib/weaver-setup/disk-state" \
+    && ok "  and its line is left as that setup wrote it: nothing is written, formatted or mounted" || bad "a machine an earlier setup made was changed on a rerun"
 # The console's level at an SSH login, after a walk that stops, and after a termination.
 # An SSH login's terminal receives no kernel message, so its walk leaves the level alone.
 world kq1; echo /dev/pts/0 >"$S/w/kq1/tty"; printk kq1
@@ -1309,6 +1456,9 @@ lacks "  and asks for no disk" resumed-at-places 'Which disk is'
 # ---------------------------------------------------------------- W9: the second run
 world paired; mkdir -p "$S/w/paired/root/var/lib/weaver-setup"
 printf 'console=weaver-web.example:7443\nagent=first\nsince=2027-01-05\n' >"$S/w/paired/root/var/lib/weaver-setup/paired"
+# Its agent was set up before, so each second run here says so in one line. The agent's
+# step on a second run has its own worlds (the agent, at Confirm, below).
+printf 'confirmed=dt-0123456789abcdef\nexit=0\noutcome=made\nvalidate=loop\nsince=2027-01-05\n' >"$S/w/paired/root/var/lib/weaver-setup/made"
 # the records the survey needs, so it would write a file here if the walk let it
 printf 'state=/mnt/weaver/state\nmodels=/mnt/weaver/models\n' >"$S/w/paired/root/var/lib/weaver-setup/directories"
 printf '%s\n' management=192.0.2.10/24 management_card=enp1s0 data=198.51.100.10/24 data_card=enp2s0 layout=separate separable=yes \
@@ -1681,8 +1831,14 @@ want "W4: with no spare disk, both uses go in folders on the system's own disk" 
 [ "$(calls wfp mkfs)" = 0 ] && [ "$(calls wfp wipefs)" = 0 ] && fstab_of wfp | grep -qxF '/srv/weaver-state /mnt/weaver/state none bind,nofail 0 0' \
     && ok "  and nothing is erased, and both binds are in fstab" || bad "W4: no-disk's fstab: $(fstab_of wfp | tr '\n' '|')"
 [ "$(stat -c %a "$S/w/wfp/root/srv/weaver-state")" = 755 ] && ok "  and the state folder is 0755, as the models step leaves it alone" || bad "W4: the state folder's mode: $(stat -c %a "$S/w/wfp/root/srv/weaver-state")"
+want "W4: state in a folder on the system's own disk is told once that it has no project quotas" no-disk 1 "$rc" \
+    '^State here has no project quotas: setup gives them only to a state disk it formats\.$' \
+    "^So this machine's agents cannot use the runner's tools\\. Setup goes on\\.\$" "Type its address on the management network"
+[ "$(grep -c '^State here has no project quotas' "$T/no-disk.txt")" = 1 ] && ok "  and says it once" || bad "W4: the count of the folder's line on project quotas"
 rc=$(rc_of walk root wfp no-disk-again "The walk again, after both folders are mounted: the cards confirmed again." < <(printf %s "$NETY"))
 want "W4: a walk resumed after the folders finds them set up" no-disk-again 1 "$rc" '^The disks were set up before\. State is at /mnt/weaver/state, the models at /mnt/weaver/models\.$'
+block "  and says again, after that line, that state has no project quotas" no-disk-again '^The disks were set up before\.' \
+    'State here has no project quotas: setup gives them only to a state disk it formats.' "So this machine's agents cannot use the runner's tools. Setup goes on."
 [ "$(calls wfp 'mount --bind')" = 2 ] && ok "  and binds nothing again" || bad "W4: the folders were bound again: $(calls wfp 'mount --bind')"
 world wfq; rm -rf "$S/w/wfq/disks/sdb" "$S/w/wfq/disks/sdc"; echo $((5 * GIB)) >"$S/w/wfq/system-avail"
 rc=$(rc_of walk root wfq state-folder-small "State in a folder on a system disk with 5 GiB free: warned, and passed." < <(printf %s "$NETY"$'1\ngo on\nfolder\n'))
@@ -1830,9 +1986,20 @@ rc=$(rc_of walk root w4g refused-keep-no-folder "The person keeps a filled disk 
 want "W4: a kept state disk without an agent's folder is refused" refused-keep-no-folder 1 "$rc" 'holds no agent.s folder, so it cannot be kept'
 [ ! -L "$S/w/w4g/root/var/lib/weaver-setup/look" ] && ok "  and its look is unmounted" || bad "the look was left mounted"
 world w4h; mkdir -p "$S/w/w4h/disks/sdc/content/first/weaver-first"
-rc=$(rc_of walk root w4h kept-state-disk "The person keeps a state disk that holds an agent's folder; then no answer." < <(printf %s "$NETY"$'3\nkeep\n'))
-want "W4: a kept state disk with an agent's folder is kept, not formatted" kept-state-disk 1 "$rc" 'The state disk is kept as it is'
-[ "$(calls w4h mkfs)" = 0 ] && ok "  and not formatted" || bad "a kept disk was formatted"
+rc=$(rc_of walk root w4h kept-state-disk "The person keeps a state disk that holds an agent's folder, then formats the models disk; no answer at the pairing." < <(printf %s "$NETY"$'3\nkeep\n2\nsdb\n\n\n'))
+want "W4: a kept state disk with an agent's folder is kept, not formatted" kept-state-disk 1 "$rc" 'The state disk is kept as it is' \
+    '^The state disk is mounted at /mnt/weaver/state\.$' "Type its address on the management network"
+! grep -q '^mkfs.ext4 .* /dev/sdc$' "$S/w/w4h/calls" && [ "$(calls w4h mkfs.ext4)" = 1 ] && ok "  and not formatted" || bad "a kept disk was formatted"
+# A kept disk is never altered: its line and its mount are as before, with no project
+# quotas, whatever the disk holds, and the walk says once what the machine lacks.
+want "W4: a kept state disk is told once that it has no project quotas, and the walk goes on" kept-state-disk 1 "$rc" \
+    '^State here has no project quotas: setup gives them only to a state disk it formats\.$' \
+    "^So this machine's agents cannot use the runner's tools\\. Setup goes on\\.\$"
+[ "$(grep -c '^State here has no project quotas' "$T/kept-state-disk.txt")" = 1 ] && ok "  and says it once" || bad "W4: the count of the line on project quotas: $(grep -c '^State here has no project quotas' "$T/kept-state-disk.txt")"
+grep -qx 'UUID=2222cccc-0000-4000-8000-000000000002 /mnt/weaver/state auto defaults,nofail 0 2' "$S/w/w4h/root/etc/fstab" \
+    && grep -qx "mount -- UUID=2222cccc-0000-4000-8000-000000000002 $S/w/w4h/root/mnt/weaver/state" "$S/w/w4h/calls" \
+    && ! grep -q '^quota=' "$S/w/w4h/root/var/lib/weaver-setup/disk-state" \
+    && ok "  and the kept disk's line and mount hold no prjquota" || bad "W4: a kept state disk's line or mount: $(grep 'weaver/state' "$S/w/w4h/root/etc/fstab")"
 world w4o; echo $((320 * GIB)) >"$S/w/w4o/disks/sdc/avail"
 rc=$(rc_of walk root w4o kept-models-disk "The person keeps a filled ext4 disk as the models disk; its free space is shown." < <(printf %s "$NETY"$'2\nsdb\n3\nkeep\n\n\n'))
 want "W4: a kept models disk shows its free space beside its size" kept-models-disk 1 "$rc" "Type its address on the management network" 'The models disk is kept as it is' '^It holds 500 GiB, with 320 GiB free\.$'
@@ -2020,7 +2187,7 @@ C=$S/w/clean
 grep -q '^admin-con pair as=weaver-pair ' "$C/calls" \
     && grep -qx "admin-con adopt as=weaver-pair --request $C/$EX/exchange/admin.req --answer $C/$EX/exchange/answer --key-file /etc/weaver-web/connectors/first/admin/admin-con.key --out $C/$EX/exchange/admin-con.toml" "$C/calls" \
     && ok "W7: pair runs as weaver-pair, and the adopt too, which reads no key file, naming the key at its place" || bad "W7: the commands' accounts: $(grep 'admin-con adopt' "$C/calls")"
-[ "$(grep -c 'as=root' "$C/calls")" = 1 ] && ok "  and no box command but request runs as root" || bad "a box command ran as root"
+[ "$(grep -cE '^(gate-con|admin-con) .* as=root ' "$C/calls")" = 1 ] && ok "  and no box command but request runs as root" || bad "a box command ran as root"
 ! grep -q 'setup report' "$C/calls" && ok "W7: no report is sent after the pairing" || bad "W7: a report sent after the pairing"
 n_pair=$(grep -c '^as nobody: python3 -I .*/read-lines.py pair$' "$C/calls"); n_adopt=$(grep -c '^as nobody: python3 -I .*/read-lines.py adopt ' "$C/calls")
 # One pair line is read at the start, by the start check, before any disk is touched.
@@ -2028,11 +2195,18 @@ n_pair=$(grep -c '^as nobody: python3 -I .*/read-lines.py pair$' "$C/calls"); n_
 # No process without privilege holds the terminal root types at: each leads a session of
 # its own, the survey and the connectors read /dev/null, and read-lines.py reads what it
 # is handed, never a terminal.
-io=$(awk '$4 != "leader" || $3 == "tty" || ($2 != "python3" && $3 != "/dev/null")' "$C/as-io")
+# create-agent.sh, run as the person through sudo's walk, is no such command: it asks sudo
+# for each root step, so it keeps the person's terminal for sudo's question, and it keeps
+# the walk's lock while it runs. It still reads /dev/null.
+io=$(awk '$2 == "create-agent.sh" { next } $4 != "leader" || $3 == "tty" || ($2 != "python3" && $3 != "/dev/null")' "$C/as-io")
 [ -s "$C/as-io" ] && [ -z "$io" ] && grep -q '^weaver-pair admin-con /dev/null leader$' "$C/as-io" && grep -q '^nobody python3 pipe leader$' "$C/as-io" \
+    && grep -q '^weaver-admincon admin-con /dev/null leader$' "$C/as-io" \
     && ok "W7: every command run without privilege leads a session of its own, and reads no terminal" \
     || { bad "W7: a command without privilege kept the terminal or read it:"; sed 's/^/      | /' <<<"${io:-$(head -n 3 "$C/as-io" 2>&1)}"; }
-[ ! -e "$C/as-fd9" ] && ok "W7: no command run without privilege holds the walk's lock" || bad "W7: commands without privilege hold the walk's lock: $(sort -u "$C/as-fd9" | tr '\n' '|')"
+[ "$(grep -c ' create-agent.sh ' "$C/as-io")" = 1 ] && grep -qx 'weaver create-agent.sh /dev/null no-session' "$C/as-io" \
+    && ok "  and create-agent.sh, run as the person, reads /dev/null and keeps the person's session, for sudo's question" || bad "create-agent.sh's session and input: $(grep ' create-agent.sh ' "$C/as-io")"
+[ "$(sort -u "$C/as-fd9" 2>/dev/null)" = 'weaver create-agent.sh' ] && ok "W7: no command run without privilege holds the walk's lock, and create-agent.sh holds it while it runs" \
+    || bad "W7: commands without privilege hold the walk's lock: $(sort -u "$C/as-fd9" 2>/dev/null | tr '\n' '|')"
 SF=$C/root/etc/weaver/survey.json
 [ "$(grep -c '^as nobody: weaver-survey ' "$C/calls")" = 1 ] \
     && grep -qx 'as nobody: weaver-survey --stage pairing --state-at /mnt/weaver/state --models-at /mnt/weaver/models --management 192.0.2.10/24 --data 198.51.100.10/24 --planes separate' "$C/calls" \
@@ -2053,8 +2227,10 @@ grep -qE '^as nobody: python3 -I .*/read-lines.py manifest ' "$C/calls" && grep 
 grep -qx 'dialed weaver-web.example:7443 box appliance-one from 192.0.2.10 outcome paired' "$C/calls" \
     && ok "W7: pair calls the address and port pasted, from the management plane's address, with the box's name typed" || bad "W7: the call's address, source or box"
 order=$(grep -nE '^admin-con (pair|adopt|setup) ' "$C/calls" | cut -d' ' -f1-3 | cut -d: -f2 | tr '\n' '|')
-[ "$order" = "admin-con pair as=weaver-pair|admin-con adopt as=weaver-pair|" ] \
-    && ok "W7: the adopt runs only after paired, and no setup ask follows" || bad "W7: the calls after paired: $order"
+n1=$(grep -n '^admin-con setup describe ' "$C/calls" | cut -d: -f1); n2=$(grep -n "^journalctl " "$C/calls" | head -n 1 | cut -d: -f1)
+[ "$order" = "admin-con pair as=weaver-pair|admin-con adopt as=weaver-pair|admin-con setup describe|" ] \
+    && [ "$(grep -E '^admin-con setup ' "$C/calls" | cut -d' ' -f4)" = as=weaver-admincon ] && [ -n "$n2" ] && [ "$n1" -gt "$n2" ] \
+    && ok "W7: the adopt runs only after paired, then one setup describe, as weaver-admincon, after the link's admission is read" || bad "W7: the calls after paired: $order ($n1 $n2)"
 AF=$C/root/etc/weaver-web/connectors/first/admin
 [ ! -e "$C/$EX/admin/admin-con.key" ] && [ -f "$AF/admin-con.key" ] && [ "$(stat -c %a "$AF/admin-con.key")" = 640 ] \
     && ok "W7: admin-con's key moves by rename into its folder in the agent's, and keeps its mode, 0640" || bad "W7: the key's move"
@@ -2080,8 +2256,8 @@ n2=$(grep -n '^admin-con ' "$C/calls" | head -n 1 | cut -d: -f1)
     && ! grep -q "^chown [^ ]* -- $C/root/mnt/weaver/state\$" "$C/calls" \
     && ok "W5: the models disk is handed to weaver-admincon, 0755, right after its mount, before any admin-con call, and the state disk is not" \
     || bad "W5: the models disk's hand-over: mount $n0, chown $n1, admin-con $n2, mode $(stat -L -c %a "$C/root/mnt/weaver/models")"
-[ ! -e "$C/root/root/.ssh" ] && ! grep -q 'setup describe' "$C/calls" \
-    && ok "W7: root's SSH keys are not written, and Weaver Web's keys are not asked for (72 x)" || bad "W7: root's SSH keys were written or asked for"
+[ ! -e "$C/root/root/.ssh" ] && [ -z "$(grep -rlF 'MadeUpForTheTestsOnly' "$C/root/root" "$C/root/etc" "$C/root/var/lib/weaver-setup" 2>/dev/null)" ] \
+    && ok "W7: root's SSH keys are not written, and the keys Weaver Web's answer holds are read past (72 x)" || bad "W7: root's SSH keys were written"
 grep -qx 'agent=first' "$C/root/var/lib/weaver-setup/paired" && grep -qx 'console=weaver-web.example:7443' "$C/root/var/lib/weaver-setup/paired" \
     && ok "W7: the paired record is written last, naming the console and the agent" || bad "W7: the paired record"
 out=$(prompt clean); [ -z "$out" ] && ok "W0: after the clean pass the login shows no prompt" || bad "W0: a prompt after the clean pass"
@@ -2315,7 +2491,11 @@ grep -qxF 'CONNECTORS=$WEB/connectors' "$ROOT/walk/weaver-setup" && grep -qxF 'W
 U1='weaver-web-admin-con@first.service'
 # after WORLD PATTERN: the world's calls after the last one matching PATTERN
 after() { awk -v rx="$2" '{ l[NR] = $0 } $0 ~ rx { k = NR } END { for (i = k + 1; i <= NR; i++) print l[i] }' "$S/w/$1/calls"; }
-lc=$(grep -nE "^admin-con adopt |^systemctl |^journalctl " "$C/calls" | cut -d' ' -f1-2 | cut -d: -f2 | uniq | tr '\n' '|')
+# link_step WORLD: the world's calls after the pairing's start of the link, before the
+# agent's step asks Weaver Web, all that follow where it did not. The last of them are
+# the short waits of the ask's own start (as), which are no look at the link.
+link_step() { awk -v rx="^systemctl restart -- $U1\$" '/^admin-con setup describe / { exit } f { print } $0 ~ rx { f = 1 }' "$S/w/$1/calls"; }
+lc=$(before_agent clean | grep -nE "^admin-con adopt |^systemctl |^journalctl " | cut -d' ' -f1-2 | cut -d: -f2 | uniq | tr '\n' '|')
 [ "$lc" = "admin-con adopt|systemctl is-enabled|systemctl is-active|systemctl is-enabled|systemctl is-active|systemctl enable|systemctl restart|systemctl show|journalctl -a|" ] \
     && grep -qx "systemctl enable --quiet -- $U1" "$C/calls" && grep -qx "systemctl restart -- $U1" "$C/calls" \
     && grep -qx "systemctl is-active --quiet -- weaver-admin.service" "$C/calls" \
@@ -2323,7 +2503,7 @@ lc=$(grep -nE "^admin-con adopt |^systemctl |^journalctl " "$C/calls" | cut -d' 
 inv=$(sed -n 1p "$C/units/$U1.runs")
 grep -qx "journalctl -a -o cat --no-pager -n 200 _SYSTEMD_INVOCATION_ID=$inv" "$C/calls" \
     && ok "  and the admission is read with -a among the lines of the run standing, by its invocation" || bad "the journal read: $(grep '^journalctl' "$C/calls")"
-[ -z "$(after clean "^systemctl restart -- $U1\$" | grep '^sleep')" ] && ok "  and an admission at the first look waits no more" || bad "an admission at the first look waited"
+[ -n "$(link_step clean)" ] && [ -z "$(link_step clean | grep -x 'sleep 1')" ] && ok "  and an admission at the first look waits no more" || bad "an admission at the first look waited"
 n1=$(grep -n "^The management link to Weaver Web is up" "$T/clean-pass.txt" | head -n 1 | cut -d: -f1); n2=$(grep -n '^The survey of this machine, /etc/weaver/survey.json, reached' "$T/clean-pass.txt" | cut -d: -f1)
 [ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && ok "  and the link is said up before the survey's line and the end" || bad "the order of the link's line"
 world lk1; echo my-agent >"$S/w/lk1/web/agent"
@@ -2336,8 +2516,8 @@ grep -qx 'systemctl enable --quiet -- weaver-web-admin-con@my\\x2dagent.service'
 world lk2; mkdir -p "$S/w/lk2/link"; echo "late 3" >"$S/w/lk2/link/outcome"
 rc=$(rc_of walk root lk2 link-late "Weaver Web admits the link at the third look." < <(printf %s "$DISKS$PAIR"))
 want "W7: an admission that comes later in the bound is waited for" link-late 0 "$rc" '^The management link to Weaver Web is up: Weaver Web admitted it\.$' '== Done =='
-[ "$(after lk2 "^systemctl restart -- $U1\$" | grep -c '^sleep 1$')" = 2 ] && [ "$(after lk2 "^systemctl restart -- $U1\$" | grep -c '^systemctl show -p InvocationID --value')" = 3 ] \
-    && ok "  and it looks once a second, reading the run standing at each look" || bad "the waits: $(after lk2 "^systemctl restart" | tr '\n' '|')"
+[ "$(link_step lk2 | grep -c '^sleep 1$')" = 2 ] && [ "$(link_step lk2 | grep -c '^systemctl show -p InvocationID --value')" = 3 ] \
+    && ok "  and it looks once a second, reading the run standing at each look" || bad "the waits: $(link_step lk2 | tr '\n' '|')"
 world lk3; mkdir -p "$S/w/lk3/link"; echo silent >"$S/w/lk3/link/outcome"
 rc=$(rc_of walk root lk3 link-silent "Weaver Web never admits the link." < <(printf %s "$DISKS$PAIR"))
 want "W7: no admission within the bound is a refusal that says where its reason is" link-silent 1 "$rc" \
@@ -2350,11 +2530,14 @@ grep -q "no admission within 30 seconds. The last lines of $U1:" "$L3" && grep -
     && ok "  and link.log keeps the service's own last lines" || bad "link.log: $(cat "$L3" 2>/dev/null)"
 [ ! -e "$S/w/lk3/root/var/lib/weaver-setup/paired" ] && [ -e "$S/w/lk3/root/var/lib/weaver-setup/answered" ] \
     && ok "  and the machine is not recorded as paired" || bad "a link never admitted was recorded as paired"
+! grep -qE '^(admin-con setup |create-agent |weaver-admin )' "$S/w/lk3/calls" && [ ! -e "$S/w/lk3/root/var/lib/weaver-setup/making" ] \
+    && ok "  and a walk that stops before the machine is paired asks nothing about the agent and makes none" || bad "a walk that stopped before the machine was paired asked about the agent or made it"
 rm -f "$S/w/lk3/link/outcome"
 rc=$(rc_of walk root lk3 link-resumed "The walk again, once Weaver Web admits the link: it does the link's step again." < <(printf '\n'))
 want "W7: a walk started again after no admission does the step again" link-resumed 0 "$rc" 'Weaver Web paired this machine before, as the agent first' \
     '^The management link to Weaver Web is up: Weaver Web admitted it\.$' '== Done =='
-[ "$(grep -c "^systemctl restart -- $U1\$" "$S/w/lk3/calls")" = 2 ] && grep -qx 'agent=first' "$S/w/lk3/root/var/lib/weaver-setup/paired" \
+want "W7: a walk resumed after the pairing makes the agent, after the model's step" link-resumed 0 "$rc" '^== The model ==$' '^== The agent ==$' '^The agent first is set up\.$'
+[ "$(before_agent lk3 | grep -c "^systemctl restart -- $U1\$")" = 2 ] && grep -qx 'agent=first' "$S/w/lk3/root/var/lib/weaver-setup/paired" \
     && ok "  and starts the instance anew, then records the machine as paired" || bad "the resumed link step"
 world lk4; mkdir -p "$S/w/lk4/link" "$S/w/lk4/units" "$S/w/lk4/journal"; echo silent >"$S/w/lk4/link/outcome"
 echo 0123456789abcdef0123456789abcdef >"$S/w/lk4/units/$U1.runs"
@@ -2385,7 +2568,7 @@ want "W7: a unit of the weaver-admin service not enabled is enabled, one not run
     "^The weaver-admin service's unit, weaver-admin\.service, was not running\. Setup started it\.$" \
     '^The weaver-admin service is running\. The management link asks it on /run/weaver-admin\.sock\.$' '== Done =='
 lacks "  and a unit that runs is left as it is" service-started "weaver-admin\.socket, was not running"
-n1=$(grep -n '^systemctl start -- weaver-admin.service$' "$S/w/sv1/calls" | cut -d: -f1); n2=$(grep -n "^systemctl restart -- $U1\$" "$S/w/sv1/calls" | cut -d: -f1)
+n1=$(grep -n '^systemctl start -- weaver-admin.service$' "$S/w/sv1/calls" | cut -d: -f1); n2=$(grep -n "^systemctl restart -- $U1\$" "$S/w/sv1/calls" | head -n 1 | cut -d: -f1)
 [ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && ok "  and the service starts before admin-con's instance" || bad "the service's start and the link's: $n1 $n2"
 world sv2; rm -f "$S/w/sv2/units/weaver-admin.service.active"; mkdir -p "$S/w/sv2/service"; : >"$S/w/sv2/service/start-refuses"
 rc=$(rc_of walk root sv2 service-start-refused "systemd cannot start the weaver-admin service." < <(printf %s "$DISKS$PAIR"))
@@ -2460,13 +2643,15 @@ grep -q 'admin-con.toml: more than 64 KiB' "$S/w/cxbig/root/var/lib/weaver-setup
 # ---------------------------------------------------------------- the model, at Confirm
 # The model moves at Weaver Web's Confirm, over the live link (the ruling of
 # 2026-12-01). The walk neither stops the link nor asks admin-con anything for it: it says
-# so, after the link is admitted, and the link stands at its end.
-! grep -q '^admin-con setup ' "$C/calls" && ! grep -q "^systemctl stop -- $U1\$" "$C/calls" && [ -f "$C/units/$U1.active" ] \
-    && [ "$(grep -c "^systemctl \(start\|restart\) -- $U1\$" "$C/calls")" = 1 ] \
-    && ok "The model: the walk asks admin-con for no pull, never stops the link, starts it once, and the link stands at the end" \
+# so, after the link is admitted, and the link stands at its end. The agent's step asks
+# setup describe beside the live link, and starts the link again once the agent stands.
+! grep -qE '^admin-con setup (pull|status|report)' "$C/calls" && ! grep -q "^systemctl stop -- $U1\$" "$C/calls" && [ -f "$C/units/$U1.active" ] \
+    && [ "$(before_agent clean | grep -c "^systemctl \(start\|restart\) -- $U1\$")" = 1 ] \
+    && [ "$(after clean '^create-agent ' | grep -c "^systemctl \(start\|restart\) -- $U1\$")" = 1 ] \
+    && ok "The model: the walk asks admin-con for no pull, never stops the link, starts it once before the agent is made and once after, and the link stands at the end" \
     || bad "the model step's calls: $(grep -E "^(admin-con setup|systemctl (stop|start|restart) -- $U1)" "$C/calls" | tr '\n' '|')"
-n1=$(grep -n '^The management link to Weaver Web is up' "$T/clean-pass.txt" | tail -n 1 | cut -d: -f1)
 n2=$(grep -n '^== The model ==$' "$T/clean-pass.txt" | cut -d: -f1)
+n1=$(awk -v n="$n2" 'NR < n && /^The management link to Weaver Web is up/ { k = NR } END { print k }' "$T/clean-pass.txt")
 n3=$(grep -n '^If Weaver Web says the move failed or ended, press Confirm there again, and it resumes\.$' "$T/clean-pass.txt" | cut -d: -f1)
 n4=$(grep -n '^== Done ==$' "$T/clean-pass.txt" | cut -d: -f1)
 [ -n "$n1" ] && [ -n "$n2" ] && [ -n "$n3" ] && [ -n "$n4" ] && [ "$n1" -lt "$n2" ] && [ "$n2" -lt "$n3" ] && [ "$n3" -lt "$n4" ] \
@@ -2489,6 +2674,286 @@ world p15; sed -i '/weaver-pair/d' "$S/w/p15/accounts"; rm -f "$S/w/p15/root/opt
 rc=$(rc_of walk root p15 refused-parts-missing "The appliance file lacks an account and a command the pairing and the loop's install need." </dev/null)
 want "W1: an appliance file without the pairing's parts does not start" refused-parts-missing 2 "$rc" 'It lacks:' 'the account weaver-pair' '/opt/weaver-web/bin/gate-con'
 lacks "  and nothing runs" refused-parts-missing '== The network =='
+
+# ---------------------------------------------------------------- the agent, at Confirm
+# The agent's step (the operator's ruling of 2026-12-22): after the pairing and only then,
+# setup describe asked until Confirm stands, its answer checked, create-agent.sh run once
+# with --no-schema, the link started again, validate asked and shown, and the record made
+# written last. No report is sent. Each world below is a paired machine whose link's
+# service runs, met by a second run.
+agent_world() {
+    local w=$S/w/$1 v=$S/w/$1/root/var/lib/weaver-setup
+    world "$1"; mkdir -p "$v" "$w/root/etc/weaver-web/connectors/first/admin" "$w/root/mnt/weaver/models" "$w/root/mnt/weaver/state"
+    printf 'console=weaver-web.example:7443\nagent=first\nsince=2027-01-05\n' >"$v/paired"
+    printf 'state=/mnt/weaver/state\nmodels=/mnt/weaver/models\n' >"$v/directories"
+    printf '%s\n' management=192.0.2.10/24 management_card=enp1s0 data=198.51.100.10/24 data_card=enp2s0 layout=separate separable=yes >"$v/planes"
+    printf 'certificate = "c"\nkey_file = "/etc/weaver-web/connectors/first/admin/admin-con.key"\nadmin_socket = "/run/weaver-admin.sock"\n' \
+        >"$w/root/etc/weaver-web/connectors/first/admin/admin-con.toml"
+    : >"$w/units/$U1.enabled"; : >"$w/units/$U1.active"
+}
+V=/var/lib/weaver-setup
+DESC='{"event":"described","agent":"first","agent_id":"ag-0123456789abcdef","replacement":false,"bytes":0,"ssh_keys":[]'
+ARTIFACT=models--ibm-granite--granite-3.3-8b-instruct/snapshots/0123456789abcdef0123456789abcdef01234567/model-bf16.gguf
+CHOSEN='"laying":{"tuple":"dt-0123456789abcdef","artifact":"'$ARTIFACT'","sha256":"5555555555555555555555555555555555555555555555555555555555555555","file_type":"bf16","devices":[0],"context_capacity":8192,"turn_context":"continuous"}'
+D_NONE="0 $DESC,\"laying\":null}"; D_OK="0 $DESC,$CHOSEN}"
+ca_line() { grep '^create-agent ' "$S/w/$1/calls"; }
+# asked WORLD: how often the world's Weaver Web was asked, create-agent.sh run, the link
+# started again and validate asked, as "describe create restart validate"
+asked() {
+    echo "$(calls "$1" 'admin-con setup describe ') $(calls "$1" 'create-agent ') $(grep -c "^systemctl restart -- $U1\$" "$S/w/$1/calls") $(calls "$1" 'weaver-admin ')"
+}
+
+# The default: Confirm stands at the first ask, and create-agent.sh makes the agent, as root.
+agent_world ag1
+rc=$(rc_of walk root ag1 agent-made "Confirm stands, and root runs the walk." WEAVER_ADMIN_CONFIG=/elsewhere/admin WEAVER_STACK_RECORD=/elsewhere/stack </dev/null)
+want "The agent: Confirm standing, the agent is made, the link starts again, and validate's answer is shown" agent-made 0 "$rc" \
+    '^== The agent ==$' '^Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed\.$' \
+    '^Weaver Web confirmed the agent.s setup\.$' '^The agent.s folder goes on the state disk, at /mnt/weaver/state\.$' \
+    '^Setup runs create-agent\.sh, which makes the agent.s accounts and its folder\. This takes a minute\.$' \
+    '^create-agent\.sh ended with 0\. Its last words:$' '^  Made first\.$' \
+    '^Setup starts the management link again, now that the agent stands\.$' \
+    '^The agent first is set up\.$' '^Setup runs once on a paired machine, so it stops here\.$'
+block "The agent: validate's answer for a new agent is shown, with what it means" agent-made '^The management link to Weaver Web is up: Weaver Web admitted it\.$' \
+    'Setup asked weaver-admin to validate the agent first. It answers config_invalid, naming loop: the agent has no loop yet.' \
+    "A new agent answers so. Its state and its loop come from Weaver Web's pages." 'The agent first is set up.'
+block "The agent: the weaver-admin service is looked at before the link starts again" agent-made '^Setup starts the management link again, now that the agent stands\.$' \
+    'The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.' 'Setup waits up to 30 seconds for Weaver Web to admit the management link.'
+[ "$(ca_line ag1)" = "create-agent as=root first --artifact /mnt/weaver/models/$ARTIFACT --sha256 5555555555555555555555555555555555555555555555555555555555555555 --file-type bf16 --devices 0 --context-capacity 8192 --turn-context continuous --no-schema --connector-role operator --apply --root-operator" ] \
+    && ok "  and root's walk runs create-agent.sh once, as root, with --root-operator, the confirmed choices and the models disk's place" || bad "create-agent.sh's call: $(ca_line ag1)"
+ca_line ag1 | grep -q -- ' --no-schema ' && ! ca_line ag1 | grep -qE -- '--schema|--home-quota' \
+    && ok "  and with --no-schema, so the walk lays no state schema" || bad "The agent: create-agent.sh is not given --no-schema alone: $(ca_line ag1)"
+grep -qx 'settings of create-agent: WEAVER_ADMIN_CONFIG=unset WEAVER_STACK_RECORD=unset' "$S/w/ag1/calls" \
+    && ok "  and root's settings for another base and stack do not reach create-agent.sh" || bad "The agent: create-agent.sh's settings: $(grep '^settings of' "$S/w/ag1/calls")"
+grep -qx "admin-con setup describe as=weaver-admincon describe --config $S/w/ag1/root/etc/weaver-web/connectors/first/admin/admin-con.toml" "$S/w/ag1/calls" \
+    && grep -qE '^as nobody: python3 -I .*/read-lines.py describe first$' "$S/w/ag1/calls" \
+    && ok "  and setup describe is asked as weaver-admincon, on the agent's config, and its answer read as nobody" || bad "The agent: the describe ask: $(grep 'describe' "$S/w/ag1/calls" | tr '\n' '|')"
+grep -qx 'weaver-admin as=root validate first stdin=/dev/null WEAVER_ADMIN_CONFIG=unset' "$S/w/ag1/calls" \
+    && grep -qE '^as nobody: python3 -I .*/read-lines.py validate$' "$S/w/ag1/calls" \
+    && ok "  and validate is asked as root, of the agent, on the base the walk looks at, and its answer read as nobody" \
+    || bad "The agent: the validate ask: $(grep -E '^weaver-admin |read-lines.py validate' "$S/w/ag1/calls" | tr '\n' '|')"
+o=$(grep -nE "^(admin-con setup describe |create-agent |systemctl restart -- $U1\$|weaver-admin )" "$S/w/ag1/calls" | cut -d: -f2 | cut -d' ' -f1-2 | tr '\n' '|')
+[ "$o" = "admin-con setup|create-agent as=root|systemctl restart|weaver-admin as=root|" ] \
+    && ok "  and the order is the ask, create-agent.sh, the link started again, then validate, each once" || bad "The agent: the step's order: $o"
+! grep -qE '^admin-con setup (report|pull|status)' "$S/w/ag1/calls" && ok "  and no report is sent, and nothing is pulled" || bad "The agent: a report was sent, or a pull asked"
+grep -qx 'confirmed=dt-0123456789abcdef' "$S/w/ag1/root$V/made" && grep -qx 'outcome=made' "$S/w/ag1/root$V/made" && grep -qx 'validate=loop' "$S/w/ag1/root$V/made" \
+    && grep -qE '^since=[0-9]{4}-[0-9]{2}-[0-9]{2}$' "$S/w/ag1/root$V/made" && [ ! -e "$S/w/ag1/root$V/making" ] \
+    && ok "  and the record made is written last, with the choices' identity, the outcome and validate's answer, and the record making goes" \
+    || bad "The agent: the records: $(ls "$S/w/ag1/root$V" | tr '\n' ' ') $(cat "$S/w/ag1/root$V/made" 2>&1 | tr '\n' ' ')"
+[ "$(head -n 1 "$S/w/ag1/root/etc/weaver/stack/agent-directory")" = /mnt/weaver/state ] && [ "$(stat -c %a "$S/w/ag1/root/etc/weaver/stack/agent-directory")" = 644 ] \
+    && [ -z "$(find "$S/w/ag1/root/etc/weaver/stack" -name '.agent-directory.*')" ] && grep -q "^chown root:root -- $S/w/ag1/root/etc/weaver/stack/.agent-directory" "$S/w/ag1/calls" \
+    && ok "  and the stack's agent-directory names the state disk's place, root's, 0644, with no file of its own left" || bad "The agent: agent-directory: $(cat "$S/w/ag1/root/etc/weaver/stack/agent-directory")"
+grep -q -- '--- its standard output' "$S/w/ag1/root$V/create-agent.log" && grep -q ' --apply, exit 0$' "$S/w/ag1/root$V/create-agent.log" && grep -qx 'Made first.' "$S/w/ag1/root$V/create-agent.log" \
+    && ok "  and create-agent.log keeps the run's arguments, its status and its whole output" || bad "The agent: create-agent.log"
+grep -qx 'weaver-admin: first holds no loop' "$S/w/ag1/root$V/validate.log" && ! grep -q 'holds no loop' "$T/agent-made.txt" \
+    && ok "  and what weaver-admin wrote on standard error is in validate.log, not on the console" || bad "The agent: validate.log"
+sed -i 's/^since=.*/since=2027-01-05/' "$S/w/ag1/root$V/made"; n=$(asked ag1)
+rc=$(rc_of walk root ag1 agent-made-again "The walk again, once the agent is set up." </dev/null)
+want "The agent: once the agent is set up, a later run says so" agent-made-again 0 "$rc" '^The agent first was set up on 2027-01-05\.$'
+lacks "  and shows nothing more of the step" agent-made-again '== The agent =='
+[ "$(asked ag1)" = "$n" ] && [ "$n" = "1 1 1 1" ] && ok "  and it neither asks Weaver Web, runs create-agent.sh, starts the link again nor asks validate" || bad "The agent: a later run did the step again: $(asked ag1)"
+
+# Through sudo, create-agent.sh runs as the person, without --root-operator.
+agent_world ag2; printf '%s\n' '0 {"kind":"validated"}' >"$S/w/ag2/validate"
+rc=$(rc_of walk sudo ag2 agent-sudo "sudo weaver-setup by weaver, and validate answers validated." SUDO_USER=weaver SUDO_TTY=/dev/tty1 </dev/null)
+want "The agent: through sudo, create-agent.sh runs as the person, who is told so" agent-sudo 0 "$rc" \
+    '^create-agent\.sh runs as weaver, and asks for that account.s password through sudo where sudo needs it\.$' '^The agent first is set up\.$'
+ca_line ag2 | grep -q '^create-agent as=weaver first ' && ! ca_line ag2 | grep -q -- '--root-operator' && ca_line ag2 | grep -q -- ' --no-schema --connector-role operator --apply$' \
+    && grep -qx 'as weaver: create-agent.sh first --artifact /mnt/weaver/models/'"$ARTIFACT"' --sha256 5555555555555555555555555555555555555555555555555555555555555555 --file-type bf16 --devices 0 --context-capacity 8192 --turn-context continuous --no-schema --connector-role operator --apply' "$S/w/ag2/calls" \
+    && ok "  and without --root-operator, with --no-schema" || bad "create-agent.sh through sudo: $(ca_line ag2)"
+grep -qx 'weaver-admin as=root validate first stdin=/dev/null WEAVER_ADMIN_CONFIG=unset' "$S/w/ag2/calls" && ok "  and validate is still asked as root" || bad "The agent: validate through sudo: $(grep '^weaver-admin ' "$S/w/ag2/calls")"
+# validate's answer once Weaver Web's pages have brought a loop and the state
+want "The agent: an agent that validates is shown so" agent-sudo 0 "$rc" \
+    '^Setup asked weaver-admin to validate the agent first\. It answers validated, so the agent can be loaded\.$' '^The agent first is set up\.$'
+
+# Under ask, the checks of the network and the card come before the step, which may wait or stop.
+# Here the confirmed choices hold an adapter, whose four reach create-agent.sh as its options
+# take them, and validate answers as for an agent with a loop and no state schema.
+agent_world ag-ask; printf '%s\n' '1 {"kind":"config_invalid","field":"state-schema"}' >"$S/w/ag-ask/validate"
+printf '%s\n' "0 $DESC,${CHOSEN%\}},\"adapter\":{\"artifact\":\"models--ibm-granite--granite-lora/snapshots/89abcdef0123456789abcdef0123456789abcdef/adapter.safetensors\",\"sha256\":\"6666666666666666666666666666666666666666666666666666666666666666\",\"base_blake3\":\"7777777777777777777777777777777777777777777777777777777777777777\",\"scale\":1}}}" >"$S/w/ag-ask/web/describe"
+rc=$(rc_of walk ask ag-ask agent-ask "SECOND_RUN=ask on a paired machine whose agent is not made: its choices hold an adapter, and validate names the state schema." </dev/null)
+want "The agent: under ask, the agent is made after the checks" agent-ask 0 "$rc" '^The agent first is set up\.$' '^Nothing else changes on a paired machine in this version of setup\.$'
+n1=$(grep -n '^The network and the card are as setup needs them\.$' "$T/agent-ask.txt" | cut -d: -f1); n2=$(grep -n '^== The agent ==$' "$T/agent-ask.txt" | cut -d: -f1)
+[ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && ok "  and the network and the card are checked before the agent's step waits" || bad "The agent: under ask, the step's place: $n1 $n2"
+ca_line ag-ask | grep -q -- ' --turn-context continuous --adapter /mnt/weaver/models/models--ibm-granite--granite-lora/snapshots/89abcdef0123456789abcdef0123456789abcdef/adapter.safetensors --adapter-sha256 6666666666666666666666666666666666666666666666666666666666666666 --base-blake3 7777777777777777777777777777777777777777777777777777777777777777 --adapter-scale 1.0 --no-schema ' \
+    && ok "  and the adapter's four options follow the base's, under the models disk's place" || bad "The agent: the adapter's options: $(ca_line ag-ask)"
+want "The agent: an agent with a loop and no state schema is shown so, and the walk goes on" agent-ask 0 "$rc" \
+    '^Setup asked weaver-admin to validate the agent first\. It answers config_invalid, naming state-schema: the agent has no state schema yet\.$' \
+    '^An agent with a loop and no state answers so\. Its state comes from Weaver Web.s pages\.$' '^The agent first is set up\.$'
+grep -qx 'validate=state-schema' "$S/w/ag-ask/root$V/made" && ok "  and the record keeps that answer" || bad "The agent: the record of validate's answer"
+
+# Waiting for Confirm: an answer with no choices, an ask Weaver Web does not answer and a
+# busy refusal are each waited on, then the choices come, at the person's Enter. The
+# console's input is a pipe here, which neither create-agent.sh nor weaver-admin reads.
+agent_world ag3; printf '%s\n' "$D_NONE" "$D_NONE" '3 {"event":"unreachable"}' '4 {"event":"refused","reason":"busy"}' "$D_OK" >"$S/w/ag3/web/describe"
+rc=$(rc_of walk root ag3 agent-wait "Weaver Web has no Confirm at two asks, does not answer one, is busy at one, and has Confirm at the fifth." < <(printf '\n\n\n\ntyped at the console\n'))
+want "The agent: before Confirm the walk says so and asks again" agent-wait 0 "$rc" \
+    '^Weaver Web has no Confirm for this agent yet\. Setup asks again every 15 seconds, or at once when you press Enter\.$' '^The agent first is set up\.$'
+[ "$(calls ag3 'admin-con setup describe ')" = 5 ] && [ "$(grep -c '^Weaver Web has no Confirm' "$T/agent-wait.txt")" = 1 ] \
+    && ok "  and asks five times, and says once that it waits for Confirm" || bad "The agent: the asks while waiting: $(calls ag3 'admin-con setup describe ')"
+want "The agent: an ask Weaver Web does not answer is asked again" agent-wait 0 "$rc" \
+    '^Weaver Web did not answer\. Setup asks again every 15 seconds, or at once when you press Enter\.$'
+want "The agent: a busy answer is waited on" agent-wait 0 "$rc" \
+    '^Weaver Web is answering another question about this setup\. Setup asks again every 15 seconds, or at once when you press Enter\.$'
+n1=$(grep -n '^admin-con setup describe ' "$S/w/ag3/calls" | tail -n 1 | cut -d: -f1); n2=$(grep -n '^create-agent ' "$S/w/ag3/calls" | cut -d: -f1)
+[ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && ok "  and create-agent.sh runs only after the answer that holds the choices" || bad "The agent: create-agent.sh ran before Confirm stood: $n1 $n2"
+[ "$(cat "$S/w/ag3/create-stdin" 2>&1)" = /dev/null ] && ok "The agent: create-agent.sh reads /dev/null, never the console" || bad "The agent: create-agent.sh's standard input: $(cat "$S/w/ag3/create-stdin" 2>&1)"
+grep -qx 'weaver-admin as=root validate first stdin=/dev/null WEAVER_ADMIN_CONFIG=unset' "$S/w/ag3/calls" && ok "  and weaver-admin reads /dev/null too" || bad "The agent: weaver-admin's standard input: $(grep '^weaver-admin ' "$S/w/ag3/calls")"
+agent_world ag4; printf '%s\n' "$D_NONE" >"$S/w/ag4/web/describe"
+rc=$(rc_of walk root ag4 agent-wait-ends "No Confirm, and the console's input ends." </dev/null)
+want "The agent: a wait whose input ends stops, and says how to wait again" agent-wait-ends 1 "$rc" '^Setup stopped waiting for Confirm\.$' '^Type weaver-setup to wait again\.$'
+[ "$(asked ag4)" = "1 0 0 0" ] && [ ! -e "$S/w/ag4/root$V/making" ] && [ ! -e "$S/w/ag4/root$V/made" ] && [ ! -e "$S/w/ag4/root/etc/weaver/admin" ] \
+    && ok "  and nothing is made, started or recorded" || bad "The agent: a wait that ended made or recorded: $(asked ag4)"
+agent_world ag6; printf '%s\n' "0 ${DESC/\"first\"/\"second\"},$CHOSEN}" >"$S/w/ag6/web/describe"
+rc=$(rc_of walk root ag6 agent-other "Weaver Web answers for another agent." </dev/null)
+want "The agent: an answer for another agent stops the walk" agent-other 1 "$rc" '^Weaver Web answered for another agent, not first\.$' \
+    '^Its answer is in /var/lib/weaver-setup/describe\.log\. Make this machine again from the appliance file, and pair it again\.$'
+agent_world ag7; printf '%s\n' '4 {"event":"refused","reason":"already_connected"}' "$D_OK" >"$S/w/ag7/web/describe"
+rc=$(rc_of walk root ag7 agent-ask-refused "Weaver Web refuses the ask while the link stands." < <(printf '\n'))
+want "The agent: a refused ask stops the walk, naming the reason" agent-ask-refused 1 "$rc" \
+    '^Weaver Web would not say how to set up the agent: it refused the question \(already_connected\)\.$' \
+    '^Its reason is in /var/lib/weaver-setup/describe\.log\. Type weaver-setup to try again\.$'
+agent_world ag19; printf '%s\n' "0 ${DESC},$CHOSEN,\"laying\":null}" >"$S/w/ag19/web/describe"
+rc=$(rc_of walk root ag19 agent-unreadable "Weaver Web's answer names its choices twice." </dev/null)
+want "The agent: an answer outside the grammar stops the walk" agent-unreadable 1 "$rc" '^Setup cannot read what Weaver Web said about the agent\.$' \
+    '^Its reason is in /var/lib/weaver-setup/describe\.log\. Type weaver-setup to try again\.$'
+grep -qx 'read-lines: fault in describe: Bad' "$S/w/ag19/root$V/describe.log" && ok "  and describe.log names the fault" || bad "The agent: describe.log on an unreadable answer"
+for w in ag6 ag7 ag19; do [ "$(asked "$w")" = "1 0 0 0" ] && [ ! -e "$S/w/$w/root$V/making" ] || break; w=; done
+[ -z "$w" ] && ok "The agent: an answer the walk stops on is asked once, and nothing is made, started or recorded" || bad "The agent: the world $w went on after an answer that stops the walk: $(asked "$w")"
+
+# Choices create-agent.sh cannot take: the walk stops before it runs.
+agent_world ag8; printf '%s\n' "0 $DESC,${CHOSEN/\"file_type\":\"bf16\"/\"file_type\":null}}" >"$S/w/ag8/web/describe"
+rc=$(rc_of walk root ag8 agent-unusable "The confirmed choices name no file type." </dev/null)
+want "The agent: confirmed choices with no file type stop the walk, which says to make a new setup" agent-unusable 1 "$rc" \
+    '^The confirmed choices name no file type that create-agent\.sh takes, so the agent cannot be set up from them\.$' '^Make a new setup in Weaver Web, then type weaver-setup\.$'
+agent_world ag8b; printf '%s\n' "0 $DESC,${CHOSEN/snapshots\/0123456789abcdef0123456789abcdef01234567\/model-bf16.gguf/snapshots\/0123456789abcdef0123456789abcdef01234567\/..\/model-bf16.gguf}}" >"$S/w/ag8b/web/describe"
+rc=$(rc_of walk root ag8b agent-unusable-path "The confirmed model's path climbs out of its snapshot." </dev/null)
+want "The agent: a model's path that climbs out of its snapshot stops the walk" agent-unusable-path 1 "$rc" \
+    '^The confirmed model.s path is not one setup passes to create-agent\.sh, so the agent cannot be set up from it\.$'
+agent_world ag8c; printf '%s\n' "0 $DESC,${CHOSEN/\"devices\":\[0\]/\"devices\":[0,-1]}}" >"$S/w/ag8c/web/describe"
+rc=$(rc_of walk root ag8c agent-unusable-devices "The confirmed devices hold a negative ordinal." </dev/null)
+want "The agent: a value create-agent.sh does not take stops the walk, naming its member" agent-unusable-devices 1 "$rc" \
+    '^The confirmed choices hold a value that create-agent\.sh does not take, in devices\.$'
+for w in ag8 ag8b ag8c; do [ "$(asked "$w")" = "1 0 0 0" ] && [ ! -e "$S/w/$w/root$V/making" ] && [ ! -e "$S/w/$w/root/etc/weaver/admin" ] || break; w=; done
+[ -z "$w" ] && ok "  and create-agent.sh is not run, and nothing is recorded" || bad "The agent: unusable choices in the world $w reached create-agent.sh: $(asked "$w")"
+
+# create-agent.sh's endings, as its exit trap and its refusals end it.
+for m in stopped refused refused0 signal noisy; do agent_world "ag-$m"; echo "$m" >"$S/w/ag-$m/create"; done
+rc=$(rc_of walk root ag-stopped agent-stopped "create-agent.sh makes the agent, then a later step fails." </dev/null)
+want "The agent: an agent made before create-agent.sh failed stands, and the walk goes on, saying so" agent-stopped 0 "$rc" \
+    '^create-agent\.sh ended with 1\. Its last words:$' '^  STANDS MADE: first was admitted' \
+    '^The agent first stands, and create-agent\.sh stopped before its last steps\. All it said is in /var/lib/weaver-setup/create-agent\.log\.$' \
+    '^Setup asked weaver-admin to validate the agent first\.' '^The agent first stands, as create-agent\.sh left it\.$'
+lacks "  and is not said to be set up" agent-stopped '^The agent first is set up\.$'
+grep -qx 'outcome=stopped' "$S/w/ag-stopped/root$V/made" && [ "$(asked ag-stopped)" = "1 1 1 1" ] && ok "  and the record says stopped, after the link and validate" || bad "The agent: the stopped record: $(cat "$S/w/ag-stopped/root$V/made" 2>&1 | tr '\n' ' ')"
+sed -i 's/^since=.*/since=2027-01-05/' "$S/w/ag-stopped/root$V/made"
+rc=$(rc_of walk root ag-stopped agent-stopped-again "The walk again, on an agent create-agent.sh left before its last steps." </dev/null)
+want "The agent: a later run says that create-agent.sh stopped before its last steps" agent-stopped-again 0 "$rc" \
+    '^The agent first was made on 2027-01-05, and create-agent\.sh stopped before its last steps\. What it said is in /var/lib/weaver-setup/create-agent\.log\.$'
+rc=$(rc_of walk root ag-refused agent-refused "create-agent.sh refuses before it makes anything." </dev/null)
+want "The agent: a refusal by create-agent.sh stops the walk, with its words" agent-refused 1 "$rc" \
+    '^create-agent\.sh ended with 1\. Its last words:$' '^  REFUSED: --context-capacity 2048' '^The agent was not set up: create-agent\.sh made no config root for it\.$' \
+    '^What stopped it is above, and all of it is in /var/lib/weaver-setup/create-agent\.log\. Correct it, then type weaver-setup, and setup asks Weaver Web again\.$'
+[ "$(asked ag-refused)" = "1 1 0 0" ] && [ ! -e "$S/w/ag-refused/root$V/making" ] && [ ! -e "$S/w/ag-refused/root$V/made" ] \
+    && ok "  and the link is not started again, validate is not asked, and no record is left" || bad "The agent: after a refusal: $(asked ag-refused) $(ls "$S/w/ag-refused/root$V" | tr '\n' ' ')"
+rm -f "$S/w/ag-refused/create"
+rc=$(rc_of walk root ag-refused agent-refused-again "The walk again, once what create-agent.sh refused is corrected." </dev/null)
+want "The agent: after a refusal, a rerun asks Weaver Web again and makes the agent" agent-refused-again 0 "$rc" '^Weaver Web confirmed the agent.s setup\.$' \
+    '^The agent.s folder goes on the state disk, at /mnt/weaver/state\.$' '^The agent first is set up\.$'
+[ "$(asked ag-refused)" = "2 2 1 1" ] && ok "  and create-agent.sh runs again, since no config root stood" || bad "The agent: the rerun after a refusal: $(asked ag-refused)"
+rc=$(rc_of walk root ag-refused0 agent-refused0 "create-agent.sh ends 0 and makes nothing." </dev/null)
+want "The agent: create-agent.sh ending 0 with no config root is refused by the look, not the status" agent-refused0 1 "$rc" \
+    '^create-agent\.sh ended with 0\. Its last words:$' '^  nothing to do$' '^The agent was not set up: create-agent\.sh made no config root for it\.$'
+[ "$(asked ag-refused0)" = "1 1 0 0" ] && [ ! -e "$S/w/ag-refused0/root$V/made" ] && ok "  and nothing follows it" || bad "The agent: after an ending 0 with no config root: $(asked ag-refused0)"
+rc=$(rc_of walk root ag-signal agent-signal "create-agent.sh is killed after it makes the config root." </dev/null)
+want "The agent: create-agent.sh killed after the config root stands leaves the agent standing, its status 128 and the signal" agent-signal 0 "$rc" \
+    '^create-agent\.sh ended with 137\. Its last words:$' '^The agent first stands, as create-agent\.sh left it\.$'
+grep -q ' Killed ' "$S/w/ag-signal/root$V/create-agent.log" && grep -qx 'exit=137' "$S/w/ag-signal/root$V/made" && grep -qx 'outcome=stopped' "$S/w/ag-signal/root$V/made" \
+    && ! grep -q 'Killed' "$T/agent-signal.txt" && ok "  and the shell's notice of the death is in create-agent.log, not on the console" || bad "The agent: the signal's record: $(tail -n 3 "$S/w/ag-signal/root$V/create-agent.log" | tr '\n' '|')"
+rc=$(rc_of walk root ag-noisy agent-noisy "create-agent.sh fails with 42 lines, one long, one with control bytes." </dev/null)
+want "The agent: a long output is shown in its last lines, each byte outside printable ASCII as ?" agent-noisy 0 "$rc" '^  \?\?\[31mred$'
+[ "$(sed -n '/^create-agent\.sh ended with 1\. Its last words:$/,/^The agent first stands, and/p' "$T/agent-noisy.txt" | grep -c '^  ')" = 12 ] \
+    && ok "  and the console shows 12 lines" || bad "The agent: the lines shown of a long output"
+
+# A config root that stood before this run: create-agent.sh is never run over it.
+agent_world ag9; mkdir -p "$S/w/ag9/root/etc/weaver/admin/first"; echo /mnt/weaver/state >"$S/w/ag9/root/etc/weaver/stack/agent-directory"
+rc=$(rc_of walk root ag9 agent-stood "The agent's config root stands before the walk runs create-agent.sh." </dev/null)
+want "The agent: a config root that stood is not run over" agent-stood 1 "$rc" \
+    '^The agent.s config root, /etc/weaver/admin/first, stood before this run, so setup did not run create-agent\.sh over it\.$' \
+    '^To set it up again, take the agent down first, by WeaverAgent.s deploy/HowToDeployANewAgent\.md section 7\. Then type weaver-setup\.$'
+lacks "  and no earlier run is blamed where setup left no record" agent-stood 'An earlier run of setup'
+[ "$(asked ag9)" = "1 0 0 0" ] && [ ! -e "$S/w/ag9/root$V/made" ] && ok "  and create-agent.sh is not run, and the agent is not recorded as made" || bad "The agent: a config root that stood: $(asked ag9)"
+# The walk ended outright while create-agent.sh ran, after the config root was made: its
+# record holds no outcome, and the next run does not run create-agent.sh over the root.
+agent_world ag10; : >"$S/w/ag10/create-stops-walk"
+rc=$( { rc_of walk root ag10 agent-cut "The walk is killed while create-agent.sh runs, once the config root is made." </dev/null; } 2>/dev/null)
+[ "$rc" = 137 ] && [ "$(cat "$S/w/ag10/root$V/making" 2>&1)" = 'confirmed=dt-0123456789abcdef' ] && [ -d "$S/w/ag10/root/etc/weaver/admin/first" ] \
+    && ok "The agent: the record making stands, with the choices' identity alone, before create-agent.sh starts" || bad "The agent: the record before create-agent.sh: exit $rc, $(cat "$S/w/ag10/root$V/making" 2>&1 | tr '\n' ' ')"
+rc=$(rc_of walk root ag10 agent-cut-again "The walk again, after one that was killed while create-agent.sh ran." </dev/null)
+want "The agent: a run that stopped while create-agent.sh ran is said, and its root is not run over" agent-cut-again 1 "$rc" \
+    '^An earlier run of setup stopped while create-agent\.sh ran\. What it said is in /var/lib/weaver-setup/create-agent\.log\.$' \
+    '^The agent.s config root, /etc/weaver/admin/first, stood before this run, so setup did not run create-agent\.sh over it\.$'
+[ "$(asked ag10)" = "2 1 0 0" ] && ok "  and create-agent.sh ran once in the two runs" || bad "The agent: create-agent.sh ran twice over one root: $(asked ag10)"
+agent_world ag11; mkdir -p "$S/w/ag11/root/etc/weaver/admin/other"
+rc=$(rc_of walk root ag11 agent-elsewhere "Another agent stands, made under the install's folder." </dev/null)
+want "The agent: where another agent stands, setup does not move where agents go" agent-elsewhere 1 "$rc" \
+    '^An agent already stands on this machine, under /var/lib/weaver-agent, so setup does not move where agents go\.$' \
+    '^To set up this agent here, take that agent down first, by WeaverAgent.s deploy/HowToDeployANewAgent\.md section 7\. Then type weaver-setup\.$'
+[ "$(cat "$S/w/ag11/root/etc/weaver/stack/agent-directory")" = /var/lib/weaver-agent ] && [ "$(asked ag11)" = "1 0 0 0" ] \
+    && ok "  and the stack's agent-directory is left as it was, and create-agent.sh is not run" || bad "The agent: agent-directory moved under a standing agent: $(asked ag11)"
+agent_world ag23; rm -f "$S/w/ag23/root/etc/weaver/stack/agent-directory"; mkdir "$S/w/ag23/root/etc/weaver/stack/agent-directory"
+rc=$(rc_of walk root ag23 agent-place-refused "The stack's agent-directory cannot be written." </dev/null)
+want "The agent: a place for agents that cannot be recorded stops the walk" agent-place-refused 1 "$rc" \
+    "^Setup cannot record where the agent's folder goes\\.\$" '^Type weaver-setup to try again\.$'
+[ -z "$(find "$S/w/ag23/root/etc/weaver/stack" -name '.agent-directory.*')" ] && [ "$(asked ag23)" = "1 0 0 0" ] \
+    && ok "  and leaves no file of its own, and create-agent.sh is not run" || bad "The agent: a place that cannot be recorded: $(asked ag23) $(ls -A "$S/w/ag23/root/etc/weaver/stack" | tr '\n' ' ')"
+# The record making is written before create-agent.sh starts: where it cannot be, nothing runs.
+agent_world ag12; mkdir -p "$S/w/ag12/root$V/making.new"
+rc=$(rc_of walk root ag12 agent-record-refused "The record of the agent's step cannot be written." </dev/null)
+want "The agent: a record that cannot be written stops the walk before create-agent.sh" agent-record-refused 1 "$rc" '^Setup cannot write its record on this machine\.$'
+[ "$(asked ag12)" = "1 0 0 0" ] && ok "  and create-agent.sh is not run" || bad "The agent: create-agent.sh ran with no record: $(asked ag12)"
+
+# A rerun goes on at the first part whose result is absent.
+agent_world ag13; mkdir -p "$S/w/ag13/link"; echo silent >"$S/w/ag13/link/outcome"
+rc=$(rc_of walk root ag13 agent-link-silent "The agent is made, and Weaver Web does not admit the link started again." </dev/null)
+want "The agent: a link not admitted after the agent is made stops the walk, as at the pairing" agent-link-silent 1 "$rc" \
+    '^create-agent\.sh ended with 0\. Its last words:$' '^Weaver Web did not admit the management link within 30 seconds\.$'
+grep -qx 'outcome=made' "$S/w/ag13/root$V/making" && grep -qx 'exit=0' "$S/w/ag13/root$V/making" && ! grep -q '^link=' "$S/w/ag13/root$V/making" && [ ! -e "$S/w/ag13/root$V/made" ] \
+    && [ "$(asked ag13)" = "1 1 1 0" ] && ok "  and the record keeps create-agent.sh's status and outcome, and validate is not asked" || bad "The agent: the record after a link not admitted: $(cat "$S/w/ag13/root$V/making" 2>&1 | tr '\n' ' ') $(asked ag13)"
+rm -f "$S/w/ag13/link/outcome"
+rc=$(rc_of walk root ag13 agent-link-again "The walk again, once Weaver Web admits the link." </dev/null)
+want "The agent: a rerun after the agent was made goes on at the link" agent-link-again 0 "$rc" \
+    '^Setup made the agent first before, and stopped before its last step\. Setup goes on from there\.$' \
+    '^Setup starts the management link again, now that the agent stands\.$' '^Setup asked weaver-admin to validate the agent first\.' '^The agent first is set up\.$'
+lacks "  and asks Weaver Web nothing" agent-link-again 'Once you press Confirm|Weaver Web confirmed'
+[ "$(asked ag13)" = "1 1 2 1" ] && grep -qx 'confirmed=dt-0123456789abcdef' "$S/w/ag13/root$V/made" && grep -qx 'outcome=made' "$S/w/ag13/root$V/made" \
+    && ok "  and neither asks Weaver Web nor runs create-agent.sh again, and the record made keeps the first run's identity and outcome" || bad "The agent: the rerun at the link: $(asked ag13) $(cat "$S/w/ag13/root$V/made" 2>&1 | tr '\n' ' ')"
+agent_world ag15; printf '%s\n' '1 {"kind":"invocation_in_flight"}' '1 {"kind":"config_invalid","field":"loop"}' >"$S/w/ag15/validate"
+rc=$(rc_of walk root ag15 agent-validate-refused "validate refuses for another reason than a new agent's." </dev/null)
+want "The agent: a refusal a new agent does not owe stops the walk, shown with its kind" agent-validate-refused 1 "$rc" \
+    '^Setup asked weaver-admin to validate the agent first, and it refuses: invocation_in_flight\.$' \
+    '^Its reason is in /var/lib/weaver-setup/validate\.log, or in the agent.s own admin\.log\. Correct it, then type weaver-setup, and setup asks again\.$'
+grep -qx 'link=admitted' "$S/w/ag15/root$V/making" && [ ! -e "$S/w/ag15/root$V/made" ] && ok "  and the record says the link was admitted, and the agent is not recorded as made" || bad "The agent: the record after validate refused: $(cat "$S/w/ag15/root$V/making" 2>&1 | tr '\n' ' ')"
+rc=$(rc_of walk root ag15 agent-validate-again "The walk again: validate answers as a new agent owes." </dev/null)
+want "The agent: a rerun after the link was admitted asks validate alone" agent-validate-again 0 "$rc" \
+    '^Setup made the agent first before, and stopped before its last step\. Setup goes on from there\.$' '^The agent first is set up\.$'
+lacks "  and does not start the link again" agent-validate-again 'Setup starts the management link again'
+[ "$(asked ag15)" = "1 1 1 2" ] && ok "  and asks Weaver Web nothing, runs no create-agent.sh and starts no link" || bad "The agent: the rerun at validate: $(asked ag15)"
+agent_world ag16; printf '%s\n' '1 {"kind":"config_invalid","field":"declaration"}' >"$S/w/ag16/validate"
+rc=$(rc_of walk root ag16 agent-validate-field "validate refuses, naming another field than the loop or the state schema." </dev/null)
+want "The agent: a refusal naming another field stops the walk, with the field" agent-validate-field 1 "$rc" \
+    '^Setup asked weaver-admin to validate the agent first, and it refuses: config_invalid, naming declaration\.$'
+agent_world ag21; printf '%s\n' '0 {"kind":"config_invalid","field":"loop"}' >"$S/w/ag21/validate"
+rc=$(rc_of walk root ag21 agent-validate-unreadable "validate prints a refusal and exits 0." </dev/null)
+want "The agent: an answer whose status denies it stops the walk" agent-validate-unreadable 1 "$rc" \
+    '^Setup cannot read what weaver-admin answered when asked to validate the agent first\.$' '^Its reason is in /var/lib/weaver-setup/validate\.log\. Type weaver-setup to ask again\.$'
+[ ! -e "$S/w/ag21/root$V/made" ] && [ ! -e "$S/w/ag16/root$V/made" ] && ok "  and neither it nor a refusal leaves the agent recorded as made" || bad "The agent: made was recorded after an answer that stops the walk"
+# A record the disk denies: the outcome stands and the config root is gone. The walk
+# starts at the wait again.
+agent_world ag22; printf 'confirmed=dt-0123456789abcdef\nexit=0\noutcome=made\nlink=admitted\n' >"$S/w/ag22/root$V/making"
+rc=$(rc_of walk root ag22 agent-record-denied "The record says the agent was made, and its config root is gone." </dev/null)
+want "The agent: a recorded outcome the disk denies is not trusted" agent-record-denied 0 "$rc" '^Weaver Web confirmed the agent.s setup\.$' \
+    '^Setup starts the management link again, now that the agent stands\.$' '^The agent first is set up\.$'
+[ "$(asked ag22)" = "1 1 1 1" ] && ok "  and the whole step runs" || bad "The agent: a record the disk denies: $(asked ag22)"
 
 # ---------------------------------------------------------------- the start check: the readers
 world p16; rm -f "$S/w/p16/root/etc/weaver-appliance/stamp"
@@ -2688,12 +3153,34 @@ lacks "  and nothing runs" refused-program-missing '== The network =='
 # ---------------------------------------------------------------- the start check: the agent's programs
 world p24; rm -r -- "$S/w/p24/root/etc/weaver/stack"
 rc=$(rc_of walk root p24 refused-no-agent-programs "The appliance file holds no installed agent." </dev/null)
-want "W1: without the agent's programs the walk does not start" refused-no-agent-programs 2 "$rc" 'It lacks:' "the agent's programs, with their list in /etc/weaver/stack"
+want "W1: without the agent's programs the walk does not start" refused-no-agent-programs 2 "$rc" 'It lacks:' "the agent's programs and create-agent.sh, with their list in /etc/weaver/stack"
 lacks "  and nothing runs" refused-no-agent-programs '== The network =='
 world p25; rm -f -- "$S/w/p25/root/opt/weaver/bin/weaver-spu"
 rc=$(rc_of walk root p25 refused-agent-program-missing "The list names the model's program, and it is not there." </dev/null)
-want "W1: a program the list names but lacks stops the start" refused-agent-program-missing 2 "$rc" "the agent's programs, with their list in /etc/weaver/stack"
+want "W1: a program the list names but lacks stops the start" refused-agent-program-missing 2 "$rc" "the agent's programs and create-agent.sh, with their list in /etc/weaver/stack"
 lacks "  and nothing runs" refused-agent-program-missing '== The network =='
+# create-agent.sh, which the agent's step runs from the deploy copy under the list's
+# prefix, and each file it sources there are looked for at the start, and compared with
+# the appliance's record.
+world p25a; rm -f -- "$S/w/p25a/root/etc/weaver/stack/prefix"
+rc=$(rc_of walk root p25a refused-no-prefix "The list does not name the folder the install went under." </dev/null)
+want "W1: a list with no prefix stops the start" refused-no-prefix 2 "$rc" "the agent's programs and create-agent.sh, with their list in /etc/weaver/stack"
+world p25b; chmod 0644 "$S/w/p25b/root/opt/weaver/deploy/create-agent.sh"
+rc=$(rc_of walk root p25b refused-create-agent-not-run "create-agent.sh is in the deploy copy, and is no program." </dev/null)
+want "W1: a create-agent.sh that cannot be run stops the start" refused-create-agent-not-run 2 "$rc" "the agent's programs and create-agent.sh, with their list in /etc/weaver/stack"
+world p25c; rm -f -- "$S/w/p25c/root/opt/weaver/deploy/account-drop.sh"
+rc=$(rc_of walk root p25c refused-create-agent-part "The deploy copy lacks a file create-agent.sh reads." </dev/null)
+want "W1: a deploy copy without a file create-agent.sh sources stops the start" refused-create-agent-part 2 "$rc" "the agent's programs and create-agent.sh, with their list in /etc/weaver/stack"
+for c in refused-no-prefix refused-create-agent-not-run refused-create-agent-part; do grep -q '== The network ==' "$T/$c.txt" && break; c=; done
+[ -z "$c" ] && ok "  and nothing runs in any of the three" || bad "W1: the walk went on without create-agent.sh or its parts: $c"
+world p25d; mf p25d; echo "# changed" >>"$S/w/p25d/root/opt/weaver/deploy/create-agent.sh"
+rc=$(rc_of walk root p25d refused-create-agent-differs "create-agent.sh differs from the appliance's record." </dev/null)
+want "W3: a create-agent.sh that differs from the MANIFEST is refused, by its name" refused-create-agent-differs 2 "$rc" \
+    '^These files are not as this appliance was made:$' '^  /opt/weaver/deploy/create-agent\.sh  \(its contents changed\)$'
+world p25e; mf p25e; echo "# changed" >>"$S/w/p25e/root/opt/weaver/deploy/admin-service.sh"
+rc=$(rc_of walk root p25e refused-create-agent-part-differs "A file create-agent.sh sources differs from the appliance's record." </dev/null)
+want "W3: a file create-agent.sh sources that differs is refused, by its name" refused-create-agent-part-differs 2 "$rc" \
+    '^  /opt/weaver/deploy/admin-service\.sh  \(its contents changed\)$'
 
 # ---------------------------------------------------------------- a walk resumed after the address
 # The power goes after the management address is appended and before paired is written:
@@ -2938,7 +3425,9 @@ t=$ROOT/walk/weaver-address-issue-tmpfiles.conf
 # ---------------------------------------------------------------- the words
 mapfile -t TX < <(tx_stat | LC_ALL=C comm -13 "$S/tx-before" - | cut -d/ -f1 | LC_ALL=C sort -u | sed "s|^|$T/|")
 # Rule 2: the walk never says these. Read over every transcript and every file of the walk.
-hits=$(grep -rniE 'carry|build box|developer|tuple|stack record' "${TX[@]}" "$ROOT/walk" | head)
+# One line is exempt: read-lines.py's ID_MEMBER, the name of a member on the wire, which
+# nothing the walk prints shows.
+hits=$(grep -rniE 'carry|build box|developer|tuple|stack record' "${TX[@]}" "$ROOT/walk" | grep -vE '/walk/read-lines\.py:[0-9]+:ID_MEMBER = "tuple"  # the wire.s member name$' | head)
 [ -z "$hits" ] && ok "no printed or shipped text says carry, build box, developer, tuple or stack record" || { bad "forbidden words:"; sed 's/^/      | /' <<<"$hits"; }
 # The person reads "set up", never lay, laid or laying. The ## lines are the cases' notes.
 laid=$(grep -hvE '^##' "${TX[@]}" | grep -inwE 'lay|laid|laying' | head)

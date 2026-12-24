@@ -1,0 +1,7 @@
+## refused-create-agent-not-run
+## create-agent.sh is in the deploy copy, and is no program.
+
+
+This setup is not complete. It lacks:
+  the agent's programs and create-agent.sh, with their list in /etc/weaver/stack
+Use an appliance file whose setup is complete.
