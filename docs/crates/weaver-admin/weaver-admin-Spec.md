@@ -3226,7 +3226,8 @@ the code act measures the whole run.
 
 **Memory is planned, not enforced by this crate.** No bound of this Spec refuses an
 install for the memory it will take. The figures are planning figures except where one
-says "measured", for an install of `B` bytes of which nearly all is one table's rows, and the code act measures them:
+says "measured", for an install of `B` bytes of which nearly all is one table's rows,
+and the code act measures them:
 
 | Who holds it | When | About |
 | --- | --- | --- |
