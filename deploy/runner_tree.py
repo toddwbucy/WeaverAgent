@@ -62,8 +62,8 @@ from the files that need it, each name resolved in the loader's order
 (`compute_closure` states both), one `exec` row
 for the loader `bin/python3.10` names (`PT_INTERP`) and one `read` row per library
 outside the tree, by its canonical path. The names that do not resolve refuse the
-install together, in one line, once the walk has ended. A library loaded by `dlopen` by name, outside every `DT_NEEDED`, is in no
-closure.
+install together, in one line, once the walk has ended. A library loaded by `dlopen`
+by name, outside every `DT_NEEDED`, is in no closure.
 """
 import ctypes
 import fcntl

@@ -15183,7 +15183,8 @@ class RunnerTreeTests(unittest.TestCase):
         rpath = {"rpath": "$ORIGIN/v.libs"}
         files = {"lib/liba.so": self.elf(needed=["libgone-loop.so", "libb.so", "libc.so.6"], runpath="$ORIGIN"),
                  "lib/libb.so": self.elf(needed=["liba.so"], runpath="$ORIGIN"),
-                 "lib/python3.10/one.so": self.elf(needed=["libgone-2.so", "libc.so.6", "libgone-1.so", "libv.so"], **rpath),
+                 "lib/python3.10/one.so": self.elf(needed=["libgone-2.so", "libc.so.6", "libgone-1.so", "libv.so"],
+                                                  **rpath),
                  "lib/python3.10/two.so": self.elf(needed=["libv.so"], **rpath),
                  "lib/python3.10/v.libs/libv.so": self.elf(needed=["libgone-1.so"])}
         pairs = ["bin/python3.10 needs libgone-0.so", "lib/liba.so needs libgone-loop.so",
