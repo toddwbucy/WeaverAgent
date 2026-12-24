@@ -80,7 +80,8 @@ pub(super) fn fits(text: &str) -> bool {
 pub(super) struct Kept {
     /// The kept units' size, in the caller's own measure.
     pub(super) size: usize,
-    /// The bytes they take as the message renders them.
+    /// The bytes they take as the message renders them, with whatever the
+    /// caller charges a cut beside its units.
     pub(super) cost: usize,
     /// Whether every unit was kept.
     pub(super) whole: bool,

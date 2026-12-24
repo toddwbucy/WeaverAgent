@@ -1888,7 +1888,8 @@ fn a_quoted_name_is_held_to_the_echo_bound() {
 }
 
 /// **An object past the room only by how the runner wrote it loses
-/// nothing**: its spacing, or escapes JSON does not require. Rebuilt, it
+/// nothing**: the spacing between its members, or escapes in a stream that
+/// JSON does not require. Rebuilt, it
 /// fits, so it crosses with no stream byte cut and no count changed, however
 /// near the room its compact form is: at the room itself, and 1 to 40 bytes
 /// short of it.
@@ -2066,6 +2067,49 @@ fn a_stream_is_cut_to_nothing_before_the_answer_is_lost() {
             "{name}: {reason}"
         );
     }
+}
+
+/// **A share too small for any cut of its stream is a loss** (section
+/// 8.2): each stream is sure of half the room and of no more than the other
+/// leaves. Where the other members leave the two streams 50 bytes, a stdout
+/// that fills its half leaves a 40-byte stderr 25, which hold neither the
+/// stream whole nor the start count a cut of it must carry, and stdout does
+/// not yield its half. With 100 bytes the same answer crosses, stderr whole.
+///
+/// Perturbation: give stdout only what a stderr that fits alone leaves, and
+/// the smaller answer is carried.
+#[test]
+fn a_share_too_small_for_any_cut_of_its_stream_is_a_loss() {
+    let object = |note: usize| {
+        format!(
+            "{{\"id\":\"{ID}\",\"exit\":1,\"stdout\":\"{}\",\"stderr\":\"{}\",\"stdout_dropped\":0,\"stderr_dropped\":0,\"note\":\"{}\"}}",
+            "x".repeat(1_000),
+            "e".repeat(40),
+            "n".repeat(note)
+        )
+    };
+    // The note that leaves the two streams `room` bytes between them.
+    let frame = fit::rendered(&object(0)) - 1_040;
+    let sharing = |room: usize| format!("{{\"result\":{}}}", object(fit::ROOM - frame - room));
+
+    let reason = carried(sharing(50).as_bytes(), ID, None).expect_err("no cut of stderr fits");
+    assert!(
+        reason.ends_with("its other members leave its streams no room"),
+        "{reason}"
+    );
+    assert_sends(&gate_errored(ID, "runner_lost", &reason));
+
+    let outcome = carried(sharing(100).as_bytes(), ID, None).expect("the answer is carried");
+    let cut: serde_json::Value = serde_json::from_str(own(&outcome)).expect("JSON");
+    assert_eq!(cut["stderr"], "e".repeat(40), "stderr crosses whole");
+    assert!(cut.get("stderr_dropped_before").is_none());
+    let kept = cut["stdout"].as_str().expect("a string").len() as u64;
+    assert_eq!(
+        kept + cut["stdout_dropped"].as_u64().expect("a count"),
+        1_000
+    );
+    assert!(kept > 0, "stdout keeps what its share holds");
+    assert_sends(&outcome);
 }
 
 /// **A stderr cut at its start counts what went before** (contract section
@@ -2276,4 +2320,8 @@ fn a_counts_digits_are_what_json_writes() {
     // The member's opening is the name both constants spell.
     assert_eq!(BEFORE_OPENS, format!(",\"{DROPPED_BEFORE}\":"));
     assert_eq!(fit::rendered(BEFORE_OPENS), start_count());
+    // Section 8.2's 27 bytes: a comma, a colon, 21 letters and two quotes
+    // at two bytes each.
+    assert_eq!(start_count(), 1 + 1 + DROPPED_BEFORE.len() + 2 * 2);
+    assert_eq!(start_count(), 27);
 }
