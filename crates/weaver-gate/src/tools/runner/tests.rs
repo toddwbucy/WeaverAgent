@@ -622,20 +622,32 @@ fn a_lost_runner_is_killed_whole_then_unreachable_for_the_load() {
 }
 
 /// The bound is inclusive: an answer line of exactly the bound's bytes is
-/// carried. Perturbation: compare with `>=`, and it is a loss.
+/// carried. Perturbation: compare with `>=`, and it is a loss. **The line is
+/// far past the harness's message, so what crosses is cut to fit it**: the
+/// start of its stdout, with the rest counted. Perturbation: carry the
+/// object uncut, and the send is the channel's fault.
 #[test]
 fn an_answer_of_exactly_the_bound_is_carried() {
     let bench = Bench::both();
-    let frame = format!("{{\"result\":{{\"id\":\"{ID}\",\"stdout\":\"\"}}}}");
-    let pad = answer_bound(64 * 1024) as usize - frame.len();
-    let answer = format!(
-        "{{\"result\":{{\"id\":\"{ID}\",\"stdout\":\"{}\"}}}}",
-        "x".repeat(pad)
-    );
+    let answer = |stdout: &str| {
+        format!("{{\"result\":{{\"id\":\"{ID}\",\"stdout\":\"{stdout}\",\"stdout_dropped\":0}}}}")
+    };
+    let pad = answer_bound(64 * 1024) as usize - answer("").len();
+    let answer = answer(&"x".repeat(pad));
     assert_eq!(answer.len() as u64, answer_bound(64 * 1024));
     let _seen = stand_in(bench.listen(), false, Some(answer));
     let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 1000));
-    assert!(matches!(outcome, ToolOutcome::Result { .. }), "{outcome:?}");
+    let ToolOutcome::Result { content } = &outcome else {
+        panic!("a result expected, got {:?}", gate_word(&outcome));
+    };
+    let carried: serde_json::Value = serde_json::from_str(content).expect("one JSON object");
+    let kept = carried["stdout"].as_str().expect("a plain stdout");
+    assert!(!kept.is_empty() && kept.bytes().all(|byte| byte == b'x'));
+    assert_eq!(
+        kept.len() as u64 + carried["stdout_dropped"].as_u64().expect("a count"),
+        pad as u64
+    );
+    assert_delivers(outcome);
 }
 
 /// Perturbation: answer `runner_lost` where the cgroup does not empty, and
@@ -902,18 +914,28 @@ impl Bench {
 /// **A long answer is read in linear time**, within the clock and its wait:
 /// 16 MiB arriving in chunks is carried. Perturbation: search the whole
 /// buffer at each chunk, and the wait passes before the newline is found.
+/// Perturbation for the cut: carry the object uncut, and the send faults.
 #[test]
 fn a_long_answer_is_carried_within_the_wait() {
     let bench = Bench::capturing(4 * 1024 * 1024);
     let stdout = "x".repeat(16 * 1024 * 1024);
-    let answer = format!("{{\"result\":{{\"id\":\"{ID}\",\"stdout\":\"{stdout}\"}}}}");
+    let answer =
+        format!("{{\"result\":{{\"id\":\"{ID}\",\"stdout\":\"{stdout}\",\"stdout_dropped\":7}}}}");
     let _seen = stand_in(bench.listen(), false, Some(answer));
     let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 2000));
-    assert!(
-        matches!(outcome, ToolOutcome::Result { .. }),
-        "{:?}",
-        gate_word(&outcome)
+    let ToolOutcome::Result { content } = &outcome else {
+        panic!("a result expected, got {:?}", gate_word(&outcome));
+    };
+    // **What crosses is the start of it, cut to the message**, the rest
+    // added to the runner's own count.
+    let carried: serde_json::Value = serde_json::from_str(content).expect("one JSON object");
+    let kept = carried["stdout"].as_str().expect("a plain stdout");
+    assert!(stdout.starts_with(kept) && !kept.is_empty());
+    assert_eq!(
+        kept.len() as u64 + carried["stdout_dropped"].as_u64().expect("a count"),
+        stdout.len() as u64 + 7
     );
+    assert_delivers(outcome);
 }
 
 /// **A runner that streams still hears the cancel**: the channel is read on
@@ -1072,4 +1094,633 @@ fn a_cause_heard_while_the_connect_retries_ends_the_call() {
         assert!(!bench.killed() && !bench.lost.load(Ordering::SeqCst));
         drop(held);
     }
+}
+
+// --- The answer cut to its message (the operator's approval of 2026-12-24) -------
+
+use super::super::delivery_tests::assert_delivers;
+use super::super::fit::tests::{assert_sends, longest_message};
+
+/// Standard base64 with padding, decoded strictly: whole groups, the
+/// alphabet alone, and padding ending the last group alone.
+fn unbase64(text: &str) -> Vec<u8> {
+    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    assert_eq!(text.len() % 4, 0, "whole groups");
+    let groups = text.len() / 4;
+    let mut out = Vec::with_capacity(groups * 3);
+    for (index, group) in text.as_bytes().chunks(4).enumerate() {
+        let padding = group.iter().rev().take_while(|byte| **byte == b'=').count();
+        assert!(
+            padding <= 2 && (padding == 0 || index + 1 == groups),
+            "padding ends the last group alone"
+        );
+        let mut bits = 0u32;
+        for byte in &group[..4 - padding] {
+            let value = ALPHABET
+                .iter()
+                .position(|letter| letter == byte)
+                .expect("the alphabet alone");
+            bits = (bits << 6) | value as u32;
+        }
+        bits <<= 6 * padding;
+        out.extend_from_slice(&bits.to_be_bytes()[1..4 - padding]);
+    }
+    out
+}
+
+/// One captured stream as an answer carries it.
+#[derive(Debug, Clone, PartialEq)]
+struct Captured {
+    /// The program's bytes the answer keeps.
+    bytes: Vec<u8>,
+    /// Whether the `_base64` member carries them.
+    base64: bool,
+    /// The answer's `_dropped` count.
+    dropped: u64,
+}
+
+impl Captured {
+    fn plain(text: &str) -> Self {
+        Self {
+            bytes: text.as_bytes().to_vec(),
+            base64: false,
+            dropped: 0,
+        }
+    }
+
+    fn encoded(bytes: &[u8]) -> Self {
+        Self {
+            bytes: bytes.to_vec(),
+            base64: true,
+            dropped: 0,
+        }
+    }
+
+    fn dropping(mut self, dropped: u64) -> Self {
+        self.dropped = dropped;
+        self
+    }
+
+    /// The stream's member, as the runner writes it.
+    fn member(&self, name: &str) -> String {
+        if self.base64 {
+            format!("\"{name}_base64\":\"{}\"", base64(&self.bytes))
+        } else {
+            let text = std::str::from_utf8(&self.bytes).expect("a plain stream is UTF-8");
+            format!("\"{name}\":{}", serde_json::Value::from(text))
+        }
+    }
+
+    /// The stream `name` of a carried object.
+    fn of(object: &serde_json::Value, name: &str) -> Self {
+        let encoded = format!("{name}_base64");
+        let (bytes, base64) = match (object.get(name), object.get(&encoded)) {
+            (Some(plain), None) => (plain.as_str().expect("a string").as_bytes().to_vec(), false),
+            (None, Some(encoded)) => (unbase64(encoded.as_str().expect("a string")), true),
+            other => panic!("one member for {name}, got {other:?}"),
+        };
+        Self {
+            bytes,
+            base64,
+            dropped: object[format!("{name}_dropped")].as_u64().expect("a count"),
+        }
+    }
+}
+
+/// A `run_python` answer's object in the runner's own member order, `lead`
+/// its `exit` or its `by`.
+fn ran(lead: &str, stdout: &Captured, stderr: &Captured) -> String {
+    format!(
+        "{{\"id\":\"{ID}\",{lead},{},{},\"stdout_dropped\":{},\"stderr_dropped\":{},\"wall_ms\":41}}",
+        stdout.member("stdout"),
+        stderr.member("stderr"),
+        stdout.dropped,
+        stderr.dropped,
+    )
+}
+
+/// The object an outcome carries.
+fn own(outcome: &ToolOutcome) -> &str {
+    match outcome {
+        ToolOutcome::Result { content } => content,
+        ToolOutcome::Refused { reason } => reason,
+        ToolOutcome::Errored { detail } => detail,
+        ToolOutcome::Killed { partial, .. } => partial.as_deref().expect("a partial"),
+    }
+}
+
+/// The room the two streams of `ran(lead, ..)` share: the message's room
+/// less the object with both streams empty and both counts at 20 digits,
+/// computed here apart from the code under test.
+fn shared_room(lead: &str, stdout: &Captured, stderr: &Captured) -> usize {
+    let empty = |stream: &Captured| Captured {
+        bytes: Vec::new(),
+        base64: stream.base64,
+        dropped: u64::MAX,
+    };
+    let frame = ran(lead, &empty(stdout), &empty(stderr));
+    let escaped = serde_json::to_string(&frame).expect("a string renders");
+    fit::ROOM - (escaped.len() - 2)
+}
+
+/// **One answer past the message, carried, with every invariant of the cut
+/// asserted**: it leaves in one message whatever carries it; each stream
+/// keeps its member's kind; stdout keeps a start and stderr an end of what
+/// was sent; kept and dropped together are unchanged; and the object is the
+/// runner's own but for the two streams and their counts, member for member
+/// in the runner's order. Answers what the cut kept.
+fn cut_of(kind: &str, lead: &str, stdout: &Captured, stderr: &Captured) -> (Captured, Captured) {
+    let sent = ran(lead, stdout, stderr);
+    assert!(!fit::fits(&sent), "the case is past the message");
+    let line = format!("{{\"{kind}\":{sent}}}");
+    let outcome = carried(line.as_bytes(), ID, None).expect("the answer is carried");
+    assert_sends(&outcome);
+    let text = own(&outcome);
+    let object: serde_json::Value = serde_json::from_str(text).expect("one JSON object");
+    let kept = (
+        Captured::of(&object, "stdout"),
+        Captured::of(&object, "stderr"),
+    );
+    for (name, sent, kept) in [("stdout", stdout, &kept.0), ("stderr", stderr, &kept.1)] {
+        assert_eq!(kept.base64, sent.base64, "{name} keeps its member's kind");
+        assert_eq!(
+            kept.bytes.len() as u64 + kept.dropped,
+            sent.bytes.len() as u64 + sent.dropped,
+            "{name}: kept and dropped together are unchanged"
+        );
+        if !kept.base64 {
+            std::str::from_utf8(&kept.bytes).expect("a plain stream stays UTF-8");
+        }
+    }
+    assert!(
+        stdout.bytes.starts_with(&kept.0.bytes),
+        "stdout keeps a start"
+    );
+    assert!(stderr.bytes.ends_with(&kept.1.bytes), "stderr keeps an end");
+    assert_eq!(
+        text,
+        ran(lead, &kept.0, &kept.1),
+        "the rest is the runner's own"
+    );
+    // The cut is no deeper than its reserve: both counts at 20 digits, and
+    // one character or one group short in each stream.
+    assert!(
+        fit::rendered(text) + 64 > fit::ROOM,
+        "the room is used: {} of {}",
+        fit::rendered(text),
+        fit::ROOM
+    );
+    assert_delivers(outcome);
+    kept
+}
+
+/// **An answer that fits its message is never rebuilt**: it crosses byte
+/// for byte, its spacing and its escapes the runner's own, up to exactly the
+/// room. One byte more and it is cut.
+///
+/// Perturbation: rebuild every answer, and the spaced object's bytes
+/// change; judge the fit with `<`, and the exact one is cut.
+#[test]
+fn an_answer_that_fits_is_never_rebuilt() {
+    let spaced = format!(
+        "{{ \"id\" : \"{ID}\", \"exit\":0,\"stdout\":\"\\u0041\\/\\n\" ,\"stderr\":\"\", \"wall_ms\":41 }}"
+    );
+    let outcome = carried(format!("{{\"result\":{spaced}}}").as_bytes(), ID, None);
+    assert_eq!(
+        outcome,
+        Ok(ToolOutcome::Result {
+            content: spaced.clone()
+        })
+    );
+
+    let nothing = Captured::plain("");
+    let fill = fit::ROOM - fit::rendered(&ran("\"exit\":0", &nothing, &nothing));
+    let exact = ran("\"exit\":0", &Captured::plain(&"x".repeat(fill)), &nothing);
+    assert_eq!(fit::rendered(&exact), fit::ROOM);
+    let outcome = carried(format!("{{\"result\":{exact}}}").as_bytes(), ID, None)
+        .expect("the answer is carried");
+    assert_eq!(own(&outcome), exact);
+    assert_sends(&outcome);
+    assert_delivers(outcome);
+
+    let stdout = Captured::plain(&"x".repeat(fill + 1));
+    let (kept, _) = cut_of("result", "\"exit\":0", &stdout, &nothing);
+    assert!(kept.dropped > 0, "one byte past the room is cut");
+}
+
+/// **A character is charged what it costs in the message**: escaped inside
+/// the runner's object and again inside the message, a quote takes four
+/// bytes and a line feed three, and the cut keeps exactly as many as the
+/// shared room holds.
+///
+/// Perturbation: charge a character its raw bytes, or its single escape,
+/// and the kept count is too large and the send faults; charge every
+/// character the worst cost, and the kept count is too small.
+#[test]
+fn quotes_and_line_feeds_are_cut_by_what_they_cost() {
+    let nothing = Captured::plain("");
+    let lead = "\"exit\":0";
+
+    let quotes = Captured::plain(&"\"".repeat(100_000));
+    let room = shared_room(lead, &quotes, &nothing);
+    let (kept, rest) = cut_of("result", lead, &quotes, &nothing);
+    assert_eq!(kept.bytes.len(), room / 4);
+    assert_eq!(rest, nothing);
+
+    // Both streams line feeds: stdout is sure of half, and stderr takes
+    // what stdout's whole characters leave.
+    let feeds = Captured::plain(&"\n".repeat(100_000));
+    let room = shared_room(lead, &feeds, &feeds);
+    let (head, tail) = cut_of("result", lead, &feeds, &feeds);
+    assert_eq!(head.bytes.len(), room / 2 / 3);
+    assert_eq!(tail.bytes.len(), (room - head.bytes.len() * 3) / 3);
+
+    // Stderr alone, of backslashes: four bytes each, the end kept.
+    let slashes = Captured::plain(&"\\".repeat(100_000));
+    let room = shared_room(lead, &nothing, &slashes);
+    let (rest, kept) = cut_of("result", lead, &nothing, &slashes);
+    assert_eq!(kept.bytes.len(), room / 4);
+    assert_eq!(rest, nothing);
+}
+
+/// **A cut never splits a character**: text of two-, three- and four-byte
+/// characters, set off by one byte so the cut cannot fall on a boundary by
+/// luck, is cut on a whole character at stdout's end and at stderr's start.
+///
+/// Perturbation: cut on a byte count, and the slice is inside a character.
+#[test]
+fn a_multibyte_character_is_never_split() {
+    for sample in ["\u{e9}", "\u{20ac}", "\u{1f600}"] {
+        let width = sample.len();
+        let stdout = Captured::plain(&format!("x{}", sample.repeat(120_000 / width)));
+        let stderr = Captured::plain(&format!("{}y", sample.repeat(120_000 / width)));
+        let (head, tail) = cut_of("result", "\"exit\":0", &stdout, &stderr);
+        assert_eq!(head.bytes.len() % width, 1, "{sample}: stdout ends whole");
+        assert_eq!(tail.bytes.len() % width, 1, "{sample}: stderr starts whole");
+        assert!(head.dropped > 0 && tail.dropped > 0);
+    }
+}
+
+/// **A base64 stream is cut on whole groups and counted in decoded bytes**:
+/// what is kept is still base64, decoding to a start of stdout's bytes and
+/// an end of stderr's, for a stream of each padding.
+///
+/// Perturbation: cut on a character count that is no multiple of four, and
+/// the strict decode fails; count the base64's own characters as dropped,
+/// and kept and dropped no longer sum.
+#[test]
+fn a_base64_stream_is_cut_on_whole_groups() {
+    for length in [90_000usize, 90_001, 90_002] {
+        let bytes: Vec<u8> = (0..length).map(|index| (index % 251) as u8).collect();
+        let stdout = Captured::encoded(&bytes);
+        let stderr = Captured::encoded(&bytes);
+        let room = shared_room("\"exit\":0", &stdout, &stderr);
+        let (head, tail) = cut_of("result", "\"exit\":0", &stdout, &stderr);
+        // Whole groups of the half: three bytes for each four characters.
+        assert_eq!(head.bytes.len(), room / 2 / 4 * 3);
+        // The end's groups align from the start, so it holds the last
+        // group's one, two or three bytes.
+        let groups = (room - head.bytes.len() / 3 * 4) / 4;
+        let last = if length % 3 == 0 { 3 } else { length % 3 };
+        assert_eq!(tail.bytes.len(), (groups - 1) * 3 + last);
+    }
+    // One stream plain and the other base64, each keeping its kind.
+    let plain = Captured::plain(&"line\n".repeat(30_000));
+    let encoded = Captured::encoded(&vec![1u8; 100_000]);
+    cut_of("result", "\"signal\":9", &plain, &encoded);
+    cut_of("result", "\"signal\":9", &encoded, &plain);
+}
+
+/// **Each stream is sure of half the room and takes what the other does not
+/// use**: a short stderr crosses whole beside a long stdout, and a short
+/// stdout beside a long stderr, the long one taking all the rest. A stream
+/// that is not cut keeps its count as the runner sent it.
+///
+/// Perturbation: give each stream its half and no more, and the long
+/// stream keeps half as much; give stdout the whole room, and the short
+/// stderr is cut away.
+#[test]
+fn each_stream_takes_what_the_other_does_not_use() {
+    let lead = "\"exit\":1";
+    let long = Captured::plain(&"0123456789".repeat(20_000));
+    let short = Captured::plain("Traceback (most recent call last):\nValueError: 7\n").dropping(3);
+
+    // What the short stream takes in the message, by `serde_json` itself:
+    // rendered inside the object, then inside the message, less the frame.
+    let once = serde_json::to_string("Traceback (most recent call last):\nValueError: 7\n")
+        .expect("a string renders");
+    let taken = serde_json::to_string(&once)
+        .expect("a string renders")
+        .len()
+        - 6;
+    assert_eq!(
+        taken,
+        short.bytes.len() + 4,
+        "two line feeds, three bytes each"
+    );
+
+    let room = shared_room(lead, &long, &short);
+    let (head, tail) = cut_of("result", lead, &long, &short);
+    assert_eq!(
+        tail, short,
+        "the short stderr crosses whole, its count kept"
+    );
+    assert_eq!(head.bytes.len(), room - taken);
+
+    let (head, tail) = cut_of("result", lead, &short, &long);
+    assert_eq!(
+        head, short,
+        "the short stdout crosses whole, its count kept"
+    );
+    assert_eq!(tail.bytes.len(), room - taken);
+
+    // Both long: each has its half.
+    let (head, tail) = cut_of("result", lead, &long, &long);
+    assert_eq!(head.bytes.len(), room / 2);
+    assert_eq!(tail.bytes.len(), room - room / 2);
+}
+
+/// **Stdout keeps its start and stderr its end**: the first line the
+/// program printed and the last line of its error both cross, whatever lies
+/// between is what is dropped.
+///
+/// Perturbation: keep stderr's start, and the error's last line is gone.
+#[test]
+fn stdout_keeps_its_start_and_stderr_its_end() {
+    let filler = "a line of output that fills the stream\n".repeat(4_000);
+    let stdout = Captured::plain(&format!(
+        "first line of stdout\n{filler}last line of stdout\n"
+    ));
+    let stderr = Captured::plain(&format!(
+        "Traceback (most recent call last):\n{filler}ZeroDivisionError: division by zero\n"
+    ));
+    let (head, tail) = cut_of("result", "\"exit\":1", &stdout, &stderr);
+    let (head, tail) = (
+        String::from_utf8(head.bytes).expect("UTF-8"),
+        String::from_utf8(tail.bytes).expect("UTF-8"),
+    );
+    assert!(head.starts_with("first line of stdout\n"));
+    assert!(!head.contains("last line of stdout"));
+    assert!(tail.ends_with("ZeroDivisionError: division by zero\n"));
+    assert!(!tail.contains("Traceback"));
+}
+
+/// **What this crate cuts is added to the runner's own count**, which
+/// already counts what the runner's drain discarded, and the sum saturates.
+///
+/// Perturbation: write the cut's count alone, and the runner's is lost;
+/// add with a plain `+`, and the last case overflows.
+#[test]
+fn what_is_cut_is_added_to_the_runners_count() {
+    let long = Captured::plain(&"x".repeat(200_000));
+    let stdout = long.clone().dropping(5_000_000);
+    let stderr = long.clone().dropping(u64::from(u32::MAX) + 9);
+    let (head, tail) = cut_of("result", "\"exit\":0", &stdout, &stderr);
+    assert!(head.dropped > 5_000_000 && tail.dropped > u64::from(u32::MAX) + 9);
+
+    let sent = ran(
+        "\"exit\":0",
+        &long.clone().dropping(u64::MAX - 1),
+        &Captured::plain(""),
+    );
+    let outcome = carried(format!("{{\"result\":{sent}}}").as_bytes(), ID, None)
+        .expect("the answer is carried");
+    let object: serde_json::Value = serde_json::from_str(own(&outcome)).expect("JSON");
+    assert_eq!(object["stdout_dropped"].as_u64(), Some(u64::MAX));
+    assert_sends(&outcome);
+}
+
+/// **A killed partial is cut as a result is, and still sends after the
+/// flow failure's upgrade**: the room is sized for the longest `by`, so the
+/// cut made under `unload` holds when `send_answer` rewrites the word.
+/// An exact fit under `unload` is the sharpest case, and a partial past the
+/// room the common one, upgraded here on the real channel.
+///
+/// Perturbation: size the reserve with `unload`'s own word, and the exact
+/// partial renders past the bound once upgraded.
+#[test]
+fn a_killed_partial_is_cut_and_sends_after_the_upgrade() {
+    let nothing = Captured::plain("");
+    let lead = "\"by\":\"unload\"";
+    let fill = fit::ROOM - fit::rendered(&ran(lead, &nothing, &nothing));
+    let long = Captured::plain(&"\t".repeat(90_000));
+    for (stdout, stderr, cut) in [
+        (Captured::plain(&"x".repeat(fill)), nothing.clone(), false),
+        (long.clone(), long.clone(), true),
+    ] {
+        let sent = ran(lead, &stdout, &stderr);
+        let line = format!("{{\"killed\":{sent}}}");
+        let outcome = carried(line.as_bytes(), ID, Some("unload")).expect("carried");
+        let ToolOutcome::Killed {
+            partial: Some(partial),
+            by: KillCause::Unload,
+        } = &outcome
+        else {
+            panic!("a kill by unload expected, got {outcome:?}");
+        };
+        assert_eq!(*partial != sent, cut);
+        let upgraded = upgrade(outcome.clone(), Some(KillCause::FlowFailure));
+        assert!(matches!(
+            upgraded,
+            ToolOutcome::Killed {
+                by: KillCause::FlowFailure,
+                ..
+            }
+        ));
+        assert_sends(&upgraded);
+        if !cut {
+            // The exact fit fills the longest message to the byte.
+            assert_eq!(fit::rendered(partial), fit::ROOM);
+            assert_eq!(longest_message(&upgraded), Ok(MAX_ENVELOPE_BYTES));
+        }
+
+        // On the channel: the flow failure is heard after the cut, before
+        // the send, and `send_answer` names it.
+        let (gate, harness) = super::super::tests::pair();
+        send_control(&harness, interrupt(KillCause::FlowFailure));
+        super::super::send_answer(
+            &gate,
+            &exchange(),
+            ExecutionAnswer {
+                outcome,
+                containment_deadline: None,
+            },
+            &std::collections::BTreeSet::new(),
+        )
+        .expect("the upgraded answer is sent");
+        assert_eq!(
+            harness.recv().expect("one message").payload,
+            Payload::ToolAnswer(upgraded)
+        );
+    }
+    // The clock's kill is cut the same way.
+    cut_of("killed", "\"by\":\"clock\"", &long, &long);
+}
+
+/// **An answer past the message that cannot be cut is out of the contract's
+/// shape, a loss naming the bound**: a kind that carries no stream, a
+/// `result` with none, a stream carried twice or not as a string or not as
+/// base64, a count that is absent or no count where its stream is cut, and
+/// other members that leave no room.
+///
+/// Perturbation: carry any of them uncut, and the send is the channel's
+/// fault; cut a stream whose count is absent, and nothing counts the cut.
+#[test]
+fn an_answer_that_cannot_be_cut_is_a_loss() {
+    let long = "x".repeat(70_000);
+    let id = format!("\"id\":\"{ID}\"");
+    for (case, answer, why) in [
+        (
+            "a refused past the message",
+            format!("{{\"refused\":{{{id},\"word\":\"busy\",\"detail\":\"{long}\"}}}}"),
+            "its kind carries no stream to cut",
+        ),
+        (
+            "an errored past the message",
+            format!("{{\"errored\":{{{id},\"word\":\"start_failed\",\"detail\":\"{long}\"}}}}"),
+            "its kind carries no stream to cut",
+        ),
+        (
+            "a write's result past the message",
+            format!("{{\"result\":{{{id},\"path\":\"{long}\",\"bytes\":1}}}}"),
+            "it carries no stream to cut",
+        ),
+        (
+            "a stream carried twice",
+            format!(
+                "{{\"result\":{{{id},\"stdout\":\"{long}\",\"stdout_base64\":\"\",\"stdout_dropped\":0}}}}"
+            ),
+            "it carries both stdout and stdout_base64",
+        ),
+        (
+            "a stream that is no string",
+            format!("{{\"result\":{{{id},\"stderr\":[\"{long}\"],\"stderr_dropped\":0}}}}"),
+            "its stderr is not a string",
+        ),
+        (
+            "a base64 stream of no whole groups",
+            format!("{{\"result\":{{{id},\"stdout_base64\":\"{long}xx\",\"stdout_dropped\":0}}}}"),
+            "its stdout_base64 is not base64",
+        ),
+        (
+            "a base64 stream outside the alphabet",
+            format!(
+                "{{\"result\":{{{id},\"stdout_base64\":\"{long}-_==\",\"stdout_dropped\":0}}}}"
+            ),
+            "its stdout_base64 is not base64",
+        ),
+        (
+            "a base64 stream padded inside",
+            format!(
+                "{{\"result\":{{{id},\"stdout_base64\":\"x===\\n{long}\",\"stdout_dropped\":0}}}}"
+            ),
+            "its stdout_base64 is not base64",
+        ),
+        (
+            "no count for the stream cut",
+            format!("{{\"result\":{{{id},\"stdout\":\"{long}\"}}}}"),
+            "its stdout_dropped is not a count",
+        ),
+        (
+            "a count that is a string",
+            format!(
+                "{{\"killed\":{{{id},\"by\":\"clock\",\"stderr\":\"{long}\",\"stderr_dropped\":\"0\"}}}}"
+            ),
+            "its stderr_dropped is not a count",
+        ),
+        (
+            "a count below zero",
+            format!("{{\"result\":{{{id},\"stdout\":\"{long}\",\"stdout_dropped\":-1}}}}"),
+            "its stdout_dropped is not a count",
+        ),
+        (
+            "a count that is a fraction",
+            format!("{{\"result\":{{{id},\"stdout\":\"{long}\",\"stdout_dropped\":1.5}}}}"),
+            "its stdout_dropped is not a count",
+        ),
+        (
+            "other members that leave no room",
+            format!(
+                "{{\"result\":{{{id},\"stdout\":\"\",\"stdout_dropped\":0,\"note\":\"{long}\"}}}}"
+            ),
+            "its other members leave its streams no room",
+        ),
+    ] {
+        let reason = carried(answer.as_bytes(), ID, None).expect_err(case);
+        assert!(
+            reason.starts_with("the runner's answer is out of the contract's shape: it is past the message's bound of 65536 bytes, and "),
+            "{case}: {reason}"
+        );
+        assert!(reason.ends_with(why), "{case}: {reason}");
+        // The loss's own answer is the gate's word, and it sends.
+        assert_sends(&gate_errored(ID, "runner_lost", &reason));
+    }
+
+    // Through the dial: the loss is contained and latched as any is.
+    let bench = Bench::both();
+    let answer = format!("{{\"result\":{{{id},\"stdout\":\"{long}\"}}}}");
+    let _seen = stand_in(bench.listen(), false, Some(answer));
+    let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 1000));
+    assert_lost(&bench, &outcome, "no count for the stream cut");
+    assert_delivers(outcome);
+}
+
+/// **A count the cut does not need may be absent**: only the stream that is
+/// cut has its count rewritten, so a short stderr with no `stderr_dropped`
+/// crosses beside a stdout that is cut and counted.
+///
+/// Perturbation: demand both counts of every answer cut, and this is a loss.
+#[test]
+fn a_count_the_cut_does_not_need_may_be_absent() {
+    let long = "x".repeat(70_000);
+    let answer = format!(
+        "{{\"result\":{{\"id\":\"{ID}\",\"stdout\":\"{long}\",\"stderr\":\"oops\\n\",\"stdout_dropped\":0}}}}"
+    );
+    let outcome = carried(answer.as_bytes(), ID, None).expect("the answer is carried");
+    let object: serde_json::Value = serde_json::from_str(own(&outcome)).expect("JSON");
+    assert_eq!(object["stderr"], "oops\n");
+    assert!(object.get("stderr_dropped").is_none());
+    let kept = object["stdout"].as_str().expect("a string").len() as u64;
+    assert_eq!(
+        kept + object["stdout_dropped"].as_u64().expect("a count"),
+        70_000
+    );
+    assert_sends(&outcome);
+}
+
+/// **The largest capture the contract allows is cut to one message**: 16
+/// MiB in each stream, stdout of line feeds, which the answer line carries
+/// at twice their bytes, and stderr plain with its last line the error.
+///
+/// Perturbation: carry the object uncut, and the send faults.
+#[test]
+fn the_largest_capture_is_cut_to_one_message() {
+    const CAPTURE: usize = 16 * 1024 * 1024;
+    let last = "MemoryError: the last line\n";
+    let stdout = Captured::plain(&"\n".repeat(CAPTURE)).dropping(1 << 40);
+    let stderr = Captured::plain(&format!("{}{last}", "e".repeat(CAPTURE - last.len())));
+    let (head, tail) = cut_of("result", "\"exit\":1", &stdout, &stderr);
+    assert!(head.bytes.len() > 10_000 && head.dropped > 1 << 40);
+    assert!(tail.bytes.ends_with(last.as_bytes()) && tail.bytes.len() > 30_000);
+}
+
+/// **A refusal or a loss quotes the caller's or the runner's text within
+/// the echo bound**, so a long member name or a long repeated key cannot
+/// carry the answer past its message.
+///
+/// Perturbation: quote the name whole, and the answer does not send.
+#[test]
+fn a_quoted_name_is_held_to_the_echo_bound() {
+    let name = "\u{1}".repeat(40_000);
+    let arguments = serde_json::json!({"code": "1", name.as_str(): 1}).to_string();
+    let reason = request_line(RUN_PYTHON_TOOL, ID, &arguments, 1000).expect_err("a stray member");
+    assert!(reason.contains("does not take: \u{1}"), "{}", reason.len());
+    assert!(reason.contains("[cut at 256 of 40000 octets]"));
+    assert_sends(&ToolOutcome::Refused { reason });
+
+    let key = serde_json::Value::from(name.as_str()).to_string();
+    let answer = format!("{{\"result\":{{\"id\":\"{ID}\",{key}:1,{key}:2}}}}");
+    let reason = carried(answer.as_bytes(), ID, None).expect_err("a repeated key");
+    assert!(reason.contains("[cut at 256 of 40000 octets] repeats"));
+    assert_sends(&gate_errored(ID, "runner_lost", &reason));
 }
