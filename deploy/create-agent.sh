@@ -269,7 +269,9 @@ while [ $# -gt 0 ]; do
     --context-capacity) [ $# -ge 2 ] || die "--context-capacity needs a count of tokens"; CONTEXT_CAPACITY=$2; shift ;;
     --turn-context)     [ $# -ge 2 ] || die "--turn-context needs continuous or independent"; TURN_CONTEXT=$2; shift ;;
     --home-quota)       [ $# -ge 2 ] || die "--home-quota needs a size, such as 64G"; HOME_QUOTA=$2; shift ;;
-    --tools)            [ $# -ge 2 ] || die "--tools needs tool names, such as sh or sh,run_python"; TOOLS=$2; shift ;;
+    --tools)            [ $# -ge 2 ] || die "--tools needs tool names, such as sh or sh,run_python"
+                        [ -z "${TOOLS+given}" ] || die "--tools is given twice, '$TOOLS' and then '$2', and neither is taken: name every tool in one list, such as sh,run_python"
+                        TOOLS=$2; shift ;;
     --runner)           RUNNER=1 ;;
     --schema)           [ $# -ge 2 ] || die "--schema needs a path"; SCHEMA_FILE=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
     --schema-version)   [ $# -ge 2 ] || die "--schema-version needs a count"; SCHEMA_VERSION=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
@@ -778,7 +780,12 @@ for key in "${TOOL_KEYS[@]}"; do
   tool_file "the stack record's $key" "$value"
   case $key in
     shell-binary) tool_file "the shell's applet list" "$value.applets" ;;
-    runner-binary) tool_file "the runner's interpreter tree's manifest" "$(dirname -- "$(dirname -- "$value")")/lib/weaver-runner-python.manifest" ;;
+    # **Beneath the binary's canonical prefix, as admin reads it**
+    # (weaver-admin-Spec section 9): a folder on the record's path may be a
+    # link, and the manifest beside the link is not the one admin judges.
+    runner-binary)
+      canonical=$(realpath -e -- "$value") || die "the stack record's runner-binary $value does not resolve"
+      tool_file "the runner's interpreter tree's manifest" "$(dirname -- "$(dirname -- "$canonical")")/lib/weaver-runner-python.manifest" ;;
   esac
 done
 # **The rule names the program sudo runs as root, so it is judged first**: the
