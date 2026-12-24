@@ -30,7 +30,8 @@ path = "src/main.rs"
 # contract's tool-trait draw retired with the table.
 # serde_json encodes the seam's envelopes and touches no client byte; its
 # `raw_value` carries the runner's answer object as the bytes it sent
-# (weaver-gate-Spec section 8.2), never re-serialized. nix is the
+# (weaver-gate-Spec section 8.2), never re-serialized where it fits its
+# message. nix is the
 # OS surface for what the standard library does not give, and which calls those
 # are is weaver-gate-Spec section 1's list, not a second copy here - per gate
 # G5, and because the copy that stood here was four calls behind it.

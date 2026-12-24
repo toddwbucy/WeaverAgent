@@ -12,9 +12,14 @@
 //! (section 8.2, [`runner`]). The
 //! agent's effect on the world crosses this membrane, the shell is that
 //! crossing's general form, and the uid it runs under is the agent's outer
-//! protective shell. A name that is not the shell's refuses by name, never
-//! a nearest match, and there is no dyn table to search: one verb,
-//! dispatched directly.
+//! protective shell. A name that is neither the shell's nor one of the
+//! runner's two refuses by name, never a nearest match, and there is no dyn
+//! table to search: the three names are dispatched directly.
+//!
+//! **An answer is cut to fit its message** (the operator's approval of
+//! 2026-12-24): the shell's text here ([`joined`]) and the runner's object in
+//! [`runner`], both against the one room [`fit`] states, so no answer is a
+//! channel fault for its size.
 //!
 //! **One clock, the caller's.** Every invocation carries the caller's
 //! timeout, validated here against the declared maximum and adopted as the
@@ -26,6 +31,7 @@
 
 pub mod cgroup;
 pub mod confine;
+mod fit;
 pub mod runner;
 
 use crate::channel::{Channel, ChannelFault};
@@ -34,10 +40,10 @@ use confine::Shell;
 use std::collections::BTreeSet;
 use weaver_types::{
     ExchangeId, KillCause, LifecycleRefusal, OrganEnvelope, Payload, Position, ToolExecution,
-    ToolOutcome,
+    ToolOutcome, echoed,
 };
 
-/// The one held tool's name, `sh` (the operator's ruling of 2026-10-16 on
+/// The shell's name, `sh` (the operator's ruling of 2026-10-16 on
 /// #29), read from the floor: the program the call reaches is busybox's POSIX
 /// `sh`, never bash, so the name says what the model gets.
 pub const SHELL_NAME: &str = weaver_types::SHELL_TOOL;
@@ -58,7 +64,7 @@ pub fn grant(shell: Shell) {
 pub use weaver_types::state_flow::SHELL_MAX_CLOCK_MS;
 
 /// The capture bound per pipe. Output past it is drained and discarded so
-/// the pipe empties, and the truncation marks itself in the answer.
+/// the pipe empties, and the answer marks the stream as cut ([`joined`]).
 const SHELL_OUTPUT_BOUND: usize = 32 * 1024;
 
 /// Why an execution has no answer: the channel failed, bounded delivery failed,
@@ -109,13 +115,16 @@ pub fn execute(
         return runner::execute(execution, channel, exchange, answered_tools);
     }
     // **An absent grant is no shell** (`weaver-gate-Spec` section 3, #29):
-    // every execution refuses by name with nothing run.
+    // every execution refuses by name with nothing run. The refusal says
+    // the shell is not elected and no more, since the declaration may still
+    // elect the runner's tools. The name is the model's own text, quoted
+    // within the echo bound.
     let Some(shell) = GRANTED.get() else {
         return Ok(ExecutionAnswer {
             outcome: ToolOutcome::Refused {
                 reason: format!(
-                    "no tool is granted to this agent - its declaration elects none, so {} is not held",
-                    execution.name.0
+                    "no tool named {} is held - this agent's declaration does not elect the shell",
+                    echoed(&execution.name.0)
                 ),
             },
             containment_deadline: None,
@@ -192,11 +201,14 @@ fn execute_inner(
     shell: &Shell,
     containment_deadline: &mut Option<std::time::Instant>,
 ) -> Result<ToolOutcome, ShellEnd> {
+    // The runner's two names never reach here ([`execute`]), so a name
+    // that is not the shell's is none of the three. It is the model's own
+    // text, quoted within the echo bound.
     if execution.name.0 != SHELL_NAME {
         return Ok(ToolOutcome::Refused {
             reason: format!(
-                "no tool named {} is held - the shell, {SHELL_NAME}, is the one tool",
-                execution.name.0
+                "no tool named {} is held - the shell is named {SHELL_NAME}",
+                echoed(&execution.name.0)
             ),
         });
     }
@@ -412,29 +424,49 @@ fn run_in_home(
         detail: format!("the supervision failed: {error}"),
     })?;
     let (out, err) = drained?;
-    let mut output = joined(&out, &err);
     if let Some(by) = killed_by {
+        let output = joined(&out, &err, fit::ROOM);
         return Err(ShellEnd::Killed {
             partial: (!output.is_empty()).then_some(output),
             by,
         });
     }
-    // The exit account is metadata, appended after capture truncation so
-    // even a noisy command cannot lose its nonzero status.
-    if !status.success() {
+    Ok(accounted(&out, &err, exit_account(status)))
+}
+
+/// The exit account of a command that did not succeed: its status, or that
+/// a signal ended it. A success has none.
+fn exit_account(status: std::process::ExitStatus) -> Option<String> {
+    (!status.success()).then(|| {
         let code = status
             .code()
             .map(|code| code.to_string())
             .unwrap_or_else(|| "killed by signal".to_string());
+        format!("exit status: {code}")
+    })
+}
+
+/// **A result's text**: the output, then the exit account on a line of its
+/// own. The account is metadata, so its room is taken from the message
+/// before the output is cut, and even a noisy command cannot lose its
+/// nonzero status.
+fn accounted(out: &Drained, err: &Drained, account: Option<String>) -> String {
+    // The account's line and the line feed before it, as the message
+    // renders them.
+    let held = account
+        .as_ref()
+        .map_or(0, |account| fit::cost('\n') + fit::rendered(account));
+    let mut output = joined(out, err, fit::ROOM - held);
+    if let Some(account) = account {
         if !output.is_empty() {
             output.push('\n');
         }
-        output.push_str(&format!("exit status: {code}"));
+        output.push_str(&account);
     }
     if output.is_empty() {
         output.push_str("(no output)");
     }
-    Ok(output)
+    output
 }
 
 /// The leader's reap by `deadline`, by a non-blocking wait in slices:
@@ -807,26 +839,133 @@ fn finish_draining(
     Ok((capture("stdout", out)?, capture("stderr", err)?))
 }
 
-/// Assemble stdout and stderr once for both results and killed partials.
-/// The marker describes discarded capture bytes, independently of the exit.
-fn joined(out: &Drained, err: &Drained) -> String {
-    let mut output = String::from_utf8_lossy(&out.bytes).into_owned();
-    if !err.bytes.is_empty() {
-        if !output.is_empty() {
-            output.push('\n');
+/// One captured stream as the answer carries it: each character of its text,
+/// with the count of captured bytes it stands for. An invalid sequence is
+/// one U+FFFD standing for its bytes, as `String::from_utf8_lossy` writes
+/// it, so the text is measured after the replacement and what a cut drops is
+/// still counted in the command's own bytes.
+fn characters(bytes: &[u8]) -> Vec<(char, usize)> {
+    let mut all = Vec::with_capacity(bytes.len());
+    for chunk in bytes.utf8_chunks() {
+        all.extend(chunk.valid().chars().map(|c| (c, c.len_utf8())));
+        if !chunk.invalid().is_empty() {
+            all.push((char::REPLACEMENT_CHARACTER, chunk.invalid().len()));
         }
-        output.push_str("stderr: ");
-        output.push_str(&String::from_utf8_lossy(&err.bytes));
     }
-    if out.truncated || err.truncated || output.len() > SHELL_OUTPUT_BOUND {
-        let mut cut = output.len().min(SHELL_OUTPUT_BOUND);
-        while !output.is_char_boundary(cut) {
-            cut -= 1;
+    all
+}
+
+/// The line that follows a stdout whose end is gone. `more` is the drain's
+/// own discard, whose size was never counted, so where the cut dropped
+/// nothing of its own the line gives no count.
+fn stdout_marker(dropped: usize, more: bool) -> String {
+    match (more, dropped) {
+        (true, 0) => STDOUT_MORE.to_string(),
+        (true, _) => format!("[stdout cut: more than {dropped} bytes dropped]"),
+        (false, _) => format!("[stdout cut: {dropped} bytes dropped]"),
+    }
+}
+
+/// The line that follows a stdout the drain stopped capturing, where the cut
+/// dropped nothing more: the bytes past the capture bound were discarded
+/// uncounted. It is no longer than the counted line the frame is costed with.
+const STDOUT_MORE: &str = "[stdout cut: more bytes dropped after this]";
+
+/// The line that precedes a stderr whose start is gone.
+fn stderr_marker(dropped: usize) -> String {
+    format!("[stderr cut: {dropped} bytes dropped before this]")
+}
+
+/// The line that follows a stderr the drain stopped capturing: the bytes
+/// past the capture bound were discarded uncounted.
+const STDERR_MORE: &str = "[stderr cut: more bytes dropped after this]";
+
+/// **The answer's text, laid out**: stdout, then stderr on a line that begins
+/// `stderr: `, the lines joined by one line feed. A stream that lost bytes
+/// says so on a line of its own beside what is kept of it: after stdout's
+/// kept start, before stderr's kept end, and after stderr where the drain
+/// discarded more. Nothing cut and nothing discarded lays out as the two
+/// streams alone.
+fn laid_out(
+    stdout: &str,
+    stdout_dropped: usize,
+    stdout_more: bool,
+    stderr: Option<&str>,
+    stderr_dropped: usize,
+    stderr_more: bool,
+) -> String {
+    let mut lines = Vec::new();
+    if !stdout.is_empty() {
+        lines.push(stdout.to_string());
+    }
+    if stdout_dropped > 0 || stdout_more {
+        lines.push(stdout_marker(stdout_dropped, stdout_more));
+    }
+    if let Some(stderr) = stderr {
+        if stderr_dropped > 0 {
+            lines.push(stderr_marker(stderr_dropped));
         }
-        output.truncate(cut);
-        output.push_str("\n[output truncated at 32 KiB]");
+        lines.push(format!("stderr: {stderr}"));
+        if stderr_more {
+            lines.push(STDERR_MORE.to_string());
+        }
     }
-    output
+    lines.join("\n")
+}
+
+/// **Assemble stdout and stderr once, for results and killed partials, cut
+/// to render within `room` bytes of the message** (`weaver-gate-Spec`
+/// section 8, the operator's approval of 2026-12-24). The capture bound
+/// counts raw bytes and the message carries escaped text, so a capture
+/// within its bound can still render past the message.
+///
+/// **What fits is laid out whole.** Otherwise the frame is costed first, at
+/// its largest: every marker, with a count as long as any the capture bound
+/// allows. Of what is left each stream is sure of half, and takes what the
+/// other does not use. **Stdout keeps its start and stderr its end**, the
+/// end of what the drain captured, each cut on a whole character, and each
+/// marker counts the captured bytes the cut dropped.
+fn joined(out: &Drained, err: &Drained, room: usize) -> String {
+    let stdout = characters(&out.bytes);
+    let stderr = characters(&err.bytes);
+    let text = |part: &[(char, usize)]| part.iter().map(|(c, _)| *c).collect::<String>();
+    let bytes = |part: &[(char, usize)]| part.iter().map(|(_, bytes)| *bytes).sum::<usize>();
+    let lay = |head: &[(char, usize)], tail: &[(char, usize)]| {
+        laid_out(
+            &text(head),
+            out.bytes.len() - bytes(head),
+            out.truncated,
+            (!err.bytes.is_empty()).then(|| text(tail)).as_deref(),
+            err.bytes.len() - bytes(tail),
+            err.truncated,
+        )
+    };
+    let whole = lay(&stdout, &stderr);
+    if fit::rendered(&whole) <= room {
+        return whole;
+    }
+    // The frame at its largest: each captured stream's markers, with the
+    // longest count. A one-character stdout stands in for a captured one so
+    // the line feed after it is counted, and its one byte is slack.
+    let (stands_in, longest) = if out.bytes.is_empty() {
+        ("", 0)
+    } else {
+        ("x", SHELL_OUTPUT_BOUND)
+    };
+    let frame = laid_out(
+        stands_in,
+        longest,
+        out.truncated,
+        (!err.bytes.is_empty()).then_some(""),
+        SHELL_OUTPUT_BOUND,
+        err.truncated,
+    );
+    let room = room.saturating_sub(fit::rendered(&frame));
+    let unit = |(c, _): &(char, usize)| (fit::cost(*c), 1);
+    let tail = fit::keep(stderr.iter().rev().map(unit), room);
+    let head = fit::keep(stdout.iter().map(unit), fit::head_room(room, &tail));
+    let tail = fit::keep(stderr.iter().rev().map(unit), room - head.cost);
+    lay(&stdout[..head.size], &stderr[stderr.len() - tail.size..])
 }
 
 /// Drain concurrently until EOF or supervision finishes. Poll in 10 ms
