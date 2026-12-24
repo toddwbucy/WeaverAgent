@@ -1376,6 +1376,21 @@ the `preload_door` suite beside the room's own unit tests.
   `measurement` and `series`, and a query that reads `part` is marked `external`,
   watched by leaving a table out of the admitted four, admitting every store table, and
   dropping the mark's `part` branch.
+- The laid rules land as sections 3 and 4 state (`state-management-spec-16` section 10),
+  each clause watched at the landing: a rule runs on its own kind and only where every
+  condition holds, a value is taken by its column's type at the edges of a signed 64-bit
+  integer, a refused row leaves the event row and every other rule's row standing, a
+  carried pair lands as no field row, a line that crossed for a rule alone lands its
+  event row, each row carries its event's run and sequence and the mark `filter`, a row
+  past 61440 bytes or past `RULE_TABLES_BOUND` is refused, and a restore stands the rows
+  and their sum. A rule whose statement would write another table, a trigger's among
+  them, refuses the opener. The perturbations drop each judgment in turn.
+- The rules' outcomes stay held until an ask acknowledges them, per section 4: 1024 are
+  held and the 1025th opens the gap, an ask drops only what it acknowledges, `through`
+  stays where a landing failed, and an ask is answered against the lines before it on
+  the stream and none after it. The perturbations hold the 1025th, drop an outcome as it
+  is answered, move `through` on a failed landing, and answer the ask ahead of a line
+  carried before it.
 - The `read` ask answers the newest write under its key, watched by ordering the rows
   by ascending `id`, which answers the oldest of two writes, and by dropping the key
   predicate, which answers another key's value. Its `written` names the chosen row,
