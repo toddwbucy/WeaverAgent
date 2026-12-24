@@ -1,0 +1,31 @@
+session = "m1-001"
+tool-set = ["sh", "run_python", "write_file"]
+# **A serving binding carries a gate instruction and the inventory refuses it
+# absent.** An unstated binding-kind resolves to serving, so both are written
+# rather than left to a default a reader cannot see.
+binding-kind = "serving"
+
+# **No identity here**, per weaver-types-Spec section 2 on the ruling of
+# 2026-10-06: the system prompt is state, entered through admin's install-state verb
+# from the draft beside this file.
+[spu-instruction.decoder]
+residual-readout-election = false
+surprisal-election = true
+tunable-values = { context-capacity = 32768, max-tokens-per-turn = 4096, seed = 451234785645, temperature = 0.7, top-k = 40, top-p = 0.95, repetition-penalty = 1.1, repetition-window = 64 }
+
+[spu-instruction.decoder.model-binding]
+artifact = "/opt/weaver/models/base.gguf"
+devices = [0]
+sha256 = "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+file-type = "bf16"
+
+[gate-instruction.access-rule]
+allowed-uids = [990]
+allowed-gids = []
+denied-uids = []
+
+# **The engine is a member of the binding**, per weaver-state-PRD section 4:
+# declared here, changing only across the load boundary, and named on the load
+# event like every fact that decides a record.
+[state-store]
+engine = "sqlite"

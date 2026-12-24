@@ -34,10 +34,14 @@
 # (written only when given, and absent is continuous, #423), --home-quota
 # <size> (a cap on the agent's home as an ext4 project quota, such as 512M,
 # 64G or 2T in binary units, #585; without it the home is not capped),
-# --runner (the runner's account and folder, for an agent whose declaration
-# elects run_python or write_file, on a drive that enforces project quotas;
-# without it neither is laid and the drive is not judged for the runner, the
-# operator's approval of 2026-12-22), and
+# --tools <name,...> (the tools the agent is offered, written into the
+# declaration's `tool-set`: sh, run_python and write_file, each once and in
+# any order; without it the agent has none; a changed tool set makes a new
+# agent, the operator's approval of 2026-12-24),
+# --runner (the runner's account and folder, for an agent whose --tools names
+# run_python or write_file, which refuses without it, on a drive that enforces
+# project quotas; without it neither is laid and the drive is not judged for
+# the runner, the operator's approval of 2026-12-22), and
 # --root-operator (root runs it, on a single-purpose appliance where root is
 # the operator), and --schema <file> --schema-version <n> --schema-origin
 # <string>, all three or none: the agent's schema, laid once it is admitted,
@@ -225,6 +229,14 @@ unset HOME_QUOTA
 # operator's approval of 2026-12-22): a plain drive still serves an agent that
 # never runs Python.
 RUNNER=0
+# **The tool set is unset until the flag gives it**, so a TOOLS the caller's
+# environment carries is not the flag.
+unset TOOLS
+# **The tools the parse registers, in its order**, and those the runner
+# answers (weaver-types-Spec section 2): crates/weaver-types/src/config.rs's
+# REGISTERED_TOOLS and RUNNER_TOOLS, which test_plans.py pins these equal to.
+TOOL_NAMES=(sh run_python write_file)
+RUNNER_TOOL_NAMES=(run_python write_file)
 # **The schema: template 1 unless all three options name another.**
 SCHEMA_FILE='' SCHEMA_VERSION='' SCHEMA_ORIGIN='' SCHEMA_GIVEN=0 NO_SCHEMA=0
 while [ $# -gt 0 ]; do
@@ -257,6 +269,7 @@ while [ $# -gt 0 ]; do
     --context-capacity) [ $# -ge 2 ] || die "--context-capacity needs a count of tokens"; CONTEXT_CAPACITY=$2; shift ;;
     --turn-context)     [ $# -ge 2 ] || die "--turn-context needs continuous or independent"; TURN_CONTEXT=$2; shift ;;
     --home-quota)       [ $# -ge 2 ] || die "--home-quota needs a size, such as 64G"; HOME_QUOTA=$2; shift ;;
+    --tools)            [ $# -ge 2 ] || die "--tools needs tool names, such as sh or sh,run_python"; TOOLS=$2; shift ;;
     --runner)           RUNNER=1 ;;
     --schema)           [ $# -ge 2 ] || die "--schema needs a path"; SCHEMA_FILE=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
     --schema-version)   [ $# -ge 2 ] || die "--schema-version needs a count"; SCHEMA_VERSION=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
@@ -457,6 +470,43 @@ turn-context = \"$TURN_CONTEXT\"" TURN_CONTEXT_SHOWN=$TURN_CONTEXT ;;
     *) die "--turn-context is continuous or independent: '$TURN_CONTEXT'" ;;
   esac
 fi
+# **The tool set is judged as the parse judges it** (weaver-types-Spec section
+# 2), before anything is made: registered names, each once. An empty item
+# refuses, and so does an empty list, since a caller whose list came out empty
+# by mistake would make an agent with no tools, and a changed tool set makes a
+# new agent (the operator's approval of 2026-12-24). The names are written in
+# the registered order, so one set has one text.
+named_in() { # named_in WORD NAME...: whether WORD is one of the names
+  local word=$1 name
+  shift
+  for name in "$@"; do [ "$name" != "$word" ] || return 0; done
+  return 1
+}
+TOOL_SET=() RUNNER_ELECTED=() TOOL_SET_TOML="" TOOLS_SHOWN="none (no --tools)"
+if [ -n "${TOOLS+given}" ]; then
+  declare -A SEEN_TOOL=()
+  rest="$TOOLS,"
+  while [ -n "$rest" ]; do
+    tool=${rest%%,*} rest=${rest#*,}
+    [ -n "$tool" ] || die "--tools holds an empty item: '$TOOLS'. It is a comma-separated list of ${TOOL_NAMES[*]}, and an agent with no tools is made without it"
+    named_in "$tool" "${TOOL_NAMES[@]}" || die "--tools names '$tool', which is no registered tool: they are ${TOOL_NAMES[*]}, comma-separated with no spaces"
+    [ -z "${SEEN_TOOL[$tool]:-}" ] || die "--tools names $tool twice, and the parse refuses a repeated tool"
+    SEEN_TOOL[$tool]=1
+  done
+  for tool in "${TOOL_NAMES[@]}"; do
+    [ -n "${SEEN_TOOL[$tool]:-}" ] || continue
+    TOOL_SET+=("$tool")
+    TOOL_SET_TOML="$TOOL_SET_TOML${TOOL_SET_TOML:+, }\"$tool\""
+    ! named_in "$tool" "${RUNNER_TOOL_NAMES[@]}" || RUNNER_ELECTED+=("$tool")
+  done
+  TOOLS_SHOWN="${TOOL_SET[*]}"
+fi
+# **A runner tool needs --runner, and --tools does not imply it**: the runner
+# is an account, a folder and a demand on the drive, so the caller asks for it
+# by name, and a list alone never lays an account. Without them every load
+# would refuse the agent (weaver-admin-Spec section 9).
+[ "${#RUNNER_ELECTED[@]}" -eq 0 ] || [ "$RUNNER" -eq 1 ] \
+  || die "--tools names ${RUNNER_ELECTED[*]}, which the runner answers, so give --runner too: it lays the runner's account and folder, without which every load refuses the agent"
 # **The operator is the account running this script, or root where root is the
 # operator.** On a workstation the operator is the user's own account, which
 # can sudo: the root's `operator` key names their uid, and every root step below
@@ -704,6 +754,17 @@ while True:
   esac
 fi
 refuse_python_install "$PREFIX" "$(dirname -- "$WORKER_BINARY")"
+# **The stack keys the elected tools need**, optional in the record and
+# required by admin's inventory where `tool-set` elects the tool
+# (weaver-admin-Spec section 9): one the record lacks would leave an agent
+# every validate refuses. The files they name are admin's to judge.
+TOOL_KEYS=()
+! named_in sh "${TOOL_SET[@]}" || TOOL_KEYS+=(shell-binary)
+[ "${#RUNNER_ELECTED[@]}" -eq 0 ] || TOOL_KEYS+=(runner-binary runner-interpreter)
+for key in "${TOOL_KEYS[@]}"; do
+  value=$(stack_key "$key" optional) || exit 1
+  [ -n "$value" ] || die "--tools names ${TOOL_SET[*]}, and the stack record $STACK names no $key, so admin would refuse the agent at validate: bootstrap-stack.sh and update-stack.sh write it"
+done
 # **The rule names the program sudo runs as root, so it is judged first**: the
 # installed weaver-admin, by its canonical path, held closed by admin's rule.
 ADMIN_BINARY=$(realpath -e -- "$PREFIX/bin/weaver-admin" 2>/dev/null) || die "no weaver-admin at $PREFIX/bin/weaver-admin"
@@ -953,7 +1014,7 @@ fi
 render_declaration() {
 cat <<TOML
 session = "$SESSION"
-tool-set = []
+tool-set = [$TOOL_SET_TOML]
 # **A serving binding carries a gate instruction and the inventory refuses it
 # absent.** An unstated binding-kind resolves to serving, so both are written
 # rather than left to a default a reader cannot see.
@@ -1256,6 +1317,7 @@ plan "access rule     allowed-uids = [$GATECON_UID_SHOWN] ($GATECON_USER alone)"
 plan "declaration     $DECLARATION     root:$ACCESS_GROUP 0640, session $SESSION, artifact $ARTIFACT; edited with sudoedit"
 plan "decoder         devices [$DEVICES_TOML], context-capacity $CONTEXT_CAPACITY, turn-context $TURN_CONTEXT_SHOWN"
 plan "base            file-type $FILE_TYPE, ${#BASE_DIGESTS[@]} declared sha256; confirmed against the files by check-model as root"
+plan "tools           $TOOLS_SHOWN"
 [ "$ADAPTER_GIVEN" -eq 0 ] || plan "adapter         $ADAPTER at scale $ADAPTER_SCALE, declared sha256 $ADAPTER_SHA256 over base blake3 $BASE_BLAKE3; checked by the SPU at admission"
 plan "prompt draft    $PROMPT     root:$ACCESS_GROUP 0640, a draft, entered by admin's install-state verb while the agent is unloaded (weaver-admin-Spec section 4)"
 plan "logs            $HOME_DIR/admin.log and worker.log, made by admin at the first verb"
