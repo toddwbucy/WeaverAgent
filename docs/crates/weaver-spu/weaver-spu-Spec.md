@@ -1960,6 +1960,7 @@ agrees with the table or is a defect.
 | the renderers a lineage holds, one or two for a decode lineage and none for a classify lineage | x | | | | `qwen2::renderer`, `phi::tag_renderer` and `phi::sep_renderer`, and none in `modernbert`, whose entries sit in `modernbert::CLASSIFY_FAMILIES` |
 | rendering an identity prefix and a turn's delta | | x | | | `Family::render_identity`, `Family::render_delta` |
 | the fold where the template names no system turn | | x | | | `Family::fold_for_template` |
+| the fold where the template writes adjacent tool results as one turn | | x | | | `Family::fold_for_template`, in `granite`, per section 5.1 |
 | the marker vocabulary | | x | | | the module's markers, `qwen2::RENDERED_MARKERS` |
 | the parse of an emission | | x | | | `Family::parse` |
 | the stop conditions and the turn terminator | | x | | | `Family::stop_conditions` |
@@ -2037,8 +2038,8 @@ to: spu-share-kernels-own-orchestration
 ```
 
 **The surface a renderer implements is small and named.** Render an identity prefix from
-canonical messages, render a turn's delta, fold messages for a template that names no
-system turn, parse an emission into canonical content with its markers recognized,
+canonical messages, render a turn's delta, fold messages into the turns its template
+writes, parse an emission into canonical content with its markers recognized,
 declare the stop conditions, and hand over a declaration. **A renderer's facts are read
 from the renderer the resolved entry names, and an entry's from the entry itself, never
 from a module by its name.** The entry is the one admission resolved for the artifact,
@@ -2369,6 +2370,177 @@ loop replaying a recorded path and regenerating nothing.
 **Modules become member crates when a second operation type consumes them,
 and not before,** per charter section 14. A directory move is what that
 promotion costs, which is the reversibility test paying out.
+
+### 5.1 Granite's tool bracket
+
+**The grammar is the pinned template's own, read and not remembered.** Every form in
+this subsection is read from one text: the `chat_template.jinja` sidecar of the Granite
+4.2 30B tokenizer at Hugging Face revision `9e668ce1c538387ef24d3644e9b0606647762636`,
+SHA-256 `f0ba43f79b3cabca5e5a7584c77aec92f49feae45cdf7779c87d9fc54cd90258`, which
+`family/granite.rs` pins as `SOURCE_REVISION` and `TEMPLATE_SHA256`. The sidecar is the
+source and the `chat_template` key of `tokenizer_config.json` is not, the two being
+able to disagree, per the template identity amendment's TID-4. The template states the
+call form twice, in the instruction it gives the model and in its own rendering of a
+past call, and the two agree. `granite/goldens.json` holds the template's renderings,
+made by `granite/regenerate.py` with the reference engine, and the tests read every
+form below against them.
+
+**No live emission stands behind the grammar yet.** A recorded Granite run of
+2026-12-23 offered no tools, and its replies hold no call. The first live run that
+offers tools is the measurement, and a call it emits that this grammar refuses arrives
+as an `unparsed` entry, which is the record saying so.
+
+**The call form.** White space is any run of white space characters, the empty run
+included.
+
+| Part | Form | Rule |
+|---|---|---|
+| The call | `<tool_call>` body `</tool_call>` | The kernel's scan of section 5, with these two markers |
+| The body | `<function=` name `>`, then the parameters, then `</function>` | One function. White space alone stands before, between and after the parts |
+| A parameter | `<parameter=` name `>` value `</parameter>` | The value ends at the first `</parameter>` and holds no `<parameter=` |
+| A name | The text up to the first `>` | Not empty, and it holds no white space and no `<` |
+| A value | Any text | One line feed after the tag and one before the closer are the form's and are dropped. Every other byte is the value's |
+
+**The recovered call is the name and one JSON object, every value a string.** The
+call's name is the function's name as written. Its arguments are one JSON object
+holding one member for each parameter, in the order the model wrote them, the member's
+name the parameter's name and its value the parameter's value as a JSON string. A
+function with no parameter recovers with the empty object. **No value is typed, and
+that is a known limit.** The form writes every value as text and the parse sees no
+schema, so a parse that read `5` as a number or `true` as a boolean would be guessing
+at a type only the offered schema states. The shell reads its `command` as a string,
+and a command spelled `true` must reach it as one. The runner's two tools take strings
+too. A tool that takes a number receives that number's text. llama.cpp at the pinned
+revision types a tagged value by the offered tool's schema
+(`common/chat-peg-parser.cpp`), which needs the schemas at the parse. This surface
+does not carry them there, and typing by schema is a later act, entered when a tool
+needs a value that is not a string (section 12).
+
+**The parse judges the form and never the tool.** A name no tool carries recovers as a
+call like any other. What answers it is the harness, which opens no exchange for a
+tool the enter did not grant, per `weaver-harness-Spec` section 6.
+
+**A malformed call is the unrecovered call of section 5, and nothing is added to it
+here.** Each row below keeps the fragment as written in the turn's content, reports it
+with its reason and this family's grammar, and dispatches nothing. No retry is made
+here: what follows a malformed call is the loop's, per `weaver-harness-Spec` section
+6.1.
+
+| The emission holds | Reason | Judged by |
+|---|---|---|
+| `<tool_call>` and no `</tool_call>` after it, the generation having met its token limit or a cancel inside the call | `unclosed` | The kernel, before the family is asked |
+| A second `<tool_call>` before any `</tool_call>` | `unclosed` for the first, and the scan resumes at the second | The kernel |
+| A body that does not open with `<function=`, a JSON body included | `unparsed` | The family's recovery, which names what it met |
+| A function or parameter tag with no `>`, or a name the name rule refuses | `unparsed` | The family's recovery |
+| A parameter with no `</parameter>`, or one holding `<parameter=` before it | `unparsed` | The family's recovery |
+| A parameter name given twice | `unparsed` | The family's recovery |
+| No `</function>`, or text between the parts or after `</function>`, a second function included | `unparsed` | The family's recovery |
+
+**The cost is accepted and stated, as the kernel's is.** A value cannot hold
+`</parameter>` or `<parameter=`, and it cannot hold either call marker, which the
+kernel cuts the call at.
+
+**A recovered call renders back in the same form, and a turn's blocks are joined with
+nothing between them.** An assistant turn's body is the opener's empty thought, then
+each block in order: text as written, an unrecovered call as written, and a recovered
+call as `<tool_call>`, a line feed, `<function=` name `>`, a line feed, then for each
+member `<parameter=` name `>`, a line feed, the value, a line feed, `</parameter>`, a
+line feed, then `</function>`, a line feed and `</tool_call>`. No line feed is added
+before a call or after it, because the parse keeps the text around a call as text: the
+line feeds the template writes after the thought, between calls and before the turn's
+close arrive in the emission and are carried by the message. So the turn the template
+writes for a call is recovered into a message that renders back as the template's
+bytes, which is the golden evidence, and a turn the model wrote otherwise renders back
+as the model wrote it, a call's own white space apart. A member whose value is a JSON
+string renders as the string's text, and any other JSON value as its JSON text, where
+the template spells a boolean and a null as Python does and the parse produces neither.
+**A call the form cannot carry refuses `MalformedForFamily`**: a call in any role but
+the assistant's, arguments that are not one JSON object, a name the name rule refuses,
+a member given twice, and a value holding `</parameter>`, `<parameter=` or a call
+marker. Each would render a call the parse reads back as another call.
+
+**A tool result renders as the template's user turn.** The turn is a `user` turn whose
+body holds, for each result, `<tool_response>`, a line feed, the result's content, a
+line feed, `</tool_response>` and a line feed. **Adjacent tool results are one turn**,
+as the template writes them: the renderer's fold joins a run of tool-result messages
+into one message before rendering, and the harness sends a round's results as one
+delta. The join is within one render call and does not span two, as the system fold
+above does not. A tool-result message holding no result, or any block that is not a
+result, refuses `MalformedForFamily`.
+
+**The offered schemas are not rendered where the template puts them, and the seated
+prompt carries the template's instruction instead.** The template writes offered tools
+into its system turn: a `# Tools` preamble, one line of JSON for each tool between
+`<tools>` and `</tools>`, and the instruction that states the call form. Under
+SPU-RENDER (the placement measurement amendment, section 1) the schemas reach every
+family as one trailing user message, and the system turn is the identity prefix,
+resident before any delta. No family-side wrapping is built, and SPU-RENDER stands. An
+operator who seats a Granite agent that calls tools puts the template's own words in
+the system prompt, after the prompt's own text and a blank line. The words are those
+of the revision and digest this subsection opens with, and they are ASCII, as the
+whole template is:
+
+```text
+# Tools
+
+You have access to the following functions:
+
+<tools>
+{"name": "sh", "description": "...", "parameters": {...}}
+</tools>
+
+If you choose to call a function ONLY reply in the following format with NO suffix:
+
+<tool_call>
+<function=example_function_name>
+<parameter=example_parameter_1>
+value_1
+</parameter>
+<parameter=example_parameter_2>
+This is the value for the second parameter
+that can span
+multiple lines
+</parameter>
+</function>
+</tool_call>
+
+<IMPORTANT>
+Reminder:
+- Function calls MUST follow the specified format: an inner <function=...></function> block must be nested within <tool_call></tool_call> XML tags
+- Required parameters MUST be specified
+- You may provide optional reasoning for your function call in natural language BEFORE the function call, but NOT after
+- If there is no function call available, answer the question like normal with your current knowledge and do not tell the user about function calls
+</IMPORTANT>
+```
+
+The line between `<tools>` and `</tools>` stands for one line of JSON for each offered
+tool, the tool's name, description and parameters as its schema states them. Every
+other line is the template's, byte for byte, and a test reads this block against the
+template's rendering. The harness's own schema text still follows in its user turn.
+**Whether a Granite model calls in this grammar under a prompt-carried instruction is
+not measured**, and neither is how it writes several lines of code in one value. The
+first live run takes both.
+
+**The bracket's tags are text to the tokenizer as far as this crate knows.** The
+renderer writes the call, function, parameter and response tags as the template's
+text, none is in the rendered marker set section 10 tokenizes, and whether the Granite
+vocabulary promotes any of them to one token is not measured.
+
+| Behaviour | Test, in `family/granite/tests.rs` | Perturbation that fails it |
+|---|---|---|
+| A well-formed call recovers | `a_well_formed_call_recovers_as_its_name_and_string_arguments` | Keep the form's two line feeds in the value |
+| Several calls recover in order | `several_calls_recover_in_emission_order` | Declare no closing marker |
+| Text around a call stays text, and text holding no call is text alone | `text_around_a_call_stays_text`, `an_emission_with_no_call_is_text_alone` | Scan from `<function=` |
+| No value is typed, and quotes, nested JSON and non-ASCII text arrive whole | `values_are_strings_whatever_they_hold` | Read a value as JSON where it parses, or write it unescaped |
+| The members keep the model's order, recovered and rendered | `parameters_keep_the_models_order` | Render from a sorted map |
+| A call cut by the token limit is `unclosed` | `a_call_cut_short_is_unclosed` | Declare no closing marker |
+| Each malformed body is `unparsed` with its detail | `a_malformed_body_is_unparsed_with_its_detail` | Remove the row's refusal |
+| A name no tool carries recovers | `an_unknown_tool_name_recovers_as_a_call` | Refuse a name outside a list |
+| The template's own call turns recover, and render back as its bytes | `the_templates_call_turns_recover_and_render_back` | Add a line feed before a rendered call, or drop the one after `</tool_response>` |
+| A live-shaped turn renders back as the cache held it | `a_recovered_call_renders_back_as_the_model_wrote_it` | Add a line feed before a rendered call |
+| A tool result is the template's user turn, and adjacent results are one | `a_tool_result_renders_as_the_templates_user_turn`, `adjacent_tool_results_fold_into_one_turn` | Render an empty result message, or remove the fold |
+| A call the form cannot carry refuses | `a_call_the_form_cannot_carry_refuses` | Remove the refusal |
+| The instruction above is the template's words, and a call made under it recovers | `the_seated_instruction_is_the_templates_own_words`, `a_call_made_under_the_seated_instruction_recovers` | Change a word of the block, or of the function tag |
 
 ## 6. Measurement production
 
@@ -3930,6 +4102,10 @@ than a code fact.
 - An `UnrecoveredCall` block renders back as written: a fixture fragment renders to the
   same bytes the emission carried, confirmed by watching the render differ when the
   renderer emits the block's fragment without its markers.
+- Granite's tool bracket: each row of section 5.1's table of behaviours, tests and
+  perturbations. Every fixture is a rendered string against the family module or a
+  rendering of the pinned template by its reference engine, so the watch reaches
+  neither a model nor a device.
 - A closer that is the stop that ended the generation is met at the end of the emission:
   a well-formed llama call ended by `<|eom_id|>` and a well-formed gpt-oss call ended by
   `<|end|>`, each without its closer as a live emission carries it, recover rather than
@@ -4372,6 +4548,15 @@ Each names what settles it, and none is this Spec's to settle alone.
 - **The family set this binary carries.** Which families ship is a
   deployment's question rather than this Spec's, and the registry of section 5
   is what makes the answer a list rather than a rewrite.
+- **Typing Granite's parameter values by the offered schema.** Section 5.1 recovers
+  every value as a string, the parse seeing no schema. What settles it is a tool that
+  takes a value that is not a string, and the act that answers it brings the schemas
+  to the parse.
+- **Where Granite's offered tools are rendered.** Section 5.1 names the limit: the
+  template writes them into its system turn and SPU-RENDER carries them in a trailing
+  user turn, so the seated prompt carries the template's instruction. Rendering the
+  block where the template puts it changes what the open carries, and is the
+  operator's ruling.
 - **Shard widths beyond two.** The salvaged path is a two-device
   implementation and the capability declaration is what a wider one would
   change, so an N-way forward and its all-reduce are work this program does
