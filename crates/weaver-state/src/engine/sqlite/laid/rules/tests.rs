@@ -758,6 +758,30 @@ fn a_row_past_its_bound_or_copying_an_elided_member_is_refused() {
     assert_eq!((count(&store, "event"), count(&store, "seen")), (3, 1));
 }
 
+/// **A condition on a member the frame names in `elided` does not hold**, as
+/// Spec 16 reads it: the conditions are judged on the pairs and the carried
+/// pairs, and an elided member is in neither. The rule has no outcome.
+///
+/// Perturbation: take an elided member to satisfy its condition, and the rule
+/// runs.
+#[test]
+fn a_condition_on_an_elided_member_does_not_hold() {
+    let mut store = stood(&[
+        table("seen", &[("v", "json", false)]),
+        rule(
+            "seen",
+            "tool.call.completed",
+            "seen",
+            "{ path = \"name\", equals = \"calculator\" }",
+            &[("v", "v")],
+        ),
+    ]);
+    let mut elided = line("tool.call.completed", 1, &[("v", "1")]);
+    elided.elided = vec!["name".into()];
+    assert_eq!(store.land(&elided).expect("lands"), []);
+    assert_eq!((count(&store, "event"), count(&store, "seen")), (1, 0));
+}
+
 /// **A member the real tee left out for size refuses its row**: its path
 /// crosses in `elided`, and the line still lands its event row.
 #[test]

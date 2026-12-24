@@ -83,6 +83,23 @@ struct Gap {
     refused: u64,
 }
 
+/// **An outcome not held joins a gap**, opening one where none stands.
+fn widen(gap: &mut Option<Gap>, outcome: &Outcome) {
+    let landed = u64::from(outcome.landing.result.is_ok());
+    let gap = gap.get_or_insert(Gap {
+        from_n: outcome.n,
+        through_n: outcome.n,
+        from_sequence: outcome.sequence,
+        through_sequence: outcome.sequence,
+        landed: 0,
+        refused: 0,
+    });
+    gap.through_n = outcome.n;
+    gap.through_sequence = outcome.sequence;
+    gap.landed += landed;
+    gap.refused += 1 - landed;
+}
+
 /// **The member's holding of the rules' outcomes** (`weaver-state-Spec`
 /// section 4, `state-management-spec-16` TF-RECORD): each outcome numbered
 /// from 1 in its run in landing order, at most [`FILTER_OUTCOME_BOUND`] held,
@@ -98,7 +115,11 @@ pub struct RuleHolding {
     numbered: u64,
     /// The outcomes held, in number order.
     held: VecDeque<Outcome>,
+    /// The gap the last answer named, which grows no more: the harness may
+    /// have recorded it, and an outcome is recorded at most once.
     gap: Option<Gap>,
+    /// The gap opened since the last answer, after every outcome held.
+    opened: Option<Gap>,
     /// The highest sequence landed in the run, a line of any kind.
     through: u64,
 }
@@ -123,40 +144,37 @@ impl RuleHolding {
                 sequence,
                 landing,
             };
-            if self.held.len() < FILTER_OUTCOME_BOUND {
+            if self.opened.is_none() && self.held.len() < FILTER_OUTCOME_BOUND {
                 self.held.push_back(outcome);
             } else {
-                self.widen_gap(outcome);
+                widen(&mut self.opened, &outcome);
             }
         }
     }
 
-    /// **An outcome the full holding does not hold joins the gap**, opening
-    /// one where none stands. The outcomes held after a standing gap join it
-    /// first, so the gap names one contiguous run of numbers.
-    fn widen_gap(&mut self, outcome: Outcome) {
-        let mut joining = Vec::new();
-        if let Some(gap) = self.gap {
-            while self.held.back().is_some_and(|held| held.n > gap.through_n) {
-                joining.extend(self.held.pop_back());
-            }
-            joining.reverse();
+    /// **One gap at an answer**: the one opened since the last answer stands
+    /// alone where the ask acknowledged the one before it. Where it did not,
+    /// that answer was never recorded, so the two gaps join, and the outcomes
+    /// held between them with them, one contiguous run of numbers.
+    fn join_gaps(&mut self) {
+        let Some(opened) = self.opened.take() else {
+            return;
+        };
+        let Some(standing) = self.gap else {
+            self.gap = Some(opened);
+            return;
+        };
+        let first = self
+            .held
+            .partition_point(|held| held.n <= standing.through_n);
+        for held in self.held.split_off(first) {
+            widen(&mut self.gap, &held);
         }
-        joining.push(outcome);
-        for each in joining {
-            let landed = u64::from(each.landing.result.is_ok());
-            let gap = self.gap.get_or_insert(Gap {
-                from_n: each.n,
-                through_n: each.n,
-                from_sequence: each.sequence,
-                through_sequence: each.sequence,
-                landed: 0,
-                refused: 0,
-            });
-            gap.through_n = each.n;
-            gap.through_sequence = each.sequence;
-            gap.landed += landed;
-            gap.refused += 1 - landed;
+        if let Some(gap) = &mut self.gap {
+            gap.through_n = opened.through_n;
+            gap.through_sequence = opened.through_sequence;
+            gap.landed += opened.landed;
+            gap.refused += opened.refused;
         }
     }
 
@@ -177,6 +195,7 @@ impl RuleHolding {
             self.held.pop_front();
         }
         self.gap = self.gap.filter(|gap| gap.through_n > acknowledged);
+        self.join_gaps();
         let outcomes: Vec<String> = self
             .held
             .iter()

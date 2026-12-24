@@ -163,44 +163,85 @@ fn past_1024_outcomes_the_holding_names_one_gap() {
     assert_eq!(read(&holding.answer("r-1", 5, 1027)), (vec![1028], None));
 }
 
-/// **A gap that grew after the answer an ask acknowledges stays, and the room
-/// that ask frees holds what follows it**, so the gap stops growing and the
-/// next ask drops it: an agent whose every turn matches a rule is not left
-/// holding nothing after its first gap. **Where the holding fills again first,
-/// what it held after the gap joins the gap**, one contiguous run still.
+/// **A gap an answer named does not grow, so no outcome is recorded twice**:
+/// the outcomes past the bound after it open the next gap, which stands alone
+/// once an ask acknowledges the first, and the room that ask frees holds what
+/// follows. So an agent whose every turn matches a rule holds outcomes again
+/// after its first gap.
 ///
-/// Perturbations: widen a standing gap whatever the room, and 1027 is not
-/// held; leave the later outcomes out of the gap they are followed past, and
-/// the gap skips them.
+/// Perturbation: widen the answered gap, and the second answer's gap starts at
+/// 1025, which the first answer named.
 #[test]
-fn a_standing_gap_stops_growing_once_an_ask_frees_room() {
+fn a_gap_an_answer_named_does_not_grow() {
     let mut holding = RuleHolding::default();
     rows(&mut holding, 1..=1025);
-    assert!(read(&holding.answer("r-1", 1, 0)).1.is_some());
-    rows(&mut holding, 1026..=1026);
-    let (held, gap) = read(&holding.answer("r-1", 2, 1025));
-    assert_eq!(held, [] as [u64; 0]);
-    assert_eq!(gap.expect("it grew")["through_n"], 1026);
-    rows(&mut holding, 1027..=1027);
-    assert_eq!(read(&holding.answer("r-1", 3, 1026)), (vec![1027], None));
-
-    let mut holding = RuleHolding::default();
-    rows(&mut holding, 1..=1026);
-    holding.answer("r-1", 1, 1025);
-    rows(&mut holding, 1027..=1026 + 1024);
-    let (held, gap) = read(&holding.answer("r-1", 2, 1025));
+    let (_, gap) = read(&holding.answer("r-1", 1, 0));
+    assert_eq!(gap.expect("opened")["through_n"], 1025);
+    rows(&mut holding, 1026..=1027);
     assert_eq!(
-        (held.len(), gap.expect("stands")["through_n"].as_u64()),
-        (1024, Some(1026))
+        read(&holding.answer("r-1", 2, 1025)),
+        (
+            Vec::new(),
+            Some(
+                serde_json::json!({"from_n": 1026, "through_n": 1027, "from_sequence": 1026,
+                "through_sequence": 1027, "landed": 2, "refused": 0})
+            )
+        )
     );
+    rows(&mut holding, 1028..=1028);
+    assert_eq!(read(&holding.answer("r-1", 3, 1027)), (vec![1028], None));
+}
+
+/// **Outcomes answered one by one never join a gap once recorded**: the
+/// holding filled again after a gap, answered whole and acknowledged, leaves
+/// the next gap naming only what came after.
+///
+/// Perturbation: join the gaps as the holding fills rather than at an ask, and
+/// the second gap counts the 1024 the answer before it named.
+#[test]
+fn outcomes_an_answer_named_do_not_join_a_later_gap() {
+    let mut holding = RuleHolding::default();
+    rows(&mut holding, 1..=1025);
+    holding.answer("r-1", 1, 0);
+    rows(&mut holding, 1026..=1026);
+    holding.answer("r-1", 2, 1025);
+    rows(&mut holding, 1027..=2050);
+    let (held, gap) = read(&holding.answer("r-1", 3, 1026));
+    assert_eq!((held.len(), held.last(), gap), (1024, Some(&2050), None));
     rows(&mut holding, 2051..=2051);
+    let (held, gap) = read(&holding.answer("r-1", 4, 2050));
+    assert_eq!(held, [] as [u64; 0]);
+    let gap = gap.expect("the full holding opened one");
+    assert_eq!((&gap["from_n"], &gap["landed"]), (&2051.into(), &1.into()));
+}
+
+/// **Two gaps join where the first was never recorded**: the ask after a
+/// missed answer acknowledges nothing of it, so the gap it named, the outcomes
+/// held after it and the gap opened since are one contiguous run, none of it
+/// recorded.
+///
+/// Perturbation: join the gaps and leave the outcomes held between them, and
+/// the gap's counts fall short of its range.
+#[test]
+fn two_gaps_join_where_the_first_was_never_recorded() {
+    let mut holding = RuleHolding::default();
+    rows(&mut holding, 1..=1025);
+    holding.answer("r-1", 1, 0);
+    rows(&mut holding, 1026..=1026);
+    // The answer naming the gap 1026..1026 is missed.
+    holding.answer("r-1", 2, 1025);
+    rows(&mut holding, 1027..=2051);
     let (held, gap) = read(&holding.answer("r-1", 3, 1025));
     assert_eq!(held, [] as [u64; 0]);
     assert_eq!(
         gap,
-        Some(serde_json::json!({"from_n": 1025, "through_n": 2051,
-            "from_sequence": 1025, "through_sequence": 2051, "landed": 1027, "refused": 0}))
+        Some(
+            serde_json::json!({"from_n": 1026, "through_n": 2051, "from_sequence": 1026,
+            "through_sequence": 2051, "landed": 1026, "refused": 0})
+        )
     );
+    rows(&mut holding, 2052..=2052);
+    assert_eq!(read(&holding.answer("r-1", 4, 2051)), (vec![2052], None));
 }
 
 /// **An ask naming a run the member landed no line of answers its ordinal and
