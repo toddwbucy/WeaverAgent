@@ -20,7 +20,9 @@ and is not claimed for any other family.
 **1.02. Limits.** The loop reads and writes no state, sends no `recall`, `shape`,
 `fullness`, `read`, `write` or `query`, and calls no tool. It sends no sampling, adapter
 or scale, so every decode uses the load's sampling and adapter at the declared scale.
-It sends one decode per pass and never retries.
+It sends one decode per pass and never retries. On an agent whose model has tools, the
+tool rounds run inside that decode, unseen by the loop (`weaver-harness-loop-contract`
+section 2.3).
 
 **1.03. Where it is laid.** No install lays it. It is in the loop library
 (`weaver-harness-loop-contract` section 8). An operator lays it as a wire file through
