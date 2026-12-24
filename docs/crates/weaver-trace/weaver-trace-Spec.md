@@ -2016,10 +2016,7 @@ rebuild of a declared table from these records is written in `weaver-state-Spec`
 
 **`state.filtered` records what the operator's rules landed, the thirty-sixth kind**,
 on the operator's approval of 2026-12-17 (`state-management-spec-16` TF-RECORD).
-**Specified, not yet built:** no build writes this kind. It stands in the `Kind` enum
-and the counts of this section, and the harness authors it once
-`state-management-spec-16`'s code act is complete (that Spec's section 10). Its payload
-is `StateFiltered`:
+Its payload is `StateFiltered`:
 
 - `through`, the highest sequence the state member had landed when it answered;
 - `outcomes`, each rule's outcome on one event, by its number `n`, the event's
