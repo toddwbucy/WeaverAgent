@@ -1233,7 +1233,11 @@ its absence the default election (section 2). A declaration's former `[state-ele
 moves into the file without translation and reads the same there (Weaver Web's fifth
 ask). **Its rendering is at most `SCHEMA_ELECTION_BOUND`, 8192 bytes** of the compact
 JSON the enter carries (`weaver-admin-harness-contract` section 3), refusing `BadValue`
-naming `election` past it: the election rides every serving and `Seeding` enter under
+naming `election` past it. The table is measured as its own two members, `all-kinds`
+and `keys`, as it was before the election held `carried`, so a file that laid before
+the rules lays still: the empty `carried` the enter writes beside them, 13 bytes, is
+counted against no file that lays no rule. The election rides every serving and
+`Seeding` enter under
 the 64 KiB envelope, whose widest form without it measured 34003 bytes, and a laid
 schema is never replaced, so the bound is judged at the lay and keeps every enter
 inside the envelope with room.
@@ -1341,7 +1345,9 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   the member fills, naming `rule.<n>.copy.<m>.column`. Its `path` is a payload path in
   the same grammar, or one of `envelope.session`, `envelope.run`, `envelope.turn`,
   `envelope.kind` and `envelope.sequence`, naming `rule.<n>.copy.<m>.path`.
-- **The election with `carried` stays within `SCHEMA_ELECTION_BOUND`**, naming `rule`.
+- **The election with `carried` stays within `SCHEMA_ELECTION_BOUND`**, naming `rule`,
+  judged where the file lays a rule: the whole rendering the enter carries, the
+  operator's two members and `carried` beside them.
   `SchemaFile::carried` resolves `carried` from the rules: for each kind a rule names,
   one entry with every payload path its rules' conditions and copies name, in the
   order the rules first name them. `StateElection`'s `carried` member holds it, empty
