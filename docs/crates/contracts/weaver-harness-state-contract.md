@@ -247,8 +247,9 @@ any further ask.
 `recall`, `replay`, `grants`, `identity`, `snapshot`, `restored`, `read`, `query`,
 `append`, `tables` and `filtered`.** **The live `restore` ask is retired**, on the
 operator's ruling of 2026-10-08 on #99: a restore is a reload of state, made only at a
-load through the save point admin hands the member at spawn, and the live restore belongs to A5 with the decode seam's
-`Reopen`; a frame naming `restore` is an unknown ask and answers nothing. The
+load through the save point admin hands the member at spawn, and the live restore
+belongs to A5 with the decode seam's `Reopen`; a frame naming `restore` is an unknown
+ask and answers nothing. The
 shape ask carries no members, the session being the opener's, and asks for the session's
 shape - what happened, in what order, in which run, which is the phrase the charter uses
 for what the default election holds. Its answer carries the session's runs in the order
@@ -577,9 +578,9 @@ held between asks, by their numbers and sequences, as `{"from_n":N1,"through_n":
 "from_sequence":S1,"through_sequence":S2,"landed":L,"refused":F}`. **Every number of
 this ask and its answer is a JSON number**, a sequence included, as the `append` ask and
 the `read` answer spell one; the record's `state.filtered` spells its sequences as
-decimal strings, as the canonical form and the distillate's envelope do. `outcomes` is always present, empty where the member holds none;
-`through` is absent where the member has landed no line of the run `R`, and `gap` where
-none stands. An answer at its widest stays inside the mebibyte of section 3. **The
+decimal strings, as the canonical form and the distillate's envelope do. `outcomes` is
+always present, empty where the member holds none; `through` is absent where the member
+has landed no line of the run `R`, and `gap` where none stands. An answer at its widest stays inside the mebibyte of section 3. **The
 harness asks after each serving turn and once in a leave**, while the tee stands, drops
 an answer whose ordinal is not its ask's, and authors one `state.filtered` of what is
 new in it (`weaver-harness-Spec` section 4, `weaver-trace-Spec` section 3). It awaits
