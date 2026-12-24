@@ -452,6 +452,64 @@ fn values_are_strings_whatever_they_hold() {
     );
 }
 
+/// **A value's line ending may carry a carriage return**, per Spec section
+/// 5.1: a model seated with a prompt whose lines end in a carriage return and
+/// a line feed may write its call the same way, and the pair around a value
+/// is the form's as a bare line feed is. One ending is dropped on each side
+/// and no more.
+///
+/// Perturbation: drop a bare line feed alone in `recover` and the command
+/// arrives wrapped in carriage returns.
+#[test]
+fn a_values_line_ending_may_carry_a_carriage_return() {
+    let emission = concat!(
+        "<tool_call>\r\n<function=sh>\r\n<parameter=command>\r\nls -la\r\n</parameter>\r\n",
+        "<parameter=kept>\r\n\r\ntext\r\n\r\n</parameter>\r\n</function>\r\n</tool_call>"
+    );
+    assert_eq!(
+        only_call(&renderer().parse(emission, Some(TURN_CLOSE))),
+        (
+            "sh".into(),
+            serde_json::json!({"command": "ls -la", "kept": "\r\ntext\r\n"})
+        )
+    );
+}
+
+/// **Named limit: a call's own white space is not kept.** The recovery
+/// accepts a call written with other white space between its parts than the
+/// template writes, and the common call holds no fragment, so the turn
+/// rebuilt from it carries the call in the template's form. The rebuilt turn
+/// differs from the emission by that white space alone.
+///
+/// Perturbation: refuse white space the template does not write in `recover`
+/// and the first assertion fails, which is the signal to retire this limit.
+#[test]
+fn limit_a_calls_own_white_space_is_not_kept() {
+    let compact =
+        "<tool_call><function=sh><parameter=command>ls</parameter></function></tool_call>";
+    let parsed = renderer().parse(&format!("Look.{compact}"), Some(TURN_CLOSE));
+    assert_eq!(
+        blocks_of(&parsed),
+        vec![
+            ContentBlock::Text {
+                text: "Look.".into()
+            },
+            call_block("sh", "{\"command\":\"ls\"}"),
+        ]
+    );
+    let turn = Message {
+        role: Role::Assistant,
+        content: blocks_of(&parsed),
+    };
+    let rebuilt = renderer().render_delta(&turn).unwrap();
+    let live = format!("{GENERATION_OPENER}Look.{compact}{TURN_CLOSE}\n");
+    assert_ne!(rebuilt, live);
+    assert_eq!(
+        rebuilt,
+        live.replacen(compact, &written("sh", &[("command", "ls")]), 1)
+    );
+}
+
 /// **The members keep the order the model wrote them in**, through the
 /// recovery and back through the rendering, where `serde_json`'s own map
 /// would sort them.

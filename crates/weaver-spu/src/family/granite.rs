@@ -41,7 +41,15 @@
 //! the template writes. An assistant turn's blocks are joined with nothing
 //! between them: the line feeds the template writes around a call arrive in
 //! the emission as text, so a turn rebuilt from its message is the turn the
-//! cache held.
+//! cache held, but for the white space inside a call. A recovered call keeps
+//! its name and values and not its spacing, so a call the model wrote in
+//! other white space than the template's is rebuilt in the template's.
+//!
+//! **A tool result's content is written as it stands**, as the template
+//! writes it. The rendered string is tokenized whole with its markers
+//! recognized, so a result that holds a turn marker is read as one, as any
+//! family's text is. Spec section 5.1 names it and section 12 holds the
+//! election.
 //!
 //! **Two forms of the pinned template are still not built**, and the tests
 //! pin each against the template's own words:
@@ -98,6 +106,11 @@ pub const FUNCTION_CLOSE: &str = "</function>";
 /// after the parameter's name, and the value runs to the closer.
 pub const PARAMETER_OPEN: &str = "<parameter=";
 pub const PARAMETER_CLOSE: &str = "</parameter>";
+
+/// The line endings the form puts around a parameter's value, the longer
+/// first: the template writes a line feed, and a model seated with a prompt
+/// whose lines end in a carriage return and a line feed may write that.
+const LINE_ENDINGS: &[&str] = &["\r\n", "\n"];
 
 /// What wraps a tool's answer on its way back into the prompt.
 pub const RESPONSE_OPEN: &str = "<tool_response>";
@@ -167,7 +180,7 @@ impl Granite {
     ///
     /// **No value is typed.** The form writes every value as text and the
     /// parse sees no schema, so each value is recovered as a JSON string
-    /// holding the text as written, less the one line feed the form puts
+    /// holding the text as written, less the one line ending the form puts
     /// after the tag and the one it puts before the closer. The members keep
     /// the order the model wrote them in.
     ///
@@ -213,8 +226,14 @@ impl Granite {
                     "parameter `{parameter}` holds `{PARAMETER_OPEN}` before its `{PARAMETER_CLOSE}`"
                 ));
             }
-            let value = value.strip_prefix('\n').unwrap_or(value);
-            let value = value.strip_suffix('\n').unwrap_or(value);
+            let value = LINE_ENDINGS
+                .iter()
+                .find_map(|ending| value.strip_prefix(ending))
+                .unwrap_or(value);
+            let value = LINE_ENDINGS
+                .iter()
+                .find_map(|ending| value.strip_suffix(ending))
+                .unwrap_or(value);
             if !given.is_empty() {
                 arguments.push(',');
             }
@@ -231,6 +250,11 @@ impl Granite {
     /// A recovered call in the form the parse reads, per Spec section 5.1,
     /// with no line feed before it or after it: the text blocks beside it
     /// carry what the model wrote there.
+    ///
+    /// **The call's own white space is the template's and not the model's.**
+    /// The common call holds a name and arguments and no fragment, so a call
+    /// the model wrote in other spacing is rebuilt in this one, a named limit
+    /// of Spec section 5.1.
     ///
     /// A string value renders as its text and any other JSON value as its
     /// JSON text. **A call the form cannot carry refuses**: arguments that
