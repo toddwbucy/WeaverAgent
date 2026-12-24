@@ -171,6 +171,10 @@ to: trace-render-deterministic
 
 ## 3. The event
 
+**The lead "Specified, not yet built:" marks a kind, or a member of a kind, that this
+section states and no build writes yet**, and says what the item waits for; a kind or a
+member stated here without it is built.
+
 ```rust
 pub struct Event {
     #[serde(flatten)]
@@ -595,6 +599,13 @@ pub struct LoopIdentity {
     pub sha256: Option<String>,
 }
 
+pub struct LaidLoopIdentity {
+    pub name: String,
+    pub file: String,
+    pub sha256: String,
+    pub max_decodes: u8,
+}
+
 pub struct StoreIdentity {
     pub engine: String,
 }
@@ -945,7 +956,10 @@ to: trace-payload-untagged-kind-discriminant
 **A bracket kind carries no payload member at all, rather than a null one.**
 `session.closed` is identified entirely by its envelope, so `payload` is
 `Option<Payload>` and that kind carries `None` with `skip_serializing_if`, emitting
-`{"kind":"session.closed"}`. `turn.started` was among them until the operator's ruling
+`{"kind":"session.closed"}`. **Specified, not yet built:** no build writes
+`session.closed`; it waits for the operator's ruling on what cues its authoring
+(`weaver-admin-PRD` section 10, session close).
+`turn.started` was among them until the operator's ruling
 of 2026-12-02 and carries `TurnStarted` from then: `request`, the pass's text as the
 harness received it, so the record shows what the loop was handed before any ask.
 **From the loop contract's version 6 it carries `source` and `loop`** as well
@@ -953,6 +967,8 @@ harness received it, so the record shows what the loop was handed before any ask
 `groups` as the gate read them, and `route`, the `position` of the `routes` row that
 matched (`state-management-spec-15` VB-ROUTE). `loop` is the name of the laid loop the
 route names. Both are absent on Loop 0's own turn, which no source opened.
+**Specified, not yet built:** no build writes `source` or `loop`; they arrive with the
+code act of the loop contract's version 6 (the same section 2.5).
 **`conversation` is the channel's current conversation when the turn starts**, on the
 operator's ruling of 2026-12-16 at 18:42 UTC: the channel is the matched route, by its
 `position`, and its conversation is the one the operator last set for it through admin
@@ -960,6 +976,8 @@ operator's ruling of 2026-12-16 at 18:42 UTC: the channel is the matched route, 
 no source opened. **It stands on every `turn.started` the harness authors once the
 store's `turn` table stands**, so its presence is the marker: a `turn.started` without
 it was written before, and lands no `turn` row (`weaver-state-Spec` section 3).
+**Specified, not yet built:** no build writes `conversation`; it arrives with the loop's
+code act D4b (`weaver-harness-Spec` section 2.5).
 **Absent and `null` are two values**: the floor reads the member with a deserializer
 that keeps them apart (`absent_or_null`, `weaver-types-Spec` section 4.3, absent reading
 `None` and `null` reading `Some(None)`), since serde's plain `Option` reads both as
@@ -1494,14 +1512,6 @@ retires and one arrives in the same act, `ClassifyOutcome` for
 `ClassifyScored`, so the counts held at twenty-one kinds and sixteen dispositions. A
 refused classify authors no `classify.output` at all.
 
-**The crate carries `ClassifyOutcome` until the act that migrates it**,
-which follows this one: seven references stand in `weaver-trace` and
-`weaver-harness`, and `engine.rs` still authors a refusal as
-`Kind::ClassifyOutput` with the string inside. **Read this section as what is
-authorized and the crate as what is built**, per gate H1's direction, the
-window between a merged Spec and the code answering to it being the ordinary
-one.
-
 **`refusal` splices where `elision` and the flush shape**, which is the
 custody line rather than an inconsistency: a refusal is the refusing party's
 account and this crate carries an organ's account opaque, exactly as it
@@ -1543,7 +1553,9 @@ the close (`weaver-types-Spec` section 4, `FaultCase::LoopBroken`), which is
 and the fault before the close is what tells them apart. **`StopReason` gains `Held`**,
 on the loop contract's version 6 (`weaver-harness-loop-contract` section 2.5): a pass a
 hold ended without a release closes `Stopped { reason: held }`, and the `turn.path`
-`refused` before it names the cause. **A decode naming an adapter by
+`refused` before it names the cause. **Specified, not yet built:** no build closes a
+turn `held`; it arrives with the code act of the loop contract's version 6 (the same
+section 2.5). **A decode naming an adapter by
 string halts `refused`** until the SPU holds a declared adapter set and switches per
 generation, on the planning seat's decision of 2026-12-03: the harness turns the name
 away without asking the SPU, so the halt stands in that decode's `loop.ask` and in the
@@ -1580,7 +1592,9 @@ value digested. Exactly one form of each is present. **A `translate` ask's recor
 carries `translate_ns`**, the adapter decode's time, and **a `script` ask's carries
 `script_ns`**, the script's own time (`weaver-harness-loop-contract` section 2.5). Both
 are absent on every other `loop.ask`, never cross to the loop, and a replay sets them
-aside (that contract's section 6, step 1). **The line bound is
+aside (that contract's section 6, step 1). **Specified, not yet built:** no build writes
+`translate_ns` or `script_ns`; they arrive with the `translate` and `script` asks, in
+the code act of the loop contract's version 6 (its section 2.5). **The line bound is
 `LOOP_ASK_LINE_BOUND`, 1 MiB (1048576 bytes)**, a constant of this crate beside the
 kind, over the whole rendered `loop.ask` line with its newline, on the planning seat's
 word of 2026-12-03: it matches the state member's 1 MiB answer line, keeps a turn's text
@@ -1644,7 +1658,10 @@ ruling of 2026-12-14 that the harness sets the origin on every state row
 copies, and no record carries it, so the spellings a record carries stay these six.
 Before the foundation cutover the envelope carries no origin, so the payload
 carries it. Every `state.write` the harness authors from the act that builds
-`state-management-spec-15` on carries it. **A write's origin is what produced its
+`state-management-spec-15` on carries it. **Specified, not yet built:** no build writes
+`origin` or `derived_from` on a `state.write`, and the recorder refuses none for lacking
+`origin`; they arrive with the code child that builds VB-ORIGIN
+(`state-management-spec-15` section 11). **A write's origin is what produced its
 content, by the lineage rule** of the operator's ruling of 2026-12-16
 (`state-management-spec-15` VB-ORIGIN). A gate input is `external` or `operator` and
 keeps that mark wherever it is stored. An item a process made from another is marked by
@@ -1815,10 +1832,12 @@ diagnostic vocabulary until `weaver-diagnostic-Spec` section 3.2 names it, as
 into the record before the act they name takes effect. A `match` is written when the
 match has ended, since it records how it ended.
 
-**`turn.path` records one state of a turn's path, the thirty-first kind.** Its payload
-is `TurnPath`, tagged by `state`. One kind carries every state, because a reader follows
-a turn by its turn and its sequence and needs no second key. Each state but one is
-turned:
+**`turn.path` records one state of a turn's path, the thirty-first kind.**
+**Specified, not yet built:** no build writes this kind; it arrives with the code act
+of the loop contract's version 6 (`weaver-harness-loop-contract` section 2.5). Its
+payload is `TurnPath`, tagged by `state`. One kind carries every state, because a reader
+follows a turn by its turn and its sequence and needs no second key. Each state but one
+is turned:
 
 - `untranslated`: the adapter could not put the text of a loop's `translate` ask into
   STE, or reached its token bound. It carries `tag`, the ask's tag, and its `loop.ask`
@@ -1867,8 +1886,11 @@ worker died. A reader of the trace alone then has the next run's `load`, whose `
 names the died run as `prior_run` (above). A caller of the service has as well a `show`
 that answers `Unloaded` (`weaver-admin-operator-contract` section 8.17).
 
-**`match` records one match, once, at its end, the thirty-second kind.** Its payload is
-`Match`. `state` says how the match ended: `no_match`, `failed`, `stopped` or `acted`.
+**`match` records one match, once, at its end, the thirty-second kind.**
+**Specified, not yet built:** no build writes this kind; it arrives with the `lookup`
+ask, in the code act of the loop contract's version 6 (`weaver-harness-loop-contract`
+section 2.5). Its payload is `Match`. `state` says how the match ended: `no_match`,
+`failed`, `stopped` or `acted`.
 These are VB-MATCH's NoMatch, Failed and Stopped, and an Acted match whose action ended.
 **An `acted` match is recorded when its action ends, before the lookup on the action's
 answer**, so the children's `parent` and a `state_output` pass's `answer_of` name a
@@ -1969,6 +1991,8 @@ prompt-form or state-form run names neither.
 
 **`state.append` records one row an action appended, the thirty-fourth kind**, on the
 operator's approval of 2026-12-16 at 01:06 UTC (`state-management-spec-15` VB-APPEND).
+**Specified, not yet built:** no build writes this kind; it arrives with the behaviour
+rows' actions, in the code act that builds `state-management-spec-15` (its section 11).
 Its payload is `StateAppend`: `table`, the declared table; `append`, the named append;
 `values`, the values the append binds, spliced as one object of column to value;
 `origin`, the origin the harness bound; and `derived_from`, the records of its sources,
@@ -1991,8 +2015,11 @@ rebuild of a declared table from these records is written in `weaver-state-Spec`
 2 cites it then.
 
 **`state.filtered` records what the operator's rules landed, the thirty-sixth kind**,
-on the operator's approval of 2026-12-17 (`state-management-spec-16` TF-RECORD). Its
-payload is `StateFiltered`:
+on the operator's approval of 2026-12-17 (`state-management-spec-16` TF-RECORD).
+**Specified, not yet built:** no build writes this kind. It stands in the `Kind` enum
+and the counts of this section, and the harness authors it once
+`state-management-spec-16`'s code act is complete (that Spec's section 10). Its payload
+is `StateFiltered`:
 
 - `through`, the highest sequence the state member had landed when it answered;
 - `outcomes`, each rule's outcome on one event, by its number `n`, the event's
@@ -2020,7 +2047,10 @@ at `tee_lost_at` or past it was seen by no rule.
 **`conversation.set` records a channel's current conversation, the thirty-fifth
 kind**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC: only the
 operator sets it, through admin from Weaver Web, one conversation at a time per channel,
-and no loop names it. Its payload is `ConversationSet`: `channel`, the `position` of the
+and no loop names it. **Specified, not yet built:** no build writes this kind; it
+arrives with the loop's code act D4b, and until then the harness takes no setting
+(`weaver-harness-Spec` section 2.5). Its payload is `ConversationSet`: `channel`, the
+`position` of the
 `routes` row it names, a `u64` as `source.route` is, at most 9007199254740991 as admin
 judges it, `conversation`, the name the operator gave, or `null` where the
 operator cleared it, and `uid`, the uid admin's act that set it ran for. It is turnless,
@@ -2367,6 +2397,9 @@ replay re-feeds it. **So does the seed's
 rule and key**, on the operator's ruling of 2026-12-09 that the seed is keyed to the
 loop's ask: the block carries `seed_rule`, `tag` and `round` (`weaver-spu-Spec` section
 8.5), and a block without them was drawn under the first rule.
+**Specified, not yet built:** no build renders the three, and every generation draws
+under the first rule; they arrive with the act that lands the second rule (the same
+section 8.5).
 
 **The request's `adapter` carries the generation's scale**, on the operator's approval
 of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-4): `null` for a

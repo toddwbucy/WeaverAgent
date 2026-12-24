@@ -1,6 +1,8 @@
 # State management Spec 16 - The operator's trace filter
 
-**Status:** DRAFT, for review. It authorizes no code until it merges.
+**Status:** MERGED.
+
+**Landing PR:** #838
 
 **Version:** 0.1 **Date filed:** 2026-12-17 **Document ID:** state-management-spec-16
 **Parent:** state-management-primitives-PRD
