@@ -1916,9 +1916,10 @@ call's `id`, or for a `refused` an `id` of `null`; no key repeated in either obj
 member named `stderr_dropped_before`, which is this crate's alone to write (the cut,
 below); a `word` for `refused` and `errored`; and for `killed` a `by` of `clock`, or
 the word of the cancel line this crate sent, so a `killed` by `cancel` or `unload`
-with no line sent is out of shape. **A `refused` may carry `null`** because the runner refuses a
-line it could not read an id from, and its `busy`, `stopping`, `request_too_large` and
-`request_late` carry none (contract section 3); each call holds its own connection, so
+with no line sent is out of shape. **A `refused` may carry `null`** because the runner
+refuses a line it could not read an id from, and its `busy`, `stopping`,
+`request_too_large` and `request_late` carry none (contract section 3); each call
+holds its own connection, so
 the refusal is this call's, and a healthy runner that refuses is no loss. **A repeated
 key is out of shape** because a map keeping the last would let a second `id` or `by`
 pass the read. Any other shape is a loss. **This
@@ -2044,8 +2045,9 @@ so none needs a delegated scope. Each is confirmed by the removal named:
   judged with `<`.
 - **An object too long only by its writing loses nothing**: spaced, or with an escape
   JSON does not require, and compact at the room or 1 to 40 bytes short of it, it
-  crosses compact with no stream byte cut and no count changed. It fails where a
-  count is held at more digits than it has.
+  crosses compact with no stream byte cut and no count changed. It fails where room
+  is held back for digits no count has, or a stream that exactly fills its room is
+  cut.
 - **A cut drops no more than it must**: an object 1 to 12,345 bytes past the room
   loses exactly the fewest characters or groups whose loss covers that and what the
   cut adds, for a stdout and a stderr of one-byte characters, quotes, and a `_base64`
