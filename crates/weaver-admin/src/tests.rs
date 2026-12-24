@@ -6330,15 +6330,24 @@ fn fixture_accounts(name: &str) -> (Option<runner::Found>, Option<u32>) {
 /// **A serving inventory electing the runner carries its grant on the
 /// binding** (Spec sections 4 and 9, `weaver-types-Spec` section 2): the
 /// tools, the socket in the run directory's `runner/`, the runner's uid, the
-/// canonical interpreter, the manifest's digest and the default capture
-/// bound, and the inventory keeps the runner as judged.
+/// canonical interpreter, the manifest's digest, and the capture bound and
+/// the clock maximum as the declaration's `[runner]` table resolves them, a
+/// declared value and never the default beside it, and the inventory keeps
+/// the runner as judged.
 ///
-/// Perturbation: leave the grant off the serving binding, and the binding's
-/// assertion fails.
+/// Perturbations: leave the grant off the serving binding, and the binding's
+/// assertion fails; fill either bound from `RunnerBounds::resolve(None)`, and
+/// the grant carries the default, 240 or 1048576, where 77 or 131072 is
+/// declared.
 #[test]
 fn a_serving_inventory_carries_the_runners_grant() {
     use sha2::Digest;
     let mut fixture = runner_fixture("grant");
+    fixture.inventory.config.runner = Some(weaver_types::RunnerBounds {
+        clock_max_seconds: Some(77),
+        capture_bytes: Some(131_072),
+        ..Default::default()
+    });
     grant_runner(
         &fixture.config,
         &mut fixture.inventory,
@@ -6361,7 +6370,8 @@ fn a_serving_inventory_carries_the_runners_grant() {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect(),
-        capture_bytes: weaver_types::RunnerBounds::resolve(None).capture_bytes,
+        capture_bytes: 131_072,
+        clock_max_seconds: 77,
     };
     match &fixture.inventory.binding {
         weaver_types::EnterBinding::Serving { runner, .. } => {

@@ -634,13 +634,14 @@ pub fn judge_folder(
 
 /// **The grant** (`weaver-types-Spec` section 2): the tools `tool-set`
 /// elects, the socket in the run directory's `runner/`, the account's uid,
-/// the canonical interpreter, the manifest's digest and the declaration's
-/// capture bound.
+/// the canonical interpreter, the manifest's digest, and the declaration's
+/// capture bound and clock maximum as resolved, the two bounds another party
+/// reads: the gate the first, the harness the second.
 pub fn grant(
     tools: Vec<ToolName>,
     run_directory: &Path,
     judged: &Judged,
-    capture_bytes: u64,
+    bounds: &weaver_types::ResolvedRunnerBounds,
 ) -> RunnerGrant {
     RunnerGrant {
         tools,
@@ -648,7 +649,8 @@ pub fn grant(
         uid: judged.account.uid,
         interpreter: judged.interpreter.clone(),
         tree_sha256: judged.tree_sha256.clone(),
-        capture_bytes,
+        capture_bytes: bounds.capture_bytes,
+        clock_max_seconds: bounds.clock_max_seconds,
     }
 }
 

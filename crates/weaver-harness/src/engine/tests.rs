@@ -1398,7 +1398,7 @@ fn tool_rounds(scale: Option<f32>) {
                 tools: None,
                 runner: None,
                 contained: None,
-                shell_granted: true,
+                granted: crate::tools::GrantedTools::of(true, None),
             }),
             None,
             None,
@@ -1488,26 +1488,292 @@ fn tool_rounds(scale: Option<f32>) {
 /// **A call the enter did not grant closes `Refused` in this crate, and
 /// nothing crosses the gate** (#29, `weaver-harness-Spec` section 6): the
 /// tool bracket's two events are both the harness's, the refusal names the
-/// call as not elected, and the tool-result turn carries it to the model.
-/// Two cases: the shell's own name with no grant, and a name that is not the
-/// shell's where the shell is granted.
+/// call as not elected beside what is, and the tool-result turn carries it to
+/// the model. Two cases: the shell's own name with no grant, and a name that
+/// is not the shell's where the shell is granted.
 ///
 /// Perturbation: drop the grant check from `execute_call` and the call opens
 /// an exchange, failing the gate peer.
 #[test]
 fn an_ungranted_shell_call_closes_refused_in_the_harness() {
-    an_ungranted_call("sh", false);
+    let judged = a_judged_call(
+        crate::tools::GrantedTools::default(),
+        "sh",
+        r#"{"command":"ls"}"#,
+    );
+    judged.refused_in_the_harness(&["sh is not a tool", "(it elects no tool)"]);
 }
 
 /// The second case of the test above.
 #[test]
 fn an_unelected_name_closes_refused_in_the_harness() {
-    an_ungranted_call("bash", true);
+    let judged = a_judged_call(
+        crate::tools::GrantedTools::of(true, None),
+        "bash",
+        r#"{"command":"ls"}"#,
+    );
+    judged.refused_in_the_harness(&["bash is not a tool", "(it elects sh)"]);
 }
 
-fn an_ungranted_call(name: &str, shell_granted: bool) {
+/// A runner's grant naming `tools`, its clock maximum `seconds`.
+fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::RunnerGrant {
+    weaver_types::RunnerGrant {
+        tools: tools
+            .iter()
+            .map(|name| weaver_types::ToolName((*name).to_string()))
+            .collect(),
+        socket: "/nonexistent/runner.sock".into(),
+        uid: 1234,
+        interpreter: "/nonexistent/python3".into(),
+        tree_sha256: "ab".repeat(32),
+        capture_bytes: 65536,
+        clock_max_seconds: seconds,
+    }
+}
+
+/// **A runner tool the declaration does not elect is refused though the
+/// other is granted** (`weaver-harness-Spec` section 6, the operator's
+/// approval of 2026-12-24): with `write_file` alone in the grant's `tools`, a
+/// `run_python` call closes `Refused` in this crate, naming what is elected,
+/// and nothing crosses the gate.
+///
+/// Perturbation: elect both runner tools wherever a runner's grant is
+/// present, ignoring its `tools`, and the call opens an exchange.
+#[test]
+fn a_runner_tool_the_grant_leaves_out_closes_refused_in_the_harness() {
+    let grant = runner_grant(&["write_file"], 240);
+    let judged = a_judged_call(
+        crate::tools::GrantedTools::of(true, Some(&grant)),
+        "run_python",
+        r#"{"code":"print(1)"}"#,
+    );
+    judged.refused_in_the_harness(&["run_python is not a tool", "(it elects sh, write_file)"]);
+}
+
+/// **An elected runner tool crosses to the gate with no shell granted**
+/// (`weaver-harness-Spec` section 6): the execution opens naming the tool,
+/// its arguments as the parse recovered them, and the gate's answer is the
+/// tool-result turn.
+///
+/// Perturbation: restore the shell's condition on the send
+/// (`shell_granted && name == sh`), and the call closes `Refused` with
+/// nothing sent.
+#[test]
+fn an_elected_runner_tool_crosses_with_no_shell_granted() {
+    let grant = runner_grant(&["run_python"], 240);
+    let arguments = r#"{"code":"print(1)"}"#;
+    let judged = a_judged_call(
+        crate::tools::GrantedTools::of(false, Some(&grant)),
+        "run_python",
+        arguments,
+    );
+    let sent = judged.sent.as_ref().expect("the execution opens");
+    assert_eq!(sent.name.0, "run_python");
+    assert_eq!(sent.arguments, arguments);
+    assert_eq!(judged.result, "the gate's answer");
+    assert!(
+        judged.completed.contains("\"subsystem\":\"gate\""),
+        "{}",
+        judged.completed
+    );
+}
+
+/// **Each call is sent on its own tool's clock** (`weaver-harness-Spec`
+/// section 6, the operator's approval of 2026-12-24): the shell's stays 30 s
+/// beside a runner; `run_python`'s is the declared maximum; and
+/// `write_file`'s is 30 s, or the declared maximum where that is lower, on
+/// both sides of 30 s.
+///
+/// Perturbations: send every call on the shell's clock, and the `run_python`
+/// rows fail; send every runner call on the declared maximum, and
+/// `write_file` at 240 and at 31 reads past 30 s; send `write_file` at 30 s
+/// always, and its rows at 10 and 29 fail; clock the shell by the runner's
+/// maximum, and the first row fails.
+#[test]
+fn each_call_is_sent_on_its_own_tools_clock() {
+    for (tool, maximum, clock_ms) in [
+        ("sh", 240, 30_000),
+        ("sh", 10, 30_000),
+        ("run_python", 240, 240_000),
+        ("run_python", 10, 10_000),
+        ("run_python", 3_600, 3_600_000),
+        ("write_file", 240, 30_000),
+        ("write_file", 31, 30_000),
+        ("write_file", 30, 30_000),
+        ("write_file", 29, 29_000),
+        ("write_file", 10, 10_000),
+    ] {
+        let grant = runner_grant(&["run_python", "write_file"], maximum);
+        let judged = a_judged_call(
+            crate::tools::GrantedTools::of(true, Some(&grant)),
+            tool,
+            "{}",
+        );
+        let sent = judged.sent.expect("the execution opens");
+        assert_eq!(sent.name.0, tool);
+        assert_eq!(
+            sent.clock_ms, clock_ms,
+            "{tool} under a maximum of {maximum} s"
+        );
+    }
+}
+
+/// The opening envelope of a call, as `execute_call` sends the first of a
+/// run: its rendered length is what the message's bound judges.
+fn opening_bytes(name: &str, arguments: &str, clock_ms: u64) -> usize {
+    serde_json::to_vec(&weaver_types::OrganEnvelope {
+        exchange: weaver_types::ExchangeId {
+            opener: weaver_types::Opener::Harness,
+            ordinal: 1,
+        },
+        position: weaver_types::Position::Open,
+        payload: weaver_types::Payload::Tool(weaver_types::ToolExecution {
+            name: weaver_types::ToolName(name.into()),
+            arguments: arguments.into(),
+            clock_ms,
+        }),
+    })
+    .expect("the envelope renders")
+    .len()
+}
+
+/// `run_python` arguments whose call opens with an envelope of exactly
+/// `bytes` bytes on a 240 s clock, the code plain letters.
+fn code_filling(bytes: usize) -> String {
+    let arguments = |letters: usize| format!(r#"{{"code":"{}"}}"#, "x".repeat(letters));
+    let empty = opening_bytes("run_python", &arguments(0), 240_000);
+    let filled = arguments(bytes - empty);
+    assert_eq!(opening_bytes("run_python", &filled, 240_000), bytes);
+    filled
+}
+
+/// **A call too large for one message is refused before it is sent, at the
+/// exact bound** (`weaver-harness-Spec` section 6, the operator's approval of
+/// 2026-12-24): a call whose opening envelope is 65,536 bytes crosses whole,
+/// and one byte more closes `Refused` in this crate, naming the bound, with
+/// nothing sent, no channel fault, and the turn going on to its next
+/// generation.
+///
+/// Perturbations: drop the size judgment, and the larger call's send faults
+/// `Truncated`, the turn lost; judge with `>=` in the encoder's place, and
+/// the call of exactly 65,536 bytes is refused.
+#[test]
+fn a_call_too_large_for_one_message_is_refused_before_it_is_sent() {
+    let bound = weaver_types::MAX_ENVELOPE_BYTES;
+    assert_eq!(bound, 65_536);
+    let grant = runner_grant(&["run_python"], 240);
+    let granted = crate::tools::GrantedTools::of(false, Some(&grant));
+
+    let fits = code_filling(bound);
+    let judged = a_judged_call(granted, "run_python", &fits);
+    let sent = judged.sent.as_ref().expect("a call of the bound crosses");
+    assert_eq!(sent.arguments, fits, "whole, as the parse recovered it");
+    assert_eq!(judged.result, "the gate's answer");
+
+    let over = code_filling(bound + 1);
+    let judged = a_judged_call(granted, "run_python", &over);
+    judged.refused_in_the_harness(&["too large to send", "65536 bytes", "Send a smaller call"]);
+}
+
+/// One decode-seam frame as the SPU sends it: whole where it fits one
+/// message, and otherwise as the segment series of `weaver-types-Spec`
+/// section 4.4, its preamble first, which is how a generation carrying a
+/// large call reaches this crate.
+fn send_decode_frame(end: std::os::fd::RawFd, bytes: &[u8]) {
+    let bound = weaver_types::MAX_ENVELOPE_BYTES;
+    if bytes.len() <= bound {
+        send(end, bytes, MsgFlags::empty()).expect("send frame");
+        return;
+    }
+    let preamble = weaver_types::SegmentPreamble {
+        segments: bytes.len().div_ceil(bound) as u64,
+        bytes: bytes.len() as u64,
+    };
+    let preamble = serde_json::to_vec(&preamble).expect("the preamble renders");
+    send(end, &preamble, MsgFlags::empty()).expect("send preamble");
+    for segment in bytes.chunks(bound) {
+        send(end, segment, MsgFlags::empty()).expect("send segment");
+    }
+}
+
+/// What one turn asking one tool call left behind.
+struct JudgedCall {
+    /// The execution as the gate's peer read it, `None` where nothing
+    /// crossed before the harness's end closed.
+    sent: Option<weaver_types::ToolExecution>,
+    /// The tool-result content the second generation was asked with.
+    result: String,
+    /// The turn's kinds, in order.
+    kinds: Vec<Kind>,
+    /// The `tool_call.started` and `tool_call.completed` lines.
+    started: String,
+    completed: String,
+    /// The second generation's emission, the turn's outcome.
+    emission: String,
+}
+
+impl JudgedCall {
+    /// The call closed `Refused` in this crate: nothing crossed the gate,
+    /// both of the bracket's events are the harness's, the refusal holds
+    /// every one of `words` on the record and in the tool-result turn, and
+    /// the turn went on to its second generation.
+    fn refused_in_the_harness(&self, words: &[&str]) {
+        assert!(
+            self.sent.is_none(),
+            "no execution opens at the gate: {:?}",
+            self.sent
+        );
+        assert!(self.started.contains("\"subsystem\":\"harness\""));
+        assert!(
+            self.completed.contains("\"subsystem\":\"harness\""),
+            "{}",
+            self.completed
+        );
+        assert!(self.completed.contains("refused"), "{}", self.completed);
+        for word in words {
+            assert!(
+                self.result.contains(word),
+                "the refusal crosses to the model with {word:?}: {}",
+                self.result
+            );
+            assert!(
+                self.completed.contains(word),
+                "the refusal is the record's with {word:?}: {}",
+                self.completed
+            );
+        }
+        assert!(self.result.contains("nothing ran"), "{}", self.result);
+        assert_eq!(self.emission, "answered.", "the turn goes on");
+        assert_eq!(
+            self.kinds,
+            vec![
+                Kind::TurnStarted,
+                Kind::MessageUser,
+                Kind::ModelRequest,
+                Kind::ModelOutput,
+                Kind::ModelMeasurement,
+                Kind::MessageAssistant,
+                Kind::ToolCallStarted,
+                Kind::ToolCallCompleted,
+                Kind::MessageToolResult,
+                Kind::ModelRequest,
+                Kind::ModelOutput,
+                Kind::ModelMeasurement,
+                Kind::MessageAssistant,
+                Kind::TurnClosed,
+            ],
+            "two generations inside one bracket, the tool loop between them"
+        );
+    }
+}
+
+/// One turn whose first generation asks the one call `name` with
+/// `arguments`, under the tools `granted`. The gate's peer answers an
+/// execution that reaches it with a result, and reads the channel's close
+/// where none does.
+fn a_judged_call(granted: crate::tools::GrantedTools, name: &str, arguments: &str) -> JudgedCall {
     let name = name.to_string();
-    let refused_name = name.clone();
+    let arguments = arguments.to_string();
     let (near, far) = socketpair(
         AddressFamily::Unix,
         SockType::SeqPacket,
@@ -1525,7 +1791,7 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
         let raw = |text: &str| serde_json::value::RawValue::from_string(text.to_string()).unwrap();
         let send_answer = |answer: &weaver_types::TokenAnswer| {
             let bytes = serde_json::to_vec(answer).expect("answer renders");
-            send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
+            send_decode_frame(far.as_raw_fd(), &bytes);
         };
 
         let n = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("recv append");
@@ -1541,7 +1807,7 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
             content: vec![weaver_traits::ContentBlock::ToolCall(
                 weaver_traits::ToolCall {
                     name: name.clone(),
-                    arguments: r#"{"command":"ls"}"#.into(),
+                    arguments: arguments.clone(),
                 },
             )],
             emission: r#"<tool_call>{"name":"sh"}</tool_call>"#.into(),
@@ -1565,23 +1831,17 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
         };
         assert_eq!(delta.len(), 1, "one tool-result message crosses");
         assert!(matches!(delta[0].role, Role::ToolResult));
-        assert!(
-            matches!(
-                &delta[0].content[0],
-                ContentBlock::ToolResult(block)
-                    if block.content.contains("is not a tool this agent's declaration elects")
-                        && block.content.contains(&name)
-            ),
-            "the harness's refusal is what crosses, naming the call: {:?}",
-            delta[0].content
-        );
+        let ContentBlock::ToolResult(block) = &delta[0].content[0] else {
+            panic!("the delta is the tool result: {:?}", delta[0].content);
+        };
+        let result = block.content.clone();
         send_answer(&weaver_types::TokenAnswer::Generated(Generation {
             invalid_utf8: Vec::new(),
             unrecovered: vec![],
             content: vec![weaver_traits::ContentBlock::Text {
-                text: "refused.".into(),
+                text: "answered.".into(),
             }],
-            emission: "refused.".into(),
+            emission: "answered.".into(),
             finish: Finish::Completed,
             resident: 64,
             capacity: 4096,
@@ -1591,15 +1851,30 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
             ),
             scale: None,
         }));
+        result
     });
 
-    // The gate peer: **nothing crosses**. The channel closes when the
-    // harness's end drops after the turn, and no envelope precedes it.
+    // The gate peer: an execution that opens is answered with a result, as
+    // the gate's dispatch would, and where none opens the channel closes
+    // when the harness's end drops after the turn, no envelope before it.
     let (gate_near, gate_child) = crate::channel::OrganChannel::pair().expect("gate pair");
     let gate_peer = std::thread::spawn(move || {
         let gate_far = gate_child.into_channel();
-        let got = gate_far.recv();
-        assert!(got.is_err(), "no execution opens at the gate: {got:?}");
+        let envelope = gate_far.recv().ok()?;
+        assert_eq!(envelope.position, weaver_types::Position::Open);
+        let weaver_types::Payload::Tool(execution) = envelope.payload else {
+            panic!("the exchange carries the call, got {:?}", envelope.payload);
+        };
+        gate_far
+            .send(&weaver_types::OrganEnvelope {
+                exchange: envelope.exchange,
+                position: weaver_types::Position::Close,
+                payload: weaver_types::Payload::ToolAnswer(weaver_types::ToolOutcome::Result {
+                    content: "the gate's answer".into(),
+                }),
+            })
+            .expect("the answer closes");
+        Some(execution)
     });
 
     let session = SessionId("s-t".into());
@@ -1669,7 +1944,7 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
                 tools: None,
                 runner: None,
                 contained: None,
-                shell_granted,
+                granted,
             }),
             None,
             None,
@@ -1689,11 +1964,9 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
             .turn("the request", delta)
             .expect("the turn completes")
     };
-    peer.join().expect("the decode peer finishes");
+    let result = peer.join().expect("the decode peer finishes");
     drop(gate_near);
-    gate_peer.join().expect("the gate peer finishes");
-
-    assert_eq!(outcome.emission, "refused.");
+    let sent = gate_peer.join().expect("the gate peer finishes");
     assert!(held.is_empty(), "nothing crossed mid-execution to hold");
 
     let kinds: Vec<Kind> = recorder
@@ -1703,29 +1976,6 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
         .filter(|r| r.turn.is_some())
         .map(|r| r.kind)
         .collect();
-    assert_eq!(
-        kinds,
-        vec![
-            Kind::TurnStarted,
-            Kind::MessageUser,
-            Kind::ModelRequest,
-            Kind::ModelOutput,
-            Kind::ModelMeasurement,
-            Kind::MessageAssistant,
-            Kind::ToolCallStarted,
-            Kind::ToolCallCompleted,
-            Kind::MessageToolResult,
-            Kind::ModelRequest,
-            Kind::ModelOutput,
-            Kind::ModelMeasurement,
-            Kind::MessageAssistant,
-            Kind::TurnClosed,
-        ],
-        "two generations inside one bracket, the tool loop between them"
-    );
-
-    // The attribution: started and completed are both the harness's, the
-    // refusal its own word.
     let line_of = |kind: Kind| {
         recorder
             .structure()
@@ -1736,17 +1986,14 @@ fn an_ungranted_call(name: &str, shell_granted: bool) {
             .line
             .to_string()
     };
-    assert!(line_of(Kind::ToolCallStarted).contains("\"subsystem\":\"harness\""));
-    let completed = line_of(Kind::ToolCallCompleted);
-    assert!(
-        completed.contains("\"subsystem\":\"harness\""),
-        "{completed}"
-    );
-    assert!(completed.contains("refused"), "{completed}");
-    assert!(
-        line_of(Kind::MessageToolResult).contains(&refused_name),
-        "the refusal is the record's, naming the call"
-    );
+    JudgedCall {
+        sent,
+        result,
+        kinds,
+        started: line_of(Kind::ToolCallStarted),
+        completed: line_of(Kind::ToolCallCompleted),
+        emission: outcome.emission,
+    }
 }
 
 /// **Each field intermediate authors one `model.field` event**, per
@@ -2489,6 +2736,7 @@ fn leave_during(
         resident: 64,
         second_asks_a_call: false,
         stop: false,
+        oversize: false,
     })
 }
 
@@ -2505,6 +2753,8 @@ struct LeaveCase {
     resident: u64,
     second_asks_a_call: bool,
     stop: bool,
+    /// The call's command is too large for one message of the gate seam.
+    oversize: bool,
 }
 
 fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
@@ -2517,6 +2767,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
         resident,
         second_asks_a_call,
         stop,
+        oversize,
     } = case;
     use nix::poll::{PollFd, PollFlags, poll};
     use std::os::fd::AsFd;
@@ -2573,17 +2824,19 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
     let with_call = generated(
         vec![ContentBlock::ToolCall(weaver_traits::ToolCall {
             name: "sh".into(),
-            arguments: r#"{"command":"sleep 5"}"#.into(),
+            arguments: if oversize {
+                format!(
+                    r#"{{"command":"{}"}}"#,
+                    "x".repeat(weaver_types::MAX_ENVELOPE_BYTES)
+                )
+            } else {
+                r#"{"command":"sleep 5"}"#.into()
+            },
         })],
         Finish::Completed,
     );
     if !before_call {
-        send(
-            far.as_raw_fd(),
-            &serde_json::to_vec(&with_call).unwrap(),
-            MsgFlags::empty(),
-        )
-        .unwrap();
+        send_decode_frame(far.as_raw_fd(), &serde_json::to_vec(&with_call).unwrap());
     }
     let finished = Arc::new(AtomicBool::new(false));
     let decode_finished = finished.clone();
@@ -2623,12 +2876,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 };
                 // The first generation was queued before the turn began.
                 if appends != 1 || before_call || matches!(request, TokenDirective::Cancel { .. }) {
-                    send(
-                        far.as_raw_fd(),
-                        &serde_json::to_vec(reply).unwrap(),
-                        MsgFlags::empty(),
-                    )
-                    .unwrap();
+                    send_decode_frame(far.as_raw_fd(), &serde_json::to_vec(reply).unwrap());
                 }
             } else if decode_finished.load(Ordering::Acquire) {
                 break;
@@ -2774,7 +3022,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 tools: None,
                 runner: None,
                 contained: None,
-                shell_granted: granted,
+                granted: crate::tools::GrantedTools::of(granted, None),
             }),
             None,
             None,
@@ -3633,6 +3881,41 @@ fn an_ungranted_call_after_the_leave_reads_refused() {
     );
 }
 
+/// **A call too large for one message, asked after the leave was heard,
+/// reads `Refused` as well** (`weaver-harness-Spec` section 6): it could
+/// never have been sent, so the size is judged before the leave's branch,
+/// beside the grant. The shell is granted here, so only the size refuses.
+/// Perturbation: judge the call after the leave's branch and the completion
+/// reads `Killed { by: unload }`.
+#[test]
+fn an_oversize_call_after_the_leave_reads_refused() {
+    let run = leave_during_case(LeaveCase {
+        forced: false,
+        crossing: false,
+        before_call: true,
+        granted: true,
+        as_pass: false,
+        resident: 64,
+        second_asks_a_call: false,
+        stop: false,
+        oversize: true,
+    });
+    assert_eq!(run.executions, 0, "never sent");
+    assert_eq!(run.completed["subsystem"], "harness", "{}", run.completed);
+    assert!(
+        run.completed["payload"]["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.contains("too large to send")),
+        "{}",
+        run.completed
+    );
+    assert!(
+        run.completed["payload"]["by"].is_null(),
+        "{}",
+        run.completed
+    );
+}
+
 /// **The wind-down sends no call** (`weaver-admin-Spec` 3.0, graceful
 /// step 3): with the gate drained, a call the model asks in the wind-down
 /// turn completes killed by the unload in this crate's word, recorded
@@ -4308,7 +4591,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
                 tools: None,
                 runner: None,
                 contained: None,
-                shell_granted: true,
+                granted: crate::tools::GrantedTools::of(true, None),
             }),
             None,
             None,
@@ -5829,7 +6112,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 tools: None,
                 runner: None,
                 contained: None,
-                shell_granted: true,
+                granted: crate::tools::GrantedTools::of(true, None),
             }),
             None,
             None,
@@ -7077,6 +7360,7 @@ fn a_stop_that_leaves_a_call_unsent_halts_the_decode() {
         resident: 64,
         second_asks_a_call: false,
         stop: true,
+        oversize: false,
     });
     let (first, halted, second) = run.decoded.expect("the pass ran");
     assert_eq!(
@@ -7118,6 +7402,7 @@ fn a_call_a_later_decode_asks_after_a_graceful_cut_is_recorded_killed() {
         resident: 64,
         second_asks_a_call: true,
         stop: false,
+        oversize: false,
     });
     let (first, halted, second) = run.decoded.expect("the pass ran");
     assert!(
@@ -7155,6 +7440,7 @@ fn a_cut_tool_round_at_capacity_is_not_marked_a_capacity_cut() {
         resident: 4096,
         second_asks_a_call: false,
         stop: false,
+        oversize: false,
     });
     let (first, _, _) = run.decoded.expect("the pass ran");
     assert!(

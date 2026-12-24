@@ -83,6 +83,7 @@ fn grant(socket: &Path, tools: &[&str]) -> RunnerGrant {
         interpreter: "/opt/weaver/python/bin/python3".into(),
         tree_sha256: "a".repeat(64),
         capture_bytes: 64 * 1024,
+        clock_max_seconds: 240,
         tools: tools
             .iter()
             .map(|name| ToolName((*name).to_string()))

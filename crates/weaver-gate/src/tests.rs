@@ -711,6 +711,7 @@ fn a_runner_grant_the_raise_cannot_hold_refuses_it() {
                 interpreter: "/opt/weaver/python/bin/python3".into(),
                 tree_sha256: "a".repeat(64),
                 capture_bytes: 1_048_576,
+                clock_max_seconds: 240,
             }),
         })
     };

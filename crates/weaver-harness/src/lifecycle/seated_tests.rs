@@ -454,7 +454,7 @@ fn enter_seated_with(
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: false,
+        granted: crate::tools::GrantedTools::default(),
     });
     // **The fixture stands the loop the enter did not reach**, unwalled, over
     // the wire file and digest the enter named.

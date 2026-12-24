@@ -675,25 +675,28 @@ enum EnterFailure {
 struct GateChannel {
     channel: OrganChannel,
     pid: nix::unistd::Pid,
-    /// The enter carried the shell's grant and the raise forwarded it (#29):
-    /// the shell's schema is offered and its calls cross to the gate. False,
-    /// no schema is offered and every call closes `Refused` in this crate.
-    shell_granted: bool,
+    /// The tools the enter granted and the raise forwarded (#29,
+    /// `weaver-harness-Spec` sections 5 and 6): each one's schema is offered
+    /// and its calls cross to the gate on its clock. Where it holds none, no
+    /// schema is offered and every call closes `Refused` in this crate.
+    granted: crate::tools::GrantedTools,
     /// Per `weaver-harness-Spec` section 2.2, as the SPU's.
     last_word: crate::spawn::LastWord,
 }
 
-/// **The gate's raise for a binding, and whether it grants the shell** (#29,
+/// **The gate's raise for a binding, and the tools it grants** (#29,
 /// `weaver-harness-Spec` sections 1 and 5): a serving binding raises with
-/// its instruction, this crate's socket, and the shell's grant carried
-/// uninterpreted from the enter, and the flag the run keeps is that grant's
-/// presence. A diagnostic binding raises no gate, and neither does a
-/// `Seeding` one. The one place the enter
-/// builds either, so a test of it is a test of the carry.
+/// its instruction, this crate's socket, and the shell's and the runner's
+/// grants carried unaltered from the enter, and what the run keeps is the
+/// tools the two elect, each with its clock: the shell by its grant's
+/// presence, and the runner's by its grant's `tools` and `clock_max_seconds`,
+/// the two members this crate reads. A diagnostic binding raises no gate, and
+/// neither does a `Seeding` one. The one place the enter builds either, so a
+/// test of it is a test of the carry.
 fn gate_raise(
     binding: &weaver_types::EnterBinding,
     socket: PathBuf,
-) -> Option<(LifecycleDirective, bool)> {
+) -> Option<(LifecycleDirective, crate::tools::GrantedTools)> {
     match binding {
         weaver_types::EnterBinding::Serving {
             gate_instruction,
@@ -712,11 +715,12 @@ fn gate_raise(
                 // neither path, and a worker that widened it would reach
                 // nothing its uid did not already (`weaver-gate-Spec` 8.1).
                 shell: shell.clone(),
-                // The runner's grant, carried uninterpreted the same way
-                // (`weaver-types-Spec` section 2).
+                // The runner's grant, carried unaltered the same way
+                // (`weaver-types-Spec` section 2): this crate reads its
+                // `tools` and its clock maximum below, and nothing else.
                 runner: runner.clone(),
             },
-            shell.is_some(),
+            crate::tools::GrantedTools::of(shell.is_some(), runner.as_ref()),
         )),
         weaver_types::EnterBinding::Diagnostic | weaver_types::EnterBinding::Seeding { .. } => None,
     }
@@ -1026,15 +1030,14 @@ fn seeding_message(prompt: &str) -> weaver_traits::Message {
 }
 
 /// **The tool schemas a run offers are the elected ones** (#29,
-/// `weaver-harness-Spec` section 5): the shell's where its grant was carried
-/// to a gate that answered ready, and none otherwise, a diagnostic run's
+/// `weaver-harness-Spec` section 5): one per tool whose grant was carried to
+/// a gate that answered ready, and none otherwise, a diagnostic run's
 /// included. No binary supplies a schema of its own.
 fn offered_schemas(run: &Run) -> Vec<String> {
-    if run.gate.as_ref().is_some_and(|gate| gate.shell_granted) {
-        vec![crate::tools::shell_schema().to_string()]
-    } else {
-        Vec::new()
-    }
+    run.gate
+        .as_ref()
+        .map(|gate| gate.granted.schemas())
+        .unwrap_or_default()
 }
 
 /// The hub. Adopts the coordination end the unit's declared open delivered,
@@ -1488,7 +1491,7 @@ impl Harness {
                     tools: run.tools.as_ref(),
                     runner: run.runner.as_ref(),
                     contained: Some(&mut run.gate_contained),
-                    shell_granted: gate.shell_granted,
+                    granted: gate.granted,
                 });
                 let mut ports = crate::engine::Ports::grant(
                     &spu.decode,
@@ -1893,7 +1896,7 @@ impl Harness {
             tools: run.tools.as_ref(),
             runner: run.runner.as_ref(),
             contained: Some(&mut run.gate_contained),
-            shell_granted: gate.shell_granted,
+            granted: gate.granted,
         });
         let mut ports = crate::engine::Ports::grant(
             &spu.decode,
@@ -3780,8 +3783,7 @@ impl Harness {
         // no binary forked, no raise opened. The run state's gate arm stays
         // empty for the whole residency, so the leave and the unwind lower
         // what stands, reading the same option they always read.
-        let Some((raise, shell_granted)) =
-            gate_raise(&payload.binding, self.coordination.gate_socket())
+        let Some((raise, granted)) = gate_raise(&payload.binding, self.coordination.gate_socket())
         else {
             return Ok(run);
         };
@@ -3847,7 +3849,8 @@ impl Harness {
                 channel: gate,
                 pid: gate_pid,
                 last_word: gate_word,
-                shell_granted: false,
+                // A gate whose raise refused grants no tool.
+                granted: crate::tools::GrantedTools::default(),
             });
             after_load!(run, refusal);
         }
@@ -3855,7 +3858,7 @@ impl Harness {
             channel: gate,
             pid: gate_pid,
             last_word: gate_word,
-            shell_granted,
+            granted,
         });
 
         // **The loop comes last**, per `weaver-harness-Spec` section 2.5: a

@@ -776,13 +776,17 @@ impl RunnerBounds {
 /// `write_file`, and carried on the enter's serving binding and the gate's
 /// raise beside the shell's grant (`weaver-gate-runner-contract` section 9,
 /// `weaver-gate-Spec` section 8.2). Its presence is the operator's election,
-/// and admin authors its six members: the runner tools `tool-set` elects,
+/// and admin authors its seven members: the runner tools `tool-set` elects,
 /// which the gate refuses any other name by (the operator's approval
 /// of 2026-12-21); the runner's socket in the run directory's
 /// `runner/`; the uid of the account `weaver-<agent>-runner`; the pinned
-/// interpreter's path; the sha256 of the interpreter's tree's manifest; and
-/// the capture bound the gate derives its answer bound from. The gate uses
-/// neither `interpreter` nor `tree_sha256`: they are the record's.
+/// interpreter's path; the sha256 of the interpreter's tree's manifest;
+/// the capture bound the gate derives its answer bound from; and the
+/// declared clock maximum, in seconds, which the harness clocks the runner's
+/// calls by (the operator's approval of 2026-12-24, `weaver-harness-Spec`
+/// section 6). The gate uses neither `interpreter` nor `tree_sha256`, which
+/// are the record's, nor `clock_max_seconds`, which is the harness's. Every
+/// member is required: a grant that lacks one does not parse.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct RunnerGrant {
@@ -792,6 +796,7 @@ pub struct RunnerGrant {
     pub interpreter: PathBuf,
     pub tree_sha256: String,
     pub capture_bytes: u64,
+    pub clock_max_seconds: u64,
 }
 
 impl RunnerGrant {

@@ -1239,7 +1239,7 @@ fn a_line_to_a_run_holding_no_loop_is_refused_before_the_seat() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (mut harness, _dir) = harness_entered(run);
@@ -1379,7 +1379,7 @@ fn gate_reading_the_runner(
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     std::thread::spawn(move || {
@@ -2416,7 +2416,7 @@ fn enter_against_a_member_seating(
                         channel: gate_near,
                         pid: nix::unistd::Pid::from_raw(gate_child.id() as i32),
                         last_word: crate::spawn::LastWord::quiet(),
-                        shell_granted: true,
+                        granted: crate::tools::GrantedTools::of(true, None),
                     });
                     let gate_order = order.clone();
                     let queue_frame = matches!(mode, LeaveMode::QueuedFrame);
@@ -4176,7 +4176,7 @@ fn the_turn_rehearses_on_the_device() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     harness.state = ChannelState::Entered(Box::new(run));
 
@@ -4633,7 +4633,7 @@ fn a_gate_a_leave_lowered_stands_the_run_in_s9() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let stand_in = std::thread::spawn(move || {
@@ -4722,7 +4722,7 @@ fn a_graceful_leave_with_a_dead_spu_or_gate_starts_forced() {
                 channel,
                 pid: nix::unistd::Pid::from_raw(i32::MAX),
                 last_word: crate::spawn::LastWord::quiet(),
-                shell_granted: true,
+                granted: crate::tools::GrantedTools::of(true, None),
             });
             let gate_peer = gate_peer.into_channel();
             std::thread::spawn(move || {
@@ -4797,7 +4797,7 @@ fn the_lower_reads_the_channel_promptly_and_meets_gate_stopped_inside_the_bound(
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let stand_in = std::thread::spawn(move || {
@@ -4863,7 +4863,7 @@ fn a_lower_unanswered_inside_the_bound_closes_and_reaps_the_gate() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (closed_tx, closed_rx) = std::sync::mpsc::channel();
@@ -5157,7 +5157,7 @@ fn a_leave_against_late_stand_ins(
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     std::thread::spawn(move || {
@@ -5950,7 +5950,7 @@ fn dialed_a_join_during_the_drain_turns_the_leave_forced() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     std::thread::spawn(move || {
@@ -6172,7 +6172,7 @@ fn dialed_a_join_while_the_gate_floods_is_heard() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = std::sync::Arc::new(gate_peer.into_channel());
     let reader = gate_peer.clone();
@@ -6390,7 +6390,7 @@ fn a_gate_that_never_exits_is_killed_at_the_lower_bound() {
         channel,
         pid,
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     std::thread::spawn(move || {
@@ -6566,7 +6566,7 @@ fn a_leave_whose_gate_dies(
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     if matches!(death, GateDeath::BeforeTheDrain) {
@@ -6755,7 +6755,7 @@ fn a_turn_whose_gate_dies(
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     gate_peer
@@ -6878,7 +6878,7 @@ fn a_rollback_is_written_forced_whatever_the_wire_says() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     std::thread::spawn(move || {
@@ -7006,7 +7006,7 @@ fn a_turn_refused_with_the_spu_alive_and_a_leave_held_stays_graceful() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     gate_peer
@@ -7095,7 +7095,7 @@ fn a_gate_flooding_frames_cannot_hold_the_drain_past_its_bound() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = std::sync::Arc::new(gate_peer.into_channel());
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -7151,7 +7151,7 @@ fn the_lower_reads_past_a_stale_answer_to_its_own_gate_stopped() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     // The drain's quiesce was exchange 1; its answer is still queued.
     run.gate_ordinal = 1;
@@ -7269,7 +7269,7 @@ fn the_gate_dying_at_rest_authors_a_fault_and_serves_on() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let (mut harness, _dir) = harness_entered(run);
     harness.organ_died(OrganDeath::Gate).expect("serves on");
@@ -7331,7 +7331,7 @@ fn the_serve_loop_serves_on_past_an_organs_death_at_rest() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let (decode, decode_far) = DecodeChannel::pair().expect("decode pair");
     if let Some(spu) = run.spu.as_mut() {
@@ -7381,7 +7381,7 @@ fn a_request_after_the_spu_died_is_refused_no_model_is_resident() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (mut harness, _dir) = harness_entered(run);
@@ -7429,7 +7429,7 @@ fn a_request_to_a_run_whose_enter_was_refused_is_refused() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (mut harness, _dir) = harness_entered(run);
@@ -7623,17 +7623,20 @@ fn no_seat_is_granted_while_a_turn_is_in_flight() {
     );
 }
 
-/// **The enter's grant reaches the raise uninterpreted, and the run's flag
-/// is its presence** (#29, `weaver-harness-Spec` sections 1 and 5): a serving
-/// binding with a grant raises carrying it and grants the shell, one without
-/// raises carrying none and grants nothing, and a diagnostic binding raises
-/// no gate. The runner's grant crosses the same way, beside the shell's or
-/// alone (`weaver-types-Spec` section 2), and moves no flag.
+/// **The enter's grants reach the raise unaltered, and the run keeps the
+/// tools they elect** (#29, `weaver-harness-Spec` sections 1, 3 and 5): the
+/// raise carries the shell's grant and the runner's exactly as the enter
+/// carried them, and what the run keeps is the shell where its grant is
+/// present and each runner tool the runner's grant names in `tools`, no
+/// other. A diagnostic binding raises no gate, and neither does a `Seeding`
+/// one, so neither elects a tool.
 ///
-/// Perturbation: raise with `shell: None` or `runner: None`, or set the flag
-/// `true` always, and one case fails.
+/// Perturbations: raise with `shell: None` or `runner: None`, and the raise's
+/// assertion fails; keep the shell always, or drop the runner's grant from
+/// what the run keeps, or keep both runner tools wherever a runner's grant is
+/// present, and the elected names of one case fail.
 #[test]
-fn the_enters_grant_reaches_the_raise_and_sets_the_flag() {
+fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
     let instruction = weaver_types::GateInstruction {
         access_rule: weaver_types::AccessRule {
             allowed_uids: Default::default(),
@@ -7645,20 +7648,34 @@ fn the_enters_grant_reaches_the_raise_and_sets_the_flag() {
         binary: "/usr/local/libexec/weaver/busybox".into(),
         commands: "/run/weaver.run/a/commands".into(),
     };
-    let runner_grant = weaver_types::RunnerGrant {
-        tools: vec![weaver_types::ToolName(weaver_types::RUN_PYTHON_TOOL.into())],
+    let runner_grant = |tools: &[&str]| weaver_types::RunnerGrant {
+        tools: tools
+            .iter()
+            .map(|name| weaver_types::ToolName((*name).to_string()))
+            .collect(),
         socket: "/run/weaver.run/a/runner/runner.sock".into(),
         uid: 61234,
         interpreter: "/opt/weaver/python/bin/python3".into(),
         tree_sha256: "a".repeat(64),
         capture_bytes: 1_048_576,
+        clock_max_seconds: 240,
     };
     let socket = PathBuf::from("/run/weaver.run/a/gate.sock");
-    for (shell, runner) in [
-        (Some(grant.clone()), None),
-        (None, None),
-        (None, Some(runner_grant.clone())),
-        (Some(grant.clone()), Some(runner_grant)),
+    for (shell, runner, elected) in [
+        (Some(grant.clone()), None, &["sh"][..]),
+        (None, None, &[]),
+        (None, Some(runner_grant(&["run_python"])), &["run_python"]),
+        (None, Some(runner_grant(&["write_file"])), &["write_file"]),
+        (
+            Some(grant.clone()),
+            Some(runner_grant(&["run_python"])),
+            &["sh", "run_python"],
+        ),
+        (
+            Some(grant.clone()),
+            Some(runner_grant(&["write_file", "run_python"])),
+            &["sh", "run_python", "write_file"],
+        ),
     ] {
         let binding = weaver_types::EnterBinding::Serving {
             gate_instruction: instruction.clone(),
@@ -7676,28 +7693,83 @@ fn the_enters_grant_reaches_the_raise_and_sets_the_flag() {
             },
             "the grants cross as the enter carried them"
         );
-        assert_eq!(granted, shell.is_some(), "the flag is the grant's presence");
+        assert_eq!(
+            granted.elected(),
+            elected,
+            "the run keeps the tools the grants elect"
+        );
     }
-    assert!(gate_raise(&weaver_types::EnterBinding::Diagnostic, socket).is_none());
+    assert!(gate_raise(&weaver_types::EnterBinding::Diagnostic, socket.clone()).is_none());
+    let seeding = weaver_types::EnterBinding::Seeding {
+        prompt: Some("a prompt".into()),
+        entries: None,
+    };
+    assert!(gate_raise(&seeding, socket).is_none());
 }
 
 /// **The seat's prompt offers the elected schemas alone** (#29,
-/// `weaver-harness-Spec` section 5): the shell's schema where the run's gate
-/// carries the grant, and none where the gate carries none or no gate stands.
-/// The schema names `sh`, describes ash, and takes one `command`.
+/// `weaver-harness-Spec` section 5): one schema per tool the run's gate
+/// carries the grant of, in the registered tools' order, and none where the
+/// gate carries none or no gate stands. The shell's names `sh`, describes ash
+/// and takes one `command`; `run_python`'s takes one `code`; and
+/// `write_file`'s takes `path` and `content`: every argument a string, every
+/// one required, none other named.
 ///
-/// Perturbation: let `offered_schemas` ignore the grant and the ungranted
-/// cases carry the schema.
+/// Perturbations: let `offered_schemas` ignore the grant, and the ungranted
+/// cases carry a schema; offer both runner schemas wherever a runner's grant
+/// is present, and the one-tool cases carry two; offer the shell's alone, and
+/// the runner's cases carry none.
 #[test]
-fn the_seat_offers_the_shell_schema_only_where_granted() {
-    for granted in [None, Some(false), Some(true)] {
+fn the_seat_offers_the_elected_schemas_alone() {
+    let runner = |tools: &[&str]| {
+        let mut grant = runner_grant();
+        grant.tools = tools
+            .iter()
+            .map(|name| weaver_types::ToolName((*name).to_string()))
+            .collect();
+        grant
+    };
+    let cases: [(Option<crate::tools::GrantedTools>, &[&str]); 7] = [
+        (None, &[]),
+        (Some(crate::tools::GrantedTools::default()), &[]),
+        (Some(crate::tools::GrantedTools::of(true, None)), &["sh"]),
+        (
+            Some(crate::tools::GrantedTools::of(
+                false,
+                Some(&runner(&["run_python"])),
+            )),
+            &["run_python"],
+        ),
+        (
+            Some(crate::tools::GrantedTools::of(
+                false,
+                Some(&runner(&["write_file"])),
+            )),
+            &["write_file"],
+        ),
+        (
+            Some(crate::tools::GrantedTools::of(
+                false,
+                Some(&runner(&["write_file", "run_python"])),
+            )),
+            &["run_python", "write_file"],
+        ),
+        (
+            Some(crate::tools::GrantedTools::of(
+                true,
+                Some(&runner(&["run_python", "write_file"])),
+            )),
+            &["sh", "run_python", "write_file"],
+        ),
+    ];
+    for (granted, offered) in cases {
         let (mut run, _spare, _path) = entered_run(None);
         let (channel, _gate_peer) = OrganChannel::pair().expect("pair");
-        run.gate = granted.map(|shell_granted| GateChannel {
+        run.gate = granted.map(|granted| GateChannel {
             channel,
             pid: nix::unistd::Pid::from_raw(i32::MAX),
             last_word: crate::spawn::LastWord::quiet(),
-            shell_granted,
+            granted,
         });
         let (coordination, _coordination_dir) = test_listener();
         let mut harness = Harness {
@@ -7713,27 +7785,43 @@ fn the_seat_offers_the_shell_schema_only_where_granted() {
             composer: Some(weaver_trace::LoopIdentity::compiled("test")),
         };
         let seat = harness.grant_seat().expect("an idle run grants the seat");
-        let schemas = &seat.assembled().expect("the seat's prompt").tool_schemas;
-        if granted == Some(true) {
-            assert_eq!(schemas.len(), 1, "the shell's schema alone");
-            let schema: serde_json::Value =
-                serde_json::from_str(&schemas[0]).expect("the schema is JSON");
-            assert_eq!(schema["name"], "sh");
-            assert!(
-                schema["description"]
-                    .as_str()
-                    .unwrap()
-                    .contains("busybox ash")
-            );
+        let schemas: Vec<serde_json::Value> = seat
+            .assembled()
+            .expect("the seat's prompt")
+            .tool_schemas
+            .iter()
+            .map(|schema| serde_json::from_str(schema).expect("the schema is JSON"))
+            .collect();
+        let names: Vec<&str> = schemas
+            .iter()
+            .map(|schema| schema["name"].as_str().expect("a name"))
+            .collect();
+        assert_eq!(names, offered, "{granted:?}: the elected schemas alone");
+        for schema in &schemas {
+            let arguments: &[&str] = match schema["name"].as_str().unwrap() {
+                "sh" => {
+                    assert!(
+                        schema["description"]
+                            .as_str()
+                            .unwrap()
+                            .contains("busybox ash")
+                    );
+                    &["command"]
+                }
+                "run_python" => &["code"],
+                _ => &["path", "content"],
+            };
             assert_eq!(
                 schema["parameters"]["required"],
-                serde_json::json!(["command"])
+                serde_json::json!(arguments)
             );
-        } else {
-            assert!(
-                schemas.is_empty(),
-                "{granted:?}: no tool offered: {schemas:?}"
-            );
+            let properties = schema["parameters"]["properties"]
+                .as_object()
+                .expect("the arguments");
+            assert_eq!(properties.len(), arguments.len(), "{properties:?}");
+            for argument in arguments {
+                assert_eq!(properties[*argument]["type"], "string", "{argument}");
+            }
         }
     }
 }
@@ -7898,7 +7986,7 @@ fn an_idle_gate_report_authors_without_a_turn_or_answer() {
             channel: gate,
             pid: nix::unistd::Pid::from_raw(1),
             last_word: crate::spawn::LastWord::quiet(),
-            shell_granted: true,
+            granted: crate::tools::GrantedTools::of(true, None),
         });
         let gate_peer = gate_peer.into_channel();
         let (coordination, _coordination_dir) = test_listener();
@@ -8044,7 +8132,7 @@ fn a_graceful_leave_heard_mid_turn_is_carried_out_after_the_turn() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let decode_peer = std::thread::spawn(move || {
@@ -8199,7 +8287,7 @@ fn a_turn_that_errors_with_a_leave_held_still_answers_left() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     // The SPU reads the append, lets the leave be heard, then dies.
@@ -8329,7 +8417,7 @@ fn a_gate_dying_during_a_call_with_a_leave_held_forces_the_leave() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     // The SPU asks one tool call and stays standing.
@@ -8460,7 +8548,7 @@ fn the_spu_dying_mid_turn_fails_the_turn_and_the_run_stands() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let decode_peer = std::thread::spawn(move || {
@@ -8546,7 +8634,7 @@ fn a_lost_channel_with_no_hang_up_ends_service_and_tears_nothing_down() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     // The SPU lets the leave be heard, then answers what does not decode,
@@ -8664,7 +8752,7 @@ fn an_organ_death_met_with_the_record_broken_ends_service() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     gate_peer
@@ -8731,7 +8819,7 @@ fn a_gate_dying_at_rest_with_the_record_broken_ends_service() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let (mut harness, _dir) = harness_entered(run);
     let served = harness.serve_gate_wake(&mut None);
@@ -8769,7 +8857,7 @@ fn a_frame_grants_the_seat_and_is_answered() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
 
@@ -8921,7 +9009,7 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (coordination, _coordination_dir) = test_listener();
@@ -9067,7 +9155,7 @@ fn a_system_line_from_every_dialer_refuses_and_the_channel_stands() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (coordination, _coordination_dir) = test_listener();
@@ -9184,7 +9272,7 @@ fn the_turn_key_stands_while_a_turn_runs() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
 
@@ -9456,7 +9544,7 @@ fn a_gate_fault_at_rest_with_the_record_broken_ends_service() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     gate_peer
@@ -9494,7 +9582,7 @@ fn a_dialer_is_not_answered_over_a_latched_record() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     gate_peer
@@ -9674,7 +9762,7 @@ fn a_held_frame_is_not_served_over_a_latched_record() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     run.held_frames.push_back(OrganEnvelope {
         exchange: ExchangeId {
@@ -9748,7 +9836,7 @@ fn a_gate_report_that_will_not_render_ends_service() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let report = weaver_types::FaultReport {
@@ -9845,7 +9933,7 @@ fn gate_dies_with_a_call_open(tag: &str, granted: bool) {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     // The SPU asks one tool call, then answers whatever follows plainly.
@@ -10209,7 +10297,7 @@ fn containment_the_lower_sweeps_tools() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let mut command = crate::tools_cgroup::tests::escaper_in(&layout.leaf("worker/tools"));
     drop(gate_peer);
@@ -10269,7 +10357,7 @@ fn a_forced_leave_closes_a_call_its_gate_never_answers_within_the_lower_bound() 
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     // The SPU asks one tool call and stays standing.
@@ -10419,7 +10507,7 @@ fn containment_a_live_gates_bad_frame_kills_nothing() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let decode_peer = std::thread::spawn(move || {
@@ -10521,7 +10609,7 @@ fn containment_the_lower_sweeps_tools_whatever_an_earlier_kill_said() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let mut command = crate::tools_cgroup::tests::escaper_in(&layout.leaf("worker/tools"));
     drop(gate_peer);
@@ -10554,7 +10642,7 @@ fn containment_a_gate_dying_at_rest_with_a_leave_held_never_waits() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let (held, _admin) = pending_leave(
         crate::lifecycle_table::Leave::Graceful,
@@ -10601,7 +10689,7 @@ fn containment_an_undelivered_unwind_sweep_is_its_own_fault() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let kill = layout.leaf("worker/tools/cgroup.kill");
     let procs = layout.leaf("worker/tools/cgroup.procs");
@@ -10867,7 +10955,7 @@ fn an_answer_cut_at_capacity_says_so_at_the_close() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
 
@@ -11037,7 +11125,7 @@ fn each_end_a_loop_chooses_reaches_the_dialer() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let dir = crate::scratch::dir(format!(
@@ -11174,6 +11262,7 @@ fn runner_grant() -> weaver_types::RunnerGrant {
         interpreter: "/nonexistent/python3".into(),
         tree_sha256: "ab".repeat(32),
         capture_bytes: 65536,
+        clock_max_seconds: 240,
     }
 }
 
@@ -11313,7 +11402,7 @@ fn containment_a_gate_dying_at_rest_with_the_runner_granted_ends_service() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let mut request = crate::tools_cgroup::tests::escaper_in(&layout.leaf("runner"));
     drop(gate_peer);
@@ -11371,7 +11460,7 @@ fn containment_the_lower_reaches_runner_only_for_a_gate_that_died() {
             channel: gate_end,
             pid: nix::unistd::Pid::from_raw(i32::MAX),
             last_word: crate::spawn::LastWord::quiet(),
-            shell_granted: true,
+            granted: crate::tools::GrantedTools::of(true, None),
         });
         let mut request = crate::tools_cgroup::tests::escaper_in(&layout.leaf("runner"));
         // A gate that stands does not answer the lower; one that died has
@@ -11421,7 +11510,7 @@ fn containment_a_death_taking_the_interrupts_kill_still_reaches_runner() {
             channel: gate_end,
             pid: nix::unistd::Pid::from_raw(i32::MAX),
             last_word: crate::spawn::LastWord::quiet(),
-            shell_granted: true,
+            granted: crate::tools::GrantedTools::of(true, None),
         });
         let mut request = crate::tools_cgroup::tests::escaper_in(&layout.leaf("runner"));
         drop(gate_peer);

@@ -1091,6 +1091,7 @@ fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
         interpreter: "/opt/weaver/python/bin/python3".into(),
         tree_sha256: "a".repeat(64),
         capture_bytes: 1_048_576,
+        clock_max_seconds: 240,
     };
     let mut payload = sample_enter_payload();
     let json = serde_json::to_string(&payload).expect("serializes");
@@ -1102,6 +1103,7 @@ fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
     let json = serde_json::to_string(&payload).expect("serializes");
     assert!(json.contains("\"tree-sha256\""), "{json}");
     assert!(json.contains("\"capture-bytes\""), "{json}");
+    assert!(json.contains("\"clock-max-seconds\":240"), "{json}");
     assert!(
         json.contains("\"tools\":[\"run_python\",\"write_file\"]"),
         "{json}"
@@ -1135,14 +1137,7 @@ fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
 #[test]
 fn a_runner_grant_with_an_unknown_member_refuses() {
     let grant = |extra: bool| {
-        let mut grant = serde_json::json!({
-            "tools": ["run_python"],
-            "socket": "/run/r.sock",
-            "uid": 1,
-            "interpreter": "/opt/p",
-            "tree-sha256": "a",
-            "capture-bytes": 65536,
-        });
+        let mut grant = whole_runner_grant();
         if extra {
             grant["extra"] = serde_json::Value::Bool(true);
         }
@@ -1152,6 +1147,45 @@ fn a_runner_grant_with_an_unknown_member_refuses() {
     // stray member's alone.
     assert!(serde_json::from_value::<weaver_types::RunnerGrant>(grant(false)).is_ok());
     assert!(serde_json::from_value::<weaver_types::RunnerGrant>(grant(true)).is_err());
+}
+
+/// The runner's grant as it crosses, every member present.
+fn whole_runner_grant() -> serde_json::Value {
+    serde_json::json!({
+        "tools": ["run_python"],
+        "socket": "/run/r.sock",
+        "uid": 1,
+        "interpreter": "/opt/p",
+        "tree-sha256": "a",
+        "capture-bytes": 65536,
+        "clock-max-seconds": 240,
+    })
+}
+
+/// **A runner grant that lacks a member refuses, the clock maximum among
+/// them** (`weaver-types-Spec` section 2, the operator's approval of
+/// 2026-12-24): the harness clocks the runner's calls by `clock-max-seconds`,
+/// so a grant from an admin that does not author it never reaches a raise, and
+/// admin, the worker and the gate change together.
+///
+/// Perturbation: give `clock_max_seconds` a `#[serde(default)]`, and the grant
+/// without it parses with a clock of 0.
+#[test]
+fn a_runner_grant_without_a_member_refuses() {
+    let whole = whole_runner_grant();
+    assert!(serde_json::from_value::<weaver_types::RunnerGrant>(whole.clone()).is_ok());
+    for member in whole.as_object().expect("an object").keys() {
+        let mut grant = whole.clone();
+        grant.as_object_mut().expect("an object").remove(member);
+        let refused = serde_json::from_value::<weaver_types::RunnerGrant>(grant)
+            .expect_err("a grant without a member refuses");
+        assert!(
+            refused
+                .to_string()
+                .contains(&format!("missing field `{member}`")),
+            "{member}: {refused}"
+        );
+    }
 }
 
 /// **The grant's `tools` is one or two of the runner's tools, each once**
@@ -1170,6 +1204,7 @@ fn the_runner_grant_names_its_tools_in_shape() {
         interpreter: "/opt/weaver/python/bin/python3".into(),
         tree_sha256: "a".repeat(64),
         capture_bytes: 1_048_576,
+        clock_max_seconds: 240,
     };
     let (run, write) = (weaver_types::RUN_PYTHON_TOOL, weaver_types::WRITE_FILE_TOOL);
     for names in [&[run][..], &[write], &[run, write], &[write, run]] {
