@@ -363,7 +363,8 @@ it and cuts what does not fit: the shell's output (`weaver-gate-Spec` section 8)
 the captured streams of the runner's `result` or `killed`
 (`weaver-gate-Spec` section 8.2, `weaver-gate-runner-contract` section 3). **It keeps the
 start of stdout and the end of stderr and says what it dropped**, the shell's answer by
-a marked line and the runner's by its `_dropped` counts. An answer that fits crosses
+a marked line and the runner's by its `_dropped` counts, with `stderr_dropped_before`
+beside them where the gate cut stderr's start. An answer that fits crosses
 uncut. A refusal of the gate's own quotes at most 256 bytes of the call. **So an
 answer's size is never a channel fault**: the harness reads every answer the gate
 sends, and a gate that exits with an execution unanswered has met one of section 5's

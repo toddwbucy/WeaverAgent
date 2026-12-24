@@ -236,6 +236,17 @@ end of those first bytes. The gate needs a count it can add to: where a
 stream must be cut and its `_dropped` is absent or is not a non-negative integer, the
 answer is out of shape, a loss (section 7).
 
+**Where the gate cuts stderr, it adds one member, `stderr_dropped_before`**, right
+after `stderr_dropped`: the bytes of the program's output it cut from the start of the
+kept text, a `_base64` stream's counted as decoded. `stderr_dropped` stays the total,
+the runner's count and the gate's together. So a reader of a `result` or a `killed`
+concludes this: with the member absent, the kept stderr starts where the program's
+did, and `stderr_dropped` bytes followed it; with it present, that many bytes went
+before the kept text, and `stderr_dropped` less that many followed it. Stdout needs no
+such member, since the runner's discard and the gate's cut both follow its kept start.
+**The member is the gate's alone.** The runner never writes it, and an answer of any
+kind whose object carries it from the runner is out of shape, a loss (section 7).
+
 **Every end of a `run_python` kills the request's cgroup whole before the answer is
 sent**: the program's own exit, the clock, the cancel and the unload alike.
 
