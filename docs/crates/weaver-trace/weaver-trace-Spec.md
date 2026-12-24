@@ -7,7 +7,7 @@ build order. Code is written against it under the gates of Working Process secti
 **Document ID:** `weaver-trace-Spec`
 **Parent:** `weaver-trace-PRD`
 **Editorial:** Per the Working Rules.
-**Landing PR:** #619
+**Landing PR:** #891
 
 ---
 
@@ -538,11 +538,12 @@ pub struct Elections {
     pub residual_readout: bool,
     pub field: Option<u32>,
     pub surprisal: bool,
-    pub tee: Option<Election>,
     pub state_member: bool,
     pub state_store: StoreIdentity,
-    pub composer: LoopIdentity,
     pub declaration: String,
+    pub composer: LoopIdentity,
+    pub loops: Vec<LaidLoopIdentity>,
+    pub tee: Option<Election>,
     pub lineage: Option<Lineage>,
     pub reset: Option<Reset>,
     pub stack: BTreeMap<String, String>,
