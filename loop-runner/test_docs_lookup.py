@@ -292,6 +292,9 @@ for name, error, wanted in (
         ("an object's missing member, inside the innermost library frame's package",
          traceback("AttributeError: 'DataFrame' object has no attribute 'append'", (GENERIC, "__getattr__")),
          [names("DataFrame.append"), names("append", "pandas"), names("append")]),
+        ("a dotted class's missing member, inside the package it names",
+         traceback("AttributeError: 'numpy.ndarray' object has no attribute 'append'"),
+         [names("numpy.ndarray.append"), names("append", "numpy"), names("append")]),
         ("a class's missing member", traceback("AttributeError: type object 'Path' has no attribute 'walk'"),
          [names("Path.walk"), names("walk")]),
         ("an unexpected keyword", traceback("TypeError: read_csv() got an unexpected keyword argument 'sepp'"),
@@ -348,6 +351,12 @@ for line, defined in (("TypeError: solve() missing 1 required positional argumen
     asks, _, _ = drive(LOOKUP, REQUEST, script(ran(traceback(line)), first="```python\n%s\n```" % defined))
     check("a name the reply's own code defines is not sought (%s)" % defined, searched(asks) == [] and second(asks))
 
+METHOD = traceback("TypeError: LinearRegression.predict() missing 1 required positional argument: 'X'")
+for defined, wanted in (("def predict(X): pass", [names("LinearRegression.predict"), names("predict")]),
+                        ("class LinearRegression: pass", [])):
+    asks, _, _ = drive(LOOKUP, REQUEST, script(ran(METHOD), first="```python\n%s\n```" % defined))
+    check("a method is the reply's own where its class is, not where its name is (%s)" % defined, searched(asks) == wanted)
+
 # 7. The inherited member: found by its own name, where the dotted name finds no row.
 asks, _, _ = drive(LOOKUP, REQUEST, script(
     ran(traceback("TypeError: DataFrame.to_csv() got an unexpected keyword argument 'x'")),
@@ -395,8 +404,12 @@ check("one long hit has the whole room, its signature cut at 600 bytes and its t
 asks, _, _ = drive(LOOKUP, REQUEST, script(ran("boom"), first="x" * 7000))
 check("a reply with no fence is sent whole, its first 6144 bytes",
       "\n\nYour last answer was:\n" + "x" * 6144 + "\n\nThe last program" in second(asks))
-asks, _, _ = drive(LOOKUP, REQUEST, script(ran("boom"), first="```python\na = 1\n```\nthen\n```\nb = 2\n```\n```python\nc = "))
-check("the reply's last closed fence is its code", "Your last answer was:\nb = 2\n\nThe last" in second(asks))
+asks, _, _ = drive(LOOKUP, REQUEST, script(
+    ran("boom"), first="```python\na = 1\n```\n```Python\nb = 2\n```\nOutput:\n```\n5\n```\n```python\nc = "))
+check("the reply's last closed fence marked as Python is its code, past an output's",
+      "Your last answer was:\nb = 2\n\nThe last" in second(asks))
+asks, _, _ = drive(LOOKUP, REQUEST, script(ran("boom"), first="```\na = 1\n```\nthen\n```\nb = 2\n```\n"))
+check("with none marked it is the last closed fence", "Your last answer was:\nb = 2\n\nThe last" in second(asks))
 asks, _, _ = drive(LOOKUP, REQUEST, script(ran("boom"), first=""))
 check("an empty reply leaves its lines out", second(asks).startswith(REQUEST + "\n\nThe last program you ran failed: "))
 coded = ran("x").replace('"stderr":"x"', '"stderr_base64":"G1szMW0="')

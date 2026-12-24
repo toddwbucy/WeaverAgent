@@ -158,6 +158,54 @@ fn find_docs_answers_the_names_the_loop_seeks() {
     }
 }
 
+/// **A member's own name is placed before the names that only hold it**: the
+/// index splits `drop_duplicates` at its underscore, so `"drop"` matches it,
+/// and five such rows with less text than `DataFrame.drop` would fill the
+/// answer. An alias's last part is placed as a name's is. Perturbations, each
+/// in the example: drop the arm that places a name by its last part and
+/// `DataFrame.drop` is cut off; drop the alias's arm and `get` is.
+#[test]
+fn a_members_own_name_comes_before_the_names_that_hold_it() {
+    let mut store = example();
+    let mut rows: Vec<String> = (1..=6)
+        .map(|n| {
+            format!(
+                r#"{{"id":{n},"name":"p.m.C{n}.drop_get_all","kind":"method","package":"p","signature":"def f()","body":"Short."}}"#
+            )
+        })
+        .collect();
+    let long = "Long text on rows and labels. ".repeat(60);
+    rows.push(format!(
+        r#"{{"id":7,"name":"p.frame.DataFrame.drop","kind":"method","package":"p","signature":"def drop(self)","body":"{long}"}}"#
+    ));
+    rows.push(format!(
+        r#"{{"id":8,"name":"p.inner.fetch","kind":"function","package":"p","signature":"def fetch()","aliases":"p.api.get p.fetch","body":"{long}"}}"#
+    ));
+    for (n, key, value) in [
+        (
+            1,
+            "docs_package",
+            r#"[{"name":"p","version":"1"}]"#.to_string(),
+        ),
+        (2, "docs", format!("[{}]", rows.join(","))),
+    ] {
+        store
+            .land(&install_write("r-0", n, key, &value))
+            .expect("the rows land");
+    }
+    for (q, first) in [
+        (
+            r#"{name aliases} : "drop" AND {name aliases} : "p""#,
+            "p.frame.DataFrame.drop",
+        ),
+        (r#"{name aliases} : "get""#, "p.inner.fetch"),
+    ] {
+        let answer = find(&store, q);
+        assert_eq!(names(&answer).len(), 5, "{q}");
+        assert_eq!(names(&answer)[0], first, "{q}");
+    }
+}
+
 /// **A quote in the search text is the module's error and never a wider
 /// search**: an unbalanced one answers `engine`, and the store answers the
 /// next query. The loop sends no quote but its own, so it never meets this.
@@ -238,4 +286,54 @@ fn last_tool_result_answers_the_open_turn_alone() {
     assert_eq!(last(&store), serde_json::json!([[ended]]));
     land(&mut store, "t-2", 7, "message.tool_result", None);
     assert_eq!(last(&store), serde_json::json!([[null]]), "no text crossed");
+}
+
+/// **A tool result past the answer's bound still says how the program
+/// ended**: a program's object of a gate message's size answers without its
+/// standard output and with the end of its standard error, alone and after the
+/// clock's sentence, and another long text answers its start. Perturbation:
+/// answer `content` as it stands and no row answers.
+#[test]
+fn last_tool_result_answers_a_long_results_end() {
+    let noise = "line\n".repeat(6_000);
+    let object = |end: &str| {
+        format!(
+            r#"{{"id":"0123456789abcdef",{end},"stdout":{},"stderr":{},"stdout_dropped":7,"stderr_dropped":0,"wall_ms":41}}"#,
+            quoted(&noise),
+            quoted(&format!("{noise}ValueError: the last line\n")),
+        )
+    };
+    let clock = "the command ran past the clock and was killed. Partial output before the kill:\n";
+    let raw = "x".repeat(60_000);
+    let mut store = example();
+    store
+        .land(&event("t-1", 1, "turn.started", None))
+        .expect("lands");
+    for (n, before, end, member) in [
+        (2, "", r#""exit":1"#, "exit"),
+        (3, clock, r#""by":"clock""#, "by"),
+    ] {
+        let whole = format!("{before}{}", object(end));
+        store
+            .land(&event("t-1", n, "message.tool_result", Some(&whole)))
+            .expect("lands");
+        let rows = last(&store);
+        let content = rows[0][0].as_str().expect("a text answers");
+        let ran: serde_json::Value = serde_json::from_str(
+            content
+                .strip_prefix(before)
+                .expect("the sentence stands first"),
+        )
+        .expect("the object parses");
+        assert!(ran.get(member).is_some(), "{end}");
+        assert_eq!(ran["id"], "0123456789abcdef");
+        assert!(ran.get("stdout").is_none());
+        let stderr = ran["stderr"].as_str().expect("the error stands");
+        assert_eq!(stderr.len(), 8_192);
+        assert!(stderr.ends_with("line\nValueError: the last line\n"));
+    }
+    store
+        .land(&event("t-1", 4, "message.tool_result", Some(&raw)))
+        .expect("lands");
+    assert_eq!(last(&store), serde_json::json!([[&raw[..8_192]]]));
 }

@@ -46,9 +46,11 @@ SHAPES = (
     r"No module named '(?P<name>[\w.]+)'",
     r"name '(?P<name>\w+)' is not defined",
 )
-FRAME = r'  File "(?P<path>[^"]+)", line \d+, in (?P<function>.+)'
+FRAME = r'  File "(?P<path>[^"]{1,1024})", line \d+, in (?P<function>.+)'
 FRAME_LINE = r'  File "[^"]+", line \d+'
 LIBRARY = r"/lib/python3\.\d+/(?:site-packages/)?(?P<module>[\w./]+)\.py\Z"
+
+PYTHON = ("python", "py", "python3")
 
 REPLY_HEAD = "\n\nYour last answer was:\n"
 RAN_HEAD = "\n\nThe last program you ran failed: "
@@ -131,9 +133,22 @@ def failure(answer):
 
 
 def reply_code(text):
-    """The reply's last closed code fence, or the whole reply where it holds none."""
-    fenced = re.findall(r"^```[^\n`]*\n(.*?)^```[ \t]*$", text, re.DOTALL | re.MULTILINE)
-    return first_bytes(fenced[-1] if fenced else text, CODE_BYTES).strip("\n")
+    """The reply's last closed code fence marked as Python, or its last closed one, or the
+    whole reply where it holds none."""
+    marked = plain = mark = None
+    held = []
+    for line in text.split("\n"):
+        if mark is None:
+            if line.startswith("```") and "`" not in line[3:]:
+                mark, held = line[3:].strip().lower(), []
+        elif line.rstrip() == "```":
+            plain = "\n".join(held)
+            marked = plain if mark in PYTHON else marked
+            mark = None
+        else:
+            held.append(line)
+    code = text if plain is None else plain if marked is None else marked
+    return first_bytes(code, CODE_BYTES).strip("\n")
 
 
 def traceback_parts(error):
@@ -181,11 +196,11 @@ def named(line, code):
         owner = part.get("module") or part["owner"]
         if defines(code, owner.rpartition(".")[2]):
             return [], None
-        root = owner.partition(".")[0] if "module" in part else None
+        root = owner.partition(".")[0] if "module" in part or "." in owner else None
         return [owner + "." + part["member"], part["member"]], root
     name = part.get("name") or re.sub(r"\.?__(?:init|new)__\Z", "", part["call"])
-    own = name.rpartition(".")[2]
-    if defines(code, own):
+    owner, _, own = name.rpartition(".")
+    if defines(code, owner.rpartition(".")[2] or own):
         return [], None
     root = name.partition(".")[0] if "name" in part and own != name else None
     return ([name] if own == name else [name, own]), root
