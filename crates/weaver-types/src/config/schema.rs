@@ -289,9 +289,10 @@ pub const SCHEMA_SQL_BOUND: usize = 8_192;
 /// **`[election]` renders in at most 8192 bytes**, its compact JSON as the
 /// enter carries it (`weaver-types-Spec` section 2.1): the election rides
 /// every serving and `Seeding` enter under the 64 KiB envelope, and a laid
-/// schema is never replaced, so the bound is judged at the lay. The rendering
-/// with `carried` resolved from the rules stays within it too
-/// (`state-management-spec-16` TF-CARRY).
+/// schema is never replaced, so the bound is judged at the lay. The table is
+/// measured as its own two members, and where the file lays a rule the
+/// rendering with `carried` resolved from the rules stays within the bound
+/// too (`state-management-spec-16` TF-CARRY).
 pub const SCHEMA_ELECTION_BOUND: usize = 8_192;
 
 /// **The trace's vocabulary as the floor holds it**, the thirty-six spellings

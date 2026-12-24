@@ -201,13 +201,17 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
     // (section 2.1, `state-management-spec-16` TF-CARRY): what the enter
     // carries is the operator's election with every rule's kind and paths
     // beside it, so the rules' part is judged at the lay as the election's is.
-    let carried = StateElection {
-        carried: file.carried(),
-        ..file.election.clone().unwrap_or_default()
-    };
-    let rendered = serde_json::to_vec(&carried).map_err(|_| bad("rule"))?;
-    if rendered.len() > SCHEMA_ELECTION_BOUND {
-        return Err(bad("rule"));
+    // It is judged where the file lays a rule and nowhere else, so the empty
+    // `carried` an enter writes refuses no file that laid before the rules.
+    if !file.rule.is_empty() {
+        let carried = StateElection {
+            carried: file.carried(),
+            ..file.election.clone().unwrap_or_default()
+        };
+        let rendered = serde_json::to_vec(&carried).map_err(|_| bad("rule"))?;
+        if rendered.len() > SCHEMA_ELECTION_BOUND {
+            return Err(bad("rule"));
+        }
     }
     Ok(file)
 }
@@ -400,8 +404,21 @@ fn election(entry: &Table) -> Result<StateElection, ConfigError> {
         carried: Vec::new(),
     };
     // **The rendering the enter carries is bounded** (section 2.1), so a
-    // laid election always fits the envelope with room.
-    let rendered = serde_json::to_vec(&election).map_err(|_| bad(at))?;
+    // laid election always fits the envelope with room. The table is measured
+    // as its own two members, as it was before the election held `carried`:
+    // the empty `carried` the enter writes beside them counts against no file,
+    // so one that laid before the rules lays still.
+    #[derive(serde::Serialize)]
+    #[serde(rename_all = "kebab-case")]
+    struct Elected<'a> {
+        all_kinds: bool,
+        keys: &'a [ElectedKindConfig],
+    }
+    let rendered = serde_json::to_vec(&Elected {
+        all_kinds: election.all_kinds,
+        keys: &election.keys,
+    })
+    .map_err(|_| bad(at))?;
     if rendered.len() > SCHEMA_ELECTION_BOUND {
         return Err(bad(at));
     }

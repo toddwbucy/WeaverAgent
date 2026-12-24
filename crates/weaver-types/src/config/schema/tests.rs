@@ -416,8 +416,14 @@ fn the_election_takes_the_declarations_grammar() {
 /// (section 2.1): the enter carries it under the 64 KiB envelope and a laid
 /// schema is never replaced, so an election rendering at the bound parses
 /// and one a byte past it refuses `BadValue` naming `election`, though the
-/// file is far inside its own bound. Perturbation: drop the bound, and the
-/// wide one parses.
+/// file is far inside its own bound. **The table is measured as its own two
+/// members**, written out here as the enter spelled them before the election
+/// held `carried`, so a file that laid then lays still: the empty `carried`
+/// the enter now writes beside them counts against no file that lays no rule.
+///
+/// Perturbations: drop the bound, and the wide one parses; measure the
+/// election with its empty `carried`, or judge the rules' rendering where
+/// the file lays no rule, and the one at the bound refuses.
 #[test]
 fn the_election_is_bounded_by_its_rendering() {
     let with_path = |path: &str| {
@@ -425,24 +431,20 @@ fn the_election_is_bounded_by_its_rendering() {
             "{BASE}\n[election]\nall-kinds = false\nkeys = [{{ kind = \"load\", paths = [\"{path}\"] }}]\n"
         )
     };
-    let frame = serde_json::to_vec(&crate::config::StateElection {
-        all_kinds: false,
-        keys: vec![crate::config::ElectedKindConfig {
-            kind: "load".into(),
-            paths: vec![String::new()],
-        }],
-        carried: Vec::new(),
-    })
-    .unwrap()
-    .len();
-    let at_bound = "a".repeat(SCHEMA_ELECTION_BOUND - frame);
+    let rendered = |path: &str| {
+        format!(r#"{{"all-kinds":false,"keys":[{{"kind":"load","paths":["{path}"]}}]}}"#).len()
+    };
+    let at_bound = "a".repeat(SCHEMA_ELECTION_BOUND - rendered(""));
+    assert_eq!(rendered(&at_bound), SCHEMA_ELECTION_BOUND);
     let file =
         parse_schema(with_path(&at_bound).as_bytes()).expect("an election at the bound parses");
+    assert!(file.rule.is_empty());
     assert_eq!(
         serde_json::to_vec(&file.election.unwrap()).unwrap().len(),
-        SCHEMA_ELECTION_BOUND
+        SCHEMA_ELECTION_BOUND + r#","carried":[]"#.len(),
+        "the enter writes the empty `carried` beside it, which no bound counts"
     );
-    let past = "a".repeat(SCHEMA_ELECTION_BOUND - frame + 1);
+    let past = "a".repeat(SCHEMA_ELECTION_BOUND - rendered("") + 1);
     assert!(with_path(&past).len() < SCHEMA_FILE_BOUND);
     bad(&with_path(&past), "election");
 }
