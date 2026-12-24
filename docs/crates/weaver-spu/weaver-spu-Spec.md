@@ -2523,7 +2523,9 @@ bytes, which is the golden evidence. **A recovered call keeps its name and its v
 and not its spacing, and that is a named limit**: the common call holds no fragment,
 so a call the model wrote in other white space than the template's, which the recovery
 accepts, is rebuilt in the template's, and the rebuilt turn differs from the emission
-by that white space alone. A member whose value is a JSON string renders as the
+by that white space alone. **A marker in a value is a marker in the rebuilt turn**, the
+second limit of section 5: a value into which the model copied a tool's `<|im_end|>` in
+ordinary tokens reads as that marker once the turn is rebuilt from its message. A member whose value is a JSON string renders as the
 string's text, and any other JSON value as its JSON text, where the template spells a
 boolean and a null as Python does and the parse produces neither.
 **A call the form cannot carry refuses `MalformedForFamily`**: a call in any role but
