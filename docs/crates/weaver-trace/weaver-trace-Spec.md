@@ -2007,14 +2007,14 @@ It is the harness's, `subsystem` `harness`, a state record as `state.write` is, 
 no diagnostic vocabulary. **The harness authors it after the member answers the
 `filtered` ask** (`weaver-harness-state-contract` section 2), after each serving turn's
 close and once in a leave, carrying only outcomes it has not recorded before, and never
-where nothing is new. It is turnless (section 5), since a turn's bracket closes before
-it, and each entry names its event by sequence. Every event it names precedes it in the
-record. Its spelling is at most 1024 outcomes and one gap, far inside the line bound. A
-rule never names it, so no rule records its own outcomes. A reader marks each event of
-a kind some rule names from these records: an outcome names what each rule did, a gap
-names events whose outcomes were not held, a sequence at or below `through` with
-neither matched no rule, and a sequence above the last `through` or at `tee_lost_at` or
-past it was seen by no rule.
+where nothing is new or no filter rule is laid. It is turnless (section 5), since a
+turn's bracket closes before it, and each entry names its event by sequence. Every event
+it names precedes it in the record. Its spelling is at most 1024 outcomes and one gap,
+far inside the line bound. A rule never names it, so no rule records its own outcomes. A
+reader marks each event of a kind some rule names from these records: an outcome names
+what each rule did, a gap names events whose outcomes were not held, a sequence at or
+below `through` with neither matched no rule, and a sequence above the last `through` or
+at `tee_lost_at` or past it was seen by no rule.
 
 **`conversation.set` records a channel's current conversation, the thirty-fifth
 kind**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC: only the

@@ -1997,7 +1997,10 @@ TF-RECORD). After each serving turn, once the turn's close is authored and sent 
 dialer and before the serve loop takes the next frame, it sends the `filtered` ask of
 `weaver-harness-state-contract` section 2 for the run, and once more in a leave, before
 the leave's `snapshot` ask, so turnless lines are covered too. A `Seeding` run serves no
-turn, so its leave's ask is its one. The ask carries its ordinal in the run, from 1, and
+turn, so its leave's ask is its one. **An agent with no filter rule laid asks nothing**,
+after a turn or in a leave, and writes no `state.filtered` record, on the operator's
+approval of 2026-12-24: the enter's election then has an empty `carried`, which is how
+this crate knows it. The ask carries its ordinal in the run, from 1, and
 `acknowledged`, the highest outcome number this crate has recorded, 0 for none. It
 awaits the answer inside two seconds, as it awaits `query`, so the next frame waits that
 long at most, and drops an answer whose ordinal is not its ask's, a late answer to an
