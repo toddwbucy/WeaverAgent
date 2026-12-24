@@ -68,6 +68,9 @@ pub mod mistral3;
 pub mod modernbert;
 pub mod phi;
 pub mod qwen2;
+mod rendered;
+
+pub use rendered::{MarkerTexts, Rendered};
 
 /// Why a family could not render a message.
 ///
@@ -122,16 +125,22 @@ pub fn common_role_name(role: &Role) -> Result<&'static str, RenderRefusal> {
 /// silently dropped from a prompt is a turn the model answers without knowing
 /// what it was asked, which is the silent substitution this crate refuses
 /// everywhere else.
-pub fn text_content(message: &Message) -> Result<String, RenderRefusal> {
-    let mut content = String::new();
+///
+/// **The role says whose text it is**, per SPU-RENDER: an assistant's turn is
+/// the model's own emission and every other turn's text is from outside it.
+pub fn text_content(message: &Message) -> Result<Rendered, RenderRefusal> {
+    let mut content = Rendered::default();
     for block in &message.content {
         match block {
-            ContentBlock::Text { text } => content.push_str(text),
+            ContentBlock::Text { text } if message.role == Role::Assistant => {
+                content.push_own(text)
+            }
+            ContentBlock::Text { text } => content.push_outside(text),
             // An unrecovered call renders back as written in the assistant's
             // turn and nowhere else, per Spec section 5: the fragment's bytes
             // unchanged, so a rebuilt context matches what the model emitted.
             ContentBlock::UnrecoveredCall { fragment } if message.role == Role::Assistant => {
-                content.push_str(fragment)
+                content.push_own(fragment)
             }
             _ => return Err(RenderRefusal::MalformedForFamily),
         }
@@ -147,15 +156,15 @@ pub fn text_content(message: &Message) -> Result<String, RenderRefusal> {
 /// identity prefix opens with something the turns do not repeat adds it around
 /// this call rather than inside it - see [`gemma4::Gemma4::render_identity`],
 /// where the once-per-prefix `<bos>` lives.
-pub fn render_each(family: &dyn Family, messages: &[Message]) -> Result<String, RenderRefusal> {
+pub fn render_each(family: &dyn Family, messages: &[Message]) -> Result<Rendered, RenderRefusal> {
     // **The family's own preparation runs first, here and not at each call
     // site.** Every prefix rendering and the decode seam's delta rendering
     // both funnel through this function, so a family that folds is folded for
     // on both paths without either remembering to ask.
     let prepared = family.fold_for_template(messages)?;
-    let mut rendered = String::new();
+    let mut rendered = Rendered::default();
     for message in &prepared {
-        rendered.push_str(&family.render_delta(message)?);
+        rendered.append(&family.render_delta(message)?);
     }
     Ok(rendered)
 }
@@ -167,13 +176,14 @@ pub fn render_each(family: &dyn Family, messages: &[Message]) -> Result<String, 
 /// This adapter authors no conversation event. It preserves the supplied
 /// messages, takes no identity preamble, and appends the supplied generation
 /// opener only after the complete sequence has rendered successfully. The
-/// caller tokenizes this complete string once against the resident vocabulary.
+/// caller tokenizes the complete render against the resident vocabulary, its
+/// outside text as plain text.
 pub fn render_generation(
     family: &dyn Family,
     delta: &[Message],
     tool_schemas: &[String],
     generation_opener: &str,
-) -> Result<String, RenderRefusal> {
+) -> Result<Rendered, RenderRefusal> {
     let mut rendered = if tool_schemas.is_empty() {
         render_each(family, delta)?
     } else {
@@ -186,7 +196,7 @@ pub fn render_generation(
         });
         render_each(family, &messages)?
     };
-    rendered.push_str(generation_opener);
+    rendered.push_own(generation_opener);
     Ok(rendered)
 }
 
@@ -241,7 +251,7 @@ pub fn fold_system_into_first_user(messages: &[Message]) -> Result<Vec<Message>,
                 // the last winning, an operator who wrote two having meant
                 // both.
                 let mut text = carried_before.unwrap_or_default();
-                let piece = text_content(message)?;
+                let piece = text_content(message)?.into_text();
                 // Both sides are tested, not the buffer alone: an
                 // empty-content `System` between two others would otherwise
                 // contribute a separator and nothing to separate, giving
@@ -254,7 +264,7 @@ pub fn fold_system_into_first_user(messages: &[Message]) -> Result<Vec<Message>,
             }
             (Role::User, Some(prefix)) => {
                 let mut text = prefix;
-                let piece = text_content(message)?;
+                let piece = text_content(message)?.into_text();
                 // Both sides, as the accumulate arm above.
                 if !text.is_empty() && !piece.is_empty() {
                     text.push_str("\n\n");
@@ -412,10 +422,14 @@ pub trait Family {
     /// The prefix's turns are all complete, so no generation opener belongs
     /// here. What may belong is a once-per-prefix preamble the per-turn
     /// rendering must not repeat.
+    ///
+    /// **It answers a text and no outside spans**, per SPU-RENDER: the seated
+    /// identity is the operator's own words, and a marker in it is a marker.
     fn render_identity(&self, messages: &[Message]) -> Result<String, RenderRefusal>;
 
-    /// Render a turn's delta.
-    fn render_delta(&self, message: &Message) -> Result<String, RenderRefusal>;
+    /// Render a turn's delta, saying which of its text is from outside the
+    /// model.
+    fn render_delta(&self, message: &Message) -> Result<Rendered, RenderRefusal>;
 
     /// **What this family must do to a message sequence before rendering it**,
     /// defaulting to nothing.
@@ -1085,26 +1099,29 @@ pub const REGISTRY: &[Declaration] = &[
 /// are the template's own vocabulary rather than any family's. A single pass is
 /// what keeps a message whose text contains `{role}` from being substituted
 /// into: successive `replace` calls would rewrite the output of the one before.
-pub fn render_template(template: &str, role: &str, message: &str) -> String {
-    let mut rendered = String::with_capacity(template.len() + role.len() + message.len());
+///
+/// The template and the role are the renderer's own text, and the message
+/// keeps the spans it arrives with.
+pub fn render_template(template: &str, role: &str, message: &Rendered) -> Rendered {
+    let mut rendered = Rendered::default();
     let mut rest = template;
     while let Some(at) = rest.find('{') {
-        rendered.push_str(&rest[..at]);
+        rendered.push_own(&rest[..at]);
         let tail = &rest[at..];
         if let Some(stripped) = tail.strip_prefix("{role}") {
-            rendered.push_str(role);
+            rendered.push_own(role);
             rest = stripped;
         } else if let Some(stripped) = tail.strip_prefix("{message}") {
-            rendered.push_str(message);
+            rendered.append(message);
             rest = stripped;
         } else {
             // Not a placeholder. Emit the brace and continue past it, so a
             // template carrying a literal brace renders unharmed.
-            rendered.push('{');
+            rendered.push_own("{");
             rest = &tail[1..];
         }
     }
-    rendered.push_str(rest);
+    rendered.push_own(rest);
     rendered
 }
 

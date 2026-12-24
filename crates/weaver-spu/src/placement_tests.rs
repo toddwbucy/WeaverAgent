@@ -39,8 +39,8 @@ fn preparation_tokenizes_one_complete_render_including_the_boundary() {
         vec![TokenId(7); count]
     };
     let separately =
-        tokenize(expected.strip_suffix(opener).unwrap()).len() + tokenize(opener).len();
-    let whole = tokenize(&expected);
+        tokenize(expected.text().strip_suffix(opener).unwrap()).len() + tokenize(opener).len();
+    let whole = tokenize(expected.text());
     assert_ne!(
         separately,
         whole.len(),
@@ -49,12 +49,12 @@ fn preparation_tokenizes_one_complete_render_including_the_boundary() {
     let mut calls = 0;
     let prepared = prepare_generation(renderer, opener, &delta, &schemas, |input| {
         calls += 1;
-        assert_eq!(input, expected);
-        Ok(tokenize(input))
+        assert_eq!(*input, expected);
+        Ok(tokenize(input.text()))
     })
     .unwrap();
     assert_eq!(calls, 1);
-    assert_eq!(prepared.rendered, expected);
+    assert_eq!(prepared.rendered, expected.text());
     assert_eq!(prepared.tokens, whole);
 }
 
@@ -84,7 +84,7 @@ fn tokenizer_failure_remains_a_component_fault_and_empty_input_keeps_the_opener(
         &[],
         &[],
         |input| {
-            assert_eq!(input, "<assistant>");
+            assert_eq!(*input, family::Rendered::own("<assistant>"));
             Err(fault.clone())
         },
     );

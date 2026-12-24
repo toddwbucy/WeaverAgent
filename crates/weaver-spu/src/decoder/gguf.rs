@@ -55,9 +55,12 @@ use llama_cpp_2::sampling::LlamaSampler;
 use llama_cpp_2::token::LlamaToken;
 use llama_cpp_2::token::data::LlamaTokenData;
 use llama_cpp_2::token::data_array::LlamaTokenDataArray;
+use llama_cpp_2::token_type::LlamaTokenAttr;
+use llama_cpp_2::vocab::LlamaVocab;
 
 use crate::decoder::backend::{Backend, Blocks, DecodeFault, FlushMechanism, TokenId};
 use crate::decoder::gguf_tap;
+use crate::family::{MarkerTexts, Rendered};
 use crate::sampling::Sampling;
 use llama_cpp_2::model::params::{LlamaModelParams, LlamaSplitMode};
 
@@ -103,6 +106,9 @@ pub struct ResidentModel {
     /// (`weaver-spu-Spec` section 3.1), gathered once here. Boxed, as the
     /// adapter is, so the facts do not widen `LoadedModel`'s variant.
     facts: Box<theta::ResidencyFacts>,
+    /// The vocabulary's special-token texts, read once at load: what
+    /// [`tokenize_rendered`] keeps out of outside text.
+    markers: MarkerTexts,
 }
 
 struct ResidentAdapter {
@@ -242,10 +248,12 @@ impl ResidentModel {
         } else {
             None
         };
+        let markers = marker_texts(&model.vocab());
         Ok(ResidentModel {
             adapter,
             model,
             facts,
+            markers,
         })
     }
 
@@ -274,6 +282,94 @@ impl ResidentModel {
     #[allow(dead_code)]
     pub(crate) fn model(&self) -> &LlamaModel {
         &self.model
+    }
+
+    /// The vocabulary's special-token texts, as the load read them.
+    pub(crate) fn marker_texts(&self) -> &MarkerTexts {
+        &self.markers
+    }
+}
+
+/// **Every text this vocabulary reads as one special token wherever it
+/// stands**: the control, the user-defined and the unknown tokens, the three
+/// attributes the engine's own special-token search takes.
+///
+/// The user-defined ones are why outside text is cut and not tokenized with
+/// `parse_special` off: that switch hides the control and unknown tokens
+/// alone, and gemma4's `<|tool_response>` and granite's `<think>` are
+/// user-defined.
+pub fn marker_texts(vocab: &LlamaVocab<'_>) -> MarkerTexts {
+    let special = LlamaTokenAttr::Control | LlamaTokenAttr::UserDefined | LlamaTokenAttr::Unknown;
+    MarkerTexts::new(
+        vocab
+            .tokens()
+            .filter(|token| vocab.attr(*token).intersects(special))
+            // A text that is not UTF-8 stands in no rendered text.
+            .filter_map(|token| Some(vocab.text(token)?.to_str().ok()?.to_owned())),
+    )
+}
+
+/// **A render against one vocabulary, its outside text as plain text**, per
+/// `weaver-spu-Spec` section 5 and SPU-RENDER.
+///
+/// Public over the vocabulary alone so that the marker instruments drive the
+/// function the residency serves through, without weights.
+pub fn tokenize_rendered(
+    vocab: &LlamaVocab<'_>,
+    markers: &MarkerTexts,
+    rendered: &Rendered,
+) -> Result<Vec<TokenId>, DecodeFault> {
+    let mut tokens = Vec::new();
+    for (index, piece) in rendered.pieces(markers).into_iter().enumerate() {
+        // No leading special token, specials parsed, as the whole text is
+        // tokenized where nothing is cut.
+        let taken = vocab.tokenize(piece.as_bytes(), false, true);
+        tokens.extend(if index == 0 {
+            taken
+        } else {
+            without_added_space(vocab, piece, taken)?
+        });
+    }
+    Ok(tokens
+        .into_iter()
+        .map(|token| TokenId(token.0 as u32))
+        .collect())
+}
+
+/// A later piece's tokens, without the space some vocabularies add.
+///
+/// A sentencepiece vocabulary puts a space before the text it is given, and a
+/// piece that continues a word gains one the render does not hold. The piece
+/// is then tokenized behind a line feed, which joins to nothing in such a
+/// vocabulary, and the tokens spelling the space and the line feed are
+/// dropped. Where they do not come apart from the piece the tokenization
+/// faults, so no altered text reaches the model.
+fn without_added_space(
+    vocab: &LlamaVocab<'_>,
+    piece: &str,
+    taken: Vec<LlamaToken>,
+) -> Result<Vec<LlamaToken>, DecodeFault> {
+    let spelled = |tokens: &[LlamaToken]| {
+        let mut bytes = Vec::new();
+        for token in tokens {
+            vocab.token_to_piece_into(*token, &mut bytes, true, None);
+        }
+        bytes
+    };
+    let spaces = |bytes: &[u8]| bytes.iter().take_while(|byte| **byte == b' ').count();
+    let added = spaces(&spelled(&taken)) > spaces(piece.as_bytes());
+    if !added {
+        return Ok(taken);
+    }
+    let guarded = vocab.tokenize(format!("\n{piece}").as_bytes(), false, true);
+    let behind = (1..=guarded.len().min(3)).find(|count| spelled(&guarded[..*count]) == b" \n");
+    match behind {
+        Some(count) => Ok(guarded[count..].to_vec()),
+        None => Err(DecodeFault::Engine {
+            detail: "the vocabulary joins an added space to outside text, so the text cannot \
+                     be tokenized as it stands"
+                .into(),
+        }),
     }
 }
 
@@ -1056,10 +1152,12 @@ fn host_only(path: &std::path::Path) -> Result<ResidentModel, DecodeFault> {
     let facts = theta::gather(&model, &params, Vec::new(), 0)
         .map(Box::new)
         .map_err(|detail| DecodeFault::Engine { detail })?;
+    let markers = marker_texts(&model.vocab());
     Ok(ResidentModel {
         adapter: None,
         model,
         facts,
+        markers,
     })
 }
 
