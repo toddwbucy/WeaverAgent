@@ -15144,9 +15144,10 @@ class RunnerTreeTests(unittest.TestCase):
                              "lib/libb.so needs liba.so, which does not resolve on this box")
 
     def test_the_closure_does_not_hang_on_the_folders_order(self):
-        """**The rows, and which refusal comes first, are one whatever order
-        the folders are read in.** Perturbation: walk the files as they are
-        read, unsorted, and the refusals differ."""
+        """**The rows, the misses' line, and which refusal comes first, are one
+        whatever order the folders are read in.** Perturbations: read the
+        files unsorted, or name the misses as the walks met them, and the
+        refusals differ."""
         from unittest import mock
         real = os.walk
 
@@ -15163,7 +15164,80 @@ class RunnerTreeTests(unittest.TestCase):
                 staged = self.lay({**modules, **lacking})
                 with mock.patch.object(self.rt.os, "walk", order):
                     self.assertEqual(self.closure_refusal(staged),
-                                     "lib/python3.10/d/mod.so needs libnowhere.so.1, which does not resolve on this box")
+                                     "lib/python3.10/d/mod.so needs libnowhere.so.1; "
+                                     "lib/python3.10/e/mod.so needs libnowhere.so.1, which do not resolve on this box")
+                staged = self.lay({f"lib/{name}.so": self.elf(machine=40) for name in ("f", "g")})
+                with mock.patch.object(self.rt.os, "walk", order):
+                    self.assertRegex(self.closure_refusal(staged), r"^lib/f\.so is for ELF machine 40")
+
+    def test_one_refusal_names_every_library_that_does_not_resolve(self):
+        """**Every name that does not resolve is named in one refusal of one
+        line**: two misses of one file, one of another, one of the
+        interpreter's own load set and one of a file no walk reached, each pair
+        once though two modules reach the file that misses it, sorted, none cut
+        however many there are, and none where a name resolved. No closure is
+        written. Another refusal, of a file of another machine, still comes
+        alone. Perturbations: stop at the first miss, leave a file's needs at
+        its first miss, name the last pair met alone, keep each walk's own
+        misses, or write the closure whatever was missed, and a case fails."""
+        rpath = {"rpath": "$ORIGIN/v.libs"}
+        files = {"lib/liba.so": self.elf(needed=["libgone-loop.so", "libb.so", "libc.so.6"], runpath="$ORIGIN"),
+                 "lib/libb.so": self.elf(needed=["liba.so"], runpath="$ORIGIN"),
+                 "lib/python3.10/one.so": self.elf(needed=["libgone-2.so", "libc.so.6", "libgone-1.so", "libv.so"], **rpath),
+                 "lib/python3.10/two.so": self.elf(needed=["libv.so"], **rpath),
+                 "lib/python3.10/v.libs/libv.so": self.elf(needed=["libgone-1.so"])}
+        pairs = ["bin/python3.10 needs libgone-0.so", "lib/liba.so needs libgone-loop.so",
+                 "lib/python3.10/one.so needs libgone-1.so", "lib/python3.10/one.so needs libgone-2.so",
+                 "lib/python3.10/v.libs/libv.so needs libgone-1.so"]
+        interpreter = ("libgone-0.so", "libc.so.6")
+        self.assertEqual(self.closure_refusal(self.lay(files, interpreter)),
+                         "; ".join(pairs) + ", which do not resolve on this box")
+        with self.subTest(case="many"):
+            many = {f"lib/python3.10/m{n:03}.so": self.elf(needed=[f"libgone-{n:03}.so"]) for n in range(300)}
+            said = self.closure_refusal(self.lay(many))
+            self.assertEqual([said.count(f"m{n:03}.so needs libgone-{n:03}.so") for n in range(300)], [1] * 300)
+            self.assertNotIn("\n", said)
+        with self.subTest(case="another refusal comes alone"):
+            foreign = {**files, "lib/python3.10/z.so": self.elf(machine=40)}
+            self.assertRegex(self.closure_refusal(self.lay(foreign, interpreter)),
+                             r"^lib/python3\.10/z\.so is for ELF machine 40, not the interpreter's \d+$")
+        with self.subTest(case="an install"):
+            entries = self.entries()
+            entries["lib/python3.10/one.so"] = ("file", files["lib/python3.10/two.so"], 0o755)
+            entries["lib/python3.10/two.so"] = ("file", self.elf(needed=["libgone-1.so"]), 0o755)
+            with self.assertRaises(self.rt.Refused) as caught:
+                self.install(entries)
+            self.assertEqual(str(caught.exception), "lib/python3.10/one.so needs libv.so; "
+                             "lib/python3.10/two.so needs libgone-1.so, which do not resolve on this box")
+            self.assertEqual(self.lib_listing(), [])
+
+    def test_a_miss_may_name_its_own_consequence(self):
+        """**A pair may be another's consequence, and goes when the first is
+        mended** (the Spec's words): a module whose path does not reach its
+        vendored library leaves that library walked alone, so its need of its
+        neighbour is named beside the module's, and with the module's path
+        right the tree has a closure. What the library truly lacks is named
+        in both. Perturbation: leave a library a walk missed unwalked, and
+        the first refusal falls short."""
+        def package(rpath, *lacking):
+            return self.lay({"lib/pkg/mod.so": self.elf(needed=["libfirst.so"], rpath=rpath),
+                             "lib/pkg.libs/libfirst.so": self.elf(needed=["libnext.so", *lacking]),
+                             "lib/pkg.libs/libnext.so": self.elf(needed=["libc.so.6"])})
+        self.assertEqual(self.closure_refusal(package("$ORIGIN/wrong", "libgone.so")),
+                         "lib/pkg.libs/libfirst.so needs libgone.so; lib/pkg.libs/libfirst.so needs libnext.so; "
+                         "lib/pkg/mod.so needs libfirst.so, which do not resolve on this box")
+        self.assertEqual(self.closure_refusal(package("$ORIGIN/../pkg.libs", "libgone.so")),
+                         "lib/pkg.libs/libfirst.so needs libgone.so, which does not resolve on this box")
+        self.rt.compute_closure(str(package("$ORIGIN/../pkg.libs")), (self.FINAL,))
+        with self.subTest(case="a name the missed library would have loaded"):
+            files = {"lib/mod.so": self.elf(needed=["libfirst.so", "libafter.so"], runpath="$ORIGIN/a"),
+                     "lib/a/libafter.so": self.elf(needed=["libquiet.so"]),
+                     "lib/a/b/libquiet.so": self.elf()}
+            self.assertEqual(self.closure_refusal(self.lay(files)),
+                             "lib/a/libafter.so needs libquiet.so; lib/mod.so needs libfirst.so, "
+                             "which do not resolve on this box")
+            files["lib/a/libfirst.so"] = self.elf(needed=["libquiet.so"], runpath="$ORIGIN/b")
+            self.rt.compute_closure(str(self.lay(files)), (self.FINAL,))
 
     def test_a_library_this_box_lacks_refuses_the_install(self):
         """**A library no file of the tree and no folder of this box holds

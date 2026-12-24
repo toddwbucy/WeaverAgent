@@ -61,8 +61,8 @@ interpreter and the tree's ELF files load: `DT_NEEDED` walked transitively, a li
 from the files that need it, each name resolved in the loader's order
 (`compute_closure` states both), one `exec` row
 for the loader `bin/python3.10` names (`PT_INTERP`) and one `read` row per library
-outside the tree, by its canonical path. A name that does not resolve refuses the
-install. A library loaded by `dlopen` by name, outside every `DT_NEEDED`, is in no
+outside the tree, by its canonical path. The names that do not resolve refuse the
+install together, in one line, once the walk has ended. A library loaded by `dlopen` by name, outside every `DT_NEEDED`, is in no
 closure.
 """
 import ctypes
@@ -406,6 +406,9 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
     those walks reached is walked as a `dlopen` too, so no file goes unwalked. A file is
     needed where a `DT_NEEDED` name's last component is its file name or its soname:
     the match only orders the walks and resolves nothing.
+
+    A name that does not resolve ends no walk: every (file, name) pair met is named in
+    one refusal after the last walk, before any row is made.
     `defaults` stands in for the loader's default folders, `DEFAULT_DIRS`."""
     def staged_path(path):
         for final in finals:
@@ -420,6 +423,8 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
         return os.path.relpath(path, staged) if inside(path) else path
 
     parsed = {}
+    # Every (file as shown, name as its DT_NEEDED spells it) that did not resolve.
+    missed = set()
 
     def elf(path):
         if path not in parsed:
@@ -490,7 +495,8 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
                     name = expand(needed, os.path.dirname(path))
                 found = resolve(name, path, loaders, loaded)
                 if not found:
-                    raise Refused(f"{shown(path)} needs {needed}, which does not resolve on this box")
+                    missed.add((shown(path), needed))
+                    continue
                 if name in loaded:
                     continue
                 loaded[name] = found
@@ -543,6 +549,9 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
     # cannot excuse another.
     for path in sorted(set(others) - set(roots) - reached):
         reached.update(walk(path, [interpreter_path], dict(base)))
+    if missed:
+        pairs = "; ".join(f"{path} needs {name}" for path, name in sorted(missed))
+        raise Refused(f"{pairs}, which {'does' if len(missed) == 1 else 'do'} not resolve on this box")
     outside = {p for p in reached if not inside(p) and p != loader}
     rows = sorted([("exec", loader)] + [("read", p) for p in outside], key=lambda r: r[1].encode())
     for _, path in rows:
