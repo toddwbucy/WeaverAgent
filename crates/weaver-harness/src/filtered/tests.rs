@@ -319,15 +319,14 @@ fn a_dead_member_is_unanswered_and_then_the_tees_loss() {
         .member
         .shutdown(std::net::Shutdown::Both)
         .expect("closes");
+    let both = [
+        serde_json::json!({"unanswered":true}),
+        serde_json::json!({"tee_lost_at":"0"}),
+    ];
     stand.record();
+    assert_eq!(stand.recorded(), both, "one visit records both");
     stand.record();
-    assert_eq!(
-        stand.recorded(),
-        [
-            serde_json::json!({"unanswered":true}),
-            serde_json::json!({"tee_lost_at":"0"}),
-        ]
-    );
+    assert_eq!(stand.recorded(), both, "and no later one records either");
 }
 
 /// **A seam retired by a malformed answer is unanswered at each visit while

@@ -1622,7 +1622,10 @@ impl Harness {
     /// **One frame served, then what the operator's rules landed on its
     /// turn** (`weaver-harness-Spec` section 4): the turn's close is authored
     /// and sent, and the ask runs before the next frame is taken. A frame
-    /// refused before a turn opened asks nothing.
+    /// refused before a turn opened asks nothing, and a turn that holds a
+    /// leave leaves the ask to it: the leave comes next, asks for the same
+    /// lines, and passes the queue's room, where this call would block on a
+    /// stalled sink ahead of the leave's own deadline.
     fn serve_turn(
         &mut self,
         exchange: ExchangeId,
@@ -1637,6 +1640,7 @@ impl Harness {
         self.serve_one_frame(exchange, frame, pending)?;
         if turns(&self.state) != before
             && let ChannelState::Entered(run) = &mut self.state
+            && run.leave.is_none()
         {
             record_filtered(run, |_| true);
         }

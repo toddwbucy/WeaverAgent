@@ -167,6 +167,49 @@ fn a_turns_outcomes_are_recorded_before_the_next_frame_is_served() {
     );
 }
 
+/// **A turn that holds a leave leaves its ask to that leave**
+/// (`weaver-harness-Spec` section 4): the turn runs and closes and the member
+/// hears no ask after it, the leave that follows asking for its lines.
+///
+/// Perturbation: ask after such a turn too, and the member hears it, a silent
+/// one costing the leave two waits.
+#[test]
+fn a_turn_that_holds_a_leave_asks_nothing_itself() {
+    use crate::lifecycle_table::{Leave, LeaveProgress, LeaveStep};
+    let (mut entered, heard) = seated_with_rules(carried());
+    let (connection, _admin) = OrganChannel::pair().expect("leave pair");
+    let ChannelState::Entered(run) = &mut entered.harness.state else {
+        panic!("the run stands");
+    };
+    run.leave = Some(PendingLeave {
+        connection,
+        exchange: test_exchange(),
+        cause: weaver_types::Cause { uid: 1000 },
+        rollback: false,
+        forced_by: None,
+        progress: LeaveProgress {
+            directed: Leave::Graceful,
+            leave: Leave::Graceful,
+            step: LeaveStep::Draining,
+        },
+        drain_deadline: None,
+        joins: Vec::new(),
+    });
+    entered
+        .harness
+        .serve_turn(
+            ExchangeId {
+                opener: Opener::Gate,
+                ordinal: 1,
+            },
+            weaver_types::TurnFrame::carry(b"{\"text\":\"one\"}"),
+            &mut None,
+        )
+        .expect("the turn serves");
+    assert!(kinds(&entered.events()).contains(&"turn.closed"));
+    assert!(heard.lock().unwrap().is_empty());
+}
+
 /// **An agent whose laid schema lays no rule is asked as any other**
 /// (TF-RECORD, which states no condition): one ask after its turn, and the
 /// record of its answer. Perturbation: ask only where the election carries a
