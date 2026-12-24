@@ -1366,11 +1366,12 @@ const CREATED_AGENT: &str = include_str!("fixtures/created-agent.toml");
 /// tools** (`weaver-types-Spec` section 2), the empty one included, each as
 /// the script writes it: the elected names in the registered order.
 ///
-/// Perturbations: drop a name from `REGISTERED_TOOLS`' check, or write the
-/// fixture's line after a table header, and a set refuses or reads empty.
+/// Perturbations: drop a name from `REGISTERED_TOOLS`, or write the fixture's
+/// line after a table header, and this fails.
 #[test]
 fn a_created_agents_declaration_parses_with_every_tool_set() {
     let every = r#"tool-set = ["sh", "run_python", "write_file"]"#;
+    assert_eq!(format!("tool-set = {REGISTERED_TOOLS:?}"), every);
     assert_eq!(CREATED_AGENT.matches(every).count(), 1);
     for mask in 0..1u32 << REGISTERED_TOOLS.len() {
         let set: Vec<&str> = REGISTERED_TOOLS
