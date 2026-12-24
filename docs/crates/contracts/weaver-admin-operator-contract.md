@@ -2994,10 +2994,12 @@ step names. A row the member refuses at step 5 refuses the run's load before any
 point is taken, so it publishes nothing more. A refusal at the run's leave is the
 `Seeding` binding's (`weaver-admin-harness-contract` section 2): admin publishes nothing
 at the verb, but a save point the run took stays in the member's room, and the next
-recovery publishes it, so the next load may seat the new tables. Weaver Web reads in
-`ran`'s `stderr` whether a save point was left there, as for a series (section 8.20),
-shows that the tables may take effect at the next load where it was, never shows such a
-refusal as the rows refused, and reads which tables a load seats from that load's trace.
+recovery publishes it, so the next load may seat the new tables. Weaver Web reads
+`ran`'s `stderr` for it as for a series (section 8.20), and shows what it says. Where
+that does not settle it, and always from a service below version 12, whose root program
+does not name the file where the leave itself was refused, it shows the refusal as not
+known. It never shows it as the rows refused, and it reads which tables a load seats
+from that load's trace.
 
 **The member clears the nine tables before it lands their rows.** A restored state
 holds the nine tables' rows already, and a landing whose key the table already holds
@@ -3351,11 +3353,12 @@ of this section before it sends.
 
 **The agent's bound is answered at once.** The series' line names its bytes, so the root
 program judges `install-bound-bytes` there, before it reads a frame, and answers
-`PromptRefused` naming `bound`, or `ConfigInvalid` naming the key. The sender reads that
-`ran` after `started` or after an early `fed`, in place of the `fed` it waits for, and
-the service then closes the connection, since a frame's bytes may be on their way. **A
-sender whose write fails reads the lines already sent to it before it decides**: the
-refusal stands there.
+`PromptRefused` naming `bound`, or `ConfigInvalid` naming the key. A root it cannot use
+at all is answered there too, as before any verb (`weaver-admin-Spec` section 9). The
+sender reads that `ran` after `started` or after an early `fed`, in place of the `fed`
+it waits for, and the service then closes the connection, since a frame's bytes may be
+on their way. **A sender whose write fails reads the lines already sent to it before it
+decides**: the refusal stands there.
 
 **Under `hold`, the room is judged before the run.** An `install_series` needs its
 `bytes` and 1024 bytes for each of its entries in the agent's buffer, `needs`: the
@@ -3497,7 +3500,7 @@ lines, and the root program's travel inside `ran` at exit 1 (section 8.8, S8):
 | `refused` `ask_malformed` after `started` | a frame's line was out of order or out of shape, or a frame, or the series, came late | the input was cut, and the connection is closed. The run ends with the first refusal the root program had met, `PromptRefused` naming `frame` where it had met none. State is as it was | opens a connection, asks `run` until the run is `ended`, and sends the whole series again |
 | the connection closed with no line, after `started` and before the sender has sent its last frame's last byte | the service did not write the series' line or a frame to the root program within 30 seconds, could not send within 10, or stopped | as the row above. Under a new `instance` no run is kept (section 8.4) | as the row above, and reads `show` where the `instance` is new |
 | the connection closed with no line, after the sender has sent its last frame's last byte, the last `fed` read or not | the service could not send within 10 seconds, or stopped | not known from the close. The series may have been fed whole, and the run then went on: it may have refused, published, or left its save point to be recovered | opens a connection and asks `run` until no run stands. Where `ended` is this run's, it reads that final line. Under a new `instance` no run is kept and the outcome stays unknown: it sends the whole series again. An install replaces all of state, so the state after the second install is the same whichever became of the first |
-| `ran` or `fault`, then the connection closed, before the last `fed` | the root program ended before the series did: it refused the agent's bound, it was ended, or its own wait for its input ran out | nothing was written: a root program reading its input holds no lock | for a `ran` naming `bound` or `install-bound-bytes`, does what that row below says. Otherwise reads `show`, and sends the whole series again |
+| `ran` or `fault`, then the connection closed, before the last `fed` | the root program ended before the series did: it refused the agent's bound, it was ended, or its own wait for its input ran out | nothing was written: a root program reading its input holds no lock | for a `ran` carrying a refusal other than `PromptRefused` naming `frame`, does what that refusal's row below says, and sends nothing again as it is. Otherwise reads `show`, and sends the whole series again |
 | `ran`, `PromptRefused` naming `frame` | the series is not the one the ask named: a frame's line, a frame missing, the lengths not summing to `bytes`, a frame's object out of its shape, or the input cut or late | nothing written | has a defect or was cut. It sends the whole series again once |
 | `ran`, `PromptRefused` naming `digest` | a frame's bytes do not digest to its line's `sha256`, or the entries received are not `entries.count` of them digesting to `entries.sha256` | nothing written | computes the digests again by this section and sends the whole series again. A second such refusal is a defect in its canonical form |
 | `ran`, `PromptRefused` naming `encoding` | bytes that are not UTF-8, a NUL, or a control character in the prompt (section 8.12) | nothing written | corrects the content |
@@ -3505,10 +3508,10 @@ lines, and the root program's travel inside `ran` at exit 1 (section 8.8, S8):
 | `ran`, `PromptRefused` naming `identity` | the prompt cannot be seated (`weaver-admin-Spec` section 4) | nothing written | corrects the prompt |
 | `ran`, `PromptRefused` naming `bound`, before the last `fed` | `bytes` is past the agent's bound. The refusal names it, as in `{"kind":"prompt_refused","cause":"bound","bound":33554432}` | nothing written | sends nothing again as it is. It shows the bound in force and the install's size, and the operator raises `install-bound-bytes` or the person installs less |
 | `ran`, `TablesRefused` | a row fails a check of section 8.16 | nothing written | corrects the rows |
-| `ran`, `ConfigInvalid` | the declaration or the laid schema does not judge (section 8.16), or, naming `install-bound-bytes`, the operator's key for the bound does not read or is out of its range | nothing written | lays the schema first, or shows the declaration's fault. Where it names `install-bound-bytes` it changes nothing and shows that the appliance's operator corrects the key |
+| `ran`, `ConfigInvalid` | the declaration or the laid schema does not judge (section 8.16), or, naming `install-bound-bytes`, the operator's key for the bound does not read or is out of its range, or, naming no field, another value of the agent's root does not read, which is answered before a frame is read | nothing written | lays the schema first, or shows the fault for the operator to correct. Where it names `install-bound-bytes` it changes nothing and shows that the appliance's operator corrects the key |
 | `ran`, `AgentRunning` | the agent is loaded | nothing written | unloads first. An install is answered only while the agent is down |
 | `ran`, `InvocationInFlight` | another command holds the agent | nothing written | asks again once that command ends |
-| `ran`, any other refusal | the `Seeding` run refused at its load or its leave, as a load's or an unload's would read | the old state, or, where the run had taken its save point, the new state whole once a later verb recovers it (below) | reads what the refusal says of the save point, in `ran`'s `stderr` (section 8.12). Where it names one that stays in the member's room, it shows that the install may take effect at the next load. Where it says the save point is published, it shows that the next load seats the install. Where it names none, it shows the refusal, and that the state before the install stands. Where it cannot tell, it shows the install as not known. It never shows it as refused content, and it reads `save_points` after the next `load`, `unload` or install, where a recovered save point stands with its `sha256` |
+| `ran`, any other refusal | the `Seeding` run refused at its load or its leave, as a load's or an unload's would read | the old state; or, where the run had taken its save point, the new state whole once a later verb recovers it (below); or, where the leave was refused `SavePointNotTaken` with the run standing, every entry in the run, and the state an `unload` or a `force-unload` leaves | reads what the refusal says of the save point, in `ran`'s `stderr` (section 8.12). Where it names one that stays in the member's room, it shows that the install may take effect at the next load. Where it says the save point is published, it shows that the next load seats the install. Where it says the run stands, the state is not settled: it shows that the agent must be unloaded, and that the unload may publish the install. Where it says that nothing new is published, it shows the refusal, and that the state before the install stands. Where it says none of these, or is cut, it shows the install as not known. It never shows it as refused content, and it reads `save_points` after the next `load`, `unload` or install, where a recovered save point stands with its `sha256` |
 | `fault`, after the last `fed` | the root program ended without its object | not known from the line | reads `show` and `save_points`, as after any `fault` (section 8.4) |
 
 **When the exchange is cut.** Nothing of a series' content is kept anywhere until the

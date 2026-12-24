@@ -3071,7 +3071,9 @@ program to take the last frame, and 30 more for the start.
    9), and a series whose `bytes` pass the bound refuses `bound`, the refusal naming
    the bound in force as `bound`. A key that does not read or is out of its rules
    refuses `ConfigInvalid` naming `install-bound-bytes`. Both are answered at once,
-   before a frame is read.
+   before a frame is read. A root that is refused, or another value of it that does not
+   read, fails the invocation before any verb (section 9), so it too is answered with no
+   frame read.
 3. **Each frame as it arrives**: `frame` where its line is not the form above, where
    `n` is not the next number, where `L` passes what the series' `bytes` leave, or
    where the input ends inside it. `digest` where its bytes do not digest to its line.
@@ -3140,7 +3142,7 @@ the operator contract's (section 8.8), and the harness's writes are
 | N1, N2 | a frame written to the root program | N2, or N3 after the last and the end of input | |
 | N1, N2 | the caller goes away before the last frame is written: the connection closes, the service cuts a frame out of its order or late, or the service stops | N0. The input ends, and the root program answers the first refusal it had met, `frame` where it had met none | the old state |
 | N2 | the connection closes after the last frame is written and the input ended | N3. Nothing was cut, and the run goes on with no caller (section 2) | |
-| N1 | the bound refuses, or its key does not read | N0 at once, no frame read | the old state |
+| N1 | the bound refuses, its key does not read, or the agent's root is refused or does not read | N0 at once, no frame read | the old state |
 | N1, N2, N3 | another judgment refuses: a frame, a digest, an entry, the agent | N0, once the input has ended | the old state |
 | N1, N2, N3 | the root program is killed, or the machine loses power | N0 | the old state: nothing was written |
 | N3 | every judgment passes | N4 | |
@@ -3149,10 +3151,12 @@ the operator contract's (section 8.8), and the harness's writes are
 | N4 | an entry does not read back, a part's row is refused by its table, the recorder refuses a write, or the enter passes its bound | N0, the run rolled back and its refusal answered (section 3) | the old state: the member answers no `snapshot` after a refused part (`weaver-state-Spec` section 4) |
 | N4, N5 | the run dies, the service stops, which ends the run's sink, or the machine loses power | N0, the marker left `Open` | the old state, the load recording `NoCleanUnload` |
 | N5 | the save point is taken | N6 | |
-| N5 | the save point is not taken | N0, the leave's refusal | the old state |
+| N5 | the leave is refused `SavePointNotTaken` naming a leg | N5, the run standing in S9 (section 3.0) with every entry in it, and the refusal says that the run stands | the state an `unload` or a `force-unload` leaves: the new state where it takes and publishes the save point, and the old where it cannot |
+| N5 | the leave is refused another way before a save point is finished | N0, the leave's refusal | the old state |
 | N6 | the copy is read back and the manifest's line appended | N7 | |
 | N6 | the leave is refused after the save point, the publication is deferred or refused, the root program is killed, or the machine loses power | N0 with the file in the room | the new state, once a `load`, an `unload` or an `install-state` publishes the file as recovered (section 6). The old state where no finished file stands in the room |
 | N7 | the answer is written | N8 | the new state |
+| N7 | the conclusion refuses after the publication (section 6) | N0, a refusal that says the save point is published | the new state |
 | N7 | the root program is killed before it answers | N8 with no answer, a `fault` to its caller | the new state |
 
 **Invariants.**
@@ -3292,20 +3296,21 @@ already stands:
    690 stay under it.
 2. **The tee** is not the trace's path out: each write is read back from the member
    before the next, which drains the tee's socket, at any size of series.
-3. **The service's buffer for the agent** takes the lines until it is full. A
-   `Seeding` run has no turn, so `hold` stops nothing in it, and the room that counts
-   is the buffer's whole size above the lines not yet taken. **Under `hold` the service
-   judges that room at the ask, before `started`**, on the review of 2026-12-24: a
-   series needs its `bytes` and 1 KiB for each of its entries, and where the size set
-   for the agent's next run less the bytes held is under that, the ask is refused
-   `buffer_short` and no run stands (operator contract section 8.20). The corpus needs
-   42,648,548 bytes, which an empty buffer of the default 64 MiB holds with 24.5 MB to
-   spare, and an install at the default bound needs at most 40 MiB. **An install at the
-   fixed top is never taken under `hold` at the default ceiling**, not even by an empty
-   buffer: it needs 67108864 bytes and 1 KiB for each entry, 72 MiB at 8192 entries. For
-   it the machine's operator raises the service's `--trace-buffer` (section 1) to 72 MiB
-   and what the agent's untaken lines may hold beside it, and Weaver Web, where it set
-   the agent a size, raises that too.
+3. **The service's buffer for the agent** takes the lines until it is full. A `Seeding`
+   run has no turn, so `hold` stops nothing in it, and the room that counts is the
+   buffer's whole size above the lines not yet taken. **Under `hold` the service judges
+   that room at the ask, before `started`**, on the review of 2026-12-24: a series needs
+   its `bytes` and 1 KiB for each of its entries, and where the size set for the agent's
+   next run less the bytes held is under that, the ask is refused `buffer_short` and no
+   run stands (operator contract section 8.20). The corpus needs 42,648,548 bytes, which
+   an empty buffer of the default 64 MiB holds with 24.5 MB to spare, and an install at
+   the default bound needs at most 40 MiB. **An install at the fixed top is never taken
+   under `hold` at the default ceiling**, not even by an empty buffer: it needs 67108864
+   bytes and 1 KiB for each entry, 72 MiB at 8192 entries. For it the machine's operator
+   raises the service's `--trace-buffer` (section 1) to 72 MiB and what the agent's
+   untaken lines may hold beside it, in a drop-in of the service's unit, since the
+   scripts that lay the stack write the unit's own file anew, and Weaver Web, where it
+   set the agent a size, raises that too.
 4. **Past a full buffer, under `hold`**, the service stops reading the worker. With the
    room judged, the entries' lines fit, and the leave's drain waits on the service's
    reading alone, never on Weaver Web. **The judgment does not reach five cases**, each
@@ -3370,15 +3375,19 @@ table sends the prompt and every entry again and replaces all of state: what a l
 wrote since the last install is gone from the next load, and stays on the trace (section
 4).
 
-**What a refusal says of a save point left behind.** Where the run took its save point
-and did not publish it, the refusal says so on standard error, naming the file and that
-it stays in the member's room, as section 4 has every `install-state` say, and the
-`admin.log` line names the file. The service carries standard error as `stderr`
-(operator contract section 8.4), and the sender shows by it that the install may take
-effect at the next load. **It is said in every such case, a leave refused after the save
-point included.** The code that stands says it only where the leave was answered, and of
-a leave refused or unanswered says that nothing new is published. The code act finds the
-file by the run its stamp names, by section 6's scan of the room, and says it there too.
+**What a refusal says of a save point left behind.** This holds for `install-state` in
+every form and for `install-tables`, which leave by one path. A refusal of the run, at
+its enter or at its leave, says one of four things on standard error: the save point
+stays in the room, it is published, the run stands, or nothing new is published. Where
+the run took its save point and did not publish it, the refusal says so on standard
+error, naming the file and that it stays in the member's room, as section 4 has every
+`install-state` say, and the `admin.log` line names the file. The service carries
+standard error as `stderr` (operator contract section 8.4), and the sender shows by it
+that the install may take effect at the next load. **It is said in every such case, a
+leave refused after the save point included.** The code that stands says it only where
+the leave was answered, and of a leave refused or unanswered says that nothing new is
+published. The code act finds the file by the run its stamp names, by section 6's scan
+of the room, and says it there too.
 
 **What does not change.** The prompt's own bounds. That `install-state` is answered
 only in S0 and S0d (section 3.0), and replaces all of state. The `Seeding` binding: no
@@ -3410,7 +3419,9 @@ is removed (`weaver-agent-PRD` section 11):
   perturbations drop the judgment, and judge the size with no regard to the lines held.
 - A refused series whose run left a finished save point in the room names the file on
   standard error, the leave refused after the save point included
-  (`a_refused_install_names_the_save_point_it_left`), and one that left none names none.
+  (`a_refused_install_names_the_save_point_it_left`), and each other refusal of the run
+  says which of the four holds. The test runs under `install-state` and
+  `install-tables`.
 - `StateInstalled`'s `save_point_sha256` is the sha256 of the published file's bytes and
   the `sha256` `list-save-points` answers for it
   (`state_installed_names_the_published_files_digest`).
