@@ -1,8 +1,9 @@
 //! **The agent's declared schema**, per `weaver-types-Spec` section 2.1, on the
 //! operator's rulings of 2026-12-11: `schema.toml`, written by Weaver Web and
 //! laid by admin into the agent's territory, holding the declared tables, the
-//! tee's election, the named queries and the named appends. The declaration
-//! binds it by digest in `[state-schema]` ([`StateSchema`]).
+//! tee's election, the named queries, the named appends and the operator's
+//! trace filter rules. The declaration binds it by digest in `[state-schema]`
+//! ([`StateSchema`]).
 //!
 //! The parse judges the grammar, the bounds and the names. What needs an
 //! engine, a query's proof, is the state member's at open (`weaver-state-Spec`
@@ -10,7 +11,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::StateElection;
+use super::{ElectedKindConfig, StateElection};
 
 /// **The declaration's binding of its schema file**, `[state-schema]`, per
 /// `weaver-types-Spec` section 2.1: the file's sha256 as laid, Weaver Web's
@@ -41,9 +42,49 @@ pub struct SchemaFile {
     pub query: Vec<NamedQuery>,
     #[serde(default)]
     pub append: Vec<NamedAppend>,
+    /// The operator's trace filter, 0 to [`SCHEMA_RULE_BOUND`] rules
+    /// (`state-management-spec-16` TF-RULE).
+    #[serde(default)]
+    pub rule: Vec<TraceRule>,
 }
 
 impl SchemaFile {
+    /// **What the tee carries for the rules**, apart from the operator's
+    /// election (`weaver-types-Spec` section 2.1, `state-management-spec-16`
+    /// TF-CARRY): for each kind a rule names, one entry with every payload
+    /// path its rules' conditions and copies name, in the order the rules
+    /// first name them. A copy of one of the envelope's five members names no
+    /// payload path, so it adds none. Empty where the file lays no rule.
+    /// Admin resolves [`StateElection`]'s `carried` by this one function, and
+    /// the parse bounds its rendering.
+    pub fn carried(&self) -> Vec<ElectedKindConfig> {
+        let mut carried: Vec<ElectedKindConfig> = Vec::new();
+        for rule in &self.rule {
+            let at = match carried.iter().position(|entry| entry.kind == rule.kind) {
+                Some(at) => at,
+                None => {
+                    carried.push(ElectedKindConfig {
+                        kind: rule.kind.clone(),
+                        paths: Vec::new(),
+                    });
+                    carried.len() - 1
+                }
+            };
+            let conditions = rule.conditions.iter().map(|condition| &condition.path);
+            let copies = rule
+                .copy
+                .iter()
+                .map(|copy| &copy.path)
+                .filter(|path| !RULE_ENVELOPE_PATHS.contains(&path.as_str()));
+            for path in conditions.chain(copies) {
+                if !carried[at].paths.contains(path) {
+                    carried[at].paths.push(path.clone());
+                }
+            }
+        }
+        carried
+    }
+
     /// **Whether the file declares `routes`**, which every laid schema does
     /// (`state-management-spec-15` VB-ROUTE). The parse reads a file without
     /// it, so that an agent laid before `routes` can be replaced as a new one,
@@ -162,6 +203,55 @@ pub enum AppendInput {
     Origin,
 }
 
+/// **A trace filter rule**, on the operator's approval of 2026-12-17
+/// (`state-management-spec-16` TF-RULE): one event kind, the conditions an
+/// event of it must meet, one declared table and the members the rule copies
+/// into its columns. No SQL: the state member builds the one `INSERT` from the
+/// copies and runs the rule as it lands each line, so the loop never runs one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct TraceRule {
+    pub name: String,
+    pub about: Option<String>,
+    /// One of [`TRACE_KINDS`], and none of the six a rule never names.
+    pub kind: String,
+    pub table: String,
+    /// The file's `match`: 0 to [`RULE_MATCH_BOUND`] conditions, every one of
+    /// which must hold. Empty matches every event of the kind.
+    #[serde(default, rename = "match")]
+    pub conditions: Vec<RuleCondition>,
+    pub copy: Vec<RuleCopy>,
+}
+
+/// **One condition of a rule**: a payload member by its dotted path, and the
+/// value it must equal. A path absent from the event fails its condition.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct RuleCondition {
+    pub path: String,
+    pub equals: RuleValue,
+}
+
+/// **What a condition compares with**: a TOML string, integer or boolean. It
+/// holds where the member is a JSON value of the same type and equal value.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum RuleValue {
+    Text(String),
+    Integer(i64),
+    Boolean(bool),
+}
+
+/// **One column a rule fills, and the member it copies**: a payload path, or
+/// one of the envelope's five members the tee carries, `envelope.session`,
+/// `envelope.run`, `envelope.turn`, `envelope.kind` and `envelope.sequence`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct RuleCopy {
+    pub column: String,
+    pub path: String,
+}
+
 /// **A query's named parameter.**
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
@@ -190,13 +280,74 @@ pub const SCHEMA_COLUMN_BOUND: usize = 32;
 pub const SCHEMA_QUERY_BOUND: usize = 32;
 /// **At most 32 appends a file.**
 pub const SCHEMA_APPEND_BOUND: usize = 32;
+/// **At most 32 rules a file** (`state-management-spec-16` TF-BOUND).
+pub const SCHEMA_RULE_BOUND: usize = 32;
+/// **At most 8 conditions a rule** (`state-management-spec-16` TF-BOUND).
+pub const RULE_MATCH_BOUND: usize = 8;
 /// **A query's statement, 1 to 8192 bytes.**
 pub const SCHEMA_SQL_BOUND: usize = 8_192;
 /// **`[election]` renders in at most 8192 bytes**, its compact JSON as the
 /// enter carries it (`weaver-types-Spec` section 2.1): the election rides
 /// every serving and `Seeding` enter under the 64 KiB envelope, and a laid
-/// schema is never replaced, so the bound is judged at the lay.
+/// schema is never replaced, so the bound is judged at the lay. The rendering
+/// with `carried` resolved from the rules stays within it too
+/// (`state-management-spec-16` TF-CARRY).
 pub const SCHEMA_ELECTION_BOUND: usize = 8_192;
+
+/// **The trace's vocabulary as the floor holds it**, the thirty-six spellings
+/// of `weaver-trace-Spec` section 3, in that section's order
+/// (`weaver-types-Spec` section 2.1). A rule's `kind` is judged against it at
+/// the parse, and Weaver Web checks a rule against it before it lays one. The
+/// floor links no trace crate, so a test in `weaver-harness`, which links
+/// both, pins the list to the trace's kinds.
+pub const TRACE_KINDS: [&str; 36] = [
+    "load",
+    "unload",
+    "session.closed",
+    "turn.started",
+    "turn.closed",
+    "flush",
+    "elision",
+    "refusal",
+    "message.system",
+    "message.user",
+    "message.assistant",
+    "message.tool_result",
+    "tool.call.started",
+    "tool.call.completed",
+    "fault",
+    "model.request",
+    "model.output",
+    "model.field",
+    "model.measurement",
+    "model.context",
+    "classify.request",
+    "classify.output",
+    "recall",
+    "message.restored",
+    "score",
+    "save_point",
+    "model.unrecovered_call",
+    "loop.ask",
+    "state.write",
+    "admin.act",
+    "turn.path",
+    "match",
+    "state.clear",
+    "state.append",
+    "conversation.set",
+    "state.filtered",
+];
+
+/// **The envelope's members a copy may name**, the five the tee carries on
+/// every distillate. A copy naming one names no payload path.
+pub(crate) const RULE_ENVELOPE_PATHS: [&str; 5] = [
+    "envelope.session",
+    "envelope.run",
+    "envelope.turn",
+    "envelope.kind",
+    "envelope.sequence",
+];
 
 /// **The names a declared table never takes**, per `weaver-types-Spec`
 /// section 2.1: the store's own tables and indexes, the engine's table-valued
@@ -479,8 +630,8 @@ pub fn approved_at_admitted(at: &str) -> bool {
 pub const RESERVED_TABLE_PREFIXES: &[&str] = &["sqlite_", "field_elected_"];
 
 /// **A name is an identifier**, `[a-z][a-z0-9_]{0,62}`, per
-/// `weaver-types-Spec` section 2.1: every table, column, query and parameter
-/// name.
+/// `weaver-types-Spec` section 2.1: every table, column, query, append, rule
+/// and parameter name.
 pub fn is_identifier(name: &str) -> bool {
     let bytes = name.as_bytes();
     matches!(bytes.first(), Some(b'a'..=b'z'))
@@ -608,6 +759,9 @@ pub(super) use parse::check_state_schema;
 
 #[cfg(feature = "config")]
 mod parse;
+
+#[cfg(feature = "config")]
+mod rule;
 
 #[cfg(all(test, feature = "config"))]
 mod tests;

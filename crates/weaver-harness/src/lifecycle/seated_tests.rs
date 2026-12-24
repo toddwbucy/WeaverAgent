@@ -381,6 +381,7 @@ fn enter_seated_with(
         state_election: weaver_types::StateElection {
             all_kinds: false,
             keys: Vec::new(),
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5): this one names

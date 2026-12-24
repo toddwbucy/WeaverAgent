@@ -798,6 +798,7 @@ pub(crate) fn branch_record() -> Vec<Distillate> {
                 paths: vec!["role".into(), "content".into()],
             })
             .collect(),
+        carried: Vec::new(),
     };
     let line = |sequence: u32, turn: Option<&str>, kind: &str, role: &str, text: &str| {
         let turn = turn

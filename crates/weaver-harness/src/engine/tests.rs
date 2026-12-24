@@ -7732,6 +7732,7 @@ fn the_write_port_authors_its_write_and_answers_the_tees_taking() {
     let election = weaver_trace::Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     let tee = weaver_trace::Tee::open(ours, "s-1".into(), election, None).expect("the tee");
     let ((answers, fed), run) = with_pass(vec![], false, |ports| {
@@ -7877,6 +7878,7 @@ fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
     let election = || weaver_trace::Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     let (ours, theirs) = tee_pair();
     let tee = weaver_trace::Tee::open(ours, "s-1".into(), election(), None).expect("the tee");

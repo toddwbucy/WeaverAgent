@@ -2842,17 +2842,22 @@ impl Harness {
         // same channel, per Spec section 6, taken before the tee owns the
         // original, and it stands only where the tee does: one seam, both
         // directions or neither.
-        let election = weaver_trace::Election {
-            all_kinds: payload.state_election.all_kinds,
-            keys: payload
-                .state_election
-                .keys
+        let elected = |entries: &[weaver_types::ElectedKindConfig]| {
+            entries
                 .iter()
                 .map(|elected| weaver_trace::ElectedKind {
                     kind: elected.kind.clone(),
                     paths: elected.paths.clone(),
                 })
-                .collect(),
+                .collect::<Vec<_>>()
+        };
+        let election = weaver_trace::Election {
+            all_kinds: payload.state_election.all_kinds,
+            keys: elected(&payload.state_election.keys),
+            // What the enter names for the operator's rules crosses to the
+            // tee as `keys` does (`weaver-trace-Spec` section 11). It is
+            // empty until admin's inventory resolves it.
+            carried: elected(&payload.state_election.carried),
         };
         // The record carries the same rule the tee applies, cloned before
         // the seam consumes it and written whether or not the seam stands,

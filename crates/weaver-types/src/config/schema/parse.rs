@@ -8,23 +8,24 @@ use std::collections::HashSet;
 
 use toml::{Table, Value};
 
+use super::rule::trace_rule;
 use super::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, NamedAppend, NamedQuery,
     ParameterType, QueryParameter, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND,
-    SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile,
-    TableKey, fixed_table, is_identifier, origin_admitted, schema_version_admitted,
+    SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_RULE_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND,
+    SchemaFile, TableKey, fixed_table, is_identifier, origin_admitted, schema_version_admitted,
     sha256_admitted, table_name_admitted, vocabulary_tables,
 };
 use crate::config::{ConfigError, ConfigErrorKind, ElectedKindConfig, FieldName, StateElection};
 
-fn refused(field: impl Into<String>, kind: ConfigErrorKind) -> ConfigError {
+pub(super) fn refused(field: impl Into<String>, kind: ConfigErrorKind) -> ConfigError {
     ConfigError {
         field: Some(FieldName(field.into())),
         kind,
     }
 }
 
-fn bad(field: impl Into<String>) -> ConfigError {
+pub(super) fn bad(field: impl Into<String>) -> ConfigError {
     refused(field, ConfigErrorKind::BadValue)
 }
 
@@ -40,7 +41,7 @@ fn malformed() -> ConfigError {
 }
 
 /// The member's place: `at` alone at the top, `at.member` below it.
-fn place(at: &str, member: &str) -> String {
+pub(super) fn place(at: &str, member: &str) -> String {
     if at.is_empty() {
         member.to_string()
     } else {
@@ -50,25 +51,29 @@ fn place(at: &str, member: &str) -> String {
 
 /// **A key no member names refuses `UnknownField` naming it**, at every level
 /// alike, judged before the members are.
-fn only(table: &Table, at: &str, members: &[&str]) -> Result<(), ConfigError> {
+pub(super) fn only(table: &Table, at: &str, members: &[&str]) -> Result<(), ConfigError> {
     match table.keys().find(|key| !members.contains(&key.as_str())) {
         Some(key) => Err(refused(place(at, key), ConfigErrorKind::UnknownField)),
         None => Ok(()),
     }
 }
 
-fn required<'a>(table: &'a Table, at: &str, member: &str) -> Result<&'a Value, ConfigError> {
+pub(super) fn required<'a>(
+    table: &'a Table,
+    at: &str,
+    member: &str,
+) -> Result<&'a Value, ConfigError> {
     table.get(member).ok_or_else(|| missing(place(at, member)))
 }
 
-fn string<'a>(table: &'a Table, at: &str, member: &str) -> Result<&'a str, ConfigError> {
+pub(super) fn string<'a>(table: &'a Table, at: &str, member: &str) -> Result<&'a str, ConfigError> {
     required(table, at, member)?
         .as_str()
         .ok_or_else(|| bad(place(at, member)))
 }
 
 /// An `about`: absent, or a string and nothing more.
-fn about(table: &Table, at: &str) -> Result<Option<String>, ConfigError> {
+pub(super) fn about(table: &Table, at: &str) -> Result<Option<String>, ConfigError> {
     match table.get("about") {
         None => Ok(None),
         Some(Value::String(text)) => Ok(Some(text.clone())),
@@ -78,7 +83,7 @@ fn about(table: &Table, at: &str) -> Result<Option<String>, ConfigError> {
 
 /// A list of tables, absent meaning the empty list where `absent` allows it,
 /// bounded by `most` and by `least`.
-fn tables<'a>(
+pub(super) fn tables<'a>(
     table: &'a Table,
     at: &str,
     member: &str,
@@ -117,7 +122,11 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
     }
     let text = std::str::from_utf8(source).map_err(|_| malformed())?;
     let top: Table = text.parse().map_err(|_| malformed())?;
-    only(&top, "", &["about", "table", "election", "query", "append"])?;
+    only(
+        &top,
+        "",
+        &["about", "table", "election", "query", "append", "rule"],
+    )?;
     let about = about(&top, "")?;
 
     let mut names = HashSet::new();
@@ -143,8 +152,8 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
         Some(_) => return Err(bad("election")),
     };
 
-    // Query and append names are unique in the file together, since a
-    // behaviour row's `action` names either.
+    // Query, append and rule names are unique in the file together, since a
+    // behaviour row's `action` names a query or an append.
     let mut names = HashSet::new();
     let mut query = Vec::new();
     for (n, entry) in tables(&top, "", "query", true, 0, SCHEMA_QUERY_BOUND)?
@@ -166,18 +175,46 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
         )?);
     }
 
-    Ok(SchemaFile {
+    let mut rule = Vec::new();
+    for (n, entry) in tables(&top, "", "rule", true, 0, SCHEMA_RULE_BOUND)?
+        .into_iter()
+        .enumerate()
+    {
+        rule.push(trace_rule(
+            &format!("rule.{n}"),
+            entry,
+            &mut names,
+            &table,
+            &append,
+        )?);
+    }
+
+    let file = SchemaFile {
         about,
         table,
         election,
         query,
         append,
-    })
+        rule,
+    };
+    // **The election with `carried` stays within the election's bound**
+    // (section 2.1, `state-management-spec-16` TF-CARRY): what the enter
+    // carries is the operator's election with every rule's kind and paths
+    // beside it, so the rules' part is judged at the lay as the election's is.
+    let carried = StateElection {
+        carried: file.carried(),
+        ..file.election.clone().unwrap_or_default()
+    };
+    let rendered = serde_json::to_vec(&carried).map_err(|_| bad("rule"))?;
+    if rendered.len() > SCHEMA_ELECTION_BOUND {
+        return Err(bad("rule"));
+    }
+    Ok(file)
 }
 
 /// A name under the identifier rule, unique among `seen`, a second use
 /// refusing naming the second.
-fn unique_name(
+pub(super) fn unique_name(
     entry: &Table,
     at: &str,
     seen: &mut HashSet<String>,
@@ -355,7 +392,13 @@ fn election(entry: &Table) -> Result<StateElection, ConfigError> {
         };
         keys.push(ElectedKindConfig { kind, paths });
     }
-    let election = StateElection { all_kinds, keys };
+    // `carried` is never the file's to name (`only`, above): it is resolved
+    // from the rules, by [`SchemaFile::carried`].
+    let election = StateElection {
+        all_kinds,
+        keys,
+        carried: Vec::new(),
+    };
     // **The rendering the enter carries is bounded** (section 2.1), so a
     // laid election always fits the envelope with room.
     let rendered = serde_json::to_vec(&election).map_err(|_| bad(at))?;

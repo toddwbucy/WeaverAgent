@@ -114,12 +114,12 @@ pub enum Subsystem {
     Tool,
 }
 
-/// The thirty-five event kinds, exhaustive, matching the charter's section 3.1
+/// The thirty-six event kinds, exhaustive, matching the charter's section 3.1
 /// exactly. Every kind carries an explicit rename because no scheme produces
 /// the charter's dotted names, and the enum is exhaustive because the set is
 /// closed by ruling: an attribute that let a consumer absorb a further kind
 /// into a wildcard would defeat the closure the corpus keys on. **The count
-/// is pinned in `tests/kinds.rs`**, an array of thirty-five checked against an
+/// is pinned in `tests/kinds.rs`**, an array of thirty-six checked against an
 /// exhaustive match over this enum, so a kind added here and answered in the
 /// crate's own matches stops at that file's match. An act that writes the new
 /// arm there too and leaves the array alone still passes, which is issue
@@ -267,6 +267,13 @@ pub enum Kind {
     /// admin, per section 3's thirty-fifth kind. Turnless.
     #[serde(rename = "conversation.set")]
     ConversationSet,
+    /// What the operator's rules landed in state and what they refused, per
+    /// section 3's thirty-sixth kind, on the operator's approval of
+    /// 2026-12-17 (`state-management-spec-16` TF-RECORD). Turnless: the
+    /// harness authors it after a turn's close or in a leave, and each entry
+    /// names its event by sequence.
+    #[serde(rename = "state.filtered")]
+    StateFiltered,
 }
 
 /// **The bound on an `admin.act` payload**, 4096 bytes of its compact
@@ -306,7 +313,7 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// back, the working structure holding rendered lines, and the asymmetry is a
 /// compile property pinned at the crate root.
 ///
-/// The kind-to-payload mapping is total, thirty-five kinds and thirty
+/// The kind-to-payload mapping is total, thirty-six kinds and thirty-one
 /// dispositions, the payload-free case counting as one of them.
 /// **`pairing_licensed` in `writer.rs` enforces the mapping and is the
 /// authority on it**, this comment naming only which variant of this enum
@@ -325,8 +332,8 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// `state.write` carries `StateWrite`, `admin.act` carries `AdminAct`,
 /// `model.context` carries `ModelContext`, the five kinds of
 /// `state-management-spec-15` carry `TurnPath`, `Match`, `StateClear`,
-/// `StateAppend` and `ConversationSet`, and the tool bracket's two carry
-/// `Deferred`.
+/// `StateAppend` and `ConversationSet`, `state.filtered` carries
+/// `StateFiltered`, and the tool bracket's two carry `Deferred`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
 pub enum Payload {
@@ -441,6 +448,8 @@ pub enum Payload {
     StateAppend(StateAppend),
     /// A channel's current conversation, per section 3.
     ConversationSet(ConversationSet),
+    /// What the operator's rules landed and refused, per section 3.
+    StateFiltered(StateFiltered),
 }
 
 /// `turn.started`'s payload, per `weaver-trace-Spec` section 3: the text the
@@ -729,6 +738,82 @@ pub struct StateAppend {
     pub origin: Origin,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub derived_from: Vec<SourceRef>,
+}
+
+/// **What the operator's rules landed in state and what they refused**
+/// (`weaver-trace-Spec` section 3, `state-management-spec-16` TF-RECORD), as
+/// the state member answered the harness's `filtered` ask. Each member is
+/// absent where it has nothing to say: `through`, the highest sequence the
+/// member had landed when it answered; `outcomes`, each rule's outcome on one
+/// event, only those not recorded before; `gap`, where the member could hold
+/// no more outcomes between asks; `unanswered`, true where the member did not
+/// answer inside two seconds or the seam was dead; and `tee_lost_at`, the
+/// first sequence the tee did not carry, once the tee has detached.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct StateFiltered {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub through: Option<Sequence>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub outcomes: Vec<RuleOutcome>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gap: Option<RuleGap>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub unanswered: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tee_lost_at: Option<Sequence>,
+}
+
+/// `unanswered` is written where it is true and absent otherwise.
+fn is_false(flag: &bool) -> bool {
+    !*flag
+}
+
+/// **One rule's outcome on one event**: its number `n` in the run, from 1 in
+/// landing order, the event's `sequence`, the `rule`'s name, and beside them
+/// either `row`, the key the store assigned, or `refused`, the reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RuleOutcome {
+    pub n: u64,
+    pub sequence: Sequence,
+    pub rule: String,
+    #[serde(flatten)]
+    pub result: RuleResult,
+}
+
+/// **What a matched rule did**: the row it landed, by its key, or why its row
+/// was refused. It renders as the one member `row` or `refused`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RuleResult {
+    Row(i64),
+    Refused(RuleRefusal),
+}
+
+/// **Why a rule's row was refused** (`state-management-spec-16` TF-RUN and
+/// TF-BOUND): a copied value its column does not take, a required column
+/// whose member the event lacks, a row or a member past its bound, the rule
+/// tables' bound together, or the table refusing the row for a constraint.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum RuleRefusal {
+    TypeMismatch,
+    MissingMember,
+    RowTooLarge,
+    TablesFull,
+    LandingRefused,
+}
+
+/// **The outcomes the member did not hold** between two asks, one contiguous
+/// run of numbers: the numbers and the event sequences of the first and the
+/// last, and how many of them landed and how many were refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct RuleGap {
+    pub from_n: u64,
+    pub through_n: u64,
+    pub from_sequence: Sequence,
+    pub through_sequence: Sequence,
+    pub landed: u64,
+    pub refused: u64,
 }
 
 /// `loop.ask`'s payload, per `weaver-trace-Spec` section 3. **Exactly one

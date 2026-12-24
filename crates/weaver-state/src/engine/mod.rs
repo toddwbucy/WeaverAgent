@@ -106,6 +106,7 @@ fn recorded_lines_land_typed_and_serve_what_the_record_reads(store: &mut dyn cra
                 &["perplexity", "entropies", "surprisals", "input_tokens"],
             ),
         ],
+        carried: Vec::new(),
     };
     let mut crossed = Vec::new();
     for line in RECORDED.lines() {

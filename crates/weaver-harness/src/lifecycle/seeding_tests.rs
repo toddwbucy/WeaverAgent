@@ -38,6 +38,7 @@ pub(super) fn seeding_payload(prompt: &str) -> weaver_types::EnterPayload {
         state_election: weaver_types::StateElection {
             all_kinds: true,
             keys: Vec::new(),
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         wires: None,

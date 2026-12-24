@@ -610,6 +610,7 @@ fn the_declared_election_reaches_the_tee() {
                 kind: "load".into(),
                 paths: vec!["origin".into()],
             }],
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
@@ -708,6 +709,7 @@ fn loop_enter(
                 kind: "load".into(),
                 paths: vec!["origin".into()],
             }],
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         wires,
@@ -1481,6 +1483,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
         state_election: weaver_types::StateElection {
             all_kinds: false,
             keys: Vec::new(),
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
@@ -1668,6 +1671,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
             state_election: weaver_types::StateElection {
                 all_kinds: false,
                 keys: Vec::new(),
+                carried: Vec::new(),
             },
             turn_context: if standing {
                 weaver_types::TurnContext::Independent
@@ -1821,6 +1825,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
         state_election: weaver_types::StateElection {
             all_kinds: false,
             keys: Vec::new(),
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
@@ -2296,6 +2301,7 @@ fn enter_against_a_member_seating(
         state_election: weaver_types::StateElection {
             all_kinds: true,
             keys: Vec::new(),
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
@@ -3157,6 +3163,7 @@ fn a_save_point_after_the_tee_was_lost_is_refused() {
             weaver_trace::Election {
                 all_kinds: true,
                 keys: Vec::new(),
+                carried: Vec::new(),
             },
             None,
         )
@@ -3675,6 +3682,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
         state_election: weaver_types::StateElection {
             all_kinds: false,
             keys: Vec::new(),
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
@@ -3791,6 +3799,10 @@ fn the_declared_elections_reach_the_load_record() {
                     kind: "turn.closed".to_string(),
                     paths: vec!["close".to_string()],
                 }],
+                carried: vec![weaver_types::ElectedKindConfig {
+                    kind: "turn.started".to_string(),
+                    paths: vec!["loop".to_string(), "request".to_string()],
+                }],
             },
             turn_context: weaver_types::TurnContext::Continuous,
             // Every serving enter names its loop (section 2.5).
@@ -3845,10 +3857,11 @@ fn the_declared_elections_reach_the_load_record() {
             load["payload"]["tee"],
             serde_json::json!({
                 "all_kinds": false,
-                "keys": [{"kind": "turn.closed", "paths": ["close"]}]
+                "keys": [{"kind": "turn.closed", "paths": ["close"]}],
+                "carried": [{"kind": "turn.started", "paths": ["loop", "request"]}]
             }),
-            "the tee's rule is the enter's declared election, keys and \
-             all, not a default"
+            "the tee's rule is the enter's declared election, keys, \
+             carried and all, not a default"
         );
         if elected {
             assert_eq!(

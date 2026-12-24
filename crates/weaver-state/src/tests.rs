@@ -584,6 +584,7 @@ fn a_part_refused_at_landing_refuses_every_later_snapshot() {
     let naming_nothing = weaver_trace::Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     let installed = |sequence: u32, key: &str, value: &str| {
         let line = format!(
@@ -847,6 +848,7 @@ fn the_opener_round_trips_across_the_seam() {
             kind: "turn.closed".into(),
             paths: vec!["close".into(), "request.sampling".into()],
         }],
+        carried: Vec::new(),
     };
     let opener = weaver_trace::opener("s-1", &sent, None);
     let received = parse_election(opener.trim_end()).expect("the opener parses");
@@ -950,6 +952,7 @@ fn a_distillate_crosses_from_tee_to_row() {
             kind: "turn.closed".into(),
             paths: vec!["close".into()],
         }],
+        carried: Vec::new(),
     };
     let frame = weaver_trace::distill(line, &election).expect("distills");
     let distillate = parse_distillate(frame.trim_end()).expect("parses");
@@ -990,6 +993,7 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
     let naming_nothing = weaver_trace::Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     let written = |sequence: u32, value: &str| {
         let line = format!(

@@ -114,6 +114,7 @@ fn election() -> Election {
                 paths: s.paths.iter().map(|p| (*p).into()).collect(),
             })
             .collect(),
+        carried: Vec::new(),
     }
 }
 
@@ -402,6 +403,7 @@ impl Record {
                         .collect(),
                 })
                 .collect(),
+            carried: Vec::new(),
         }
     }
 
@@ -1052,6 +1054,7 @@ fn recorded_rule_three_way_at_matched_cuts() {
     let empty = Record::under(&Election {
         all_kinds: false,
         keys: vec![],
+        carried: Vec::new(),
     });
     matched_cuts(&empty, &empty.rule(), false, "recorded-empty");
 }
@@ -1206,6 +1209,7 @@ fn malformed_preload_elections_leave_custody_untouched() {
             Election {
                 all_kinds: true,
                 keys: vec![],
+                carried: Vec::new(),
             },
             true,
             "target",
@@ -1226,6 +1230,7 @@ fn malformed_preload_elections_leave_custody_untouched() {
             &Election {
                 all_kinds: true,
                 keys: vec![],
+                carried: Vec::new(),
             },
             None,
         );

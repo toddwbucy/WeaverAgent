@@ -86,6 +86,7 @@ fn the_boxed_payloads_cross_as_the_payloads_do() {
             state_election: weaver_types::StateElection {
                 all_kinds: false,
                 keys: Vec::new(),
+                carried: Vec::new(),
             },
             state_store: weaver_types::StateStore::default(),
             state_member: false,
@@ -106,7 +107,8 @@ fn the_boxed_payloads_cross_as_the_payloads_do() {
             "{\"kind\":\"state\",\"state\":\"idle\",\"load\":{",
             "\"session\":\"s-1\",\"run\":\"r-1\",\"declaration\":\"d\",",
             "\"artifact\":\"/models/a.gguf\",\"residual_readout\":false,",
-            "\"surprisal\":false,\"state_election\":{\"all-kinds\":false,\"keys\":[]},",
+            "\"surprisal\":false,",
+            "\"state_election\":{\"all-kinds\":false,\"keys\":[],\"carried\":[]},",
             "\"state_store\":{\"engine\":\"sqlite\"},",
             "\"state_member\":false,\"composer\":{\"binary\":\"weaver-harness\"}}}"
         ),
@@ -114,6 +116,52 @@ fn the_boxed_payloads_cross_as_the_payloads_do() {
     );
     let back: LifecycleAnswer = serde_json::from_str(&json).expect("deserializes");
     assert_eq!(state, back);
+}
+
+/// **The election's `carried` crosses beside `keys`, and an election that
+/// names none reads as none** (`weaver-types-Spec` section 2,
+/// `state-management-spec-16` TF-CARRY): the member is always written, in the
+/// floor's spelling, and a rendering without it, as an admin that resolves no
+/// rule sends, reads with `carried` empty and not as a refusal.
+///
+/// Perturbations: drop the member's default and the rendering without it
+/// refuses; skip the member where it is empty and the default's rendering
+/// names no `carried`.
+#[test]
+fn the_elections_carried_crosses_and_defaults_to_none() {
+    let election = weaver_types::StateElection {
+        all_kinds: false,
+        keys: Vec::new(),
+        carried: vec![weaver_types::ElectedKindConfig {
+            kind: "turn.started".into(),
+            paths: vec!["loop".into()],
+        }],
+    };
+    let json = serde_json::to_string(&election).expect("serializes");
+    assert_eq!(
+        json,
+        concat!(
+            "{\"all-kinds\":false,\"keys\":[],",
+            "\"carried\":[{\"kind\":\"turn.started\",\"paths\":[\"loop\"]}]}"
+        )
+    );
+    let back: weaver_types::StateElection = serde_json::from_str(&json).expect("reads");
+    assert_eq!(back, election);
+
+    assert_eq!(
+        serde_json::to_string(&weaver_types::StateElection::default()).unwrap(),
+        "{\"all-kinds\":true,\"keys\":[],\"carried\":[]}"
+    );
+    let without: weaver_types::StateElection =
+        serde_json::from_str("{\"all-kinds\":true,\"keys\":[]}").expect("reads without it");
+    assert_eq!(without, weaver_types::StateElection::default());
+    assert!(
+        serde_json::from_str::<weaver_types::StateElection>(
+            "{\"all-kinds\":true,\"keys\":[],\"carry\":[]}"
+        )
+        .is_err(),
+        "a member outside the three still refuses"
+    );
 }
 
 /// **The enter always carries `conversations`** (`weaver-types-Spec`
@@ -947,6 +995,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
         state_election: weaver_types::StateElection {
             all_kinds: false,
             keys: Vec::new(),
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         wires: None,
@@ -1114,6 +1163,7 @@ fn load_facts_carry_the_declared_bounds_only_where_declared() {
         state_election: weaver_types::StateElection {
             all_kinds: false,
             keys: Vec::new(),
+            carried: Vec::new(),
         },
         state_store: weaver_types::StateStore::default(),
         state_member: false,

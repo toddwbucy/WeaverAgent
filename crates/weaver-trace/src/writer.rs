@@ -746,6 +746,11 @@ fn turn_forbidden(kind: Kind) -> bool {
             | Kind::AdminAct
             | Kind::StateClear
             | Kind::ConversationSet
+            // **`state.filtered` forbids a turn** (`weaver-trace-Spec`
+            // section 5): the harness authors it after a turn's close or in a
+            // leave, so a turn on it would stand a record inside a bracket
+            // already closed.
+            | Kind::StateFiltered
     )
 }
 
@@ -820,8 +825,9 @@ fn turn_required(kind: Kind) -> bool {
         | Kind::Match
         | Kind::StateAppend => true,
         // **`turn.path` takes its rule from its state** in `admit`, and the
-        // two run-level kinds of `state-management-spec-15` carry no turn.
-        Kind::TurnPath | Kind::StateClear | Kind::ConversationSet => false,
+        // two run-level kinds of `state-management-spec-15` carry no turn,
+        // nor does `state.filtered`, which follows a turn's close.
+        Kind::TurnPath | Kind::StateClear | Kind::ConversationSet | Kind::StateFiltered => false,
     }
 }
 
@@ -841,7 +847,7 @@ pub struct Pressure {
     pub peak: usize,
 }
 
-/// The total kind-to-payload mapping, thirty-five kinds and thirty
+/// The total kind-to-payload mapping, thirty-six kinds and thirty-one
 /// dispositions, matching charter section 3.1 whole, enforced here because
 /// the untagged payload leaves serde unable to. **`load` stopped being
 /// payload-free 2026-08-21**: it carries the diagnostic elections of its
@@ -851,8 +857,9 @@ pub struct Pressure {
 /// payload-free set. **`turn.started` carries `TurnStarted` as of
 /// 2026-12-02**, the request the turn was handed, so it left the set too,
 /// `loop.ask` carries `LoopAsk`, `state.write` carries `StateWrite`,
-/// `admin.act` carries `AdminAct`, spliced, and the five kinds of
-/// `state-management-spec-15` carry their five own.
+/// `admin.act` carries `AdminAct`, spliced, the five kinds of
+/// `state-management-spec-15` carry their five own, and `state.filtered`
+/// carries `StateFiltered`.
 /// This pure shape check grants no recorder admission, sequence or writer access.
 /// Converters may reuse it before mapping an event to another record vocabulary.
 pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
@@ -897,6 +904,7 @@ pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
             | (Kind::StateClear, Some(Payload::StateClear(_)))
             | (Kind::StateAppend, Some(Payload::StateAppend(_)))
             | (Kind::ConversationSet, Some(Payload::ConversationSet(_)))
+            | (Kind::StateFiltered, Some(Payload::StateFiltered(_)))
             | (
                 Kind::ToolCallStarted | Kind::ToolCallCompleted,
                 Some(Payload::Deferred(_))

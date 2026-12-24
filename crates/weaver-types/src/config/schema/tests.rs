@@ -431,6 +431,7 @@ fn the_election_is_bounded_by_its_rendering() {
             kind: "load".into(),
             paths: vec![String::new()],
         }],
+        carried: Vec::new(),
     })
     .unwrap()
     .len();

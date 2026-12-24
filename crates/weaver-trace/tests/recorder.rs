@@ -1475,6 +1475,7 @@ fn the_load_carries_the_tee_election() {
                     kind: "turn.closed".into(),
                     paths: vec!["close".into()],
                 }],
+                carried: Vec::new(),
             }),
             state_member: false,
             declaration: Default::default(),
@@ -1498,7 +1499,8 @@ fn the_load_carries_the_tee_election() {
     assert!(
         out.contains(concat!(
             "\"tee\":{\"all_kinds\":false,",
-            "\"keys\":[{\"kind\":\"turn.closed\",\"paths\":[\"close\"]}]}"
+            "\"keys\":[{\"kind\":\"turn.closed\",\"paths\":[\"close\"]}],",
+            "\"carried\":[]}"
         )),
         "{out}"
     );
@@ -2690,6 +2692,7 @@ fn electing_nothing() -> weaver_trace::Election {
     weaver_trace::Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     }
 }
 

@@ -24,9 +24,10 @@ pub use schema::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, FIXED_TABLES,
     FixedColumn, FixedTable, LOOPS_LAID, MAX_DECODES, MAX_DECODES_DEFAULT, NamedAppend, NamedQuery,
     ParameterType, PartSpelling, QueryParameter, RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES,
-    SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND,
-    SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile, StateSchema, TableKey,
-    TablePart, approved_at_admitted, approved_by_admitted, fixed_table, is_identifier,
+    RULE_MATCH_BOUND, RuleCondition, RuleCopy, RuleValue, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND,
+    SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_RULE_BOUND,
+    SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile, StateSchema, TRACE_KINDS, TableKey,
+    TablePart, TraceRule, approved_at_admitted, approved_by_admitted, fixed_table, is_identifier,
     loop_name_admitted, origin_admitted, part_spelling, schema_version_admitted, sha256_admitted,
     table_name_admitted, table_part, vocabulary_tables,
 };
@@ -208,11 +209,20 @@ pub struct FieldElection {
 /// paths on top of the envelope every kind already crosses with. When the
 /// block is present in the file, both members are required, the
 /// required-field discipline resuming inside it.
+///
+/// **`carried` holds what the operator's rules read**, apart from `keys`
+/// (`state-management-spec-16` TF-CARRY): each rule's kind with every payload
+/// path its conditions and copies name, resolved by admin at the inventory
+/// from the laid schema's rules ([`SchemaFile::carried`]) and never written by
+/// the operator. Empty where the schema lays no rule, and where the enter
+/// names none.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct StateElection {
     pub all_kinds: bool,
     pub keys: Vec<ElectedKindConfig>,
+    #[serde(default)]
+    pub carried: Vec<ElectedKindConfig>,
 }
 
 impl Default for StateElection {
@@ -220,6 +230,7 @@ impl Default for StateElection {
         StateElection {
             all_kinds: true,
             keys: Vec::new(),
+            carried: Vec::new(),
         }
     }
 }

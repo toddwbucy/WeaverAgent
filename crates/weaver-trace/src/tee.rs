@@ -27,12 +27,19 @@ use serde_json::value::RawValue;
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Election {
     /// Every kind crosses with its envelope. When false, only the kinds
-    /// named in `keys` cross at all.
+    /// named in `keys` cross at all, and the kinds `carried` names.
     pub all_kinds: bool,
     /// Payload key paths per kind, each path dotted from the payload root,
     /// on top of the envelope. An entry with no paths is a meaningful
     /// election: presence itself is state.
     pub keys: Vec<ElectedKind>,
+    /// **What the operator's rules read**, apart from `keys`
+    /// (`weaver-trace-Spec` section 11, `state-management-spec-16` TF-CARRY):
+    /// each rule's kind with every payload path its conditions and copies
+    /// name, resolved by admin beside `keys`, which it leaves as the operator
+    /// elected. A line of a carried kind crosses with these paths' pairs in
+    /// the frame's own `carried` member, under [`CARRY_FRAME_BOUND`].
+    pub carried: Vec<ElectedKind>,
 }
 
 /// One kind's election: the kind as the canonical form spells it, and the
@@ -48,9 +55,26 @@ impl Default for Election {
         Election {
             all_kinds: true,
             keys: Vec::new(),
+            carried: Vec::new(),
         }
     }
 }
+
+/// **The bound on one frame's carried pairs**, 131,072 bytes
+/// (`weaver-trace-Spec` section 11, `state-management-spec-16` TF-BOUND): a
+/// carried pair whose addition would take the frame's carried pairs past it
+/// is left out and named in the frame's `elided`. So the rules add at most
+/// this to any frame, far under the tee socket's send buffer, and no rule can
+/// be what detaches the tee. A pair is measured as the frame renders it: its
+/// key's JSON spelling, the colon, the value's raw spelling and one comma.
+pub const CARRY_FRAME_BOUND: usize = 131_072;
+
+/// **The bound on one carried pair**, 61,440 bytes of its value's raw
+/// spelling (`weaver-trace-Spec` section 11): the bound a `state.write`
+/// value holds, so a pair past it could fill no row, and it is left out and
+/// named in `elided`. The crate's own, since the Spec names the number and
+/// no constant.
+const CARRY_PAIR_BOUND: usize = crate::event::STATE_WRITE_VALUE_BOUND;
 
 /// **The laid schema the opener carries** (`weaver-trace-Spec` section 11):
 /// the file's bytes, UTF-8 by the schema grammar, and their sha256 hex as the
@@ -138,10 +162,20 @@ struct CanonicalLine<'a> {
 
 /// The distillate frame, per the contract: the envelope whole, the elected
 /// pairs beside it, each value spelled as the canonical JSON spelled it.
+///
+/// **A line of a carried kind holds two members more** (`weaver-trace-Spec`
+/// section 11): `carried`, the pairs the operator's rules read and the
+/// election did not name, and `elided`, each carried path left out for its
+/// size. Each is absent where it holds nothing, so a frame no rule reads is
+/// the frame it was.
 #[derive(Serialize)]
 struct Frame<'a> {
     envelope: FrameEnvelope<'a>,
     pairs: BTreeMap<std::borrow::Cow<'a, str>, &'a RawValue>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    carried: BTreeMap<std::borrow::Cow<'a, str>, &'a RawValue>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    elided: Vec<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -176,6 +210,17 @@ pub fn distill(line: &str, election: &Election) -> Option<String> {
     if event.kind == "admin.act" {
         return None;
     }
+    // **What the operator's rules read of this kind** (section 11): a line of
+    // a carried kind crosses whatever `all_kinds` and `keys` say, since a rule
+    // runs on every line of its kind the recorder accepted.
+    let carried_paths = election
+        .carried
+        .iter()
+        .find(|entry| entry.kind == event.kind);
+    // **`turn.path` and `match` cross as their envelopes only** (section
+    // 11): no election carries a member of their payloads, paths named for
+    // the kind included, in `keys` and in `carried` alike.
+    let envelope_only = event.kind == "turn.path" || event.kind == "match";
     let mut pairs: BTreeMap<std::borrow::Cow<'_, str>, &RawValue> = BTreeMap::new();
     // **A turnless `message.system` line distills whole under every
     // election**, per `weaver-trace-Spec` section 11 as of 2026-09-04: the
@@ -223,19 +268,43 @@ pub fn distill(line: &str, election: &Election) -> Option<String> {
             }
         }
         let elected = election.keys.iter().find(|entry| entry.kind == event.kind);
-        if !election.all_kinds && elected.is_none() && !keyed {
+        if !election.all_kinds && elected.is_none() && !keyed && carried_paths.is_none() {
             return None;
         }
-        // **`turn.path` and `match` cross as their envelopes only** (section
-        // 11): no election carries a member of their payloads, paths named
-        // for the kind included.
-        let envelope_only = event.kind == "turn.path" || event.kind == "match";
         if let (Some(entry), Some(payload), false) = (elected, event.payload, envelope_only) {
             for path in &entry.paths {
                 if let Some(value) = value_at(payload, path) {
                     pairs.insert(std::borrow::Cow::Borrowed(path.as_str()), value);
                 }
             }
+        }
+    }
+    // **The carried pairs ride in a member of their own, under two bounds**
+    // (section 11): each carried path the pairs do not already hold crosses
+    // in `carried`, in the order `carried` names them, but one whose value
+    // passes the pair's bound, or whose addition would take this frame's
+    // carried pairs past [`CARRY_FRAME_BOUND`], which is named in `elided`
+    // instead. A path the payload does not hold is in neither: a miss costs
+    // nothing. This is selection by a size measured, never a value computed.
+    let mut carried: BTreeMap<std::borrow::Cow<'_, str>, &RawValue> = BTreeMap::new();
+    let mut elided: Vec<&str> = Vec::new();
+    if let (Some(entry), Some(payload), false) = (carried_paths, event.payload, envelope_only) {
+        let mut held = 0usize;
+        for path in &entry.paths {
+            let path = path.as_str();
+            if pairs.contains_key(path) || carried.contains_key(path) || elided.contains(&path) {
+                continue;
+            }
+            let Some(value) = value_at(payload, path) else {
+                continue;
+            };
+            let size = carried_pair_size(path, value);
+            if value.get().len() > CARRY_PAIR_BOUND || held + size > CARRY_FRAME_BOUND {
+                elided.push(path);
+                continue;
+            }
+            held += size;
+            carried.insert(std::borrow::Cow::Borrowed(path), value);
         }
     }
     let mut frame = serde_json::to_string(&Frame {
@@ -247,10 +316,19 @@ pub fn distill(line: &str, election: &Election) -> Option<String> {
             sequence: event.sequence,
         },
         pairs,
+        carried,
+        elided,
     })
     .expect("the distillate renders");
     frame.push('\n');
     Some(frame)
+}
+
+/// **What one carried pair adds to a frame**: its key as the frame spells it,
+/// the colon, the value's raw spelling and one separating comma.
+fn carried_pair_size(path: &str, value: &RawValue) -> usize {
+    let key = serde_json::to_string(path).map_or(path.len() + 2, |spelled| spelled.len());
+    key + 1 + value.get().len() + 1
 }
 
 /// Walk a dotted key path through raw JSON, returning the raw text at the

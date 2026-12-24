@@ -158,9 +158,10 @@ pub use config::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, FIXED_TABLES,
     FixedColumn, FixedTable, LOOPS_LAID, MAX_DECODES, MAX_DECODES_DEFAULT, NamedAppend, NamedQuery,
     ParameterType, PartSpelling, QueryParameter, RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES,
-    SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND,
-    SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile, StateSchema, TableKey,
-    TablePart, approved_at_admitted, approved_by_admitted, fixed_table, is_identifier,
+    RULE_MATCH_BOUND, RuleCondition, RuleCopy, RuleValue, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND,
+    SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_RULE_BOUND,
+    SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SchemaFile, StateSchema, TRACE_KINDS, TableKey,
+    TablePart, TraceRule, approved_at_admitted, approved_by_admitted, fixed_table, is_identifier,
     loop_name_admitted, origin_admitted, part_spelling, schema_version_admitted, sha256_admitted,
     table_name_admitted, table_part, vocabulary_tables,
 };
