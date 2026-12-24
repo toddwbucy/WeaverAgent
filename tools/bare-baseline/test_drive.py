@@ -308,44 +308,76 @@ class Driver(unittest.TestCase):
         self.assertEqual([line["sent_sha256"] for line in lines],
                          [digest(text) for text in self.gate.seen])
 
-    def test_two_tasks_of_one_text_refuse_before_any_send(self):
-        # In one share, across shares, and with one of the two already done.
+    def same_text_warnings(self, said):
+        return [line.split(" send the same text")[0] for line in said.splitlines()
+                if " send the same text" in line]
+
+    def test_tasks_of_one_text_are_named_and_every_task_is_sent_and_answered(self):
+        texts = ["one", "same", "two", "same", "same", "pair", "pair"]
+        prompts = self.prompts([task(1, i, content=text) for i, text in enumerate(texts)]
+                               + [task(3, 9, content="one")])
+        self.stub(lambda text: answered(text, turn="t-%d" % len(self.gate.seen)))
+        status, lines, said = self.send(prompts)
+        self.assertEqual(status, 0, said)
+        self.assertEqual(self.gate.seen, texts)
+        self.assertEqual([line["task_id"] for line in lines], ["T/%d" % i for i in range(7)])
+        self.assertEqual([line["sent_sha256"] for line in lines], [digest(text) for text in texts])
+        self.assertEqual([(line["gate"]["run"], line["gate"]["turn"]) for line in lines],
+                         [("r-1", "t-%d" % n) for n in range(1, 8)])
+        # One line for each group, naming every task of it, and T/0 and T/2 in none.
+        self.assertEqual(self.same_text_warnings(said), ["send: warning: T/1 and T/3 and T/4",
+                                                         "send: warning: T/5 and T/6"])
+
+    def test_the_same_text_warning_comes_before_the_first_send(self):
+        prompts = self.prompts([task(1, 0, content="same"), task(1, 1, content="same")])
+        self.stub(lambda text: None)
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, lines, self.gate.seen), (1, [], ["same"]), said)
+        self.assertEqual(self.same_text_warnings(said), ["send: warning: T/0 and T/1"])
+
+    def test_the_same_text_warning_covers_every_share_and_the_done_tasks(self):
         prompts = self.prompts([task(1, 0), task(1, 1, content="same"), task(1, 2),
-                                task(1, 3, content="same"), task(1, 4, content="same"),
-                                task(3, 5, content="request 0\n```\nx\n```\n")])
+                                task(1, 3, content="same")])
         done = os.path.join(self.dir, "replies.c1.card0.jsonl")
         with open(done, "w", encoding="utf-8") as f:
-            f.write(json.dumps(card_line(1)) + "\n" + json.dumps(card_line(3)) + "\n")
+            f.write(json.dumps(card_line(1)) + "\n")
         self.stub()
-        for more in ((), ("--share", "0/2"), ("--share", "0/5"), ("--done", done)):
+        for more, sent in ((("--share", "0/2"), ["T/0", "T/2"]), (("--share", "3/4"), ["T/3"]),
+                           (("--done", done), ["T/0", "T/2", "T/3"])):
             status, lines, said = self.send(prompts, *more)
-            self.assertEqual((status, lines, self.gate.seen), (2, [], []), more)
-            self.assertIn("the same text", said)
-            self.assertIn("T/1 and T/3 and T/4", said)
-            self.assertNotIn("T/0", said)
-        # Another configuration's task of the same text is another run's.
-        status, lines, said = self.send(prompts, config="3")
-        self.assertEqual((status, len(lines)), (0, 1), said)
+            self.assertEqual((status, [line["task_id"] for line in lines]), (0, sent), said)
+            self.assertEqual(self.same_text_warnings(said), ["send: warning: T/1 and T/3"], more)
 
-    def test_a_task_written_unsent_has_a_null_digest_and_may_share_a_text(self):
+    def test_distinct_texts_warn_nothing(self):
+        # Another configuration's task of the same text is another run's.
+        prompts = self.prompts([task(1, 0), task(1, 1), task(3, 0)])
+        self.stub()
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, len(lines)), (0, 2), said)
+        self.assertNotIn("warning", said)
+
+    def test_a_task_written_unsent_has_a_null_digest_and_is_in_no_same_text_warning(self):
         prompts = self.prompts([task(1, 0, content="same"), task(1, 1, content="same", n_prompt=9000)])
         self.stub()
         status, lines, said = self.send(prompts)
         self.assertEqual(status, 0, said)
         self.assertEqual([(l["reason"], l["sent_sha256"]) for l in lines],
                          [(None, digest("same")), ("too_long", None)])
+        self.assertIsNone(lines[1]["gate"])
         self.assertEqual(self.gate.seen, ["same"])
+        self.assertNotIn("warning", said)
         # What the done lines say was sent holds, whatever this run's --context says.
         done = os.path.join(self.dir, "replies.c1.card0.jsonl")
         with open(done, "w", encoding="utf-8") as f:
             f.write("".join(json.dumps(line) + "\n" for line in lines))
         status, lines, said = self.send(prompts, "--done", done, "--context", "20000")
         self.assertEqual((status, lines), (0, []), said)
+        self.assertNotIn("warning", said)
         with open(done, "w", encoding="utf-8") as f:
             f.write(json.dumps(card_line(1, reason=None)) + "\n")
         status, lines, said = self.send(prompts, "--done", done)
-        self.assertEqual((status, lines), (2, []))
-        self.assertIn("T/0 and T/1", said)
+        self.assertEqual((status, len(lines)), (0, 1), said)
+        self.assertEqual(self.same_text_warnings(said), ["send: warning: T/0 and T/1"])
 
     def test_a_text_with_no_utf8_form_refuses_before_any_send(self):
         prompts = self.prompts([task(1, 0), task(1, 1, content="ab\ud83d")])

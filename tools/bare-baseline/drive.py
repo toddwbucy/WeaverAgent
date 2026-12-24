@@ -16,9 +16,10 @@ file, and a stopped run resumes by naming that file in `--done`. A done line mus
 this run's configuration and budget and its task's `prompt_sha256`, or nothing is sent.
 `--bound` holds the whole turn, from the connect to the answer's last byte.
 
-Each line carries `sent_sha256`, the sha256 of the text that was sent, so a reader of the
-trace can join a turn's `turn.started` to its task by the hash of its `request`. Two tasks
-of the configuration that would send the same text refuse the run before anything is sent.
+An answered line joins its turn in the agent's record by `gate.run` and `gate.turn`. Each
+line sent also carries `sent_sha256`, the sha256 of the text sent, which checks the join
+against the `request` of that turn's `turn.started`. Tasks of the configuration that send
+the same text are named on standard error before the first send, and the run goes on.
 
 The agent runs the bare loop (`docs/crates/weaver-harness/Loops/bare-loop.md`) with
 nothing seated, and its declaration's `max-tokens-per-turn` is `--budget`. The driver
@@ -190,15 +191,13 @@ def too_long(task, budget, context):
     return isinstance(n_prompt, int) and n_prompt + budget > context
 
 
-def check_texts_differ(tasks):
-    """Refuses two tasks that send the same text: a turn's `request` would name both."""
+def same_texts(tasks):
+    """The task ids of each group of two tasks or more that send one text, in file order.
+    Every text is hashed here, so one with no UTF-8 form refuses before the first send."""
     named = {}
     for task in tasks:
         named.setdefault(sent_digest(task), []).append(task["task_id"])
-    alike = [" and ".join(ids) for ids in named.values() if len(ids) > 1]
-    if alike:
-        raise Usage("tasks that send the same text, so that no reader of the trace could "
-                    "tell their turns apart: %s" % "; ".join(alike))
+    return [ids for ids in named.values() if len(ids) > 1]
 
 
 def check_sent(path, task, line):
@@ -212,6 +211,13 @@ def check_sent(path, task, line):
         raise Usage("%s: %s carries sent_sha256 %r, and the prompts file's text gives %r"
                     % (path, task["task_id"], line["sent_sha256"], expected))
     return True
+
+
+def say_same_texts(groups):
+    for ids in groups:
+        print("send: warning: %s send the same text: an answered line still joins its turn by "
+              "gate.run and gate.turn, but a turn of theirs that no line names by these cannot "
+              "be told apart by its text" % " and ".join(ids), file=sys.stderr)
 
 
 def say_undigested(command, count):
@@ -456,8 +462,9 @@ def send(args):
                             % (path, task, line.get("prompt_sha256"), expected))
             undigested += not check_sent(path, named_tasks[task], line)
             done[task] = line.get("reason") != "too_long"
-    # Over every share's tasks, the done ones among them: one run's turns are read together.
-    check_texts_differ([task for task in tasks
+    # Over every share's tasks, the done ones among them, so a resume names a group that an
+    # earlier send began.
+    alike = same_texts([task for task in tasks
                         if done.get(task["task_id"], not too_long(task, budget, context))])
     requests = []
     for task in mine:
@@ -476,6 +483,7 @@ def send(args):
           % (config, share, len(mine), len(mine) - len(requests), len(requests), bound),
           file=sys.stderr)
     say_undigested("send", undigested)
+    say_same_texts(alike)
     for task, line in requests:
         if line is None:
             emit(unsent(task, "too_long", card, budget, config))
