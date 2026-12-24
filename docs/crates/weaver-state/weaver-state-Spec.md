@@ -1540,11 +1540,12 @@ the `preload_door` suite beside the room's own unit tests.
   declares no index, each perturbed by admitting it.
 - A `MATCH` expression the module cannot read answers `engine`, per section 4, and the
   next query answers: an unbalanced quote, a lone `AND`, an empty text and a column
-  the index does not hold. A `MATCH` parameter holding `x' OR 1=1 --` answers `engine`,
-  perturbed by substituting the value into the statement's text, and it answers every
-  row. A search's answer is cut at the bound at the exact byte: rows that bring the
-  answer to 65280 bytes answer `more` false, and one byte more leaves the last row out
-  with `more` true, under the perturbations of the bound's own entries above. A query
+  the index does not hold. A `MATCH` parameter holding `x' UNION SELECT title FROM docs
+  --` answers `engine`, perturbed by substituting the value into the statement's text,
+  and it answers every title. A search's answer is cut at the bound at the exact
+  byte: rows that bring the answer to 65280 bytes answer `more` false, and one byte
+  more leaves the last row out with `more` true, under the perturbations of the
+  bound's own entries above. A query
   selecting `rank` answers `value-type`. A search over 5,000 rows asked with its bound
   passed answers `interrupted`, perturbed by registering no handler.
 - A search index is rebuilt at an adoption, per section 3: a save point of a store
