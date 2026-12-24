@@ -174,10 +174,10 @@ earlier wording sent the values in the declaration at admit, because the
 engine built its sampler once at session open, and both engines build it
 per generation. **The delta's text from outside the model is plain text**, a tool
 result's content first of all, per `weaver-spu-Spec` section 5 on the operator's
-approval of 2026-12-24: a marker spelled in it reaches the model as ordinary tokens, and
-the rendered string returns with the spelling unchanged. The harness sends the content
-as it has it and escapes nothing. The SPU appends the delta at the resident end and
-generates, **and the exchange streams as it does**, per
+approval of 2026-12-24 and within the limits that section states: a marker spelled in it
+reaches the model as ordinary tokens, and the rendered string returns with the spelling
+unchanged. The harness sends the content as it has it and escapes nothing. The SPU
+appends the delta at the resident end and generates, **and the exchange streams as it does**, per
 the operator's ruling of 2026-08-11: each token crosses as it is drawn,
 an intermediate message carrying the token's identifier and its rendered
 piece, any number of them and possibly none, ordered, and none closing
