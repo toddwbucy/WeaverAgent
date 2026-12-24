@@ -760,3 +760,43 @@ fn the_worst_captures_answer_with_their_account_and_after_the_upgrade() {
         })
     );
 }
+
+/// **A text past the room is never answered** (`weaver-gate-Spec` section
+/// 8). [`joined`] holds every capture within the room, so no command reaches
+/// this judgment and it is driven here with texts no cut makes: one byte
+/// past the room, and one whose raw length is inside it and whose rendering
+/// is not. A text of exactly the room is answered as it stands.
+///
+/// Perturbations: answer the result, or the partial, unjudged, or judge the
+/// raw length, and this fails.
+#[test]
+fn a_text_past_the_room_is_never_answered() {
+    let exact = "x".repeat(fit::ROOM);
+    assert_eq!(
+        result_answer(exact.clone()).expect("the room itself fits"),
+        exact
+    );
+    let ShellEnd::Killed { partial, .. } = killed_answer(exact.clone(), KillCause::Clock) else {
+        panic!("a kill answers");
+    };
+    assert_eq!(partial, Some(exact));
+    for past in ["x".repeat(fit::ROOM + 1), "\n".repeat(fit::ROOM / 2 + 1)] {
+        let end = result_answer(past.clone()).expect_err("past the room is no result");
+        let ShellEnd::Errored { detail } = &end else {
+            panic!("the machinery's word: {end:?}");
+        };
+        assert_eq!(detail, CUT_PAST_ROOM);
+        assert_sends(&end.into_outcome());
+        let end = killed_answer(past, KillCause::Unload);
+        let ShellEnd::Killed { partial, by } = &end else {
+            panic!("a kill keeps its case: {end:?}");
+        };
+        assert_eq!(*by, KillCause::Unload, "and its cause");
+        assert_eq!(partial.as_deref(), Some(&*format!("[{CUT_PAST_ROOM}]")));
+        assert_sends(&end.into_outcome());
+    }
+    let ShellEnd::Killed { partial, .. } = killed_answer(String::new(), KillCause::Clock) else {
+        panic!("a kill answers");
+    };
+    assert_eq!(partial, None, "no output is no partial");
+}
