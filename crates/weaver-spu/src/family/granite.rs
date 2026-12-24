@@ -45,11 +45,12 @@
 //! its name and values and not its spacing, so a call the model wrote in
 //! other white space than the template's is rebuilt in the template's.
 //!
-//! **A tool result's content is written as it stands**, as the template
-//! writes it. The rendered string is tokenized whole with its markers
-//! recognized, so a result that holds a turn marker is read as one, as any
-//! family's text is. Spec section 5.1 names it and section 12 holds the
-//! election.
+//! **A tool result's content is written as it stands and tokenized as plain
+//! text**, per Spec section 5. The text is the template's rendering, byte for
+//! byte, and the renderer marks the content as outside text, so a turn marker
+//! or a `</tool_response>` that a tool's output spells ends nothing. A user's
+//! text and a system message in a delta are outside text as well, and the
+//! assistant's own turn is not.
 //!
 //! **Two forms of the pinned template are still not built**, and the tests
 //! pin each against the template's own words:
@@ -76,8 +77,8 @@ use weaver_traits::ToolCall;
 use weaver_types::ToolName;
 
 use super::{
-    ContentBlock, Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal, Role,
-    common_role_name, lookup, render_each, render_template, scan,
+    ContentBlock, Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal,
+    Rendered, Role, common_role_name, lookup, render_each, render_template, scan,
 };
 
 /// The Hugging Face revision whose `chat_template.jinja` the goldens render.
@@ -288,20 +289,24 @@ impl Granite {
 
     /// A tool-result message as the template's user turn, per Spec section
     /// 5.1: each result between the response markers, on lines of its own.
-    /// A message holding no result, or any other block, refuses.
-    fn render_results(message: &Message) -> Result<String, RenderRefusal> {
+    /// The brackets are the template's and the content between them is outside
+    /// text, per Spec section 5. A message holding no result, or any other
+    /// block, refuses.
+    fn render_results(message: &Message) -> Result<Rendered, RenderRefusal> {
         if message.content.is_empty() {
             return Err(RenderRefusal::MalformedForFamily);
         }
-        let mut body = String::new();
+        let mut body = Rendered::default();
         for block in &message.content {
             let ContentBlock::ToolResult(result) = block else {
                 return Err(RenderRefusal::MalformedForFamily);
             };
-            body.push_str(&format!(
-                "{RESPONSE_OPEN}\n{}\n{RESPONSE_CLOSE}\n",
-                result.content
-            ));
+            body.push_own(RESPONSE_OPEN);
+            body.push_own("\n");
+            body.push_outside(&result.content);
+            body.push_own("\n");
+            body.push_own(RESPONSE_CLOSE);
+            body.push_own("\n");
         }
         Ok(render_template(TEMPLATE, "user", &body))
     }
@@ -375,7 +380,7 @@ fn value_at(text: &str) -> Option<(serde_json::Value, &str)> {
 
 impl Family for Granite {
     fn render_identity(&self, messages: &[Message]) -> Result<String, RenderRefusal> {
-        render_each(self, messages)
+        render_each(self, messages).map(Rendered::into_text)
     }
 
     /// **The turn's blocks in order, with nothing added between them**, per
@@ -392,23 +397,27 @@ impl Family for Granite {
     /// the turn's own blocks, unchanged and untrimmed. The condition is the
     /// role alone: text that quotes a thought marker followed the opener as
     /// well.
-    fn render_delta(&self, message: &Message) -> Result<String, RenderRefusal> {
+    ///
+    /// **The assistant's turn is the model's and every other turn's text is
+    /// from outside it**, per Spec section 5.
+    fn render_delta(&self, message: &Message) -> Result<Rendered, RenderRefusal> {
         if message.role == Role::ToolResult {
             return Self::render_results(message);
         }
         let assistant = message.role == Role::Assistant;
-        let mut body = String::new();
+        let mut body = Rendered::default();
         if assistant {
-            body.push_str(THINK_OPEN);
-            body.push_str(THINK_CLOSE);
+            body.push_own(THINK_OPEN);
+            body.push_own(THINK_CLOSE);
         }
         for block in &message.content {
             match block {
-                ContentBlock::Text { text } => body.push_str(text),
+                ContentBlock::Text { text } if assistant => body.push_own(text),
+                ContentBlock::Text { text } => body.push_outside(text),
                 ContentBlock::ToolCall(call) if assistant => {
-                    body.push_str(&Self::render_call(call)?)
+                    body.push_own(&Self::render_call(call)?)
                 }
-                ContentBlock::UnrecoveredCall { fragment } if assistant => body.push_str(fragment),
+                ContentBlock::UnrecoveredCall { fragment } if assistant => body.push_own(fragment),
                 _ => return Err(RenderRefusal::MalformedForFamily),
             }
         }

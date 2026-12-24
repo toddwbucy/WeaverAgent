@@ -1,10 +1,28 @@
 use super::*;
 use crate::decoder::backend::FlushMechanism;
-use crate::family::{
-    Content, ContentBlock, Reason, Role, render_generation, render_template, select,
-};
+use crate::family::{Content, ContentBlock, Reason, Role, select};
 use weaver_traits::{ToolCall, ToolResultBlock};
 use weaver_types::ToolName;
+
+/// These tests compare the text the record carries, so a render is read as its
+/// text here.
+fn render_generation(
+    family: &dyn Family,
+    delta: &[Message],
+    tool_schemas: &[String],
+    generation_opener: &str,
+) -> Result<String, RenderRefusal> {
+    crate::family::render_generation(family, delta, tool_schemas, generation_opener)
+        .map(Rendered::into_text)
+}
+
+fn render_template(template: &str, role: &str, message: &str) -> String {
+    crate::family::render_template(template, role, &Rendered::own(message)).into_text()
+}
+
+fn render_delta(message: &Message) -> Result<String, RenderRefusal> {
+    renderer().render_delta(message).map(Rendered::into_text)
+}
 
 fn message(role: Role, content: &str) -> Message {
     Message {
@@ -209,14 +227,10 @@ fn an_assistant_turn_carries_the_openers_empty_thought() {
     assert_eq!(renderer().render_identity(&messages).unwrap(), expected);
 
     let live = format!("{GENERATION_OPENER}Answer.{}", TURN_CLOSE);
-    let rebuilt = renderer()
-        .render_delta(&message(Role::Assistant, "Answer."))
-        .unwrap();
+    let rebuilt = render_delta(&message(Role::Assistant, "Answer.")).unwrap();
     assert!(rebuilt.starts_with(&live), "{rebuilt:?} against {live:?}");
 
-    let spaced = renderer()
-        .render_delta(&message(Role::Assistant, " Answer.\n"))
-        .unwrap();
+    let spaced = render_delta(&message(Role::Assistant, " Answer.\n")).unwrap();
     assert_eq!(
         spaced,
         render_template(
@@ -228,9 +242,7 @@ fn an_assistant_turn_carries_the_openers_empty_thought() {
 
     for already in ["<think>x</think>Answer.", "</think>Answer.", "<think>x"] {
         assert_eq!(
-            renderer()
-                .render_delta(&message(Role::Assistant, already))
-                .unwrap(),
+            render_delta(&message(Role::Assistant, already)).unwrap(),
             render_template(
                 TEMPLATE,
                 "assistant",
@@ -253,9 +265,7 @@ fn an_assistant_turn_carries_the_openers_empty_thought() {
 fn a_quoted_marker_keeps_the_turns_prefix() {
     let quoted = "Write the tag </think> as text, then <think> too.";
     let live = format!("{GENERATION_OPENER}{quoted}{}", TURN_CLOSE);
-    let rebuilt = renderer()
-        .render_delta(&message(Role::Assistant, quoted))
-        .unwrap();
+    let rebuilt = render_delta(&message(Role::Assistant, quoted)).unwrap();
     assert!(rebuilt.starts_with(&live), "{rebuilt:?} against {live:?}");
 }
 
@@ -501,7 +511,7 @@ fn limit_a_calls_own_white_space_is_not_kept() {
         role: Role::Assistant,
         content: blocks_of(&parsed),
     };
-    let rebuilt = renderer().render_delta(&turn).unwrap();
+    let rebuilt = render_delta(&turn).unwrap();
     let live = format!("{GENERATION_OPENER}Look.{compact}{TURN_CLOSE}\n");
     assert_ne!(rebuilt, live);
     assert_eq!(
@@ -527,7 +537,7 @@ fn parameters_keep_the_models_order() {
         content: blocks_of(&parsed),
     };
     assert_eq!(
-        renderer().render_delta(&turn).unwrap(),
+        render_delta(&turn).unwrap(),
         render_template(
             TEMPLATE,
             "assistant",
@@ -542,10 +552,7 @@ fn parameters_keep_the_models_order() {
             " { \"zeta\" : \"1\" ,\n \"alpha\":\"2\", \"mid\" : \"3\" } ",
         )],
     };
-    assert_eq!(
-        renderer().render_delta(&spaced).unwrap(),
-        renderer().render_delta(&turn).unwrap()
-    );
+    assert_eq!(render_delta(&spaced).unwrap(), render_delta(&turn).unwrap());
 }
 
 /// **A call the generation left open is `unclosed`**, per Spec section 5: the
@@ -765,7 +772,7 @@ fn a_recovered_call_renders_back_as_the_model_wrote_it() {
         content: blocks_of(&parsed),
     };
     assert_eq!(
-        renderer().render_delta(&turn).unwrap(),
+        render_delta(&turn).unwrap(),
         format!("{GENERATION_OPENER}{emission}{TURN_CLOSE}\n")
     );
 }
@@ -783,29 +790,26 @@ fn a_tool_result_renders_as_the_templates_user_turn() {
     let (messages, expected) = golden("tool_result");
     assert_eq!(rendered(&messages).unwrap(), expected);
     assert_eq!(
-        renderer().render_delta(&result("Result.")).unwrap(),
+        render_delta(&result("Result.")).unwrap(),
         "<|im_start|>user\n<tool_response>\nResult.\n</tool_response>\n<|im_end|>\n"
     );
 
     assert_eq!(
-        renderer().render_delta(&message(Role::ToolResult, "Result.")),
+        render_delta(&message(Role::ToolResult, "Result.")),
         Err(RenderRefusal::MalformedForFamily)
     );
     let empty = Message {
         role: Role::ToolResult,
         content: Vec::new(),
     };
-    assert_eq!(
-        renderer().render_delta(&empty),
-        Err(RenderRefusal::MalformedForFamily)
-    );
+    assert_eq!(render_delta(&empty), Err(RenderRefusal::MalformedForFamily));
     for role in [Role::Assistant, Role::User, Role::System] {
         let misplaced = Message {
             role,
             content: result("Result.").content,
         };
         assert_eq!(
-            renderer().render_delta(&misplaced),
+            render_delta(&misplaced),
             Err(RenderRefusal::MalformedForFamily)
         );
     }
@@ -836,7 +840,7 @@ fn adjacent_tool_results_fold_into_one_turn() {
 
     let each: String = round
         .iter()
-        .map(|message| renderer().render_delta(message).unwrap())
+        .map(|message| render_delta(message).unwrap())
         .collect();
     assert_eq!(each.matches(TURN_OPEN).count(), 2);
     let apart = [result("A"), message(Role::User, "U"), result("B")];
@@ -858,7 +862,7 @@ fn a_call_the_form_cannot_carry_refuses() {
     };
     for role in [Role::User, Role::System] {
         assert_eq!(
-            renderer().render_delta(&turn(role, "sh", "{\"command\":\"ls\"}")),
+            render_delta(&turn(role, "sh", "{\"command\":\"ls\"}")),
             Err(RenderRefusal::MalformedForFamily)
         );
     }
@@ -881,7 +885,7 @@ fn a_call_the_form_cannot_carry_refuses() {
         ("sh", "{\"command\":[\"</parameter>\"]}"),
     ] {
         assert_eq!(
-            renderer().render_delta(&turn(Role::Assistant, name, arguments)),
+            render_delta(&turn(Role::Assistant, name, arguments)),
             Err(RenderRefusal::MalformedForFamily),
             "{name:?} {arguments:?}"
         );
@@ -893,7 +897,7 @@ fn a_call_the_form_cannot_carry_refuses() {
         "{\"count\":5,\"nested\":{\"b\":[1,\"x\"]},\"flag\":true,\"text\":\"t\"}",
     );
     assert_eq!(
-        renderer().render_delta(&typed).unwrap(),
+        render_delta(&typed).unwrap(),
         render_template(
             TEMPLATE,
             "assistant",

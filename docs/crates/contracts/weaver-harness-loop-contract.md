@@ -184,7 +184,13 @@ relay reads the delta itself. A delta is a list of at least one message. Each me
 an object of exactly `role` and `content`. `role` is `"system"` or `"user"`. `content` is
 a list of at least one block, and each block is an object of exactly `type`, which is
 `"text"`, and `text`, a string. **An empty `text` is legal**, since the turn's text may be
-empty and a loop may send it unchanged. Each of these is a break where it fails:
+empty and a loop may send it unchanged. **A `text` is read as text**: a special token of
+the model's vocabulary spelled in it, under either role, reaches the model as plain text
+(`weaver-spu-Spec` section 5), so no text ends its own turn or opens another, and a loop
+writes no framing of the model's. **The rule does not cover a tag the vocabulary
+declares no token for**, such as `<tool_response>` under some vocabularies: that tag is
+ordinary text wherever it stands, and a loop that frames a tool's words or a state row
+by such a tag cannot rely on it to hold. Each of these is a break where it fails:
 
 - an empty delta, or a delta that is not a list.
 - a message with a member other than `role` and `content`, or missing one.
@@ -1164,6 +1170,18 @@ end. The points below are what that fixture's inputs reach, and every fixed sent
 `state-management-spec-15` VB-LOOP: the nine stages of that Spec, composed from version
 6's asks (section 2.5). Version 6's code act writes it, and no install lays it. It is a
 worked example an operator may lay, change or ignore.
+
+**The library's third loop is the bare loop, `bare.py`**, the workflow document
+`Loops/bare-loop.md`: a baseline with nothing added. Each pass asks `seated`, then
+`flush` with `keep` 0, then one decode through `board.turn`, with the load's sampling
+and adapter at the declared scale. Its delta is the request as one `user` message, led
+by a `system` message of empty text where nothing is seated, which matches a stock
+server's prompt for the Granite family and is not claimed for another (`bare-loop.md`
+2.04). A flush answered `null`,
+one whose `resident_after` passes its `resident_before`, one that leaves an unseeded
+context with a `resident_after` other than 0, and one that leaves a seated context with
+0, each refuses the pass. No install lays it. `crates/weaver-harness/tests/recorded_loops.rs` holds it
+to its cases, written in the test.
 
 **The library speaks version 5.** The board, `loop-runner/weaver_board.py`, which every
 loop of the library imports, holds the version the runner's `hello` names, sends

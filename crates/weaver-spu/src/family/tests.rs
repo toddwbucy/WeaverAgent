@@ -1,5 +1,15 @@
 use super::*;
 
+/// A render's text, which is what the record carries. Which of its bytes are
+/// outside text is `rendered/tests.rs`'s to read.
+fn render_each(family: &dyn Family, messages: &[Message]) -> Result<String, RenderRefusal> {
+    super::render_each(family, messages).map(Rendered::into_text)
+}
+
+fn render_template(template: &str, role: &str, message: &str) -> String {
+    super::render_template(template, role, &Rendered::own(message)).into_text()
+}
+
 /// **A family the binary does not carry is refused, and the refusal names
 /// the family.** What this test reads is the name, not the load's outcome,
 /// so a refusal arriving on some other ground does not satisfy it.
@@ -311,6 +321,7 @@ fn qwen2_renders_the_tool_bracket() {
     };
     let rendered = qwen2::renderer()
         .render_delta(&assistant)
+        .map(Rendered::into_text)
         .expect("the call renders");
     assert!(
         rendered.contains(qwen2::CALL_OPEN) && rendered.contains(qwen2::CALL_CLOSE),
@@ -334,6 +345,7 @@ fn qwen2_renders_the_tool_bracket() {
     };
     let rendered = qwen2::renderer()
         .render_delta(&result)
+        .map(Rendered::into_text)
         .expect("the result renders");
     assert!(
         rendered.starts_with("<|im_start|>user\n"),
@@ -353,7 +365,10 @@ fn qwen2_renders_the_tool_bracket() {
         })],
     };
     assert!(
-        qwen2::renderer().render_delta(&misplaced).is_err(),
+        qwen2::renderer()
+            .render_delta(&misplaced)
+            .map(Rendered::into_text)
+            .is_err(),
         "a result in the wrong role refuses"
     );
 }
@@ -712,7 +727,7 @@ fn a_leading_system_message_folds_into_the_first_user_turn() {
     assert_eq!(folded.len(), 1, "two messages became one user turn");
     assert_eq!(folded[0].role, Role::User);
     assert_eq!(
-        text_content(&folded[0]).expect("text"),
+        text_content(&folded[0]).expect("text").text(),
         "You are Karl.\n\nhello"
     );
 }
@@ -815,6 +830,7 @@ fn every_conversational_family_renders_the_roles_a_loop_emits() {
             let message = said(role.clone(), "x");
             family
                 .render_delta(&message)
+                .map(Rendered::into_text)
                 .unwrap_or_else(|e| panic!("{name} refused {role:?} as a delta: {e:?}"));
         }
         // And the same roles as a seated prefix, which takes the fold.
@@ -938,7 +954,10 @@ fn a_system_message_alone_becomes_its_own_user_turn() {
         fold_system_into_first_user(&[said(Role::System, "You are Karl.")]).expect("renderable");
     assert_eq!(folded.len(), 1);
     assert_eq!(folded[0].role, Role::User);
-    assert_eq!(text_content(&folded[0]).expect("text"), "You are Karl.");
+    assert_eq!(
+        text_content(&folded[0]).expect("text").text(),
+        "You are Karl."
+    );
 }
 
 /// Several system messages accumulate rather than the last winning, an
@@ -952,7 +971,10 @@ fn consecutive_system_messages_accumulate() {
     ])
     .expect("renderable");
     assert_eq!(folded.len(), 1);
-    assert_eq!(text_content(&folded[0]).expect("text"), "one\n\ntwo\n\nask");
+    assert_eq!(
+        text_content(&folded[0]).expect("text").text(),
+        "one\n\ntwo\n\nask"
+    );
 }
 
 /// **A declaration that never used a system role renders as before**, so
@@ -1275,16 +1297,24 @@ fn an_unrecovered_call_block_renders_back_as_written() {
             },
         ],
     };
-    let rendered = qwen2::Qwen2.render_delta(&assistant).expect("renders");
+    let rendered = qwen2::Qwen2
+        .render_delta(&assistant)
+        .map(Rendered::into_text)
+        .expect("renders");
     assert!(rendered.contains(&format!("ok {fragment}")), "{rendered}");
     let user = weaver_traits::Message {
         role: Role::User,
         content: assistant.content.clone(),
     };
-    assert!(qwen2::Qwen2.render_delta(&user).is_err());
+    assert!(
+        qwen2::Qwen2
+            .render_delta(&user)
+            .map(Rendered::into_text)
+            .is_err()
+    );
 
     let shared = text_content(&assistant).expect("the shared kernel renders it");
-    assert_eq!(shared, format!("ok {fragment}"));
+    assert_eq!(shared.text(), format!("ok {fragment}"));
     assert!(text_content(&user).is_err());
 }
 

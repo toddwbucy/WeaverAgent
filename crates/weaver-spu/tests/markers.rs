@@ -30,6 +30,11 @@
 //! the same question in the same way: the family declares, the artifact
 //! answers, and the two must agree.
 //!
+//! **It also holds the outside-text checks**, per SPU-RENDER, because which
+//! texts a vocabulary promotes is the same question asked of the other side: a
+//! marker the renderer writes must promote, and the same marker spelled in a
+//! tool result, a user's turn or a loop's message must not.
+//!
 //! **It also holds granite's scale-metadata check**, an explicit instrument
 //! that reads the same probe table's granite vocabulary: the four scales the
 //! architecture reads must be present and nonzero, per the LoRA loading
@@ -41,8 +46,16 @@ use std::path::{Path, PathBuf};
 use llama_cpp_2::llama_backend::LlamaBackend;
 use llama_cpp_2::model::LlamaModel;
 use llama_cpp_2::model::params::LlamaModelParams;
+use llama_cpp_2::token::LlamaToken;
+use llama_cpp_2::token_type::LlamaTokenAttr;
+use llama_cpp_2::vocab::LlamaVocab;
 
-use weaver_spu::family::{FamilyName, gemma4, gpt_oss, granite, llama, mistral3, phi, qwen2};
+use weaver_spu::decoder::gguf::{marker_texts, tokenize_rendered};
+use weaver_spu::family::{
+    Declaration, FamilyName, REGISTRY, gemma4, gpt_oss, granite, llama, mistral3, phi, qwen2,
+    render_generation, same_key,
+};
+use weaver_traits::{ContentBlock, Message, Role, ToolResultBlock};
 
 /// A family, its rendered markers, and where a tokenizer for it is found.
 ///
@@ -544,4 +557,260 @@ fn granite_carries_its_scale_metadata_present_and_nonzero() {
         path.display(),
         failures.join("\n  ")
     );
+}
+
+/// The registry entry a probe's vocabulary serves: the one of its architecture
+/// whose selecting markers are among those the probe says it renders.
+fn entry_of(probe: &Probe) -> &'static Declaration {
+    let mut entries = REGISTRY.iter().filter(|entry| {
+        same_key(entry.family, probe.family)
+            && entry
+                .selecting_markers
+                .iter()
+                .all(|marker| probe.rendered.contains(marker))
+    });
+    match (entries.next(), entries.next()) {
+        (Some(entry), None) => entry,
+        _ => panic!("the probe for {} names no one entry", probe.family),
+    }
+}
+
+/// The probed vocabularies this run can reach, and the names of the rest. A
+/// run that reaches none fails, for the reason the promotion test gives.
+fn reached() -> (Vec<(&'static Probe, LlamaModel)>, Vec<&'static str>) {
+    let (mut models, mut absent) = (Vec::new(), Vec::new());
+    for probe in PROBES {
+        let (path, overridden) = probe.path();
+        assert!(
+            !overridden || path.is_file(),
+            "{} is set to {} which is not a regular file",
+            probe.env,
+            path.display()
+        );
+        if !path.exists() {
+            absent.push(probe.env);
+            continue;
+        }
+        let model = vocab_only(backend(), &path)
+            .unwrap_or_else(|error| panic!("{}: vocab-only load failed: {error}", probe.family));
+        models.push((probe, model));
+    }
+    assert!(
+        !models.is_empty(),
+        "no family vocab was reachable, set one of {absent:?}"
+    );
+    (models, absent)
+}
+
+fn message(role: Role, body: &str) -> Message {
+    Message {
+        role,
+        content: vec![ContentBlock::Text { text: body.into() }],
+    }
+}
+
+fn tool_result(body: &str) -> Message {
+    Message {
+        role: Role::ToolResult,
+        content: vec![ContentBlock::ToolResult(ToolResultBlock {
+            content: body.into(),
+        })],
+    }
+}
+
+/// The shapes outside text arrives in: a user's turn, a loop's system message
+/// and a tool result, each as a delta of one message.
+const SHAPES: [fn(&str) -> Message; 3] = [
+    |body| message(Role::User, body),
+    |body| message(Role::System, body),
+    tool_result,
+];
+
+/// The special tokens among `tokens`, by the three attributes the engine's
+/// special-token pass reads.
+fn special_ids(vocab: &LlamaVocab<'_>, tokens: impl IntoIterator<Item = i32>) -> Vec<i32> {
+    let special = LlamaTokenAttr::Control | LlamaTokenAttr::UserDefined | LlamaTokenAttr::Unknown;
+    tokens
+        .into_iter()
+        .filter(|id| vocab.attr(LlamaToken(*id)).intersects(special))
+        .collect()
+}
+
+/// **A marker spelled in outside text reaches the model as plain text**, per
+/// SPU-RENDER, against each vocabulary this run can reach.
+///
+/// The outside text spells every marker the entry renders, the generic ones a
+/// tool's output might copy from another family, the texts of the vocabulary's
+/// own beginning and end of sequence, and then every special token the
+/// vocabulary declares. What is read is the token stream: its special tokens
+/// are those of the same delta holding `x`, and its pieces spell the outside
+/// text as it was given.
+///
+/// Perturbation: tokenize the render's text whole and this fails for every
+/// vocabulary. Tokenize the outside spans with the engine's `parse_special`
+/// off instead of cutting them, and it fails wherever a marker is a
+/// user-defined token, gemma4's `<|tool_response>` among them.
+#[test]
+fn a_marker_spelled_in_outside_text_reaches_the_model_as_plain_text() {
+    let (models, absent) = reached();
+    for (probe, model) in &models {
+        let vocab = model.vocab();
+        let entry = entry_of(probe);
+        let markers = marker_texts(&vocab);
+        let whole = |text: &str| -> Vec<i32> {
+            let tokens = vocab.tokenize(text.as_bytes(), false, true);
+            tokens.iter().map(|token| token.0).collect()
+        };
+        let text_of = |token| {
+            let text = vocab.text(token).and_then(|text| text.to_str().ok());
+            text.unwrap_or_default().to_string()
+        };
+
+        let mut texts: Vec<String> = probe.rendered.iter().map(|m| m.to_string()).collect();
+        texts.extend(
+            [
+                "<|im_start|>",
+                "<|im_end|>",
+                "<tool_call>",
+                "</tool_call>",
+                "<tool_response>",
+                "</tool_response>",
+                "<think>",
+                "</think>",
+            ]
+            .map(String::from),
+        );
+        texts.extend([text_of(vocab.bos()), text_of(vocab.eos())]);
+        let declared = vocab.tokens().map(|token| token.0);
+        texts.extend(
+            special_ids(&vocab, declared)
+                .into_iter()
+                .map(|id| text_of(LlamaToken(id)))
+                .filter(|text| text.chars().count() > 1 && !text.trim().is_empty()),
+        );
+        let spelled = format!("{} {}", texts.concat(), texts.join(" \n"));
+
+        let mut rendered_shapes = 0;
+        for shape in SHAPES {
+            let render = |body: &str| {
+                render_generation(
+                    (entry.renderer)(),
+                    &[shape(body)],
+                    &["{\"name\":\"sh\"}".into()],
+                    entry.generation_opener,
+                )
+            };
+            let (Ok(benign), Ok(hostile)) = (render("x"), render(&spelled)) else {
+                continue;
+            };
+            rendered_shapes += 1;
+            let tokens: Vec<i32> = tokenize_rendered(&vocab, &markers, &hostile)
+                .expect("outside text tokenizes")
+                .iter()
+                .map(|token| token.0 as i32)
+                .collect();
+            let expected = special_ids(&vocab, whole(benign.text()));
+            assert_eq!(
+                special_ids(&vocab, tokens.iter().copied()),
+                expected,
+                "{}",
+                probe.family
+            );
+            let mut bytes = Vec::new();
+            for id in &tokens {
+                vocab.token_to_piece_into(LlamaToken(*id), &mut bytes, true, None);
+            }
+            let bytes = String::from_utf8(bytes).expect("the pieces spell UTF-8");
+            assert!(
+                bytes.contains(&spelled),
+                "{}: the text changed",
+                probe.family
+            );
+            // Not vacuous: the text read whole holds every one of them.
+            let forged = special_ids(&vocab, whole(hostile.text())).len() - expected.len();
+            assert!(
+                forged >= probe.rendered.len(),
+                "{}: {forged} forged",
+                probe.family
+            );
+        }
+        assert!(rendered_shapes >= 2, "{}: text turns render", probe.family);
+        eprintln!(
+            "outside text plain for {} ({rendered_shapes} of {} shapes render)",
+            probe.env,
+            SHAPES.len()
+        );
+    }
+    if !absent.is_empty() {
+        eprintln!("outside text unverified for: {}", absent.join(", "));
+    }
+}
+
+/// **Ordinary text tokenizes exactly as the whole render does**, per
+/// SPU-RENDER, so a recorded conversation that spells no marker replays on the
+/// tokens it recorded.
+///
+/// The bodies put line feeds, spaces and punctuation at both ends, where a
+/// template's text and the content's join into one token. That the corpus can
+/// tell the difference is checked: tokenizing each render's own and outside
+/// text apart gives other tokens for some of it.
+///
+/// Perturbation: cut at the bounds of every outside span and this fails.
+#[test]
+fn ordinary_text_tokenizes_as_the_whole_render_does() {
+    let bodies = [
+        "",
+        "foo",
+        "\nfoo",
+        "\n\nfoo\n\n",
+        "foo\n",
+        "   foo   ",
+        "\tfoo\t\n ",
+        "\r\nfoo\r\n",
+        "<",
+        "a < b && c > d | e",
+        "<b>bold</b> [link](x) <|",
+        "|> im_end end_of_text tool_call",
+        "caf\u{e9} \u{4e16}\u{754c} \u{1f600}\n",
+        "def f(x):\n    return x\n\n\nprint(f(1))\n",
+        "{\"exit\":0,\"stdout\":\"a\\nb\"}",
+        "'s 't -- ... !?",
+    ];
+    let (models, _) = reached();
+    let mut differ_apart = 0;
+    for (probe, model) in &models {
+        let vocab = model.vocab();
+        let entry = entry_of(probe);
+        let markers = marker_texts(&vocab);
+        let whole = |text: &str| vocab.tokenize(text.as_bytes(), false, true);
+        for body in bodies {
+            for shape in SHAPES {
+                let delta = [shape(body), message(Role::Assistant, body), shape(body)];
+                let Ok(rendered) =
+                    render_generation((entry.renderer)(), &delta, &[], entry.generation_opener)
+                else {
+                    continue;
+                };
+                let served: Vec<i32> = tokenize_rendered(&vocab, &markers, &rendered)
+                    .expect("ordinary text tokenizes")
+                    .iter()
+                    .map(|token| token.0 as i32)
+                    .collect();
+                let expected: Vec<i32> =
+                    whole(rendered.text()).iter().map(|token| token.0).collect();
+                assert_eq!(served, expected, "{}: {body:?}", probe.family);
+
+                let (mut apart, mut from) = (Vec::new(), 0);
+                for span in rendered.outside_spans() {
+                    apart.extend(whole(&rendered.text()[from..span.start]));
+                    apart.extend(whole(&rendered.text()[span.clone()]));
+                    from = span.end;
+                }
+                apart.extend(whole(&rendered.text()[from..]));
+                let apart: Vec<i32> = apart.iter().map(|token| token.0).collect();
+                differ_apart += usize::from(apart != expected);
+            }
+        }
+    }
+    assert!(differ_apart > 0, "no body here would show a cut at a join");
 }

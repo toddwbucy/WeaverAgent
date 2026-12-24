@@ -51,7 +51,7 @@ bad() { N=$((N + 1)); FAILS=$((FAILS + 1)); printf 'FAIL  %s\n' "$*"; }
 # ---------------------------------------------------------------- stand-ins
 B=$S/bin A=$S/asroot G=$S/guard; mkdir -p "$B" "$A" "$G" "$S/out"
 for n in stat rpm systemctl journalctl auditctl sshd ssh-keygen nmcli getenforce passwd chage nft restorecon modinfo nvidia-smi mokutil ss \
-         loginctl pgrep useradd userdel usermod chpasswd dnf systemd-run; do
+         loginctl pgrep useradd userdel usermod chpasswd dnf systemd-run visudo; do
     cat >"$G/$n" <<EOF
 #!/bin/bash
 echo "GUARD \$(basename "\$0") \$*" >>"$S/guard.log"; echo "guard: \$(basename "\$0") has no stand-in" >&2; exit 97
@@ -324,6 +324,19 @@ case " $* " in
     awk -v p="$R$home" '$1 != p' "$MAKE_WORLD/owners" >"$MAKE_WORLD/owners.new" && mv "$MAKE_WORLD/owners.new" "$MAKE_WORLD/owners" ;;
 esac
 EOF
+cat >"$B/visudo" <<'EOF'
+#!/bin/bash
+# stand-in visudo -cf FILE: sudo's reading of one rule file, as visudo 1.9 says it. A
+# world file visudo-fails makes it refuse every file, and visudo-fails-late a file whose
+# name ends in .new alone, in sudo's words.
+echo "visudo $*" >>"$MAKE_WORLD/calls"
+[ "$#" = 2 ] && [ "$1" = -cf ] || exit 97
+[ -f "$2" ] || { echo "visudo: unable to open $2: No such file or directory" >&2; exit 1; }
+if [ -e "$MAKE_WORLD/visudo-fails" ] || { [ -e "$MAKE_WORLD/visudo-fails-late" ] && [ "${2%.new}" != "$2" ]; }; then
+    echo ">>> $2: syntax error near line 1 <<<" >&2; echo "parse error in $2 near line 1"; exit 1
+fi
+echo "$2: parsed OK"
+EOF
 cat >"$B/chpasswd" <<'EOF'
 #!/bin/bash
 # stand-in chpasswd: NAME:PASSWORD on standard input sets NAME's hash
@@ -557,6 +570,11 @@ PY
     mkdir -p "$r/etc/skel/.config/app"; echo "# skel .bashrc" >"$r/etc/skel/.bashrc"; echo "a=1" >"$r/etc/skel/.config/app/settings"
     cp -r "$r/etc/skel/." "$r/home/weaver/"
     printf '%s\n' 'root:!:20417:0:99999:7:::' 'weaver:$6$stand-in$hash:0:0:99999:7:::' >"$r/etc/shadow"
+    # its sudo rule, the one file /etc/sudoers.d holds: its sudo asks no password (2.5)
+    echo 'weaver ALL=(ALL) NOPASSWD: ALL' >"$r/etc/sudoers.d/90-weaver"; chmod 0440 "$r/etc/sudoers.d/90-weaver"
+    # and Fedora's /etc/sudoers, which ends in the folder's include, so sudo reads the rule
+    printf '%s\n' '## Allows people in group wheel to run all commands' '%wheel  ALL=(ALL)       ALL' '' \
+        '## Read drop-in files from /etc/sudoers.d (the # here does not mean a comment)' '#includedir /etc/sudoers.d' >"$r/etc/sudoers"
     mkdir -p "$r/etc/ssh/sshd_config.d"
     # the resolver's port 5355 off
     mkdir -p "$r/etc/systemd/resolved.conf.d"
@@ -805,6 +823,8 @@ unread_row root ssh-keygen "H2" "^H2 +unread +Not read: sshd's settings, read wi
     "with no ssh-keygen, sshd's settings are unread"
 unread_row root python3 "A4" "^A4 +unread +Not read: the stack's program check, since python3 is not on this machine\.$" \
     "with no python3, the stack's program check is unread"
+unread_row root visudo "2.5" "^2\.5 +unread +Not read: the starting account's sudo rule as sudo reads it, since visudo is not on this machine\.$" \
+    "with no visudo, the starting account's sudo rule is unread"
 unread_row root ss "I9" '^I9 +unread +Not read: what listens on port 5355, since ss is not on this machine\.$' \
     "with no ss on the running machine, what listens on 5355 is unread" 'touch running'
 # rpm -V that cannot read rootfiles' record leaves root's skeleton unread, never read as
@@ -990,6 +1010,22 @@ mutate 2.3 "an SSH host key is missing" 'touch root/etc/ssh/ssh_host_ed25519_key
 mutate "2.4 2.24" "an authorized key in a home is missing" 'mkdir -p root/home/x/.ssh && touch root/home/x/.ssh/authorized_keys' 'every authorized key, /home/x/.ssh/authorized_keys'
 mutate 2.5 "the preparing account is missing, even not as root" 'echo "maker:x:1000:1000::/home/maker:/bin/bash" >>root/etc/passwd' 'the preparing account maker' user
 mutate 2.5 "a sudo rule is missing" 'echo "maker ALL=(ALL) ALL" >root/etc/sudoers.d/maker' 'the sudo rule /etc/sudoers.d/maker'
+# The starting account's sudo rule, which asks it no password (2.5).
+mutate 2.5 "no rule for the starting account is missing" 'rm root/etc/sudoers.d/90-weaver' 'the file /etc/sudoers.d/90-weaver'
+mutate 2.5 "the rule as a link is missing" 'mv root/etc/sudoers.d/90-weaver root/etc/r && ln -s ../r root/etc/sudoers.d/90-weaver' 'the file /etc/sudoers.d/90-weaver'
+mutate 2.5 "the rule of another mode is missing" 'chmod 0640 root/etc/sudoers.d/90-weaver' 'the file /etc/sudoers.d/90-weaver, owned by root, mode 0440'
+mutate 2.5 "the rule of another owner is missing" 'echo "$PWD/root/etc/sudoers.d/90-weaver 1000" >>owners' 'the file /etc/sudoers.d/90-weaver, owned by root, mode 0440'
+mutate 2.5 "a rule that asks a password is missing" 'chmod 0640 root/etc/sudoers.d/90-weaver && echo "weaver ALL=(ALL) ALL" >root/etc/sudoers.d/90-weaver && chmod 0440 root/etc/sudoers.d/90-weaver' 'the starting account.s sudo rule saying "weaver ALL=\(ALL\) NOPASSWD: ALL" alone'
+mutate 2.5 "a rule with a line beside is missing" 'chmod 0640 root/etc/sudoers.d/90-weaver && echo "Defaults !requiretty" >>root/etc/sudoers.d/90-weaver && chmod 0440 root/etc/sudoers.d/90-weaver' 'saying "weaver ALL=\(ALL\) NOPASSWD: ALL" alone'
+mutate 2.5 "a rule visudo refuses is missing, with its words" 'touch visudo-fails' 'the starting account.s sudo rule as visudo reads it: >>> /'
+mutate 2.5 "an /etc/sudoers that does not read the folder is missing" 'sed -i "/^#includedir/d" root/etc/sudoers' '/etc/sudoers ending in the include of /etc/sudoers.d'
+mutate 2.5 "an /etc/sudoers with a rule after the folder's include is missing" 'echo "%wheel ALL=(ALL) ALL" >>root/etc/sudoers' '/etc/sudoers ending in the include of /etc/sudoers.d'
+mutate 2.5 "an /etc/sudoers with a numeric user's rule after the include is missing" 'echo "#1000 ALL=(ALL) PASSWD: ALL" >>root/etc/sudoers' '/etc/sudoers ending in the include of /etc/sudoers.d'
+mutate 2.5 "no /etc/sudoers is missing" 'rm root/etc/sudoers' '/etc/sudoers ending in the include of /etc/sudoers.d'
+complete at-include; sed -i 's/^#includedir /@includedir /' "$S/w/at-include/root/etc/sudoers"; printf '\n## end\n' >>"$S/w/at-include/root/etc/sudoers"
+rc=$(run_cp at-include at-include root)
+[ "$rc" = 0 ] && [ "$(status_of at-include 2.5)" = ok ] && ok "check-parts 2.5: sudo's @includedir, with a comment after it, reads ok" \
+    || { bad "check-parts 2.5: @includedir: exit $rc"; grep -E '^2\.5 ' "$S/out/at-include.txt" | sed 's/^/      | /'; }
 
 # The starting account (H1, and its readings in H2 and 2.5), which the complete root holds
 grep -q '^sshd -T .* -C user=weaver,' "$S/w/base/calls" && grep -q '^sshd -T .* -C user=root,' "$S/w/base/calls" \
@@ -1324,7 +1360,7 @@ copy() {
     mkdir -p "$r/var/spool/mail"; : >"$r/var/spool/mail/maker"
     for f in passwd shadow group; do cp -p "$r/etc/$f" "$r/etc/$f-"; done
     echo 'maker:!::' >"$r/etc/gshadow-"; echo 'maker:524288:65536' >"$r/etc/subuid-"; echo 'maker:524288:65536' >"$r/etc/subgid-"
-    echo "maker ALL=(ALL) NOPASSWD:ALL" >"$r/etc/sudoers.d/90-cloud-init-users"
+    rm -f "$r/etc/sudoers.d/90-weaver"; echo "maker ALL=(ALL) NOPASSWD:ALL" >"$r/etc/sudoers.d/90-cloud-init-users"
     rm -f "$r/etc/machine-id"; echo 0123456789abcdef0123456789abcdef >"$r/etc/machine-id"
     touch "$r/var/lib/systemd/credential.secret" "$r/etc/ssh/ssh_host_ed25519_key" "$r/etc/ssh/ssh_host_ed25519_key.pub"
     echo key >"$r/var/lib/NetworkManager/secret_key"
@@ -1534,6 +1570,15 @@ rc=$(run_fc s2 fc-start-fails root start "${FC_ARGS[@]}")
 [ "$rc" = 1 ] && grep -q '^Not finished\. systemd-run did not start the job: Failed to start transient service unit' "$S/out/fc-start-fails.txt" \
     && ok "finish-copy start: a job systemd-run does not start refuses, with its words" || bad "finish-copy start: systemd-run failing: exit $rc"
 
+# A rule visudo refuses in the cut refuses there: the copy holds no rule for weaver, and
+# nothing powers off.
+copy jv; touch "$S/w/jv/visudo-fails-late"
+rc=$(run_fc jv fc-job-rule-late root job "${FC_ARGS[@]}")
+[ "$rc" = 1 ] && grep -q '^Not finished\. The starting account.s sudo rule could not be laid as /etc/sudoers\.d/90-weaver: >>> /' "$S/out/fc-job-rule-late.txt" \
+    && grep -q '^weaver-finish: The cut is made, so no account can log in over SSH' "$S/w/jv/root/dev/ttyS0" && ! grep -q '^systemctl poweroff$' "$S/w/jv/calls" \
+    && [ ! -e "$S/w/jv/root/etc/sudoers.d/90-weaver" ] \
+    && ok "finish-copy job: a rule visudo refuses in the cut refuses there, with its words, no rule laid, and nothing powers off" \
+    || { bad "finish-copy job: a rule refused in the cut: exit $rc"; sed 's/^/      | /' "$S/out/fc-job-rule-late.txt"; }
 copy jd; touch "$S/w/jd/disable-fails"
 rc=$(run_fc jd fc-job-ssh-off root job "${FC_ARGS[@]}")
 [ "$rc" = 1 ] && grep -q '^Not finished\. sshd\.service could not be disabled: Failed to disable unit: Access denied$' "$S/out/fc-job-ssh-off.txt" \
@@ -1637,9 +1682,14 @@ off=$(awk '$2 != "ok" && $2 != "waits" { print $1 "=" $2 }' "$S/out/fc-after.txt
 [ "$(cat "$r/etc/hosts")" = "$(printf '%s\n' '127.0.0.1 localhost.localdomain localhost' '::1 localhost6.localdomain6 localhost6')" ] \
     && ok "  /etc/hosts keeps the loopback's lines alone, with cloud-init's header and the build target's names gone" || { bad "finish-copy job: /etc/hosts"; sed 's/^/      | /' "$r/etc/hosts"; }
 [ -z "$(ls -A "$r/etc/NetworkManager/system-connections")" ] && [ ! -e "$r/etc/NetworkManager/conf.d/99-cloud-init.conf" ] \
-    && [ -z "$(ls -A "$r/etc/sudoers.d")" ] && [ ! -e "$r/home/maker" ] && [ -d "$r/home/weaver" ] \
+    && [ "$(ls -A "$r/etc/sudoers.d")" = 90-weaver ] && [ ! -e "$r/home/maker" ] && [ -d "$r/home/weaver" ] \
     && [ ! -e "$r/root/.ssh/authorized_keys2" ] && [ ! -e "$r/var/spool/mail/maker" ] && ! grep -qE '(:|,)maker(,|$)' "$r/etc/group" \
     && ok "  every connection file, cloud-init's drop-in, the sudo rule, maker's home, mail spool and groups, and root's other key file are gone, and weaver's home stands" || bad "finish-copy job: a file the job takes out stands"
+v1=$(at "^visudo -cf $r/var/lib/weaver-finish/sudo-rule\$"); v2=$(at "^visudo -cf $r/etc/sudoers\.d/90-weaver\.new\$")
+[ "$(cat "$r/etc/sudoers.d/90-weaver")" = 'weaver ALL=(ALL) NOPASSWD: ALL' ] && [ "$(/usr/bin/stat -c %a -- "$r/etc/sudoers.d/90-weaver")" = 440 ] \
+    && [ -n "$v1" ] && [ -n "$v2" ] && [ -n "$u" ] && [ "$v1" -lt "$u" ] && [ "$u" -lt "$v2" ] && [ ! -e "$r/etc/sudoers.d/90-weaver.new" ] \
+    && ok "  weaver's sudo rule, read by visudo before the cut and again under a name sudo does not read, stands alone in /etc/sudoers.d, 0440: its sudo asks no password" \
+    || { bad "finish-copy job: weaver's sudo rule"; ls -l "$r/etc/sudoers.d" 2>&1 | sed 's/^/      | /'; grep '^visudo' "$S/w/j1/calls" | sed 's/^/      | /'; }
 [ ! -e "$r/root/.ssh" ] && [ ! -e "$r/.ssh" ] && [ ! -e "$r/root/.config" ] && [ ! -e "$r/root/.netrc" ] \
     && [ "$(ls -A "$r/root" | LC_ALL=C sort | tr '\n' ' ')" = ".bash_logout .bash_profile .bashrc .tcshrc " ] \
     && ok "  every account's SSH folder and root's credentials are gone, and root's home keeps its skeleton alone, a skeleton file rpm reads changed gone too" || bad "finish-copy job: root's home holds: $(ls -A "$r/root" | tr '\n' ' '), / holds .ssh: $([ -e "$r/.ssh" ] && echo yes || echo no)"
@@ -1711,6 +1761,9 @@ record|chmod 0555 root/var/lib|chmod 0755 root/var/lib|^Not finished\. The job's
 chpasswd|touch chpasswd-fails|rm chpasswd-fails|^Not finished\. chpasswd did not set weaver's first password: chpasswd: cannot open
 chage|touch chage-fails|rm chage-fails|^Not finished\. chage did not expire weaver's first password: chage: cannot lock
 usermod|touch usermod-fails|rm usermod-fails|^Not finished\. usermod did not lock root's password: usermod: cannot lock
+visudo|touch visudo-fails|rm visudo-fails|^Not finished\. visudo does not take the starting account's sudo rule: >>> /
+sudoers|sed -i '/^#includedir/d' root/etc/sudoers|echo '#includedir /etc/sudoers.d' >>root/etc/sudoers|^Not finished\. /etc/sudoers does not end in the include of /etc/sudoers\.d, so sudo would not read the starting account's rule\.$
+sudoers-uid|echo '#1000 ALL=(ALL) PASSWD: ALL' >>root/etc/sudoers|sed -i '/^#1000 /d' root/etc/sudoers|^Not finished\. /etc/sudoers does not end in the include of /etc/sudoers\.d, so sudo would not read the starting account's rule\.$
 dnf|touch dnf-fails|rm dnf-fails|^Not finished\. dnf did not empty the package caches: Failed to clean cache
 dnf-hang|echo "dnf clean all" >hangs|rm hangs|^Not finished\. dnf clean all did not end within 120 seconds\.$
 dnf-killed|echo "dnf clean all" >killed|rm killed|^Not finished\. dnf clean all did not end within 120 seconds\.$

@@ -1154,6 +1154,11 @@ fn serve_decode(
                 // source generation, opener and all, so rendering it again
                 // would put a second renderer between the record and the
                 // check. It tokenizes and appends verbatim.
+                //
+                // **Every marker in it is read as a marker**, because the
+                // directive carries no outside spans: a record whose outside
+                // text spells one takes other input tokens than it recorded,
+                // and the harness's comparison reports it (section 4.6).
                 let delta_tokens = match resident.tokenize(&rendered) {
                     Ok(tokens) => tokens,
                     Err(fault) => {

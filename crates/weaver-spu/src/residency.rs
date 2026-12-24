@@ -536,7 +536,13 @@ impl Resident {
         }
     }
 
-    /// Tokenize rendered text against the resident model's vocabulary.
+    /// Tokenize a text against the resident model's vocabulary, every marker
+    /// in it read as a marker.
+    ///
+    /// The callers are the ones whose text is not from outside the model: the
+    /// seated identity, a family's stop conditions, and a re-feed's recorded
+    /// form, which carries no spans. A delta's render goes through
+    /// [`Self::tokenize_rendered`].
     ///
     /// On the residency rather than in the engine because the vocabulary is
     /// the model's and not the context's: rendering and tokenizing precede
@@ -562,6 +568,33 @@ impl Resident {
                 .collect()),
             #[cfg(feature = "cuda")]
             LoadedModel::Native(model) => model.tokenize(text),
+            #[allow(unreachable_patterns)]
+            _ => Err(DecodeFault::ContainerNotBuilt {
+                container: self.header.container,
+            }),
+        }
+    }
+
+    /// **Tokenize a render, its outside text as plain text**, per
+    /// `weaver-spu-Spec` section 5 and SPU-RENDER: a marker spelled in text
+    /// that came from outside the model becomes ordinary tokens spelling the
+    /// same characters. A render whose outside text spells no marker is
+    /// tokenized exactly as [`Self::tokenize`] tokenizes its text.
+    pub fn tokenize_rendered(
+        &self,
+        rendered: &family::Rendered,
+    ) -> Result<Vec<TokenId>, DecodeFault> {
+        #[cfg(not(feature = "gguf"))]
+        let _ = rendered;
+        match &self.model {
+            #[cfg(feature = "gguf")]
+            LoadedModel::Gguf(model) => crate::decoder::gguf::tokenize_rendered(
+                &model.model().vocab(),
+                model.marker_texts(),
+                rendered,
+            ),
+            #[cfg(feature = "cuda")]
+            LoadedModel::Native(model) => model.tokenize_rendered(rendered),
             #[allow(unreachable_patterns)]
             _ => Err(DecodeFault::ContainerNotBuilt {
                 container: self.header.container,

@@ -7,7 +7,9 @@
 
 use weaver_types::ToolName;
 
-use super::{Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal, lookup};
+use super::{
+    Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal, Rendered, lookup,
+};
 
 /// The ChatML turn markers. Written here and nowhere else in the crate.
 pub const TURN_OPEN: &str = "<|im_start|>";
@@ -95,7 +97,7 @@ impl Qwen2 {
 
 impl Family for Qwen2 {
     fn render_identity(&self, messages: &[Message]) -> Result<String, RenderRefusal> {
-        super::render_each(self, messages)
+        super::render_each(self, messages).map(Rendered::into_text)
     }
 
     /// **The wire role is the canonical one here**, so this family calls the
@@ -105,40 +107,44 @@ impl Family for Qwen2 {
     /// in `<tool_response>` tags, and an assistant's recovered calls render
     /// back inside `<tool_call>` tags, both the forms the family's tuning
     /// expects and [`parse`](Family::parse) recovers.
-    fn render_delta(&self, message: &Message) -> Result<String, RenderRefusal> {
+    fn render_delta(&self, message: &Message) -> Result<Rendered, RenderRefusal> {
         if message.role == super::Role::ToolResult {
-            let mut content = String::new();
+            let mut content = Rendered::default();
             for block in &message.content {
                 let weaver_traits::ContentBlock::ToolResult(result) = block else {
                     return Err(RenderRefusal::MalformedForFamily);
                 };
-                if !content.is_empty() {
-                    content.push('\n');
+                if !content.text().is_empty() {
+                    content.push_own("\n");
                 }
-                content.push_str(RESPONSE_OPEN);
-                content.push('\n');
-                content.push_str(&result.content);
-                content.push('\n');
-                content.push_str(RESPONSE_CLOSE);
+                content.push_own(RESPONSE_OPEN);
+                content.push_own("\n");
+                content.push_outside(&result.content);
+                content.push_own("\n");
+                content.push_own(RESPONSE_CLOSE);
             }
             return Ok(super::render_template(TEMPLATE, "user", &content));
         }
-        let mut body = String::new();
+        let assistant = message.role == super::Role::Assistant;
+        let mut body = Rendered::default();
         for block in &message.content {
             match block {
-                weaver_traits::ContentBlock::Text { text } => body.push_str(text),
+                // The assistant's text is the model's own emission, and every
+                // other turn's is from outside it.
+                weaver_traits::ContentBlock::Text { text } if assistant => body.push_own(text),
+                weaver_traits::ContentBlock::Text { text } => body.push_outside(text),
                 weaver_traits::ContentBlock::ToolCall(call) => {
                     // A call is the assistant's speech and no other role's:
                     // one in a user turn is a shape no party authors,
                     // refused rather than rendered.
-                    if message.role != super::Role::Assistant {
+                    if !assistant {
                         return Err(RenderRefusal::MalformedForFamily);
                     }
-                    if !body.is_empty() {
-                        body.push('\n');
+                    if !body.text().is_empty() {
+                        body.push_own("\n");
                     }
-                    body.push_str(CALL_OPEN);
-                    body.push('\n');
+                    body.push_own(CALL_OPEN);
+                    body.push_own("\n");
                     // The arguments are JSON text as the parse recovered
                     // them, and the family form carries them as an object:
                     // embedding the string as a string would add a quoting
@@ -147,19 +153,17 @@ impl Family for Qwen2 {
                     // string it is rather than being repaired.
                     let arguments = serde_json::from_str::<serde_json::Value>(&call.arguments)
                         .unwrap_or_else(|_| serde_json::Value::String(call.arguments.clone()));
-                    body.push_str(
+                    body.push_own(
                         &serde_json::json!({"name": call.name, "arguments": arguments}).to_string(),
                     );
-                    body.push('\n');
-                    body.push_str(CALL_CLOSE);
+                    body.push_own("\n");
+                    body.push_own(CALL_CLOSE);
                 }
                 // An unrecovered call renders back as written, per Spec
                 // section 5: the fragment's bytes unchanged, in the
                 // assistant's turn alone.
-                weaver_traits::ContentBlock::UnrecoveredCall { fragment }
-                    if message.role == super::Role::Assistant =>
-                {
-                    body.push_str(fragment)
+                weaver_traits::ContentBlock::UnrecoveredCall { fragment } if assistant => {
+                    body.push_own(fragment)
                 }
                 // A tool result inside any other role, or a block this
                 // family has not learned, refuses rather than guesses.
