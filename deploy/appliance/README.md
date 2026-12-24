@@ -762,6 +762,13 @@ digest under the root before and after a run, as root and not, and find them equ
   runs the check.
 - **A2 reads the walk's own program list** from `walk/weaver-setup`, so the two cannot
   drift.
+- **A5 reads one library beside its packages**: `/usr/lib64/libgomp.so.1`, a 64-bit
+  file, which the runner's Python needs from the machine (`weaver-gate-runner-contract`
+  section 9). The image must hold Fedora's package `libgomp`, which a clean Fedora 45 may
+  lack: `dnf install libgomp`. The check reads the file and not the package, since rpm
+  says `libgomp` is installed where only its 32-bit build is, or where its file is gone.
+  Without it A5 reads missing, so `finish-copy` and `finish` refuse the image at its
+  making, not the runner's install on the machine made from it.
 - **G1 and G4 compare** the installed walk and prompt with this repository's `walk/`.
 - **C1 rests on WeaverAgent's install drafts of 2026-11-23**, which are not merged.
 - **I4, I5 and I7 rest on leans** of 2026-11-24, not rulings. The hostname
