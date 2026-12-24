@@ -1008,8 +1008,11 @@ same transaction (`state-management-spec-16` TF-RUN): each rule whose `kind` is 
 line's kind and whose conditions hold on the line's pairs and carried pairs, in the
 file's order. **A frame's `carried` pairs land as no field row**: the tee carries them
 for the rules apart from the operator's election (`weaver-trace-Spec` section 11), the
-member reads them for the rules and drops them, so `event` and `field` hold what the
-operator elected and recall serves no other member. The member binds each copied column
+member reads them for the rules and drops them, so `field` holds what the operator
+elected and recall serves no other member. **The event row lands for every line that
+crosses**, with the envelope's members, one that crossed only because a rule names its
+kind included: that line leaves its event row and no field row
+(`state-management-spec-16` section 3). The member binds each copied column
 from the pairs, the carried pairs or the envelope by the rule's path, under
 `state-management-spec-16` section 3's table of types, and the three filled columns
 from the envelope's `run` and `sequence` and the mark `filter`. It inserts each rule's

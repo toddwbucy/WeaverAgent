@@ -149,9 +149,14 @@ rules add at most 131,072 bytes to any frame, far under the tee socket's send bu
 does so by the operator's election, as before this Spec. This is selection by a size the
 tee measures, never a value it computes.
 
-**Carried pairs land as no field row.** The member reads them for the rules and drops
-them, so `event` and `field` hold what the operator elected and nothing more, and recall
-serves no member the operator's election left out (`weaver-state-Spec` section 4).
+**Every line that crosses lands its event row, and carried pairs land as no field
+row.** The event row holds the envelope's members and lands for every line that crosses,
+one that crossed only because a rule names its kind included, so a rule's row always has
+the event it names (section 5). The field rows are the operator's election and nothing
+more: the member reads the carried pairs for the rules and drops them, so recall serves
+no member the operator's election left out (`weaver-state-Spec` section 4). A line that
+crossed for a rule alone therefore leaves an event row with its envelope and no field
+row.
 
 **TF-RUN. The member runs the rules as it lands each line**:
 
