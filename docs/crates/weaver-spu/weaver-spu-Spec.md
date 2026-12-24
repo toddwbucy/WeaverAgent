@@ -1903,8 +1903,7 @@ so one outside the vocabulary reaches no engine call. The list adds no refusal.
 
 **The walk's work is bounded.** It hands the tokenizer at most eight bytes for each byte
 of the string and makes at most four calls for each carried identifier, over a floor of
-65,536 bytes and 1,024 calls. One call for each distinct marker and one pass over the
-pieces stand beside that.
+65,536 bytes and 1,024 calls. One call for each distinct marker stands beside that.
 Past either bound it stops, and step 4 answers. The GGUF engine's time in one call grows
 with the square of the markers in it, so on this path a text is handed to it in
 stretches of 1,024 markers, each opening at a marker that no other spelling overlaps,

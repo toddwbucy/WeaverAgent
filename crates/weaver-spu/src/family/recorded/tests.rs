@@ -87,9 +87,8 @@ fn a_plain_marker_is_found_beside_the_same_marker_real() {
 /// over markers that overlap, nest and open alike, with spellings that open in
 /// one kind of text and end in the other.
 ///
-/// Perturbation: try only the cut after a spelling's first character, or only
-/// the longest marker at a position, or never pass a spelling over, and a
-/// mixture here is lost each time.
+/// Perturbation: try only the cut after a spelling's first character, or never
+/// pass a spelling over, and a mixture here is lost each time.
 #[test]
 fn every_mixture_of_own_and_outside_text_is_read_back() {
     let mut state = 0x9e37_79b9_7f4a_7c15_u64;
@@ -157,8 +156,8 @@ fn identifiers_no_reading_gives_are_not_answered() {
     assert_eq!(recovered(&FRAME, "", &[]), Some(Vec::new()));
 }
 
-/// **The work is bounded, whatever the record holds.** A walk that finds its
-/// reading asks for a marker twice at most and hands the engine each byte
+/// **The work is bounded, whatever the record holds.** A walk that never turns
+/// back asks three times for a marker at most and hands the engine each byte
 /// three times at most. A run of a marker that overlaps itself has more
 /// readings than can be tried, and the walk stops at its allowance.
 ///
@@ -173,10 +172,10 @@ fn the_work_is_bounded() {
     let recorded = served(&FRAME, &rendered);
     let measure = |markers: &[&str], text: &str, recorded: &[TokenId]| {
         let (mut calls, mut bytes) = (0, 0);
-        // The pieces of the answer and one call for each distinct marker are
-        // beside the walk's allowance.
-        let most = CALLS_AT_LEAST + CALLS_PER_IDENTIFIER * recorded.len() + 3 * count;
-        let most_bytes = BYTES_AT_LEAST + (BYTES_PER_BYTE + 2) * text.len();
+        // One call for each distinct marker is beside the allowance.
+        let once: usize = markers.iter().map(|marker| marker.len()).sum();
+        let most = CALLS_AT_LEAST + CALLS_PER_IDENTIFIER * recorded.len() + markers.len();
+        let most_bytes = BYTES_AT_LEAST + BYTES_PER_BYTE * text.len() + once;
         let answer = recover(text, &vocabulary(markers), recorded, |_, piece| {
             calls += 1;
             bytes += piece.len();

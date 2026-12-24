@@ -19,8 +19,8 @@ use crate::decoder::backend::TokenId;
 
 /// How many tokenizer calls a walk may make for each recorded identifier, and
 /// how many bytes it may hand the tokenizer for each byte of the text. A walk
-/// that finds its reading makes at most two calls for a marker and reads the
-/// text at most three times. The rest is room for a walk that turns back.
+/// that never turns back makes three calls for a marker at most and reads the
+/// text three times at most. The rest is room for one that does.
 const CALLS_PER_IDENTIFIER: usize = 4;
 const BYTES_PER_BYTE: usize = 8;
 
@@ -36,12 +36,12 @@ struct Spelling {
     matched: usize,
     /// Where the spelling starts, the text's end where no marker is left.
     at: usize,
-    /// The lengths of the markers that open there, the shortest first. The
-    /// readings as a marker take them from the end.
-    markers: Vec<usize>,
+    /// Whether its reading as the marker is still to try.
+    untried: bool,
     /// The next cut to try inside the spelling, from its first character on.
     cut: usize,
-    /// Where the longest marker that opens there ends.
+    /// Where the longest marker that opens there ends. A shorter one that opens
+    /// there needs no reading of its own: a cut at its end reads it.
     end: usize,
     /// How many cuts stood before this spelling.
     cuts: usize,
@@ -58,7 +58,8 @@ struct Spelling {
 /// is the tokens of the pieces the cuts leave, tokenized again, so the walk
 /// decides only where to cut and a wrong walk can only answer `None`.
 ///
-/// **The work is bounded** by the constants above. A text whose reading is not
+/// **The work is bounded** by the constants above, and one call for each
+/// distinct marker stands beside them. A text whose reading is not
 /// found within them answers `None`, as one with no reading does.
 pub fn recover(
     text: &str,
@@ -74,16 +75,16 @@ pub fn recover(
 
     // The first spelling at or after `next`, no reading of it tried.
     let spelling = |from: usize, matched: usize, next: usize, cuts: usize| {
-        let (at, markers) = markers
+        let (at, end) = markers
             .next_opening(text, next)
-            .unwrap_or((text.len(), Vec::new()));
+            .unwrap_or((text.len(), text.len()));
         Spelling {
             from,
             matched,
             at,
             cut: at + width(at),
-            end: at + markers.last().copied().unwrap_or(0),
-            markers,
+            end,
+            untried: end > at,
             cuts,
         }
     };
@@ -92,11 +93,10 @@ pub fn recover(
     while let Some(held) = open.last_mut() {
         let (from, at, matched) = (held.from, held.at, held.matched);
         cuts.truncate(held.cuts);
-        // The marker itself first, the longest that opens here before the
-        // rest. Then plain, cut after the first character, then further in.
-        // Last, neither: the engine passes a spelling over for a longer one
-        // that starts inside it.
-        let marker = held.markers.pop().map(|length| at + length);
+        // The marker itself first. Then plain, cut after the first character,
+        // then further in. Last, neither: the engine passes a spelling over
+        // for a longer one that starts inside it.
+        let marker = std::mem::take(&mut held.untried).then_some(held.end);
         let to = if marker.is_some() || at == text.len() {
             at
         } else if held.cut < held.end {
@@ -140,6 +140,8 @@ pub fn recover(
             cuts.push(to);
             open.push(spelling(to, matched, to, cuts.len()));
         } else if matched == recorded.len() {
+            calls = calls.checked_sub(cuts.len() + 1)?;
+            bytes = bytes.checked_sub(text.len())?;
             let mut tokens = Vec::with_capacity(recorded.len());
             let mut start = 0;
             for end in cuts.iter().copied().chain([text.len()]) {
@@ -169,13 +171,13 @@ pub fn recover(
 pub(crate) fn stretches<'t>(text: &'t str, markers: &MarkerTexts, most: usize) -> Vec<&'t str> {
     let mut parts = Vec::new();
     let (mut start, mut held, mut reach, mut next) = (0, 0, 0, 0);
-    while let Some((at, lengths)) = markers.next_opening(text, next) {
+    while let Some((at, end)) = markers.next_opening(text, next) {
         if held >= most && at >= reach {
             parts.push(&text[start..at]);
             (start, held) = (at, 0);
         }
         held += 1;
-        reach = reach.max(at + lengths.last().copied().unwrap_or(0));
+        reach = reach.max(end);
         next = at + text[at..].chars().next().map_or(1, char::len_utf8);
     }
     parts.push(&text[start..]);
