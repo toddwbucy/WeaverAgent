@@ -16,6 +16,10 @@ file, and a stopped run resumes by naming that file in `--done`. A done line mus
 this run's configuration and budget and its task's `prompt_sha256`, or nothing is sent.
 `--bound` holds the whole turn, from the connect to the answer's last byte.
 
+Each line carries `sent_sha256`, the sha256 of the text that was sent, so a reader of the
+trace can join a turn's `turn.started` to its task by the hash of its `request`. Two tasks
+of the configuration that would send the same text refuse the run before anything is sent.
+
 The agent runs the bare loop (`docs/crates/weaver-harness/Loops/bare-loop.md`) with
 nothing seated, and its declaration's `max-tokens-per-turn` is `--budget`. The driver
 cannot see that cap; it records `--budget` on every line, and the run's record holds
@@ -31,8 +35,9 @@ that account:
 
 **merge** reads the card files, checks that together they hold every task of the
 configuration exactly once, all sent with one budget, a positive integer, and each
-with the prompts file's `prompt_sha256`, and writes them to standard output sorted by
-`task_id`: the `replies.jsonl` the stock run's scorer reads.
+with the prompts file's `prompt_sha256` and, where the line has one, the `sent_sha256` of
+its text there, and writes them to standard output sorted by `task_id`: the
+`replies.jsonl` the stock run's scorer reads.
 
 Exit status: 0 when every task has its line; 1 when the gate cannot be reached, closes
 without an answer, or answers with a line the driver cannot read (that task's line is
@@ -41,6 +46,7 @@ when a turn does not answer within `--bound` seconds; 4 when the agent stops or 
 a turn, which gets no line, so a resume sends it again. Lines already written stand in
 every case.
 """
+import hashlib
 import json
 import os
 import socket
@@ -161,6 +167,59 @@ def tasks_of(prompts, config):
     return chosen
 
 
+def text_of(task):
+    """The text a task's turn sends, which the harness records whole as the `request` of
+    its `turn.started` (weaver-trace-Spec section 3)."""
+    return task["messages"][0]["content"]
+
+
+def sent_digest(task):
+    """The sha256 of a task's text over its UTF-8 bytes, in lowercase hex: what a reader
+    of the trace gets by hashing `request`."""
+    try:
+        octets = text_of(task).encode("utf-8")
+    except UnicodeEncodeError as e:
+        raise Usage("%s: its text has no UTF-8 form: a lone surrogate at character %d"
+                    % (task["task_id"], e.start))
+    return hashlib.sha256(octets).hexdigest()
+
+
+def too_long(task, budget, context):
+    """Whether a task is written unsent, its prompt and the budget passing the context."""
+    n_prompt = task.get("n_prompt")
+    return isinstance(n_prompt, int) and n_prompt + budget > context
+
+
+def check_texts_differ(tasks):
+    """Refuses two tasks that send the same text: a turn's `request` would name both."""
+    named = {}
+    for task in tasks:
+        named.setdefault(sent_digest(task), []).append(task["task_id"])
+    alike = [" and ".join(ids) for ids in named.values() if len(ids) > 1]
+    if alike:
+        raise Usage("tasks that send the same text, so that no reader of the trace could "
+                    "tell their turns apart: %s" % "; ".join(alike))
+
+
+def check_sent(path, task, line):
+    """Checks a reply line's `sent_sha256` against its task's text in the prompts file,
+    null on a line written unsent. Returns False for a line without the member, which was
+    written before the driver recorded it and stands as it is."""
+    if "sent_sha256" not in line:
+        return False
+    expected = None if line.get("reason") == "too_long" else sent_digest(task)
+    if line["sent_sha256"] != expected:
+        raise Usage("%s: %s carries sent_sha256 %r, and the prompts file's text gives %r"
+                    % (path, task["task_id"], line["sent_sha256"], expected))
+    return True
+
+
+def say_undigested(command, count):
+    if count:
+        print("%s: %d lines carry no sent_sha256, written before the driver recorded it; "
+              "they stand as they are" % (command, count), file=sys.stderr)
+
+
 def gate_path(agent):
     """The gate's socket under the agent's coordination root, read as deploy/turn.py
     reads it."""
@@ -277,6 +336,7 @@ def reply_line(task, answer, seconds, card, budget, config):
     if unreadable:
         line = unsent(task, "gate_unreadable", card, budget, config)
         line["gate"] = {"raw": answer.decode("utf-8", "replace")[:4096]}
+        line["sent_sha256"] = sent_digest(task)
         line["wall_seconds"] = round(seconds, 3)
         raise Unreadable("%s: %s: %r" % (task["task_id"], unreadable, answer[:200]), line)
     kind = close["kind"]
@@ -302,6 +362,7 @@ def reply_line(task, answer, seconds, card, budget, config):
         "gate": {key: close[key] for key in sorted(close) if key != "text"},
         "prompt_sha256": task.get("prompt_sha256"),
         "reason": reason,
+        "sent_sha256": sent_digest(task),
         "stop_type": stop_type,
         "task_id": task["task_id"],
         "thinking_chars": 0,
@@ -311,12 +372,14 @@ def reply_line(task, answer, seconds, card, budget, config):
 
 
 def unsent(task, reason, card, budget, config):
-    """The line for a task the driver does not send."""
+    """The line for a task the driver does not send. `sent_sha256` is null, as `gate` is:
+    every line has every member, and an absent one marks a line from before the member."""
     return {
         "answer": "", "budget": budget, "card": card, "config": config, "content": "",
         "failed": True, "gate": None, "prompt_sha256": task.get("prompt_sha256"),
-        "reason": reason, "stop_type": None, "task_id": task["task_id"],
-        "thinking_chars": 0, "truncated": False, "wall_seconds": 0.0,
+        "reason": reason, "sent_sha256": None, "stop_type": None,
+        "task_id": task["task_id"], "thinking_chars": 0, "truncated": False,
+        "wall_seconds": 0.0,
     }
 
 
@@ -371,33 +434,39 @@ def send(args):
         raise Usage("--prompts is required")
     tasks = tasks_of(read_lines(named["prompts"]), config)
     mine = [task for index, task in enumerate(tasks) if index % every == first]
-    expected = {task["task_id"]: task.get("prompt_sha256") for task in tasks}
-    done = set()
+    named_tasks = {task["task_id"]: task for task in tasks}
+    # Each done task, and whether its text was sent.
+    done = {}
+    undigested = 0
     for path in named.get("done", []):
         for line in read_lines(path, absent_is_empty=True):
             if line.get("config") != config:
                 raise Usage("%s holds a line of configuration %r, not %d: name this "
                             "configuration's files alone" % (path, line.get("config"), config))
             task = task_id_of(path, line)
-            if task not in expected:
+            if task not in named_tasks:
                 raise Usage("a done file names a task of no line of configuration %d: %s"
                             % (config, task))
             if not same_budget(line.get("budget"), budget):
                 raise Usage("%s: %s was sent with budget %r, and this run's is %d: a resume "
                             "keeps the budget" % (path, task, line.get("budget"), budget))
-            if line.get("prompt_sha256") != expected[task]:
+            expected = named_tasks[task].get("prompt_sha256")
+            if line.get("prompt_sha256") != expected:
                 raise Usage("%s: %s carries prompt_sha256 %r, and the prompts file %r"
-                            % (path, task, line.get("prompt_sha256"), expected[task]))
-            done.add(task)
+                            % (path, task, line.get("prompt_sha256"), expected))
+            undigested += not check_sent(path, named_tasks[task], line)
+            done[task] = line.get("reason") != "too_long"
+    # Over every share's tasks, the done ones among them: one run's turns are read together.
+    check_texts_differ([task for task in tasks
+                        if done.get(task["task_id"], not too_long(task, budget, context))])
     requests = []
     for task in mine:
         if task["task_id"] in done:
             continue
-        n_prompt = task.get("n_prompt")
-        if isinstance(n_prompt, int) and n_prompt + budget > context:
+        if too_long(task, budget, context):
             requests.append((task, None))
             continue
-        line = json.dumps({"text": task["messages"][0]["content"]}).encode()
+        line = json.dumps({"text": text_of(task)}).encode()
         if len(line) > LINE_BOUND:
             raise Usage("%s: the request line is %d octets, past the gate's bound of %d"
                         % (task["task_id"], len(line), LINE_BOUND))
@@ -406,6 +475,7 @@ def send(args):
     print("send: configuration %d, share %s: %d tasks, %d done, %d to send; %d seconds a turn"
           % (config, share, len(mine), len(mine) - len(requests), len(requests), bound),
           file=sys.stderr)
+    say_undigested("send", undigested)
     for task, line in requests:
         if line is None:
             emit(unsent(task, "too_long", card, budget, config))
@@ -427,22 +497,25 @@ def merge(args):
     if "prompts" not in named or not rest:
         raise Usage("merge takes --prompts, --config and at least one replies file")
     config = integer(named, "config", least=1)
-    expected = {task["task_id"]: task.get("prompt_sha256")
-                for task in tasks_of(read_lines(named["prompts"]), config)}
+    named_tasks = {task["task_id"]: task
+                   for task in tasks_of(read_lines(named["prompts"]), config)}
     merged = {}
     budget = None
+    undigested = 0
     for path in rest:
         for line in read_lines(path):
             task = task_id_of(path, line)
             if task in merged:
                 raise Usage("%s names %r a second time" % (path, task))
-            if task not in expected:
+            if task not in named_tasks:
                 raise Usage("%s names %r, no task of configuration %d" % (path, task, config))
             if line.get("config") != config:
                 raise Usage("%s: %r is a line of configuration %r" % (path, task, line.get("config")))
-            if line.get("prompt_sha256") != expected[task]:
+            expected = named_tasks[task].get("prompt_sha256")
+            if line.get("prompt_sha256") != expected:
                 raise Usage("%s: %r carries prompt_sha256 %r, and the prompts file %r"
-                            % (path, task, line.get("prompt_sha256"), expected[task]))
+                            % (path, task, line.get("prompt_sha256"), expected))
+            undigested += not check_sent(path, named_tasks[task], line)
             if not is_budget(line.get("budget")):
                 raise Usage("%s: %r carries budget %r: a budget is a positive integer"
                             % (path, task, line.get("budget")))
@@ -452,9 +525,10 @@ def merge(args):
                 raise Usage("%s: %r was sent with budget %r, and an earlier line with %r"
                             % (path, task, line["budget"], budget))
             merged[task] = line
-    missing = set(expected) - set(merged)
+    missing = set(named_tasks) - set(merged)
     if missing:
         raise Usage("%d tasks have no line, among them %s" % (len(missing), sorted(missing)[0]))
+    say_undigested("merge", undigested)
     for task in sorted(merged):
         emit(merged[task])
     return 0

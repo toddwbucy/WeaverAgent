@@ -7,6 +7,7 @@ touched.
 
     python3 -I -B tools/bare-baseline/test_drive.py
 """
+import hashlib
 import json
 import os
 import socket
@@ -23,7 +24,7 @@ DRIVE = os.path.join(HERE, "drive.py")
 # The stock run's reply-line fields the scorer and the comparison read, and the
 # driver's own (config, gate).
 FIELDS = {"answer", "budget", "card", "config", "content", "failed", "gate", "prompt_sha256",
-          "reason", "stop_type", "task_id", "thinking_chars", "truncated", "wall_seconds"}
+          "reason", "sent_sha256", "stop_type", "task_id", "thinking_chars", "truncated", "wall_seconds"}
 
 
 def task(config, index, content=None, n_prompt=100):
@@ -38,6 +39,10 @@ def card_line(index, **over):
             "prompt_sha256": "%064x" % index}
     line.update(over)
     return line
+
+
+def digest(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def without(line, key):
@@ -288,6 +293,100 @@ class Driver(unittest.TestCase):
             self.assertNotIn("Traceback", said)
         self.assertEqual(self.gate.seen, [])
 
+    def test_each_line_carries_the_sha256_of_the_text_the_gate_received(self):
+        # Non-ASCII text, an escaped pair of surrogates, a control character and a
+        # carriage return: the hash is of the text as decoded, never of its JSON.
+        tasks = [task(1, 0, content="na\u00efve \u2603 \U0001f600\u0001 \"q\" \\ \r\n\t"),
+                 task(1, 1), task(1, 2)]
+        self.assertIn("\\ud83d\\ude00", json.dumps(tasks[0]))
+        prompts = self.prompts(tasks)
+        self.stub(lambda text: b"no close\n" if text.startswith("request 2") else answered(text))
+        status, lines, said = self.send(prompts)
+        self.assertEqual(status, 1, said)
+        self.assertEqual(self.gate.seen, [t["messages"][0]["content"] for t in tasks])
+        self.assertEqual([line["reason"] for line in lines], [None, None, "gate_unreadable"])
+        self.assertEqual([line["sent_sha256"] for line in lines],
+                         [digest(text) for text in self.gate.seen])
+
+    def test_two_tasks_of_one_text_refuse_before_any_send(self):
+        # In one share, across shares, and with one of the two already done.
+        prompts = self.prompts([task(1, 0), task(1, 1, content="same"), task(1, 2),
+                                task(1, 3, content="same"), task(1, 4, content="same"),
+                                task(3, 5, content="request 0\n```\nx\n```\n")])
+        done = os.path.join(self.dir, "replies.c1.card0.jsonl")
+        with open(done, "w", encoding="utf-8") as f:
+            f.write(json.dumps(card_line(1)) + "\n" + json.dumps(card_line(3)) + "\n")
+        self.stub()
+        for more in ((), ("--share", "0/2"), ("--share", "0/5"), ("--done", done)):
+            status, lines, said = self.send(prompts, *more)
+            self.assertEqual((status, lines, self.gate.seen), (2, [], []), more)
+            self.assertIn("the same text", said)
+            self.assertIn("T/1 and T/3 and T/4", said)
+            self.assertNotIn("T/0", said)
+        # Another configuration's task of the same text is another run's.
+        status, lines, said = self.send(prompts, config="3")
+        self.assertEqual((status, len(lines)), (0, 1), said)
+
+    def test_a_task_written_unsent_has_a_null_digest_and_may_share_a_text(self):
+        prompts = self.prompts([task(1, 0, content="same"), task(1, 1, content="same", n_prompt=9000)])
+        self.stub()
+        status, lines, said = self.send(prompts)
+        self.assertEqual(status, 0, said)
+        self.assertEqual([(l["reason"], l["sent_sha256"]) for l in lines],
+                         [(None, digest("same")), ("too_long", None)])
+        self.assertEqual(self.gate.seen, ["same"])
+        # What the done lines say was sent holds, whatever this run's --context says.
+        done = os.path.join(self.dir, "replies.c1.card0.jsonl")
+        with open(done, "w", encoding="utf-8") as f:
+            f.write("".join(json.dumps(line) + "\n" for line in lines))
+        status, lines, said = self.send(prompts, "--done", done, "--context", "20000")
+        self.assertEqual((status, lines), (0, []), said)
+        with open(done, "w", encoding="utf-8") as f:
+            f.write(json.dumps(card_line(1, reason=None)) + "\n")
+        status, lines, said = self.send(prompts, "--done", done)
+        self.assertEqual((status, lines), (2, []))
+        self.assertIn("T/0 and T/1", said)
+
+    def test_a_text_with_no_utf8_form_refuses_before_any_send(self):
+        prompts = self.prompts([task(1, 0), task(1, 1, content="ab\ud83d")])
+        self.stub()
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, lines, self.gate.seen), (2, [], []))
+        self.assertIn("T/1: its text has no UTF-8 form: a lone surrogate at character 2", said)
+        self.assertNotIn("Traceback", said)
+
+    def test_a_resume_keeps_lines_from_before_the_digest_and_says_so(self):
+        prompts = self.prompts([task(1, i) for i in range(3)])
+        done = os.path.join(self.dir, "replies.c1.card0.jsonl")
+        text = "request 1\n```\nx\n```\n"
+        with open(done, "w", encoding="utf-8") as f:
+            f.write(json.dumps(card_line(0)) + "\n"
+                    + json.dumps(card_line(1, sent_sha256=digest(text))) + "\n")
+        self.stub()
+        status, lines, said = self.send(prompts, "--done", done)
+        self.assertEqual(status, 0, said)
+        self.assertEqual([line["task_id"] for line in lines], ["T/2"])
+        self.assertIn("send: 1 lines carry no sent_sha256", said)
+        with open(done, "w", encoding="utf-8") as f:
+            f.write(json.dumps(card_line(1, sent_sha256=digest(text))) + "\n")
+        status, lines, said = self.send(prompts, "--done", done)
+        self.assertEqual(status, 0, said)
+        self.assertNotIn("carry no sent_sha256", said)
+
+    def test_a_done_line_whose_digest_is_not_its_text_s_refuses_before_any_send(self):
+        prompts = self.prompts([task(1, i) for i in range(2)])
+        done = os.path.join(self.dir, "replies.c1.card0.jsonl")
+        right = digest("request 0\n```\nx\n```\n")
+        self.stub()
+        for line in (card_line(0, sent_sha256=digest("another")), card_line(0, sent_sha256=None),
+                     card_line(0, sent_sha256=right.upper()),
+                     card_line(0, sent_sha256=right, reason="too_long")):
+            with open(done, "w", encoding="utf-8") as f:
+                f.write(json.dumps(line) + "\n")
+            status, lines, said = self.send(prompts, "--done", done)
+            self.assertEqual((status, lines, self.gate.seen), (2, [], []), line)
+            self.assertIn("T/0 carries sent_sha256", said)
+
     def test_a_file_that_is_not_utf8_refuses_with_status_2(self):
         good = self.prompts([task(1, 0)])
         bad = os.path.join(self.dir, "bad.jsonl")
@@ -461,6 +560,16 @@ class Driver(unittest.TestCase):
         self.assertEqual(status, 0, said)
         self.assertEqual([line["task_id"] for line in lines], ["T/1", "T/10", "T/2", "T/3"])
 
+    def test_merge_carries_the_digest_and_leaves_a_line_without_one_as_it_is(self):
+        prompts = self.prompts([task(1, 0, content="caf\u00e9"), task(1, 1), task(1, 2, content="x")])
+        group = [card_line(0, sent_sha256=digest("caf\u00e9")), card_line(1),
+                 card_line(2, sent_sha256=None, reason="too_long")]
+        status, lines, said = self.run_drive("merge", "--prompts", prompts, "--config", "1",
+                                             *self.card_files([group]))
+        self.assertEqual(status, 0, said)
+        self.assertEqual(lines, group)
+        self.assertIn("merge: 1 lines carry no sent_sha256", said)
+
     def test_merge_refuses_a_task_twice_missing_foreign_of_another_configuration_or_unlike(self):
         prompts = self.prompts([task(1, i) for i in range(2)])
         cases = {
@@ -469,6 +578,7 @@ class Driver(unittest.TestCase):
             "no task of configuration": [[card_line(0), card_line(1), card_line(9)]],
             "a line of configuration": [[card_line(0), card_line(1, config=3)]],
             "carries prompt_sha256": [[card_line(0)], [card_line(1, prompt_sha256="%064x" % 7)]],
+            "carries sent_sha256": [[card_line(0)], [card_line(1, sent_sha256=digest("another"))]],
             "was sent with budget 1280": [[card_line(0)], [card_line(1, budget=1280)]],
             "carries budget None": [[card_line(0, budget=None)], [card_line(1)]],
             "carries budget 0": [[card_line(0)], [card_line(1, budget=0)]],
