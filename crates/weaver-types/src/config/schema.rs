@@ -1,7 +1,8 @@
 //! **The agent's declared schema**, per `weaver-types-Spec` section 2.1, on the
 //! operator's rulings of 2026-12-11: `schema.toml`, written by Weaver Web and
-//! laid by admin into the agent's territory, holding the declared tables, the
-//! tee's election, the named queries and the named appends. The declaration
+//! laid by admin into the agent's territory, holding the declared tables,
+//! each with the search index it may carry, the tee's election, the named
+//! queries and the named appends. The declaration
 //! binds it by digest in `[state-schema]` ([`StateSchema`]).
 //!
 //! The parse judges the grammar, the bounds and the names. What needs an
@@ -64,7 +65,47 @@ pub struct DeclaredTable {
     /// column of it.
     pub key: TableKey,
     pub column: Vec<DeclaredColumn>,
+    /// The search index the table carries, if any ([`TableSearch`]).
+    pub search: Option<TableSearch>,
 }
+
+/// **A table's search index**, its `search` member, on the operator's
+/// approval of 2026-12-24 (`weaver-types-Spec` section 2.1): the engine's
+/// FTS5 table over the table's rows, read by `name` in a named query,
+/// holding the `text` columns `columns` names. The member stands and keeps
+/// it (`weaver-state-Spec` section 3).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct TableSearch {
+    /// The index's name, under a table's own rule and unique among the
+    /// file's table and index names.
+    pub name: String,
+    /// 1 to 32 of the table's `text` columns, each once.
+    pub columns: Vec<String>,
+    /// `unicode61` where the file states none.
+    #[serde(default)]
+    pub tokenizer: SearchTokenizer,
+}
+
+/// **A search index's tokenizer**: `unicode61` and nothing else, the
+/// engine's default with no argument, so what a word matches is a function
+/// of the text alone. A later act adds one by addition.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SearchTokenizer {
+    #[default]
+    Unicode61,
+}
+
+/// **The suffixes of the five names the engine holds beside each search
+/// index**, its shadow tables: no table and no index of the file takes
+/// `<index><suffix>`, and none is a name the store holds for itself
+/// (`weaver-types-Spec` section 2.1).
+pub const SEARCH_SHADOW_SUFFIXES: [&str; 5] = ["_data", "_idx", "_content", "_docsize", "_config"];
+
+/// **The names a search index's column never takes**, which the engine keeps
+/// for itself in every index, beside the index's own name.
+pub const SEARCH_RESERVED_COLUMNS: [&str; 2] = ["rank", "rowid"];
 
 /// **A table's key**: one column's name, or a list of exactly two, on the
 /// operator's design of 2026-12-14 for the tables of
@@ -492,9 +533,14 @@ pub fn is_identifier(name: &str) -> bool {
 
 /// **Whether a table may take `name`**: an identifier, not reserved.
 pub fn table_name_admitted(name: &str) -> bool {
-    is_identifier(name)
-        && !RESERVED_TABLE_NAMES.contains(&name)
-        && !RESERVED_TABLE_PREFIXES
+    is_identifier(name) && !name_reserved(name)
+}
+
+/// Whether the store holds `name` for itself: a reserved name, or one
+/// beginning with a reserved prefix.
+pub(super) fn name_reserved(name: &str) -> bool {
+    RESERVED_TABLE_NAMES.contains(&name)
+        || RESERVED_TABLE_PREFIXES
             .iter()
             .any(|prefix| name.starts_with(prefix))
 }

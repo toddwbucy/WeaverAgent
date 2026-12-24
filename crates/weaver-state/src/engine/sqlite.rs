@@ -39,6 +39,13 @@ pub struct Sqlite {
     /// restore stood, lowered as a row lands and never raised. A table that
     /// has held no row is absent (`weaver-state-Spec` section 4).
     marks: std::collections::BTreeMap<String, usize>,
+    /// What a `query` ask's run reads by name: the declared tables and their
+    /// search indexes, and the module's own tables (`weaver-state-Spec`
+    /// section 4).
+    readable: laid::Readable,
+    /// The laid schema's search indexes by name, which an adoption rebuilds
+    /// from their tables' rows (`weaver-state-Spec` section 3).
+    search: Vec<String>,
 }
 
 impl Sqlite {
@@ -86,6 +93,8 @@ impl Sqlite {
             proven: Vec::new(),
             appends: Vec::new(),
             marks: std::collections::BTreeMap::new(),
+            readable: laid::Readable::default(),
+            search: Vec::new(),
         })
     }
 }
@@ -188,6 +197,8 @@ impl Store for Sqlite {
             .collect();
         self.proven = proven;
         self.appends = appends;
+        self.readable = laid::Readable::of(schema);
+        self.search = laid::search::names(schema);
         Ok(())
     }
 
@@ -374,8 +385,7 @@ impl Store for Sqlite {
         let Some(query) = self.proven.iter().find(|each| each.name == name) else {
             return Ok(crate::store::QueryAnswer::Refused("unknown-query"));
         };
-        let declared = self.declared.keys().cloned().collect();
-        laid::run_query(&self.connection, &declared, query, params, deadline)
+        laid::run_query(&self.connection, &self.readable, query, params, deadline)
             .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))
     }
 
@@ -716,8 +726,9 @@ impl Store for Sqlite {
     /// is judged on a scratch copy, every index in the election's generated
     /// form is dropped from that copy and the active election's are built in
     /// their place, so the index set after adoption is exactly this load's,
-    /// and the finished copy is serialized and swapped into the live
-    /// connection whole, so a failure anywhere before the swap leaves the
+    /// each search index of the laid schema is rebuilt from its table's rows
+    /// on that copy, and the finished copy is serialized and swapped into the
+    /// live connection whole, so a failure anywhere before the swap leaves the
     /// live holdings standing and the swap itself takes an image already
     /// proven to deserialize. The statement cache is dropped after the swap
     /// because every cached statement was prepared against the holdings that
@@ -743,6 +754,10 @@ impl Store for Sqlite {
             .map_err(|e| fault("the turn table", e))?;
         drop_elected_indexes(&scratch)?;
         build_indexes(&scratch, election)?;
+        // **A search index is rebuilt and never carried** (`weaver-state-Spec`
+        // section 3): the engine's check does not hold one to its table's
+        // rows, so the index a load stands is built from the rows it stands.
+        laid::search::rebuild(&scratch, &self.search).map_err(|e| fault("a search index", e))?;
         let finished = scratch
             .serialize(rusqlite::MAIN_DB)
             .map_err(|e| fault("serialize finished", e))?
