@@ -64,11 +64,13 @@ sudo -n -u weaver-gatecon python3 -I - send <agent> --prompts <prompts.jsonl> \
 - `--context N` (default 8192): a task whose `n_prompt` plus `--budget` passes it is
   written unsent with reason `too_long`, as the stock run's client does, whatever its
   length; the gate's line bound refuses the run only for a task that would be sent.
-- **No two tasks send the same text.** Before the first send, `send` refuses with
-  status 2, naming the tasks, where two tasks of the configuration would send one text:
-  over every share and the tasks already done, leaving out those written unsent. No
-  option passes it. A text with no UTF-8 form, a lone surrogate from a JSON escape,
-  refuses the same way.
+- **Tasks that send the same text are named, and the run goes on.** Before the first
+  send, `send` writes one warning on standard error for each group of tasks of the
+  configuration with one text: over every share and the tasks already done, leaving out
+  those written unsent. The exit status does not change. "Joining a line to its turn"
+  below says what such tasks cost a reader.
+- A text with no UTF-8 form, a lone surrogate from a JSON escape, refuses with status 2
+  before anything is sent.
 - `--bound SECONDS`: a turn that does not answer in time stops the run with status 3,
   and its task has no line. The bound holds the whole turn, from the connect to the
   answer's last byte, so an answer that trickles in cannot outlast it. The default is
@@ -116,25 +118,36 @@ Sorted keys, one object per line:
   `truncated` (the gate named a `finish`), and `failed`: true where there is no answer
   to score.
 - `gate`: the gate's close without its text (`kind`, `run`, `turn`, and `finish` or
-  `reason` where present), so a line joins the agent's record by run and turn.
+  `reason` where present), `raw` alone on a `gate_unreadable` line, and null on a
+  `too_long` one.
 - `wall_seconds`: from the connect to the answer, as the driver measured it.
 
 The stock run's scorer reads `task_id`, `answer` and `reason`. A cut answer is scored
 from what it holds. An empty answer scores as no reply.
 
-## Joining a turn to its task
+## Joining a line to its turn
 
-The harness records the text it was sent, unchanged and whole, as `request` on the
-turn's `turn.started` (`weaver-trace-Spec` section 3).
+**The join is `gate.run` and `gate.turn`**: they are the `run` and `turn` of the turn's
+own events in that agent's record. **The digest is the check**: the harness records the
+text it was sent, unchanged and whole, as `request` on the turn's `turn.started`
+(`weaver-trace-Spec` section 3), and the sha256 of its UTF-8 bytes is the line's
+`sent_sha256`.
 
-1. Hash the UTF-8 bytes of the decoded `request`, and find the line with that
-   `sent_sha256`. The unload's own turn matches none: its text is the harness's.
-2. One text can match more than one turn. A turn that was stopped, passed its bound or
-   lost its line is sent again on a resume, and another configuration may send the same
-   text, so join within one configuration's run.
-3. The turn that stands is the one the line's `gate` names by `run` and `turn`. Where
-   `gate` holds only `raw`, it is the last turn with that text, since a task with a line
-   is not sent again. A turn whose task has no line stands for nothing yet.
+| What came of the task | Its line | `gate` |
+|---|---|---|
+| an `answered` or `ended` close | yes | holds `run` and `turn` |
+| an answer the driver cannot read | yes, `gate_unreadable` | holds `raw` alone |
+| not sent, too long | yes, `too_long` | null: it has no turn |
+| a `stopped` close | none | none; standard error holds the close, with any `run` and `turn` |
+| a `refused` close | none | none; it has no turn |
+| past `--bound`, or the connection closed or failed with no answer | none | none; a turn may have run |
+| the gate was not reached | none | none; it has no turn |
+
+A turn that no line names by `run` and `turn` is joined by its text alone, among the
+turns of one configuration's sends. There, and only there, two tasks with one text cannot
+be told apart, and `send` names such tasks before it sends. One task can also have more
+than one such turn, since a resume sends a task without a line again. The unload's own
+turn matches no task: its text is the harness's.
 
 ## Exit status
 
