@@ -919,6 +919,7 @@ pub struct RunnerGrant {
     pub interpreter: PathBuf,
     pub tree_sha256: String,
     pub capture_bytes: u64,
+    pub clock_max_seconds: u64,
 }
 ```
 
@@ -926,12 +927,19 @@ The grant's presence is the operator's election, `tool-set`, and **its `tools` n
 which of the two `tool-set` elects** (the operator's approval of 2026-12-21):
 one or two of `run_python` and `write_file`, each once, so the gate refuses a name the
 grant leaves out by its own knowledge (`weaver-gate-Spec` section 8.2). `grants` and
-`tools_in_shape` are the floor's two readings of it. The other five members are
-deployment facts admin authors at inventory and the start step: the runner's socket in
+`tools_in_shape` are the floor's two readings of it. The other six members are
+facts admin authors at inventory and the start step: the runner's socket in
 the run directory's `runner/` (`weaver-gate-runner-contract` section 1), the uid of the
 account `weaver-<agent>-runner`, the pinned interpreter's path, `tree_sha256`, the
 lowercase hex sha256 of the interpreter's tree's manifest (`weaver-runner-Spec` section
-3), and the capture bound below, from which the gate derives the answer bound. **The
+3), the capture bound below, from which the gate derives the answer bound, and
+`clock_max_seconds`, the clock maximum below as the declaration resolves it, in seconds.
+**The harness clocks the runner's calls by `clock_max_seconds`** (the operator's
+approval of 2026-12-24, `weaver-harness-Spec` section 6): it is the one bound of the
+table the harness needs, the harness reads no declaration, and the grant is what it is
+handed. The gate does not use it. **Every member is required**: the type denies an
+unknown member and defaults none, so a grant without `clock-max-seconds` refuses at the
+parse, and admin, the worker and the gate change together. **The
 gate uses neither `interpreter` nor `tree_sha256`**: they are the record's, so a score
 names the interpreter and the tree it ran on. The gate authors no trace event
 (`weaver-harness-gate-contract` section 6), so the harness, which carries the grant to
