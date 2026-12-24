@@ -2255,10 +2255,10 @@ count, the save point and the entries' digest and count.
   no tables-form run stands on a schema whose clear would name no table.
 - **`lay-schema` refuses a named query that reads a table a named append or a
   `[[rule]]` names and selects no `origin` column**, `SchemaRefused` naming
-  `grammar` with `field` `query.<n>`, the query's place, on the planning seat's answer of 2026-12-17
-  (`state-management-spec-15` VB-APPEND). **The member's proof at open is the final
-  judge** (`weaver-state-Spec` section 3): it asks the engine which table and column
-  each result column comes from. Admin links no engine, since it runs as root and
+  `grammar` with `field` `query.<n>`, the query's place, on the planning seat's answer
+  of 2026-12-17 (`state-management-spec-15` VB-APPEND). **The member's proof at open is
+  the final judge** (`weaver-state-Spec` section 3): it asks the engine which table and
+  column each result column comes from. Admin links no engine, since it runs as root and
   parses a producer's text, so its judgment is a reading of the statement's text, and
   a schema whose query the reading admits and the proof refuses lays, then refuses its
   first load, and is never replaced. So the reading leans to refusal. It reads a table
