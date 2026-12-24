@@ -188,8 +188,9 @@ An operator's schema file takes them beside its own tables.
 - **`find_docs`** takes `q`, the index's own expression, and answers at most 5 rows of
   `name`, `kind`, `package`, `version`, `signature`, `aliases`, `body` and `exact`. A
   row whose whole name is quoted in `q` comes first, then one with such an alias, then
-  one whose name or alias ends in a quoted name, then the rest by rank. The loop reads
-  the columns by name and passes over a row that lacks one it needs.
+  one whose name or alias ends in a quoted name, the shortest name first, then the rest
+  by rank. The loop reads the columns by name and passes over a row that lacks one it
+  needs.
 - **The election carries `message.tool_result`'s `content`.** Without it the store holds
   the event and no text, `last_tool_result` answers a `null`, and the loop never sees a
   failure.

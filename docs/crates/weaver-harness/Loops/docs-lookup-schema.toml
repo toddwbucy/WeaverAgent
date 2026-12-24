@@ -84,7 +84,8 @@ columns = ["name", "aliases", "body"]
 # Inside: the index ranks and keeps the best 20000, more than the names of any one
 # package, so an exact name is always among them. Then a row whose whole name
 # stands between double quotes in `q` comes first, then one with such an alias,
-# then one whose own last part, or an alias's, stands so, then the rest by rank.
+# then one whose own last part, or an alias's, stands so, the shortest name first,
+# then the rest by rank.
 # The index splits a name at its underscores, so `"drop"` matches `drop_duplicates`
 # too, and the third place is what puts `Index.drop` before it. An exact row answers
 # more of its body than another.
@@ -108,13 +109,14 @@ placed AS (
              length(rtrim(a.value, replace(a.value, '.', ''))) + 1) || '"') > 0) THEN 2
          ELSE 3 END AS place
   FROM hit JOIN docs d ON d.id = hit.id
-  ORDER BY place, score, d.id LIMIT 5)
+  ORDER BY place, CASE place WHEN 2 THEN length(d.name) END, score, d.id LIMIT 5)
 SELECT d.name, d.kind, d.package, p.version, d.signature, d.aliases,
        substr(d.body, 1, CASE WHEN placed.place < 2 THEN 1200 ELSE 300 END) AS body,
        placed.place < 2 AS exact
 FROM placed JOIN docs d ON d.id = placed.id
 JOIN docs_package p ON p.name = d.package
-ORDER BY placed.place, placed.score, placed.id"""
+ORDER BY placed.place, CASE placed.place WHEN 2 THEN length(d.name) END, placed.score,
+  placed.id"""
 parameters = [{ name = "q", type = "text" }]
 
 # The newest tool result of the open turn, and no older turn's: the turn is the newest
