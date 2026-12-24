@@ -1,14 +1,14 @@
-//! The Granite family, per `weaver-spu-Spec` section 5.
+//! The Granite family, per `weaver-spu-Spec` sections 5 and 5.1.
 //!
 //! **Granite renders ChatML turns and opens the model's turn with an empty
 //! thought.** IBM's pinned template writes every system and user turn in
 //! ChatML, a form this lineage adopted by choice, as it adopted an XML tool
 //! call. Every fact the module renders with is its own copy: the turn markers,
-//! the template, the call markers, the delta renderer, the thinking-off
-//! generation opener, and the two thought markers that opener renders. No
-//! other family's change can move this one, because model configurations stay
-//! segregated by family (the operator's ruling of 2026-11-08) and a lineage can
-//! change its template at any time.
+//! the template, the tool bracket's markers, the delta renderer, the
+//! thinking-off generation opener, and the two thought markers that opener
+//! renders. No other family's change can move this one, because model
+//! configurations stay segregated by family (the operator's ruling of
+//! 2026-11-08) and a lineage can change its template at any time.
 //!
 //! **An assistant turn carries the empty thought the opener gave it.** During
 //! a live turn the opener puts `<think></think>` in front of what the model
@@ -31,28 +31,30 @@
 //!
 //! The template also trims assistant text, and this module does not.
 //!
-//! **The R1 path is the one served.** It is one system turn, one user turn and
-//! this opener, with no tools. The pinned template has three further forms,
-//! and this module builds none of them:
+//! **The tool bracket is the pinned template's, per Spec section 5.1.** The
+//! model calls a tool as `<function=NAME>` holding `<parameter=NAME>` values,
+//! inside `<tool_call>`. [`Family::parse`] recovers that form into the common
+//! call, every value a JSON string because the parse sees no schema to type
+//! one by. [`Family::render_delta`] renders a recovered call back in the same
+//! form and a tool result as the template's user turn, and
+//! [`Family::fold_for_template`] joins adjacent tool results into the one turn
+//! the template writes. An assistant turn's blocks are joined with nothing
+//! between them: the line feeds the template writes around a call arrive in
+//! the emission as text, so a turn rebuilt from its message is the turn the
+//! cache held.
+//!
+//! **Two forms of the pinned template are still not built**, and the tests
+//! pin each against the template's own words:
 //!
 //! - It writes an empty system turn when no system message leads. This module
 //!   writes no turn that the messages do not carry.
-//! - It closes a tool response with a newline before the turn close, and
-//!   merges consecutive tool responses into one user turn. This module refuses
-//!   a tool result.
-//! - Its model calls tools in an XML form, `<function=...>` inside
-//!   `<tool_call>`. This module refuses a recovered call in a prompt and
-//!   reports every emitted call as unrecovered.
-//!
-//! The tests pin each of these as a named limit or a refusal against the
-//! pinned template's own renderings in `granite/goldens.json`.
-//!
-//! **One further departure is not this module's to refuse.** The template
-//! writes tool schemas into its system turn under a `# Tools` preamble.
-//! [`super::render_generation`] carries schemas for every family as one
-//! trailing user message, which reaches this renderer as plain text and
-//! renders as a user turn. A renderer cannot tell that message from a user's,
-//! so the limit is named here rather than refused.
+//! - It writes offered tool schemas into its system turn, under a `# Tools`
+//!   preamble that also states the call form. [`super::render_generation`]
+//!   carries schemas for every family as one trailing user message, which
+//!   reaches this renderer as plain text and renders as a user turn. A
+//!   renderer cannot tell that message from a user's, so the limit is named
+//!   here rather than refused, and the seated system prompt carries the
+//!   template's instruction instead, per Spec section 5.1.
 //!
 //! **Admission does not tell Granite 4 from Granite 3.** This is the only
 //! entry for the `granite` architecture, so `select` returns it without reading
@@ -62,9 +64,12 @@
 //! in this module's ChatML, with no refusal. Closing that is #483. A test pins
 //! today's behaviour.
 
+use weaver_traits::ToolCall;
+use weaver_types::ToolName;
+
 use super::{
-    Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal, Role,
-    common_role_name, lookup, render_each, render_template, scan, text_content,
+    ContentBlock, Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal, Role,
+    common_role_name, lookup, render_each, render_template, scan,
 };
 
 /// The Hugging Face revision whose `chat_template.jinja` the goldens render.
@@ -80,9 +85,23 @@ pub const TURN_OPEN: &str = "<|im_start|>";
 pub const TURN_CLOSE: &str = "<|im_end|>";
 
 /// What opens and closes a call in this family's emissions. The call between
-/// them is XML, which this module does not recover.
+/// them is the function and parameter tags below, per Spec section 5.1.
 pub const CALL_OPEN: &str = "<tool_call>";
 pub const CALL_CLOSE: &str = "</tool_call>";
+
+/// The function tag inside a call. Its opener ends at the first `>` after the
+/// function's name.
+pub const FUNCTION_OPEN: &str = "<function=";
+pub const FUNCTION_CLOSE: &str = "</function>";
+
+/// The parameter tag inside a function. Its opener ends at the first `>`
+/// after the parameter's name, and the value runs to the closer.
+pub const PARAMETER_OPEN: &str = "<parameter=";
+pub const PARAMETER_CLOSE: &str = "</parameter>";
+
+/// What wraps a tool's answer on its way back into the prompt.
+pub const RESPONSE_OPEN: &str = "<tool_response>";
+pub const RESPONSE_CLOSE: &str = "</tool_response>";
 
 /// The thought markers. The generation opener renders both, so they are
 /// inbound and the marker-promotion test of Spec section 10 tokenizes them.
@@ -97,6 +116,11 @@ pub const TEMPLATE: &str = "<|im_start|>{role}\n{message}<|im_end|>\n";
 
 /// **The markers this family's renderer emits into a prompt**: the turn
 /// markers and the thought pair the opener carries.
+///
+/// The tool bracket's tags are not in the set. The renderer writes them as
+/// the template's text, as it writes any other text of a turn, and whether
+/// the Granite vocabulary promotes any of them to one token is not measured
+/// (Spec section 5.1).
 pub const RENDERED_MARKERS: &[&str] = &[TURN_OPEN, TURN_CLOSE, THINK_OPEN, THINK_CLOSE];
 
 /// **The markers that select this entry where `granite` is contested**: the
@@ -128,33 +152,242 @@ pub fn renderer() -> &'static dyn Family {
 
 pub struct Granite;
 
+impl Granite {
+    fn markers() -> Markers {
+        Markers {
+            family: "granite",
+            call_open: CALL_OPEN,
+            call_close: Some(CALL_CLOSE),
+        }
+    }
+
+    /// Recover a call from what stands between the call markers, per Spec
+    /// section 5.1: one function tag holding parameter tags, white space
+    /// alone between the parts.
+    ///
+    /// **No value is typed.** The form writes every value as text and the
+    /// parse sees no schema, so each value is recovered as a JSON string
+    /// holding the text as written, less the one line feed the form puts
+    /// after the tag and the one it puts before the closer. The members keep
+    /// the order the model wrote them in.
+    ///
+    /// The name is judged for its form and never against a set of tools: a
+    /// name no tool carries recovers as a call, and the harness or the gate
+    /// answers it.
+    fn recover(body: &str) -> Result<(ToolName, String), String> {
+        let rest = body
+            .trim_start()
+            .strip_prefix(FUNCTION_OPEN)
+            .ok_or_else(|| format!("no `{FUNCTION_OPEN}` opens the call"))?;
+        let (name, mut rest) = tag_name(rest, "function")?;
+        let mut given: Vec<&str> = Vec::new();
+        let mut arguments = String::from("{");
+        loop {
+            rest = rest.trim_start();
+            if let Some(after) = rest.strip_prefix(FUNCTION_CLOSE) {
+                if !after.trim().is_empty() {
+                    return Err(format!("text after `{FUNCTION_CLOSE}`"));
+                }
+                break;
+            }
+            let Some(after) = rest.strip_prefix(PARAMETER_OPEN) else {
+                return Err(if rest.is_empty() {
+                    format!("no `{FUNCTION_CLOSE}` closes the function")
+                } else {
+                    format!("text where `{PARAMETER_OPEN}` or `{FUNCTION_CLOSE}` belongs")
+                });
+            };
+            let (parameter, after) = tag_name(after, "parameter")?;
+            if given.contains(&parameter) {
+                return Err(format!("parameter `{parameter}` is given twice"));
+            }
+            let end = after
+                .find(PARAMETER_CLOSE)
+                .ok_or_else(|| format!("parameter `{parameter}` has no `{PARAMETER_CLOSE}`"))?;
+            let value = &after[..end];
+            // A second opener before the closer is the first parameter left
+            // open, as the kernel reads a second call opener: recovering it
+            // would hand the tool one value holding the next parameter.
+            if value.contains(PARAMETER_OPEN) {
+                return Err(format!(
+                    "parameter `{parameter}` holds `{PARAMETER_OPEN}` before its `{PARAMETER_CLOSE}`"
+                ));
+            }
+            let value = value.strip_prefix('\n').unwrap_or(value);
+            let value = value.strip_suffix('\n').unwrap_or(value);
+            if !given.is_empty() {
+                arguments.push(',');
+            }
+            arguments.push_str(&json_string(parameter));
+            arguments.push(':');
+            arguments.push_str(&json_string(value));
+            given.push(parameter);
+            rest = &after[end + PARAMETER_CLOSE.len()..];
+        }
+        arguments.push('}');
+        Ok((ToolName(name.to_string()), arguments))
+    }
+
+    /// A recovered call in the form the parse reads, per Spec section 5.1,
+    /// with no line feed before it or after it: the text blocks beside it
+    /// carry what the model wrote there.
+    ///
+    /// A string value renders as its text and any other JSON value as its
+    /// JSON text. **A call the form cannot carry refuses**: arguments that
+    /// are not one JSON object, a name [`carries_name`] refuses, a member
+    /// given twice, and a value holding a marker that would end it early.
+    /// Each would render a call the parse reads back as another call.
+    fn render_call(call: &ToolCall) -> Result<String, RenderRefusal> {
+        let members = members(&call.arguments).ok_or(RenderRefusal::MalformedForFamily)?;
+        if !carries_name(&call.name) {
+            return Err(RenderRefusal::MalformedForFamily);
+        }
+        let mut rendered = format!("{CALL_OPEN}\n{FUNCTION_OPEN}{}>\n", call.name);
+        for (at, (name, value)) in members.iter().enumerate() {
+            let text = match value {
+                serde_json::Value::String(text) => text.clone(),
+                other => other.to_string(),
+            };
+            let twice = members[..at].iter().any(|(earlier, _)| earlier == name);
+            if twice || !carries_name(name) || !carries_value(&text) {
+                return Err(RenderRefusal::MalformedForFamily);
+            }
+            rendered.push_str(&format!(
+                "{PARAMETER_OPEN}{name}>\n{text}\n{PARAMETER_CLOSE}\n"
+            ));
+        }
+        rendered.push_str(FUNCTION_CLOSE);
+        rendered.push('\n');
+        rendered.push_str(CALL_CLOSE);
+        Ok(rendered)
+    }
+
+    /// A tool-result message as the template's user turn, per Spec section
+    /// 5.1: each result between the response markers, on lines of its own.
+    /// A message holding no result, or any other block, refuses.
+    fn render_results(message: &Message) -> Result<String, RenderRefusal> {
+        if message.content.is_empty() {
+            return Err(RenderRefusal::MalformedForFamily);
+        }
+        let mut body = String::new();
+        for block in &message.content {
+            let ContentBlock::ToolResult(result) = block else {
+                return Err(RenderRefusal::MalformedForFamily);
+            };
+            body.push_str(&format!(
+                "{RESPONSE_OPEN}\n{}\n{RESPONSE_CLOSE}\n",
+                result.content
+            ));
+        }
+        Ok(render_template(TEMPLATE, "user", &body))
+    }
+}
+
+/// The name of a function or parameter tag and what follows the tag, where
+/// `rest` starts after the tag's `=`.
+fn tag_name<'a>(rest: &'a str, tag: &str) -> Result<(&'a str, &'a str), String> {
+    let end = rest
+        .find('>')
+        .ok_or_else(|| format!("the {tag} tag has no `>`"))?;
+    let name = &rest[..end];
+    if !carries_name(name) {
+        return Err(format!(
+            "the {tag} name is empty or holds white space or `<`"
+        ));
+    }
+    Ok((name, &rest[end + 1..]))
+}
+
+/// Whether a tag can carry a name: it is not empty and holds no white space
+/// and neither angle bracket.
+fn carries_name(name: &str) -> bool {
+    !name.is_empty() && !name.contains(|c: char| c.is_whitespace() || c == '<' || c == '>')
+}
+
+/// Whether a parameter can carry a value: it holds no marker that would end
+/// the parameter or the call before the value's end.
+fn carries_value(text: &str) -> bool {
+    [PARAMETER_OPEN, PARAMETER_CLOSE, CALL_OPEN, CALL_CLOSE]
+        .iter()
+        .all(|marker| !text.contains(marker))
+}
+
+/// A text as one JSON string.
+fn json_string(text: &str) -> String {
+    serde_json::Value::String(text.to_owned()).to_string()
+}
+
+/// The members of one JSON object in the order its text holds them, or
+/// `None` where the text is not one JSON object.
+///
+/// `serde_json`'s own map sorts its names, and a call rendered back in sorted
+/// order is not the call the model wrote. The whole text is judged first, so
+/// the walk meets well-formed JSON alone.
+fn members(text: &str) -> Option<Vec<(String, serde_json::Value)>> {
+    if !serde_json::from_str::<serde_json::Value>(text)
+        .ok()?
+        .is_object()
+    {
+        return None;
+    }
+    let mut rest = text.trim_start().strip_prefix('{')?.trim_start();
+    let mut members = Vec::new();
+    while !rest.starts_with('}') {
+        let (name, after) = value_at(rest)?;
+        let (value, after) = value_at(after.trim_start().strip_prefix(':')?)?;
+        members.push((name.as_str()?.to_owned(), value));
+        let after = after.trim_start();
+        rest = after.strip_prefix(',').unwrap_or(after).trim_start();
+    }
+    Some(members)
+}
+
+/// One JSON value at the head of a text, and the text after it.
+fn value_at(text: &str) -> Option<(serde_json::Value, &str)> {
+    let mut stream = serde_json::Deserializer::from_str(text).into_iter::<serde_json::Value>();
+    let value = stream.next()?.ok()?;
+    Some((value, &text[stream.byte_offset()..]))
+}
+
 impl Family for Granite {
     fn render_identity(&self, messages: &[Message]) -> Result<String, RenderRefusal> {
         render_each(self, messages)
     }
 
-    /// **Text turns only, with the assistant's empty thought restored.**
-    /// [`text_content`] accepts text, and an unrecovered call in the
-    /// assistant's turn, and refuses every other block. That refuses a
-    /// recovered call, because this model calls tools in an XML form this
-    /// module does not build. A tool result refuses by its role as well as by
-    /// its blocks, because the template's tool response is a user turn with
-    /// its own bracket and newlines, which this module does not build either.
-    /// Each refusal stands in for a rendering this module does not have.
+    /// **The turn's blocks in order, with nothing added between them**, per
+    /// Spec section 5.1.
+    ///
+    /// A tool result is the template's user turn, by its role. In every other
+    /// turn text renders as written. In the assistant's turn alone a
+    /// recovered call renders in the form the parse reads and an unrecovered
+    /// call renders back as written, per Spec section 5. A call in another
+    /// role, a tool result outside its own role and any block this family
+    /// has not learned refuse.
     ///
     /// Every assistant turn opens its body with the empty thought, in front of
-    /// the turn's own text, unchanged and untrimmed. The condition is the role
-    /// alone: text that quotes a thought marker followed the opener as well.
+    /// the turn's own blocks, unchanged and untrimmed. The condition is the
+    /// role alone: text that quotes a thought marker followed the opener as
+    /// well.
     fn render_delta(&self, message: &Message) -> Result<String, RenderRefusal> {
         if message.role == Role::ToolResult {
-            return Err(RenderRefusal::MalformedForFamily);
+            return Self::render_results(message);
         }
-        let text = text_content(message)?;
-        let body = if message.role == Role::Assistant {
-            format!("{THINK_OPEN}{THINK_CLOSE}{text}")
-        } else {
-            text
-        };
+        let assistant = message.role == Role::Assistant;
+        let mut body = String::new();
+        if assistant {
+            body.push_str(THINK_OPEN);
+            body.push_str(THINK_CLOSE);
+        }
+        for block in &message.content {
+            match block {
+                ContentBlock::Text { text } => body.push_str(text),
+                ContentBlock::ToolCall(call) if assistant => {
+                    body.push_str(&Self::render_call(call)?)
+                }
+                ContentBlock::UnrecoveredCall { fragment } if assistant => body.push_str(fragment),
+                _ => return Err(RenderRefusal::MalformedForFamily),
+            }
+        }
         Ok(render_template(
             TEMPLATE,
             common_role_name(&message.role)?,
@@ -162,20 +395,29 @@ impl Family for Granite {
         ))
     }
 
-    /// The call inside this family's call markers is XML that this module
-    /// does not recover. Every attempted call is reported unrecovered under
-    /// this family's grammar, and none becomes text.
+    /// **Adjacent tool results become one message**, per Spec section 5.1:
+    /// the template writes a run of tool responses into one user turn, and
+    /// the harness sends a round's results as one message each. The join is
+    /// within one render call, as every fold is.
+    fn fold_for_template(&self, messages: &[Message]) -> Result<Vec<Message>, RenderRefusal> {
+        let mut folded: Vec<Message> = Vec::with_capacity(messages.len());
+        for message in messages {
+            match folded.last_mut() {
+                Some(last) if last.role == Role::ToolResult && message.role == Role::ToolResult => {
+                    last.content.extend(message.content.iter().cloned());
+                }
+                _ => folded.push(message.clone()),
+            }
+        }
+        Ok(folded)
+    }
+
+    /// The call inside this family's call markers is recovered by
+    /// [`Granite::recover`]. A call the recovery refuses, and a call whose
+    /// closing marker never came, is reported unrecovered under this family's
+    /// grammar and never becomes text.
     fn parse(&self, emission: &str, ended_by: Option<&str>) -> Parsed {
-        scan(
-            emission,
-            ended_by,
-            Markers {
-                family: "granite",
-                call_open: CALL_OPEN,
-                call_close: Some(CALL_CLOSE),
-            },
-            |_| Err("Granite's XML tool-call recovery is not implemented".into()),
-        )
+        scan(emission, ended_by, Self::markers(), Self::recover)
     }
 
     fn stop_conditions(&self) -> &'static [&'static str] {
