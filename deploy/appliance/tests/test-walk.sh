@@ -383,6 +383,26 @@ cat >"$B/sleep" <<'SLEEPEOF'
 # stand-in sleep: logged, and over at once
 echo "sleep $*" >>"$WALK_WORLD/calls"
 SLEEPEOF
+# The system's own timeout, found before the stand-ins lead the PATH.
+REAL_TIMEOUT=$(command -v timeout) && [[ $REAL_TIMEOUT == /* ]] || { echo "test-walk: no timeout on this machine" >&2; exit 2; }
+cat >"$B/timeout" <<'TOEOF'
+#!/bin/bash
+# stand-in timeout: the system's own. Where the world's file quick-bounds stands, each
+# bound is cut to one second, so a case of a program that outlives its bound takes two
+# seconds and not a minute. The options and the signals are the walk's own.
+real=REAL_TIMEOUT
+[ -e "$WALK_WORLD/quick-bounds" ] || exec "$real" "$@"
+args=()
+while [ $# -gt 0 ]; do
+    case $1 in
+    -k) args+=(-k 1); shift 2 ;;
+    [0-9]*) args+=(1); shift; break ;;
+    *) args+=("$1"); shift ;;
+    esac
+done
+exec "$real" "${args[@]}" "$@"
+TOEOF
+sed -i "s|^real=REAL_TIMEOUT\$|real=$REAL_TIMEOUT|" "$B/timeout"
 cat >"$B/systemctl" <<'SCEOF'
 #!/usr/bin/python3 -I
 # stand-in systemctl: the calls the walk makes for admin-con's instances, each logged,
@@ -973,13 +993,20 @@ cat >"$S/admin" <<'ADEOF'
 # ask. With no such file it answers as WeaverAgent's weaver-admin answers validate for a
 # new agent with no loop (weaver-admin-operator-contract section 8, version 8): the
 # refusal config_invalid naming loop, and 1. A line of standard error goes with it, as
-# admin writes a refusal's reason there.
+# admin writes a refusal's reason there. The row hang is a validate that waits behind
+# another verb: it ignores SIGTERM, as weaver-admin does from its first instruction, waits
+# four seconds, then leaves the world's file validate-outlived and answers.
 fd0=$(readlink /proc/$$/fd/0); [ -t 0 ] && fd0=tty
 echo "weaver-admin as=${WALK_AS:-root} $* stdin=$fd0 WEAVER_ADMIN_CONFIG=${WEAVER_ADMIN_CONFIG-unset}" >>"$WALK_WORLD/calls"
 [ "$1" = validate ] && [ $# = 2 ] || { echo '{"kind":"malformed"}'; exit 1; }
 f=$WALK_WORLD/validate
 if [ -f "$f" ]; then
     row=$(head -n 1 -- "$f"); [ "$(wc -l <"$f")" -le 1 ] || sed -i 1d "$f"
+    if [ "$row" = hang ]; then
+        trap '' TERM
+        /usr/bin/python3 -I -c 'import time; time.sleep(4)'
+        : >"$WALK_WORLD/validate-outlived"; echo '{"kind":"validated"}'; exit 0
+    fi
     printf '%s\n' "${row#* }"; exit "${row%% *}"
 fi
 echo "weaver-admin: $2 holds no loop" >&2
@@ -1174,6 +1201,15 @@ walk() {
     env -i --default-signal=INT HOME="$S" LANG=C.UTF-8 PATH="$P" WALK_ROOT="$w/root" WALK_WORLD="$w" "$@" \
         bash "$k/weaver-setup" >>"$f" 2>&1
 }
+# walk_more KIT WORLD CASE-FILE DESC [VAR=VALUE...]: the walk run again in the same world,
+# its screen written after the case's earlier one, under DESC
+walk_more() {
+    local k=$S/kit-$1 w=$S/w/$2 f=$T/$3.txt d=$4
+    seal "$2"; shift 4
+    printf '\n## %s\n\n' "$d" >>"$f"
+    env -i --default-signal=INT HOME="$S" LANG=C.UTF-8 PATH="$P" WALK_ROOT="$w/root" WALK_WORLD="$w" "$@" \
+        bash "$k/weaver-setup" >>"$f" 2>&1
+}
 # prompt WORLD: W0, the login snippet, sourced by an interactive shell
 prompt() {
     local w=$S/w/$1
@@ -1247,6 +1283,7 @@ want "the clean pass runs from start to end" clean-pass 0 "$rc" \
     '^create-agent\.sh runs as weaver, and asks for that account.s password through sudo where sudo needs it\.$' \
     '^create-agent\.sh ended with 0\. Its last words:$' '^  Made first\.$' \
     '^Setup starts the management link again, now that the agent stands\.$' \
+    '^Starting the link again ends a model move that is under way\. If Weaver Web says the move ended, press Confirm there again, and it resumes\.$' \
     '^Setup asked weaver-admin to validate the agent first\. It answers config_invalid, naming loop: the agent has no loop yet\.$' \
     '^A new agent answers so\. Its state and its loop come from Weaver Web.s pages\.$' '^The agent first is set up\.$' \
     '^The agent.s folder is under /mnt/weaver/state, and the management link is up through the weaver-admin service\.$' \
@@ -2508,8 +2545,11 @@ n1=$(grep -n "^The management link to Weaver Web is up" "$T/clean-pass.txt" | he
 [ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && ok "  and the link is said up before the survey's line and the end" || bad "the order of the link's line"
 world lk1; echo my-agent >"$S/w/lk1/web/agent"
 rc=$(rc_of walk root lk1 link-escaped "The agent's name holds a -: its instance is named by systemd-escape." < <(printf %s "$DISKS$PAIR"))
-want "W7: an agent name with a - names its instance escaped, and the unit reads the config at the agent's folder" link-escaped 0 "$rc" \
-    '^The management link to Weaver Web is up: Weaver Web admitted it\.$' 'as the agent my-agent'
+# The pairing and the link take the name. The agent's step, which follows them, refuses it:
+# create-agent.sh takes no - in a name, so the walk ends there with 1.
+want "W7: an agent name with a - names its instance escaped, and the unit reads the config at the agent's folder" link-escaped 1 "$rc" \
+    '^The management link to Weaver Web is up: Weaver Web admitted it\.$' 'as the agent my-agent' \
+    '^This machine is paired as the agent my-agent, a name create-agent\.sh does not take, so setup cannot set the agent up\.$'
 grep -qx 'systemctl enable --quiet -- weaver-web-admin-con@my\\x2dagent.service' "$S/w/lk1/calls" \
     && grep -qx 'systemctl restart -- weaver-web-admin-con@my\\x2dagent.service' "$S/w/lk1/calls" && [ -f "$S/w/lk1/root/etc/weaver-web/connectors/my-agent/admin/admin-con.toml" ] \
     && ok "  and the instance is weaver-web-admin-con@my\\x2dagent.service" || bad "the escaped instance: $(grep '^systemctl' "$S/w/lk1/calls")"
@@ -2712,8 +2752,10 @@ want "The agent: Confirm standing, the agent is made, the link starts again, and
     '^Setup runs create-agent\.sh, which makes the agent.s accounts and its folder\. This takes a minute\.$' \
     '^create-agent\.sh ended with 0\. Its last words:$' '^  Made first\.$' \
     '^Setup starts the management link again, now that the agent stands\.$' \
+    '^Starting the link again ends a model move that is under way\. If Weaver Web says the move ended, press Confirm there again, and it resumes\.$' \
     '^The agent first is set up\.$' '^Setup runs once on a paired machine, so it stops here\.$'
-block "The agent: validate's answer for a new agent is shown, with what it means" agent-made '^The management link to Weaver Web is up: Weaver Web admitted it\.$' \
+block "The agent: the model move's end is said, then validate's answer for a new agent with what it means" agent-made '^The management link to Weaver Web is up: Weaver Web admitted it\.$' \
+    'Starting the link again ends a model move that is under way. If Weaver Web says the move ended, press Confirm there again, and it resumes.' \
     'Setup asked weaver-admin to validate the agent first. It answers config_invalid, naming loop: the agent has no loop yet.' \
     "A new agent answers so. Its state and its loop come from Weaver Web's pages." 'The agent first is set up.'
 block "The agent: the weaver-admin service is looked at before the link starts again" agent-made '^Setup starts the management link again, now that the agent stands\.$' \
@@ -2825,16 +2867,51 @@ agent_world ag8; printf '%s\n' "0 $DESC,${CHOSEN/\"file_type\":\"bf16\"/\"file_t
 rc=$(rc_of walk root ag8 agent-unusable "The confirmed choices name no file type." </dev/null)
 want "The agent: confirmed choices with no file type stop the walk, which says to make a new setup" agent-unusable 1 "$rc" \
     '^The confirmed choices name no file type that create-agent\.sh takes, so the agent cannot be set up from them\.$' '^Make a new setup in Weaver Web, then type weaver-setup\.$'
-agent_world ag8b; printf '%s\n' "0 $DESC,${CHOSEN/snapshots\/0123456789abcdef0123456789abcdef01234567\/model-bf16.gguf/snapshots\/0123456789abcdef0123456789abcdef01234567\/..\/model-bf16.gguf}}" >"$S/w/ag8b/web/describe"
-rc=$(rc_of walk root ag8b agent-unusable-path "The confirmed model's path climbs out of its snapshot." </dev/null)
-want "The agent: a model's path that climbs out of its snapshot stops the walk" agent-unusable-path 1 "$rc" \
+printf '%s\n' "0 $DESC,${CHOSEN/snapshots\/0123456789abcdef0123456789abcdef01234567\/model-bf16.gguf/snapshots\/0123456789abcdef0123456789abcdef01234567\/..\/model-bf16.gguf}}" >"$S/w/ag8/web/describe"
+rc=$(rc_of walk_more root ag8 agent-unusable "The walk again: the confirmed model's path climbs out of its snapshot." </dev/null)
+want "The agent: a model's path that climbs out of its snapshot stops the walk" agent-unusable 1 "$rc" \
     '^The confirmed model.s path is not one setup passes to create-agent\.sh, so the agent cannot be set up from it\.$'
-agent_world ag8c; printf '%s\n' "0 $DESC,${CHOSEN/\"devices\":\[0\]/\"devices\":[0,-1]}}" >"$S/w/ag8c/web/describe"
-rc=$(rc_of walk root ag8c agent-unusable-devices "The confirmed devices hold a negative ordinal." </dev/null)
-want "The agent: a value create-agent.sh does not take stops the walk, naming its member" agent-unusable-devices 1 "$rc" \
+printf '%s\n' "0 $DESC,${CHOSEN/\"devices\":\[0\]/\"devices\":[0,-1]}}" >"$S/w/ag8/web/describe"
+rc=$(rc_of walk_more root ag8 agent-unusable "The walk again: the confirmed devices hold a negative ordinal." </dev/null)
+want "The agent: a value create-agent.sh does not take stops the walk, naming its member" agent-unusable 1 "$rc" \
     '^The confirmed choices hold a value that create-agent\.sh does not take, in devices\.$'
-for w in ag8 ag8b ag8c; do [ "$(asked "$w")" = "1 0 0 0" ] && [ ! -e "$S/w/$w/root$V/making" ] && [ ! -e "$S/w/$w/root/etc/weaver/admin" ] || break; w=; done
-[ -z "$w" ] && ok "  and create-agent.sh is not run, and nothing is recorded" || bad "The agent: unusable choices in the world $w reached create-agent.sh: $(asked "$w")"
+[ "$(asked ag8)" = "3 0 0 0" ] && [ ! -e "$S/w/ag8/root$V/making" ] && [ ! -e "$S/w/ag8/root/etc/weaver/admin" ] \
+    && ok "  and in none of the three is create-agent.sh run or anything recorded" || bad "The agent: unusable choices reached create-agent.sh: $(asked ag8)"
+
+# A name the pairing admits and create-agent.sh does not take: refused before Weaver Web is
+# asked, so it never reaches create-agent.sh's command line.
+agent_world agn; sed -i 's/^agent=first$/agent=Agent1/' "$S/w/agn/root$V/paired"; : >"$S/w/agn/units/${U1/first/Agent1}.enabled"; : >"$S/w/agn/units/${U1/first/Agent1}.active"
+rc=$(rc_of walk root agn agent-name "The machine is paired under a name create-agent.sh does not take." </dev/null)
+want "The agent: a paired name create-agent.sh does not take stops the walk before Weaver Web is asked" agent-name 1 "$rc" \
+    '^This machine is paired as the agent Agent1, a name create-agent\.sh does not take, so setup cannot set the agent up\.$' \
+    '^It takes 2 to 16 lowercase letters and digits that begin with a letter, and no reserved word\. Make this machine again from the appliance file, and pair it under such a name\.$'
+sed -i 's/^agent=Agent1$/agent=admin1/' "$S/w/agn/root$V/paired"; : >"$S/w/agn/units/${U1/first/admin1}.enabled"; : >"$S/w/agn/units/${U1/first/admin1}.active"
+rc=$(rc_of walk_more root agn agent-name "The walk again: the machine is paired under a reserved word." </dev/null)
+want "The agent: a paired name that is a reserved word stops the walk as well" agent-name 1 "$rc" \
+    '^This machine is paired as the agent admin1, a name create-agent\.sh does not take, so setup cannot set the agent up\.$'
+[ "$(calls agn 'admin-con setup describe ') $(calls agn 'create-agent ') $(calls agn 'weaver-admin ')" = "0 0 0" ] && [ ! -e "$S/w/agn/root$V/making" ] \
+    && ok "  and neither asks Weaver Web nor runs create-agent.sh" || bad "The agent: a name create-agent.sh does not take went on: $(grep -c . "$S/w/agn/calls") calls"
+
+# The files the step runs with privilege are compared with the appliance's record again in
+# every run, just before they run: the start check compares them in a first run alone.
+# The world keeps the MANIFEST of the files as they were made.
+agent_world agf; seal agf; touch "$S/w/agf/keep-manifest"; cp "$S/w/agf/root/opt/weaver/deploy/account-drop.sh" "$S/agf-part"; echo "changed" >>"$S/w/agf/root/opt/weaver/deploy/account-drop.sh"
+before=$(cat "$S/w/agf/root/etc/weaver/stack/agent-directory")
+rc=$(rc_of walk root agf agent-files-differ "On a paired machine, a file create-agent.sh sources differs from the appliance's record." </dev/null)
+want "The agent: a file of create-agent.sh's that differs stops a second run before create-agent.sh" agent-files-differ 1 "$rc" \
+    '^Weaver Web confirmed the agent.s setup\.$' '^The agent.s programs are not as this appliance was made, so setup does not run them\.$' \
+    '^Each file is named in /var/lib/weaver-setup/files\.log\. Make this machine again from the appliance file\.$'
+[ "$(asked agf)" = "1 0 0 0" ] && [ ! -e "$S/w/agf/root$V/making" ] && [ "$(cat "$S/w/agf/root/etc/weaver/stack/agent-directory")" = "$before" ] \
+    && grep -qx 'differs /opt/weaver/deploy/account-drop.sh' "$S/w/agf/root$V/files.log" \
+    && ok "  and create-agent.sh is not run, nothing is written for the agent, and files.log names the file" || bad "The agent: a differing file of create-agent.sh's: $(asked agf) $(tail -n 3 "$S/w/agf/root$V/files.log" | tr '\n' '|')"
+# The same before validate, in a run that goes on after the agent was made.
+cp "$S/agf-part" "$S/w/agf/root/opt/weaver/deploy/account-drop.sh"; echo "changed" >>"$S/w/agf/root/opt/weaver/bin/weaver-admin"
+mkdir -p "$S/w/agf/root/etc/weaver/admin/first"; printf 'confirmed=dt-0123456789abcdef\nexit=0\noutcome=made\nlink=admitted\n' >"$S/w/agf/root$V/making"
+rc=$(rc_of walk_more root agf agent-files-differ "The walk again, after the agent was made: weaver-admin differs from the appliance's record." </dev/null)
+want "The agent: a weaver-admin that differs stops a run that goes on at validate" agent-files-differ 1 "$rc" '^Setup made the agent first before, and stopped before its last step\. Setup goes on from there\.$'
+[ "$(grep -c "^The agent.s programs are not as this appliance was made" "$T/agent-files-differ.txt")" = 2 ] && [ "$(asked agf)" = "1 0 0 0" ] && [ ! -e "$S/w/agf/root$V/made" ] \
+    && grep -qx 'differs /opt/weaver/bin/weaver-admin' "$S/w/agf/root$V/files.log" \
+    && ok "  and weaver-admin is not run, and the agent is not recorded as made" || bad "The agent: a differing weaver-admin: $(asked agf) $(tail -n 3 "$S/w/agf/root$V/files.log" | tr '\n' '|')"
 
 # create-agent.sh's endings, as its exit trap and its refusals end it.
 for m in stopped refused refused0 signal noisy; do agent_world "ag-$m"; echo "$m" >"$S/w/ag-$m/create"; done
@@ -2946,6 +3023,15 @@ agent_world ag21; printf '%s\n' '0 {"kind":"config_invalid","field":"loop"}' >"$
 rc=$(rc_of walk root ag21 agent-validate-unreadable "validate prints a refusal and exits 0." </dev/null)
 want "The agent: an answer whose status denies it stops the walk" agent-validate-unreadable 1 "$rc" \
     '^Setup cannot read what weaver-admin answered when asked to validate the agent first\.$' '^Its reason is in /var/lib/weaver-setup/validate\.log\. Type weaver-setup to ask again\.$'
+# weaver-admin ignores SIGTERM, so the bound on validate ends it with SIGKILL. The world's
+# bounds are cut to a second each (the timeout stand-in).
+agent_world agh; echo hang >"$S/w/agh/validate"; : >"$S/w/agh/quick-bounds"
+rc=$(rc_of walk root agh agent-validate-outlives "validate waits past its bound, and ignores the signal that ends it." </dev/null)
+want "The agent: a validate that outlives its bound and ignores SIGTERM is ended, and the walk stops" agent-validate-outlives 1 "$rc" \
+    '^Setup cannot read what weaver-admin answered when asked to validate the agent first\.$' '^Its reason is in /var/lib/weaver-setup/validate\.log\. Type weaver-setup to ask again\.$'
+[ ! -e "$S/w/agh/validate-outlived" ] && [ ! -e "$S/w/agh/root$V/made" ] && [ "$(asked agh)" = "1 1 1 1" ] && ! grep -qi 'killed' "$T/agent-validate-outlives.txt" \
+    && ok "  and it does not outlive the bound, the shell's notice stays off the console, and the agent is not recorded as made" \
+    || bad "The agent: a validate past its bound: outlived=$([ -e "$S/w/agh/validate-outlived" ] && echo yes || echo no) $(asked agh) $(grep -i killed "$T/agent-validate-outlives.txt" | head -n 1)"
 [ ! -e "$S/w/ag21/root$V/made" ] && [ ! -e "$S/w/ag16/root$V/made" ] && ok "  and neither it nor a refusal leaves the agent recorded as made" || bad "The agent: made was recorded after an answer that stops the walk"
 # A record the disk denies: the outcome stands and the config root is gone. The walk
 # starts at the wait again.

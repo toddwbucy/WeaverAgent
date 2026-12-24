@@ -568,9 +568,19 @@ check, the making, the link, and validate. Where nothing stops it, the operator 
     The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
     Setup waits up to 30 seconds for Weaver Web to admit the management link.
     The management link to Weaver Web is up: Weaver Web admitted it.
+    Starting the link again ends a model move that is under way. If Weaver Web says the move ended, press Confirm there again, and it resumes.
     Setup asked weaver-admin to validate the agent <agent>. It answers config_invalid, naming loop: the agent has no loop yet.
     A new agent answers so. Its state and its loop come from Weaver Web's pages.
     The agent <agent> is set up.
+
+**Before the wait, the name.** The pairing admits names that `create-agent.sh` does not
+take. A paired name that is not 2 to 16 lowercase letters and digits beginning with a
+letter, or that is `gatecon`, `admincon`, `stack` or begins with `admin`
+(`create-agent.sh`'s own rule), stops the walk before Weaver Web is asked, so it never
+reaches a command line: "This machine is paired as the agent `<agent>`, a name
+create-agent.sh does not take, so setup cannot set the agent up." "It takes 2 to 16
+lowercase letters and digits that begin with a letter, and no reserved word. Make this
+machine again from the appliance file, and pair it under such a name."
 
 **1. The wait.** `admin-con setup describe --config
 /etc/weaver-web/connectors/<agent>/admin/admin-con.toml`, as `weaver-admincon`, every 15
@@ -609,6 +619,16 @@ stops the walk before `create-agent.sh` runs, with nothing written:
 Each is followed by "Make a new setup in Weaver Web, then type weaver-setup."
 
 **3. The making.** In this order:
+- **The files it runs are compared again.** The start check compares the appliance's
+  files in a first run alone, and this step also runs in a second run and in a walk
+  resumed after the pairing, perhaps long after. So `create-agent.sh`, the three files
+  it sources and `weaver-admin` with its libraries are compared with the MANIFEST here,
+  before anything is written for the agent, and again before validate is asked. A file
+  that differs stops the walk: "The agent's programs are not as this appliance was made,
+  so setup does not run them." "Each file is named in /var/lib/weaver-setup/files.log.
+  Make this machine again from the appliance file." Where the comparison itself fails:
+  "Setup cannot check the agent's programs against the appliance's record." "Its reason
+  is in /var/lib/weaver-setup/files.log. Type weaver-setup to try again."
 - **A config root that stood before this run is never run over.** Where
   `/etc/weaver/admin/<agent>` stands, the walk stops: "The agent's config root,
   /etc/weaver/admin/`<agent>`, stood before this run, so setup did not run
@@ -659,12 +679,16 @@ Each is followed by "Make a new setup in Weaver Web, then type weaver-setup."
 management link asks. So the walk checks the service's two units as after the pairing,
 then starts admin-con's instance again and waits for Weaver Web's admission, with W7's
 lines, bound and refusals. It says first: "Setup starts the management link again, now
-that the agent stands."
+that the agent stands." A link stopped ends a model move in flight, and Confirm starts
+that move minutes before this step. So the walk says after the admission: "Starting the
+link again ends a model move that is under way. If Weaver Web says the move ended, press
+Confirm there again, and it resumes."
 
 **5. validate.** `weaver-admin validate <agent>`, as root, as an operator's root shell
 runs it, with `WEAVER_ADMIN_CONFIG` cleared, reading `/dev/null`, within 60 seconds.
-`read-lines.py validate`, as `nobody`, reads its one line and its exit status, and the
-walk shows the answer:
+`weaver-admin` ignores SIGTERM from its first instruction, so the bound ends it with
+SIGKILL five seconds after: validate only reads. `read-lines.py validate`, as `nobody`,
+reads its one line and its exit status, and the walk shows the answer:
 
 | validate's answer | What the walk says | Then |
 |---|---|---|
@@ -672,7 +696,7 @@ walk shows the answer:
 | the refusal `config_invalid` naming `state-schema` | "... It answers config_invalid, naming state-schema: the agent has no state schema yet." "An agent with a loop and no state answers so. Its state comes from Weaver Web's pages." | goes on |
 | `validated` | "... It answers validated, so the agent can be loaded." | goes on |
 | any other refusal | "Setup asked weaver-admin to validate the agent `<agent>`, and it refuses: `<kind>`, naming `<field>`." "Its reason is in /var/lib/weaver-setup/validate.log, or in the agent's own admin.log. Correct it, then type weaver-setup, and setup asks again." | stops, exit status 1 |
-| no line, two lines, or a line outside the grammar | "Setup cannot read what weaver-admin answered when asked to validate the agent `<agent>`." "Its reason is in /var/lib/weaver-setup/validate.log. Type weaver-setup to ask again." | stops, exit status 1 |
+| no line (a validate ended at its bound among them), two lines, or a line outside the grammar | "Setup cannot read what weaver-admin answered when asked to validate the agent `<agent>`." "Its reason is in /var/lib/weaver-setup/validate.log. Type weaver-setup to ask again." | stops, exit status 1 |
 
 The first is what a new agent owes: it holds no loop and no state schema, and validate
 judges the loop first (`weaver-admin-operator-contract` section 8, version 8). The
@@ -701,6 +725,17 @@ twice:**
   the agent's link stands, as "Recovery" below says of the pull. The step asks beside
   the live link. Whether Weaver Web answers there today is for the live trial to show:
   if it refuses, the walk stops with that reason, and nothing is made.
+- **The link started again and the model's move.** `create-agent.sh` starts the
+  weaver-admin service again, and the step then starts admin-con's instance again, as
+  the draft this step comes from did, so that admin-con meets the service with the new
+  agent's grants. That ends a model move in flight, which the walk says. Whether a
+  running admin-con serves the new agent without that start, so that the move could go
+  on, is not measured.
+- **A kept state disk that holds this agent's folder.** A state disk is kept only where
+  it holds an agent's folder, and `create-agent.sh` refuses an agent's folder that
+  stands. So a machine made again, keeping its state disk, and paired under the same
+  name stops at the making with `create-agent.sh`'s own words. What keeping means for
+  the agent of the same name is not ruled.
 - **The models place.** `create-agent.sh` writes the stack's `models-root`, or
   `/mnt/weaver/models` where the stack names none, into the agent's root, and
   `check-model` reads the artifact beneath it. The walk passes the artifact under the
@@ -1222,7 +1257,10 @@ walk looks for the real one, and none reaches a program of the machine:
   after the root is made. Another file has it kill the walk that started it, as a walk
   killed outright ends.
 - `weaver-admin` beside the worker answers `validate` from the world's file `validate`,
-  one status and one line a row, and as a new agent's owes where there is none.
+  one status and one line a row, and as a new agent's owes where there is none. The row
+  `hang` ignores SIGTERM and waits past the bound, as a validate behind another verb.
+  For that case the `timeout` stand-in, the system's own program otherwise, cuts each
+  bound to one second where the world's file `quick-bounds` stands.
 - `admin-con setup describe` answers from the world's file `web/describe`, one status
   and one line a row, the last kept, and with Confirm standing where there is none.
 No test runs the real `create-agent.sh` or the real `weaver-admin`: what they do on an

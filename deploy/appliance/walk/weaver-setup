@@ -2199,7 +2199,8 @@ model_step() {
 #                --no-schema, so the walk lays no state schema. Whether this run made the
 #                agent is told by its config root alone
 #   the link     started again and waited for, as at the pairing: create-agent.sh starts
-#                the weaver-admin service again, which the link asks
+#                the weaver-admin service again, which the link asks. This ends a model
+#                move under way, which the walk says
 #   validate     weaver-admin's verb, asked as root, its answer read as nobody and shown
 # It loads nothing and installs nothing. The setup describe exchange is WeaverWeb's, read
 # at its main of 2026-12-12 (read-lines.py), where a setup ask was refused while the link
@@ -2291,6 +2292,29 @@ point_agents() {
         || { [ -z "${tmp:-}" ] || rm -f -- "$tmp"; refuse "Setup cannot record where the agent's folder goes." "Type $START to try again."; }
     say "The agent's folder goes on the state disk, at $place."
 }
+# agent_files: the files the agent's step runs with privilege, compared with the
+# appliance's record just before each runs: create-agent.sh with the three files it
+# sources, and weaver-admin with its libraries. The start check compares them in a first
+# run alone (this_machine), and the step also runs in a second run and in a walk resumed
+# after the pairing, and may wait long for Confirm. ldd, bash and the libraries' record
+# are named with them, as the reader asks (read-lines.py, manifest).
+agent_files() {
+    local prefix worker k v out files=() reader=() ldd= sh=
+    prefix=$(head -n 1 -- "$STACK_DIR/prefix" 2>/dev/null); worker=$(head -n 1 -- "$STACK_DIR/worker-binary" 2>/dev/null)
+    v=$(command -v ldd 2>/dev/null) && [[ $v == /* ]] && ldd=$v
+    v=$(command -v bash 2>/dev/null) && [[ $v == /* ]] && sh=$v
+    files=("${ldd:-/}" "${sh:-/}" "$LIBRARY_PATH")
+    for k in $CREATE_FILES; do files+=("$R$prefix/deploy/$k"); done
+    reader=(manifest "$R" "$MANIFEST" "${ldd:-/}" "${sh:-/}" "$LIBRARY_PATH")
+    out=$(printf '%s\n' "${files[@]}" -- "$R${worker%/*}/weaver-admin" | checked "${reader[@]}" 2>>"$LOGS/files.log") || out=fault
+    printf '%s\n' "$out" >>"$LOGS/files.log"
+    [[ $out =~ ^checked\ [0-9]+$ ]] && return 0
+    case $out in
+    *$'\n'"checked "*) refuse "The agent's programs are not as this appliance was made, so setup does not run them." \
+        "Each file is named in /var/lib/weaver-setup/files.log. Make this machine again from the appliance file." ;;
+    esac
+    refuse "Setup cannot check the agent's programs against the appliance's record." "Its reason is in /var/lib/weaver-setup/files.log. Type $START to try again."
+}
 # as_person ACCOUNT COMMAND...: a command run as the person who started the walk through
 # sudo, with their own groups and a new environment. Privilege is not dropped for good
 # (no --no-new-privs), since create-agent.sh asks sudo for each root step itself.
@@ -2329,11 +2353,14 @@ create_agent() {
 shown() { tail -n 12 -- "$1" | LC_ALL=C tr -c '\n -~' '?' | sed 's/^/  /'; }
 # admin_validate AGENT: weaver-admin's validate for AGENT, run as root, as an operator's
 # root shell runs it, on the base the walk looks at. weaver-admin stands beside the worker
-# (check_files). It reads nothing.
+# (check_files). It reads nothing. weaver-admin ignores SIGTERM from its first instruction
+# (WeaverAgent's weaver-admin, main.rs), so the bound ends it with SIGKILL five seconds
+# after: validate only reads, and one that waits behind another verb is not waited on
+# without end.
 admin_validate() {
     local worker
     worker=$(head -n 1 -- "$STACK_DIR/worker-binary" 2>/dev/null)
-    ( unset WEAVER_ADMIN_CONFIG; exec timeout 60 "$R${worker%/*}/weaver-admin" validate "$1" </dev/null )
+    ( unset WEAVER_ADMIN_CONFIG; exec timeout -k 5 60 "$R${worker%/*}/weaver-admin" validate "$1" </dev/null )
 }
 # show_validate AGENT: validate's answer for the agent, shown. VALIDATED holds its word
 # for the record. A new agent holds no loop and no state schema, and validate judges the
@@ -2343,6 +2370,7 @@ admin_validate() {
 # last record, so the next run asks validate again and makes nothing.
 show_validate() {
     local agent=$1 kind what field
+    agent_files
     read -r kind what field < <(run_checked validate.log validate -- admin_validate "$agent")
     case $kind/${what:-}/${field:-} in
     validated//)
@@ -2375,6 +2403,13 @@ make_agent() {
         return 0
     fi
     heading "The agent"
+    # The pairing admits names that create-agent.sh does not take (its rule for the name:
+    # a unix user, a group and a folder, and none of the reserved words). Such a name is
+    # refused here, before Weaver Web is asked, and never reaches a command line.
+    if ! [[ $agent =~ ^[a-z][a-z0-9]{1,15}$ ]] || [[ $agent =~ ^(gatecon|admincon|stack|admin.*)$ ]]; then
+        refuse "This machine is paired as the agent $agent, a name create-agent.sh does not take, so setup cannot set the agent up." \
+            "It takes 2 to 16 lowercase letters and digits that begin with a letter, and no reserved word. Make this machine again from the appliance file, and pair it under such a name."
+    fi
     # An earlier run that recorded create-agent.sh's end made the agent, where the disk
     # still agrees. This run goes on after it. A record the disk denies is dropped.
     outcome=$(rec_get "$STATE/making" outcome)
@@ -2395,6 +2430,8 @@ make_agent() {
             refuse "The agent's config root, $ADMIN_BASE/$agent, stood before this run, so setup did not run create-agent.sh over it." \
                 "To set it up again, take the agent down first, by WeaverAgent's deploy/HowToDeployANewAgent.md section 7. Then type $START."
         fi
+        # Before anything is written for the agent, the files this run is about to run.
+        agent_files
         place=$(rec_get "$STATE/directories" state); models=$(rec_get "$STATE/directories" models)
         point_agents "$place"
         args=("$agent" --artifact "$models/${CONFIRMED[2]}" --sha256 "${CONFIRMED[3]}" --file-type "${CONFIRMED[4]}"
@@ -2431,6 +2468,9 @@ make_agent() {
         admin_service
         start_link "$agent"
         rec_set "$STATE/making" link admitted || rec_fail
+        # A link stopped ends a transfer in flight, and Confirm again resumes it
+        # (model_step). The start above is such a stop, minutes after Confirm.
+        say "Starting the link again ends a model move that is under way. If Weaver Web says the move ended, press Confirm there again, and it resumes."
     fi
     show_validate "$agent"
     today=$(date -u +%Y-%m-%d)

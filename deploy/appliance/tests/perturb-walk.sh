@@ -518,7 +518,7 @@ finish@@the steps' order"
             raise Bad()@@        if False:
             raise Bad()@@The agent: an answer outside the grammar stops the walk"
  "unusable choices reach create-agent.sh@@$F@@        [ \"\${CONFIRMED[0]}\" = confirmed ] || unusable \"\${CONFIRMED[2]:-}\"
-@@@@The agent: unusable choices in the world"
+@@@@The agent: unusable choices reached create-agent.sh"
  "a missing file type is not named@@$F@@    file_type) refuse \"The confirmed choices name no file type@@    file_type-not) refuse \"The confirmed choices name no file type@@The agent: confirmed choices with no file type stop the walk"
  "a path setup does not pass is not named@@$F@@    artifact) refuse \"The confirmed model's path@@    artifact-not) refuse \"The confirmed model's path@@The agent: a model's path that climbs out of its snapshot stops the walk"
  "a file type outside create-agent.sh's is taken@@walk/read-lines.py@@        if lay.get(\"file_type\") not in FILE_TYPES:
@@ -586,7 +586,7 @@ finish@@the steps' order"
  "validate is not asked@@$F@@    show_validate \"\$agent\"
     today=@@    VALIDATED=loop
     today=@@The agent: the validate ask"
- "validate is asked on another base@@$F@@    ( unset WEAVER_ADMIN_CONFIG; exec timeout 60 \"\$R\${worker%/*}/weaver-admin\"@@    ( exec timeout 60 \"\$R\${worker%/*}/weaver-admin\"@@The agent: the validate ask"
+ "validate is asked on another base@@$F@@    ( unset WEAVER_ADMIN_CONFIG; exec timeout -k 5 60 \"\$R\${worker%/*}/weaver-admin\"@@    ( exec timeout -k 5 60 \"\$R\${worker%/*}/weaver-admin\"@@The agent: the validate ask"
  "weaver-admin reads the console@@$F@@weaver-admin\" validate \"\$1\" </dev/null@@weaver-admin\" validate \"\$1\"@@The agent: weaver-admin's standard input"
  "any refusal by validate is shown as a new agent's@@$F@@    refused/config_invalid/loop)@@    refused/*/*)@@The agent: a refusal a new agent does not owe stops the walk"
  "a refusal naming another field is shown as a new agent's@@$F@@    refused/config_invalid/loop)@@    refused/config_invalid/*)@@The agent: a refusal naming another field stops the walk"
@@ -640,6 +640,23 @@ finish@@the steps' order"
  "the walk does not go on after the line on project quotas@@$F@@    say \"So this machine's agents cannot use the runner's tools. Setup goes on.\"
 }@@    say \"So this machine's agents cannot use the runner's tools. Setup goes on.\"; exit 1
 }@@W4: a kept state disk with an agent's folder is kept, not formatted"
+ "validate's bound does not end a program that ignores SIGTERM@@$F@@exec timeout -k 5 60 \"\$R\${worker%/*}/weaver-admin\"@@exec timeout 60 \"\$R\${worker%/*}/weaver-admin\"@@The agent: a validate past its bound"
+ "create-agent.sh's files are not compared before it runs@@$F@@        # Before anything is written for the agent, the files this run is about to run.
+        agent_files
+@@        # Before anything is written for the agent, the files this run is about to run.
+@@The agent: a file of create-agent.sh's that differs stops a second run before create-agent.sh"
+ "the files create-agent.sh sources are left out of the step's comparison@@$F@@    for k in \$CREATE_FILES; do files+=(\"\$R\$prefix/deploy/\$k\"); done
+@@    files+=(\"\$R\$prefix/deploy/create-agent.sh\")
+@@The agent: a file of create-agent.sh's that differs stops a second run before create-agent.sh"
+ "weaver-admin is not compared before validate is asked@@$F@@    local agent=\$1 kind what field
+    agent_files
+@@    local agent=\$1 kind what field
+@@The agent: a weaver-admin that differs stops a run that goes on at validate"
+ "weaver-admin is left out of the step's comparison@@$F@@\"\${files[@]}\" -- \"\$R\${worker%/*}/weaver-admin\" | checked \"\${reader[@]}\"@@\"\${files[@]}\" -- | checked \"\${reader[@]}\"@@The agent: a weaver-admin that differs stops a run that goes on at validate"
+ "a paired name with capitals reaches create-agent.sh@@$F@@if ! [[ \$agent =~ ^[a-z][a-z0-9]{1,15}\$ ]] ||@@if ! [[ \$agent =~ ^[A-Za-z][A-Za-z0-9]{1,15}\$ ]] ||@@The agent: a paired name create-agent.sh does not take stops the walk before Weaver Web is asked"
+ "a reserved word is taken for an agent's name@@$F@@ || [[ \$agent =~ ^(gatecon|admincon|stack|admin.*)\$ ]]; then@@; then@@The agent: a paired name that is a reserved word stops the walk as well"
+ "the model move's end is not said when the link starts again@@$F@@        say \"Starting the link again ends a model move that is under way. If Weaver Web says the move ended, press Confirm there again, and it resumes.\"
+@@@@The agent: the model move's end is said"
 )
 # **Every row's text to change stands once**, read as the run below reads it, in the file
 # it perturbs, before any row runs: a row that matches nothing, or two places or more, is
