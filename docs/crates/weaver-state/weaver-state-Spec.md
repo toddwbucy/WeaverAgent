@@ -1064,9 +1064,13 @@ text, a string in the answer, and the answer's bound cuts a search's rows as it 
 any (above). `rank` and `bm25` are real numbers, so a query orders by them, and one
 that selects them refuses `value-type`. The time bound holds a search as it holds any
 statement: the handler is called as the module's own statements step too. Measured on
-the member's engine in a test build, over 88 MiB of searched text, the costliest
-expression found, a phrase of two common words that are never adjacent, ran 133 ms
-whole, and asked with its bound already passed it answered `interrupted` within 10 ms.
+the member's engine in a test build, over 88 MiB of searched text, the costliest of
+the five expressions tried, a phrase of two common words that are never adjacent, ran
+133 ms whole, and asked with its bound already passed it answered `interrupted` within
+10 ms. Over a documentation table of 83,537 rows, 28.8 MB of searched text, a query
+that ranks its rows and joins a second table ran at most 187 ms, for the one-letter
+prefix `t*`. **The bound is the clock's and not the processor's**, so a member the
+machine starves may answer `interrupted` to a search that is cheap.
 A search over the 262,144 bytes one install carries ends within 3 ms, before the
 handler's first call. **A searched
 table's rows are Install state's** (`weaver-types-Spec` section 2.1), so a query that
