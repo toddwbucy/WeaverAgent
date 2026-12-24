@@ -274,7 +274,7 @@ on the operator's approval of 2026-12-17, `remove-loop`, which removes one laid 
 (section 4, `remove-loop`), with
 the agent name as the one further argument, which every verb takes. `seed` is renamed
 `install-state` on the operator's ruling of 2026-12-11, the old word kept as its alias
-while the service speaks version 8, 9 or 10 (section 4, the prompt
+while the service speaks version 8 to 12 (section 4, the prompt
 and the save points).
 **The verbs are the application layer's primitives,
 and their orchestration is interior**, on the operator's ruling of 2026-10-03 on #72:
@@ -344,7 +344,8 @@ of a held turn apart where it chooses (`weaver-admin-operator-contract` section 
 forbids, and nothing on standard input but `install-loop`'s, `gate-adopt`'s,
 `install-state`'s and `lay-schema`'s, which are the loop's text, the console's answer,
 the prompt's text or the agent's state, and the schema file's bytes in the frames
-section 4 states, `install-tables`' (the nine tables' rows), `release-turn`'s and
+section 4 states, `install-state`'s state also in the series section 4.1 states,
+`install-tables`' (the nine tables' rows), `release-turn`'s and
 `refuse-turn`'s (the held turn's run and turn), `set-conversation`'s (the channel and
 its conversation), `read-loop`'s (the loop's name, or the list asked, one line of at
 most 128 bytes, `{"name":"<name>"}` or `{"list":{}}`), `remove-loop`'s (the loop's name,
@@ -598,7 +599,8 @@ turn, so S3 is unreachable, and `install-state` or `install-tables` drives it th
 one path alone: S1, S2, then the leave `install-state` directs at once, from S4 straight
 to S6 with no wind-down (S5 skipped), S6 being the save point alone with no lower, then
 S7, S8a and S0, the save point published the latest. It keeps state, so its `Left`
-carries the save point and `no_state` false. **A state-form install's entries are
+carries the save point and `no_state` false. **A state-form install's entries, and a
+series' (section 4.1), are
 written inside S2**: the harness writes and reads back each entry before it answers the
 enter, so S4 is reached only with every entry landed, and an entry that does not read
 back is the enter's refusal, rolled back as any enter's (`weaver-harness-Spec` section
@@ -2317,7 +2319,7 @@ cases.
 
 **`install-state` is `seed` renamed**, on the operator's ruling of 2026-12-11, "Seed is
 renamed Install state". The old word `seed` stays an alias of `install-state` while the
-service speaks version 8 to 11: the same verb, the same input and the same answers,
+service speaks version 8 to 12: the same verb, the same input and the same answers,
 reached by its own fixed line, which an operator's rule grants beside
 `install-state`'s. Its removal moves to a later version, not yet named
 (`weaver-admin-operator-contract` section 8.16). The
@@ -2341,8 +2343,10 @@ c-mxhwirb2-2). **An entry whose key names a table of the laid schema carries tha
 table's rows**, on the operator's ruling of 2026-12-11 that Install state sends each
 table as one entry, and of 2026-12-14 that a table too large for one crosses as parts
 that land together in the one run (step 2, below). Admin-con reaches it through the operator contract's
-`install_state` (section 8.16), on the same root line, and through its `seed_state`
-(section 8.14) on the alias's. **An install replaces all of state**: its `Seeding` run restores no save point,
+`install_state` (section 8.16), on the same root line, through its `seed_state`
+(section 8.14) on the alias's, and, for an install too large for one frame, through its
+`install_series` (section 8.20), a series of frames on the same root line (section
+4.1). **An install replaces all of state**: its `Seeding` run restores no save point,
 so the next load holds the install's prompt and entries alone, and whatever a loop wrote
 since the last install is gone from the next load, though it stays in the trace, and a
 rebuild from the trace honours the install in the event and field rows it rebuilds,
@@ -2353,7 +2357,8 @@ is removed by an install without it.
 **Its standard input is the operator contract's frame**, as `install-loop`'s: one line
 of at most 4096 bytes with its newline, then exactly `N` bytes and the end of input, read
 as `install-loop` reads it, within 30 seconds of its start. The line takes one of two
-forms:
+forms, and a first line naming `form` `series` opens the series of section 4.1 in
+place of a frame:
 - **The prompt form**, exactly `{"length":N,"sha256":"<hex>"}`, `N` an integer from 1 to
   32768. The bytes are the prompt's text, and the install enters no entry.
 - **The state form**, exactly `{"length":N,"sha256":"<hex>","form":"state"}`, `N` an
@@ -2437,7 +2442,8 @@ digest, and the count is the array's length. Then, in order:
    before it, refuses. One of that shape whose name is no declared table's, or holding
    anything but digits after the `.`, is no part. Step 1's bounds of 32 entries and
    262144 bytes bound a table's parts, and the prompt and every table's parts share
-   them. A part holding one row spells it inside `[` and `]`, so a row whose compact
+   them. A table that needs more crosses in a series, whose bounds are section 4.1's. A
+   part holding one row spells it inside `[` and `]`, so a row whose compact
    spelling is over 61438 bytes can never cross, and a producer that splits a table
    refuses it, or a table the frame cannot hold, and never truncates a row or leaves rows
    out. **A split table's first part states its count**, on the operator's pick of
@@ -2466,7 +2472,8 @@ digest, and the count is the array's length. Then, in order:
    its widest with all four of its members, a 64-hex `sha256`, `bytes` 65536, `version`
    2^63 - 1 and an `origin` of 255 bytes each escaped, 510 bytes with every byte a `"`
    spelled `\"`, and under the state form the `entries` member at its widest, a 64-hex
-   digest and a count of 32), must fit one coordination envelope of 64 KiB
+   digest and a count of 32, or of 8192 for a series), must fit one coordination
+   envelope of 64 KiB
    (`weaver-types-Spec` section 4), else `PromptRefused` naming `frame`. The escaped
    bound keeps the prompt to half the envelope. The enter carries the declaration's
    digest, not its text, so this refuses only a declaration
@@ -2984,6 +2991,339 @@ edge: asserts
 from: weaver-admin
 to: admin-identity-from-validated-name
 ```
+
+### 4.1 The install in a series
+
+**`install-state` takes an install too large for one frame as a series of frames, into
+the one `Seeding` run it stands**, on the operator's approval of 2026-12-24 that the
+state install is widened so a whole library's documents table fits. The loop of such an
+agent looks its library's documentation up in state, in a declared table whose index
+is a sibling act's. Section 4's prompt form and state form stay as they are, one frame
+each. **A series is a state-form install in everything after its input**: wherever a
+document says what a state-form install's run, enter, entries, save point or record
+does, a series' does the same, and this section states only what differs.
+
+**Three documents state it, each its own part.** `weaver-admin-operator-contract`
+section 8.20 states the wire between the connector and the service, the entries'
+digest to the byte, and every refusal as the sender reads it. Its section 8.8 states
+the connection's states. This section states what the root program reads and judges,
+the bounds that are the machine's, the one write at which the install takes effect,
+and what an install of this size asks of the trace, the memory and the disk.
+
+**The shape is a series into one run, never one larger frame.** Each row is a bound
+that stands today, read against a library of 40 MB:
+
+| The bound | One frame of 40 MB | A series |
+| --- | --- | --- |
+| A connector's line is at most 4096 bytes (operator contract section 8.7) | holds: the line names a length and a digest | holds: the ask names counts and one digest, 216 bytes at its longest |
+| The root line takes no caller-chosen argument, and its input is its standard input through sudo (section 2) | holds at any size | holds: the same line and the same standard input, so no new root line and no new grant |
+| The service holds a frame whole before it reads the grant, on each of an agent's eight control connections (operator contract section 8.8, K10) | 40 MB held on each, before a grant is read | the grant is read before a byte of state is sent, and the service holds one frame of at most 262144 bytes |
+| A frame's bytes arrive within 10 seconds, and the root program reads its input within 30 (operator contract section 8.7, section 4) | both bounds are sized for 262144 bytes and would be set again | each frame keeps both |
+| The root program parses its frame as one object (section 4, step 1) | one object of 40 MB parsed as root, held as bytes and as parsed values at once | each parse is at most 262144 bytes, and the root program holds the entries once |
+| A frame carries one digest | a lost byte is known only after all 40 MB | each frame carries its own |
+| A written value is at most 61440 bytes, so that it crosses the tee's socket whole (`weaver-harness-loop-contract` section 2.2) | does not grow: 40 MB is at least 652 entries | the same |
+| The answer names every entry, inside 64 KiB (section 4, why 32) | gives way | gives way: the answer names the entries' digest and count |
+
+So one larger frame would hold the install in the service before a grant is read and
+twice in the root program, and would still change the count of entries and the
+answer, which no shape keeps. The series changes those two alone.
+
+**Its standard input is the series form.** The first line is exactly
+`{"form":"series","frames":F,"bytes":B,"entries":{"count":N,"sha256":"<hex>"}}`, at
+most 4096 bytes with its newline: `F` the number of frames, an integer from 1 to 256,
+`B` the sum of the frames' lengths, an integer from 1 to 67108864, `N` the number of
+entries, an integer from 0 to 8192, and `sha256` the entries' digest, 64 lowercase hex
+digits. Then `F` frames follow, each a line that is exactly
+`{"length":L,"sha256":"<hex>","frame":n}`, `L` an integer from 1 to 262144 and `n` the
+frame's number from 1, and then exactly `L` bytes. The end of input follows the last
+frame's last byte. The service writes these bytes for the operator contract's
+`install_series`, and an operator at a root shell writes the same bytes.
+
+- **Frame 1's bytes are the state form's object** (section 4): `prompt` then `entries`.
+- **Every later frame's bytes are one object of exactly one member, `entries`**, an
+  array of at least one entry.
+- **The series' entries are the frames' entries in the frames' order**, and their
+  canonical form and its digest are section 4's, over all of them.
+
+**The root program reads the series to the end of its input before it answers.** It
+judges as it reads, keeps the first refusal it meets, and from there reads the rest
+and judges none of it. So its one answer always follows its input's end, and a sender
+that is still writing frames never meets a closed pipe in place of the refusal's
+word. **It waits at most 30 seconds for the first line, 30 seconds for each frame
+after what came before it, and 150 seconds from its start for the end of input**, and
+past any of them refuses `PromptRefused` naming `frame`. The 150 seconds are the 120
+the service gives a series (operator contract section 8.20) and 30 more for the start
+and the end.
+
+**The judgments, in order**, each before any lock is taken, and each refusing
+`PromptRefused` naming its cause but where another refusal is named:
+
+1. **The first line**: `frame` where it is over 4096 bytes, is not the form above, or
+   holds a number out of its range.
+2. **The bound in force**: the agent's root is read for `install-bound-bytes` (section
+   9), and a series whose `bytes` pass the bound refuses `bound`, the refusal naming
+   the bound in force as `bound`. A key that does not read or is out of its rules
+   refuses `ConfigInvalid` naming `install-bound-bytes`.
+3. **Each frame as it arrives**: `frame` where its line is not the form above, where
+   `n` is not the next number, where `L` passes what the series' `bytes` leave, or
+   where the input ends inside it. `digest` where its bytes do not digest to its line.
+   `encoding` where they are not UTF-8 or hold a NUL. Then its object is judged as the
+   state form's is (section 4, step 1), the prompt in frame 1 and the entries in every
+   frame, each frame holding at most 32 entries, and `frame` where a later frame's
+   object is not exactly `entries`, an array of at least one.
+4. **The series whole, at the end of input**: `frame` where the frames read are not
+   `F`, where their lengths do not sum to `B`, or where bytes follow the last frame.
+   `entries` where one key is named twice in the series. `digest` where the entries
+   are not `N`, or their canonical form does not digest to the first line's `sha256`.
+5. **The agent**, as section 4's step 2 judges it for the state form, with the tables'
+   rows and their parts judged over the series' entries as one list: part N stands
+   only where part N - 1 stands earlier in the series, in any frame. **An entry whose
+   key names one of the nine tables of `state-management-spec-15` section 8, or a part
+   of one, stands in frame 1**, and one in a later frame refuses `entries`: the nine
+   are then laid by one frame of at most 262144 bytes whatever the series holds, which
+   is what a serving load's read of them is bounded by (`weaver-state-Spec` section
+   4, the `tables` ask). The enter is rendered at its widest with the `entries`
+   member's count at 8192.
+
+**From there the run is section 4's**, steps 3 to 7, with these differences alone:
+
+- **The entries cross to the harness in their sealed memfd** as a state form's do,
+  holding the canonical form of all of them, at most 67108864 bytes, since the
+  canonical form of a series is never longer than its frames
+  (`weaver-admin-harness-contract` section 3).
+- **The answer is `StateInstalled`**, naming the prompt's `sha256` and `bytes`, the
+  `save_point` published, and `entries`, the digest and the count the harness reported
+  at the leave (`weaver-types-Spec` section 4.2). It names no entry one by one. A save
+  point whose reported digest or count is not the first line's is no install, as
+  step 7 has it.
+- **The `admin.log` line** names what a state form's names and the series' `frames`
+  and `bytes`. The manifest line's `entries` is unchanged in form.
+- **The act record's `stdin` input** (`weaver-trace-Spec` section 3, `admin.act`) names
+  the sha256 of the frames' bytes in their order, joined with nothing between, and
+  `bytes`, their sum.
+
+**The install's states**, from the ask to the answer. The connection's own states are
+the operator contract's (section 8.8), and the harness's writes are
+`weaver-harness-Spec` section 6.1's:
+
+| State | What stands | On disk |
+| --- | --- | --- |
+| N0 | no install. The manifest's latest line names the state that stood before | the old state |
+| N1 | the grant read, the run admitted by the service, the root program started, its first line written | nothing of the install |
+| N2 | frames arriving. The root program holds the entries it has judged, and the service one frame | nothing of the install |
+| N3 | the input ended. The series and the agent are being judged, with no lock held | nothing of the install |
+| N4 | the locks held, the marker `Open`, the `Seeding` run standing, its entries being written and read back one by one | the prompt's copy in `prompts/`, which no load reads until a save point names it |
+| N5 | every entry read back, and the enter answered | as N4 |
+| N6 | the leave's save point taken | as N4, and the finished file in the member's room |
+| N7 | the save point published: its copy read back, then the manifest's line appended (section 6) | the new state, the latest |
+| N8 | answered `StateInstalled` | the new state |
+
+| State | Event | Next | What a load seats after it |
+| --- | --- | --- | --- |
+| N0 | an `install_series` granted and admitted, or the line run at a root shell | N1 | |
+| N1, N2 | a frame written to the root program | N2, or N3 after the last and the end of input | |
+| N1, N2 | the caller goes away: the connection closes, the service cuts a frame out of its order or late, or the service stops | N0. The input ends, and the root program refuses `frame` | the old state |
+| N1, N2, N3 | a judgment refuses: a frame, a digest, the bound, an entry, the agent | N0, once the input has ended | the old state |
+| N1, N2, N3 | the root program is killed, or the machine loses power | N0 | the old state: nothing was written |
+| N3 | every judgment passes | N4 | |
+| N3 | the agent is loaded, or another command holds it | N0, `AgentRunning` or `InvocationInFlight` | the old state |
+| N4 | every entry reads back | N5 | |
+| N4 | an entry does not read back, a part's row is refused by its table, the recorder refuses a write, or the enter passes its bound | N0, the run rolled back and its refusal answered (section 3) | the old state: the member answers no `snapshot` after a refused part (`weaver-state-Spec` section 4) |
+| N4, N5 | the run dies, the service stops, which ends the run's sink, or the machine loses power | N0, the marker left `Open` | the old state, the load recording `NoCleanUnload` |
+| N5 | the save point is taken | N6 | |
+| N5 | the save point is not taken | N0, the leave's refusal | the old state |
+| N6 | the copy is read back and the manifest's line appended | N7 | |
+| N6 | the leave is refused after the save point, the publication is deferred or refused, the root program is killed, or the machine loses power | N0 with the file in the room | the new state, once a `load`, an `unload` or an `install-state` publishes the file as recovered (section 6). The old state where no finished file stands in the room |
+| N7 | the answer is written | N8 | the new state |
+| N7 | the root program is killed before it answers | N8 with no answer, a `fault` to its caller | the new state |
+
+**Invariants.**
+
+- **W1. Whole new or whole old.** A load seats a published save point. A series' run
+  takes its save point only after the enter is answered, the enter is answered only
+  after every entry of the series has read back, and after a refused part the member
+  takes none. So no save point, published by the run or recovered after it, holds
+  some of a series' entries and not the rest.
+- **W2. One write decides.** The install takes effect at the append of the manifest's
+  line that names its save point, by the run in N6 or by the recovery of a file the
+  run left. Before that line a load seats the old state, and after it the new.
+- **W3. Nothing is kept of a series that did not reach N4.** The service holds one
+  frame, and the root program holds the entries in memory and writes no file before
+  its locks. A cut series leaves nothing to remove and nothing to resume.
+- **W4. An install is never resumed.** Every attempt starts at frame 1 and stands a
+  run of its own.
+- **W5. The answer's digest is the run's.** `StateInstalled`'s `entries` is what the
+  harness reported after it judged the memfd and wrote every entry, and admin answers
+  it only where it equals the first line's.
+
+**The bounds.** A fixed bound is this Spec's constant. The operator contract's section
+8.20 states the same numbers for the sender, with the refusal each draws on the wire:
+
+| What | Number | Whose | Why | Refusal |
+| --- | --- | --- | --- | --- |
+| A frame's bytes | 1 to 262144 | fixed | section 4's state form, kept: the service holds a frame whole | `PromptRefused` `frame` |
+| Entries in one frame | at most 32 | fixed | a frame of a series is judged as the state form's | `PromptRefused` `entries` |
+| An entry's spelling, a table's part among them | at most 61440 bytes, so a row's at most 61438 | fixed | the tee's socket (`weaver-harness-loop-contract` section 2.2) | `PromptRefused` `entries` |
+| Frames in a series | 1 to 256 | fixed | with the frame's bound it is the series' top in bytes | `PromptRefused` `frame` |
+| Bytes in a series, the frames' lengths summed | 1 to 67108864 | fixed | 256 frames of 262144. It keeps the worker's lines of one install inside the feed's largest buffer, and the member's holding of it and one save point far inside the save point's 1 GiB | `PromptRefused` `frame` |
+| Bytes of an install in force for an agent | `install-bound-bytes`, 262144 to 67108864, and 33554432 where the root names none | the machine's operator's, for each agent (section 9) | what a loaded agent holds in memory and every save point holds on disk is the machine's to spend (below) | `PromptRefused` `bound`, naming the bound |
+| Entries in a series | 0 to 8192 | fixed | 256 frames of 32 | `PromptRefused` `frame` |
+| Parts of one table | 2 to 8192 | fixed | the series' entries bound them, and no other number does | `PromptRefused` `entries` |
+| The nine tables' entries | in frame 1 | fixed | the `tables` ask's bound (judgment 5) | `PromptRefused` `entries` |
+| The first line, and each frame after what came before it | 30 seconds | fixed | section 4's bound on a frame, kept | `PromptRefused` `frame` |
+| The end of input | 150 seconds from the root program's start | fixed | the service's 120 seconds for a series, and 30 more | `PromptRefused` `frame` |
+| The enter, with every entry's write and read | the load's bound, 900 seconds or the root's `load-bound-seconds` (section 2) | the machine's operator's | unchanged: at most 8192 writes and reads to a member in memory. The code act measures the widest series against it | the load's refusal |
+| The leave | 150 seconds, and 120 for the save point's answer (`weaver-harness-Spec` section 6.1) | fixed | unchanged. The code act measures the largest store against it | the leave's refusal |
+| The save point | at most 1 GiB (section 6) | fixed | unchanged | the leave's refusal |
+| Free space to publish | the save point's size and 64 MiB (section 6) | fixed | unchanged | the publication deferred |
+
+**The default holds a library of 15 MB of text with margin.** 15 MB of text is about
+17 MB of frames, an eighth more for JSON's escapes, the rows' members and the frames'
+own, which is a planning figure. The default of 33554432 bytes holds that about twice.
+**A library of 40 MB of text is about 44 MB of frames**, past the default: the
+machine's operator writes that agent's `install-bound-bytes` as 67108864, the top,
+which holds it about one and a half times, and reads the two tables below at 44 MB
+before doing so. A library past the top is not installed by this section.
+
+**Memory is planned, not enforced by this crate.** No bound of this Spec refuses an
+install for the memory it will take. The figures are planning figures, for an install
+of `B` bytes of which nearly all is one table's rows, and the code act measures them:
+
+| Who holds it | When | About |
+| --- | --- | --- |
+| The service | while frames cross | one frame, at most 262144 bytes |
+| The root program | from the first frame to its end | `B` once as the entries' canonical form, and once more in the sealed memfd it hands on |
+| The worker | from the enter to its end | `B` as the memfd's bytes read whole, and the entries parsed from them |
+| The recorder's queue | while the service reads slower than the harness writes | at most 1023 lines of at most about 63 KB, so at most about `B` |
+| The service's buffer for the agent | until Weaver Web takes the lines | about `B`, inside the buffer's size (operator contract section 8.5.2) |
+| The state member | while the run stands, and at every later load | about three times `B`: each part as written, in its write's `field` row, the same rows in their table (`weaver-state-Spec` section 4), and the table's index, which the sibling act's planning figure puts at about the text again |
+| The root program, publishing | at the leave | the save point's image once (section 6), about the member's holding |
+
+So an install at the default bound plans for about 100 MB in the member while the
+agent is loaded, and one at the top for about 200 MB, beside the model.
+
+**Disk is the save point's.** A save point is the member's whole store
+(`weaver-state-Spec`
+section 3), so one that holds a library is about the member's holding of it, about
+three times `B`. The publication needs that and 64 MiB free, and the room's file and
+its published copy stand together until the copy is read back. **Every later save
+point of the agent holds the library again**, each clean unload publishing one, and
+this Spec removes no published save point: what is kept is the machine's operator's.
+
+**The trace carries every part whole, as an install always has.** The harness authors
+one turnless `state.write` for each entry of the series, carrying its value, and the
+tee carries it to the member (`weaver-trace-Spec` sections 3 and 11). This section
+adds no kind and no payload member, and changes no statement that state is rebuildable
+from the trace. An install of `B` bytes in `E` entries is `E` lines of at most about
+63 KB each, about `B` in all with under 1 KiB of envelope for each line at ordinary
+names: about 43 MiB in at least 717 lines for 44 MB. No line comes near the feed's bound
+of 16,777,216 bytes on a line. **What a slow consumer does to it** follows from what
+already stands:
+
+1. **The recorder's queue** holds 1023 records before a submit waits
+   (`weaver-trace-Spec` section 6). A series of more than 768 entries can cross the
+   queue's high-water mark, and the harness then authors its pressure `fault`, which
+   reports and refuses nothing (`weaver-harness-Spec` section 4).
+2. **The tee** is not the trace's path out: each write is read back from the member
+   before the next, which drains the tee's socket, at any size of series.
+3. **The service's buffer for the agent** takes the lines until it is full. A
+   `Seeding` run has no turn, so `hold` stops nothing in it, and the room that counts
+   is the buffer's whole size above the lines not yet taken. An empty buffer of the
+   default 64 MiB takes an install at the default bound about twice, and one of 44 MB
+   once. An install at the top, 64 MiB, does not fit it: the machine's operator
+   raises the service's `--trace-buffer` (section 1) or Weaver Web takes lines while
+   the install runs.
+4. **Past a full buffer, under `hold`**, the service stops reading the worker. Where
+   the lines still to come fit the recorder's queue, the enter finishes, the save
+   point is taken, and the leave's drain waits for Weaver Web. Past the leave's 150
+   seconds the queued records are forfeited, the leave is refused
+   `DescriptorsUnusable`, and nothing is published by the run (operator contract
+   section 8.5.5, an unload under `hold`). The save point stays in the room, and the
+   load that follows Weaver Web's return publishes it as recovered. **So the install
+   can become the state, whole, while the record lacks the forfeited lines**, which is
+   the loss that section already states for any run. Where the lines do not fit the
+   queue, a submit waits, the enter passes the load's bound, and the run is rolled back
+   with nothing kept.
+5. **Under `mark_gap`** the lines that do not fit are dropped and counted by a `gap`,
+   and the install finishes.
+6. **A service that stops, or a machine that loses power**, loses the lines not yet
+   taken, as for every run (operator contract section 8.5.5).
+
+So the record holds an install's every part wherever Weaver Web takes lines while the
+install runs, or the buffer has room for it, and the operator contract tells the
+consumer to arrange one of the two (its section 8.20).
+
+**Spec gap, for the operator's ruling: a part on the trace as its digest and its
+length.** It is not specified here, and nothing in this section depends on it. The
+trace's kinds and payloads are closed by the operator's ruling, and `state.write` "has
+no digest form" (`weaver-trace-Spec` section 3). Carrying a part as `sha256` and
+`bytes` would need that form added to `state.write`'s payload, for the record's line
+alone, the tee still carrying the value to the member. It would cut an install's
+lines on the feed from about `B` to under 1 KiB each. It would also end the record's
+holding of an installed table's rows: the trace would prove that a part of that
+digest and length was written, in which run and in what order, and would no longer
+hold what it said. Three merged statements would change with it: that a
+`state.write` has no digest form (`weaver-trace-Spec` section 3), that state is
+rebuildable from the trace (`weaver-trace-PRD` section 2, `weaver-agent-PRD` sections
+2 and 5, `weaver-state-PRD` sections 2 and 4), and that the record holds what a
+rebuild needs (`weaver-state-Spec` section 3). A rebuild would then need the frames from
+Weaver Web, which keeps them
+under no contract today. **The alternative that needs no ruling is this section's**:
+every part whole, and the buffer sized or the lines taken.
+
+**What does not change.** The prompt's own bounds. That `install-state` is answered
+only in S0 and S0d (section 3.0), and replaces all of state. The `Seeding` binding: no
+gate, no SPU, no loop, no turn, and the agent's containment as section 6 stands it.
+Who may ask: the root line, its alias `seed`, and the grant an operator's rule holds.
+The prompt form and the state form, each in its one frame, and `StateSeeded` for the
+state form. The entries' canonical form and its digest. `install-tables`, which
+carries the nine tables alone in one frame.
+
+**What the code act owes**, each a behaviour with a test that fails when the property
+is removed (`weaver-agent-PRD` section 11):
+
+- A series cut after any frame writes no file and takes no lock, watched by a
+  perturbation that lays or locks before the end of input.
+- A refusal met in frame 1 is answered after the last frame's last byte, and never
+  before.
+- A series whose entries' digest or count is not the first line's refuses `digest`
+  before any lock, and so does one frame whose bytes are not its line's.
+- One of the nine tables in a later frame refuses `entries`.
+- A series past the agent's bound refuses `bound` naming it, with the key absent, at
+  its floor and at its top.
+- A run that dies between two entries seats the old state at the next load, and one
+  that dies after its save point seats the new state whole.
+- The widest series, 8192 entries and 67108864 bytes, is measured against the load's
+  bound, the leave's bounds and the memory figures above, on the machine's hardware.
+
+**Open questions for the operator.** The Spec above stands on the recommended answer
+to each:
+
+1. **Do an install's parts stay whole on the trace?** Recommended: yes, as specified.
+   The digest form is the Spec gap above.
+2. **Is the default bound of 33554432 bytes right, and is the bound the machine
+   operator's key?** Recommended: yes to both. It fits the 15 MB library twice and the
+   default trace buffer whole, and the top, 67108864, is one key away for the 40 MB
+   library.
+3. **Is 67108864 bytes the right fixed top?** Recommended: yes for this act. A larger
+   library needs the feed's buffer, the save point's size and the member's memory
+   measured first, and is a later act.
+4. **May a library's table be installed alone, keeping the rest of state?**
+   Recommended: not in this act. A series replaces all of state, as every
+   `install-state` does, so a library's refresh sends the prompt and every entry
+   again. `install-tables` keeps the rest and carries the nine tables alone. Widening
+   it to another table is a design of its own, with its own state table.
+5. **Is a part's second copy in the store wanted?** The member holds each part as
+   written and again as its table's rows, and the run's read-back reads the first.
+   Recommended: keep both in this act, measure in the code act, and decide on the
+   measurement.
+6. **Who removes old save points, now that each may hold a library?** Recommended: a
+   retention rule of the machine's operator's, stated in its own act. This act adds
+   none.
+7. **Is `bound` a refusal cause of its own?** Recommended: yes. It is the one refusal
+   of a series that a person can lift without changing the content, and its number is
+   what they need. The alternative that adds no word is `frame`, which reads as a
+   defect in the sender.
 
 ## 5. The sink: the intake
 
@@ -5045,7 +5385,15 @@ the boundary file `roles.toml` with the trace door on the operator's approval of
 2026-12-17 (below). Required where the declaration elects the shell (#29):
 `shell-binary`, the stack's statically linked busybox, its applet list beside it
 (section 4). Optional: `headroom-bytes`, `library-path`, per section 6,
-`load-bound-seconds`, per section 2, `models-root`, the models root `check-model` reads
+`load-bound-seconds`, per section 2, `install-bound-bytes`, the most bytes one install
+in a series may carry (section 4.1), a decimal integer from 262144 to 67108864 with no
+sign and no leading zero, 33554432 where no file stands, which the machine's operator
+writes for an agent whose library needs more and no script of this repository writes.
+**`install-state` alone judges it, and for a series alone**, as `check-model` alone
+judges `models-root` below: the root's read keeps the file's text, and an empty file,
+a file that does not read or a value out of the rules refuses a series `ConfigInvalid`
+naming `install-bound-bytes`, while every other verb and the one-frame forms read on.
+And `models-root`, the models root `check-model` reads
 beneath (section 4, the model's check at pairing, step 2), `/mnt/weaver/models` where no
 file stands, an absolute path in printable ASCII ending in no space, spelled one way (no
 trailing `/`, no empty, `.` or `..` component) and not `/` itself, the shape
@@ -5235,11 +5583,12 @@ it from its standard input through a `Seeding` run (section 4), and each load se
 prefix the state member holds, on the operator's rulings of 2026-10-06 and 2026-12-02.
 
 **An optional value is absent only where nothing stands at its path.** Every optional
-value of this section, `headroom-bytes`, `library-path`, `load-bound-seconds` and
+value of this section, `headroom-bytes`, `library-path`, `load-bound-seconds`,
+`install-bound-bytes` and
 `models-root`, reads
 as absent only where the path itself names nothing (`models-root`'s failures meet
 `check-model` alone, above, and an empty `models-root` refuses there rather than read as
-absent), which is
+absent, and `install-bound-bytes`' meet a series alone the same way), which is
 asked of the link and never of its target. A dangling link, a directory, bytes that are
 not UTF-8, or a read the kernel refuses is the operator's file failing to read, and
 fails the invocation before any verb rather than standing a default the operator did not
