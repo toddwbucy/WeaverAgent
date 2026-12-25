@@ -804,7 +804,7 @@ log connection `log_behind` and `ask_malformed` close it.
 | `verb_unknown` | control | the verb is not one of the eight. The connection stands |
 | `not_granted` | control | the grant read of the verb, or of an ask's root line, answers not granted (sections 8.4 and 8.9) |
 | `grant_unread` | control | that grant cannot be read within 10 seconds |
-| `busy` | control, opening | another run of the agent stands, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted. The answer names it as `run`. On an `intake` it answers the opening line where an intake of the agent stands, and names no `run`, since an intake has none. Where that intake's worker has closed, the service first waits up to 5 seconds for its run to end. It also answers a `trace_full` that changes `on_full` while a series' run stands (section 8.5.4), and names no `run` there either |
+| `busy` | control, opening | another run of the agent stands, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted. The answer names it as `run`. On an `intake` it answers the opening line where an intake of the agent stands, and names no `run`, since an intake has none. Where that intake's worker has closed, the service first waits up to 5 seconds for its run to end. It also answers a `trace_full` that changes `on_full` from the intake of a series' run to that run's `end` (section 8.5.4), and names no `run` there either |
 | `stopping` | opening | the purpose is `intake` and the service is stopping (`weaver-admin-Spec` section 5) |
 | `buffer_full` | opening, control | the purpose is `intake`, or the ask is a `trace_full` that changes `on_full`, and the agent's buffer has no room for the service's own lines until lines are taken (section 8.5.2). On a control connection it changes nothing, `buffer` included, and the connection stands |
 | `buffer_short` | control, opening | the ask is an `install_series`, or the purpose is `intake` and the opening names a `series` (each version 12 or later), the agent's setting is `hold`, and the room in its buffer is less than the series needs (section 8.20). The answer names `needs`, `room`, `buffer` and `ceiling`, in bytes. On a control connection no run started, and the connection stands |
@@ -1258,15 +1258,17 @@ of `on_full` waits for the end of a series' run** (section 8.20): from the step 
 admits an intake whose opening names a `series` to that run's `end`, it is refused
 `busy` and changes nothing, `buffer` included, and the connector asks again after the
 `end`. So the setting the run's room was judged under is the setting it ends under, and
-its `run` line stays true. **A run left standing by a leave refused `SavePointNotTaken`
-keeps the setting** until an `unload` or a `force-unload` ends it, and that needs no
-change to `mark_gap`, since the room was judged for the run's every line. The refusal
-meets a connection of any version, and no other run brings it. A change of `buffer`
-alone never waits: it is answered at once, writes no line and takes effect from the next
-run's intake, whose `run` line names it. **Both are held in the service's RAM**: every
-agent is `hold` with the ceiling when the service starts, so a connector sends them
-again whenever it reads a new `instance`. The ask runs no root line, and no grant names
-it.
+its `run` line stays true. **The wait starts at the intake and not at the ask**: a
+change between the two is taken as at any time, since the intake judges the room anew
+under the setting it finds, and a series at a root shell has no ask. **A run left
+standing by a leave refused `SavePointNotTaken` keeps the setting** until an `unload` or
+a `force-unload` ends it, and that needs no change to `mark_gap`, since the room was
+judged for the run's every line. The refusal meets a connection of any version, and no
+other run brings it. A change of `buffer` alone never waits: it is answered at once,
+writes no line and takes effect from the next run's intake, whose `run` line names it.
+**Both are held in the service's RAM**: every agent is `hold` with the ceiling when the
+service starts, so a connector sends them again whenever it reads a new `instance`. The
+ask runs no root line, and no grant names it.
 
 #### 8.5.5 What is lost
 
@@ -1509,7 +1511,7 @@ the M events.
 | K2 | C: `loops` on a connection of version 10 or later, with a principal of its shape | K4. The grant of `read-loop` is read now |
 | K2 | C: `remove_loop` on a connection of version 10 or later, with a `name` and a principal of their shapes | K4. The grant of `remove-loop` is read now |
 | K2 | C: `run` | K6 |
-| K2 | C: `trace_full` on a connection of version 11 or later, of its shape (section 8.5.4) | K2, `trace_full` answered at once, or `refused` `agent_unknown`, `buffer_refused` or `buffer_full`. No run of the agent's makes it wait. It is `refused` `busy` in one case, a change of `on_full` while a series' run stands |
+| K2 | C: `trace_full` on a connection of version 11 or later, of its shape (section 8.5.4) | K2, `trace_full` answered at once, or `refused` `agent_unknown`, `buffer_refused` or `buffer_full`. No run of the agent's makes it wait. It is `refused` `busy` in one case, a change of `on_full` from the intake of a series' run to that run's `end` |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
 | K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_series` of version 12 or later whose `frames`, `bytes` or `entries` is of another shape or out of its range, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask of version 9 or later that section 8.2 names whose line names a member twice, a principal of another shape, or a `trace_full` with a member other than `on_full` and `buffer` or an `on_full` other than `hold` or `mark_gap` (section 8.5.4) | K9, `refused` `ask_malformed` |
 | K2 | C: close | K9 |
@@ -1534,7 +1536,7 @@ the M events.
 | K10 | C: the last of the frame's bytes | K4. The grant of `install-loop`, of `gate-adopt` for a `gate_adopt`, of `seed` for a `seed_state` or for an `install_prompt` on a connection of version 4 to 7, of `install-state` for an `install_state` or for an `install_prompt` on a connection of version 8 or later, of `lay-schema` for a `lay_schema`, or of `install-tables` for an `install_tables`, is read now |
 | K10 | V: 10 seconds pass from the line before the last byte | K9, `refused` `ask_malformed`, nothing started |
 | K10 | C: close | K9. Nothing starts |
-| K12 | C: the line of the series' next frame, of its shape, its `length` within what the series' `bytes` leave | K13 |
+| K12 | C: the line of the series' next frame, of its shape, its `length` within what the series' `bytes` leave and, on the last frame, exactly what they leave | K13 |
 | K12 | C: any other line: a frame's line out of order, of another shape, or one whose `length` passes what the series' `bytes` leave or, on the last frame, leaves them short | K9, `refused` `ask_malformed`. The input ends, and the run goes on to its end |
 | K12 | V: the series' line is not written whole to the root program within 30 seconds of `started` | K9, closed. The input ends, and the run goes on to its end, kept as every started run is |
 | K12 | V: 10 seconds pass from `started`, or from the last `fed`, with no frame's line | K9, `refused` `ask_malformed`. The input ends, and the run goes on to its end |
@@ -1552,8 +1554,8 @@ the M events.
 | K7, K11 | C: a line that is not a `from` or a `taken` of section 8.5.3's shapes, a `from` above the next line's number, or a `taken` above the highest line sent | K9, `refused` `ask_malformed` |
 | K11 | V: a line of the feed numbered, or held and not yet sent | K11, the line sent whole, in number order |
 | K11 | V: 5 seconds pass with nothing sent | K11, `idle` naming the next number |
-| K11 | C: a `from` | K11. The line being written finishes, then the lines from the number named, `gone` first where it is below the oldest held |
-| K11 | C: a `taken` | K11. The lines through its number are freed for the agent, a number below the last `taken` ignored |
+| K11 | C: a `from` naming a number no higher than the next line's | K11. The line being written finishes, then the lines from the number named, `gone` first where it is below the oldest held |
+| K11 | C: a `taken` naming a number no higher than the highest line sent | K11. The lines through its number are freed for the agent, a number below the last `taken` ignored |
 | K7, K11 | V: a newer trace connection of the agent opens | K9, closed once the line being written finishes, within 10 seconds |
 | K7, K11 | V: a send not written whole within 10 seconds | K9, closed. The feed keeps every line held |
 | K7, K11 | C: close | K9. The feed keeps every line held |
@@ -1576,7 +1578,7 @@ the M events.
 | any | a `show`, a `loop`, a `prompt` or a `save_points` ask, granted | no change. It starts beside whatever stands, and is not a run this machine holds |
 | any | a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` ends | no change. Its final line goes to its own connection alone, never kept as the last ended |
 | A0 | an `install_series`, granted, that the agent's buffer has no room for under `hold` (section 8.20) | A0. No id is drawn, and nothing is kept |
-| A0 | a verb ask other than `show`, `loop`, `prompt` or `save_points`, an `install_loop`, a `gate_request`, a `gate_adopt`, an `install_prompt`, a `restore_named`, a `check_model`, a `seed_state`, a `lay_schema`, an `install_state`, a `held_turn`, an `install_tables` or an `install_series` included, granted | A1, holding that run, its id drawn now, before sudo starts on its line. An `install_series`' run holds the agent from here to its final line, while its frames cross |
+| A0 | a verb ask other than `show`, `loop`, `prompt` or `save_points`, an `install_loop`, a `gate_request`, a `gate_adopt`, an `install_prompt`, a `restore_named`, a `check_model`, a `seed_state`, a `lay_schema`, an `install_state`, a `held_turn`, an `install_tables` or an `install_series` the row above does not take included, granted | A1, holding that run, its id drawn now, before sudo starts on its line. An `install_series`' run holds the agent from here to its final line, while its frames cross |
 | A1 | a `force-unload` ask, granted, while the run A1 holds is an `unload` | A2, holding both |
 | A1 | any other verb ask but `show`, `loop`, `prompt` or `save_points`, granted | A1, that ask refused `busy` |
 | A1 | the run A1 holds ends | A0, its final line kept as the last ended |
@@ -1606,10 +1608,11 @@ name on its standard input. A version 1 `verb` ask of `restore` feeds none, and 
 program answers it with its refusal `RestoreUnnamed` at exit 1, carried in `ran`. A
 connector names a save point with version 4's `restore_named`.
 
-**A third exception, `trace_full`.** While a series' run stands, a change of `on_full`
-is refused `busy` on a connection of any version from 11 (section 8.5.4), since the
-setting is the agent's and not the connection's. A connector of version 11 meets it only
-beside a series run at a root shell, or one asked on another connector's connection.
+**A third exception, `trace_full`.** From the intake of a series' run to that run's
+`end`, a change of `on_full` is refused `busy` on a connection of any version from 11
+(section 8.5.4), since the setting is the agent's and not the connection's. A connector
+of version 11 meets it only beside a series run at a root shell, or one asked on another
+connector's connection.
 
 **The invariants.**
 
@@ -1970,11 +1973,11 @@ of the connector account's, and can:
   a configured `StateInstalled` or refusal. It answers `PromptRefused` naming `bound`
   before it takes a frame, and closes. It answers `DescriptorsUnusable` with a
   configured `stderr`. It refuses the ask `not_granted`, `busy` or `buffer_short`,
-  refuses a `trace_full` that changes `on_full` `busy` while a series it scripted
-  stands, refuses a frame out of its order, or one whose bytes run late, `ask_malformed`
-  and closes, and where the test asks ends a series before its last frame with `fault`
-  and a close. On a connection below version 12 it answers the ask `ask_unknown`
-  (section 8.20).
+  refuses a `trace_full` that changes `on_full` `busy` from the intake it scripted for a
+  series to that run's `end`, refuses a frame out of its order, or one whose bytes run
+  late, `ask_malformed` and closes, and where the test asks ends a series before its
+  last frame with `fault` and a close. On a connection below version 12 it answers the
+  ask `ask_unknown` (section 8.20).
 
 It reaches no agent and no privileged program.
 
@@ -3199,15 +3202,15 @@ records and the answers above.
 2026-12-24 that the state install is widened so a whole library's documents table fits.
 An install of state crosses as a series of frames, and the root program lands them in
 the one `Seeding` run `install-state` stands, all of them or none. No ask of versions 1
-to 11 changes, but that a `trace_full` may be `busy` while a series' run stands
-(sections 8.5.4 and 8.8). `install_state` stays as section 8.16 states it, one frame of
-at most 262144 bytes and 32 entries, and an install that fits one frame may cross either
-way. On a connection below version 12 the ask is `ask_unknown`, and the connection
-stands. It goes through the fixed root line `install_state` runs, `weaver-admin
-install-state <agent>`, with no caller-chosen argument, so version 12 adds no grant and
-no root line (`weaver-admin-Spec` sections 2 and 4.1). **The sending half is built from
-this section alone.** Where a rule is another section's, this section states what the
-sender needs of it and cites the owner.
+to 11 changes, but that a `trace_full` may be `busy` from the intake of a series' run to
+that run's `end` (sections 8.5.4 and 8.8). `install_state` stays as section 8.16 states
+it, one frame of at most 262144 bytes and 32 entries, and an install that fits one frame
+may cross either way. On a connection below version 12 the ask is `ask_unknown`, and the
+connection stands. It goes through the fixed root line `install_state` runs,
+`weaver-admin install-state <agent>`, with no caller-chosen argument, so version 12 adds
+no grant and no root line (`weaver-admin-Spec` sections 2 and 4.1). **The sending half
+is built from this section alone.** Where a rule is another section's, this section
+states what the sender needs of it and cites the owner.
 
 **Why a series, and not one larger frame.** Each reason is a bound that stands today:
 
@@ -3613,9 +3616,11 @@ as it meets any line, and a `Seeding` run has no turn for `hold` to stop:
 
 - **Under `hold`, the room was judged at the ask and at the intake** (above), so the
   service reads every line of the run whether or not the catcher takes one, and the
-  install finishes. An empty buffer at the default ceiling of 64 MiB has room for any
-  install of at most 56623104 bytes, 54 MiB. A larger one may need more, up to 77594624
-  bytes, and where the room is short it is refused `buffer_short` before it starts.
+  install finishes. A `hold` sent inside the run stops none of its writes, and the
+  harness takes it on a reader of its own while the entries are written. An empty buffer
+  at the default ceiling of 64 MiB has room for any install of at most 56623104 bytes,
+  54 MiB. A larger one may need more, up to 77594624 bytes, and where the room is short
+  it is refused `buffer_short` before it starts.
 - **What can still end in the new state and a short record, after a refusal or a
   close**, is a run that took its save point and then lost lines, by a stop or a starved
   machine, and an install in one frame, whose room nothing judges. `weaver-admin-Spec`
@@ -3672,10 +3677,10 @@ granted `install_series` of three frames answered `started`, three `fed` lines a
 `ran` carrying `StateInstalled`, one answered before its first `fed` by a `ran` carrying
 `PromptRefused` naming `bound` and closed, one refused `buffer_short`, one refused at
 its intake by a `ran` carrying `DescriptorsUnusable`, a `trace_full` that changes
-`on_full` refused `busy` while a series' run stands, a series whose second frame's line
-names `n` 3, refused `ask_malformed` and closed, and an `install_series` on a version 11
-connection refused `ask_unknown`. The opening refused `version_unknown` moves from
-version 12 to version 13.
+`on_full` refused `busy` between a series' intake and its run's `end`, a series whose
+second frame's line names `n` 3, refused `ask_malformed` and closed, and an
+`install_series` on a version 11 connection refused `ask_unknown`. The opening refused
+`version_unknown` moves from version 12 to version 13.
 
 **Not opened by version 12:** an install past 67108864 bytes; a series resumed where
 it was cut; an install of one table alone that keeps the rest of state, a library's

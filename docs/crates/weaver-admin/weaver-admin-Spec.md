@@ -3443,9 +3443,10 @@ is removed (`weaver-agent-PRD` section 11):
   (`a_series_intake_past_the_room_is_refused_before_an_entry_is_written`). The
   perturbation leaves `series` out of the opening. Every other run's opening line is
   version 11's, byte for byte (`a_plain_loads_intake_is_opened_as_before`).
-- While a series' run stands, a `trace_full` that changes `on_full` is refused `busy`
-  and changes nothing, one that lowers `buffer` is answered and leaves the run's size,
-  and one beside a plain load changes the setting at once
+- From the intake of a series' run to that run's `end`, a `trace_full` that changes
+  `on_full` is refused `busy` and changes nothing, and one that lowers `buffer` is
+  answered and leaves the run's size. One between `started` and the intake, and one
+  beside a plain load, change the setting at once
   (`the_setting_waits_for_the_end_of_a_series`). The perturbation lets the change
   through.
 - A series for an agent whose name and session pass 640 bytes refuses `ConfigInvalid`
@@ -3611,12 +3612,12 @@ to: admin-sink-path-dies-at-open-site
   it never sends `hold` and drops what does not fit, counting it. Where an agent's
   buffer is past the mark when a run's intake opens under the `hold` setting, it sends
   `hold` at once. Under `hold` it refuses a series whose lines the buffer has no room
-  for, `buffer_short`, at the ask and at the run's intake, and while that run stands it
-  refuses a change of the setting `busy` (section 4.1). Its own lines count in the
-  buffer, in a room of 64 KiB above the size, and a run's intake opens only where the
-  run's own lines fit it (`weaver-admin-operator-contract` section 8.5.2). It holds a
-  setting and a size only for an agent whose root stands under the base, and refuses a
-  `trace_full` for any other name `agent_unknown` (section 8.5.4).
+  for, `buffer_short`, at the ask and at the run's intake, and from that intake to the
+  run's `end` it refuses a change of the setting `busy` (section 4.1). Its own lines
+  count in the buffer, in a room of 64 KiB above the size, and a run's intake opens only
+  where the run's own lines fit it (`weaver-admin-operator-contract` section 8.5.2). It
+  holds a setting and a size only for an agent whose root stands under the base, and
+  refuses a `trace_full` for any other name `agent_unknown` (section 8.5.4).
 - **Its stop.** On `SIGTERM` it writes `end` `stopping` into every open intake's run and
   closes every intake at once, an intake answered `open` as the stop begins among them,
   so it reads no line the worker writes after the `end`:

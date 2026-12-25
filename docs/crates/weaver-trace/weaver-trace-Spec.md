@@ -1757,13 +1757,14 @@ admin saw it:
   section 8.4).
 - `inputs`, what the act read that decided it, each by `name`, `sha256` and `bytes` and
   never by value: `stdin` for a frame the verb read on standard input (an
-  `install-loop`'s wire file, an `install-state`'s prompt or state form, a `lay-schema`'s
-  schema file, a `gate-adopt`'s config, a `restore`'s name), or for an `install-state`'s
-  series read whole the sha256 of its frames' bytes in their order and their sum
-  (`weaver-admin-Spec` section 4.1), `declaration` for
-  `agent.toml` as the inventory read it. Absent where the act read neither. A record
-  older than the operator's approval of 2026-12-17 may name `boundary`, the retired
-  boundary file `roles.toml`. A further name is an amendment of this clause.
+  `install-loop`'s wire file, an `install-state`'s prompt or state form, a
+  `lay-schema`'s schema file, a `gate-adopt`'s config, a `restore`'s name), or for an
+  `install-state`'s series the sha256 of its frames' bytes in their order and their sum,
+  named only where every frame agreed with its line and the frames with the series'
+  first line (`weaver-admin-Spec` section 4.1), `declaration` for `agent.toml` as the
+  inventory read it. Absent where the act read neither. A record older than the
+  operator's approval of 2026-12-17 may name `boundary`, the retired boundary file
+  `roles.toml`. A further name is an amendment of this clause.
 - `answer`, the lifecycle answer's `kind` where the act answered (`loaded`,
   `state_seeded`, ...), or `refused`, the lifecycle refusal's word where it refused,
   exactly one of the two.
