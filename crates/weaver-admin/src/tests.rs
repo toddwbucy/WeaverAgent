@@ -1784,6 +1784,42 @@ fn end(mut child: std::process::Child) {
     let _ = child.wait();
 }
 
+/// How long a test waits for the end of a process that the act has signalled.
+const END_BOUND: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// **The end of a process that an act has signalled**, waited for within
+/// `bound` on its pidfd, which reads ready once the process can be reaped, and
+/// `None` where it still runs then. A freed run lock comes earlier: the kernel
+/// closes a dying process's descriptors, the lock's among them, before its
+/// parent can reap it, so a `try_wait` at the lock's freeing can read a killed
+/// process as running.
+fn ended_within(
+    child: &mut std::process::Child,
+    bound: std::time::Duration,
+) -> Option<std::process::ExitStatus> {
+    use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+    use std::os::fd::AsFd;
+    let pidfd = start::pidfd_open(child.id() as i32).expect("a pidfd on an unreaped child");
+    let deadline = std::time::Instant::now() + bound;
+    loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let mut fds = [PollFd::new(pidfd.as_fd(), PollFlags::POLLIN)];
+        match poll(&mut fds, PollTimeout::try_from(left).unwrap()) {
+            Ok(0) => return None,
+            Ok(_) => return Some(child.wait().unwrap()),
+            Err(nix::errno::Errno::EINTR) => {}
+            Err(error) => panic!("the pidfd's poll: {error}"),
+        }
+    }
+}
+
+/// Whether a process ended by a signal, as the escalation ends one, and not
+/// by itself.
+fn signalled(ended: Option<std::process::ExitStatus>) -> bool {
+    use std::os::unix::process::ExitStatusExt;
+    ended.is_some_and(|status| status.signal().is_some())
+}
+
 /// The `Left` a joined leave answers, forced, with no save point named.
 fn left_forced() -> weaver_types::Payload {
     weaver_types::Payload::Answer(LifecycleAnswer::Left {
@@ -2514,12 +2550,12 @@ fn a_leave_refused_past_the_seal_concludes_as_no_answer() {
         );
         let answered = unload_within(&config, TEST_UNLOAD_BOUNDS, true);
         let _ = worker.join();
-        let ended = holder.try_wait().unwrap();
+        let ended = ended_within(&mut holder, END_BOUND);
         end(holder);
         assert_eq!(answered, Err(refusal.clone()));
         assert!(
-            ended.is_some(),
-            "{refusal:?}: the escalation ended the standing run"
+            signalled(ended),
+            "{refusal:?}: the escalation ended the standing run: {ended:?}"
         );
         assert_eq!(
             save_points::read_marker(&config.root),
@@ -2552,11 +2588,14 @@ fn a_join_refused_past_the_seal_ends_the_run() {
         let worker = recording_worker(&config, vec![payload]);
         let answered = unload_within(&config, TEST_UNLOAD_BOUNDS, true);
         let _ = worker.join();
-        let ended = run.try_wait().unwrap();
+        let ended = ended_within(&mut run, END_BOUND);
         end(run);
         end(holder);
         assert_eq!(answered, Err(refusal.clone()));
-        assert!(ended.is_some(), "{refusal:?}: the run was ended");
+        assert!(
+            signalled(ended),
+            "{refusal:?}: the run was ended: {ended:?}"
+        );
         assert_eq!(
             save_points::read_marker(&config.root),
             Some(open),
