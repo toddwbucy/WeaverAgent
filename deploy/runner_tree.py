@@ -66,9 +66,11 @@ install together, in one line, once the walk has ended. A library loaded by `dlo
 by name, outside every `DT_NEEDED`, is in no closure.
 """
 import ctypes
+import errno
 import fcntl
 import hashlib
 import os
+import re
 import signal
 import stat
 import struct
@@ -93,6 +95,12 @@ DEFAULT_DIRS = {
 # The cache's architecture flags (glibc's FLAG_X8664_LIB64 and FLAG_AARCH64_LIB64),
 # each beside FLAG_ELF_LIBC6.
 CACHE_ARCH = {62: 0x0300, 183: 0x0a00}
+# `$ORIGIN` as glibc's is_dst takes it: braced, or ended by no letter, digit or
+# underscore. Any other `$`, with the word after it, is a token the walk refuses.
+ORIGIN = re.compile(r"\$(?:\{ORIGIN\}|ORIGIN(?![A-Za-z0-9_]))")
+OTHER_TOKEN = re.compile(r"(?!" + ORIGIN.pattern + r")\$(?:\{[A-Za-z0-9_]*\}?|[A-Za-z0-9_]*)")
+# The links one path may pass, the kernel's MAXSYMLINKS.
+MAX_LINKS = 40
 RENAME_EXCHANGE = 2
 # The signals held across the swap window (install, step 6 to the end of step 7).
 WINDOW_SIGNALS = {signal.SIGINT, signal.SIGTERM, signal.SIGHUP}
@@ -101,6 +109,12 @@ AT_FDCWD = -100
 
 class Refused(Exception):
     """A refusal, named in one line."""
+
+
+def quoted(text):
+    """`text` as it stands, or quoted and escaped where it could break the refusal's
+    one line or pass for a second pair in it."""
+    return text if text and text.isprintable() and " " not in text else ascii(text)
 
 
 def sha256_of(data):
@@ -280,8 +294,9 @@ def read_tree(root, owner):
 
 class Elf:
     """What the closure needs of one ELF file: its machine, `PT_INTERP`, `DT_NEEDED`,
-    `DT_SONAME`, `DT_RUNPATH` and `DT_RPATH`, read from its program headers alone. A
-    file the reader cannot read whole as one refuses, naming the file."""
+    `DT_SONAME`, `DT_RUNPATH` and `DT_RPATH`, read from its program headers alone.
+    `runpath` is None where the file carries no `DT_RUNPATH`. A file the reader cannot
+    read whole as one refuses, naming the file."""
 
     def __init__(self, path):
         with open(path, "rb") as f:
@@ -308,7 +323,7 @@ class Elf:
                 if p_offset + p_filesz > len(data):
                     raise IndexError(p_offset)
                 self.interp = data[p_offset:p_offset + p_filesz].split(b"\0")[0].decode("ascii")
-        self.needed, self.runpath, self.rpath, self.soname = [], [], [], None
+        self.needed, self.runpath, self.rpath, self.soname = [], None, [], None
         if dynamic is None:
             return
         entries, strtab = [], None
@@ -334,12 +349,9 @@ class Elf:
             elif tag == 14:
                 self.soname = text(value)
             elif tag == 29:
-                self.runpath.extend(p for p in text(value).split(":") if p)
+                self.runpath = text(value).split(":")
             elif tag == 15:
-                self.rpath.extend(p for p in text(value).split(":") if p)
-        # The loader ignores DT_RPATH where the file carries DT_RUNPATH.
-        if self.runpath:
-            self.rpath = []
+                self.rpath = text(value).split(":")
 
 
 def elf_fits(path, machine):
@@ -385,20 +397,24 @@ def loader_cache(machine, cache=CACHE):
     return names
 
 
-def compute_closure(staged, finals, cache=CACHE, defaults=None):
-    """The closure file's text for the tree staged at `staged`, to be placed at each
-    spelling in `finals` (the canonical one first): a path beneath a spelling is read
-    beneath `staged`, and a library resolved inside the tree is walked and named in no
-    row.
+def compute_closure(staged, home, cache=CACHE, defaults=None):
+    """The closure file's text for the tree staged at `staged`, to be placed at `home`,
+    each its canonical path: a path that leads beneath `home` is read beneath `staged`,
+    and a library resolved inside the tree is walked and named in no row.
 
     Each `DT_NEEDED` name resolves in the loader's own order: an object already loaded
     under that name or soname; where the needing file has no `DT_RUNPATH`, its
-    `DT_RPATH`, then each loading object's `DT_RPATH` up to the interpreter; its
-    `DT_RUNPATH`; the loader's cache; the default folders. A search folder offers the
-    name where it, or one of its `glibc-hwcaps` folders, holds a file of the
-    interpreter's machine, and every such file is named, since the CPU picks among
-    them. A name with a slash is a path, opened with no search, its `$ORIGIN` the
-    needing file's folder.
+    `DT_RPATH`, then each loading object's `DT_RPATH` up to the interpreter, an object
+    that carries a `DT_RUNPATH`, an empty one too, lending none; its `DT_RUNPATH`; the
+    loader's cache; the default folders. A search folder offers the name where it, or
+    one of its `glibc-hwcaps` folders, holds a file of the interpreter's machine, and
+    every such file is named, since the CPU picks among them. A name with a slash is a
+    path, opened with no search, its `$ORIGIN` the needing file's folder.
+
+    Every path is followed as the kernel would follow it once the tree is placed
+    (`led`), and a relative one leads nowhere, since the loader reads it in the folder
+    the process works in. A `$` that begins no `$ORIGIN` refuses, wherever it stands in
+    a name or a search folder.
 
     The interpreter's own load set is walked first. Then every ELF file no other file
     of the tree needs is walked as a `dlopen` from the interpreter, over that set, and
@@ -410,11 +426,51 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
     A name that does not resolve ends no walk: every (file, name) pair met is named in
     one refusal after the last walk, before any row is made.
     `defaults` stands in for the loader's default folders, `DEFAULT_DIRS`."""
-    def staged_path(path):
-        for final in finals:
-            if path == final or path.startswith(final + "/"):
-                return staged + path[len(final):]
-        return path
+    def begin(path):
+        """Where the walk of the absolute `path` starts, and the parts it has to go."""
+        if path == home or path.startswith(home + "/"):
+            return home, path[len(home):].split("/")
+        return "", path.split("/")
+
+    def on_disk(at):
+        return staged + at[len(home):] if at == home or at.startswith(home + "/") else at or "/"
+
+    def led(path):
+        """The file or folder on this disk the placed tree's `path` leads to, or None
+        where it leads nowhere: part by part as the kernel goes, each link followed
+        where it stands, a `..` the parent of the folder reached and not of the one
+        spelled, and nothing past what is no folder. A part inside the tree is read in
+        the staged one, by whichever way the path came there."""
+        if not path.startswith("/"):
+            return None
+        at, parts = begin(path)
+        links = 0
+        while parts:
+            part = parts.pop(0)
+            if not os.path.isdir(on_disk(at)):
+                return None
+            if part in ("", "."):
+                continue
+            if part == "..":
+                at = at.rpartition("/")[0]
+                continue
+            try:
+                target = os.readlink(on_disk(f"{at}/{part}"))
+            except OSError as error:
+                if error.errno != errno.EINVAL:
+                    return None
+                # No link: the entry itself.
+                at = f"{at}/{part}"
+                continue
+            links += 1
+            if links > MAX_LINKS:
+                return None
+            if target.startswith("/"):
+                at, rest = begin(target)
+                parts = rest + parts
+            else:
+                parts = target.split("/") + parts
+        return on_disk(at)
 
     def inside(path):
         return path == staged or path.startswith(staged + "/")
@@ -431,47 +487,51 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
             parsed[path] = Elf(path)
             if parsed[path].machine != machine:
                 raise Refused(f"{shown(path)} is for ELF machine {parsed[path].machine}, not the interpreter's {machine}")
+            for tag, texts in (("DT_NEEDED", parsed[path].needed), ("DT_RPATH", parsed[path].rpath),
+                               ("DT_RUNPATH", parsed[path].runpath or ())):
+                for text in texts:
+                    if token := OTHER_TOKEN.search(text):
+                        raise Refused(f"{quoted(shown(path))} holds the token {quoted(token[0])} in its {tag} "
+                                      f"{quoted(text)}, and the walk expands $ORIGIN alone")
         return parsed[path]
 
     def offered(folder, name):
         """The files `folder` offers for `name`: its glibc-hwcaps variants, then its own."""
-        found = []
-        hwcaps = os.path.join(folder, "glibc-hwcaps")
-        if os.path.isdir(hwcaps):
-            for level in sorted(os.listdir(hwcaps)):
-                if elf_fits(os.path.join(hwcaps, level, name), machine):
-                    found.append(os.path.join(hwcaps, level, name))
-        if elf_fits(os.path.join(folder, name), machine):
-            found.append(os.path.join(folder, name))
-        return found
+        hwcaps = led(f"{folder}/glibc-hwcaps")
+        levels = sorted(os.listdir(hwcaps)) if hwcaps and os.path.isdir(hwcaps) else []
+        return fit([f"{folder}/glibc-hwcaps/{level}/{name}" for level in levels] + [f"{folder}/{name}"])
 
-    def expand(path, origin):
-        """`path` with `$ORIGIN` the folder `origin`, as the placed tree will hold it,
-        read in the staged tree where it stays inside the tree and as it stands on
-        this box where a `..` leaves it."""
-        placed = origin
+    def fit(paths):
+        """The files `paths` lead to that the loader would take."""
+        return [at for at in map(led, paths) if at and elf_fits(at, machine)]
+
+    def expand(text, path):
+        """`text` with each `$ORIGIN` the folder of the file `path`, as the placed tree
+        will hold it."""
+        origin = os.path.dirname(path)
         if inside(origin):
-            placed = finals[0] + origin[len(staged):]
-        path = path.replace("${ORIGIN}", placed).replace("$ORIGIN", placed)
-        at, plain = staged_path(path), os.path.normpath(path)
-        return plain if at != path and staged_path(plain) == plain else at
+            origin = home + origin[len(staged):]
+        return ORIGIN.sub(lambda _: origin, text)
 
     def resolve(name, path, chain, loaded):
         if name in loaded:
             return loaded[name]
         if "/" in name:
-            at = os.path.join(os.path.dirname(path), name)
-            return [at] if elf_fits(at, machine) else []
+            return fit([name])
         needing = elf(path)
         folders = []
-        if not needing.runpath:
+        if needing.runpath is None:
             for loader_path in [path] + chain:
-                folders += [expand(f, os.path.dirname(loader_path)) for f in elf(loader_path).rpath]
-        folders += [expand(f, os.path.dirname(path)) for f in needing.runpath]
+                if elf(loader_path).runpath is None:
+                    folders += [expand(f, loader_path) for f in elf(loader_path).rpath]
+        else:
+            folders += [expand(f, path) for f in needing.runpath]
+        # An empty folder and a relative one offer nothing: the loader reads each in
+        # the folder the process works in.
         for folder in folders:
-            if found := offered(folder, name):
+            if folder.startswith("/") and (found := offered(folder, name)):
                 return found
-        if found := [p for p in names.get(name, ()) if elf_fits(p, machine)]:
+        if found := fit(names.get(name, ())):
             return found
         for folder in DEFAULT_DIRS[machine] if defaults is None else defaults:
             if found := offered(folder, name):
@@ -488,11 +548,8 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
             path, loaders = queue.pop(0)
             for needed in elf(path).needed:
                 # Expanded before the loaded names are read, as the loader expands it:
-                # one `$ORIGIN` spelling in two folders is two files. A relative path
-                # with no `$ORIGIN` is left to `resolve`, which reads it beside `path`.
-                name = needed
-                if needed.startswith("/") or ("/" in needed and "$" in needed):
-                    name = expand(needed, os.path.dirname(path))
+                # one `$ORIGIN` spelling in two folders is two files.
+                name = expand(needed, path)
                 found = resolve(name, path, loaders, loaded)
                 if not found:
                     missed.add((shown(path), needed))
@@ -501,12 +558,11 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
                     continue
                 loaded[name] = found
                 for at in found:
-                    canonical = os.path.realpath(at)
-                    reached.append(canonical)
-                    soname = elf(canonical).soname
+                    reached.append(at)
+                    soname = elf(at).soname
                     if soname:
                         loaded.setdefault(soname, found)
-                    queue.append((canonical, [path] + loaders))
+                    queue.append((at, [path] + loaders))
         return reached
 
     interpreter_path = os.path.join(staged, INTERPRETER)
@@ -517,9 +573,10 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
     if machine not in DEFAULT_DIRS:
         raise Refused(f"{INTERPRETER} is for ELF machine {machine}, neither x86_64 nor aarch64")
     names = loader_cache(machine, cache)
-    loader = os.path.realpath(interpreter.interp)
-    if not elf_fits(loader, machine):
-        raise Refused(f"the loader {interpreter.interp} {INTERPRETER} names does not stand as an ELF file of its machine")
+    loader = led(interpreter.interp)
+    if loader is None or inside(loader) or not elf_fits(loader, machine):
+        raise Refused(f"the loader {quoted(interpreter.interp)} {INTERPRETER} names does not stand outside the tree "
+                      "as an ELF file of its machine")
     base = {}
     reached = set(walk(interpreter_path, [], base))
     others = []
@@ -550,10 +607,9 @@ def compute_closure(staged, finals, cache=CACHE, defaults=None):
     for path in sorted(set(others) - set(roots) - reached):
         reached.update(walk(path, [interpreter_path], dict(base)))
     if missed:
-        # A name is the ELF file's own text: quoted where it could break the line or
-        # pass for a second pair.
-        pairs = "; ".join(f"{path} needs {name if name.isprintable() and ' ' not in name else ascii(name)}"
-                          for path, name in sorted(missed))
+        # A name is the ELF file's own text, and a file outside the tree is named by a
+        # path of this box: each is quoted where it could break the line.
+        pairs = "; ".join(f"{quoted(path)} needs {quoted(name)}" for path, name in sorted(missed))
         raise Refused(f"{pairs}, which {'does' if len(missed) == 1 else 'do'} not resolve on this box")
     outside = {p for p in reached if not inside(p) and p != loader}
     rows = sorted([("exec", loader)] + [("read", p) for p in outside], key=lambda r: r[1].encode())
@@ -628,9 +684,6 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
     lib = os.path.join(os.path.realpath(prefix), "lib")
     judge_root_dir(lib, owner)
     tree, manifest_at, closure_at = (os.path.join(lib, n) for n in (TREE, MANIFEST, CLOSURE))
-    # The tree's place as the prefix spells it, beside its canonical place: a RUNPATH
-    # built against either names the tree.
-    finals = tuple(dict.fromkeys((tree, os.path.join(os.path.abspath(prefix), "lib", TREE))))
     # **One install at a time**: the lock is lib/'s own, held to the end, so no
     # second run judges or moves what this one is moving.
     lock = os.open(lib, os.O_RDONLY | os.O_DIRECTORY)
@@ -701,7 +754,7 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
             differ = sorted(set(found) ^ set(rows)) or sorted(p for p in rows if found[p] != rows[p])
             raise Refused(f"the staged tree is not its manifest: first at {differ[0]}")
         say(f"   step 4: the staged tree read again: its {len(found)} entries are the manifest's")
-        closure = compute_closure(staged, finals, cache).encode()
+        closure = compute_closure(staged, tree, cache).encode()
         suffix = os.path.basename(staging).rpartition("-")[2]
         pairs = ((manifest_at + f".new-{suffix}", manifest_at), (closure_at + f".new-{suffix}", closure_at))
         for (at, _), data in zip(pairs, (manifest, closure)):
