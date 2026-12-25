@@ -807,6 +807,66 @@ fn a_member_the_tee_elided_refuses_its_row() {
     assert_eq!((count(&store, "event"), count(&store, "closes")), (1, 0));
 }
 
+/// **An earlier rule's large copies crowd out no later rule's condition**
+/// (`state-management-spec-16` TF-CARRY): the tee spends the frame's bound on
+/// every condition first, so the member left out is a copy, whose row is
+/// refused on the record, and the later rule matches.
+///
+/// Perturbation: resolve a rule's copies before the next rule's conditions,
+/// and `close` is left out and `cleans` has no outcome.
+#[test]
+fn a_large_copy_crowds_out_no_later_rules_condition() {
+    let parts = [
+        table(
+            "wide",
+            &[
+                ("a", "text", false),
+                ("b", "text", false),
+                ("c", "text", false),
+            ],
+        ),
+        table("cleans", &[("close", "text", true)]),
+        rule(
+            "wide",
+            "turn.closed",
+            "wide",
+            "",
+            &[("a", "a"), ("b", "b"), ("c", "c")],
+        ),
+        rule(
+            "cleans",
+            "turn.closed",
+            "cleans",
+            "{ path = \"close\", equals = \"clean\" }",
+            &[("close", "close")],
+        ),
+    ];
+    let mut store = stood(&parts);
+    // `a`, `b` and `c` alone fill the frame's bound to the byte: each pair
+    // measures its value and the seven bytes of its key, colon, quotes and
+    // comma beside it.
+    let of = |size: usize| "x".repeat(size);
+    let whole = weaver_trace::CARRY_FRAME_BOUND - 3 * 7;
+    let payload = format!(
+        r#"{{"a":"{}","b":"{}","c":"{}","close":"clean"}}"#,
+        of(61_438),
+        of(61_438),
+        of(whole - 2 * 61_438)
+    );
+    let distillate = through_the_tee(
+        &election(&parsed(&parts), false, &[]),
+        "turn.closed",
+        1,
+        &payload,
+    );
+    assert_eq!(distillate.elided, ["c"], "a copy is left out, no condition");
+    let landings = store.land(&distillate).expect("lands");
+    assert_eq!(
+        results(&landings),
+        [("wide", Err(RuleRefusal::RowTooLarge)), ("cleans", Ok(1))]
+    );
+}
+
 /// **The rules' tables are bounded together** (TF-BOUND): with the sum a few
 /// bytes under `RULE_TABLES_BOUND`, a row that reaches the bound lands, one
 /// past it is refused `tables-full` whichever table it is for, and the line
