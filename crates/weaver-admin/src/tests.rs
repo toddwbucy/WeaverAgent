@@ -4980,7 +4980,8 @@ fn unload_leaves_waits_and_escalates() {
             }),
             "{tag}"
         );
-        assert!(holder.wait().is_ok(), "{tag}: the holder ended");
+        let ended = ended_within(&mut holder, END_BOUND);
+        assert!(signalled(ended), "{tag}: the holder was ended: {ended:?}");
         assert!(
             !start::run_lock_held(&config.run_directory()).unwrap(),
             "{tag}"
@@ -5236,7 +5237,8 @@ fn unload_ends_a_run_that_never_entered() {
             constituents: Vec::new(),
         })
     );
-    assert!(holder.wait().is_ok());
+    let ended = ended_within(&mut holder, END_BOUND);
+    assert!(signalled(ended), "the holder was ended: {ended:?}");
     assert!(!start::run_lock_held(&config.run_directory()).unwrap());
 }
 
