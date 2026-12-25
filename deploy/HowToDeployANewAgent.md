@@ -5,7 +5,7 @@ authoritative as it remains functional, never above a Spec or a live run, and it
 moving target until the repository is locked down (the operator's word of 2026-10-15).
 
 One agent, on a box that already runs the stack. First written 2026-09-30 from the
-thinkpad redeploy, and rewritten for the start step of #50, which took the agent out of
+development laptop redeploy, and rewritten for the start step of #50, which took the agent out of
 systemd on the operator's ruling of 2026-10-03: admin stands the agent itself, holds its
 run by a run lock, and stands its state member beside it. The run that proved this
 layout is logged under `docs/project/`. Standing the stack itself up is `REDEPLOY.md`,
@@ -49,6 +49,7 @@ table.
 | Agent's folder | `<agent-directory>/<name>/`, the stack record's `agent-directory` (default `/var/lib/weaver-agent`, root 0755) | root:root 0755, made by create-agent before the home, holding the territory and the home side by side (#578) |
 | Agent account, the worker's uid | `weaver-<name>`, home `<agent-directory>/<name>/home` | system user, nologin, home 2750; its group `weaver-<name>` is its own, held by no connector |
 | Member account, the state store's uid (agents with a store) | `weaver-<name>-state`, no home | system user, nologin; its group `weaver-<name>-state`, the state group, is the territory's and stands for every agent, a storeless one included |
+| Runner account, the runner's uid, with `--runner` | `weaver-<name>-runner`, no home | system user, nologin, its own primary group `weaver-<name>-runner`, joining no group; its uid and gid are its own, neither the agent's nor the member's, which admin's load judges (`weaver-admin-Spec` section 9); it owns the runner's folder and reaches it only by the descriptor admin's start step hands it, since it cannot pass the territory |
 | Access group, the territory files' | `weaver-<name>-admin` | system group, held by the box's weaver-admin account and the operator, never the member or the agent's uid; it reads and never writes |
 | Gate group, the gate's door's | `weaver-<name>-gate` | system group, held by the box's gate-con account alone; admin's load lays `<coordination-root>/weaver.run/<name>/gate/` as `weaver-<name>:weaver-<name>-gate 2750`, and the gate binds `gate.sock` there |
 | The box's gate-con account, gate-con's service user, one per box | `weaver-gatecon`, no home | system user below `UID_MIN`, nologin, its own primary group shared with no other account; laid by the first create-agent run that finds it absent and judged by its shape by every later one; holds each agent's gate group `weaver-<name>-gate` for the gate's door, and no agent's own group and no state or access group; the one uid each new agent's access rule names |
@@ -56,13 +57,14 @@ table.
 | The box's admin-con account, admin-con's service user, one per box | `weaver-admincon`, no home | system user below `UID_MIN`, nologin, its own primary group shared with no other account; laid and judged as gate-con's is; holds its own group alone, no rule and no reader role; it asks `weaver-admin-service` on the service's socket (`weaver-admin-operator-contract` section 8) |
 | Territory | `<agent-directory>/<name>/weaver-<name>/`, in the agent's folder | root:weaver-<name>-state 0710, not setgid: the state group passes to what stands in it by name, which the member holds as its own and the operator and the box's weaver-admin account join; the agent's own uid passes not; none lists; the files' own modes are the wall beneath, and no access entry is set |
 | State room (agents with a store) | `<territory>/state/`, where the member writes its save points | member 0700, unreachable by the agent's uid |
+| Runner's folder, with `--runner` | `<territory>/runner/`, where `run_python` and `write_file` requests run (`weaver-gate-runner-contract` section 6) | the runner account's, 0700, no access entry; its project the runner account's uid with the inherit flag, laid by create-agent, which sets no limit; admin's start step sets the limits from the declaration at every load, on a drive that enforces project quotas |
 | Declaration | `<territory>/agent.toml` | root:weaver-<name>-admin 0640, written by create-agent as root; you edit it with `sudoedit`, and admin refuses any other owner, group or mode |
 | Prompt draft | `<territory>/system-prompt.md` | root:weaver-<name>-admin 0640, written by create-agent; you read it through the access group and install it from a root shell with admin's `install-state`, while the agent is unloaded (section 4) |
 | Each channel's conversation | `<territory>/conversations` | made by admin's `set-conversation`, root:weaver-<name>-admin 0640, one line per channel, absent where none is set; `install-state`, `install-tables` and `restore` empty it |
 | Install record | `<territory>/seeding.pending` | made by admin's `install-state` or `install-tables` directly before its run empties the conversations, root:weaver-<name>-admin 0640, naming the verb; removed once the install answers or the next serving load publishes the room, and while it stands `set-conversation` refuses beside an unconcluded install |
 | Operations and worker logs | `<territory>/admin.log` and `worker.log` | made by admin at the first verb, root:weaver-<name>-admin 0640 |
 | Published save points and their manifest | `<territory>/save-points/`: `<YYYYMMDDTHHMMSSZ>-<digest>.save-point` and `save-points.manifest` | the directory root:weaver-<name>-admin 0750; each save point root:weaver-<name>-admin 0640, the manifest root 0644, all written by admin |
-| Agent root, which is the admission | `/etc/weaver/admin/<name>/`: `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root` (and `library-path`, `headroom-bytes`, `load-bound-seconds`, `shell-binary` where the stack record has them), copied from the stack record, `gate-con-binary` copied from it too where it names one (written by `bootstrap-stack.sh` or `update-stack.sh` from `--gate-con`) with `gate-con-config` and `gate-con-key` beside it, plus `models-root` (the stack record's, or `/mnt/weaver/models` where it names none), `territory` (the territory's path) and `operator` (the operator's uid, 0 where root is the operator) | root, directory 0755, files 0644, and admin refuses a root that is not root-owned or is group- or world-writable |
+| Agent root, which is the admission | `/etc/weaver/admin/<name>/`: `worker-binary`, `spu-binary`, `gate-binary`, `coordination-root` (and `library-path`, `headroom-bytes`, `load-bound-seconds`, `shell-binary`, `runner-binary` and `runner-interpreter` where the stack record has them), copied from the stack record, `gate-con-binary` copied from it too where it names one (written by `bootstrap-stack.sh` or `update-stack.sh` from `--gate-con`) with `gate-con-config` and `gate-con-key` beside it, plus `models-root` (the stack record's, or `/mnt/weaver/models` where it names none), `territory` (the territory's path) and `operator` (the operator's uid, 0 where root is the operator) | root, directory 0755, files 0644, and admin refuses a root that is not root-owned or is group- or world-writable |
 | Agent's own folder beside the admin base | `/etc/weaver/<name>/`, the admin base's parent joined with the name; the loop folder `loop/` with up to 8 loops by name, each `<name>.py` beside its cap file `<name>.cap`, goes in it, laid through `weaver-admin install-loop` with the loop the operator builds | root:root 0755, made by create-agent once the agent is admitted, with no loop in it: no loop ships with the stack (the operator's ruling of 2026-12-08); admin's inventory looks in it for `loop/`, and a serving load of an agent without it is refused `ConfigInvalid` naming `loop` (`weaver-admin-Spec` section 4) until the first loop is laid (section 4) |
 | Gate-con's part of the agent's folder | `/etc/weaver/<name>/gate/`: `gate-con.key`, which the root program's `gate-request` has gate-con write, and `gate-con.toml`, which its `gate-adopt` lays, each named by the agent's root's `gate-con-key` and `gate-con-config` | the folder root:weaver-gatecon 0750 with one access entry, weaver-admin's `r-x`, made by create-agent after the agent's folder where the stack record names `gate-con-binary`; the config root:weaver-gatecon 0640 with weaver-admin's one `r--` entry, laid by admin; the key root:weaver-gatecon 0640 with none, read by gate-con's group alone (`weaver-admin-Spec` section 4) |
 | Gate-con's start | `weaver-web-gate-con@<name>.path`, the agent's instance of Weaver Web's `.path` template, which starts `weaver-web-gate-con@<name>.service` once the config stands | enabled and started by create-agent where the stack record names `gate-con-binary` and Weaver Web's install has laid the template, the `.path` unit alone, which only waits; the service starts when `gate-adopt` lays the config. Admin starts no unit, and the units are Weaver Web's |
@@ -114,8 +116,9 @@ apply: `newgrp` selects one group in one shell.
   run log with the declaration's.
 - The name collides with nothing and is neither `gatecon` nor `admincon` nor one
   beginning `admin`, which name the box's accounts and refuse: `id weaver-<name>`, `id
-  weaver-<name>-state`, `id weaver-<name>-relay` and `getent group weaver-<name>
-  weaver-<name>-state weaver-<name>-admin weaver-<name>-trace` fail (a relay account or
+  weaver-<name>-state`, `id weaver-<name>-runner`, `id weaver-<name>-relay` and `getent
+  group weaver-<name> weaver-<name>-state weaver-<name>-runner weaver-<name>-admin
+  weaver-<name>-trace` fail (a relay account or
   trace group standing is an agent laid before the trace streamed to Weaver Web, taken
   down first by section 7), the agent's folder
   `<agent-directory>/<name>`, `/etc/weaver/admin/<name>`,
@@ -180,10 +183,16 @@ apply: `newgrp` selects one group in one shell.
   accounts through it, and no sudo credential is asked for. The include and the
   original sudo still bind, since the weaver-admin account's rule is sudo's, and root
   lists that rule through sudo at the end.
-- With `--home-quota`, the agent-directory stands on ext4 formatted with project quotas
-  and mounted `prjquota`, and `chattr` and `lsattr` (e2fsprogs), `setquota` and
-  `repquota` (the quota tools) and `findmnt` are on the box. The box's setup lays the
-  drive out so: the setup script on an appliance, the operator on a workstation.
+- **For an agent made with `--runner`, the agent-directory stands on a drive that
+  enforces project quotas**: ext4 or XFS formatted with project quotas and mounted
+  `prjquota`, and not XFS mounted `pqnoenforce`, which counts and enforces nothing. The
+  runner's folder takes a project of its own (section 2), and create-agent refuses any
+  other drive, naming it, before anything is made. `chattr` and `lsattr` (e2fsprogs),
+  `repquota` (the quota tools) and `findmnt` are on the box, and `setquota` too with
+  `--home-quota`, whose home cap needs ext4. The box's setup lays the drive out so: the
+  setup script on an appliance, the operator on a workstation. Without `--runner` or
+  `--home-quota`, neither the drive nor these tools are judged, so a plain drive serves
+  an agent that never runs Python (the operator's approval of 2026-12-22).
 
 ## 2. An agent with a store
 
@@ -327,33 +336,80 @@ left as it is. A gate-con already running takes the new agent's gate group only 
 WeaverWeb restarts it.
 
 The declaration the script writes is a working default: the artifact, the devices and
-the context the options above name (`[0]` and 32768 tokens by default), an empty tool
-set (no tool is offered, #29), surprisal on, and the store's engine, and no sink, the
-record streaming to the weaver-admin service. Its `allowed-uids` names the gate-con
-account's uid alone. It carries no
-system prompt: the prompt is state, on the operator's ruling of 2026-10-06, and enters
-state through admin's `install-state` verb alone (section 4), the gate refusing every `system`
-line. Beside the declaration the script writes the draft, `<territory>/system-prompt.md`, a plain prompt that is
-yours to edit. To change a value later, edit `agent.toml` before validating. Both files
-are root:weaver-<name>-admin 0640: `sudoedit
-<agent-directory>/<name>/weaver-<name>/agent.toml` edits one, and you read either
-through the access group. The fields are in
+the context the options above name (`[0]` and 32768 tokens by default), the tools
+`--tools` names (none by default, #29), surprisal on, and the store's engine, and no
+sink, the record streaming to the weaver-admin service. Its `allowed-uids` names the
+gate-con account's uid alone. It carries no system prompt: the prompt is state, on the
+operator's ruling of 2026-10-06, and enters state through admin's `install-state` verb
+alone (section 4), the gate refusing every `system` line. Beside the declaration the
+script writes the draft, `<territory>/system-prompt.md`, a plain prompt that is yours to
+edit. To change a value later, edit `agent.toml` before validating, all but `tool-set`:
+a changed tool set makes a new agent (below). Both files are root:weaver-<name>-admin
+0640: `sudoedit <agent-directory>/<name>/weaver-<name>/agent.toml` edits one, and you
+read either through the access group. The fields are in
 `docs/technical/weaver-agent/agent-declaration.md`, a snapshot of 2026-08-25 that still
 shows an identity table, and `docs/crates/weaver-types/weaver-types-Spec.md` section 2
 is the authority. A required key absent, or any key misspelled, refuses the parse by
-name, and the optional keys (`tool-set`, `binding-kind`, `gate-instruction`,
-`state-schema`, `state-store`, `lifecycle`, `turn-context`) carry the
-absence their Spec rules. `state-schema` is admin's to write, by `lay-schema`
-alone (section 4), and the election the state member applies is the laid
-schema's `[election]`: a declaration carrying the retired `[state-election]`
-refuses naming it. `turn-context = "independent"` (#423), a top-level key that
-`--turn-context independent` writes, answers every turn from the seated prompt and that
-turn's request alone, the decode context returned to the prompt before each turn and the
-load event naming the election. Absent, it is `continuous`, the conversation
-accumulating as before. The key retires with a later code act (`weaver-types-Spec`
-section 2): a flush is then the loop's alone.
+name, and the optional keys (`tool-set`, `tool-answer-bytes`, `turn-tool-seconds`,
+`binding-kind`, `gate-instruction`, `state-schema`, `state-store`, `lifecycle`,
+`turn-context`, `runner`) carry the absence their Spec rules.
+`state-schema` is admin's to write, by `lay-schema` alone (section 4), and the election
+the state member applies is the laid schema's `[election]`: a declaration carrying the
+retired `[state-election]` refuses naming it. `turn-context = "independent"` (#423), a
+top-level key that `--turn-context independent` writes, answers every turn from the
+seated prompt and that turn's request alone, the decode context returned to the prompt
+before each turn and the load event naming the election. Absent, it is `continuous`, the
+conversation accumulating as before. The key retires with a later code act
+(`weaver-types-Spec` section 2): a flush is then the loop's alone.
 
-**Electing the shell** (#29). `tool-set = ["sh"]` offers the agent one tool, a POSIX `sh`
+**The tools are chosen when the agent is made: `--tools`.** It takes the registered
+tools' names, comma-separated, each once and in any order: `sh`, `run_python` and
+`write_file`. The script writes them into the declaration's `tool-set`, and without the
+option it writes `tool-set = []`, no tool:
+
+```sh
+deploy/create-agent.sh <name> --artifact <path> --sha256 <hex> --file-type bf16 \
+  --tools sh,run_python,write_file --runner --apply
+```
+
+It refuses an unknown name, a name given twice and an empty item, `--tools ""` among
+them, before it makes anything. `run_python` and `write_file` run in the runner, so a
+list naming either refuses unless `--runner` is given too (below). What the tools need
+must stand first: for `sh`, the stack record's `shell-binary` and its applet list, and
+for the other two its `runner-binary`, its `runner-interpreter` and the interpreter
+tree's manifest. A key the record lacks, or a file that is absent, a link or not held
+closed by root, refuses before anything is made, since admin would refuse the agent at
+`validate`. The interpreter's tree is laid by `deploy/runner_tree.py`, apart from the
+stack's scripts, so a record can name it before it stands.
+
+**A changed tool set makes a new agent, as a changed schema does** (the operator's
+approval of 2026-12-24, `weaver-types-Spec` section 2). To change an agent's tools, take
+it down by section 7 and make it again with the `--tools` it should have. Do not change
+`tool-set` on a standing agent with `sudoedit`. Nothing stops you today: no verb
+compares the tool set with the one the agent was made with, so an edited one loads where
+its tools' own checks pass.
+
+**How much of a tool's answer the model is given: `tool-answer-bytes`** (the operator's
+approval of 2026-12-25, `weaver-types-Spec` section 2). It is a top-level key beside
+`tool-set`, one number for every elected tool: 16384 bytes where the declaration is
+silent, and 1024 to 61440 where it is named. A longer answer keeps the start of standard
+output and the end of standard error and says how much was cut. The script does not
+write the key. To change it, add it to `agent.toml`, as `tool-answer-bytes = 32768`,
+above the first table, then validate and load again. An agent that elects no tool
+refuses it by name. The model learns of the number only where the seated system prompt
+states it.
+
+**How long a turn's tools may run in all: `turn-tool-seconds`** (the operator's approval
+of 2026-12-25, `weaver-types-Spec` section 2). It is a top-level key beside
+`tool-answer-bytes`: 180 seconds where the declaration is silent, and 1 to 3600 where it
+is named. Every call of a turn spends from it. A call is killed when it runs out, and
+later calls of that turn are refused, so the model answers with what it has. **For a
+program that needs longer than 180 seconds, raise this and the `[runner]` table's
+`clock-max-seconds` both**: a call ends at whichever comes first. Weaver Web states that
+its connectors wait at least 240 seconds for a turn, so a larger number can outlast one.
+The script does not write the key, and an agent that elects no tool refuses it by name.
+
+**The shell** (#29). `--tools sh` offers the agent one tool, a POSIX `sh`
 (busybox's ash) over the stack's listed commands (`<prefix>/bin/busybox.applets`), in
 the agent's home, with no network, confined as `weaver-gate-Spec` section 8.1 states.
 The agent's root needs `shell-binary`, which `create-agent.sh` copies from the stack
@@ -390,6 +446,42 @@ uid owns, or one it can write, refuses at `adapter-custody`. Admin checks only t
 path is named; the SPU resolves and judges it at admission. The adapter is part of the
 binding, so adding, changing or removing it is a declaration edit followed by a reload,
 like a change of base.
+
+### An agent that runs Python: `--runner`
+
+**`--runner` gives the agent the runner's account and folder**
+(`weaver-gate-runner-contract` sections 6 and 8), on the operator's approval of
+2026-12-22: give it to an agent whose `--tools` names `run_python` or `write_file`,
+which the script refuses without it. `--runner` alone elects neither tool. Without it,
+no part of the runner's is laid and the drive is not judged for the runner, and the plan
+and the run each say so. Admin's load refuses a declaration that elects `run_python` or
+`write_file` where the runner's account or its folder is absent, so an agent made
+without `--runner` cannot elect the runner: take it down by section 7 and make it again
+with `--runner`. The name `weaver-<name>-runner` is refused either way where an account
+or group of it stands. With `--runner`, the account `weaver-<name>-runner` is laid after
+the member's, as the member's is. Once the territory stands, `<territory>/runner/` is
+laid the runner's and 0700, and root gives it the runner account's uid as its project
+and the inherit flag, so what a request makes in it counts against the folder. No limit
+is set here: admin's start step sets the limits the declaration's `[runner]` names at
+every load and reads them back. A project the drive already carries with any usage or
+any limit refuses once the runner's account stands, as the home's does. At `--apply`,
+once the territory stands, the run checks that the runner's uid cannot pass it, and
+refuses where it can. The stack record's `runner-binary` and `runner-interpreter` are
+copied into the root where it names them; admin requires them only where the tool-set
+elects the runner, and the interpreter's tree is laid apart from these scripts.
+
+**The box must hold every library the interpreter's tree needs from outside itself**
+(`weaver-gate-runner-contract` section 9), and no script installs one. The tree built on
+2026-12-24 needs `libgomp`, GCC's OpenMP runtime, which a clean box may lack: on Fedora,
+`sudo dnf install libgomp`. Look before the install: `ls -L /usr/lib64/libgomp.so.1`
+names the file where it stands. It also needs `libgcc_s`, `libstdc++`, `libz` and
+`libexpat`, and no check at an appliance image's making looks for those four: where one
+is missing, this install is the first to say so. The installer has no run that only
+checks, but `deploy/runner_tree.py install` works out what the tree needs before it
+moves anything that stands: where a library is missing it refuses with one `REFUSED:`
+line that names the file and the library it needs, and leaves the box as it was. Install
+the package that holds the library, then run the install again. Once the tree stands,
+`<prefix>/lib/weaver-runner-python.closure` lists every file it reads from the box.
 
 ## 3. No agent without a store
 
@@ -927,7 +1019,7 @@ listed for an agent an earlier `create-agent.sh` laid with one, and the relay's 
 the trace streamed to Weaver Web:
 
 ```sh
-for u in weaver-<name> weaver-<name>-state weaver-<name>-relay weaver-<name>-admincon; do
+for u in weaver-<name> weaver-<name>-state weaver-<name>-runner weaver-<name>-relay weaver-<name>-admincon; do
   getent passwd "$u" >/dev/null || continue
   sudo find /tmp -mindepth 1 -maxdepth 1 \( -name 'weaver-*' -o -name 'torchinductor_weaver-*' \) \
     -user "$u" -exec rm -rf -- {} +
@@ -942,8 +1034,17 @@ account's uid as its project: `sudo lsattr -pd <agent-directory>/<name>` prints 
 folder carries project 0, the script set no cap, and a limit on that number is
 another's. Never take the project from `lsattr` on the home, which the agent can
 change.
+Where the agent was made with `--runner` and `<territory>/runner` stands, remove the
+runner's limits too, while its account stands. Without that folder leave them: the
+script lays it only after it has found the project free, so a limit on the number is
+then another's. Admin's start step sets the runner's at every load on the project of
+the runner account's uid, so `id -u weaver-<name>-runner` names the project and
+`sudo setquota -P <uid> 0 0 0 0 <mount point>` sets its limits to none, on the drive of
+the agent's folder. Never take the project from `lsattr` on `<territory>/runner`, which
+the runner's uid owns.
 Then `userdel -r` the agent's account, which removes its home in the agent's folder, and
-`userdel` the member's and, where they stand, the relay's and the per-agent connector's,
+`userdel` the member's and, where they stand, the runner's, the relay's and the
+per-agent connector's,
 then delete the groups, which `userdel` leaves while a member remains and which a later
 `useradd --user-group` of the same name would refuse on. **Last, remove the agent's
 folder** `<agent-directory>/<name>/` (#578), which the territory's removal and
@@ -952,7 +1053,7 @@ folder** `<agent-directory>/<name>/` (#578), which the territory's removal and
 The groups, once the accounts are gone:
 
 ```sh
-for g in weaver-<name> weaver-<name>-state weaver-<name>-trace weaver-<name>-admin weaver-<name>-gate weaver-<name>-admincon; do
+for g in weaver-<name> weaver-<name>-state weaver-<name>-runner weaver-<name>-trace weaver-<name>-admin weaver-<name>-gate weaver-<name>-admincon; do
   getent group "$g" >/dev/null && sudo groupdel "$g"
 done
 ```
@@ -961,7 +1062,9 @@ done
 it has archived and removed nothing, since a purge that took the folder and the account
 would leave the limit with nothing to name it. Read the mark by hand as above, and rerun
 once it reads. Or, where it carries the account's uid, set the limit to none by hand as
-above, clear the mark with `sudo chattr -p 0 <agent-directory>/<name>`, and rerun.
+above, clear the mark with `sudo chattr -p 0 <agent-directory>/<name>`, and rerun. The
+runner's limits are found from its account's uid and the agent folder's mount alone, so
+only a mount that cannot be read refuses over them.
 
 **Where `decommission.sh` refuses over a target that holds a base** (#606), it has
 archived and removed nothing. The plan's `REFUSED` lines name each target and what it
@@ -977,7 +1080,7 @@ made in (`sudoedit`), put back any `territory` key that was moved, and rerun.
 `create-agent.sh` refuses a base inside an agent whose root stands under the admin base
 it reads, so it does not make the nested layout while the outer agent stands.
 
-**Where a rerun of the purge refuses over a home quota's limit**, the project's number
+**Where a rerun of the purge refuses over a home quota's or a runner folder's limit**, the project's number
 names an account the purge did not judge, or `repquota` shows the project with a limit
 while no account the purge judged holds the number, or the quotas cannot be read. The
 limit may be another's: a later agent given the same uid, or a project set by hand.

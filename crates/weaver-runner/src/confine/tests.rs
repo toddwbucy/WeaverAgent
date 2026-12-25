@@ -1,0 +1,148 @@
+use super::*;
+
+/// **The filter's verdict for one call**, by walking the program production
+/// loads: `arch`, `nr` and the low words of the first two arguments.
+fn verdict(arch: u32, nr: u32, arg0: u32, arg1: u32) -> u32 {
+    let program: Vec<(u16, u8, u8, u32)> = request_filter_instructions().collect();
+    let mut acc = 0u32;
+    let mut pc = 0usize;
+    loop {
+        let (code, jt, jf, k) = program[pc];
+        pc += 1;
+        match code {
+            BPF_LD_W_ABS => {
+                acc = match k {
+                    DATA_NR => nr,
+                    DATA_ARCH => arch,
+                    DATA_ARG0_LOW => arg0,
+                    DATA_ARG1_LOW => arg1,
+                    other => panic!("an offset the test does not model: {other}"),
+                }
+            }
+            BPF_JEQ_K => pc += usize::from(if acc == k { jt } else { jf }),
+            BPF_JGE_K => pc += usize::from(if acc >= k { jt } else { jf }),
+            BPF_JSET_K => pc += usize::from(if acc & k != 0 { jt } else { jf }),
+            BPF_RET_K => return k,
+            other => panic!("an instruction the test does not model: {other:#x}"),
+        }
+        assert!(pc < program.len(), "the program runs off its end");
+    }
+}
+
+fn call(nr: libc::c_long, arg0: u32, arg1: u32) -> u32 {
+    verdict(AUDIT_ARCH_X86_64, nr as u32, arg0, arg1)
+}
+
+/// Perturbation: any jump moved by one fails a case here.
+#[test]
+fn the_filter_refuses_what_the_contract_names_and_lets_the_rest_through() {
+    // Architecture and x32.
+    assert_eq!(verdict(0x4000_0003, libc::SYS_read as u32, 0, 0), DENY);
+    assert_eq!(verdict(AUDIT_ARCH_X86_64, X32_SYSCALL_BIT | 1, 0, 0), DENY);
+    // Sockets: AF_UNIX alone.
+    assert_eq!(
+        call(libc::SYS_socket, libc::AF_UNIX as u32, 1),
+        SECCOMP_RET_ALLOW
+    );
+    assert_eq!(
+        call(libc::SYS_socketpair, libc::AF_UNIX as u32, 1),
+        SECCOMP_RET_ALLOW
+    );
+    for family in [
+        libc::AF_INET,
+        libc::AF_INET6,
+        libc::AF_NETLINK,
+        libc::AF_PACKET,
+        0,
+    ] {
+        assert_eq!(call(libc::SYS_socket, family as u32, 1), DENY, "{family}");
+        assert_eq!(
+            call(libc::SYS_socketpair, family as u32, 1),
+            DENY,
+            "{family}"
+        );
+    }
+    // Namespaces.
+    assert_eq!(call(libc::SYS_clone3, 0, 0), NOSYS);
+    let thread = (libc::CLONE_VM
+        | libc::CLONE_FS
+        | libc::CLONE_FILES
+        | libc::CLONE_SIGHAND
+        | libc::CLONE_THREAD) as u32;
+    assert_eq!(call(libc::SYS_clone, thread, 0), SECCOMP_RET_ALLOW);
+    assert_eq!(
+        call(libc::SYS_clone, libc::SIGCHLD as u32, 0),
+        SECCOMP_RET_ALLOW
+    );
+    for flag in [
+        libc::CLONE_NEWNS,
+        libc::CLONE_NEWCGROUP,
+        libc::CLONE_NEWUTS,
+        libc::CLONE_NEWIPC,
+        libc::CLONE_NEWUSER,
+        libc::CLONE_NEWPID,
+        libc::CLONE_NEWNET,
+    ] {
+        assert_eq!(
+            call(libc::SYS_clone, flag as u32 | libc::SIGCHLD as u32, 0),
+            DENY,
+            "{flag:#x}"
+        );
+    }
+    for refused in [
+        libc::SYS_io_uring_setup,
+        libc::SYS_unshare,
+        libc::SYS_setns,
+        libc::SYS_mount,
+        libc::SYS_umount2,
+        libc::SYS_pivot_root,
+        libc::SYS_move_mount,
+        libc::SYS_open_tree,
+        SYS_OPEN_TREE_ATTR as libc::c_long,
+        libc::SYS_fsopen,
+        libc::SYS_fsconfig,
+        libc::SYS_fsmount,
+        libc::SYS_fspick,
+        libc::SYS_mount_setattr,
+        SYS_FILE_SETATTR as libc::c_long,
+    ] {
+        assert_eq!(call(refused, 0, 0), DENY, "{refused}");
+    }
+    // File attributes, by the command's low word.
+    for command in [FS_IOC_FSSETXATTR, FS_IOC_SETFLAGS, FS_IOC32_SETFLAGS] {
+        assert_eq!(call(libc::SYS_ioctl, 3, command), DENY, "{command:#x}");
+    }
+    assert_eq!(
+        call(libc::SYS_ioctl, 3, libc::TCGETS as u32),
+        SECCOMP_RET_ALLOW
+    );
+    // The calls a program makes every day.
+    for allowed in [
+        libc::SYS_read,
+        libc::SYS_write,
+        libc::SYS_openat,
+        libc::SYS_execve,
+        libc::SYS_wait4,
+        libc::SYS_mmap,
+        libc::SYS_close_range,
+        libc::SYS_landlock_restrict_self,
+    ] {
+        assert_eq!(call(allowed, 0, 0), SECCOMP_RET_ALLOW, "{allowed}");
+    }
+}
+
+#[test]
+fn the_floor_is_nine_and_a_failed_query_is_below_it() {
+    assert_eq!(abi_at_floor(Ok(9)), Ok(9));
+    assert_eq!(abi_at_floor(Ok(11)), Ok(11));
+    assert!(
+        abi_at_floor(Ok(8))
+            .unwrap_err()
+            .contains("ABI 8 is below the floor of 9")
+    );
+    assert!(
+        abi_at_floor(Err(libc::ENOSYS))
+            .unwrap_err()
+            .contains("query failed")
+    );
+}

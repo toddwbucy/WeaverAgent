@@ -6,7 +6,7 @@
 
 use weaver_types::ToolName;
 
-use super::{Declaration, Family, Markers, Message, Parsed, RenderRefusal};
+use super::{Declaration, Family, Markers, Message, Parsed, RenderRefusal, Rendered};
 
 /// The header markers. Written here and nowhere else in the crate.
 pub const TEXT_BEGIN: &str = "<|begin_of_text|>";
@@ -93,14 +93,14 @@ impl Family for Llama {
     /// constant alone.
     fn render_identity(&self, messages: &[Message]) -> Result<String, RenderRefusal> {
         let mut rendered = String::from(TEXT_BEGIN);
-        rendered.push_str(&super::render_each(self, messages)?);
+        rendered.push_str(super::render_each(self, messages)?.text());
         Ok(rendered)
     }
 
     /// The wire role is the canonical one here, so the shared name kernel
     /// serves. Llama 3's header carries `user`, `assistant` and `tool` under
     /// those names.
-    fn render_delta(&self, message: &Message) -> Result<String, RenderRefusal> {
+    fn render_delta(&self, message: &Message) -> Result<Rendered, RenderRefusal> {
         Ok(super::render_template(
             TEMPLATE,
             super::common_role_name(&message.role)?,

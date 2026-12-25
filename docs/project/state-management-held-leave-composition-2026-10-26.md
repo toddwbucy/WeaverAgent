@@ -94,7 +94,7 @@ the evidence.
 ## Evidence and remaining work
 
 The read-only deposit is
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/state-held-leave-composition-20261026-8149e97a/`.
+`store/weaver-testing/state-management-146-olympus-2026-10-22/state-held-leave-composition-20261026-8149e97a/`.
 All 462 regular files were copied and independently reread with zero skips.
 
 - Final complete source archive SHA-256:

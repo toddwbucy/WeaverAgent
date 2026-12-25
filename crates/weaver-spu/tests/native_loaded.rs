@@ -1,7 +1,7 @@
 //! The native backend against a real safetensors artifact, end to end:
 //! resolve, header, admit, session, generation. The GGUF peer's suite is
 //! `loaded.rs` and this file mirrors its discipline: real artifact, skipped
-//! where the workshop lacks it, failing where an operator named one that is
+//! where no variable names it, failing where an operator named one that is
 //! not there.
 //!
 //! **Every test that admits runs each binding in a masked child.** The device
@@ -54,25 +54,20 @@ fn report_tokens(tokens: &[TokenId]) {
 }
 
 /// The safetensors artifact, a directory the resolution walks into. The
-/// override follows the per-fixture pattern of `selection.rs`: unset and
-/// absent skips, named and absent fails.
+/// variable is the only thing that names it: unset skips, named and absent
+/// fails.
 fn artifact_dir() -> Option<PathBuf> {
-    match std::env::var_os("WEAVER_ARTIFACT_QWEN25_SAFETENSORS") {
-        Some(named) => {
-            let path = PathBuf::from(named);
-            assert!(
-                path.is_dir(),
-                "WEAVER_ARTIFACT_QWEN25_SAFETENSORS names {}, which is not a directory",
-                path.display()
-            );
-            Some(path)
-        }
-        None => {
-            let path = PathBuf::from("/bulk-store/models/Qwen--Qwen2.5-0.5B-Instruct");
-            path.is_dir().then_some(path)
-        }
-    }
+    let path = PathBuf::from(std::env::var_os("WEAVER_ARTIFACT_QWEN25_SAFETENSORS")?);
+    assert!(
+        path.is_dir(),
+        "WEAVER_ARTIFACT_QWEN25_SAFETENSORS names {}, which is not a directory",
+        path.display()
+    );
+    Some(path)
 }
+
+/// Why a test of [`artifact_dir`] skips.
+const NO_ARTIFACT: &str = "WEAVER_ARTIFACT_QWEN25_SAFETENSORS names no safetensors artifact";
 
 /// The header reads the sidecars: a stock export's `__metadata__` carries
 /// only its format, so the family and the template arrive from `config.json`
@@ -80,7 +75,7 @@ fn artifact_dir() -> Option<PathBuf> {
 #[test]
 fn the_header_reads_the_sidecars() {
     let Some(dir) = artifact_dir() else {
-        eprintln!("SKIP the_header_reads_the_sidecars: no safetensors artifact");
+        eprintln!("SKIP the_header_reads_the_sidecars: {NO_ARTIFACT}");
         return;
     };
     let resolved = artifact::resolve(&ArtifactRef(dir.to_string_lossy().into_owned()))
@@ -106,7 +101,7 @@ fn the_header_reads_the_sidecars() {
 #[test]
 fn a_safetensors_artifact_generates_through_the_native_engine() {
     if artifact_dir().is_none() {
-        eprintln!("SKIP a_safetensors_artifact_generates: no safetensors artifact");
+        eprintln!("SKIP a_safetensors_artifact_generates: {NO_ARTIFACT}");
         return;
     }
     if let Err(why) = common::lease(SINGLE) {
@@ -226,7 +221,7 @@ fn a_safetensors_artifact_generates_through_the_native_engine_child() {
 #[test]
 fn the_surprisal_election_governs_the_native_session() {
     if artifact_dir().is_none() {
-        eprintln!("SKIP the_surprisal_election_governs_the_native_session: no artifact");
+        eprintln!("SKIP the_surprisal_election_governs_the_native_session: {NO_ARTIFACT}");
         return;
     }
     if let Err(why) = common::lease(SINGLE) {
@@ -371,7 +366,7 @@ fn the_surprisal_election_governs_the_native_session_child() {
 #[test]
 fn the_pair_agrees_with_the_single_card() {
     if artifact_dir().is_none() {
-        eprintln!("SKIP the_pair_agrees: no safetensors artifact");
+        eprintln!("SKIP the_pair_agrees: {NO_ARTIFACT}");
         return;
     }
     if let Err(why) = common::lease(PAIR) {
@@ -496,7 +491,7 @@ fn the_pair_agrees_with_the_single_card_child() {
 #[test]
 fn the_single_card_keeps_its_rotary_angle_past_position_256() {
     if artifact_dir().is_none() {
-        eprintln!("SKIP the_single_card_keeps_its_rotary_angle: no safetensors artifact");
+        eprintln!("SKIP the_single_card_keeps_its_rotary_angle: {NO_ARTIFACT}");
         return;
     }
     if let Err(why) = common::lease(PAIR) {
@@ -617,7 +612,7 @@ fn the_single_card_keeps_its_rotary_angle_past_position_256_child() {
 #[test]
 fn an_elected_readout_travels_with_the_generation() {
     if artifact_dir().is_none() {
-        eprintln!("SKIP an_elected_readout: no safetensors artifact");
+        eprintln!("SKIP an_elected_readout: {NO_ARTIFACT}");
         return;
     }
     if let Err(why) = common::lease(SINGLE) {
@@ -816,10 +811,10 @@ fn an_elected_readout_refuses_a_gguf_residency_at_admit() {
 /// counted against the artifact's own layer count.
 #[test]
 fn an_elected_readout_is_admitted_by_a_gguf_family_that_declares_a_tap() {
-    if !tapped_gguf().is_file() {
+    if tapped_gguf().is_none() {
         eprintln!(
-            "SKIP an_elected_readout_is_admitted: no GGUF artifact from a family \
-             that declares a tap"
+            "SKIP an_elected_readout_is_admitted: WEAVER_TEST_GGUF names no GGUF \
+             artifact from a family that declares a tap"
         );
         return;
     }
@@ -833,10 +828,30 @@ fn an_elected_readout_is_admitted_by_a_gguf_family_that_declares_a_tap() {
     );
 }
 
-fn tapped_gguf() -> PathBuf {
-    PathBuf::from(
-        "/bulk-store/models/Qwen--Qwen2.5-0.5B-Instruct-GGUF/qwen2.5-0.5b-instruct-q8_0.gguf",
-    )
+/// The GGUF of a family that declares a tap, by the variable `loaded.rs`
+/// reads for the same family: unset skips, named and absent fails.
+fn tapped_gguf() -> Option<PathBuf> {
+    let path = PathBuf::from(std::env::var_os("WEAVER_TEST_GGUF")?);
+    assert!(
+        path.is_file(),
+        "WEAVER_TEST_GGUF names {}, which is not a regular file",
+        path.display()
+    );
+    Some(path)
+}
+
+/// What [`tapped_gguf`]'s artifact owes per forward: the operator's count
+/// where it is not a Qwen2.5-0.5B, whose own `qwen2.block_count` is 24, by
+/// the variable `loaded.rs` reads. **Named rather than derived** from the
+/// reduction under test, which would agree with itself whatever the tap did.
+fn tapped_layers() -> usize {
+    match std::env::var("WEAVER_ARTIFACT_COLUMN_LAYERS") {
+        Ok(named) => named
+            .parse()
+            .expect("WEAVER_ARTIFACT_COLUMN_LAYERS names a layer count"),
+        Err(std::env::VarError::NotPresent) => 24,
+        Err(other) => panic!("WEAVER_ARTIFACT_COLUMN_LAYERS is set and unreadable: {other}"),
+    }
 }
 
 /// The masked child of
@@ -850,11 +865,8 @@ fn an_elected_readout_is_admitted_by_a_gguf_family_that_declares_a_tap_child() {
     ) else {
         return;
     };
-    let gguf = tapped_gguf();
-    // The artifact's own `qwen2.block_count`, named rather than derived from
-    // the reduction under test, which would agree with itself whatever the
-    // tap did.
-    const LAYERS: usize = 24;
+    let gguf = tapped_gguf().expect("the parent found the artifact");
+    let layers = tapped_layers();
 
     let mut residency = Residency::new();
     let binding = ModelBinding {
@@ -918,8 +930,8 @@ fn an_elected_readout_is_admitted_by_a_gguf_family_that_declares_a_tap_child() {
     // stood in for a layer count the payload did not carry.
     assert_eq!(
         reduction.layers(),
-        LAYERS,
-        "the reduction names {} layers where the artifact has {LAYERS}",
+        layers,
+        "the reduction names {} layers where the artifact has {layers}",
         reduction.layers()
     );
     assert_eq!(
@@ -947,7 +959,7 @@ fn the_pair_reports_its_pace() {
         return;
     }
     if artifact_dir().is_none() {
-        eprintln!("SKIP the_pair_reports_its_pace: no safetensors artifact");
+        eprintln!("SKIP the_pair_reports_its_pace: {NO_ARTIFACT}");
         return;
     }
     if let Err(why) = common::lease(PAIR) {
@@ -1038,7 +1050,7 @@ fn the_pair_reports_its_pace_child() {
 #[test]
 fn a_large_sharded_safetensors_serves_across_the_pair() {
     let Some(_) = large_artifact() else {
-        eprintln!("SKIP a_large_sharded_safetensors: artifact absent or incomplete");
+        eprintln!("SKIP a_large_sharded_safetensors: WEAVER_ARTIFACT_QWEN25_32B names no artifact");
         return;
     };
     if let Err(why) = common::lease(PAIR) {
@@ -1066,25 +1078,20 @@ fn a_large_sharded_safetensors_serves_across_the_pair() {
     );
 }
 
-/// The 32B directory and whether an operator named it, `None` where the
-/// default is absent or incomplete.
+/// The sharded directory and whether it is the fixture this file knows, told
+/// by the model's name at the end of the directory's. `None` where
+/// `WEAVER_ARTIFACT_QWEN25_32B` is unset.
 fn large_artifact() -> Option<(PathBuf, bool)> {
-    match std::env::var_os("WEAVER_ARTIFACT_QWEN25_32B") {
-        Some(named) => {
-            let path = PathBuf::from(named);
-            assert!(
-                path.is_dir(),
-                "WEAVER_ARTIFACT_QWEN25_32B names {}, which is not a directory",
-                path.display()
-            );
-            Some((path, true))
-        }
-        None => {
-            let path = PathBuf::from("/bulk-store/models/Qwen--Qwen2.5-32B-Instruct");
-            (path.is_dir() && path.join("model-00001-of-00017.safetensors").is_file())
-                .then_some((path, false))
-        }
-    }
+    let path = PathBuf::from(std::env::var_os("WEAVER_ARTIFACT_QWEN25_32B")?);
+    assert!(
+        path.is_dir(),
+        "WEAVER_ARTIFACT_QWEN25_32B names {}, which is not a directory",
+        path.display()
+    );
+    let known = path
+        .file_name()
+        .is_some_and(|name| name.to_string_lossy().ends_with("Qwen2.5-32B-Instruct"));
+    Some((path, known))
 }
 
 /// A masked child of [`a_large_sharded_safetensors_serves_across_the_pair`]:
@@ -1127,7 +1134,7 @@ fn a_large_sharded_safetensors_serves_across_the_pair_child() {
     else {
         return;
     };
-    let (dir, overridden) = large_artifact().expect("the parent found the artifact");
+    let (dir, known) = large_artifact().expect("the parent found the artifact");
     let mut residency = Residency::new();
     let binding = ModelBinding {
         artifact: ArtifactRef(dir.to_string_lossy().into_owned()),
@@ -1190,13 +1197,18 @@ fn a_large_sharded_safetensors_serves_across_the_pair_child() {
     assert!(!generated.tokens.is_empty());
     // **The known fixture's answer is pinned exactly**: greedy at zero
     // temperature over fixed weights is deterministic, and the measured
-    // emission is the one word the instruction asks for, in one token. An
-    // operator's override may name a model whose obedience this test never
+    // emission is the one word the instruction asks for, in one token. The
+    // variable may name another model, whose obedience this test never
     // promised, so the content pin holds for the fixture the test knows and
     // the serving assertions above hold for any.
-    if !overridden {
+    if known {
         assert_eq!(generated.tokens.len(), 1, "one word, one token");
         assert_eq!(text.trim(), "hello", "the instruction is followed exactly");
+    } else {
+        eprintln!(
+            "the emission's content is not judged: {} is not named Qwen2.5-32B-Instruct",
+            dir.display()
+        );
     }
     common::report(&serde_json::json!("done"));
 }

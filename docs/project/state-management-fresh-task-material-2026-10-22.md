@@ -136,7 +136,7 @@ Independent author readings of the material owner and corrected pressure fixture
 no concrete defect in this scope. The code-review skill was unavailable, so no
 invocation is claimed. Logs, hashes, runners and recipes are deposited under
 `fresh-task-material/` in
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-21/`.
+`store/weaver-testing/state-management-146-olympus-2026-10-21/`.
 
 ## Remaining work
 

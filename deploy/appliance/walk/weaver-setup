@@ -2475,9 +2475,9 @@ make_agent() {
             --base-blake3 "${CONFIRMED[10]}" --adapter-scale "${CONFIRMED[11]}")
         # --no-schema: the agent's state comes from Weaver Web's pages, so the walk lays
         # no schema (the operator's ruling of 2026-12-22).
-        # The runner's tools are not asked for here: create-agent.sh takes no option
-        # for them yet. The option that asks for them is added on this line, for a state
-        # disk with project quotas alone (disk-state's quota, state_quota_note).
+        # The runner's tools are not asked for here: the walk does not pass
+        # create-agent.sh's --tools or --runner yet. They are added on this line, for a
+        # state disk with project quotas alone (disk-state's quota, state_quota_note).
         args+=(--no-schema --connector-role operator --apply)
         rec_put "$STATE/making" "confirmed=$confirmed" || rec_fail
         say "Setup runs create-agent.sh, which makes the agent's accounts and its folder. This takes a minute."

@@ -542,12 +542,12 @@ pub struct Elections {
     pub residual_readout: bool,
     pub field: Option<u32>,
     pub surprisal: bool,
-    pub tee: Option<Election>,
     pub state_member: bool,
     pub state_store: StoreIdentity,
+    pub declaration: String,
     pub composer: LoopIdentity,
     pub loops: Vec<LaidLoopIdentity>,
-    pub declaration: String,
+    pub tee: Option<Election>,
     pub lineage: Option<Lineage>,
     pub reset: Option<Reset>,
     pub stack: BTreeMap<String, String>,
@@ -556,6 +556,19 @@ pub struct Elections {
     pub library_path: Option<String>,
     pub turn_context: TurnContext,
     pub schema: Option<SchemaIdentity>,
+    pub runner: Option<RunnerIdentity>,
+}
+
+pub struct LaidLoopIdentity {
+    pub name: String,
+    pub file: String,
+    pub sha256: String,
+    pub max_decodes: u8,
+}
+
+pub struct RunnerIdentity {
+    pub interpreter: String,
+    pub tree_sha256: String,
 }
 
 pub struct SchemaIdentity {
@@ -597,13 +610,6 @@ pub struct LoopIdentity {
     pub binary: String,
     pub file: Option<String>,
     pub sha256: Option<String>,
-}
-
-pub struct LaidLoopIdentity {
-    pub name: String,
-    pub file: String,
-    pub sha256: String,
-    pub max_decodes: u8,
 }
 
 pub struct StoreIdentity {
@@ -1344,6 +1350,19 @@ above, and a record older than this act lacks the members, which reads as those 
 being unrecoverable and never as a default. Neither is read from the deployment: the
 harness authors what the enter carried, as it authors the store's identity.
 
+**The `load` event names the runner's interpreter and tree**, on the operator's approval
+of 2026-12-21, for `weaver-types-Spec` section 2's claim that the record names the
+interpreter and the tree every runner call of the run ran under. `runner` is present
+only where the enter carries the runner's grant, and absent otherwise, never null: its
+`interpreter` is the pinned interpreter's path and its `tree_sha256` the sha256 hex of
+that interpreter's tree's manifest, both copied from the grant admin authored
+(`weaver-gate-runner-contract` section 9) and read from no deployment, and named in
+the record's snake_case. A path is not a binary's digest, so neither joins `stack`. It
+rides the `Elections` payload by section 3's growth by addition, and a record older
+than the approval lacks it, which reads as the fact being unrecoverable. Watched to
+fail when the member is written without a grant, written null without one, or carries
+a value other than the grant's.
+
 **The `load` event declares the cause of every change to the agent**, as of 2026-10-03,
 on the operator's rulings on #50 and #63, per the charter's section 3.1. **`boundary`
 is no longer written.** It was sha256 hex of the agent's boundary file, `roles.toml`,
@@ -1629,6 +1648,11 @@ recorder admits it turnless in that run alone: the harness receives the run's re
 with `TurnlessWrites::Admitted` under the `Seeding` binding's prompt and state forms,
 `TurnlessWrites::Tables` under its tables form, and `TurnlessWrites::Refused` under
 every other (section 5), and the turn rule reads that and nothing in the event. **An
+install in a series authors the same event**, on the operator's approval of
+2026-12-24 (`weaver-admin-Spec` section 4.1): one turnless `state.write` for each of
+at most 8192 entries, each carrying its value whole, with no kind, no member and no
+digest form added for it. What an install of that size asks of the queue and of the
+feed is stated there. **An
 install's writes are marked by where they stand**, with no kind or member of their own:
 a turnless `state.write` stands only in a `Seeding` run, and a loop's always stands in a
 turn beside its `loop.ask`. **A prompt-form or state-form `Seeding` run's `load` carries
@@ -1770,11 +1794,14 @@ admin saw it:
   section 8.4).
 - `inputs`, what the act read that decided it, each by `name`, `sha256` and `bytes` and
   never by value: `stdin` for a frame the verb read on standard input (an
-  `install-loop`'s wire file, an `install-state`'s prompt or state form, a `lay-schema`'s
-  schema file, a `gate-adopt`'s config, a `restore`'s name), `declaration` for
-  `agent.toml` as the inventory read it. Absent where the act read neither. A record
-  older than the operator's approval of 2026-12-17 may name `boundary`, the retired
-  boundary file `roles.toml`. A further name is an amendment of this clause.
+  `install-loop`'s wire file, an `install-state`'s prompt or state form, a
+  `lay-schema`'s schema file, a `gate-adopt`'s config, a `restore`'s name), or for an
+  `install-state`'s series the sha256 of its frames' bytes in their order and their sum,
+  named only where every frame agreed with its line and the frames with the series'
+  first line (`weaver-admin-Spec` section 4.1), `declaration` for `agent.toml` as the
+  inventory read it. Absent where the act read neither. A record older than the
+  operator's approval of 2026-12-17 may name `boundary`, the retired boundary file
+  `roles.toml`. A further name is an amendment of this clause.
 - `answer`, the lifecycle answer's `kind` where the act answered (`loaded`,
   `state_seeded`, ...), or `refused`, the lifecycle refusal's word where it refused,
   exactly one of the two.

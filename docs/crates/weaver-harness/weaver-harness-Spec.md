@@ -182,9 +182,10 @@ the agent config's file, so it links no parser. The SPU instruction and the gate
 instruction are config sections this crate does consume, arriving over the coordination
 seam inside the enter directive, already validated, which is the file read staying
 admin's, and the readout election rides the first uninterpreted to the admit. The
-tool set reaches this crate as the shell's grant beside the gate instruction (#29,
-`weaver-types-Spec` section 2), already validated: where it is present this crate offers
-the shell's schema and opens executions, and where it is absent it offers none. The
+tool set reaches this crate as two grants beside the gate instruction, the shell's (#29)
+and the runner's (`weaver-types-Spec` section 2), already validated: this crate offers
+the schema of each tool the two elect and opens that tool's executions (sections 5 and
+6), and where both are absent it offers none. The
 permission mode is retired. **The featureless link rests on a placement owed to
 `weaver-types-Spec`.** `SpuInstruction` and `GateInstruction` are config fields and wire
 types at once, that Spec defines them in the module its `config` feature gates while
@@ -488,8 +489,15 @@ end, at 4**: a handle on the agent's `tools/` cgroup (`weaver-admin-Spec` sectio
 resolves by path again, the territory's descriptor route (`weaver-admin-Spec` section
 9). It crosses the gate's exec as the ends do, its flag cleared by the same placement,
 and beneath it the gate opens `tools/`'s files, each shell's child moving itself into
-`tools/` through it before its exec (`weaver-gate-Spec` section 8). **A worker that cannot
-open or judge it stands no gate**: the gate's arm of the enter refuses
+`tools/` through it before its exec (`weaver-gate-Spec` section 8). **Where the enter
+carries the runner's grant, a second handle follows at 5**: the runner's cgroup,
+`runner/` beneath the agent's cgroup, never the run directory's socket folder or the
+territory's folder of the same name (`weaver-admin-Spec` section 6.1,
+`weaver-gate-runner-contract` section 7),
+opened and judged the same way, beneath which the gate kills the runner whole at a loss
+(`weaver-gate-Spec` section 8.2), and the worker kills it beside `tools/` when it reads
+the gate's death. **A worker that cannot open or judge either stands no gate**: the
+gate's arm of the enter refuses
 `BoundaryUnverified`, wrapped `OrganRefused` in the aggregate (section 3, the enter),
 and the load rolls back. Until the decoder cut of 2026-08-02 an organ held
 one end and this paragraph named one number, and the SPU's second channel is
@@ -581,7 +589,21 @@ crate's part**: the worker kills `tools/` when it reads the gate's death and aga
 its unwind, before it answers `Left`, waiting and ending service as 6.1 says, a `tools/`
 that will not empty ending service as an organ death the record cannot hold ends it
 (section 4, a latched record). Its own cgroup it cannot kill, being inside it, and
-admin's run end does. **An empty number is skipped and said**: a worker started by hand,
+admin's run end does. **Where the runner is granted, the gate's death reaches
+`runner/` too** (`weaver-admin-Spec` section 6.1): wherever the worker reads that
+death, it writes `runner/cgroup.kill` beside `tools/`'s, and while serving it waits for
+each to empty, a full bound from its own kill, before it closes an open call; inside a
+leave it waits on neither. The write is the only kill, with no pinned fallback, since
+the runner's processes are another account's, and a write that fails is a kill not
+delivered. **Service ends at that death either way**, the runner not being needed
+again within the load. **The death's account names each cgroup's outcome, `tools/`
+then `runner/`**, on the operator's approval of 2026-12-21, in its one `containment`
+member, the two outcomes joined by `; `, so an account with no runner granted reads
+as before. A `runner/` that does not empty within its bound, or whose kill is not
+delivered, is named there and changes nothing else. **The unwind's sweep of a gate
+that lowered reaches `tools/` alone**: the runner is admin's, and the run end ends it
+with the agent's cgroup. A gate that died at the lower is a death like the others.
+**An empty number is skipped and said**: a worker started by hand,
 or by a stack from before the start step, holds nothing at 9 and serves, and it names
 the absence on its standard error, as it names a 9 holding something other than a
 regular file, so a start step that failed to hand the lock across never serves silently.
@@ -929,7 +951,9 @@ election is a manifest property and the record is this crate's,**
 `weaver-spu-Spec` section 1 each inheriting these grounds rather than re-arguing
 them: the manifest carries one OS crate and no `libc` or `rustix` line of this
 crate's own. **The containment of #111 adds** `openat` beneath a directory descriptor,
-`fstat`, `fstatfs` (the handle on the `cgroup2` filesystem), and `read` and `write` on the agent's `tools/` cgroup files, all `nix`'s
+`fstat`, `fstatfs` (the handle on the `cgroup2` filesystem), and `read` and `write` on
+the agent's `tools/` cgroup files, and on the runner's cgroup's
+`cgroup.kill` and `cgroup.events` where the runner is granted, all `nix`'s
 (`weaver-admin-Spec` section 6.1), and **one stated exception to "no raw `libc`"**: the
 worker's pinned fallback makes `pidfd_open` and `pidfd_send_signal` as raw system calls
 by number (`SYS_pidfd_open`, `SYS_pidfd_send_signal`) through `nix`'s re-exported
@@ -1536,7 +1560,13 @@ SPU's answer has confirmed residency, per `weaver-harness-gate-contract`
 section 1, then fork the gate binary and open the raise exchange carrying the
 gate instruction uninterpreted **and the socket this crate supplies beside
 it**, the gate last so no work arrives before the interior serves, per apex
-section 6 as amended 2026-08-24.
+section 6 as amended 2026-08-24. The shell's grant and the runner's ride the raise
+unaltered where the enter carries them. This crate reads the shell's by its presence and
+its `answer_bytes`, and five members of the runner's: `tools` and `clock_max_seconds`,
+from which it keeps the tools the run elects and each one's clock (section 6), and
+`code_bytes`, `file_bytes` and `answer_bytes`, which its schemas state (section 5).
+The enter's `turn_tool_seconds` does not ride the raise: it is this crate's to hold a
+turn to (section 6).
 
 **On a diagnostic binding the gate step does not exist.** The match on `EnterBinding` is
 where the fan-out learns its extent: the serving case carries the gate instruction and
@@ -1754,12 +1784,15 @@ than receiving it in place of a sequence.** The obligation below is
 unchanged: pressure reaches the operator as a `fault` naming
 `RecorderCommitPressure`, and it is this crate that authors it.
 
-**The reading is per authored event and the fault is not.** A fault for
-every submission above the mark would answer a full queue by filling it,
-which is the one direction that cannot help, so the report is authored when
-the mark is first crossed and not again until the depth has fallen back
-under it. **A pressure report is a report about a condition rather than
-about an event**, and a condition that persists is one condition.
+**The reading is per authored event and the fault is not.** A fault for every submission
+above the mark would answer a full queue by filling it, which is the one direction that
+cannot help, so the report is authored when the mark is first crossed and not again
+until the depth has fallen back under it. **A `Seeding` run is read once, at its
+leave**, after its last entry and before `unload`, so it authors at most one, on the
+review of 2026-12-24: its enter writes its entries with no reading between them, and an
+install's room is counted by that (`weaver-admin-operator-contract` section 8.20). **A
+pressure report is a report about a condition rather than about an event**, and a
+condition that persists is one condition.
 
 **A fault the worker survives is authored, not signalled.** The pressure and
 failure reports the recorder surfaces, and the organ deaths observed through
@@ -2045,26 +2078,60 @@ prefix, then the message sequence, then the tool schemas, per apex section 3
 step 4, and the property that assembly is deterministic over the working
 structure's contents: the same records assemble the same prompt, byte for
 byte, which is what makes a replayed run's prompts comparable at all. **The tool
-schemas are the elected ones** (#29): where the enter's serving binding carries the
-shell's grant, the one schema is the `sh` tool's, this crate's own text, describing a
-POSIX `sh` command line (busybox's ash, no bash arrays or `[[ ]]`) over the build's
-listed commands, with the caller's clock. Where it carries none, the schemas are empty
-and the model is offered no tool. **The two
-claims take two instruments and both are bought.** Determinism is section 8's
-perturbation bullet. The order of parts was review's by election, a test
-reading the three parts out of an assembled prompt named as what would reach it
-and declined, and `tests/authorship.rs` holds that test: it assembles a prompt
-from an identity, one message, and one schema, and asserts the three appear in
-that order in the rendered string. **So the election is retired rather than
-argued down.** `review` says an instrument was not bought and never that none
-exists, so a claim whose own named instrument is in the tree takes the
-instrument's tag, and this one is section 8's perturbation bullet beside
-determinism. The two stay two records because the byte-for-byte comparison
-holds whatever order landed and cannot see the order move, which is the reason
-the order was given a claim of its own. **Assembly reads the identity prefix and
-never its source**: where the prefix comes from is decided at one site, section
-6.1's open, and named there. **The serving path assembles with an empty identity**
-since the worker's positional identity argument retired (ADP-4 of
+schemas are the elected ones, one for each** (#29, and the operator's approval of
+2026-12-24 for the runner's two): a tool's schema is assembled where the enter's serving
+binding carries its grant, the shell's for `sh` and the runner's naming it in `tools`
+for `run_python` and `write_file`, and nowhere else, in that order. **No model is sent
+one today**: the assembled prompt that holds them reaches the loop's seat, no loop reads
+them there, and the engine sends every generation with its `tool_schemas` empty. A model
+knows its tools only by what the seated system prompt says of them, their bounds
+included. Each is this crate's own text and states the clock its calls are sent with
+(section 6) **and the most bytes of an answer the model is given**, the `answer_bytes`
+of the tool's own grant, with the two that carry output saying that a longer answer
+keeps the start of standard output and the end of standard error (the operator's
+approval of 2026-12-25). **The clock's sentence states the turn's tool time too**: the
+call is killed after its own seconds, or sooner where the turn's, all its calls
+together, run out first. Its own are stated as no more than the turn's, which no call
+can outlast. **A schema names no other tool**, since the other may not be
+elected:
+
+- **`sh`** takes `command`. It describes a POSIX `sh` command line (busybox's ash, no
+  bash arrays or `[[ ]]`) over the build's listed commands, run in the agent's home,
+  with no network.
+- **`run_python`** takes `code`. It describes one program run by CPython 3.10 with the
+  agent's pinned libraries; the answer's members, the two `_dropped` counts among them,
+  whoever dropped the bytes; the working folder kept between calls, which is not on
+  `sys.path`; no network and no other program; and the most the code may hold.
+- **`write_file`** takes `path` and `content`. It describes one UTF-8 text file written
+  whole in the working folder, where the agent's Python programs start; the relative
+  path's grammar, with the runner's three limits on it, 1 to 16 names, each of 1 to 255
+  bytes, and 1024 bytes in all (`weaver-gate-runner-contract` section 2.2); and the most
+  the content may hold.
+
+The arguments are `weaver-gate-Spec` section 8.2's: every one a string, every one
+required, no other named. **The most the code or the content may hold is the smaller of
+two numbers** (the review of 2026-12-24): the declared bound the runner's grant carries,
+`code_bytes` or `file_bytes`, past which the runner refuses; and 60,000 bytes, which one
+message carries beside its envelope and the longest path when the text needs no
+escaping. Escaped text costs more, so both schemas also state that the whole call must
+fit one message of 65,536 bytes (section 6), and what a tab, a line end, a double quote
+and a backslash cost there. A schema is rendered from the run's elected tools, their
+clocks, the turn's tool time and their bounds alone, so the same grants and the same
+time render the same bytes. Where the enter
+carries no grant, the schemas are empty. **The two claims take two instruments and both
+are bought.** Determinism is section 8's perturbation bullet. The order of parts was
+review's by election, a test reading the three parts out of an assembled prompt named as
+what would reach it and declined, and `tests/authorship.rs` holds that test: it
+assembles a prompt from an identity, one message, and one schema, and asserts the three
+appear in that order in the rendered string. **So the election is retired rather than
+argued down.** `review` says an instrument was not bought and never that none exists, so
+a claim whose own named instrument is in the tree takes the instrument's tag, and this
+one is section 8's perturbation bullet beside determinism. The two stay two records
+because the byte-for-byte comparison holds whatever order landed and cannot see the
+order move, which is the reason the order was given a claim of its own. **Assembly reads
+the identity prefix and never its source**: where the prefix comes from is decided at
+one site, section 6.1's open, and named there. **The serving path assembles with an
+empty identity** since the worker's positional identity argument retired (ADP-4 of
 `weaver-spu-adapter-binding-Spec-amendment` section 4): the prefix is the open's, seated
 at the SPU from the state member's answer, and is not assembled again, and a loop that
 needs to know whether one stands reads the seat's seated read of section 6.
@@ -2174,9 +2241,10 @@ function that closes a call and nowhere else:
   section 5, `weaver-admin-Spec` section 6.1),
 - the harness's own `Killed { by: unload }` for a call asked after the leave was heard,
   never sent (`weaver-admin-Spec` 3.0),
-- the harness's own `Refused` for a call naming a tool the enter did not grant, no
-  exchange opened and its `tool.call.completed` authored with the subsystem `harness`
-  (section 6, #29).
+- the harness's own `Refused` for a call naming a tool the enter did not grant, one too
+  large for one message of the gate seam, or one asked with the turn's tool time used
+  up, no exchange opened and its `tool.call.completed` authored with the subsystem
+  `harness` (section 6, #29).
 
 The grant carries the tool's result, a refusal, the machinery's error, or a kill, on the caller's clock, the gate's death or the unload,
 per the taxonomy the tool boundary ruling of 2026-08-18 settled on that
@@ -2198,8 +2266,24 @@ block, a call the family parse could not recover, opens none either, per
 `weaver-traits-Spec` section 3: it names no tool and grants nothing. **A call naming a
 tool the enter did not grant opens no exchange either** (#29): this crate closes it in
 its own word, authoring `tool.call.started` and `tool.call.completed` with
-`Refused { reason }` naming the tool as not elected, and the tool-result turn carries
-that refusal to the model. **The harness is a stated speaker of `Refused`**, beside the
+`Refused { reason }` naming the tool as not elected, and the tools that are, and the
+tool-result turn carries that refusal to the model. The name is the model's own text, so
+the reason quotes at most 256 bytes of it and says where it was cut, by the floor's
+`echoed` (`weaver-types-Spec` section 4). It quotes fewer where a JSON string spells
+those in more than 512, so that the refusal keeps to the bound below and still names
+every elected tool. **The elected tools are the two
+grants' reading** (the operator's approval of 2026-12-24): `sh` where the enter carries
+the shell's grant, and `run_python` and `write_file` each where the runner's grant names
+it in `tools`. The run keeps them from the raise that answered ready, and a raise that
+refused keeps none. **A call too large for one message of the gate seam opens no
+exchange either.** A call crosses as one message of at most 65,536 bytes
+(`MAX_ENVELOPE_BYTES`, `weaver-harness-gate-contract` section 2). This crate judges the
+execution's opening envelope by the encoder the send uses, before the send, and closes a
+call that does not fit `Refused` the same way, the reason naming the bound and asking
+for a smaller call. The turn goes on, and the oversize call is no channel fault. Both
+refusals are judged before the leave's branch, so a call that could never have run reads
+`Refused` during a wind-down too. **The harness is a stated speaker of `Refused`**,
+beside the
 gate: what a trace reader must infer from `Refused` is that nothing ran, true of both,
 and which party refused is on the record already, the `tool.call.completed` event's
 subsystem reading `harness` here and `gate` for the gate's refusals, as the harness's
@@ -2208,7 +2292,91 @@ to carry no fact the record lacks. So the record holds the call and its
 refusal, the model learns it, and nothing crosses the gate: a trace fact by the kinds
 that exist, as #31's unrecovered call is by its own, and never a silent drop. The
 gate refuses an unelected name too (`weaver-gate-Spec` section 8), the second wall of
-the same rule.
+the same rule. **A call asked with too little of the turn's tool time left is refused
+the same way** (below, the turn's tool time).
+
+**The gate cuts an answer to the declaration's `tool-answer-bytes`, and this crate cuts
+nothing** (the operator's approval of 2026-12-25, `weaver-types-Spec` section 2). Each
+grant carries the number, the gate fits every answer to it, and
+`weaver-harness-gate-contract` section 2 states what it counts. The gate cuts because
+its cut knows an answer's streams and counts what it drops, where this crate carries the
+content uninterpreted. **One cut leaves the record and the model the same answer**: the
+tool-result message is minted from the grant and nothing shortens it, so a second cut
+here would leave the trace holding text the model never saw. What this crate adds is a
+phrase of its own before a refusal, an error and a kill's partial, at most 100 bytes as
+a JSON string spells them (`TOOL_ANSWER_LEAD` in the floor), which the gate leaves room
+for. **Its own refusals and kills, which cross no gate, are at most 1,024 bytes counted
+the same way**, its phrase and the quotes included. That is the least number a
+declaration may name, so the model is given at most the number of any answer.
+
+**Each call is sent on its own tool's clock, by an interim rule** (the operator's
+approval of 2026-12-24). The caller's clock of `weaver-harness-gate-contract` section 2
+is this crate's to state, and it states one for each tool:
+
+| Tool | Clock |
+| --- | --- |
+| `sh` | 30 s |
+| `run_python` | the declared maximum, `clock_max_seconds` of the runner's grant |
+| `write_file` | 30 s, or the declared maximum where that is lower |
+
+`run_python` takes the maximum because the declaration bounds a program's run and this
+crate holds no narrower number. `write_file` stays at the shell's clock because a write
+is short and its cancel is never sent (`weaver-gate-runner-contract` section 5), so a
+longer clock would only lengthen how long a stop waits on a hung write. A clock is at
+most the tool's declared maximum by construction, and at least one second, since a
+grant whose maximum is outside 1 to 3600 does not parse (`weaver-types-Spec` section 2),
+so the runner's `timeout_refused` is not met. **The rule stands until
+`state-management-spec-05`'s TOOL-CLOCK lands**, which gives each tool a declared clock
+and retires this one. Until that Spec's cutover no declared clock reaches this crate:
+the `clock-ms` its tables carry is read by the foundation's serving parse alone, and the
+declaration a running agent loads cannot name those tables (`weaver-types-Spec` section
+2). Admin's serving publication does write them out again: it renders the foundation's
+validated declaration back to text, each `state-management.tools.<tool>.clock-ms` among
+its lines, into the artifact it publishes. That text records what was declared and
+clocks no call. One value holds a run's elected tools, their clocks, the turn's tool
+time and the bounds their schemas state, and the election, the clock sent and the
+schema's text are each read from it.
+
+**A turn's tool calls share one total, the declaration's `turn-tool-seconds`** (the
+operator's approval of 2026-12-25, `weaver-types-Spec` section 2), 180 seconds by
+default. The enter's serving binding carries it to this crate, which is the one that
+sends each call's clock, and no other party reads it.
+
+- **What counts** is the time from the send of a call's opening envelope to the receipt
+  of its answer, on the monotonic clock, summed over every call of the turn: every tool
+  round of every decode of the pass that holds the turn. The gate's own waits, a call
+  the gate or the runner refuses, and the containment time after a kill are inside it.
+  The model's generations, the loop's own time, and a call this crate refuses are not.
+  The sum is kept in the clock's own integer units and read as whole milliseconds.
+- **A call's clock is the lesser** of its own, by the table above, and what is left of
+  the turn's time. The gate adopts the number it is sent and kills by it, so this crate
+  runs no second clock.
+- **With less than 1 second left, a call is refused** and nothing crosses the gate. One
+  second is the least clock a declaration may give a program, so no call is sent on a
+  shorter one than an operator could have chosen: a call of a few milliseconds would be
+  spent on starting the program. The refusal is this crate's own
+  `Refused`: `tool.call.started`, then one `tool.call.completed` under the subsystem
+  `harness`, then the tool-result message. It says that the turn's tool time is used
+  up, that no further call runs in this turn, and that the model should answer with what
+  it has.
+- **The turn goes on.** A model that keeps calling is refused each time, at no cost but
+  its own generations, and the 32 rounds of a decode, the turn's token cap and the
+  context's capacity end it as they end any turn.
+- **A call killed at the turn's remainder reads apart from one killed at its own
+  clock.** The outcome is the same, `Killed { by: clock }`, and the tool-result message
+  says that the turn's total tool time ran out, where the other says that the command
+  ran past the clock. So the record says why without a new kind or member.
+- **A new turn starts whole.** The sum lives in the pass, which opens and closes with
+  its turn.
+- **The total is passed once at most, by the last call's ending.** That call is killed
+  when the number is reached, and its answer comes within the containment bound of
+  `weaver-harness-gate-contract` section 2, 30 seconds. A turn's answered calls
+  therefore take at most the number and 30 seconds.
+- **A leave is judged first.** A call asked after the leave was heard is closed
+  `Killed { by: unload }`, never refused for time, since it can run in a later turn.
+
+**No diagnostic or `Seeding` run has a tool time.** Neither raises a gate, so neither
+runs a tool, and their bindings do not carry the number.
 
 ```graph
 node: harness-tool-result-granted-not-minted
@@ -3413,13 +3581,16 @@ generations of one decode differ only in the `generation_seed` the SPU derives a
 re-feed carries the values its recorded generation ran under**: the six members of the
 recorded `model.request`'s `sampling` block, which input identity has already required
 whole (`Loops/diagnostic-replay-loop.md` section 3), and `draw`, that block's `tag` and
-`round`, where it names `seed_rule` 2. The reader requires none of the six there
-and uses none that it finds. Where the field is elected, input identity judges each
-recorded `top_k` against its depth and refuses the source naming both, before any
+`round`, where it names `seed_rule` 2. It carries that generation's recorded
+`input_tokens` as recorded and never recomputed, by which the SPU reads the markers in
+the recorded string (`weaver-spu-Spec` section 4.6). The reader requires none of the six
+there and uses none that it finds. Where the field is elected, input identity judges
+each recorded `top_k` against its depth and refuses the source naming both, before any
 re-feed. **The instruments are perturbation**, each watched to fail under its change: a
 tool round sent with a set that differs from the turn's first generation, a re-feed sent
-with the declaration's defaults in place of the recorded block, an admit that forwards a
-sampling name, and an input identity that passes a recorded `top_k` above the field's
+with the declaration's defaults in place of the recorded block, one sent with an empty
+input list in place of the recorded one, an admit that forwards a sampling name, and an
+input identity that passes a recorded `top_k` above the field's
 depth.
 
 ```graph
@@ -3559,7 +3730,10 @@ enter names entries, it carries a sealed memfd holding their canonical form as i
 `SCM_RIGHTS` descriptor, after the sink and the state channel's end, the laid schema's
 memfd and the act records' following it, and names its digest and count
 (`weaver-admin-harness-contract` section 3).
-**Before `load`**, this crate reads the memfd whole, judges that its seals stand, that its
+**Before `load`**, this crate refuses a `count` above 8192 and a memfd past 67108864
+bytes by its `fstat` before reading it, the bounds of an install in a series
+(`weaver-admin-Spec` section 4.1), which hold every one-frame install's with room. It
+then reads the memfd whole, judges that its seals stand, that its
 bytes digest to the enter's `sha256`, and that they parse as the canonical form with the
 enter's count of entries, each within the write's grammar and bounds
 (`weaver-harness-loop-contract` section 2.2). Under the `Seeding` binding this crate
@@ -3584,7 +3758,10 @@ on the operator's rulings of 2026-12-11 that Install state sends each table as o
 entry: one turnless `state.write` whose value is that table's rows, then its read,
 unchanged in shape. A table that crosses as parts, on the operator's ruling of
 2026-12-14, is one such write and read per part, in the entries' order, and the
-harness tells no part from any other entry. The member lands the rows in that table in the write's own
+harness tells no part from any other entry. An install in a series is the same
+writes and reads, one of each per entry and at most 8192 of them, inside the one
+enter and its bound, and the harness tells no frame from another: it reads one
+canonical form. The member lands the rows in that table in the write's own
 transaction (`weaver-state-Spec` section 4), so a row the table refuses leaves the read
 without the write, which refuses the enter after `load` as any read that answers
 otherwise does.
@@ -4550,6 +4727,55 @@ for the organs whose side is unwritten.
   holding one recovered call and one unrecovered opens exactly one exchange,
   confirmed by watching a second opened when the dispatch takes every block that is
   not `Text`.
+- The elected tools alone cross, per section 6: a `run_python` call closes `Refused`
+  in this crate where the runner's grant names `write_file` alone, and crosses where
+  the grant names it and no shell is granted. Confirmed by watching the first open an
+  exchange when every runner tool is elected by the grant's presence, and the second
+  close `Refused` when the send keeps the shell's condition.
+- Each tool's clock as sent, per section 6: `sh` at 30 s beside a runner, `run_python`
+  at the declared maximum, and `write_file` at 30 s or the maximum where lower, on both
+  sides of 30 s. Confirmed by watching a row fail under one clock for every call, under
+  the maximum for every runner call, and under 30 s for every `write_file`.
+- The oversize call, per section 6: a call whose opening envelope is 65,536 bytes
+  crosses whole, and one of 65,537 closes `Refused` with nothing sent and the turn going
+  on, after a leave was heard as well. Confirmed by watching the turn lost when the
+  judgment is removed, the call of exactly 65,536 refused when the comparison is `>=`,
+  and the call read `Killed { by: unload }` when the judgment moves past the leave's
+  branch.
+- The turn's tool time, per section 6, on a clock the test drives: each call is sent on
+  its own clock while the turn holds more, and on the remainder where it holds less; two
+  calls of one round and of two rounds and two decodes spend one sum, containment time
+  and the gate's refusals included; a call with 1 second left is sent and one with a
+  millisecond less is refused with nothing sent, the turn going on to its answer; a
+  refusal of this crate's own spends nothing; a new turn starts whole; after a leave the
+  call reads `Killed { by: unload }`; and a kill at the remainder is worded apart from a
+  kill at the call's own clock. Confirmed by watching a row fail when the greater is
+  taken, when a call's time is not added, when the sum outlives its turn or is reset by
+  a decode, when the least is moved by a millisecond, and when the two kills share their
+  words.
+- The elected schemas alone are assembled, per section 5: none, the shell's, either
+  runner tool's, both, and all three, each with its arguments, and each schema's stated
+  clock is the clock a turn's first call is sent with, beside the turn's tool time.
+  Confirmed by watching a case fail when
+  the assembly ignores the grant, when it holds both runner schemas on any runner grant,
+  and when a schema's seconds are a constant.
+- The bounds a schema states, per section 5: the declared code and file bounds, each in
+  its own tool's schema, where they are under 60,000 bytes, and 60,000 where they are
+  not; 60,000 bytes of plain text crosses beside the longest path, and the costs stated
+  for escaped characters are the encoder's; and the path's limits are the runner's own
+  constants, read from its source, since no crate links the runner. Confirmed by
+  watching a row fail when a bound is a constant, when the two bounds are exchanged, and
+  when a limit differs from the runner's.
+- The answer's bound, per sections 5 and 6: each schema states its own grant's
+  `answer_bytes`, at two numbers and with the two grants apart; the words set before an
+  outcome's text take at most the floor's 100 bytes and the longest takes them all; and
+  each of this crate's own refusals and kills is at most 1,024 bytes as a JSON string
+  spells it, a name of control characters refused with every tool elected among them.
+  Confirmed by watching a row fail when a schema's number is a constant or the other
+  grant's, when a word is made longer, and when the name is quoted by `echoed` alone.
+- The refusal's quote, per section 6: a long name is cut on a character boundary at 256
+  bytes with the cut marked, on the record and in the tool-result turn. Confirmed by
+  watching it fail when the name is quoted whole.
 - Deterministic assembly: one working structure assembles one prompt,
   byte-identical across runs, confirmed by watching the comparison fail when
   iteration order stops being sequence order.
@@ -4620,8 +4846,9 @@ Each names what settles it, and none is this Spec's to settle alone.
 - **The config read.** No chartered workflow reads the declaration from this crate, and
   the crate links no parser: admin reads the file at its inventory and what this crate
   receives is the enter, the sink's descriptor, and the loop's path on the worker's
-  vector, per `weaver-admin-Spec` section 4. The tool set returns as the shell's grant
-  on the enter (#29), admin reading the declaration, and the permission mode is retired.
+  vector, per `weaver-admin-Spec` section 4. The tool set returns as the shell's
+  grant and the runner's on the enter (#29, `weaver-types-Spec` section 2), admin
+  reading the declaration, and the permission mode is retired.
   **The sink half of this item closed the same date, per issue #311**, and the
   declaration names no sink since the operator's approval of 2026-12-17
   (`weaver-types-Spec` section 2). The harness never resolves a trace path: the

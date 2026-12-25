@@ -97,7 +97,7 @@ PrefixProjection and PendingAppend. Private construction and the absence of a wi
 conversion are also source-reviewed; they are not a claim that every possible trait
 conversion has been mechanically proved absent.
 
-Serial Olympus checks used /tmp/weaver-146-journal-target and --locked after the
+Serial hypervisor checks used /tmp/weaver-146-journal-target and --locked after the
 lock gate. The complete harness suite passed 1231 tests with 18 inherited ignored.
 All-target strict clippy, formatting and diff checks passed. Initial formatting and
 one test-only clone lint were corrected; the 13 focused journal tests passed on the
@@ -135,7 +135,7 @@ the same pure check without constructing forged SelectedUnit authority.
 Six UTF-8 fixture literals use equivalent Rust Unicode escapes. This is a source-only
 editorial correction; decoded fixture bytes and cursor offsets are unchanged.
 
-The correction was checked on Olympus with private target
+The correction was checked on the hypervisor with private target
 /tmp/weaver-146-journal-target. The two focused real-material tests passed. The
 full harness suite passed 1242 tests with 18 inherited ignored cases. Strict
 all-target harness clippy, formatting and lock passed. Four compiled protective
@@ -180,7 +180,7 @@ attributes paired-read owner checks to RecordingContext instead of claiming that
 material constructor performs them. No performance rewrite or authority extension is
 part of either clarification.
 
-Olympus checked this followup with private target /tmp/weaver-146-journal-target.
+The hypervisor checked this followup with private target /tmp/weaver-146-journal-target.
 The journal filter passed 27 tests, including all twelve additions. The full harness
 suite passed 1254 tests with 18 inherited ignored cases. Strict all-target harness
 clippy, formatting and lock checks passed. All eleven protective mutations compiled,

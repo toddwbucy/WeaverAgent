@@ -936,3 +936,5 @@ fn the_nines_shape_is_judged_again_on_a_parsed_file() {
     file.table.retain(|t| t.name == "routes");
     assert_eq!(fixed_tables_refusal(&file), None, "routes alone");
 }
+
+mod search;

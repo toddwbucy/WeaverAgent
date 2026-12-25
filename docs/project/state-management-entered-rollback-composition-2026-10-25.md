@@ -81,7 +81,7 @@ Cargo and Git mutations were serial. All 723 crate/configuration files were
 hashed and matched after the final checks.
 
 The evidence deposit is
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/state-entered-rollback-composition-local-20261025/`.
+`store/weaver-testing/state-management-146-olympus-2026-10-22/state-entered-rollback-composition-local-20261025/`.
 The source archive, checkpoint, hashes, logs and mutation patches identify the
 exact committed source and tested files. Development failures remain included.
 

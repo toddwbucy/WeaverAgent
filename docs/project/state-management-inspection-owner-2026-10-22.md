@@ -87,7 +87,7 @@ author readings checked the implementation and the parent join. The code-review 
 was unavailable in this session, so no skill invocation is claimed.
 
 Logs, source hashes, recipes and the runner are deposited under `inspection/` in
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-21/`. The deposit
+`store/weaver-testing/state-management-146-olympus-2026-10-21/`. The deposit
 records failed protective runs separately from their restored passes.
 
 ## Planner follow-up

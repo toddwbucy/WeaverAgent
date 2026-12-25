@@ -552,7 +552,7 @@ finish@@the steps' order"
  "create-agent.log is not kept@@$F@@cat -- \"\$out\"; printf -- '--- its standard error\\n'; cat -- \"\$err\"; } >>\"\$LOGS/create-agent.log\"@@cat -- \"\$out\"; printf -- '--- its standard error\\n'; cat -- \"\$err\"; } >/dev/null@@The agent: create-agent.log"
  "the shell's notice of a death reaches the console@@$F@@--root-operator >\"\$out\" 2>\"\$err\" </dev/null ); } 2>>\"\$LOGS/create-agent.log\"@@--root-operator >\"\$out\" 2>\"\$err\" </dev/null ); }@@The agent: the signal's record"
  "the record making is written after create-agent.sh@@$F@@        rec_put \"\$STATE/making\" \"confirmed=\$confirmed\" || rec_fail
-        say \"Setup runs create-agent.sh@@        say \"Setup runs create-agent.sh@@The agent: a record that cannot be written stops the walk before create-agent.sh"
+        say \"Setup runs create-agent.sh@@        say \"Setup runs create-agent.sh@@The agent: create-agent.sh ran with no record"
  "the record making is not there while create-agent.sh runs@@$F@@        rec_put \"\$STATE/making\" \"confirmed=\$confirmed\" || rec_fail
         say \"Setup runs create-agent.sh@@        : >\"\$STATE/making.not\" || rec_fail
         say \"Setup runs create-agent.sh@@The agent: the record before create-agent.sh"
@@ -646,7 +646,7 @@ finish@@the steps' order"
  "create-agent.sh's files are not compared before it runs@@$F@@        # Before anything is written for the agent, the files this run is about to run.
         agent_files
 @@        # Before anything is written for the agent, the files this run is about to run.
-@@The agent: a file of create-agent.sh's that differs stops a second run before create-agent.sh"
+@@The agent: a differing file of create-agent.sh's"
  "the files create-agent.sh sources are left out of the step's comparison@@$F@@    for k in \$CREATE_FILES; do files+=(\"\$R\$prefix/deploy/\$k\"); done
 @@    files+=(\"\$R\$prefix/deploy/create-agent.sh\")
 @@The agent: a file of create-agent.sh's that differs stops a second run before create-agent.sh"

@@ -111,8 +111,9 @@ contracts declare against these four.
 must declare what the model may call it with. An earlier form of this
 sentence had every tool implementing it and the harness's engine dispatching
 tools it does not know the identity of, and the tool boundary ruling of
-2026-08-18 narrowed both halves: the gate's one held tool is the shell, its
-own verb dispatched with no table, the inward callables of `weaver-internal`
+2026-08-18 narrowed both halves: the tool the gate runs itself is the shell, its
+own verb dispatched with no table, the runner's two tools are reached by the gate's
+dial (`weaver-gate-runner-contract`), the inward callables of `weaver-internal`
 are reached by their own surface, and what remains for object dispatch is
 the elected outward corner `weaver-traits-Spec` section 5 always named.
 

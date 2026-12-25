@@ -581,7 +581,7 @@ fn containment_the_layout_is_0755_by_fchmod() {
     let scratch = ScratchCgroup::new("modes");
     let uid = nix::unistd::getuid().as_raw();
     let gid = nix::unistd::getgid().as_raw();
-    make_layout(&scratch.cgroup, uid, gid).expect("the layout is made");
+    make_layout(&scratch.cgroup, (uid, gid)).expect("the layout is made");
     for inner in LAYOUT_DEEPEST_FIRST {
         let mode = fstat(scratch.cgroup.child(inner).unwrap().fd())
             .unwrap()
@@ -593,6 +593,107 @@ fn containment_the_layout_is_0755_by_fchmod() {
         let stat = nix::sys::stat::fstatat(scratch.cgroup.fd(), file, AtFlags::AT_SYMLINK_NOFOLLOW)
             .unwrap();
         assert_eq!((stat.st_uid, stat.st_gid), (uid, gid), "{file}");
+    }
+}
+
+/// **The runner's cgroup is laid beside `worker/`, where the runner is
+/// elected** (6.1): `runner/`, `serve/` and `request/` `0755`, the three
+/// `cgroup.procs` the runner's, `request/cgroup.kill` the runner's grouped
+/// to the agent's group at `0660`, `runner/cgroup.kill` root's grouped to
+/// the agent's group at `0620`; a layout with no runner lays none; and the
+/// removal takes the runner's cgroup with the rest. A user scope cannot
+/// give a file to another uid, so the suite's uid stands for root, the agent
+/// and the runner, and its gid for both groups: the owners read here are
+/// that each file was set, and the modes tell the two kill files apart.
+/// `containment_the_runner_files_go_to_their_own_accounts` tells the
+/// accounts apart, as root.
+///
+/// Perturbation: set `runner/cgroup.kill` to `0660`, and its mode assertion
+/// fails; drop the runner's entries from the removal, and the scratch cgroup
+/// stands after it.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_the_runner_layout_is_laid_where_elected() {
+    let uid = nix::unistd::getuid().as_raw();
+    let gid = nix::unistd::getgid().as_raw();
+    let bare = ScratchCgroup::new("runner-none");
+    make_layout(&bare.cgroup, (uid, gid)).expect("the layout is made");
+    assert!(
+        !bare.cgroup.has_file("runner"),
+        "no runner elected, none laid"
+    );
+    let scratch = ScratchCgroup::new("runner-laid");
+    let owners = Owners {
+        uid,
+        gid,
+        runner: Some(RunnerOwner { uid, gid }),
+    };
+    make_layout(&scratch.cgroup, owners).expect("the layout is made");
+    for inner in RUNNER_DEEPEST_FIRST {
+        let stat = fstat(scratch.cgroup.child(inner).unwrap().fd()).unwrap();
+        assert_eq!(stat.st_mode & 0o7777, DIRECTORY_MODE, "{inner}");
+        assert_eq!(stat.st_uid, uid, "{inner}");
+    }
+    let file = |name: &str| {
+        let stat = nix::sys::stat::fstatat(scratch.cgroup.fd(), name, AtFlags::AT_SYMLINK_NOFOLLOW)
+            .unwrap();
+        (stat.st_uid, stat.st_gid, stat.st_mode & 0o7777)
+    };
+    for procs in RUNNER_PROCS {
+        let (owner, group, _) = file(procs);
+        assert_eq!((owner, group), (uid, gid), "{procs}");
+    }
+    assert_eq!(file(REQUEST_KILL.0), (uid, gid, 0o660));
+    assert_eq!(file(RUNNER_KILL.0), (uid, gid, 0o620));
+    remove_layout(&scratch.parent, &scratch.name).expect("removed with the runner's cgroup");
+    assert!(
+        Cgroup::open_if_present(scratch.cgroup.relative())
+            .unwrap()
+            .is_none()
+    );
+}
+
+/// **Each of the runner's files goes to its own account** (6.1), root, the
+/// agent and the runner being three uids and the agent's group and the
+/// runner's two: the three `cgroup.procs` the runner's, `request/cgroup.kill`
+/// the runner's in the agent's group, `runner/cgroup.kill` root's in the
+/// agent's group, and the agent's own delegated files still the agent's.
+///
+/// Perturbation: give the runner's files the agent's uid, or either kill
+/// file the runner's group, and its line fails.
+#[test]
+#[ignore = "needs root over a delegated cgroup scope"]
+fn containment_the_runner_files_go_to_their_own_accounts() {
+    assert!(
+        nix::unistd::geteuid().is_root(),
+        "only root gives a file to another uid"
+    );
+    let ((uid, gid), runner) = (
+        (61001, 61002),
+        RunnerOwner {
+            uid: 61003,
+            gid: 61004,
+        },
+    );
+    let scratch = ScratchCgroup::new("runner-owners");
+    let owners = Owners {
+        uid,
+        gid,
+        runner: Some(runner),
+    };
+    make_layout(&scratch.cgroup, owners).expect("the layout is made");
+    let file = |name: &str| {
+        let stat = nix::sys::stat::fstatat(scratch.cgroup.fd(), name, AtFlags::AT_SYMLINK_NOFOLLOW)
+            .unwrap();
+        (stat.st_uid, stat.st_gid)
+    };
+    for procs in RUNNER_PROCS {
+        assert_eq!(file(procs), (runner.uid, runner.gid), "{procs}");
+    }
+    assert_eq!(file(REQUEST_KILL.0), (runner.uid, gid));
+    assert_eq!(file(RUNNER_KILL.0), (0, gid));
+    for own in DELEGATED_FILES {
+        assert_eq!(file(own), (uid, gid), "{own}");
     }
 }
 
@@ -719,7 +820,7 @@ fn containment_the_removal_finishes_a_partial_one() {
     let agent = scratch.cgroup.make_child("weaver-alpha").unwrap();
     let uid = nix::unistd::getuid().as_raw();
     let gid = nix::unistd::getgid().as_raw();
-    make_layout(&agent, uid, gid).unwrap();
+    make_layout(&agent, (uid, gid)).unwrap();
     unlinkat(agent.fd(), "worker/run", UnlinkatFlags::RemoveDir).unwrap();
     remove_layout(&scratch.cgroup, "weaver-alpha").expect("finished");
     assert!(scratch.cgroup.child("weaver-alpha").is_err(), "gone");
