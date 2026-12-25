@@ -24,7 +24,7 @@
 //! and `phi-4-Q4_K_S.gguf` (separator format), both declaring `phi3`, on
 //! 2026-08-17.
 
-use super::{Content, Declaration, Family, Message, Parsed, RenderRefusal};
+use super::{Content, Declaration, Family, Message, Parsed, RenderRefusal, Rendered};
 use weaver_traits::Role;
 
 /// The tag format's markers. Written here and nowhere else in the crate.
@@ -143,10 +143,10 @@ impl Family for PhiTag {
     /// template emits nothing before the first turn, so the prefix is the
     /// turns and nothing else.
     fn render_identity(&self, messages: &[Message]) -> Result<String, RenderRefusal> {
-        super::render_each(self, messages)
+        super::render_each(self, messages).map(Rendered::into_text)
     }
 
-    fn render_delta(&self, message: &Message) -> Result<String, RenderRefusal> {
+    fn render_delta(&self, message: &Message) -> Result<Rendered, RenderRefusal> {
         Ok(super::render_template(
             TAG_TEMPLATE,
             role_name(&message.role)?,
@@ -173,10 +173,10 @@ impl Family for PhiSep {
     /// No preamble, for the tag format's reason: nothing before the first
     /// turn in the artifact's own template.
     fn render_identity(&self, messages: &[Message]) -> Result<String, RenderRefusal> {
-        super::render_each(self, messages)
+        super::render_each(self, messages).map(Rendered::into_text)
     }
 
-    fn render_delta(&self, message: &Message) -> Result<String, RenderRefusal> {
+    fn render_delta(&self, message: &Message) -> Result<Rendered, RenderRefusal> {
         Ok(super::render_template(
             SEP_TEMPLATE,
             role_name(&message.role)?,

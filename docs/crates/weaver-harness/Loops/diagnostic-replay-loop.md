@@ -130,7 +130,9 @@ does not re-render through a template that may have changed. Tokenization
 identity is verified against the recorded token identifiers of
 `model.measurement`, which is `weaver-agent-PRD` section 8's reproducible
 claim exercised rather than assumed, and a mismatch is a failed certification and not a
-lesser reading. **The post-flush input is the recorded rendered delta**: the re-entry a
+lesser reading. A record whose outside text spells a marker mismatches here
+(`weaver-spu-Spec` section 4.6). **The post-flush input is the recorded rendered
+delta**: the re-entry a
 loop builds after a flush is inside the later turn's `model.request`, so the replay
 re-feeds it as it re-feeds any turn, and the source's `recall` event, which the holdings
 carry, names the custody events that re-entry was drawn from. **A post-flush request

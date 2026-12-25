@@ -109,7 +109,8 @@ path (a lone user turn, a final assistant turn, and a tool result for an entry
 whose renderer refuses them) is not evidence and not a failure: it is recorded
 beside the pin as the entry's named limit, with the reference's rendering and
 the renderer's, so the census can read what the family does not reproduce. The `granite` goldens are the model here too: their served-path
-rows pin the digest, and their `user_only` and `tool_result` rows are named
+rows pin the digest, the rows carrying a call and its result among them, and
+their `user_only`, `history_with_thought` and `tools_offered` rows are named
 limits.
 
 A chat template the detector refuses (Gemma4's, at `ecce255`) can only be
