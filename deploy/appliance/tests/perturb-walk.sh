@@ -520,8 +520,9 @@ finish@@the steps' order"
  "choices named twice are read@@walk/read-lines.py@@        if k in out:
             raise Bad()@@        if False:
             raise Bad()@@The agent: an answer outside the grammar stops the walk"
- "unusable choices reach create-agent.sh@@$F@@        [ \"\${CONFIRMED[0]}\" = confirmed ] || unusable \"\${CONFIRMED[2]:-}\"
-@@@@The agent: unusable choices reached create-agent.sh"
+ "unusable choices are not looked for@@$F@@        [ \"\${CONFIRMED[0]}\" = confirmed ] || unusable \"\${CONFIRMED[2]:-}\"
+@@@@The agent: confirmed choices with no file type stop the walk"
+ "unusable choices reach create-agent.sh@@walk/read-lines.py@@            if type(d) is not int or not 0 <= d <= 2 ** 31 - 1:@@            if type(d) is not int:@@The agent: unusable choices reached create-agent.sh"
  "a missing file type is not named@@$F@@    file_type) refuse \"The confirmed choices name no file type@@    file_type-not) refuse \"The confirmed choices name no file type@@The agent: confirmed choices with no file type stop the walk"
  "a path setup does not pass is not named@@$F@@    artifact) refuse \"The confirmed model's path@@    artifact-not) refuse \"The confirmed model's path@@The agent: a model's path that climbs out of its snapshot stops the walk"
  "a file type outside create-agent.sh's is taken@@walk/read-lines.py@@        if lay.get(\"file_type\") not in FILE_TYPES:
