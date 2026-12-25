@@ -548,6 +548,7 @@ fn a_raise_with_the_grant_and_its_cgroup_at_5_installs_the_dial() {
         clock_max_seconds: 240,
         code_bytes: 1_048_576,
         file_bytes: 8_388_608,
+        answer_bytes: 16_384,
     };
     let raised = ask(
         &harness,

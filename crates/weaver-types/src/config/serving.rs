@@ -120,6 +120,7 @@ pub fn parse_serving_draft(source: &str) -> Result<ServingDraft, ConfigError> {
     super::check_provided_engine(source)?;
     super::check_lifecycle_bounds(source)?;
     super::check_runner_bounds(source)?;
+    super::check_tool_answer_bytes(source)?;
     // **Value checked, election not honored until the cutover** (#423): the
     // foundation's serving path judges the key as the declaration parse does,
     // and nothing on that path reads it yet.

@@ -1,5 +1,22 @@
 use super::*;
 
+impl GrantedTools {
+    /// The tools of a run whose shell's grant stands or not, for a test that
+    /// reads nothing of the shell's grant but its presence.
+    pub(crate) fn of(shell: bool, runner: Option<&weaver_types::RunnerGrant>) -> GrantedTools {
+        GrantedTools::granted_by(shell.then(shell_grant).as_ref(), runner)
+    }
+}
+
+/// A shell's grant at the default answer bound.
+fn shell_grant() -> weaver_types::ShellGrant {
+    weaver_types::ShellGrant {
+        binary: "/nonexistent/busybox".into(),
+        commands: "/nonexistent/commands".into(),
+        answer_bytes: weaver_types::TOOL_ANSWER_BYTES.0,
+    }
+}
+
 /// A runner's grant naming `tools`, its clock maximum `seconds`.
 fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::RunnerGrant {
     weaver_types::RunnerGrant {
@@ -15,6 +32,7 @@ fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::RunnerGrant {
         clock_max_seconds: seconds,
         code_bytes: 1_048_576,
         file_bytes: 8_388_608,
+        answer_bytes: 16_384,
     }
 }
 
@@ -101,8 +119,8 @@ fn stated_seconds(schema: &serde_json::Value) -> u64 {
 
 /// **A schema states the clock its tool's calls are sent with**
 /// (`weaver-harness-Spec` section 5): at a declared maximum of 240, of 10 and
-/// of 3600, each offered schema's seconds are that tool's clock, so the model
-/// is never told one clock and killed by another.
+/// of 3600, each schema's seconds are that tool's clock, so a schema never
+/// states one clock where a call is killed by another.
 ///
 /// Perturbations: render a schema's seconds from a constant, or send a
 /// tool's calls on a constant, and a row disagrees.
@@ -148,7 +166,7 @@ fn a_schema_states_the_declared_bound_or_the_messages() {
         grant.code_bytes = code;
         grant.file_bytes = file;
         let schemas = GrantedTools::of(true, Some(&grant)).schemas();
-        assert!(!schemas[0].contains("at most"), "{}", schemas[0]);
+        assert!(!schemas[0].contains("Keep the"), "{}", schemas[0]);
         let run_python = format!("Keep the code to at most {stated_code} bytes of UTF-8.");
         assert!(schemas[1].contains(&run_python), "{}", schemas[1]);
         let write_file = format!("Keep the content to at most {stated_file} bytes of UTF-8.");
@@ -283,8 +301,8 @@ fn a_schema_names_no_other_tool() {
 
 /// **The runner's schemas say what a call must fit** (`weaver-harness-Spec`
 /// section 5): each names the one message's bound, the floor's
-/// `MAX_ENVELOPE_BYTES`, and the shell's text, which predates the rule, is
-/// byte for byte what it was at 30 s.
+/// `MAX_ENVELOPE_BYTES`, and the shell's text is written out here whole, at
+/// 30 s and the default answer bound.
 ///
 /// Perturbation: drop the bound from a runner schema's text, and its row
 /// fails; change a word of the shell's description, and the comparison does.
@@ -302,8 +320,10 @@ fn the_schemas_say_what_the_tools_take() {
             "name": "sh",
             "description": "Run one POSIX sh command line (busybox ash: no bash arrays, no \
                 [[ ]]) in this agent's home, over the commands its build lists. The answer is \
-                the command's standard output and error, with a nonzero exit status appended. \
-                The call is killed after 30 seconds. There is no network.",
+                the command's standard output and error, with a nonzero exit status appended, \
+                in at most 16384 bytes: a longer one keeps the start of standard output and the \
+                end of standard error, and says on a line of its own what was cut. The call is \
+                killed after 30 seconds. There is no network.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -329,4 +349,86 @@ fn the_schemas_say_what_the_tools_take() {
     for fact in ["UTF-8", "replacing the whole file", "relative"] {
         assert!(write_file.contains(fact), "{fact}: {write_file}");
     }
+}
+
+/// **Each schema states the answer bound its own grant carries**
+/// (`weaver-harness-Spec` section 5, the operator's approval of 2026-12-25),
+/// at both ends of the range and at the default, the two grants' numbers
+/// apart so neither tool can read the other's.
+///
+/// Perturbations: render a schema's number from a constant, and its rows
+/// fail; render the shell's from the runner's grant, or the reverse, and the
+/// rows where the two differ fail.
+#[test]
+fn a_schema_states_the_answer_bound_of_its_own_grant() {
+    for (shell, runner) in [(1_024, 61_440), (61_440, 1_024), (16_384, 16_384)] {
+        let mut shell_grant = shell_grant();
+        shell_grant.answer_bytes = shell;
+        let mut runner_grant = runner_grant(&["run_python", "write_file"], 240);
+        runner_grant.answer_bytes = runner;
+        let schemas = GrantedTools::granted_by(Some(&shell_grant), Some(&runner_grant)).schemas();
+        assert_eq!(schemas.len(), 3);
+        for (schema, words) in schemas.iter().zip([
+            format!("in at most {shell} bytes: a longer one keeps the start of standard output"),
+            format!("The answer is at most {runner} bytes: a longer one keeps the start"),
+            format!("in at most {runner} bytes."),
+        ]) {
+            assert!(schema.contains(&words), "{words}: {schema}");
+        }
+    }
+}
+
+/// **The words set before an outcome's text take at most the floor's
+/// `TOOL_ANSWER_LEAD`**, spelled as the answer is counted
+/// (`weaver-harness-Spec` section 6): for every outcome and cause that
+/// carries the gate's text, whether or not the gate sends that pair, and the
+/// longest takes all of them. A result gains none.
+///
+/// Perturbation: lengthen any of the words, and a row passes the number;
+/// raise the number alone, and no row reaches it.
+#[test]
+fn the_words_before_an_answer_take_what_the_gate_leaves_them() {
+    let text = "the gate's text";
+    let lead = |outcome: &ToolOutcome| {
+        let content = outcome_content(outcome);
+        let before = content.strip_suffix(text).expect("the text ends it");
+        serde_json::to_string(before).expect("a string").len() - 2
+    };
+    let mut leads = vec![
+        lead(&ToolOutcome::Refused {
+            reason: text.into(),
+        }),
+        lead(&ToolOutcome::Errored {
+            detail: text.into(),
+        }),
+    ];
+    for by in [
+        weaver_types::KillCause::Clock,
+        weaver_types::KillCause::Cancel,
+        weaver_types::KillCause::Unload,
+        weaver_types::KillCause::FlowFailure,
+        weaver_types::KillCause::Fault,
+    ] {
+        leads.push(lead(&ToolOutcome::Killed {
+            partial: Some(text.into()),
+            by,
+        }));
+        // With no partial there is no gate's text: the whole is this crate's.
+        let alone = outcome_content(&ToolOutcome::Killed { partial: None, by });
+        assert!(
+            alone.len() < usize::try_from(weaver_types::TOOL_ANSWER_BYTES.1).unwrap(),
+            "{alone}"
+        );
+    }
+    assert_eq!(
+        leads.iter().max(),
+        Some(&weaver_types::TOOL_ANSWER_LEAD),
+        "{leads:?}"
+    );
+    assert_eq!(
+        lead(&ToolOutcome::Result {
+            content: text.into()
+        }),
+        0
+    );
 }

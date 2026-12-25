@@ -6158,16 +6158,16 @@ fn containment_a_rollback_whose_run_end_refuses_answers_it() {
 fn the_shells_grant_refuses_without_its_binary() {
     let run = PathBuf::from("/run/weaver.run/alpha");
     assert_eq!(
-        shell_grant(false, None, &run, 0).map(|g| g.is_none()),
+        shell_grant(false, None, &run, 0, 16_384).map(|g| g.is_none()),
         Ok(true)
     );
     assert_eq!(
-        shell_grant(true, None, &run, 0).err(),
+        shell_grant(true, None, &run, 0, 16_384).err(),
         Some(LifecycleRefusal::ConfigInvalid { field: None })
     );
     let missing = std::path::Path::new("/nonexistent/busybox");
     assert_eq!(
-        shell_grant(true, Some(missing), &run, 0).err(),
+        shell_grant(true, Some(missing), &run, 0, 16_384).err(),
         Some(LifecycleRefusal::BoundaryUnverified)
     );
 }
@@ -6338,11 +6338,13 @@ fn fixture_accounts(name: &str) -> (Option<runner::Found>, Option<u32>) {
 /// Perturbations: leave the grant off the serving binding, and the binding's
 /// assertion fails; fill any of the four bounds from
 /// `RunnerBounds::resolve(None)`, and the grant carries that key's default
-/// where another value is declared.
+/// where another value is declared; carry the default answer bound, and the
+/// declared 2048 is lost.
 #[test]
 fn a_serving_inventory_carries_the_runners_grant() {
     use sha2::Digest;
     let mut fixture = runner_fixture("grant");
+    fixture.inventory.config.tool_answer_bytes = Some(2_048);
     fixture.inventory.config.runner = Some(weaver_types::RunnerBounds {
         clock_max_seconds: Some(77),
         capture_bytes: Some(131_072),
@@ -6376,6 +6378,7 @@ fn a_serving_inventory_carries_the_runners_grant() {
         clock_max_seconds: 77,
         code_bytes: 2_048,
         file_bytes: 4_096,
+        answer_bytes: 2_048,
     };
     match &fixture.inventory.binding {
         weaver_types::EnterBinding::Serving { runner, .. } => {
@@ -6509,18 +6512,9 @@ fn the_run_end_removes_the_runners_socket_folder() {
     remove_commands(&config, "unload");
 }
 
-/// **The grant names the judged busybox and the run directory's
-/// `commands/`** (#29, Spec section 4): over the stack's build, the grant's
-/// binary is the canonical path and its commands are `<run>/commands`, and
-/// the judged list is the build's.
-#[test]
-#[ignore = "judges a built busybox: needs WEAVER_BUSYBOX"]
-fn the_shells_grant_names_the_judged_binary_and_commands() {
+/// The pinned busybox copied into `base` with its applet list beside it.
+fn laid_busybox(base: &std::path::Path) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
-    let base = std::env::temp_dir().join(format!("weaver-admin-grant-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(&base).unwrap();
-    std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
     let binary = base.join("busybox");
     crate::test_isolation::copy_executable(
         std::env::var_os("WEAVER_BUSYBOX").expect("WEAVER_BUSYBOX names the pinned build"),
@@ -6534,15 +6528,63 @@ fn the_shells_grant_names_the_judged_binary_and_commands() {
         std::fs::Permissions::from_mode(0o644),
     )
     .unwrap();
+    binary
+}
+
+/// **The grant names the judged busybox and the run directory's
+/// `commands/`** (#29, Spec section 4): over the stack's build, the grant's
+/// binary is the canonical path and its commands are `<run>/commands`, and
+/// the judged list is the build's.
+#[test]
+#[ignore = "judges a built busybox: needs WEAVER_BUSYBOX"]
+fn the_shells_grant_names_the_judged_binary_and_commands() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = std::env::temp_dir().join(format!("weaver-admin-grant-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let binary = laid_busybox(&base);
     let run = PathBuf::from("/run/weaver.run/alpha");
     let owner = nix::unistd::geteuid().as_raw();
-    let (judged, grant) = shell_grant(true, Some(&binary), &run, owner)
+    let (judged, grant) = shell_grant(true, Some(&binary), &run, owner, 16_384)
         .expect("the build judges")
         .expect("elected");
     assert_eq!(grant.binary, std::fs::canonicalize(&binary).unwrap());
     assert_eq!(grant.commands, run.join("commands"));
+    assert_eq!(grant.answer_bytes, 16_384);
     assert_eq!(judged.applets.len(), 14);
     let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **The shell's grant carries the declaration's `tool-answer-bytes`, with no
+/// runner elected** (Spec section 4, the operator's approval of 2026-12-25):
+/// the inventory electing `sh` alone puts the resolved number on the serving
+/// binding, 16384 where the declaration is silent and the declared one where
+/// it is not.
+///
+/// Perturbation: pass `grant_shell` the default whatever is declared, and the
+/// second case fails.
+#[test]
+#[ignore = "judges a built busybox: needs WEAVER_BUSYBOX"]
+fn an_inventory_electing_the_shell_alone_carries_the_answer_bound() {
+    let mut fixture = runner_fixture("shell-answer");
+    let base = fixture.config.run_directory();
+    fixture.config.shell_binary = Some(laid_busybox(&base));
+    fixture.inventory.config.tool_set = vec![weaver_types::ToolName("sh".into())];
+    for (declared, carried) in [(None, 16_384), (Some(61_440), 61_440)] {
+        fixture.inventory.config.tool_answer_bytes = declared;
+        grant_shell(&fixture.config, &mut fixture.inventory).expect("the build judges");
+        match &fixture.inventory.binding {
+            weaver_types::EnterBinding::Serving { shell, runner, .. } => {
+                assert_eq!(
+                    shell.as_ref().map(|grant| grant.answer_bytes),
+                    Some(carried)
+                );
+                assert_eq!(*runner, None);
+            }
+            other => panic!("the binding stays serving, not {other:?}"),
+        }
+    }
 }
 
 /// A run directory of the test's own for the start step's making. The

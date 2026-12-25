@@ -82,13 +82,15 @@ struct Terms {
     /// bound, or [`MESSAGE_TEXT_BYTES`] where that is lower. The shell
     /// declares no bound, and its schema states none.
     text_bytes: u64,
+    /// The most bytes of one answer the model is given, the grant's
+    /// `answer_bytes`: the gate cuts to it and its schema states it.
+    answer_bytes: u64,
 }
 
 /// **The tools a run's enter granted, each with its clock and its bound**
 /// (`weaver-harness-Spec` sections 5 and 6, the operator's approval of
 /// 2026-12-24): the one value a call's election, the clock it is sent with
-/// and the schema the model is offered are all read from, so no two of them
-/// can disagree. A tool the enter did not grant holds no clock, and a call
+/// and its schema are all read from, so no two of them can disagree. A tool the enter did not grant holds no clock, and a call
 /// naming it closes `Refused` in this crate. The default holds no tool: a
 /// diagnostic or `Seeding` run, and a gate whose raise refused.
 ///
@@ -108,23 +110,29 @@ pub(crate) struct GrantedTools {
 impl GrantedTools {
     /// What the enter's two grants elect: the shell where its grant is
     /// present, and each runner tool the runner's grant names in `tools`.
-    pub(crate) fn of(shell: bool, runner: Option<&weaver_types::RunnerGrant>) -> GrantedTools {
+    pub(crate) fn granted_by(
+        shell: Option<&weaver_types::ShellGrant>,
+        runner: Option<&weaver_types::RunnerGrant>,
+    ) -> GrantedTools {
         let shell_clock = crate::engine::TOOL_CALL_CLOCK_MS;
         let granted = |tool: &str| runner.filter(|grant| grant.grants(tool));
         // At most 3600 s, the grant's parse having judged it.
         let maximum = |grant: &weaver_types::RunnerGrant| grant.clock_max_seconds * 1000;
         GrantedTools {
-            shell: shell.then_some(Terms {
+            shell: shell.map(|grant| Terms {
                 clock_ms: shell_clock,
                 text_bytes: MESSAGE_TEXT_BYTES,
+                answer_bytes: grant.answer_bytes,
             }),
             run_python: granted(RUN_PYTHON_TOOL).map(|grant| Terms {
                 clock_ms: maximum(grant),
                 text_bytes: grant.code_bytes.min(MESSAGE_TEXT_BYTES),
+                answer_bytes: grant.answer_bytes,
             }),
             write_file: granted(WRITE_FILE_TOOL).map(|grant| Terms {
                 clock_ms: maximum(grant).min(shell_clock),
                 text_bytes: grant.file_bytes.min(MESSAGE_TEXT_BYTES),
+                answer_bytes: grant.answer_bytes,
             }),
         }
     }
@@ -161,7 +169,8 @@ impl GrantedTools {
 
     /// **One schema per granted tool, this crate's own text**
     /// (`weaver-harness-Spec` section 5), each stating the clock its calls
-    /// are sent with and, for the runner's two, the most text a call may carry,
+    /// are sent with, the most of an answer the model is given and, for the
+    /// runner's two, the most text a call may carry,
     /// in the registered tools' order. Rendered from the terms alone, so the
     /// same grants render the same bytes.
     pub(crate) fn schemas(&self) -> Vec<String> {
@@ -177,6 +186,7 @@ impl GrantedTools {
 fn schema(tool: &'static str, terms: Terms) -> String {
     let seconds = terms.clock_ms / 1000;
     let text_bytes = terms.text_bytes;
+    let answer_bytes = terms.answer_bytes;
     let string =
         |description: &str| serde_json::json!({"type": "string", "description": description});
     // What one message costs, true of the text as escaped twice
@@ -193,7 +203,9 @@ fn schema(tool: &'static str, terms: Terms) -> String {
             format!(
                 "Run one POSIX sh command line (busybox ash: no bash arrays, no [[ ]]) in this \
                  agent's home, over the commands its build lists. The answer is the command's \
-                 standard output and error, with a nonzero exit status appended. The call is \
+                 standard output and error, with a nonzero exit status appended, in at most \
+                 {answer_bytes} bytes: a longer one keeps the start of standard output and the \
+                 end of standard error, and says on a line of its own what was cut. The call is \
                  killed after {seconds} seconds. There is no network."
             ),
             serde_json::json!({"command": string("The command line, run as sh -c")}),
@@ -207,7 +219,8 @@ fn schema(tool: &'static str, terms: Terms) -> String {
                  agent. The answer is a JSON object: the exit status, or the signal that \
                  ended the program, standard output and standard error, and stdout_dropped \
                  and stderr_dropped, which count the bytes of each left out of a long \
-                 answer. The program starts in the working folder, which keeps its files \
+                 answer. The answer is at most {answer_bytes} bytes: a longer one keeps the \
+                 start of standard output and the end of standard error. The program starts in the working folder, which keeps its files \
                  between calls. That folder is not on sys.path: add it before importing a \
                  module from it. There is no network, and no program but the Python \
                  interpreter can be started. The call is killed after {seconds} seconds. \
@@ -226,7 +239,7 @@ fn schema(tool: &'static str, terms: Terms) -> String {
                  folder and at most {PATH_BYTES} bytes: 1 to {PATH_NAMES} names joined by /, \
                  each of 1 to {PATH_NAME_BYTES} ASCII letters, digits, '.', '_' and '-', and \
                  none of them '.' or '..'. The answer is a JSON object naming the path, its \
-                 byte count and its sha256. The call is killed after {seconds} seconds. Keep \
+                 byte count and its sha256, in at most {answer_bytes} bytes. The call is killed after {seconds} seconds. Keep \
                  the content to at most {text_bytes} bytes of UTF-8. The whole call, path \
                  and content together, {message}."
             ),
@@ -311,6 +324,9 @@ impl ToolResult {
 }
 
 /// Pure presentation shared with held records; this creates no live tool grant.
+/// **The words set before an outcome's text take at most
+/// `weaver_types::TOOL_ANSWER_LEAD` bytes**, which the gate leaves out of the
+/// answer bound, so a longer word here fails the suite rather than the bound.
 pub(crate) fn outcome_content(outcome: &ToolOutcome) -> String {
     match outcome {
         ToolOutcome::Result { content } => content.clone(),

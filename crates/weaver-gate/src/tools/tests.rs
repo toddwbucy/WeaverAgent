@@ -399,34 +399,89 @@ fn a_name_that_is_not_the_shells_refuses_by_name() {
     );
 }
 
-/// **A refusal quotes the name it refuses within the echo bound**, with a
-/// grant and with none: the name is the model's own text, and one that
-/// renders long would carry the refusal past its message.
+/// **A refusal quotes the name it refuses within the echo bound, and is
+/// within the least answer bound**, with a grant and with none: the name is
+/// the model's own text. A plain one of any length leaves the refusal whole.
+/// One of 256 control characters, six bytes each as the answer is counted,
+/// passes 1,024, so the refusal keeps its start and says what it dropped.
 ///
-/// Perturbation: quote the name whole, and neither refusal sends.
+/// Perturbations: quote the name whole, and the plain refusals lose their
+/// echo mark; answer the text as built, and the escaped ones pass the number.
 #[test]
 fn a_refusal_quotes_a_long_name_within_the_echo_bound() {
     use super::fit::tests::assert_sends;
-    let name = "\u{1}".repeat(12_000);
-    let execution = ToolExecution {
-        name: ToolName(name.clone()),
-        arguments: r#"{"command":"true"}"#.into(),
-        clock_ms: 1_000,
-    };
-    let (near, _far) = pair();
-    let ungranted = super::execute(&execution, &near, &exchange(), &BTreeSet::new())
-        .expect("an answer")
-        .outcome;
-    for outcome in [refuse(&execution), ungranted] {
-        let ToolOutcome::Refused { reason } = &outcome else {
-            panic!("a refusal answers: {outcome:?}");
+    let least = usize::try_from(weaver_types::TOOL_ANSWER_BYTES.1).unwrap();
+    for (unit, whole) in [("n", true), ("\u{1}", false)] {
+        let execution = ToolExecution {
+            name: ToolName(unit.repeat(12_000)),
+            arguments: r#"{"command":"true"}"#.into(),
+            clock_ms: 1_000,
         };
+        let (near, _far) = pair();
+        let ungranted = super::execute(&execution, &near, &exchange(), &BTreeSet::new())
+            .expect("an answer")
+            .outcome;
+        for outcome in [refuse(&execution), ungranted] {
+            let ToolOutcome::Refused { reason } = &outcome else {
+                panic!("a refusal answers: {outcome:?}");
+            };
+            assert!(reason.starts_with("no tool named "), "{reason}");
+            assert_eq!(reason.contains("[cut at 256 of 12000 octets]"), whole);
+            assert_eq!(reason.ends_with(" bytes dropped]"), !whole, "{reason}");
+            let counted = serde_json::to_string(reason).expect("a string").len();
+            assert!(
+                counted + weaver_types::TOOL_ANSWER_LEAD <= least,
+                "{counted}"
+            );
+            assert_sends(&outcome);
+        }
+    }
+}
+
+/// **A real command's answer is cut to its shell's own number**
+/// (`weaver-gate-Spec` section 8): one that fills stdout and ends its stderr
+/// in an error, in a result and in a killed partial, each within 1,024 bytes
+/// as counted and each with the error's line.
+///
+/// Perturbation: cut either to the message's room in `run_in_home`, and it
+/// passes the number.
+#[test]
+#[ignore = "runs a shell: needs a delegated cgroup scope"]
+fn a_real_answer_is_cut_to_the_shells_number() {
+    let mut held = super::Shell::bare("bash");
+    held.rooms = super::fit::Rooms::LEAST;
+    let noisy = "printf 'o%.0s' {1..5000}; { printf 'e%.0s' {1..5000}; echo; echo last line; } >&2";
+    for (command, clock_ms, killed) in [
+        (format!("{noisy}; exit 7"), 10_000, false),
+        (format!("{noisy}; sleep 5"), 1_000, true),
+    ] {
+        let scratch = ScratchTools::new();
+        let execution = ToolExecution {
+            name: ToolName("sh".into()),
+            arguments: serde_json::json!({ "command": command }).to_string(),
+            clock_ms,
+        };
+        let (near, _far) = pair();
+        let outcome = super::execute_in(&execution, &near, &exchange(), &scratch.tools, &held)
+            .expect("execution channel");
+        let (text, lead) = match (&outcome, killed) {
+            (ToolOutcome::Result { content }, false) => (content, 0),
+            (
+                ToolOutcome::Killed {
+                    partial: Some(partial),
+                    ..
+                },
+                true,
+            ) => (partial, weaver_types::TOOL_ANSWER_LEAD),
+            other => panic!("killed is {killed}: {other:?}"),
+        };
+        let counted = serde_json::to_string(text).expect("a string").len() + lead;
+        assert!(counted <= 1_024 && counted > 900, "{counted}: {text}");
         assert!(
-            reason.contains("[cut at 256 of 12000 octets]"),
-            "{} octets",
-            reason.len()
+            text.contains("elast line") || text.contains("\nlast line\n"),
+            "{text}"
         );
-        assert_sends(&outcome);
+        assert!(text.contains("stdout cut: "), "{text}");
     }
 }
 
@@ -510,7 +565,8 @@ fn the_shell_runs_where_it_promises() {
 
 /// **A chatty command drains while it runs and a straggler does not
 /// hold the answer.** The first writes past the kernel's pipe buffer
-/// and must complete promptly with the bound's marker - a drain that
+/// and must complete promptly with the marker that says the drain dropped
+/// bytes it did not count, beside those the answer's bound cut - a drain that
 /// waited for the exit would block the child's writes and convert it
 /// into a false kill. The second leaves a background child holding the
 /// pipe's write end, and the group kill at the exit is what lets the
@@ -527,7 +583,7 @@ fn a_chatty_command_and_a_straggler_both_answer_promptly() {
         panic!("a chatty command still answers: {outcome:?}");
     };
     assert!(
-        content.contains("\n[stdout cut: more bytes dropped after this]"),
+        content.contains("\n[stdout cut: more than "),
         "the bound marks itself: {} octets",
         content.len()
     );
@@ -634,14 +690,15 @@ fn a_completed_nonzero_exit_keeps_its_account_with_a_short_clock() {
     );
 }
 
-/// Capture truncation is visible on both timeout and normal-exit paths,
+/// Capture truncation is visible on both timeout and normal-exit paths, in
+/// stdout's marker as a count of more than what the answer's bound cut,
 /// and an exit status is not part of the output that gets truncated.
 #[test]
 #[ignore = "runs a shell: needs a delegated cgroup scope"]
 fn a_detached_descendant_does_not_hide_truncation_or_exit_status() {
     require_setsid();
     for (redirect, marker) in [
-        ("", "\n[stdout cut: more bytes dropped after this]"),
+        ("", "\n[stdout cut: more than "),
         (" >&2", "\n[stderr cut: more bytes dropped after this]"),
     ] {
         let command = with_detached_descendant(&format!(
@@ -668,7 +725,7 @@ fn a_detached_descendant_does_not_hide_truncation_or_exit_status() {
         panic!("a completed noisy command keeps its account: {outcome:?}");
     };
     assert!(
-        content.contains("\n[stdout cut: more bytes dropped after this]"),
+        content.contains("\n[stdout cut: more than "),
         "capture must mark truncation"
     );
     assert!(

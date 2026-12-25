@@ -1755,6 +1755,15 @@ pub enum AgentState {
 /// leg, and the harness's send would fault rather than answer.
 pub const ECHO_BOUND: usize = 256;
 
+/// **The most a tool answer gains before the model reads it**, in the bytes
+/// a JSON string spells it in: the harness sets its own words before a
+/// refusal, an error and a kill's partial (`weaver-harness-Spec` section 6),
+/// and none before a result. The gate leaves this room out of the answer
+/// bound for those three (`weaver-gate-Spec` section 8), so the bound holds
+/// what the model is given and not only what the gate sent. The harness's
+/// suite holds the number to the words.
+pub const TOOL_ANSWER_LEAD: usize = 100;
+
 /// Client content as a refusal reason quotes it: whole when it is at most
 /// [`ECHO_BOUND`] octets, and otherwise its longest prefix within the bound
 /// that ends on a character boundary, followed by a marker naming the

@@ -1548,6 +1548,7 @@ fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::RunnerGrant {
         clock_max_seconds: seconds,
         code_bytes: 1_048_576,
         file_bytes: 8_388_608,
+        answer_bytes: 16_384,
     }
 }
 
@@ -1596,6 +1597,30 @@ fn an_elected_runner_tool_crosses_with_no_shell_granted() {
         "{}",
         judged.completed
     );
+}
+
+/// The least number a declaration may give `tool-answer-bytes`.
+const LEAST_ANSWER: usize = weaver_types::TOOL_ANSWER_BYTES.1 as usize;
+
+/// **This crate's own refusal is under the least answer bound**
+/// (`weaver-harness-Spec` section 6, the operator's approval of 2026-12-25):
+/// a name past the echo bound, of plain and of escaped characters, refused
+/// with every tool elected, which is the longest text the crate refuses a
+/// call in. Nothing here is cut, so the words themselves must fit.
+///
+/// Perturbation: quote the name whole, and it passes the number.
+#[test]
+fn a_refusal_of_the_harnesss_own_is_under_the_least_answer_bound() {
+    let grant = runner_grant(&["run_python", "write_file"], 240);
+    for unit in ["n", "\u{1}", "\"", "\u{4e2d}"] {
+        let judged = a_judged_call(
+            crate::tools::GrantedTools::of(true, Some(&grant)),
+            &unit.repeat(2_000),
+            "{}",
+        );
+        judged.refused_in_the_harness(&["sh, run_python, write_file", "nothing ran"]);
+        assert!(judged.result.len() < LEAST_ANSWER, "{}", judged.result);
+    }
 }
 
 /// **Each call is sent on its own tool's clock** (`weaver-harness-Spec`
@@ -1693,6 +1718,7 @@ fn a_call_too_large_for_one_message_is_refused_before_it_is_sent() {
     let over = code_filling(bound + 1);
     let judged = a_judged_call(granted, "run_python", &over);
     judged.refused_in_the_harness(&["too large to send", "65536 bytes", "Send a smaller call"]);
+    assert!(judged.result.len() < LEAST_ANSWER, "{}", judged.result);
 }
 
 /// One decode-seam frame as the SPU sends it: whole where it fits one

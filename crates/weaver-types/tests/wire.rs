@@ -1041,6 +1041,7 @@ fn the_shell_grant_round_trips_and_is_absent_when_not_elected() {
     let grant = weaver_types::ShellGrant {
         binary: "/usr/local/libexec/weaver/busybox".into(),
         commands: "/run/weaver.run/a/commands".into(),
+        answer_bytes: 16_384,
     };
     let mut payload = sample_enter_payload();
     let json = serde_json::to_string(&payload).expect("serializes");
@@ -1072,6 +1073,45 @@ fn the_shell_grant_round_trips_and_is_absent_when_not_elected() {
     assert_eq!(back, granted);
 }
 
+/// **The shell's grant carries the answer bound, required and in range**
+/// (`weaver-types-Spec` section 2, the operator's approval of 2026-12-25): it
+/// parses at both ends of the range the declaration's key has, and refuses
+/// one past either end, `0`, `u64::MAX` and its absence. The grant stays
+/// closed to a member it does not name.
+///
+/// Perturbations: drop `deserialize_with` from the member, and the numbers
+/// out of range parse; give it a `#[serde(default)]`, and the grant without
+/// it parses with a bound of 0.
+#[test]
+fn a_shell_grant_carries_an_answer_bound_in_its_range() {
+    let parse = |answer: Option<u64>| {
+        let mut grant = serde_json::json!({
+            "binary": "/usr/local/libexec/weaver/busybox",
+            "commands": "/run/weaver.run/a/commands",
+        });
+        if let Some(answer) = answer {
+            grant["answer-bytes"] = answer.into();
+        }
+        serde_json::from_value::<weaver_types::ShellGrant>(grant)
+    };
+    for within in [1_024, 16_384, 61_440] {
+        let grant = parse(Some(within)).expect("a number in range parses");
+        assert_eq!(grant.answer_bytes, within);
+        let back = serde_json::to_value(&grant).expect("serializes");
+        assert_eq!(back["answer-bytes"], within);
+    }
+    for outside in [0, 1_023, 61_441, u64::MAX] {
+        let refused = parse(Some(outside)).expect_err("a number out of range refuses");
+        let named = format!("answer-bytes {outside}, outside 1024 to 61440");
+        assert!(refused.to_string().contains(&named), "{refused}");
+    }
+    let refused = parse(None).expect_err("a grant without the number refuses");
+    assert!(
+        refused.to_string().contains("missing field `answer-bytes`"),
+        "{refused}"
+    );
+}
+
 /// **The runner's grant crosses on the enter and the raise where elected, and
 /// is absent rather than null where not** (`weaver-types-Spec` sections 2 and
 /// 4.2), in kebab-case beside the shell's.
@@ -1094,6 +1134,7 @@ fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
         clock_max_seconds: 240,
         code_bytes: 1_048_576,
         file_bytes: 8_388_608,
+        answer_bytes: 16_384,
     };
     let mut payload = sample_enter_payload();
     let json = serde_json::to_string(&payload).expect("serializes");
@@ -1165,6 +1206,7 @@ fn whole_runner_grant() -> serde_json::Value {
         "clock-max-seconds": 240,
         "code-bytes": 1_048_576,
         "file-bytes": 8_388_608,
+        "answer-bytes": 16_384,
     })
 }
 
@@ -1217,6 +1259,7 @@ fn a_runner_grant_with_a_number_outside_its_range_refuses() {
         ("capture-bytes", 65_536, 16_777_216),
         ("code-bytes", 1_024, 4_194_304),
         ("file-bytes", 1_024, 12_582_912),
+        ("answer-bytes", 1_024, 61_440),
     ] {
         for within in [low, high] {
             let grant = parse(member, within).expect("an end of the range parses");
@@ -1289,6 +1332,7 @@ fn the_runner_grant_names_its_tools_in_shape() {
         clock_max_seconds: 240,
         code_bytes: 1_048_576,
         file_bytes: 8_388_608,
+        answer_bytes: 16_384,
     };
     let (run, write) = (weaver_types::RUN_PYTHON_TOOL, weaver_types::WRITE_FILE_TOOL);
     for names in [&[run][..], &[write], &[run, write], &[write, run]] {

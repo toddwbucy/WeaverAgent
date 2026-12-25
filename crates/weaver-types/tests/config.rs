@@ -1391,6 +1391,10 @@ fn a_created_agents_declaration_parses_with_every_tool_set() {
         assert_eq!(elected, set, "{line}");
         assert!(matches!(config.binding_kind, Some(BindingKind::Serving)));
         assert!(config.runner.is_none(), "the script writes no [runner]");
+        assert_eq!(
+            config.tool_answer_bytes, None,
+            "the script leaves tool-answer-bytes to its default"
+        );
     }
 }
 
@@ -1561,5 +1565,73 @@ fn a_runner_table_without_a_runner_tool_refuses() {
             + "\n[runner]\ncode-bytes = 2048\n";
         let config = parse(&source).unwrap_or_else(|err| panic!("{tool}: {err:?}"));
         assert_eq!(config.runner.and_then(|table| table.code_bytes), Some(2048));
+    }
+}
+
+/// A declaration electing `tools`, with `tool-answer-bytes` as given.
+fn answering(tools: &str, value: &str) -> String {
+    full_config().replace(
+        "tool-set = []",
+        &format!("tool-set = {tools}\ntool-answer-bytes = {value}"),
+    )
+}
+
+/// **`tool-answer-bytes` is one number for every elected tool**
+/// (`weaver-types-Spec` section 2, the operator's approval of 2026-12-25):
+/// absent it resolves to 16384, and it parses at both ends of its range and
+/// between, whichever tool is elected alone. The numbers here are the Spec's,
+/// written out, so a slip in `TOOL_ANSWER_BYTES` is caught.
+///
+/// Perturbations: change the default, and the absent case fails; exclude
+/// either end of the range, and that end's case refuses; refuse the key where
+/// no runner tool is elected, and the shell's cases refuse.
+#[test]
+fn the_answer_bound_parses_across_its_range_for_any_tool() {
+    for tools in [
+        "[\"sh\"]",
+        "[\"run_python\"]",
+        "[\"write_file\"]",
+        "[\"sh\", \"run_python\", \"write_file\"]",
+    ] {
+        let absent = parse(&full_config().replace("tool-set = []", &format!("tool-set = {tools}")))
+            .expect("parses");
+        assert_eq!(absent.tool_answer_bytes, None, "{tools}");
+        assert_eq!(absent.resolved_tool_answer_bytes(), 16_384, "{tools}");
+        for value in [1_024, 1_025, 16_384, 61_439, 61_440] {
+            let config = parse(&answering(tools, &value.to_string()))
+                .unwrap_or_else(|err| panic!("{tools} at {value}: {err:?}"));
+            assert_eq!(config.tool_answer_bytes, Some(value), "{tools}");
+            assert_eq!(config.resolved_tool_answer_bytes(), value, "{tools}");
+        }
+    }
+}
+
+/// **A value outside the range, or not an integer, refuses `BadValue` naming
+/// the key, and so does any value where no tool is elected**
+/// (`weaver-types-Spec` section 2).
+///
+/// Perturbations: drop the range check from `parse`, and the numbers out of
+/// range parse; drop the no-tool arm of `check_tool_set`, and the last cases
+/// parse.
+#[test]
+fn an_answer_bound_out_of_range_or_with_no_tool_refuses() {
+    let refused = |source: &str, case: &str| {
+        let err = parse(source).expect_err(case);
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{case}");
+        assert_eq!(
+            err.field,
+            Some(FieldName("tool-answer-bytes".into())),
+            "{case}"
+        );
+    };
+    for tools in ["[\"sh\"]", "[\"run_python\"]"] {
+        for value in ["1023", "61441", "0", "-1", "16384.0", "\"16384\"", "true"] {
+            refused(&answering(tools, value), &format!("{tools} at {value}"));
+        }
+    }
+    for value in ["1024", "16384", "61440"] {
+        refused(&answering("[]", value), &format!("no tool at {value}"));
+        let unset = answering("[]", value).replace("tool-set = []\n", "");
+        refused(&unset, &format!("no tool-set at {value}"));
     }
 }

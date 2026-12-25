@@ -7647,6 +7647,7 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
     let grant = weaver_types::ShellGrant {
         binary: "/usr/local/libexec/weaver/busybox".into(),
         commands: "/run/weaver.run/a/commands".into(),
+        answer_bytes: 16_384,
     };
     let runner_grant = |tools: &[&str]| weaver_types::RunnerGrant {
         tools: tools
@@ -7661,6 +7662,7 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
         clock_max_seconds: 240,
         code_bytes: 1_048_576,
         file_bytes: 8_388_608,
+        answer_bytes: 16_384,
     };
     let socket = PathBuf::from("/run/weaver.run/a/gate.sock");
     for (shell, runner, elected) in [
@@ -11267,6 +11269,7 @@ fn runner_grant() -> weaver_types::RunnerGrant {
         clock_max_seconds: 240,
         code_bytes: 1_048_576,
         file_bytes: 8_388_608,
+        answer_bytes: 16_384,
     }
 }
 

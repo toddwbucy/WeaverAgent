@@ -423,7 +423,7 @@ fn answers(out: &Drained, err: &Drained) -> String {
         "exit status: -2147483648",
         "exit status: killed by signal",
     ] {
-        let content = accounted(out, err, Some(account.to_string()));
+        let content = accounted(out, err, Some(account.to_string()), fit::ROOM);
         assert!(in_the_message(&content) <= fit::ROOM);
         assert!(
             content == account || content.ends_with(&format!("\n{account}")),
@@ -442,7 +442,7 @@ fn answers(out: &Drained, err: &Drained) -> String {
     assert_sends(&outcome);
     assert_delivers(outcome);
 
-    let content = accounted(out, err, None);
+    let content = accounted(out, err, None, fit::ROOM);
     assert!(in_the_message(&content) <= fit::ROOM);
     let outcome = ToolOutcome::Result {
         content: content.clone(),
@@ -491,11 +491,11 @@ fn an_answer_that_fits_is_the_two_streams_alone() {
     assert_eq!(answers(&out, &err), "done\n\nstderr: warned\n");
     assert_eq!(answers(&none, &none), "(no output)");
     assert_eq!(
-        accounted(&out, &err, Some("exit status: 7".to_string())),
+        accounted(&out, &err, Some("exit status: 7".to_string()), fit::ROOM),
         "done\n\nstderr: warned\n\nexit status: 7"
     );
     assert_eq!(
-        accounted(&none, &none, Some("exit status: 7".to_string())),
+        accounted(&none, &none, Some("exit status: 7".to_string()), fit::ROOM),
         "exit status: 7"
     );
     assert_eq!(joined(&none, &none, fit::ROOM), "");
@@ -729,7 +729,7 @@ fn the_worst_captures_answer_with_their_account_and_after_the_upgrade() {
     // The room is used: the frame's reserve is the only slack.
     assert!(in_the_message(&content) + 64 > fit::ROOM);
     let account = "exit status: killed by signal".to_string();
-    let content = accounted(&worst, &worst, Some(account));
+    let content = accounted(&worst, &worst, Some(account), fit::ROOM);
     assert!(in_the_message(&content) + 64 > fit::ROOM);
     assert!(in_the_message(&content) <= fit::ROOM);
 
@@ -759,4 +759,104 @@ fn the_worst_captures_answer_with_their_account_and_after_the_upgrade() {
             by: KillCause::FlowFailure,
         })
     );
+}
+
+// --- The answer held to the grant's number (the operator's approval of 2026-12-25) ---
+
+/// The numbers the grant's bound is watched at: both ends and the default.
+const NUMBERS: [u64; 3] = [1_024, 16_384, 61_440];
+
+/// The bytes the answer takes as the JSON string the number counts, with the
+/// longest words the harness may set before it where `led`.
+fn as_counted(text: &str, led: bool) -> usize {
+    in_the_message(text)
+        + 2
+        + if led {
+            weaver_types::TOOL_ANSWER_LEAD
+        } else {
+            0
+        }
+}
+
+/// **The model is given at most the grant's number of the shell's answer**
+/// (`weaver-gate-Spec` section 8): at both ends of the range and the default,
+/// for a result with no account and with the longest, and for a killed
+/// partial under the harness's own words, of stdout alone, stderr alone and
+/// both, over plain, escaped and multibyte text, the drain's cut said or not.
+/// A cut answer wastes under 64 bytes of it. Multibyte text is cut on a
+/// character, so no replacement stands in what was whole.
+///
+/// Perturbations: fit the answer to the message's room, and every number
+/// under it fails; leave the harness's words out of a partial's room, and the
+/// partials fail; cost a character its raw bytes, and the escaped rows fail.
+#[test]
+fn the_shells_answer_is_held_to_the_grants_number() {
+    let none = captured(b"", false);
+    for number in NUMBERS {
+        let rooms = fit::Rooms::of(number);
+        let number = usize::try_from(number).unwrap();
+        for unit in ["x", "\n", "\"", "\\", "\u{1}", "\u{e9}", "\u{1f600}"] {
+            let whole = unit.repeat(SHELL_OUTPUT_BOUND / unit.len());
+            for truncated in [false, true] {
+                let full = captured(whole.as_bytes(), truncated);
+                for (out, err) in [(&full, &none), (&none, &full), (&full, &full)] {
+                    let account = Some("exit status: killed by signal".to_string());
+                    let mut answered = vec![
+                        (accounted(out, err, None, rooms.result), false),
+                        (accounted(out, err, account, rooms.result), false),
+                        (joined(out, err, rooms.led), true),
+                    ];
+                    for (text, led) in answered.drain(..) {
+                        let counted = as_counted(&text, led);
+                        assert!(
+                            counted <= number,
+                            "{counted} of {number}: {unit:?} {truncated} {led}"
+                        );
+                        assert!(!text.contains('\u{fffd}'), "{unit:?} was split");
+                        if !text.contains(&whole) {
+                            assert!(
+                                counted + 64 > number,
+                                "{counted} of {number}: {unit:?} {truncated} {led}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A traceback's last line is kept at the least number**, beside a stdout
+/// that fills its half (`weaver-gate-Spec` section 8): in a result with its
+/// exit account and in a killed partial, stderr keeps at least its last 370
+/// rendered bytes whether or not the drain cut it too.
+///
+/// Perturbations: keep stderr's start, and the line is gone; give stdout the
+/// whole room, and it is too.
+#[test]
+fn a_tracebacks_last_line_is_kept_at_the_least_number() {
+    let last = "ValueError: could not convert string to float: 'seven'";
+    let frame = "  File \"/home/agent/solution.py\", line 7, in <module>\n";
+    let mut trace = frame.repeat(600);
+    trace.truncate(SHELL_OUTPUT_BOUND - last.len());
+    trace.push_str(last);
+    let rooms = fit::Rooms::LEAST;
+    for truncated in [false, true] {
+        let out = captured(&[b'o'; SHELL_OUTPUT_BOUND], truncated);
+        let err = captured(trace.as_bytes(), truncated);
+        for text in [
+            accounted(&out, &err, Some("exit status: 1".into()), rooms.result),
+            joined(&out, &err, rooms.led),
+        ] {
+            let (_, kept) = text.split_once("\nstderr: ").expect("stderr is shown");
+            let (kept, _) = kept
+                .split_once(last)
+                .unwrap_or_else(|| panic!("the last line is kept: {text}"));
+            assert!(
+                in_the_message(kept) + in_the_message(last) >= 370,
+                "{}: {text}",
+                in_the_message(kept) + last.len()
+            );
+        }
+    }
 }
