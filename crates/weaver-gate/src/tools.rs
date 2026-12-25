@@ -193,6 +193,7 @@ fn execute_answer_in(
         tools,
         shell,
         &mut containment_deadline,
+        fit::ROOM,
     )
     .or_else(|end| match end {
         ShellEnd::Channel(fault) => Err(Unanswered::Channel(fault)),
@@ -208,12 +209,15 @@ fn execute_answer_in(
     })
 }
 
+/// `room` is what the answer's text may take in its message, [`fit::ROOM`]
+/// for every call the gate serves.
 fn execute_inner(
     execution: &ToolExecution,
     supervision: Supervision<'_>,
     tools: &Tools,
     shell: &Shell,
     containment_deadline: &mut Option<std::time::Instant>,
+    room: usize,
 ) -> Result<ToolOutcome, ShellEnd> {
     // The runner's two names never reach here ([`execute`]), so a name
     // that is not the shell's is none of the three.
@@ -251,6 +255,7 @@ fn execute_inner(
         supervision,
         tools,
         containment_deadline,
+        room,
     ) {
         Ok(content) => Ok(ToolOutcome::Result { content }),
         Err(end) => Err(end),
@@ -292,7 +297,8 @@ impl ShellEnd {
 }
 
 /// Fork, supervise to the caller's clock, and account for the exit - every
-/// path one of the contract's contents, never a hung exchange.
+/// path one of the contract's contents, never a hung exchange. The output is
+/// cut to `room` and judged against it.
 fn run_in_home(
     command: &str,
     shell_program: &Shell,
@@ -300,6 +306,7 @@ fn run_in_home(
     mut supervision: Supervision<'_>,
     tools: &Tools,
     containment_deadline: &mut Option<std::time::Instant>,
+    room: usize,
 ) -> Result<String, ShellEnd> {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
@@ -435,9 +442,9 @@ fn run_in_home(
     })?;
     let (out, err) = drained?;
     if let Some(by) = killed_by {
-        return Err(killed_answer(joined(&out, &err, fit::ROOM), by));
+        return Err(killed_answer(joined(&out, &err, room), by, room));
     }
-    result_answer(accounted(&out, &err, exit_account(status)))
+    result_answer(accounted(&out, &err, exit_account(status), room), room)
 }
 
 /// Why a cut text is not answered: it is past the room all the same.
@@ -449,8 +456,8 @@ const CUT_PAST_ROOM: &str =
 /// judged all the same, as the runner's rebuilt object is: nothing leaves
 /// here that its message cannot carry, so a defect in the cut costs an
 /// output and never the channel.
-fn result_answer(content: String) -> Result<String, ShellEnd> {
-    if !fit::fits(&content) {
+fn result_answer(content: String, room: usize) -> Result<String, ShellEnd> {
+    if !fit::fits_in(&content, room) {
         return Err(ShellEnd::Errored {
             detail: CUT_PAST_ROOM.to_string(),
         });
@@ -462,8 +469,8 @@ fn result_answer(content: String) -> Result<String, ShellEnd> {
 /// ([`result_answer`]). The kill keeps its cause, which no other member of
 /// the record carries, and one line in the partial's place says the output
 /// was dropped, since an absent partial says there was none.
-fn killed_answer(partial: String, by: KillCause) -> ShellEnd {
-    let partial = if fit::fits(&partial) {
+fn killed_answer(partial: String, by: KillCause, room: usize) -> ShellEnd {
+    let partial = if fit::fits_in(&partial, room) {
         partial
     } else {
         format!("[{CUT_PAST_ROOM}]")
@@ -490,13 +497,13 @@ fn exit_account(status: std::process::ExitStatus) -> Option<String> {
 /// own. The account is metadata, so its room is taken from the message
 /// before the output is cut, and even a noisy command cannot lose its
 /// nonzero status.
-fn accounted(out: &Drained, err: &Drained, account: Option<String>) -> String {
+fn accounted(out: &Drained, err: &Drained, account: Option<String>, room: usize) -> String {
     // The account's line and the line feed before it, as the message
     // renders them.
     let held = account
         .as_ref()
         .map_or(0, |account| fit::cost('\n') + fit::rendered(account));
-    let mut output = joined(out, err, fit::ROOM - held);
+    let mut output = joined(out, err, room.saturating_sub(held));
     if let Some(account) = account {
         if !output.is_empty() {
             output.push('\n');

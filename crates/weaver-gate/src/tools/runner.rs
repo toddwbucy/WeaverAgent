@@ -21,7 +21,7 @@ use weaver_types::{
 };
 
 use super::cgroup::{self, Tools};
-use super::fit::{self, Kept};
+use super::fit::{self, Fitted, Kept};
 use super::{ContainmentSupervisor, ExecutionAnswer, ShellEnd, Supervision, Unanswered};
 
 /// **How long past the clock the gate waits for the answer**, or past the
@@ -690,8 +690,10 @@ pub(super) fn carried(line: &[u8], id: &str, sent: Option<&str>) -> Result<ToolO
     let word = || fields.value("word").is_some_and(|word| word.is_string());
     // The object as the exchange carries it. Only a `result` and a `killed`
     // hold streams, so only they can be cut.
-    let own =
-        |streams: bool| fitted(&fields, inner.get(), streams).map_err(|what| out_of_shape(&what));
+    let own = |streams: bool| match fitted(&fields, inner.get(), streams) {
+        Ok(object) => Ok(object.into_text()),
+        Err(what) => Err(out_of_shape(&what)),
+    };
     match kind.as_str() {
         "result" => Ok(ToolOutcome::Result {
             content: own(true)?,
@@ -739,9 +741,9 @@ pub(super) fn carried(line: &[u8], id: &str, sent: Option<&str>) -> Result<ToolO
 /// is never rebuilt. Where it does not, a `result` or a `killed` has its
 /// captured streams cut to fit ([`cut`]), and any other answer, which the
 /// contract bounds far below the message, is out of shape: a loss.
-fn fitted(fields: &Members, own: &str, streams: bool) -> Result<String, String> {
-    if fit::fits(own) {
-        return Ok(own.to_string());
+fn fitted(fields: &Members, own: &str, streams: bool) -> Result<Fitted, String> {
+    if let Some(whole) = Fitted::judged(own) {
+        return Ok(whole);
     }
     let past = |what: &str| {
         format!("it is past the message's bound of {MAX_ENVELOPE_BYTES} bytes, and {what}")
@@ -974,7 +976,7 @@ fn is_base64(text: &str) -> bool {
 /// what the runner read.
 ///
 /// The error is why the answer cannot be cut, for the loss's reason.
-fn cut(fields: &Members) -> Result<String, String> {
+fn cut(fields: &Members) -> Result<Fitted, String> {
     let stdout = Stream::read(fields, "stdout", "stdout_dropped", false)?;
     let stderr = Stream::read(fields, "stderr", "stderr_dropped", true)?;
     if stdout.is_none() && stderr.is_none() {
@@ -1016,11 +1018,8 @@ fn cut(fields: &Members) -> Result<String, String> {
     }
     let own = rebuilt(fields, &cut, before);
     // Held by the arithmetic above, and judged all the same: nothing leaves
-    // here that its message cannot carry.
-    if !fit::fits(&own) {
-        return Err("its cut does not fit either".to_string());
-    }
-    Ok(own)
+    // here that its message cannot carry, which the answer's type holds.
+    Fitted::judged(own).ok_or_else(|| "its cut does not fit either".to_string())
 }
 
 /// The object of `fields` as text, its members in their order, each value

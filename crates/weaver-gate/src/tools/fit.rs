@@ -72,7 +72,31 @@ pub(super) fn rendered(text: &str) -> usize {
 /// than the room in raw bytes cannot, since no character renders shorter
 /// than itself, so a very long one is refused without a walk.
 pub(super) fn fits(text: &str) -> bool {
-    text.len() <= ROOM && rendered(text) <= ROOM
+    fits_in(text, ROOM)
+}
+
+/// [`fits`] for a room its caller names.
+pub(super) fn fits_in(text: &str, room: usize) -> bool {
+    text.len() <= room && rendered(text) <= room
+}
+
+/// **A text judged to fit the message.** [`Fitted::judged`] is its one
+/// constructor, so a function that answers this type cannot hand on a text
+/// it did not judge: the runner's rebuilt object, whose cut no room makes
+/// pass, has its judgment held here by the compiler.
+#[derive(Debug)]
+pub(super) struct Fitted(String);
+
+impl Fitted {
+    /// `text` where it fits the room, and `None`, nothing copied, where not.
+    pub(super) fn judged(text: impl AsRef<str> + Into<String>) -> Option<Self> {
+        fits(text.as_ref()).then(|| Self(text.into()))
+    }
+
+    /// The text, for the answer's content.
+    pub(super) fn into_text(self) -> String {
+        self.0
+    }
 }
 
 /// What a cut keeps of one stream.
