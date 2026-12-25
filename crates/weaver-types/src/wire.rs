@@ -1655,8 +1655,12 @@ pub enum ResetReason {
 /// there the wrong pairing is refused (`EnterPayload::well_formed`). The grouping is
 /// representation rather than a term of its own: the vocabulary node stays
 /// `binding-kind` alone.
+///
+/// The serving case is the large one because it carries both tools' grants.
+/// One is built per load and none is held in number, so it is not boxed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
+#[allow(clippy::large_enum_variant)]
 pub enum EnterBinding {
     Serving {
         gate_instruction: crate::config::GateInstruction,
