@@ -1674,6 +1674,13 @@ pub enum EnterBinding {
         /// absent rather than null where it elects neither.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         runner: Option<crate::config::RunnerGrant>,
+        /// The most seconds one turn's tool calls may take together, the
+        /// declaration's `turn-tool-seconds` as admin resolves it
+        /// (`weaver-types-Spec` section 2). The harness alone reads it, so
+        /// it rides here and on neither grant, and it is present whatever
+        /// tools are elected. Required, and within the key's range.
+        #[serde(deserialize_with = "crate::config::bound_turn_tool_seconds")]
+        turn_tool_seconds: u64,
     },
     Diagnostic,
     /// **The run `seed` stands to enter a prompt**, on the operator's ruling

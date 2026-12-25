@@ -319,6 +319,7 @@ fn judge_config(
             gate_instruction,
             shell: None,
             runner: None,
+            turn_tool_seconds: config.resolved_turn_tool_seconds(),
         },
         (BindingKind::Diagnostic, None) => EnterBinding::Diagnostic,
         _ => {

@@ -77,6 +77,13 @@ pub struct AgentConfig {
     /// judged at the parse, and naming it with no tool elected refuses.
     #[serde(default)]
     pub tool_answer_bytes: Option<u64>,
+    /// **The most time one turn's tool calls may take together**, in seconds,
+    /// per `weaver-types-Spec` section 2. Absent, it is the default of
+    /// [`TURN_TOOL_SECONDS`], which
+    /// [`AgentConfig::resolved_turn_tool_seconds`] answers. Its range is
+    /// judged at the parse, and naming it with no tool elected refuses.
+    #[serde(default)]
+    pub turn_tool_seconds: Option<u64>,
     /// What this load is for, per `weaver-types-Spec` section 2 and
     /// `weaver-agent-PRD` section 6: absence means serving, the ruled
     /// meaning of the field's absence. Admin resolves the absence at
@@ -128,6 +135,13 @@ impl AgentConfig {
     /// [`TOOL_ANSWER_BYTES`]. Admin carries it on each tool's grant.
     pub fn resolved_tool_answer_bytes(&self) -> u64 {
         self.tool_answer_bytes.unwrap_or(TOOL_ANSWER_BYTES.0)
+    }
+
+    /// The turn's tool time in force, in seconds: the declared value, or the
+    /// default of [`TURN_TOOL_SECONDS`]. Admin carries it on the enter's
+    /// serving binding.
+    pub fn resolved_turn_tool_seconds(&self) -> u64 {
+        self.turn_tool_seconds.unwrap_or(TURN_TOOL_SECONDS.0)
     }
 }
 
@@ -665,6 +679,13 @@ pub const REGISTERED_TOOLS: [&str; 3] = [SHELL_TOOL, RUN_PYTHON_TOOL, WRITE_FILE
 /// parses read.
 pub const TOOL_ANSWER_BYTES: (u64, u64, u64) = (16_384, 1_024, 61_440);
 
+/// **`turn-tool-seconds`**, per `weaver-types-Spec` section 2, on the
+/// operator's approval of 2026-12-25: its default and its range, both ends
+/// inclusive, as (default, low, high). The default is under the shortest
+/// connector wait the consumer states for a whole turn, 240 s. The one source
+/// the declaration's parse, its resolution and the enter's parse read.
+pub const TURN_TOOL_SECONDS: (u64, u64, u64) = (180, 1, 3_600);
+
 /// **The `[runner]` table's keys**, per `weaver-types-Spec` section 2: each
 /// key's name as the operator spells it, its default and its range, both ends
 /// inclusive (`weaver-gate-runner-contract` section 4). The one source the
@@ -889,6 +910,22 @@ fn granted_answer_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D
     }
 }
 
+/// The serving binding's tool time for a turn, refused outside
+/// [`TURN_TOOL_SECONDS`], the range the declaration's own check reads.
+pub(crate) fn bound_turn_tool_seconds<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<u64, D::Error> {
+    let value = u64::deserialize(d)?;
+    let (_, low, high) = TURN_TOOL_SECONDS;
+    if (low..=high).contains(&value) {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom(format!(
+            "the serving binding carries turn_tool_seconds {value}, outside {low} to {high}"
+        )))
+    }
+}
+
 /// The runner's uid, refused where it is root's: admin refuses an account of
 /// uid 0 (`weaver-admin-Spec` section 9), and the gate trusts the peer whose
 /// uid this is.
@@ -992,7 +1029,7 @@ pub fn parse(source: &str) -> Result<AgentConfig, ConfigError> {
     check_provided_engine(source)?;
     check_lifecycle_bounds(source)?;
     check_runner_bounds(source)?;
-    check_tool_answer_bytes(source)?;
+    check_tool_bounds(source)?;
     check_turn_context(source)?;
     check_base_members(source)?;
     schema::check_state_schema(source)?;
@@ -1126,39 +1163,49 @@ fn check_tool_set(config: &AgentConfig) -> Result<(), ConfigError> {
             kind: ConfigErrorKind::BadValue,
         });
     }
-    // **`tool-answer-bytes` with no tool elected refuses** the same way: it
-    // bounds an answer nothing can give.
-    if config.tool_answer_bytes.is_some() && config.tool_set.is_empty() {
-        return Err(ConfigError {
-            field: Some(FieldName("tool-answer-bytes".to_string())),
-            kind: ConfigErrorKind::BadValue,
-        });
+    // **`tool-answer-bytes` and `turn-tool-seconds` with no tool elected
+    // refuse** the same way: each bounds what nothing can do.
+    for (key, named) in [
+        ("tool-answer-bytes", config.tool_answer_bytes.is_some()),
+        ("turn-tool-seconds", config.turn_tool_seconds.is_some()),
+    ] {
+        if named && config.tool_set.is_empty() {
+            return Err(ConfigError {
+                field: Some(FieldName(key.to_string())),
+                kind: ConfigErrorKind::BadValue,
+            });
+        }
     }
     Ok(())
 }
 
-/// **`tool-answer-bytes` within its range** (`weaver-types-Spec` section 2):
-/// a value that is not an integer, or one outside [`TOOL_ANSWER_BYTES`],
-/// refuses `BadValue` naming the key. Read off the raw table, as the
-/// `[runner]` keys are, so a negative value or a string is named by its key.
+/// **`tool-answer-bytes` and `turn-tool-seconds` within their ranges**
+/// (`weaver-types-Spec` section 2): a value that is not an integer, or one
+/// outside [`TOOL_ANSWER_BYTES`] or [`TURN_TOOL_SECONDS`], refuses `BadValue`
+/// naming the key. Read off the raw table, as the `[runner]` keys are, so a
+/// negative value or a string is named by its key.
 #[cfg(feature = "config")]
-fn check_tool_answer_bytes(source: &str) -> Result<(), ConfigError> {
+fn check_tool_bounds(source: &str) -> Result<(), ConfigError> {
     let Ok(table) = source.parse::<toml::Table>() else {
         return Ok(());
     };
-    let Some(value) = table.get("tool-answer-bytes") else {
-        return Ok(());
-    };
-    let (_, low, high) = TOOL_ANSWER_BYTES;
-    let within = value
-        .as_integer()
-        .and_then(|n| u64::try_from(n).ok())
-        .is_some_and(|n| (low..=high).contains(&n));
-    if !within {
-        return Err(ConfigError {
-            field: Some(FieldName("tool-answer-bytes".to_string())),
-            kind: ConfigErrorKind::BadValue,
-        });
+    for (key, (_, low, high)) in [
+        ("tool-answer-bytes", TOOL_ANSWER_BYTES),
+        ("turn-tool-seconds", TURN_TOOL_SECONDS),
+    ] {
+        let Some(value) = table.get(key) else {
+            continue;
+        };
+        let within = value
+            .as_integer()
+            .and_then(|n| u64::try_from(n).ok())
+            .is_some_and(|n| (low..=high).contains(&n));
+        if !within {
+            return Err(ConfigError {
+                field: Some(FieldName(key.to_string())),
+                kind: ConfigErrorKind::BadValue,
+            });
+        }
     }
     Ok(())
 }

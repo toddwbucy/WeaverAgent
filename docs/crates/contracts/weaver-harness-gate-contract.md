@@ -274,7 +274,11 @@ of 2026-12-24, `weaver-harness-Spec` section 6): 30 s for `sh`; the declared max
 `run_python`, 240 s by default (`weaver-gate-runner-contract` section 4), which the
 runner's grant carries to the harness as `clock_max_seconds`; and 30 s for `write_file`,
 or the declared maximum where that is lower. It stands until
-`state-management-spec-05`'s TOOL-CLOCK gives each tool a declared clock.
+`state-management-spec-05`'s TOOL-CLOCK gives each tool a declared clock. **The number
+is lowered to what is left of the turn's tool time** where that is less (the operator's
+approval of 2026-12-25): the calls of one turn share the declaration's
+`turn-tool-seconds`, 180 by default (`weaver-harness-Spec` section 6). The gate is told
+the one number and is not told which it is.
 
 **A call is one message, so a call past it is refused.** The execution opens with one
 message of this channel, at most 65,536 bytes (`MAX_ENVELOPE_BYTES`,
@@ -292,19 +296,23 @@ section 6). No exchange opens, the channel takes no fault, and the gate does not
 **The gate runs one call at a time, and other dialers wait while it runs.** The gate
 executes a call on the thread that serves its dialers, so a dialer of the gate's socket
 is neither accepted nor answered until the call ends: up to the caller's number plus the
-containment bound, which for `run_python` at the default is 240 s and 30 more. The
-harness serves one turn at a time, so a second dialer's turn waited on the turn in
-flight before this rule: what a long clock adds is the length of the wait, and that the
-gate accepts no dial during it.
+containment bound, which at the defaults is at most 180 s and 30 more. The harness
+serves one turn at a time, so a second dialer's turn waited on the turn in flight before
+this rule: what a long clock adds is the length of the wait, and that the gate accepts
+no dial during it.
 
 **What the consumer states of its own waits, as of 2026-12-24.** Weaver Web states that
 none of its connectors times out under 240 s, and that a person's turn page answers 202
 after 60 s by default while the turn goes on. These are the consumer's stated behaviour
-and no guarantee of this repository's. **One call at the default clock already lasts as
-long as the shortest of those connector waits**, before its containment bound and the
-model's own generations, and a turn may run several calls, so a turn that runs a program
-to its clock can outlast a connector that waits 240 s. A declaration's
-`clock-max-seconds` is the operator's to weigh against the consumer's waits.
+and no guarantee of this repository's. **The turn's tool time is set under the shortest
+of those connector waits**, which is for the whole turn: 180 s of tools leaves 60 s for
+the model's own generations. **The last call's ending comes out of the 60.** Its kill
+fires by 180 s and its answer may take the containment bound more, so in the worst case
+the tools take 210 s and leave 30. Where the gate cannot contain a call it may take
+twice the bound, and that turn is lost (section 5). Nothing here bounds the generations,
+so a slow model can still outlast a connector that waits 240 s. An operator who raises
+`turn-tool-seconds` weighs it against the consumer's waits, and one who wants a program
+to run past it raises `clock-max-seconds` as well.
 
 **Cancel the execution, on the operator's ruling of 2026-09-22.** Sent by
 the harness inside an open execution exchange, at the continue position the
@@ -359,8 +367,8 @@ being who speaks in the return:
   `refused` words (`weaver-gate-runner-contract` section 3) cross through the gate as
   it received them, as its `errored` words do. The harness speaks a `Refused` of its
   own, outside this seam, for a call
-  naming a tool the enter did not grant, or one too large for one message, either of
-  which opens no exchange (#29,
+  naming a tool the enter did not grant, one too large for one message, or one asked
+  with the turn's tool time used up, each of which opens no exchange (#29,
   `weaver-harness-Spec` section 6), and the record tells the two apart by the event's
   subsystem. The gate's: a name it does not hold, or the shell where the raise carried
   no grant for it (#29), or `run_python` or `write_file` where it carried no runner

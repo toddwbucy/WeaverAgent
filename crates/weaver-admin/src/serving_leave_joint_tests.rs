@@ -166,6 +166,7 @@ fn publish_seed(root: &Path, config: &ServiceConfig, payload: &EnterPayload) -> 
         spu_instruction: payload.spu_instruction.clone(),
         tool_set: vec![],
         tool_answer_bytes: None,
+        turn_tool_seconds: None,
         binding_kind: Some(weaver_types::BindingKind::Serving),
         gate_instruction: Some(gate_instruction.clone()),
         state_schema: None,
