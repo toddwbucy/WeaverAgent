@@ -2033,6 +2033,7 @@ pub enum LifecycleAnswer {
     GateAdopted { agent: String, agent_id: String, sha256: String },
     PromptSeeded { sha256: String, bytes: u64, save_point: String },
     StateSeeded { sha256: String, bytes: u64, save_point: String, entries: Vec<SeededEntry> },
+    StateInstalled { sha256: String, bytes: u64, save_point: String, save_point_sha256: String, entries: SeedEntries },
     PromptHeld { sha256: String, bytes: u64, save_point: String },
     NoPrompt,
     PromptUnkept { sha256: String, save_point: String },
@@ -2249,6 +2250,14 @@ binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
   `key`, the `sha256` of its value's spelling as the record holds it, and that
   spelling's `bytes`. No value crosses. At most 32 entries keep the answer within the
   64 KiB a verb's answer carries (`weaver-admin-Spec` section 4).
+- **`StateInstalled`** answers `install-state`'s series, on the operator's approval of
+  2026-12-24 (`weaver-admin-Spec` section 4.1): the prompt's `sha256` and byte count,
+  the save point its run published, `save_point_sha256`, the sha256 of the published
+  file's bytes, which `SavePoints` answers as that line's `sha256`, and `entries`, the
+  `SeedEntries` the harness reported at the leave, the sha256 of the entries' canonical
+  form and their `count`, at most 8192. It names no entry one by one, since a series'
+  entries pass what the 64 KiB hold, and it is the digest and the count the manifest
+  line carries. Its `kind` is `state_installed`.
 - **`PromptHeld`** answers `read-prompt` where the manifest's latest line holds a prompt
   whose copy is kept. It names the `sha256`, the byte count and the save point, and is
   followed on standard output by exactly `bytes` raw bytes after its line, as
@@ -2265,10 +2274,16 @@ binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
   carries no `prompt` member, which `PromptUnknown` tells apart for the latest line alone.
 - **`PromptRefused`** refuses `install-state`'s input before any lock. `cause` is `frame`,
   `digest` and `encoding` as `LoopRefused` names them, `identity`, a prompt whose
-  identity answer would pass the state seam's answer bound, or `entries`, a state-form
-  entry outside the write's grammar or bounds, a key named twice, more than 32 entries,
-  or an entry whose key names a table of the laid schema and whose rows break that
-  table's columns (`weaver-admin-Spec` section 4).
+  identity answer would pass the state seam's answer bound, `entries`, a state-form
+  entry outside the write's grammar or bounds, a key named twice, more than 32 entries
+  in one frame, or an entry whose key names a table of the laid schema and whose rows
+  break that table's columns (`weaver-admin-Spec` section 4), or `bound`, a series
+  whose bytes pass the agent's bound on an install (`weaver-admin-Spec` section 4.1).
+  A series' own faults, a frame out of its order or its count, are `frame`, and its
+  entries' digest or count disagreeing with its first line is `digest`. **`bound`
+  alone carries a sibling**, `bound`, the bound in force in bytes, as in
+  `{"kind":"prompt_refused","cause":"bound","bound":16777216}`, absent under every
+  other cause.
 - **`RestoreUnnamed`** refuses a `restore` whose standard input names no save point, or
   is out of its one-line shape.
 - **`ModelChecked`** answers `check-model`, on the operator's ruling of 2026-12-09: the
@@ -2486,7 +2501,7 @@ pub enum LifecycleRefusal {
     GateEnrolled,
     GateNotRequested,
     GateRefused { cause: GateCause, exit: Option<i32>, reason: Option<String> },
-    PromptRefused { cause: PromptInput },
+    PromptRefused { cause: PromptInput, bound: Option<u64> },
     RestoreUnnamed,
     ModelMismatch { check: ModelCheck, declared: String, found: String, path: String },
     ModelUnread { path: String, reason: String },
@@ -2526,6 +2541,7 @@ pub enum PromptInput {
     Encoding,
     Identity,
     Entries,
+    Bound,
 }
 
 pub enum LoopInput {
@@ -2981,7 +2997,8 @@ is retained for rollback, per `weaver-harness-Spec` sections 6 and 6.1.1. Of the
 `LoopInstalled`, `read-loop` `LoopLaid` where the loop asked for is laid, `NoLoop`
 where it is not, or `LoopsListed` where the list is asked, `remove-loop` `LoopRemoved`
 or `NoLoop`, `gate-request` `GateRequest`,
-`gate-adopt` `GateAdopted`, `install-state` `PromptSeeded` or `StateSeeded`, and its
+`gate-adopt` `GateAdopted`, `install-state` `PromptSeeded`, `StateSeeded` or
+`StateInstalled`, and its
 alias `seed` the same, `lay-schema` `SchemaLaid`, `read-prompt` `PromptHeld`,
 `NoPrompt`, `PromptUnkept` or `PromptUnknown`, `list-save-points` `SavePoints`, and
 `check-model` `ModelChecked`, per `weaver-admin-Spec` section 4. A before-load refusal

@@ -876,7 +876,25 @@ Admin judges the parts' order, their count and their keys before any lock (`weav
 lands a part's key only where the table is declared and the part is of that shape. The
 install is whole or not at all, a refused part refusing the run, which publishes no save
 point: the parts before it stand, each landed in its own transaction, and the member
-answers no later `snapshot` (section 3). **A row of a declared table is not found by
+answers no later `snapshot` (section 3). **An install in a series lands the same
+way**, on the operator's approval of 2026-12-24 (`weaver-admin-Spec` section 4.1): at
+most 8192 writes in one `Seeding` run, each in its own transaction, a table crossing
+in as many parts as the series holds. The member tells no frame from another and
+holds no bound on the count. **A part is then held twice**, as written in its write's
+`field` row, which the run's `read` answers, and as its rows in the table, so a
+library's table costs the store about twice its text before any index, and a save
+point's image holds both (`weaver-admin-Spec` section 4.1, the planning figures).
+**A part reaches a search index through its table's rows alone.** Over a table that
+carries a search index kept by triggers, a part lands by the same plain `INSERT` of each
+row, so the insert trigger writes the row's terms inside the part's own transaction, and
+a refused part rolls back its rows and their terms whole. A series deletes and updates
+no row: its run restores no save point, so a table installed again lands whole in an
+empty store, its index with it, and a key an earlier part landed refuses the part. A
+later act that removes or replaces a row in place does it by the plain `DELETE` or
+`UPDATE`, which the triggers follow in the same transaction. An install that ever stages
+its rows otherwise, past the triggers, names the index's rebuild before its save point
+is taken. **A
+row of a declared table is not found by
 `read`**, which answers from `event` and `field` by the write's key: a `read` of the
 table's name or of a part's key answers that entry's value as written, its rows whole,
 and a row's own key
@@ -1073,10 +1091,13 @@ by its two-character escape where JSON has one), and each table's rows in its ke
 order. A schema that declares none of the nine answers `{"answer":{"tables":{}}}`.
 **The answer is bounded at `TABLES_ANSWER_BOUND`, 262144 bytes of its value's
 spelling**, the bound of the one frame the nine are laid in
-(`weaver-admin-operator-contract` sections 8.16 and 8.18), and the member answers
+(`weaver-admin-operator-contract` sections 8.16 and 8.18, and for an install in a
+series its first frame, section 8.20), and the member answers
 `{"answer":{"tables":{"refused":"bound"}}}` where the rows pass it, which refuses the
 load. **No laid set passes it.** The nine tables hold only the rows of the last frame
-that laid them, Install state's or `install-tables`', since no append names one of them
+that laid them, Install state's, the first frame of its series or `install-tables`',
+since a series holds the nine in its first frame alone (`weaver-admin-Spec` section
+4.1), no append names one of them
 and no loop's write lands in a declared table (section 3). Each row answers in at most
 the bytes it took in that frame: a column the frame left absent or `null` is left out
 here, a `boolean` is one byte here and four or five there, an integer takes its compact
