@@ -2622,11 +2622,14 @@ say whether the model drew a special token inside a value, so a rebuild writes t
 as characters too.
 
 **A call the form cannot carry refuses `MalformedForFamily`**: a call in any role but
-the assistant's, arguments that are not one JSON object, a name the name rule refuses,
-a member given twice, a value holding `</parameter>` or `<parameter=`, and values whose
+the assistant's, arguments that are not one JSON object, a name the name rule refuses, a
+member given twice, a value holding `</parameter>` or `<parameter=`, and values whose
 call markers leave the rendered call anything but one span of section 5. Each would
 render a call the parse reads back as another call. Every call the parse recovers
-renders.
+renders. **A call marker in a value counts here though the tokenizer reads it as plain
+text**: the parse reads a marker by its spelling, per section 5, and the record holds
+the spelling alone. So a matched pair renders, as plain text, and one marker alone
+refuses.
 
 **A tool result renders as the template's user turn.** The turn is a `user` turn whose
 body holds, for each result, `<tool_response>`, a line feed, the result's content, a
