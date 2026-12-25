@@ -15090,8 +15090,8 @@ class RunnerTreeTests(unittest.TestCase):
     def test_a_dotdot_past_a_link_is_the_parent_of_the_folder_it_leads_to(self):
         """**A path leads where the kernel would lead it once the tree is
         placed**: a `..` after a link in the tree is the parent of the folder
-        the link leads to, in a slashed name, a search folder and a
-        glibc-hwcaps folder alike, so the tree's own file is found and the
+        the link leads to, in a slashed name, a search folder, a glibc-hwcaps
+        folder and an entry of the loader's cache alike, so the tree's own file is found and the
         file outside it that the path's text names is not. So is one after a
         link of this box, a path that leaves the tree and comes back, and one
         that comes to the tree by a link of the box or an absolute link of the
@@ -15147,6 +15147,9 @@ class RunnerTreeTests(unittest.TestCase):
                                      f"bin/python3.10 needs {interpreter['needed'][0]}, which does not resolve on this box")
                 else:
                     self.assertEqual(self.reads(staged, home, cache), wanted)
+        with self.subTest(case="a cache entry"):
+            entries = [("libtree.so", f"{host}/libtree.so"), ("x.so", f"{host}/t/../lib/x.so")]
+            self.assertEqual(self.reads(self.lay(inner, needed=["x.so"]), home, self.cache(entries)), tree)
 
     def test_a_dollar_that_begins_no_origin_refuses(self):
         """**No `$` token but `$ORIGIN` and `${ORIGIN}` passes**, in a needed
