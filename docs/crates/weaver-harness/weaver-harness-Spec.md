@@ -2307,6 +2307,47 @@ time and the bounds their schemas state, the floor's `GrantedTools` (`weaver-typ
 section 2.2), and the election, the clock sent and the schema's text are each read from
 it.
 
+**A turn's tool calls share one total, the declaration's `turn-tool-seconds`** (the
+operator's approval of 2026-12-25, `weaver-types-Spec` section 2), 180 seconds by
+default. The enter's serving binding carries it to this crate, which is the one that
+sends each call's clock, and no other party reads it.
+
+- **What counts** is the time from the send of a call's opening envelope to the receipt
+  of its answer, on the monotonic clock, summed over every call of the turn: every tool
+  round of every decode of the pass that holds the turn. The gate's own waits, a call
+  the gate or the runner refuses, and the containment time after a kill are inside it.
+  The model's generations, the loop's own time, and a call this crate refuses are not.
+  The sum is kept in the clock's own integer units and read as whole milliseconds.
+- **A call's clock is the lesser** of its own, by the table above, and what is left of
+  the turn's time. The gate adopts the number it is sent and kills by it, so this crate
+  runs no second clock.
+- **With less than 1 second left, a call is refused** and nothing crosses the gate. One
+  second is the least clock a declaration may give a program, so no call is sent on a
+  shorter one than an operator could have chosen: a call of a few milliseconds would be
+  spent on starting the program. The refusal is this crate's own
+  `Refused`: `tool.call.started`, then one `tool.call.completed` under the subsystem
+  `harness`, then the tool-result message. It says that the turn's tool time is used
+  up, that no further call runs in this turn, and that the model should answer with what
+  it has.
+- **The turn goes on.** A model that keeps calling is refused each time, at no cost but
+  its own generations, and the 32 rounds of a decode, the turn's token cap and the
+  context's capacity end it as they end any turn.
+- **A call killed at the turn's remainder reads apart from one killed at its own
+  clock.** The outcome is the same, `Killed { by: clock }`, and the tool-result message
+  says that the turn's total tool time ran out, where the other says that the command
+  ran past the clock. So the record says why without a new kind or member.
+- **A new turn starts whole.** The sum lives in the pass, which opens and closes with
+  its turn.
+- **The total is passed once at most, by the last call's ending.** That call is killed
+  when the number is reached, and its answer comes within the containment bound of
+  `weaver-harness-gate-contract` section 2, 30 seconds. A turn's answered calls
+  therefore take at most the number and 30 seconds.
+- **A leave is judged first.** A call asked after the leave was heard is closed
+  `Killed { by: unload }`, never refused for time, since it can run in a later turn.
+
+**No diagnostic or `Seeding` run has a tool time.** Neither raises a gate, so neither
+runs a tool, and their bindings do not carry the number.
+
 ```graph
 node: harness-tool-result-granted-not-minted
 kind: assertion
