@@ -129,6 +129,8 @@ impl Gemma4 {
     /// whose name did not come back, and the caller turns that into a reported
     /// fact rather than into text. The name and the brace are read before any
     /// call inside this one, per Spec section 5: past it they are that call's.
+    /// Arguments that hold an inner call end at a brace, or the inner call
+    /// stands after them and the span is refused.
     fn recover(fragment: &str) -> Result<(ToolName, String), String> {
         const CALL: &str = "call:";
         let own = super::before_an_inner_call(fragment, CALL_OPEN);
@@ -146,6 +148,9 @@ impl Gemma4 {
             None if own.len() < fragment.len() => return Err(super::INNER_CALL_FIRST.to_string()),
             None => "{}".to_string(),
         };
+        if own.len() < fragment.len() && !arguments.ends_with('}') {
+            return Err(super::INNER_CALL_OUTSIDE.to_string());
+        }
         Ok((ToolName(name), arguments))
     }
 

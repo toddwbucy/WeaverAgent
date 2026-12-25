@@ -75,7 +75,8 @@ impl GptOss {
     /// the arguments following the message marker. A fragment carrying no
     /// recipient is an attempted call whose name did not come back. Both are
     /// read before any call inside this one, per Spec section 5: past it they
-    /// are that call's.
+    /// are that call's. Arguments that hold an inner call are one JSON value,
+    /// or the inner call stands outside them and the span is refused.
     fn recover(fragment: &str) -> Result<(ToolName, String), String> {
         let own = super::before_an_inner_call(fragment, CALL_OPEN);
         let at = own
@@ -95,6 +96,11 @@ impl GptOss {
             None if own.len() < fragment.len() => return Err(super::INNER_CALL_FIRST.to_string()),
             None => "{}".to_string(),
         };
+        if own.len() < fragment.len()
+            && serde_json::from_str::<serde_json::Value>(&arguments).is_err()
+        {
+            return Err(super::INNER_CALL_OUTSIDE.to_string());
+        }
         Ok((ToolName(name), arguments))
     }
 }

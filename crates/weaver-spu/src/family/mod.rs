@@ -710,6 +710,10 @@ pub fn before_an_inner_call<'a>(fragment: &'a str, call_open: &str) -> &'a str {
 /// The detail of a recovery that met an inner call before the arguments.
 pub const INNER_CALL_FIRST: &str = "another call opens before the arguments";
 
+/// The detail of a recovery whose arguments hold an inner call and are not
+/// whole around it, so that the inner call may stand after them and not in them.
+pub const INNER_CALL_OUTSIDE: &str = "another call stands outside the arguments";
+
 /// A family's name, as the artifact header declares it.
 ///
 /// Held in the header's own spelling, which is what a refusal names. The

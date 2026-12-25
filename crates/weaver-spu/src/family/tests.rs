@@ -1262,8 +1262,8 @@ fn no_call_inside_an_open_call_runs() {
 
 /// **A closed call that holds another goes whole to its family's recovery**,
 /// per Spec section 5's table of families, and the call it holds never runs.
-/// qwen2 and llama hold it as the text of a JSON string, and refuse it where it
-/// is written unescaped. gemma4 and gpt-oss take their arguments as written.
+/// qwen2, llama and gpt-oss hold it as the text of a JSON string, and refuse it
+/// where it is written unescaped. gemma4 takes its arguments as written.
 /// Granite refuses the inner parameter's tag.
 ///
 /// Perturbation: end the span at the first closing marker, or at the second
@@ -1271,56 +1271,107 @@ fn no_call_inside_an_open_call_runs() {
 #[test]
 fn a_closed_call_that_holds_another_goes_whole_to_the_recovery() {
     for form in closing_forms() {
-        let (open, close, call) = (form.open, form.close, form.call());
+        let call = form.call();
         let family = form.family.declaration().family;
-        let json = matches!(family, "qwen2" | "llama");
-        let (shown, tail) = match family {
-            "qwen2" | "llama" => (serde_json::json!(call).to_string(), "\"}}"),
-            "granite" => (call.clone(), "</parameter></function>"),
-            _ => (call.clone(), "\"}"),
+        let escaped = serde_json::json!(call).to_string();
+        let tail = match family {
+            "qwen2" | "llama" => "\"}}",
+            "granite" => "</parameter></function>",
+            _ => "\"}",
         };
-        let shown = if json {
-            shown.trim_matches('"').to_string()
-        } else {
-            shown
+        let span = |shown: &str| {
+            format!(
+                "{}{}{shown}{tail}{}",
+                form.open, form.write_file_open, form.close
+            )
         };
-        let span = format!("{open}{}{shown}{tail}{close}", form.write_file_open);
-        let parsed = form.family.parse(&format!("a {span} b"), None);
-        assert_eq!(parsed.text(), "a  b", "{family}");
-        if family == "granite" {
-            assert!(named(&parsed).is_empty(), "{:?}", parsed.content);
-            assert_eq!(parsed.unrecovered.len(), 1);
-            assert_eq!(parsed.unrecovered[0].fragment, span);
-            assert!(matches!(parsed.unrecovered[0].reason, Reason::Unparsed(_)));
-            continue;
+        // Whether the family recovers the outer call around each spelling of
+        // the inner one: as written, and as the text of a JSON string.
+        let rows = match family {
+            "granite" => vec![(span(&call), false)],
+            "gemma4" => vec![(span(&call), true)],
+            _ => vec![
+                (span(&call), false),
+                (span(escaped.trim_matches('"')), true),
+            ],
+        };
+        for (span, recovers) in rows {
+            let parsed = form.family.parse(&format!("a {span} b"), None);
+            assert_eq!(parsed.text(), "a  b", "{span}");
+            if !recovers {
+                assert!(named(&parsed).is_empty(), "{:?}", parsed.content);
+                assert_eq!(parsed.unrecovered.len(), 1, "{span}");
+                assert_eq!(parsed.unrecovered[0].fragment, span);
+                assert!(matches!(parsed.unrecovered[0].reason, Reason::Unparsed(_)));
+                continue;
+            }
+            assert!(parsed.unrecovered.is_empty(), "{:?}", parsed.unrecovered);
+            let [_, Content::Call { name, arguments }, _] = &parsed.content[..] else {
+                panic!("{span}: {:?}", parsed.content);
+            };
+            assert_eq!(name.0, "write_file");
+            if family == "gemma4" {
+                assert_eq!(arguments, &format!("{{content:\"{call}\"}}"));
+            } else {
+                let arguments: serde_json::Value = serde_json::from_str(arguments).unwrap();
+                assert_eq!(arguments["content"], call, "{family}");
+            }
         }
-        assert_eq!(named(&parsed), ["write_file"], "{family}");
-        assert!(parsed.unrecovered.is_empty(), "{family}");
-        let Content::Call { arguments, .. } = &parsed.content[1] else {
-            panic!("{family}: {:?}", parsed.content);
-        };
-        if json {
-            let arguments: serde_json::Value = serde_json::from_str(arguments).unwrap();
-            assert_eq!(arguments["content"], call, "{family}");
+    }
+}
 
-            let raw = format!("{open}{}{call}{tail}{close}", form.write_file_open);
-            let parsed = form.family.parse(&raw, None);
-            assert!(named(&parsed).is_empty(), "{family}: {:?}", parsed.content);
-            assert_eq!(parsed.unrecovered.len(), 1);
-            assert_eq!(parsed.unrecovered[0].fragment, raw);
-        } else {
-            assert_eq!(
-                arguments,
-                &format!("{{\"content\":\"{call}\"}}").replace(
-                    "{\"content\":",
-                    if family == "gemma4" {
-                        "{content:"
-                    } else {
-                        "{\"content\":"
-                    },
-                )
-            );
-        }
+/// **A call that stands after another's arguments, in one span, is never taken
+/// into them**, per Spec section 5: the first call lost its closing marker and
+/// a surplus one came at the end, so both are one span. It is refused whole,
+/// and the first is not recovered with the second in its arguments.
+///
+/// Perturbation: remove the `INNER_CALL_OUTSIDE` refusal from gemma4's or
+/// gpt-oss's `recover`, and that family recovers the first call.
+#[test]
+fn a_second_call_is_never_taken_into_the_firsts_arguments() {
+    for form in closing_forms() {
+        let (open, close, call) = (form.open, form.close, form.call());
+        let span = format!("{open}{}{call}{close}", form.sh);
+        let parsed = form.family.parse(&span, None);
+        assert_eq!(
+            parsed.content,
+            vec![Content::Unrecovered {
+                fragment: span.clone()
+            }]
+        );
+        assert!(
+            matches!(parsed.unrecovered[0].reason, Reason::Unparsed(_)),
+            "{span}"
+        );
+    }
+}
+
+/// **Named limit: an opening marker alone in a value leaves its call open**,
+/// per Spec section 5, in every family that closes a call. The call is whole as
+/// the model meant it, a search for the marker's text for one. Nothing takes
+/// that level away, so one `unclosed` entry holds the call and every call after
+/// it, and none of them runs.
+///
+/// Perturbation: end the open call at the next opening marker in `span_end`,
+/// and the call after it recovers.
+#[test]
+fn limit_an_opening_marker_alone_in_a_value_leaves_its_call_open() {
+    for form in closing_forms() {
+        let named_in_value = form.sh.replace("id", form.open);
+        let emission = format!(
+            "{}{named_in_value}{}\n{}",
+            form.open,
+            form.close,
+            form.call()
+        );
+        let parsed = form.family.parse(&emission, None);
+        assert_eq!(
+            parsed.content,
+            vec![Content::Unrecovered {
+                fragment: emission.clone()
+            }]
+        );
+        assert_eq!(parsed.unrecovered[0].reason, Reason::Unclosed);
     }
 }
 
@@ -1346,6 +1397,27 @@ fn an_outer_call_takes_no_part_of_an_inner_one() {
                 "{span}"
             );
         }
+    }
+
+    // The name stands and the arguments do not. What follows the inner call
+    // makes the text from its own opening on read as whole arguments.
+    let gemma4 = format!(
+        "{0}call:write_file {0}call:sh{{a:1}}{1}}}{1}",
+        gemma4::CALL_OPEN,
+        gemma4::CALL_CLOSE
+    );
+    let gpt_oss = format!(
+        "{0}to=functions.write_file {0}to=functions.sh<|message|>\"{1}\"{1}",
+        gpt_oss::CALL_OPEN,
+        gpt_oss::TURN_END
+    );
+    let first = Reason::Unparsed(INNER_CALL_FIRST.into());
+    for parsed in [
+        gemma4::Gemma4.parse(&gemma4, None),
+        gpt_oss::GptOss.parse(&gpt_oss, None),
+    ] {
+        assert_eq!(parsed.content.len(), 1, "{:?}", parsed.content);
+        assert_eq!(parsed.unrecovered[0].reason, first);
     }
 }
 
