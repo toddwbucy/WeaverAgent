@@ -674,6 +674,7 @@ impl ReplayPorts<'_, '_> {
         &mut self,
         turn: &TurnKey,
         rendered: String,
+        input_tokens: Vec<u32>,
         path: Vec<u32>,
         sampling: weaver_types::Sampling,
     ) -> Result<Option<weaver_types::Generation>, TurnError> {
@@ -681,6 +682,7 @@ impl ReplayPorts<'_, '_> {
         if !self.send(&TokenDirective::ReFeed {
             turn: turn.clone(),
             rendered,
+            input_tokens,
             path,
             sampling,
             scale: None,
@@ -1005,10 +1007,11 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
         &mut self,
         turn: &TurnKey,
         rendered: String,
+        input_tokens: Vec<u32>,
         path: Vec<u32>,
         sampling: weaver_types::Sampling,
     ) -> Result<Option<weaver_types::Generation>, TurnError> {
-        let result = self.refeed_inner(turn, rendered, path, sampling);
+        let result = self.refeed_inner(turn, rendered, input_tokens, path, sampling);
         if matches!(result, Err(TurnError::ChannelLost)) {
             self.failed = true;
             let control = self.management.replay.as_mut().unwrap();

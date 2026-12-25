@@ -1,14 +1,14 @@
 # Handoff: building WeaverTools_v4, one crate at a time
 
-**Version:** v0.1, 2026-09-12. Written from the thinkpad seat for the HADES
-seat on olympus, against the overnight recovery handoff of the same date.
+**Version:** v0.1, 2026-09-12. Written from the development laptop seat for the HADES
+seat on the hypervisor, against the overnight recovery handoff of the same date.
 
 **Base:** `WeaverTools` at `eebecf1`, the merge of PR #563. The Handoff Format
 section 2 wants the commit rather than the pull request - it is the one
 mechanical fact in a batch that cannot be reconstructed from the documents -
 and the first form of this line named a pull request and no commit.
 
-**Re-measured 2026-09-13 against `eebecf1`**, after the olympus review of PR
+**Re-measured 2026-09-13 against `eebecf1`**, after the hypervisor review of PR
 #562 and after every archive directory left the tree. The figures below moved
 because the corpus did. Each says whether it is measured or estimated.
 
@@ -128,7 +128,7 @@ declaration. No chunk boundary falls inside a fence.
 ## 4. The files done by hand
 
 **Ten, measured at `eebecf1`.** The test is `TARGET` and not `CEILING`, on
-the olympus review of 2026-09-13: testing at the ceiling applied the headroom
+the hypervisor review of 2026-09-13: testing at the ceiling applied the headroom
 to the pieces of a file already held and never to the decision about which
 files to hold, so a file sitting inside the ratio's own error was left to the
 embedder. That is the file the headroom exists for.
@@ -302,7 +302,7 @@ roadmap and the corpus settled independently before anyone reached this.
 
 ## 7. The reconciliation owed before the first ingest
 
-**Every denominator here is decomposed**, on the olympus review of
+**Every denominator here is decomposed**, on the hypervisor review of
 2026-09-13. The first form of this section mixed archive-inclusive and
 archive-exclusive counts across three paragraphs and reached "the document
 half reconciles exactly" through the mixing. At `eebecf1` no archive stands in

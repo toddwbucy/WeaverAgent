@@ -3,30 +3,22 @@ use super::*;
 /// The sharded forward against the stock forward, both halves on one
 /// device: isolates the sharding arithmetic from every cross-device
 /// question. Skipped where the workshop lacks the artifact or a device.
-/// The fixture, by the same variable the device suite reads: unset and
-/// absent skips, named and absent fails.
+/// The fixture, by the same variable the device suite reads: unset skips,
+/// named and absent fails.
 fn fixture_dir() -> Option<std::path::PathBuf> {
-    match std::env::var_os("WEAVER_ARTIFACT_QWEN25_SAFETENSORS") {
-        Some(named) => {
-            let path = std::path::PathBuf::from(named);
-            assert!(
-                path.is_dir(),
-                "WEAVER_ARTIFACT_QWEN25_SAFETENSORS names {}, which is not a directory",
-                path.display()
-            );
-            Some(path)
-        }
-        None => {
-            let path = std::path::PathBuf::from("/bulk-store/models/Qwen--Qwen2.5-0.5B-Instruct");
-            path.is_dir().then_some(path)
-        }
-    }
+    let path = std::path::PathBuf::from(std::env::var_os("WEAVER_ARTIFACT_QWEN25_SAFETENSORS")?);
+    assert!(
+        path.is_dir(),
+        "WEAVER_ARTIFACT_QWEN25_SAFETENSORS names {}, which is not a directory",
+        path.display()
+    );
+    Some(path)
 }
 
 #[test]
 fn the_halves_recompose_the_whole() {
     let Some(dir) = fixture_dir() else {
-        eprintln!("SKIP: no artifact");
+        eprintln!("SKIP: WEAVER_ARTIFACT_QWEN25_SAFETENSORS names no artifact");
         return;
     };
     let dir = dir.as_path();

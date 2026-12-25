@@ -57,6 +57,8 @@ fn existing_config(root: &Path, agent: String) -> ServiceConfig {
         headroom_bytes: None,
         library_path: None,
         shell_binary: None,
+        runner_binary: None,
+        runner_interpreter: None,
         load_bound: Duration::from_secs(30),
         models_root: Ok(None),
         territory_fd: Some(save_points::open_directory(&territory).unwrap()),
@@ -163,6 +165,8 @@ fn publish_seed(root: &Path, config: &ServiceConfig, payload: &EnterPayload) -> 
         session: payload.session.clone(),
         spu_instruction: payload.spu_instruction.clone(),
         tool_set: vec![],
+        tool_answer_bytes: None,
+        turn_tool_seconds: None,
         binding_kind: Some(weaver_types::BindingKind::Serving),
         gate_instruction: Some(gate_instruction.clone()),
         state_schema: None,
@@ -172,6 +176,7 @@ fn publish_seed(root: &Path, config: &ServiceConfig, payload: &EnterPayload) -> 
             wind_down_bound: payload.wind_down_bound,
         }),
         turn_context: None,
+        runner: None,
     };
     let bound = crate::save_points::serving::declaration::render_fixture(&agent, state_management);
     let draft_text = bound

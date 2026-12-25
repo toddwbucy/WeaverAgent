@@ -24,7 +24,7 @@
 //! **It also makes PAIR-5's non-member check**: with the model loaded, the
 //! driver's process table lists this process on the binding's devices and on
 //! no other. Read through `nvidia-smi`, which ignores the process mask and
-//! sees every device, so a box with a device outside the binding (olympus
+//! sees every device, so a box with a device outside the binding (the hypervisor
 //! holds three) shows a context the mask failed to keep out.
 #![cfg(all(feature = "cuda", feature = "gguf"))]
 

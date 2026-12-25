@@ -63,7 +63,7 @@ The focused instruments exercise:
   recall ticket, and malformed responses retained without Release or recall.
 - Identical recall source traversal when only the digest or turn changes.
 
-Author gates on Olympus used the pinned toolchain, --locked and private target
+Author gates on the hypervisor used the pinned toolchain, --locked and private target
 /tmp/weaver-146-plan-summary-carrier-target. Focused instruments passed. Full
 suites passed: harness 1,463 with 18 inherited ignores, state 216 with eight
 inherited ignores, types 134 default and 189 with config, and trace 160.
@@ -76,7 +76,7 @@ author results do not establish production qualification.
 
 Gate logs, both initial fixture failures, the inherited pressure failure and its
 reruns, mutation recipes/results and exact source hashes are deposited under
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/plan-summary-carrier-b26420e5/.
+store/weaver-testing/state-management-146-olympus-2026-10-22/plan-summary-carrier-b26420e5/.
 The digest derivation decodes one held input context; it does not treat that
 input's byte length as the encoded-result limit. The additional transient typed
 context allocation belongs in eventual production memory measurement.

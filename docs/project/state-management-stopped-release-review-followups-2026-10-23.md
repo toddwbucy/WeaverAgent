@@ -75,6 +75,6 @@ Leave bound, then settles before that same shutdown original records. The final
 joined evidence is recorded in state-management-release-repair-review-followups-2026-10-23.md.
 
 Original #265 source and evidence remain at
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/stopped-release-admission-285ab7fb/.
+store/weaver-testing/state-management-146-olympus-2026-10-22/stopped-release-admission-285ab7fb/.
 
 [grade]: https://github.com/toddwbucy/WeaverAgent/pull/265#pullrequestreview-5624154624

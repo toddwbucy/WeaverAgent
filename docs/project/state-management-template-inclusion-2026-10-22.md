@@ -70,7 +70,7 @@ allow(dead_code) applies to its module declaration until the real compiler consu
 this internal algorithm. It is not registered as an admission adapter. All offered
 API items are pub(super), and the Dfa fields remain private.
 
-Olympus validation used /tmp/weaver-146-template-inclusion-target with the pinned
+The hypervisor validation used /tmp/weaver-146-template-inclusion-target with the pinned
 toolchain and cuda,gguf enabled. All twelve focused tests and 311 full SPU tests
 passed, with no ignored tests reported. Strict all-target SPU lint, formatting
 and the lock gate passed. The full suite retains its existing environment-based

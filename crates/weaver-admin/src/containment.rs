@@ -60,6 +60,57 @@ pub const DIRECTORY_MODE: u32 = 0o755;
 pub const LAYOUT_DEEPEST_FIRST: [&str; 4] =
     ["worker/run", "worker/tools", "worker", "constituents"];
 
+/// **The runner's cgroup, deepest first** (6.1), made beside `worker/` where
+/// the runner is elected and removed with the rest where it stands.
+pub const RUNNER_DEEPEST_FIRST: [&str; 3] = ["runner/request", "runner/serve", "runner"];
+
+/// The runner's cgroup beneath the agent's, and the leaf it serves from,
+/// which the run end's signal reads (6.1, the runner's signal).
+pub const RUNNER: &str = "runner";
+pub const RUNNER_SERVE: &str = "serve";
+
+/// The three `cgroup.procs` the runner's account owns (6.1): the one write
+/// the kernel needs to move a child from `serve/` into `request/`.
+pub const RUNNER_PROCS: [&str; 3] = [
+    "runner/cgroup.procs",
+    "runner/serve/cgroup.procs",
+    "runner/request/cgroup.procs",
+];
+
+/// `request/cgroup.kill`: the runner's account's, grouped to the agent's
+/// group, so the runner and the gate each end a request (6.1).
+pub const REQUEST_KILL: (&str, u32) = ("runner/request/cgroup.kill", 0o660);
+
+/// `runner/cgroup.kill`: root's, grouped to the agent's group, so the gate
+/// ends the runner whole and the runner's account cannot (6.1).
+pub const RUNNER_KILL: (&str, u32) = ("runner/cgroup.kill", 0o620);
+
+/// **Who the layout's delegated files go to** (6.1): the agent's account,
+/// and the runner's where the runner is elected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Owners {
+    pub uid: u32,
+    pub gid: u32,
+    pub runner: Option<RunnerOwner>,
+}
+
+/// The runner's account: its uid and its own group.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RunnerOwner {
+    pub uid: u32,
+    pub gid: u32,
+}
+
+impl From<(u32, u32)> for Owners {
+    fn from((uid, gid): (u32, u32)) -> Self {
+        Owners {
+            uid,
+            gid,
+            runner: None,
+        }
+    }
+}
+
 /// The three files delegated to the agent's account (6.1, C3).
 pub const DELEGATED_FILES: [&str; 3] = [
     "worker/cgroup.procs",
@@ -485,6 +536,18 @@ impl Cgroup {
         )
     }
 
+    /// **Sets one interface file's mode**, opened beneath the descriptor for
+    /// write with no link followed and set by `fchmod` on that descriptor.
+    pub fn chmod_file(&self, name: &str, mode: u32) -> nix::Result<()> {
+        let fd = openat(
+            self.dir.as_fd(),
+            name,
+            OFlag::O_WRONLY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
+            Mode::empty(),
+        )?;
+        fchmod(fd.as_fd(), Mode::from_bits_truncate(mode))
+    }
+
     /// Writes an interface file, opened beneath the descriptor.
     fn write_file(&self, name: &str, bytes: &[u8]) -> std::io::Result<()> {
         let fd = openat(
@@ -637,6 +700,29 @@ impl Cgroup {
                 signal_pinned(pid, &cgroup.relative);
             }
         }
+    }
+
+    /// **The runner's signal's target** (6.1, the runner's signal): each pid
+    /// this cgroup's `cgroup.procs` lists is pinned by a pidfd, the listing
+    /// is read again, and `signal` goes through the pidfd to each pinned pid
+    /// still listed. A pid gone before its pin or its second reading is
+    /// skipped, as is a listing that does not read. Answers the pids
+    /// signalled.
+    pub fn signal_listed(&self, signal: i32) -> Vec<i32> {
+        let pinned: Vec<(i32, OwnedFd)> = self
+            .procs()
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|pid| crate::start::pidfd_open(pid).map(|pidfd| (pid, pidfd)))
+            .collect();
+        let listed = self.procs().unwrap_or_default();
+        pinned
+            .into_iter()
+            .filter(|(pid, pidfd)| {
+                listed.contains(pid) && crate::start::pidfd_signal(pidfd, signal)
+            })
+            .map(|(pid, _)| pid)
+            .collect()
     }
 
     /// **The fallback step** (6.1, the run end's): passes repeated within
@@ -832,7 +918,7 @@ fn xattr_reads_one(fd: BorrowedFd<'_>, name: &str) -> bool {
 /// **Removes the agent's cgroup, deepest first**, `ENOENT` read as removed.
 /// Answers the first other failure.
 pub fn remove_layout(parent: &Cgroup, name: &str) -> nix::Result<()> {
-    for inner in LAYOUT_DEEPEST_FIRST {
+    for inner in RUNNER_DEEPEST_FIRST.into_iter().chain(LAYOUT_DEEPEST_FIRST) {
         let path = format!("{name}/{inner}");
         match unlinkat(parent.fd(), path.as_str(), UnlinkatFlags::RemoveDir) {
             Ok(()) | Err(Errno::ENOENT) => {}
@@ -847,9 +933,14 @@ pub fn remove_layout(parent: &Cgroup, name: &str) -> nix::Result<()> {
 
 /// **Makes the layout beneath the agent's cgroup** (6.1): `constituents/`,
 /// `worker/`, `worker/run/`, `worker/tools/`, each `0755` by `fchmod`, and the
-/// three delegated files set to the agent's account. Answers the step that
-/// failed, for `made_judgment`.
-pub fn make_layout(agent: &Cgroup, uid: u32, gid: u32) -> Result<(), MadeStep> {
+/// three delegated files set to the agent's account; and, where the runner
+/// is elected, `runner/`, `runner/serve/` and `runner/request/`, the three
+/// `cgroup.procs` the runner's, `request/cgroup.kill` the runner's grouped
+/// to the agent's group at `0660`, and `runner/cgroup.kill` root's grouped
+/// to the agent's group at `0620`. Answers the step that failed, for
+/// `made_judgment`.
+pub fn make_layout(agent: &Cgroup, owners: impl Into<Owners>) -> Result<(), MadeStep> {
+    let Owners { uid, gid, runner } = owners.into();
     let failed = |error: MakeChildError| match error {
         MakeChildError::Mkdir(_) | MakeChildError::NotRoots => MadeStep::LayoutMade(false),
         MakeChildError::Mode(_) => MadeStep::ModesSet(false),
@@ -861,6 +952,27 @@ pub fn make_layout(agent: &Cgroup, uid: u32, gid: u32) -> Result<(), MadeStep> {
     for file in DELEGATED_FILES {
         if agent.chown_file(file, uid, gid).is_err() {
             return Err(MadeStep::OwnersSet(false));
+        }
+    }
+    if let Some(runner) = runner {
+        let cgroup = agent.make_child(RUNNER).map_err(failed)?;
+        cgroup.make_child(RUNNER_SERVE).map_err(failed)?;
+        cgroup.make_child("request").map_err(failed)?;
+        let root = nix::unistd::geteuid().as_raw();
+        let given = RUNNER_PROCS
+            .iter()
+            .map(|file| (*file, runner.uid, runner.gid, None))
+            .chain([
+                (REQUEST_KILL.0, runner.uid, gid, Some(REQUEST_KILL.1)),
+                (RUNNER_KILL.0, root, gid, Some(RUNNER_KILL.1)),
+            ]);
+        for (file, owner, group, mode) in given {
+            let set = agent
+                .chown_file(file, owner, group)
+                .and_then(|()| mode.map_or(Ok(()), |mode| agent.chmod_file(file, mode)));
+            if set.is_err() {
+                return Err(MadeStep::OwnersSet(false));
+            }
         }
     }
     Ok(())

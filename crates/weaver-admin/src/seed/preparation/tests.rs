@@ -130,6 +130,8 @@ pub(crate) fn fixture_with_member(member: inventory::MemberAccount) -> Fixture {
         headroom_bytes: None,
         library_path: None,
         shell_binary: None,
+        runner_binary: None,
+        runner_interpreter: None,
         load_bound: crate::DEFAULT_LOAD_BOUND,
         models_root: Ok(None),
         territory: territory.clone(),

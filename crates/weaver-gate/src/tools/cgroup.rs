@@ -1,7 +1,9 @@
 //! The gate's part of the agent's cgroup (`weaver-admin-Spec` section 6.1,
 //! `weaver-gate-Spec` sections 1, 2 and 8, #111): the handle on `tools/` it
 //! receives at descriptor 4, beneath which each shell's child moves itself in
-//! before its exec, and the kill and the wait at every end of an execution.
+//! before its exec, and the kill and the wait at every end of an execution;
+//! and, where the runner is granted, the handle on the runner's cgroup at
+//! descriptor 5, which a lost runner's kill and wait reach (section 8.2).
 //!
 //! The primitives are this crate's own, by the plan of 2026-10-14 (each organ
 //! carries what it calls; no organ links another). Every file is opened by
@@ -19,6 +21,10 @@ use nix::sys::stat::{Mode, SFlag, fstat};
 /// at 3 (`weaver-harness-Spec` section 2.2).
 pub const TOOLS_FD: RawFd = 4;
 
+/// The inherited number of the handle on the runner's cgroup, where the
+/// enter carries the runner's grant (`weaver-harness-Spec` section 2.2).
+pub const RUNNER_FD: RawFd = 5;
+
 /// **The containment bound**: 30 seconds for `populated 0` after a
 /// `cgroup.kill`, `weaver-admin-Spec` section 6.1's election, mirrored here.
 pub const CONTAINMENT_BOUND: Duration = Duration::from_secs(30);
@@ -33,17 +39,21 @@ const PROCS: &CStr = c"cgroup.procs";
 /// The handle adopted at entry, read by every execution.
 static ADOPTED: OnceLock<Tools> = OnceLock::new();
 
+/// The runner's handle as entry found it: `None` where nothing stood at 5.
+static RUNNER_ADOPTED: OnceLock<Option<Tools>> = OnceLock::new();
+
 /// The gate's handle on `tools/`.
 #[derive(Debug)]
 pub struct Tools {
     dir: OwnedFd,
 }
 
-/// Why entry refused the handle: each refuses every directive
+/// Why entry refused a handle: each refuses every directive
 /// `BoundaryUnverified`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandleFault {
-    /// Descriptor 4 is not open.
+    /// Descriptor 4 is not open. (Nothing at 5 is no fault at entry: the
+    /// raise refuses a runner's grant without it.)
     Absent,
     /// It is open and not a directory.
     NotADirectory,
@@ -61,9 +71,41 @@ pub enum HandleFault {
 /// inherits it past its exec; it stays open across the shell's fork for the
 /// child's move. Kept for every execution after.
 pub fn adopt() -> Result<(), HandleFault> {
+    if ADOPTED.get().is_some() {
+        return Err(HandleFault::Hygiene);
+    }
+    let dir = judged(TOOLS_FD)?.ok_or(HandleFault::Absent)?;
+    ADOPTED.set(Tools { dir }).map_err(|_| HandleFault::Hygiene)
+}
+
+/// **Entry takes descriptor 5 where it stands** (`weaver-gate-Spec` section
+/// 2), judged as 4 is and marked close-on-exec at once, so no shell and
+/// nothing the gate forks inherits it. Nothing at 5 is held as `None`: a
+/// raise without the runner's grant leaves 5 unused, and one with it refuses
+/// `BoundaryUnverified` (section 8.2).
+pub fn adopt_runner() -> Result<(), HandleFault> {
+    if RUNNER_ADOPTED.get().is_some() {
+        return Err(HandleFault::Hygiene);
+    }
+    let held = judged(RUNNER_FD)?.map(|dir| Tools { dir });
+    RUNNER_ADOPTED.set(held).map_err(|_| HandleFault::Hygiene)
+}
+
+/// The runner's handle entry adopted, `None` before entry or where nothing
+/// stood at 5.
+pub fn runner_adopted() -> Option<&'static Tools> {
+    RUNNER_ADOPTED.get().and_then(Option::as_ref)
+}
+
+/// **One judgment for 4 and 5**: open, a directory by `fstat` on the
+/// `cgroup2` filesystem by `fstatfs`, and marked close-on-exec once owned.
+/// `None` where the number is not open.
+fn judged(number: RawFd) -> Result<Option<OwnedFd>, HandleFault> {
     // SAFETY: borrowed only to read its flags; owned below once it verifies.
-    let borrowed = unsafe { BorrowedFd::borrow_raw(TOOLS_FD) };
-    fcntl(borrowed, FcntlArg::F_GETFD).map_err(|_| HandleFault::Absent)?;
+    let borrowed = unsafe { BorrowedFd::borrow_raw(number) };
+    if fcntl(borrowed, FcntlArg::F_GETFD).is_err() {
+        return Ok(None);
+    }
     let stat = fstat(borrowed).map_err(|_| HandleFault::Absent)?;
     if SFlag::from_bits_truncate(stat.st_mode) & SFlag::S_IFMT != SFlag::S_IFDIR {
         return Err(HandleFault::NotADirectory);
@@ -73,14 +115,11 @@ pub fn adopt() -> Result<(), HandleFault> {
     {
         return Err(HandleFault::NotACgroup);
     }
-    if ADOPTED.get().is_some() {
-        return Err(HandleFault::Hygiene);
-    }
-    // SAFETY: the number was confirmed open above, and this is the one place
-    // in the crate that owns it.
-    let dir = unsafe { OwnedFd::from_raw_fd(TOOLS_FD) };
+    // SAFETY: the number was confirmed open above, and each caller owns its
+    // number once, guarded by its own `OnceLock`.
+    let dir = unsafe { OwnedFd::from_raw_fd(number) };
     fcntl(dir.as_fd(), FcntlArg::F_SETFD(FdFlag::FD_CLOEXEC)).map_err(|_| HandleFault::Hygiene)?;
-    ADOPTED.set(Tools { dir }).map_err(|_| HandleFault::Hygiene)
+    Ok(Some(dir))
 }
 
 /// The handle entry adopted, `None` before entry.

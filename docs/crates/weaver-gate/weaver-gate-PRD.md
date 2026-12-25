@@ -130,18 +130,19 @@ single-initiator socket the opening party is a fact about the socket rather than
 carried per message, which is what lets this crate judge a crossing by reading no
 payload at all.
 
-**Which end binds the agent-opened seam is not this charter's to say.** On the
-world-opened seam it is settled and merged: the world dials, this crate binds and
-accepts, per `weaver-gate-world-contract`. On the agent-opened seam the transport is
-one of three things this charter names as the tool-seam contract's own, beside which
-credential a registered tool presents and how that maps to its registration, and who
-binds each path with what ownership and mode, a path nothing owns exclusively being a
-path another process can bind first, and a charter that answered it here would settle by
-assertion what the
-frame parked for a reason: a path nothing owns exclusively is a path another process
-can bind first, and which end owns it decides that. **What this charter fixes is that
-the seam exists, that it is this crate's, and that it is single-initiator with the
-agent opening.** The rest arrives with the contract, per apex section 3 step 7.
+**Which end binds the agent-opened seam is the tool-seam contract's to say, and the
+first one says it.** On the world-opened seam it is settled and merged: the world dials,
+this crate binds and accepts, per `weaver-gate-world-contract`. On the agent-opened seam
+the transport, which credential a registered tool presents and how it maps to its
+registration, and who binds each path with what ownership and mode are the tool-seam
+contract's own, because a path nothing owns exclusively is a path another process can
+bind first, and which end owns it decides that. **`weaver-gate-runner-contract` section
+1 closes them for the runner**, the first registered tool: the runner binds its socket
+in `runner/`, a directory only root and the runner's account can write, laid empty at
+every start, and this crate dials it once for each call. **What this charter fixes is
+that the seam exists, that it is this crate's, and that it is single-initiator with the
+agent opening.** A later registered tool arrives with a contract of its own, per apex
+section 3 step 7.
 
 **Whichever end binds, the peer is authenticated, and the two transports do not
 authenticate equally.** Where this crate accepts, `SO_PEERCRED` reports the connecting
@@ -217,7 +218,13 @@ credential a registered tool presents and how that maps to its registration is t
 tool-seam contract's to state, and this charter records the demand rather than
 inventing the answer. **A credential names a uid and not a tool**, so a clause that
 does not close the mapping authenticates a user and admits an application it never
-checked.
+checked. **For the runner the demand is answered by three facts**
+(`weaver-gate-runner-contract` section 1): a dialer's `SO_PEERCRED` reports the
+credentials captured when the socket was put to `listen`, and the runner listens only
+after admin's start step has dropped it to its own uid; only root and that uid can make
+an entry in `runner/`; and a request's code, which runs under the same uid, is granted
+nothing beneath it by Landlock, so it can neither remove the socket nor bind its own.
+So the runner's uid at the peer, which the raise's grant names, is the runner.
 
 **Both predicates exclude the agent uid**, and the ground differs on each. On
 the world-opened socket an elected tool that could dial the agent's own mouth would let
@@ -256,8 +263,9 @@ binding.
 **No process it spawns, and two seams and no third.** The two seams of section 2, each
 established once per raise and neither more than once, are the whole of this crate's
 surface area. **Established rather than bound**, because which end binds the
-agent-opened seam is section 2's open question and this clause must not close it from
-seventy lines away. This clause once read one socket and no second listener, and the
+agent-opened seam is the tool-seam contract's, per section 2, and the first one has
+this crate dial rather than bind. This clause once read one socket and no second
+listener, and the
 egress ruling of 2026-08-07 is what changed the count: the second seam is the agent's
 own door outward, not an acquired part. **What the clause still forbids is a surface
 this crate opens on its own judgment**, and the reason is unchanged, such a surface
@@ -388,9 +396,13 @@ descriptor at every fork, including the creating party's own ends.
 
 **The cell narrows to one case and does not close, and an earlier cut of this act said
 it closed.** The cell is decided by who forks or provisions a tool's process, not by
-what the tool is called. A registered service, one that binds a listening port, is a
-process the operator provisions and this program forks none of, so no uid of its is this
-program's to choose. Loop code the operator compiles into the worker holds no separate
+what the tool is called. A registered service is a process this crate forks none of,
+so no uid of its is this crate's to choose. **The runner, the first, is stood by admin's
+start step under an account `deploy/create-agent.sh` makes for each agent,
+`weaver-<agent>-runner`** (the operator's ruling of 2026-12-19,
+`weaver-gate-runner-contract` section 8): its uid is the provisioning's, not this
+crate's, and not the agent's. Loop code the operator compiles into the worker holds no
+separate
 process and so no separate uid. **What remains is the shell this crate forks per call**, which
 `weaver-harness-Spec` section 8 describes as a subprocess running as the
 agent uid and builds a reference walk on. **That shell is external** (the operator's
@@ -409,8 +421,10 @@ choice decides.
 **PENDING stands for that case, on the arms section 8 stages.** What it awaits is
 unchanged, the tool workflow chartering plus a stated rationale. The egress ruling
 supplied one for the registered service and the port ruling removed that case from this
-cell rather than answering it, its process being the operator's to provision, so
-neither ruling has priced the arm that remains.
+cell rather than answering it, its process being provisioned rather than forked by this
+crate (for the runner, admin's start step under the runner's own account,
+`weaver-gate-runner-contract` section 8), so neither ruling has priced the arm that
+remains.
 
 ## 8. What does not cross, and what waits
 
@@ -481,8 +495,10 @@ section keeps them as the record of what the earlier pass could already see.
 **The tool-uid ruling.** Stated in section 7 with its candidate. **Settled by:** the
 architecture seat's ratification of the candidate, or the tool workflow chartering
 **Narrowed by the port ruling of 2026-08-07** to the forked shell, a registered
-service's process being the operator's to provision and loop code holding no separate
-process. The shell is external too (#172), and the cell turns on who forks it. Section 7 carries the reasoning. Until settled, admin's
+service's process being provisioned rather than forked by this crate (the runner's by
+admin's start step under its own account, `weaver-gate-runner-contract` section 8) and
+loop code holding no separate process. The shell is external too (#172), and the cell
+turns on who forks it. Section 7 carries the reasoning. Until settled, admin's
 assumption stands and nothing builds against the separate-uid arm.
 
 **The refusal type.** This seam's refusal reuses `lifecycle-refusal` rather than
@@ -626,12 +642,13 @@ a fault event per refused dial would make the record noisiest exactly when
 the boundary is doing its job.
 
 **With these named the corpus-wide case set closes across all three organs for the seams
-that exist.** The agent-opened seam of section 2 is not among them: a registered tool
-unreachable, its path gone, or a dial refused are faults this crate will raise and this
-section does not enumerate, because the seam's contract does not exist and a case set
-written against a guess is the thing this section refuses elsewhere. **The closure claim
-is therefore scoped and the gap is named**, so the trace act electing a payload shape
-against a closed set knows which set closed. The `fault` event's cases are the SPU's at
+that exist.** The agent-opened seam of section 2 adds none: a runner unreachable, a
+peer that is not the runner, or a runner lost is answered on the call that met it,
+`Errored` with the gate's word (`weaver-gate-runner-contract` section 7), and never
+reported outside an exchange. **The closure claim is scoped to the runner**, the one
+registered tool with a contract, so the trace act electing a payload shape against a
+closed set knows which set closed; a later registered tool's contract names its own. The
+`fault` event's cases are the SPU's at
 `weaver-spu-PRD` section 13.10, this crate's here, and the harness's own five at
 `weaver-harness-PRD` section 5, that last enumeration landing in this same act on the
 review seat's finding, and it cannot be derived from the other two because an organ
