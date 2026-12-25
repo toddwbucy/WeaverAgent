@@ -295,7 +295,10 @@ it is new (`weaver-trace-Spec` section 3). Once the recorder accepts that record
 `acknowledged` becomes the highest number it names, the gap's included. It is turnless,
 since it follows the turn's close and a record inside a closed turn's bracket would
 break it, and each entry names its event by sequence. An answer holding no new outcome,
-no new gap and a `through` already recorded authors nothing.
+no new gap and a `through` already recorded authors nothing. **An agent with no filter
+rule laid asks nothing**, after a turn or in a leave, and writes no `state.filtered`
+record, on the operator's approval of 2026-12-24: no rule ran, so there is no outcome to
+tell.
 
 **A missed answer is recorded.** The harness awaits the answer inside two seconds, as it
 awaits `query` and `append`. Where none comes it authors `state.filtered` with

@@ -323,7 +323,7 @@ fn stand() -> Stand {
                 r#"{"columns":["value"],"rows":[[{"b":1,"a":2}]],"more":false}"#.to_string(),
             )
             .expect("a value"),
-            origin: Some(weaver_trace::Origin::Model),
+            origin: Some(AnswerOrigin::Held(weaver_trace::Origin::Model)),
         }),
         query_takes: Duration::ZERO,
         halt: None,
@@ -2027,6 +2027,35 @@ fn a_query_reaches_its_seat_call_and_splices_its_value() {
     });
     assert_eq!(silent["value"], Value::Null);
     assert_eq!(seat.asked[0].rendered.1, "null");
+}
+
+/// **An answer marked `filter` is recorded `external`** (`weaver-trace-Spec`
+/// section 3, `state-management-spec-16` TF-ROW): no record carries `filter`,
+/// and the loop reads the value whole, its rows' own `origin` still `filter`.
+///
+/// Perturbation: record `filter` as `operator`, or as no mark, and this fails.
+#[test]
+fn a_query_answer_marked_filter_is_recorded_external() {
+    let rows = r#"{"columns":["origin"],"rows":[["filter"]],"more":false}"#;
+    let (mut relay, far, _lines) = made(wide());
+    let mut seat = stand();
+    seat.query = Some(QueryAnswer::Answered {
+        value: serde_json::value::RawValue::from_string(rows.to_string()).expect("a value"),
+        origin: Some(AnswerOrigin::Filter),
+    });
+    let (_, returned) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.ask(1, 0, "query", r#","name":"seen","params":{}"#);
+        let returned = far.frame().expect("a return");
+        far.end(1, 1, "null");
+        returned
+    });
+    assert_eq!(
+        returned["value"],
+        serde_json::from_str::<Value>(rows).unwrap()
+    );
+    assert_eq!(seat.asked[0].rendered.1, rows);
+    assert_eq!(seat.asked[0].origin, Some(weaver_trace::Origin::External));
 }
 
 /// **A halted pass answers a query `null` and asks the member nothing** (the

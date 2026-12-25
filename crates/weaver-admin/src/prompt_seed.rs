@@ -170,7 +170,8 @@ fn tables_refused(
 /// value stands in two parts of one table. On the operator's pick of
 /// 2026-12-15 a split table's first part states its count, and the parts are
 /// judged against it: a part missing, a part extra, or a count that is no
-/// split table's refuses. One out of these rules refuses `PromptRefused`
+/// split table's refuses. A key naming a rule's table refuses whatever it
+/// holds. One out of these rules refuses `PromptRefused`
 /// naming `entries`, as step 1's entries refuse, saying why on standard
 /// error.
 pub(crate) fn judge_table_entries(
@@ -222,8 +223,21 @@ pub(crate) fn table_entries(
     let mut met: HashMap<&str, Met> = HashMap::new();
     for entry in &entries.entries {
         let declared = |name: &str| schema.table.iter().any(|table| table.name == name);
+        let ruled = |name: &str| schema.rule.iter().any(|rule| rule.table == name);
         let judged_entry = match weaver_types::table_part(&entry.key, declared) {
             weaver_types::TablePart::None => continue,
+            // **No install fills a rule's table**, in no part and with no
+            // row (`state-management-spec-16` TF-ROW): the rules alone write
+            // it, each row naming the event it came from.
+            weaver_types::TablePart::Malformed { table }
+            | weaver_types::TablePart::Part { table, .. }
+                if ruled(table) =>
+            {
+                Err(format!(
+                    "a rule fills {}, which no install does",
+                    weaver_types::write_grammar::quoted(table)
+                ))
+            }
             weaver_types::TablePart::Malformed { table } => Err(format!(
                 "it is no part of {}: a part's number is 2 or more, in decimal with no leading zero",
                 weaver_types::write_grammar::quoted(table)

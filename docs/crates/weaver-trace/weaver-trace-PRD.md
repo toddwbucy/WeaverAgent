@@ -331,7 +331,7 @@ its closure.
 | `state.clear` | the clearing of the nine tables an install lays, before it writes their rows |
 | `state.append` | one row an action appended to a table taking appends, with its origin |
 | `conversation.set` | a channel's current conversation as the operator set it through admin, at each serving load's opening and at each change |
-| `state.filtered` | what the operator's rules landed in state and what they refused, after each turn and once in a leave |
+| `state.filtered` | what the operator's rules landed in state and what they refused, after each turn and once in a leave, where a rule is laid |
 
 Thirty-six kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.

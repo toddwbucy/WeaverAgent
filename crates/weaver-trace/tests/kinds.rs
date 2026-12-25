@@ -169,3 +169,24 @@ fn every_legacy_kind_wire_name_resolves_in_the_serving_registry() {
         assert_eq!(serving.as_str(), wire);
     }
 }
+
+/// **`Kind::named` reads each kind by its canonical spelling and nothing
+/// else** (`weaver-trace-Spec` section 3): every kind's rendered name reads
+/// back as itself, and a variant's Rust name, another case, a part of a name
+/// and the empty name read as none. It is what the harness judges a trace
+/// filter rule's kind by at the enter.
+///
+/// Perturbation: drop one kind's `rename`, and its Rust name reads.
+#[test]
+fn a_kind_is_named_by_its_canonical_spelling_alone() {
+    for kind in ALL {
+        let rendered = serde_json::to_value(kind).expect("a kind renders");
+        let name = rendered.as_str().expect("as one string");
+        assert_eq!(Kind::named(name), Some(kind), "{name}");
+        assert_eq!(Kind::named(&name.to_uppercase()), None, "{name}");
+        assert_eq!(Kind::named(&format!("{kind:?}")), None, "{kind:?}");
+    }
+    for name in ["", "turn", "turn.start", " turn.started"] {
+        assert_eq!(Kind::named(name), None, "{name:?}");
+    }
+}

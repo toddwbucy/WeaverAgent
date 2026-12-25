@@ -9036,7 +9036,10 @@ fn the_query_port_carries_the_members_value_and_retires_on_a_malformed_answer() 
                 value.get(),
                 r#"{"columns":["v"],"rows":[[{"b":1,"a":2}]],"more":false}"#
             );
-            assert_eq!(origin, Some(weaver_trace::Origin::Loop));
+            assert_eq!(
+                origin,
+                Some(crate::state::AnswerOrigin::Held(weaver_trace::Origin::Loop))
+            );
         }
         other => panic!("answered: {other:?}"),
     }

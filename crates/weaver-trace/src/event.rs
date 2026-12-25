@@ -124,7 +124,10 @@ pub enum Subsystem {
 /// crate's own matches stops at that file's match. An act that writes the new
 /// arm there too and leaves the array alone still passes, which is issue
 /// #633's to close.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+///
+/// It reads as well as it writes, so a name is judged against these spellings
+/// and no second list ([`Kind::named`]); no event is read back by it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 pub enum Kind {
     #[serde(rename = "load")]
     Load,
@@ -274,6 +277,19 @@ pub enum Kind {
     /// names its event by sequence.
     #[serde(rename = "state.filtered")]
     StateFiltered,
+}
+
+impl Kind {
+    /// **The kind the canonical form spells `name`**, or none where the
+    /// vocabulary holds no such spelling: what the harness judges a trace
+    /// filter rule's kind by at the enter (`weaver-harness-Spec` section 6.1).
+    pub fn named(name: &str) -> Option<Kind> {
+        use serde::Deserialize as _;
+        use serde::de::IntoDeserializer as _;
+        let name: serde::de::value::StrDeserializer<'_, serde::de::value::Error> =
+            name.into_deserializer();
+        Kind::deserialize(name).ok()
+    }
 }
 
 /// **The bound on an `admin.act` payload**, 4096 bytes of its compact
@@ -749,7 +765,7 @@ pub struct StateAppend {
 /// no more outcomes between asks; `unanswered`, true where the member did not
 /// answer inside two seconds or the seam was dead; and `tee_lost_at`, the
 /// first sequence the tee did not carry, once the tee has detached.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 pub struct StateFiltered {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub through: Option<Sequence>,
