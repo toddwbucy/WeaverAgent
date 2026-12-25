@@ -1162,8 +1162,8 @@ fn closing_forms() -> [Form; 5] {
             family: &gemma4::Gemma4,
             open: gemma4::CALL_OPEN,
             close: gemma4::CALL_CLOSE,
-            sh: "call:sh{command:\"id\"}",
-            write_file_open: "call:write_file{content:\"",
+            sh: "call:sh{command:<|\"|>id<|\"|>}",
+            write_file_open: "call:write_file{content:<|\"|>",
         },
         Form {
             family: &gpt_oss::GptOss,
@@ -1277,6 +1277,7 @@ fn a_closed_call_that_holds_another_goes_whole_to_the_recovery() {
         let tail = match family {
             "qwen2" | "llama" => "\"}}",
             "granite" => "</parameter></function>",
+            "gemma4" => "<|\"|>}",
             _ => "\"}",
         };
         let span = |shown: &str| {
@@ -1311,7 +1312,7 @@ fn a_closed_call_that_holds_another_goes_whole_to_the_recovery() {
             };
             assert_eq!(name.0, "write_file");
             if family == "gemma4" {
-                assert_eq!(arguments, &format!("{{content:\"{call}\"}}"));
+                assert_eq!(arguments, &format!("{{content:<|\"|>{call}<|\"|>}}"));
             } else {
                 let arguments: serde_json::Value = serde_json::from_str(arguments).unwrap();
                 assert_eq!(arguments["content"], call, "{family}");
@@ -1328,12 +1329,13 @@ fn a_closed_call_that_holds_another_goes_whole_to_the_recovery() {
 /// lost its opening one.
 ///
 /// The last rows are gemma4's own quoted form: a file that shows a call and a
-/// lone brace is whole, and the same call twice is not.
+/// lone brace in a string is whole. A second call outside every string is not
+/// in the arguments, whatever braces stand around it.
 ///
 /// Perturbation: remove the `INNER_CALL_OUTSIDE` refusal from gemma4's or
 /// gpt-oss's `recover`, or ask in gemma4's alone that the arguments end at a
-/// brace, and that family recovers the first call. Count the braces inside a
-/// string, and the file is refused.
+/// brace, or let a call marker stand outside a string, and that family recovers
+/// the first call. Count the braces inside a string, and the file is refused.
 #[test]
 fn a_second_call_is_never_taken_into_the_firsts_arguments() {
     for form in closing_forms() {
@@ -1365,12 +1367,17 @@ fn a_second_call_is_never_taken_into_the_firsts_arguments() {
             arguments: file,
         }]
     );
-    let twice = format!("{open}{quoted}{open}{quoted}{close}{quoted}{close}");
-    let parsed = gemma4::Gemma4.parse(&twice, None);
-    assert_eq!(
-        parsed.content,
-        vec![Content::Unrecovered { fragment: twice }]
-    );
+    for span in [
+        format!("{open}{quoted}{open}{quoted}{close}{quoted}{close}"),
+        // The first call lost its own brace and a later one stands in for it.
+        format!("{open}call:sh{{command:<|\"|>id<|\"|>{open}{quoted}{close}}}{close}"),
+    ] {
+        let parsed = gemma4::Gemma4.parse(&span, None);
+        assert_eq!(
+            parsed.content,
+            vec![Content::Unrecovered { fragment: span }]
+        );
+    }
 }
 
 /// **Named limit: an opening marker alone in a value leaves its call open**,
