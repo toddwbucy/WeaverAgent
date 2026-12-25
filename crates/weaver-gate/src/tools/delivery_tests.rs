@@ -919,3 +919,99 @@ fn a_text_past_the_room_is_never_answered() {
         );
     }
 }
+
+/// A folder holding the three files the gate reaches its `tools/` cgroup by,
+/// reading unpopulated. It takes the shell's move and the kill, and neither
+/// does anything, so a command here must end by itself or by the leader's own
+/// kill.
+struct PlainTools {
+    path: std::path::PathBuf,
+    tools: Tools,
+}
+
+impl PlainTools {
+    fn new(name: &str) -> Self {
+        let path =
+            std::env::temp_dir().join(format!("weaver-gate-plain-{}-{name}", std::process::id()));
+        std::fs::create_dir(&path).expect("the plain folder is made");
+        for (file, text) in [
+            ("cgroup.procs", ""),
+            ("cgroup.kill", ""),
+            ("cgroup.events", "populated 0\n"),
+        ] {
+            std::fs::write(path.join(file), text).expect("its file is made");
+        }
+        let dir = std::fs::File::open(&path).expect("the plain folder opens");
+        Self {
+            path,
+            tools: Tools::from_owned(dir.into()),
+        }
+    }
+}
+
+impl Drop for PlainTools {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+/// **The shell's path answers what the judgment says** (`weaver-gate-Spec`
+/// section 8): a real command through the call, lent a room of 8 bytes. The
+/// cut's own markers do not fit it, so what the cut answers is past the room
+/// and the judgment is what stands between it and the answer. A result is
+/// `Errored` and a kill by the clock keeps its cause. In the message's own
+/// room the same command answers its output, so the room alone turned it.
+///
+/// Perturbations: answer the call's result as `Ok(accounted(..))`, or its
+/// kill with the partial as it was cut, and a case fails.
+#[test]
+fn the_shells_path_answers_nothing_past_its_room() {
+    let stand_in = PlainTools::new("past-the-room");
+    let run = |command: &str, clock_ms: u64, room: usize| {
+        let (gate, _peer) = pair();
+        let mut shell = super::tests::bare();
+        shell.rooms = fit::Rooms {
+            result: room,
+            led: room,
+        };
+        execute_inner(
+            &ToolExecution {
+                name: weaver_types::ToolName(SHELL_NAME.into()),
+                arguments: serde_json::json!({ "command": command }).to_string(),
+                clock_ms,
+            },
+            Supervision::new(&gate, &exchange()),
+            &stand_in.tools,
+            &shell,
+            &mut None,
+        )
+        .unwrap_or_else(ShellEnd::into_outcome)
+    };
+    let printed = "printf 'more than eight bytes'";
+    assert_eq!(
+        run(printed, 20_000, fit::ROOM),
+        ToolOutcome::Result {
+            content: "more than eight bytes".into()
+        }
+    );
+    for (command, what) in [
+        (printed.to_string(), "a success"),
+        (format!("{printed}; exit 7"), "a failure, its account held"),
+        (format!("{printed} >&2"), "stderr alone"),
+    ] {
+        assert_eq!(
+            run(&command, 20_000, 8),
+            ToolOutcome::Errored {
+                detail: CUT_PAST_ROOM.into()
+            },
+            "{what}"
+        );
+    }
+    assert_eq!(
+        run(&format!("{printed}; exec sleep 60"), 3_000, 8),
+        ToolOutcome::Killed {
+            partial: Some(format!("[{CUT_PAST_ROOM}]")),
+            by: KillCause::Clock
+        }
+    );
+}
