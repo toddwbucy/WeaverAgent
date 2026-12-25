@@ -159,7 +159,7 @@ pub use config::{
     FixedColumn, FixedTable, LOOPS_LAID, MAX_DECODES, MAX_DECODES_DEFAULT, NamedAppend, NamedQuery,
     ParameterType, PartSpelling, QueryParameter, RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES,
     SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND,
-    SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SEARCH_RESERVED_COLUMNS,
+    SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SEARCH_RESERVED_NAMES,
     SEARCH_SHADOW_SUFFIXES, SchemaFile, SearchTokenizer, StateSchema, TableKey, TablePart,
     TableSearch, approved_at_admitted, approved_by_admitted, fixed_table, is_identifier,
     loop_name_admitted, origin_admitted, part_spelling, schema_version_admitted, sha256_admitted,

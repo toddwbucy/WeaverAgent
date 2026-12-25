@@ -1252,8 +1252,10 @@ naming `table.<n>.search`, a key outside the three `UnknownField` naming
 Every other refusal is `BadValue`:
 
 - `name` is held to a table's own rule, the names the store holds for itself included,
-  naming `table.<n>.search.name`. The index stands in the tables' namespace, so table
-  and index names are unique in the file together, a second use naming the second.
+  and is neither `rank` nor `rowid`, which the engine keeps for itself in every index,
+  else the refusal names `table.<n>.search.name`. A table may be named either. The index
+  stands in the tables' namespace, so table and index names are unique in the file
+  together, a second use naming the second.
 - **The engine holds five names beside each index**, its shadow tables:
   `<name>_data`, `<name>_idx`, `<name>_content`, `<name>_docsize` and `<name>_config`.
   No table and no index of the file takes one of them, and none of them is a name the
@@ -4085,11 +4087,11 @@ check is removed from the parse.
 member, each perturbation-verified: section 2.1's example parses whole, a `search`
 stating no `tokenizer` parses to `unicode61`, and a file with no `search` parses as
 before. Each of these refuses naming its place: an index name outside the identifier
-rule, one the store holds for itself, one that is a table's name or another index's, a
-table or an index named as an index's shadow table, in either order in the file, an
-index whose shadow name the store holds for itself, an empty `columns`, an entry naming
-no column, a column that is not `text`, a column twice, `rank`, `rowid` and the index's
-own name, a tokenizer other than `unicode61`, a key of two columns or of a `text`
+rule, one the store holds for itself, `rank` or `rowid`, one that is a table's name or
+another index's, a table or an index named as an index's shadow table, in either order
+in the file, an index whose shadow name the store holds for itself, an empty `columns`,
+an entry naming no column, a column that is not `text`, a column twice, `rank`, `rowid`
+and the index's own name, a tokenizer other than `unicode61`, a key of two columns or of a `text`
 column, one of the nine carrying a `search`, an unknown key, an absent `name`, and an
 append naming a searched table. Watched to fail when each check is removed from the
 parse. The rule's half of the last lands with the rule's parse.

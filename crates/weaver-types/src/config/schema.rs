@@ -103,9 +103,10 @@ pub enum SearchTokenizer {
 /// (`weaver-types-Spec` section 2.1).
 pub const SEARCH_SHADOW_SUFFIXES: [&str; 5] = ["_data", "_idx", "_content", "_docsize", "_config"];
 
-/// **The names a search index's column never takes**, which the engine keeps
-/// for itself in every index, beside the index's own name.
-pub const SEARCH_RESERVED_COLUMNS: [&str; 2] = ["rank", "rowid"];
+/// **The names neither a search index nor its columns take**, which the
+/// engine keeps for itself in every index. A column never takes the index's
+/// own name either. A table may be named so.
+pub const SEARCH_RESERVED_NAMES: [&str; 2] = ["rank", "rowid"];
 
 /// **A table's key**: one column's name, or a list of exactly two, on the
 /// operator's design of 2026-12-14 for the tables of
