@@ -86,7 +86,7 @@ not a workspace/device-suite claim. All 718 final crate/configuration files
 were hashed and matched before publication.
 
 The evidence deposit is
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/state-expired-gate-rollback-local-20261025/`.
+`store/weaver-testing/state-management-146-olympus-2026-10-22/state-expired-gate-rollback-local-20261025/`.
 Its `checkpoint.json`, `source-sha256.json` and `manifest.json` bind the committed
 source archive, exact head, logs and control patches. Development failures and
 excluded zero-test selectors remain beside the successful final checks.

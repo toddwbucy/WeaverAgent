@@ -76,7 +76,7 @@ author results do not establish production qualification.
 
 Gate logs, both initial fixture failures, the inherited pressure failure and its
 reruns, mutation recipes/results and exact source hashes are deposited under
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/plan-summary-carrier-b26420e5/.
+store/weaver-testing/state-management-146-olympus-2026-10-22/plan-summary-carrier-b26420e5/.
 The digest derivation decodes one held input context; it does not treat that
 input's byte length as the encoded-result limit. The additional transient typed
 context allocation belongs in eventual production memory measurement.

@@ -133,7 +133,7 @@ post-Recorded continuation cleanup, closed codecs and both state predicates.
 
 Gate logs, mutation recipes/results, source hashes and the published source
 archive are deposited under
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/malformed-recall-owner-ddebb53c/.
+store/weaver-testing/state-management-146-olympus-2026-10-22/malformed-recall-owner-ddebb53c/.
 
 These are synthetic mechanics fixtures. They do not qualify language artifacts,
 classifier behavior, templates, the system prompt, measured production limits or

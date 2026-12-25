@@ -95,7 +95,7 @@ the source hash manifest is
 Evidence, scripts, controls and both failed and successful runs are deposited at:
 
 ```text
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/state-rollback-join-20261026-6b758ecd/
+store/weaver-testing/state-management-146-olympus-2026-10-22/state-rollback-join-20261026-6b758ecd/
 ```
 
 ## Review and completion boundary

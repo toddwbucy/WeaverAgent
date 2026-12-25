@@ -162,7 +162,7 @@ follows from these tests.
 The source archive, binary tracked patch, untracked source archive, gate logs,
 controls, source-cohort proofs and failed development runs are deposited at:
 
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/root-plan-composition-20261029T022316Z-70c7b1d3`
+`store/weaver-testing/state-management-146-olympus-2026-10-22/root-plan-composition-20261029T022316Z-70c7b1d3`
 
 The deposit verifies every file by SHA-256. It identifies the #379 base and the
 uncommitted tested diff; the PR names the resulting commit. The final census

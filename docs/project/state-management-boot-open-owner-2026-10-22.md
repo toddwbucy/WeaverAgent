@@ -130,7 +130,7 @@ targets restored space, and the unchanged source passed the resumed lint gate.
 No source checkout or evidence was removed by that cleanup.
 
 Evidence deposit:
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/boot-open-owner-ee7488e6/.
+store/weaver-testing/state-management-146-olympus-2026-10-22/boot-open-owner-ee7488e6/.
 It holds the gate logs, initial failures, mutation recipes/results, independent
 review notes, source hashes and exact published source archive. The 19 original
 successful mutations and the two stronger reruns have a combined final summary;

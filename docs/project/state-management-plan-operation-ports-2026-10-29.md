@@ -113,7 +113,7 @@ nightly-2026-02-13, CARGO_INCREMENTAL=0, Cargo dependency operations --locked.
 Process cases run in an isolated delegated host scope on Olympus. The final
 source archive, scripts, manifests, logs and failed attempts are deposited at:
 
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/plan-operation-ports-20261029`
+`store/weaver-testing/state-management-146-olympus-2026-10-22/plan-operation-ports-20261029`
 
 The deposit binds the full tracked/untracked source and all tested Rust/config
 hashes. Its manifest checksum is recorded in the PR body. The preliminary
@@ -177,7 +177,7 @@ corrects the setup without changing runtime code or the original bounds. Those
 failed attempts remain in the deposit.
 
 The correction deposit is
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/plan-operation-ports-review-20261029`.
+`store/weaver-testing/state-management-146-olympus-2026-10-22/plan-operation-ports-review-20261029`.
 The PR body records its manifest checksum and exact gate counts. Earlier evidence
 above remains scoped to 804eb301. Planner regrade is required before the fixes
 are called review-cleared.

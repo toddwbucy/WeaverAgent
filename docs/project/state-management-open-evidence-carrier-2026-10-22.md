@@ -79,7 +79,7 @@ The shared malformed/valid corpus has 68 cases. These totals include doctests an
 are author checks, not a Planner grade or production qualification.
 
 Evidence, artifact fingerprints, mutation recipes, logs and source hashes are in
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/`
+`store/weaver-testing/state-management-146-olympus-2026-10-22/`
 `open-evidence-carrier-45f8483/`. Local originals are `/tmp/state-open-gates/`,
 `/tmp/state-open-mutations/` and `/tmp/state-open-host-suites.log`.
 Independent source review identified object-array aliases and a weak raw-byte

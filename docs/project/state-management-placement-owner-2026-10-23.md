@@ -124,7 +124,7 @@ Root corrections: /tmp/state-placement-owner-root-corrections.md.
 Independent source and join reviews, mutation recipes and exact final source
 accompany publication. The operator approved the shared destination on
 2026-10-23. The deposit at
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/placement-owner-e4dbb002/
+store/weaver-testing/state-management-146-olympus-2026-10-22/placement-owner-e4dbb002/
 contains 292 verified evidence files and 567 source hashes. Archive SHA256:
 97f9c489d1b78f0c2f6875f350277b7ed6a9826635baf53a683ee8339acca8f3. Only compiled behavioral failures
 with exact restored passes count as protective controls.

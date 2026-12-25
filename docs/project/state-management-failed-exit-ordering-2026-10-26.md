@@ -89,7 +89,7 @@ compile/setup failures and the unrelated gate-poll flag correction remain in the
 logs and are not counted as protective mutations.
 
 Evidence deposit:
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/state-run-rejection-20261026-354bac9d/.
+store/weaver-testing/state-management-146-olympus-2026-10-22/state-run-rejection-20261026-354bac9d/.
 Source archive SHA256:
 354bac9d888dbbb7dfe5ef5929f527e109d9e040b37c033e721479e99d306f67.
 Source manifest SHA256:

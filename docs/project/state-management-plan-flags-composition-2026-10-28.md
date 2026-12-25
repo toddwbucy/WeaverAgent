@@ -101,7 +101,7 @@ CARGO_INCREMENTAL=0 and private target
 The exact source, tracked patch, untracked files, gate logs, mutation evidence
 and failed development runs are deposited with verified SHA-256 hashes at:
 
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/plan-flags-composition-20261029T034838Z-ffe231b5`
+`store/weaver-testing/state-management-146-olympus-2026-10-22/plan-flags-composition-20261029T034838Z-ffe231b5`
 
 The deposit names the fcbb76ef base and tested uncommitted diff; the publication
 receipt names the resulting commit and draft PR. The earlier private WIP

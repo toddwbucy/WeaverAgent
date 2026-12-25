@@ -125,7 +125,7 @@ and final lint used the corrected source.
 Local evidence is /tmp/state-ste100-artifact-gates/ and
 /tmp/state-ste100-artifact-mutation-evidence/. The published source archive,
 file hashes, exact tree/commit mapping and copied evidence belong under
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/
+store/weaver-testing/state-management-146-olympus-2026-10-22/
 ste100-artifact-owner-066d51a3/. The PR carries the final publication identity.
 Internal source review closed backend-owner extraction and supplied-byte proof
 bypass before these gates. It is an author-team review, not a Planner grade,
