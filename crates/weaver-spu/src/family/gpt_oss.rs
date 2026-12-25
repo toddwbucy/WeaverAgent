@@ -73,9 +73,12 @@ impl GptOss {
     ///
     /// The name arrives in the routing header as `to=functions.<name>`, with
     /// the arguments following the message marker. A fragment carrying no
-    /// recipient is an attempted call whose name did not come back.
+    /// recipient is an attempted call whose name did not come back. Both are
+    /// read before any call inside this one, per Spec section 5: past it they
+    /// are that call's.
     fn recover(fragment: &str) -> Result<(ToolName, String), String> {
-        let at = fragment
+        let own = super::before_an_inner_call(fragment, CALL_OPEN);
+        let at = own
             .find(RECIPIENT)
             .ok_or_else(|| format!("no recipient `{RECIPIENT}`"))?
             + RECIPIENT.len();
@@ -87,8 +90,9 @@ impl GptOss {
         if name.is_empty() {
             return Err("no name after the recipient".to_string());
         }
-        let arguments = match tail.find(MESSAGE) {
+        let arguments = match own[at..].find(MESSAGE) {
             Some(at) => tail[at + MESSAGE.len()..].trim().to_string(),
+            None if own.len() < fragment.len() => return Err(super::INNER_CALL_FIRST.to_string()),
             None => "{}".to_string(),
         };
         Ok((ToolName(name), arguments))

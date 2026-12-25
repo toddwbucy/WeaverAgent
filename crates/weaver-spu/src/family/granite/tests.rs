@@ -626,62 +626,89 @@ fn a_call_cut_short_is_unclosed() {
     }
 }
 
-/// **Named limit: a call inside a call the model left open is recovered**,
-/// per Spec sections 5 and 5.1. The value of an open `sh` call holds a whole
-/// call. The kernel ends the open one at the second `<tool_call>` as
-/// `unclosed` and the inner one is a call like any other, which the harness
-/// runs where its tool is elected.
+/// **A call inside a call the model left open does not run**, per Spec
+/// sections 5 and 5.1 on the operator's ruling of 2026-12-25. The value of an
+/// open `sh` call holds a whole call. The inner closing marker closes the inner
+/// call, so the outer one is open to the end of the emission and one `unclosed`
+/// entry holds both, the text after the inner call included.
 ///
-/// Perturbation: skip the span of a call that begins inside an open one in
-/// `scan`, and the inner call is not recovered, which is the signal to retire
-/// this limit.
+/// Perturbation: end the open call at the second opening marker in `span_end`,
+/// and the inner call recovers.
 #[test]
-fn limit_a_call_inside_an_unclosed_call_is_recovered() {
+fn a_call_inside_an_unclosed_call_does_not_run() {
     let open = "<tool_call>\n<function=sh>\n<parameter=command>\necho ";
     let inner = written("sh", &[("command", "id")]);
-    let parsed = renderer().parse(&format!("{open}{inner}"), Some(TURN_CLOSE));
-    assert_eq!(
-        blocks_of(&parsed),
-        vec![
-            ContentBlock::UnrecoveredCall {
-                fragment: open.into()
-            },
-            call_block("sh", "{\"command\":\"id\"}"),
-        ]
-    );
-    assert_eq!(parsed.unrecovered.len(), 1);
-    assert_eq!(parsed.unrecovered[0].reason, Reason::Unclosed);
+    for after in ["", "\n</parameter>\n</function>", "\nand more text"] {
+        let fragment = format!("{open}{inner}{after}");
+        let parsed = renderer().parse(&fragment, Some(TURN_CLOSE));
+        assert_eq!(
+            blocks_of(&parsed),
+            vec![ContentBlock::UnrecoveredCall {
+                fragment: fragment.clone()
+            }]
+        );
+        assert_eq!(parsed.unrecovered.len(), 1);
+        assert_eq!(parsed.unrecovered[0].fragment, fragment);
+        assert_eq!(parsed.unrecovered[0].reason, Reason::Unclosed);
+    }
 }
 
-/// **Named limit: a call shown inside a value is recovered in place of the
-/// call that holds it**, per Spec sections 5 and 5.1. A `write_file` whose
-/// content shows the call form is whole as the model meant it. The scan reads
-/// its first part as `unclosed`, the shown call as a call, and the rest as
-/// text, so the file is not written and the example is what the harness runs.
+/// **A call shown inside a value does not run**, per Spec sections 5 and 5.1 on
+/// the operator's ruling of 2026-12-25. A `write_file` whose content shows a
+/// call is one span. Where the shown call has a parameter, its tag stands in
+/// the outer value and the recovery refuses the whole. Where it has none, the
+/// `write_file` recovers with the shown call as its content, and the turn
+/// renders back as the model wrote it, two values that hold one marker each
+/// included.
 ///
-/// Perturbation: search the closer across the second opener in `scan`, or
-/// skip the inner call's span there, and the example is not recovered.
+/// Perturbation: end the open call at the second opening marker, or the span at
+/// the first closing one, and the first fragment is cut. Refuse a value that
+/// holds a call marker in `carries_value`, and the recovered call does not
+/// render.
 #[test]
-fn limit_a_call_shown_inside_a_value_is_recovered() {
-    let example = written("sh", &[("command", "ls")]);
-    let emission = written(
-        "write_file",
-        &[("path", "format.md"), ("content", &example)],
-    );
-    let (head, tail) = emission.split_once(&example).unwrap();
-    let parsed = renderer().parse(&emission, Some(TURN_CLOSE));
+fn a_call_shown_inside_a_value_does_not_run() {
+    let file = |content: &str| written("write_file", &[("path", "f.md"), ("content", content)]);
+    let refused = file(&written("sh", &[("command", "ls")]));
+    let parsed = renderer().parse(&refused, Some(TURN_CLOSE));
     assert_eq!(
         blocks_of(&parsed),
-        vec![
-            ContentBlock::UnrecoveredCall {
-                fragment: head.into()
-            },
-            call_block("sh", "{\"command\":\"ls\"}"),
-            ContentBlock::Text { text: tail.into() },
-        ]
+        vec![ContentBlock::UnrecoveredCall {
+            fragment: refused.clone()
+        }]
     );
-    assert_eq!(parsed.unrecovered.len(), 1);
-    assert_eq!(parsed.unrecovered[0].reason, Reason::Unclosed);
+    assert_eq!(
+        parsed.unrecovered[0].reason,
+        Reason::Unparsed(
+            "parameter `content` holds `<parameter=` before its `</parameter>`".into()
+        )
+    );
+
+    let shown = written("now", &[]);
+    for (emission, arguments) in [
+        (
+            file(&shown),
+            serde_json::json!({"path": "f.md", "content": shown}),
+        ),
+        (
+            written("pair", &[("a", CALL_OPEN), ("b", CALL_CLOSE)]),
+            serde_json::json!({"a": CALL_OPEN, "b": CALL_CLOSE}),
+        ),
+    ] {
+        let parsed = renderer().parse(&emission, Some(TURN_CLOSE));
+        assert_eq!(only_call(&parsed).1, arguments);
+        let turn = Message {
+            role: Role::Assistant,
+            content: blocks_of(&parsed),
+        };
+        assert_eq!(
+            render_delta(&turn).unwrap(),
+            render_template(
+                TEMPLATE,
+                "assistant",
+                &format!("{THINK_OPEN}{THINK_CLOSE}{emission}")
+            )
+        );
+    }
 }
 
 /// **Named limit: a call quoted in the answer is recovered**, per Spec
@@ -1001,6 +1028,7 @@ fn a_call_the_form_cannot_carry_refuses() {
         ("sh", "{\"command\":\"a<parameter=b>\"}"),
         ("sh", "{\"command\":\"a<tool_call>b\"}"),
         ("sh", "{\"command\":\"a</tool_call>b\"}"),
+        ("sh", "{\"command\":\"</tool_call><tool_call>\"}"),
         ("sh", "{\"command\":[\"</parameter>\"]}"),
     ] {
         assert_eq!(

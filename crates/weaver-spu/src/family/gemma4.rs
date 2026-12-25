@@ -127,10 +127,12 @@ impl Gemma4 {
     /// object qwen2 emits, so the recovery reads the prefix and takes the name
     /// up to the brace. A fragment carrying no `call:` is an attempted call
     /// whose name did not come back, and the caller turns that into a reported
-    /// fact rather than into text.
+    /// fact rather than into text. The name and the brace are read before any
+    /// call inside this one, per Spec section 5: past it they are that call's.
     fn recover(fragment: &str) -> Result<(ToolName, String), String> {
         const CALL: &str = "call:";
-        let at = fragment.find(CALL).ok_or("no `call:` before the name")? + CALL.len();
+        let own = super::before_an_inner_call(fragment, CALL_OPEN);
+        let at = own.find(CALL).ok_or("no `call:` before the name")? + CALL.len();
         let tail = &fragment[at..];
         let name: String = tail
             .chars()
@@ -139,8 +141,9 @@ impl Gemma4 {
         if name.is_empty() {
             return Err("no name after `call:`".to_string());
         }
-        let arguments = match tail.find('{') {
+        let arguments = match own[at..].find('{') {
             Some(at) => tail[at..].trim().to_string(),
+            None if own.len() < fragment.len() => return Err(super::INNER_CALL_FIRST.to_string()),
             None => "{}".to_string(),
         };
         Ok((ToolName(name), arguments))

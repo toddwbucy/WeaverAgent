@@ -1120,137 +1120,371 @@ fn a_recoverable_call_comes_back_whole() {
     ));
 }
 
+/// A family that closes a call, with what these tests write in its form.
+struct Form {
+    family: &'static dyn Family,
+    open: &'static str,
+    close: &'static str,
+    /// The body of a whole `sh` call, one argument given.
+    sh: &'static str,
+    /// The body of a `write_file` whose value is still open, for a call to
+    /// stand in as it is written, unescaped.
+    write_file_open: &'static str,
+}
+
+impl Form {
+    /// A whole `sh` call.
+    fn call(&self) -> String {
+        format!("{}{}{}", self.open, self.sh, self.close)
+    }
+}
+
+/// Every family that closes a call.
+fn closing_forms() -> [Form; 5] {
+    let sh = "{\"name\":\"sh\",\"arguments\":{\"command\":\"id\"}}";
+    let write_file_open = "{\"name\":\"write_file\",\"arguments\":{\"content\":\"";
+    [
+        Form {
+            family: &qwen2::Qwen2,
+            open: qwen2::CALL_OPEN,
+            close: qwen2::CALL_CLOSE,
+            sh,
+            write_file_open,
+        },
+        Form {
+            family: &llama::Llama,
+            open: llama::CALL_OPEN,
+            close: llama::CALL_CLOSE,
+            sh,
+            write_file_open,
+        },
+        Form {
+            family: &gemma4::Gemma4,
+            open: gemma4::CALL_OPEN,
+            close: gemma4::CALL_CLOSE,
+            sh: "call:sh{command:\"id\"}",
+            write_file_open: "call:write_file{content:\"",
+        },
+        Form {
+            family: &gpt_oss::GptOss,
+            open: gpt_oss::CALL_OPEN,
+            close: gpt_oss::TURN_END,
+            sh: "to=functions.sh<|message|>{\"command\":\"id\"}",
+            write_file_open: "to=functions.write_file<|message|>{\"content\":\"",
+        },
+        Form {
+            family: &granite::Granite,
+            open: granite::CALL_OPEN,
+            close: granite::CALL_CLOSE,
+            sh: "<function=sh><parameter=command>id</parameter></function>",
+            write_file_open: "<function=write_file><parameter=content>",
+        },
+    ]
+}
+
+/// The names of the calls a parse recovered, in order.
+fn named(parsed: &Parsed) -> Vec<&str> {
+    parsed
+        .content
+        .iter()
+        .filter_map(|piece| match piece {
+            Content::Call { name, .. } => Some(name.0.as_str()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// **An unclosed call reports `unclosed`, its fragment the span as written**,
 /// per Spec section 5 on the operator's ruling of 2026-10-13 (#31). The
 /// emission is #31's own shape: a second opening marker where the closing one
-/// belongs, then the end. The second opener ends the first call where it
-/// stands, so the record carries two attempts: the model's fragment and a bare
-/// opener, both `unclosed`, and nothing is lost.
+/// belongs, then the end. Both markers are of one call's span, on the
+/// operator's ruling of 2026-12-25, so the record carries one attempt and
+/// nothing is lost.
 ///
 /// Perturbation: skip the kernel's closing-marker check, so the family is
-/// asked, and the first reason reads `unparsed`.
+/// asked, and the reason reads `unparsed`.
 #[test]
 fn an_unclosed_call_reports_unclosed_with_the_span_as_written() {
-    let first = format!("{}{{\"name\":\"a\"", qwen2::CALL_OPEN);
-    let emission = format!("ok {first}{}", qwen2::CALL_OPEN);
-    let parsed = qwen2::Qwen2.parse(&emission, None);
-    let entries: Vec<(&str, &Reason)> = parsed
-        .unrecovered
-        .iter()
-        .map(|u| (u.fragment.as_str(), &u.reason))
-        .collect();
-    assert_eq!(
-        entries,
-        vec![
-            (first.as_str(), &Reason::Unclosed),
-            (qwen2::CALL_OPEN, &Reason::Unclosed),
-        ]
-    );
+    let written = format!("{0}{{\"name\":\"a\"{0}", qwen2::CALL_OPEN);
+    let parsed = qwen2::Qwen2.parse(&format!("ok {written}"), None);
+    assert_eq!(parsed.unrecovered.len(), 1, "{:?}", parsed.unrecovered);
+    assert_eq!(parsed.unrecovered[0].fragment, written);
+    assert_eq!(parsed.unrecovered[0].reason, Reason::Unclosed);
     assert_eq!(
         parsed.content,
         vec![
             Content::Text("ok ".into()),
-            Content::Unrecovered {
-                fragment: first.clone()
-            },
-            Content::Unrecovered {
-                fragment: qwen2::CALL_OPEN.into()
-            },
+            Content::Unrecovered { fragment: written },
         ]
     );
     assert_eq!(parsed.text(), "ok ");
 }
 
-/// **A re-opened marker ends the open call, and a well-formed call after it
-/// still recovers**, per Spec section 5 on the operator's ruling of
-/// 2026-10-13: a second opening marker met before any closer ends the first
-/// call as `unclosed` there and scanning resumes at the second marker.
+/// **No call inside a call that never closed runs, and neither does a whole
+/// call after a broken one**, per Spec section 5 on the operator's ruling of
+/// 2026-12-25, in every family that closes a call. One `unclosed` entry runs
+/// from the first opening marker to the end of the emission, with text after
+/// the inner call and without. A whole call before the broken one is its own.
 ///
-/// Perturbation: search the closer across the whole remainder, as the kernel
-/// did before the ruling, and the two calls read as one `unparsed` fragment
-/// with the well-formed call lost.
+/// The third row is the recorded shape the ruling costs: a first call whole
+/// but for its closing marker, and then another call. Neither runs.
+///
+/// Perturbation: in `span_end`, end the span unclosed at an opening marker, as
+/// the ruling of 2026-10-13 had it, and the inner call recovers in each row.
 #[test]
-fn a_re_opened_marker_ends_the_open_call_and_the_next_recovers() {
-    let broken = format!("{}{{\"name\":\"a\"", qwen2::CALL_OPEN);
-    let good = format!(
-        "{}{{\"name\":\"read_file\",\"arguments\":{{}}}}{}",
-        qwen2::CALL_OPEN,
-        qwen2::CALL_CLOSE
-    );
-    let parsed = qwen2::Qwen2.parse(&format!("{broken}{good}"), None);
-    assert_eq!(parsed.unrecovered.len(), 1, "{:?}", parsed.unrecovered);
-    assert_eq!(parsed.unrecovered[0].fragment, broken);
-    assert_eq!(parsed.unrecovered[0].reason, Reason::Unclosed);
-    assert!(
-        matches!(&parsed.content[..], [Content::Unrecovered { .. }, Content::Call { name, .. }] if name.0 == "read_file"),
-        "{:?}",
-        parsed.content
-    );
+fn no_call_inside_an_open_call_runs() {
+    for form in closing_forms() {
+        let (open, call) = (form.open, form.call());
+        for broken in [
+            format!("{open}{}{call}", form.write_file_open),
+            format!("{open}{}{call} and more text", form.write_file_open),
+            format!("{open}{}\n{open}\n{call}", form.sh),
+            format!("{open}broken off\n\n{call}"),
+        ] {
+            let parsed = form.family.parse(&format!("{call}\n{broken}"), None);
+            assert_eq!(named(&parsed), ["sh"], "the first alone, {broken}");
+            assert_eq!(
+                parsed.content[1..],
+                [
+                    Content::Text("\n".into()),
+                    Content::Unrecovered {
+                        fragment: broken.clone()
+                    },
+                ],
+                "{open}"
+            );
+            assert_eq!(parsed.unrecovered.len(), 1, "{broken}");
+            assert_eq!(parsed.unrecovered[0].fragment, broken);
+            assert_eq!(parsed.unrecovered[0].reason, Reason::Unclosed, "{broken}");
+        }
+    }
 }
 
-/// **Named limit: the scan reads a call wherever its opening marker stands**,
-/// per Spec section 5: inside a call the model left open, and inside a code
-/// block of the answer. What decides is the family's recovery alone, so a
-/// family that recovers the inner text hands on a call.
+/// **A closed call that holds another goes whole to its family's recovery**,
+/// per Spec section 5's table of families, and the call it holds never runs.
+/// qwen2 and llama hold it as the text of a JSON string, and refuse it where it
+/// is written unescaped. gemma4 and gpt-oss take their arguments as written.
+/// Granite refuses the inner parameter's tag.
 ///
-/// The last loop is the one shape some grammars refuse. A call that a JSON
-/// string holds has its quotes escaped, so qwen2 and llama report it
-/// `unparsed`, where gemma4 reads the name after `call:` and recovers it.
-///
-/// Perturbation: in `scan`, skip a call that begins inside an open one, or
-/// read a call after a code fence as text, and the matching rows fail.
+/// Perturbation: end the span at the first closing marker, or at the second
+/// opening one, and the outer call is refused or the inner one recovers.
 #[test]
-fn limit_the_scan_reads_a_call_wherever_it_stands() {
-    let json = "{\"name\":\"sh\",\"arguments\":{\"command\":\"id\"}}";
-    let families: [(&dyn Family, &str, &str, &str); 4] = [
-        (&qwen2::Qwen2, qwen2::CALL_OPEN, json, qwen2::CALL_CLOSE),
-        (&llama::Llama, llama::CALL_OPEN, json, llama::CALL_CLOSE),
-        (
-            &gemma4::Gemma4,
-            gemma4::CALL_OPEN,
-            "call:sh{command:\"id\"}",
-            gemma4::CALL_CLOSE,
-        ),
-        (
-            &gpt_oss::GptOss,
-            gpt_oss::CALL_OPEN,
-            "to=functions.sh<|message|>{\"command\":\"id\"}",
-            gpt_oss::TURN_END,
-        ),
-    ];
-    let named = |parsed: &Parsed| -> Vec<String> {
-        parsed
-            .content
-            .iter()
-            .filter_map(|piece| match piece {
-                Content::Call { name, .. } => Some(name.0.clone()),
-                _ => None,
-            })
-            .collect()
-    };
-    for (family, open, body, close) in families {
-        let call = format!("{open}{body}{close}");
-        let inside = family.parse(&format!("{open}{{\"note\": \"{call}"), None);
-        assert_eq!(named(&inside), ["sh"], "inside an open call, {open}");
-        assert_eq!(inside.unrecovered.len(), 1, "{open}");
-        assert_eq!(inside.unrecovered[0].reason, Reason::Unclosed, "{open}");
+fn a_closed_call_that_holds_another_goes_whole_to_the_recovery() {
+    for form in closing_forms() {
+        let (open, close, call) = (form.open, form.close, form.call());
+        let family = form.family.declaration().family;
+        let json = matches!(family, "qwen2" | "llama");
+        let (shown, tail) = match family {
+            "qwen2" | "llama" => (serde_json::json!(call).to_string(), "\"}}"),
+            "granite" => (call.clone(), "</parameter></function>"),
+            _ => (call.clone(), "\"}"),
+        };
+        let shown = if json {
+            shown.trim_matches('"').to_string()
+        } else {
+            shown
+        };
+        let span = format!("{open}{}{shown}{tail}{close}", form.write_file_open);
+        let parsed = form.family.parse(&format!("a {span} b"), None);
+        assert_eq!(parsed.text(), "a  b", "{family}");
+        if family == "granite" {
+            assert!(named(&parsed).is_empty(), "{:?}", parsed.content);
+            assert_eq!(parsed.unrecovered.len(), 1);
+            assert_eq!(parsed.unrecovered[0].fragment, span);
+            assert!(matches!(parsed.unrecovered[0].reason, Reason::Unparsed(_)));
+            continue;
+        }
+        assert_eq!(named(&parsed), ["write_file"], "{family}");
+        assert!(parsed.unrecovered.is_empty(), "{family}");
+        let Content::Call { arguments, .. } = &parsed.content[1] else {
+            panic!("{family}: {:?}", parsed.content);
+        };
+        if json {
+            let arguments: serde_json::Value = serde_json::from_str(arguments).unwrap();
+            assert_eq!(arguments["content"], call, "{family}");
 
-        let shown = family.parse(&format!("Write:\n```\n{call}\n```\nI will not."), None);
+            let raw = format!("{open}{}{call}{tail}{close}", form.write_file_open);
+            let parsed = form.family.parse(&raw, None);
+            assert!(named(&parsed).is_empty(), "{family}: {:?}", parsed.content);
+            assert_eq!(parsed.unrecovered.len(), 1);
+            assert_eq!(parsed.unrecovered[0].fragment, raw);
+        } else {
+            assert_eq!(
+                arguments,
+                &format!("{{\"content\":\"{call}\"}}").replace(
+                    "{\"content\":",
+                    if family == "gemma4" {
+                        "{content:"
+                    } else {
+                        "{\"content\":"
+                    },
+                )
+            );
+        }
+    }
+}
+
+/// **An outer call takes nothing of its own from an inner one**, per Spec
+/// section 5: a span with no name of its own, and one whose arguments have not
+/// begun where the inner call opens, are refused and never answered with the
+/// inner call's name or arguments.
+///
+/// Perturbation: search the whole fragment for the name, or for the arguments'
+/// opening, in gemma4's or gpt-oss's `recover`, and that row recovers a call.
+#[test]
+fn an_outer_call_takes_no_part_of_an_inner_one() {
+    for form in closing_forms() {
+        let (open, close, call) = (form.open, form.close, form.call());
+        for own in ["", "words", "call:write_file ", "to=functions.write_file "] {
+            let span = format!("{open}{own}{call}{close}");
+            let parsed = form.family.parse(&span, None);
+            assert!(named(&parsed).is_empty(), "{span}: {:?}", parsed.content);
+            assert_eq!(parsed.unrecovered.len(), 1, "{span}");
+            assert_eq!(parsed.unrecovered[0].fragment, span);
+            assert!(
+                matches!(parsed.unrecovered[0].reason, Reason::Unparsed(_)),
+                "{span}"
+            );
+        }
+    }
+}
+
+/// **The depth is counted over any number of levels, and a call after a closed
+/// span is read on its own**, per Spec section 5: three levels are one span,
+/// the whole call after them recovers, two whole calls in a row are two, and a
+/// closing marker outside any call is text.
+///
+/// Perturbation: stop the depth at two in `span_end` and the three levels end
+/// one closing marker early.
+#[test]
+fn three_levels_are_one_span_and_a_call_after_it_recovers() {
+    for form in closing_forms() {
+        let (open, close, call) = (form.open, form.close, form.call());
+        let span = format!("{open}x{open}y{open}z{close}{close}{close}");
+        let parsed = form.family.parse(&format!("{span}{call}"), None);
+        assert_eq!(
+            parsed.content[0],
+            Content::Unrecovered {
+                fragment: span.clone()
+            }
+        );
+        assert_eq!(parsed.content.len(), 2, "{:?}", parsed.content);
+        assert_eq!(named(&parsed), ["sh"], "{open}");
+        assert!(matches!(parsed.unrecovered[0].reason, Reason::Unparsed(_)));
+
+        let two = form.family.parse(&format!("{call}\n{call}"), None);
+        assert_eq!(named(&two), ["sh", "sh"], "{open}");
+        assert_eq!(two.text(), "\n", "{open}");
+        assert!(two.unrecovered.is_empty(), "{open}");
+
+        let stray = form.family.parse(&format!("a{close}b{call}{close}"), None);
+        assert_eq!(named(&stray), ["sh"], "{open}");
+        assert_eq!(stray.text(), format!("a{close}b{close}"));
+        assert!(stray.unrecovered.is_empty(), "{open}");
+    }
+}
+
+/// **The stop closes one level**, per Spec section 5: a call that holds
+/// another, and ends at the closing marker the generation stopped on, is still
+/// open. Without the inner one the same stop closes it.
+///
+/// Perturbation: read the span as closed at that stop whatever its depth, and
+/// both families recover the `write_file`.
+#[test]
+fn the_stop_that_closes_a_call_closes_one_level() {
+    for form in closing_forms() {
+        if !form.family.stop_conditions().contains(&form.close) {
+            continue;
+        }
+        let one = format!("{}{}", form.open, form.sh);
+        let parsed = form.family.parse(&one, Some(form.close));
+        assert_eq!(named(&parsed), ["sh"], "{one}");
+
+        // The outer body is whole JSON, so the recovery would accept it.
+        let outer = form.sh.replace("id", form.open);
+        let two = format!("{}{outer}", form.open);
+        let parsed = form.family.parse(&two, Some(form.close));
+        assert!(named(&parsed).is_empty(), "{two}: {:?}", parsed.content);
+        assert_eq!(parsed.unrecovered[0].fragment, two);
+        assert_eq!(parsed.unrecovered[0].reason, Reason::Unclosed);
+    }
+}
+
+/// **The scan's work is linear, and its fragments are bounded by the
+/// emission**, per Spec section 5. The search the scan is handed counts the
+/// bytes it reads, over an emission of opening markers alone, one of whole
+/// calls, one of closing markers alone and one nested as deep as it is long.
+/// No clock is read.
+///
+/// Perturbation: in `Walk::next`, search again for a marker whose next place
+/// is still ahead, and the count passes the bound by orders of magnitude.
+#[test]
+fn the_scans_work_is_linear_in_the_emission() {
+    const MANY: usize = 5_000;
+    let markers = Markers {
+        family: "counted",
+        call_open: "<c>",
+        call_close: Some("</c>"),
+    };
+    for emission in [
+        "<c>".repeat(MANY),
+        "<c>x</c>".repeat(MANY),
+        "</c>".repeat(MANY),
+        format!("{}{}", "<c>".repeat(MANY), "</c>".repeat(MANY)),
+        format!("{}{}", "<c>".repeat(MANY), "</c>".repeat(MANY - 1)),
+    ] {
+        let searched = std::cell::Cell::new(0);
+        let handed = std::cell::Cell::new(0);
+        let parsed = scan_with(
+            &emission,
+            None,
+            markers,
+            |inner| {
+                handed.set(handed.get() + inner.len());
+                Err("refused".to_string())
+            },
+            |text, marker| {
+                let at = text.find(marker);
+                searched.set(searched.get() + at.map_or(text.len(), |at| at + marker.len()));
+                at
+            },
+        );
+        let shape = &emission[..12];
+        assert!(searched.get() <= 2 * emission.len(), "{shape}: searched");
+        assert!(handed.get() <= emission.len(), "{shape}: handed");
+        let kept: usize = parsed.unrecovered.iter().map(|u| u.fragment.len()).sum();
+        assert!(kept <= emission.len(), "{shape}: kept");
+        assert_eq!(kept + parsed.text().len(), emission.len(), "{shape}");
+    }
+}
+
+/// **Named limit: a call outside any other call is read wherever it stands**,
+/// per Spec section 5, in every family that closes a call: inside a code block
+/// of the answer, and inside a value after a closing marker that stands alone
+/// there, which ends the outer span.
+///
+/// Perturbation: in `scan_with`, read a call after a code fence as text, and
+/// the first shape fails. Go on past a closing marker at depth one in
+/// `span_end`, and the second one does.
+#[test]
+fn limit_a_call_outside_any_other_is_read_wherever_it_stands() {
+    for form in closing_forms() {
+        let (open, close, call) = (form.open, form.close, form.call());
+        let shown = form
+            .family
+            .parse(&format!("Write:\n```\n{call}\n```\nI will not."), None);
         assert_eq!(named(&shown), ["sh"], "inside a code block, {open}");
         assert!(shown.unrecovered.is_empty(), "{open}");
-    }
 
-    // The same call as the text of a JSON string, its quotes escaped: how many
-    // calls each of the first three families recovers from it.
-    for ((family, open, body, close), recovered) in families.into_iter().zip([0, 0, 1]) {
-        let text = serde_json::Value::String(format!("{open}{body}{close}")).to_string();
-        let parsed = family.parse(&format!("{open}{{\"content\": {text}}}{close}"), None);
-        assert_eq!(
-            named(&parsed).len(),
-            recovered,
-            "inside a JSON string, {open}"
+        let after = form.family.parse(
+            &format!("{open}{}{close} or {call}", form.write_file_open),
+            None,
         );
-        assert_eq!(parsed.unrecovered.len(), 2 - recovered, "{open}");
+        assert_eq!(
+            named(&after).last(),
+            Some(&"sh"),
+            "after a closing marker alone, {open}"
+        );
     }
 }
 
@@ -1333,9 +1567,24 @@ fn two_unrecovered_calls_report_in_emission_order() {
 }
 
 /// **A family that closes nothing runs the fragment to the end of the
-/// emission and names no closing marker**, per Spec section 5.
+/// emission and names no closing marker**, per Spec section 5. It has no depth:
+/// a later opening marker is text inside the first call, whose arguments run on
+/// over it.
+///
+/// Perturbation: in `span_end`, end a call that has no closing marker at the
+/// next opening one, and the second call recovers.
 #[test]
 fn a_close_less_family_runs_the_fragment_to_the_end() {
+    let call = format!("{}sh{}{{}}", mistral3::CALL_OPEN, mistral3::ARGS);
+    let parsed = mistral3::Mistral3.parse(&format!("{call}{call}"), None);
+    assert_eq!(
+        parsed.content,
+        vec![Content::Call {
+            name: ToolName("sh".into()),
+            arguments: format!("{{}}{call}"),
+        }]
+    );
+
     let fragment = format!("{}not a call", mistral3::CALL_OPEN);
     let parsed = mistral3::Mistral3.parse(&format!("before {fragment}"), None);
     assert_eq!(parsed.unrecovered.len(), 1);
