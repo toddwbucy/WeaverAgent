@@ -161,9 +161,14 @@ none spells that long. **What is left is an event whose conditions' own members 
 131,072 bytes together:** a later condition's member is left out, and a rule that would
 have matched does not, unseen.
 
-**Carried pairs land as no field row.** The member reads them for the rules and drops
-them, so `event` and `field` hold what the operator elected and nothing more, and recall
-serves no member the operator's election left out (`weaver-state-Spec` section 4).
+**Every line that crosses lands its event row, and carried pairs land as no field
+row.** The event row holds the envelope's members and lands for every line that crosses,
+one that crossed only because a rule names its kind included, so a rule's row always has
+the event it names (section 5). The field rows are the operator's election and nothing
+more: the member reads the carried pairs for the rules and drops them, so recall serves
+no member the operator's election left out (`weaver-state-Spec` section 4). A line that
+crossed for a rule alone therefore leaves an event row with its envelope and no field
+row.
 
 **TF-RUN. The member runs the rules as it lands each line**:
 
@@ -290,7 +295,10 @@ it is new (`weaver-trace-Spec` section 3). Once the recorder accepts that record
 `acknowledged` becomes the highest number it names, the gap's included. It is turnless,
 since it follows the turn's close and a record inside a closed turn's bracket would
 break it, and each entry names its event by sequence. An answer holding no new outcome,
-no new gap and a `through` already recorded authors nothing.
+no new gap and a `through` already recorded authors nothing. **An agent with no filter
+rule laid asks nothing**, after a turn or in a leave, and writes no `state.filtered`
+record, on the operator's approval of 2026-12-24: no rule ran, so there is no outcome to
+tell.
 
 **A missed answer is recorded.** The harness awaits the answer inside two seconds, as it
 awaits `query` and `append`. Where none comes it authors `state.filtered` with

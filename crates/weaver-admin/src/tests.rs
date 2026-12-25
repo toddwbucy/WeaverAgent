@@ -7318,6 +7318,40 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
     let mut laid = inventory_of(declaration(&key(bare)), seeding());
     judge_laid_schema(&config, &mut laid).expect("laid and declared");
     assert_eq!(laid.election(), weaver_types::StateElection::default());
+    // **What the rules read stands beside the operator's election**
+    // (`state-management-spec-16` TF-CARRY), whose `keys` are the file's own,
+    // the default's none where the file has no `[election]`. Perturbation:
+    // leave `carried` as the file's election holds it, and both are empty.
+    let ruled = std::str::from_utf8(include_bytes!(
+        "../../weaver-types/tests/fixtures/schema-one-rule.toml"
+    ))
+    .unwrap();
+    let carried = vec![weaver_types::ElectedKindConfig {
+        kind: "turn.started".into(),
+        paths: vec!["loop".into(), "request".into()],
+    }];
+    let keys = vec![weaver_types::ElectedKindConfig {
+        kind: "turn.started".into(),
+        paths: vec!["request".into()],
+    }];
+    let elected = format!(
+        "[election]\nall-kinds = false\nkeys = [{{ kind = \"turn.started\", paths = [\"request\"] }}]\n\n{ruled}"
+    );
+    for (source, all_kinds, keys) in [(ruled, true, Vec::new()), (&elected, false, keys)] {
+        put(source.as_bytes());
+        for binding in [serving(), seeding()] {
+            let mut laid = inventory_of(declaration(&key(source.as_bytes())), binding);
+            judge_laid_schema(&config, &mut laid).expect("laid and declared");
+            assert_eq!(
+                laid.election(),
+                weaver_types::StateElection {
+                    all_kinds,
+                    keys: keys.clone(),
+                    carried: carried.clone(),
+                }
+            );
+        }
+    }
 }
 
 /// `read-loop`'s line asking for the loop `default`.

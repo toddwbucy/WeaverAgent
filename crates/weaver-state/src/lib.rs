@@ -11,6 +11,7 @@
 //! context-injection loop, whose one ask is the session's shape.
 
 pub mod engine;
+mod filter;
 pub mod save_point;
 pub mod serving_bytes;
 pub mod serving_clock;
@@ -20,12 +21,15 @@ pub mod typed;
 
 pub use serving_store::{FileCommit, FileFault, ObservedFiling, ReadFault, ServingStore};
 
+pub use filter::{
+    FILTER_OUTCOME_BOUND, RULE_ROW_BOUND, RULE_TABLES_BOUND, RuleHolding, RuleLanding, RuleRefusal,
+};
 pub use store::{
     AppendOutcome, Ask, CustodyFault, Distillate, Election, HeldWrite, ImageFacts, ORIGINS,
-    ProvenAppend, ProvenQuery, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND, QUERY_TIME_BOUND,
-    QueryAnswer, RecalledEvent, Restored, RunShape, SavePointAnswer, SchemaRefusal, Store,
-    TABLES_ANSWER_BOUND, is_shape_ask, origin_rank, parse_ask, parse_distillate,
-    render_finished_answer, render_grants_answer, render_identity_answer, render_read_answer,
-    render_recall_answer, render_replay_answer, render_restored_answer, render_shape_answer,
-    render_snapshot_answer,
+    ProvenAppend, ProvenCopy, ProvenQuery, ProvenRule, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND,
+    QUERY_TIME_BOUND, QueryAnswer, RecalledEvent, Restored, RunShape, SavePointAnswer,
+    SchemaRefusal, Store, TABLES_ANSWER_BOUND, is_shape_ask, origin_rank, parse_ask,
+    parse_distillate, render_finished_answer, render_grants_answer, render_identity_answer,
+    render_read_answer, render_recall_answer, render_replay_answer, render_restored_answer,
+    render_shape_answer, render_snapshot_answer,
 };

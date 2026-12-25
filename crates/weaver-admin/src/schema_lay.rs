@@ -441,7 +441,7 @@ pub(crate) fn lay(
     }
     if let Some(index) = query_hiding_origin(&parsed) {
         diag!(
-            "weaver-admin: lay-schema: the named query {} reads a table a named append names and selects no origin column",
+            "weaver-admin: lay-schema: the named query {} reads a table a named append or a rule names and selects no origin column",
             weaver_types::write_grammar::quoted(&parsed.query[index].name)
         );
         return Err(LifecycleRefusal::SchemaRefused {

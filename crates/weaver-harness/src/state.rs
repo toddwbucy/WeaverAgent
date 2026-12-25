@@ -9,7 +9,8 @@
 //! so no ask can interleave a distillate's octets - and the member's
 //! answers are the only traffic that ever flows toward this crate, so
 //! whatever the wait reads is the answer, a snapshot-protocol frame owed to
-//! a missed save-point leg and dropped by its kind, or malformed.
+//! a missed save-point leg or a `filtered` answer owed to a missed ask, each
+//! dropped by its kind, or malformed.
 //!
 //! **The open itself is `lifecycle.rs`'s**, which cites `harness-session-
 //! opens-at-enter` for the enter's fan-out. This unit holds the ask the open
@@ -171,8 +172,206 @@ pub enum QueryAnswer {
     Refused(&'static str),
     Answered {
         value: Box<serde_json::value::RawValue>,
-        origin: Option<weaver_trace::Origin>,
+        origin: Option<AnswerOrigin>,
     },
+}
+
+/// **A named query's answer's mark**, as the member spells it
+/// (`weaver-state-Spec` section 4): the record's six origins and `filter`, the
+/// mark of a row a trace filter rule copied (`state-management-spec-16`
+/// TF-ROW), which no record carries. It has a type of its own so a `filter`
+/// answer never passes for one of the six before [`AnswerOrigin::recorded`]
+/// says which the record names.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AnswerOrigin {
+    /// One of the six a record carries.
+    Held(weaver_trace::Origin),
+    /// `filter`: it follows its query's `translate_returns` switch as one
+    /// marked `external` does (`state-management-spec-15` VB-ORIGIN, rule 4).
+    Filter,
+}
+
+impl AnswerOrigin {
+    fn parse(spelled: &str) -> Option<AnswerOrigin> {
+        use weaver_trace::Origin;
+        Some(AnswerOrigin::Held(match spelled {
+            "external" => Origin::External,
+            "filter" => return Some(AnswerOrigin::Filter),
+            "tool" => Origin::Tool,
+            "model" => Origin::Model,
+            "loop" => Origin::Loop,
+            "runtime" => Origin::Runtime,
+            "operator" => Origin::Operator,
+            _ => return None,
+        }))
+    }
+
+    /// **The mark the query's `loop.ask` records**: its own, or `external`
+    /// for `filter`, the next mark toward the least trusted
+    /// (`weaver-trace-Spec` section 3), so a replay of the record never trusts
+    /// the answer more than the run did.
+    pub fn recorded(self) -> weaver_trace::Origin {
+        match self {
+            AnswerOrigin::Held(origin) => origin,
+            AnswerOrigin::Filter => weaver_trace::Origin::External,
+        }
+    }
+}
+
+/// **The outcomes one `filtered` answer may hold**, the state member's
+/// `FILTER_OUTCOME_BOUND` (`state-management-spec-16` TF-BOUND). The harness
+/// links no organ, so the number is written here, and an answer past it is
+/// malformed.
+pub const FILTER_OUTCOME_BOUND: usize = 1024;
+
+/// **The `filtered` ask's frame**, one line with its line feed, per the
+/// contract's twelfth ask of 2026-12-17:
+/// `{"ask":"filtered","run":R,"ordinal":K,"acknowledged":A}`. `ordinal` is the
+/// harness's ask ordinal in the run, from 1, which the answer echoes, and
+/// `acknowledged` the highest outcome number the harness has recorded, a
+/// recorded gap's last included, 0 for none: the member drops what it names.
+pub fn filtered_ask(run: &str, ordinal: u64, acknowledged: u64) -> String {
+    format!(
+        "{{\"ask\":\"filtered\",\"run\":{},\"ordinal\":{ordinal},\"acknowledged\":{acknowledged}}}\n",
+        serde_json::json!(run)
+    )
+}
+
+/// **The `filtered` answer**, per the contract's twelfth ask of 2026-12-17
+/// (`state-management-spec-16` TF-RECORD): what the operator's rules landed
+/// and refused, as the state member holds it. The outcomes and the gap are the
+/// record's own types, so a `state.filtered` is authored from them as they
+/// stand (`weaver-trace-Spec` section 3).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FilteredAnswer {
+    /// The ordinal of the ask this answers. One that is not the ask's is a
+    /// late answer to an earlier ask, which its reader drops.
+    pub ordinal: u64,
+    /// The highest sequence the member had landed in the run, `None` where it
+    /// had landed no line of the run the ask named.
+    pub through: Option<weaver_trace::Sequence>,
+    /// Every outcome the member still holds, in number order: those an
+    /// earlier answer named and no ask has acknowledged come again.
+    pub outcomes: Vec<weaver_trace::RuleOutcome>,
+    /// The outcomes the member could not hold, one contiguous run of numbers.
+    /// A gap no ask has acknowledged whole comes again, and may have grown.
+    pub gap: Option<weaver_trace::RuleGap>,
+}
+
+impl FilteredAnswer {
+    /// **Parse the answer's line**:
+    /// `{"answer":{"filtered":{"ordinal":K,"through":S,"outcomes":[...],"gap":{...}}}}`
+    /// and nothing else, every number a JSON number. `through` and `gap` may
+    /// be absent and are never `null`. An outcome holds exactly one of `row`
+    /// and `refused`, `refused` one of the five reasons, and the numbers rise
+    /// from 1. A gap's counts sum to its range. Anything else is malformed and
+    /// answers nothing.
+    pub fn parse(line: &str) -> Option<FilteredAnswer> {
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Frame {
+            answer: Answer,
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Answer {
+            filtered: Body,
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Body {
+            ordinal: u64,
+            #[serde(default, deserialize_with = "present")]
+            through: Option<u64>,
+            outcomes: Vec<Outcome>,
+            #[serde(default, deserialize_with = "present")]
+            gap: Option<Gap>,
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Outcome {
+            n: u64,
+            sequence: u64,
+            rule: String,
+            #[serde(default, deserialize_with = "present")]
+            row: Option<i64>,
+            #[serde(default, deserialize_with = "present")]
+            refused: Option<String>,
+        }
+        #[derive(serde::Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Gap {
+            from_n: u64,
+            through_n: u64,
+            from_sequence: u64,
+            through_sequence: u64,
+            landed: u64,
+            refused: u64,
+        }
+        /// A member present is read as its type, so a `null` one is
+        /// malformed: serde's own `Option` would read it as absent.
+        fn present<'de, D: serde::Deserializer<'de>, T: serde::Deserialize<'de>>(
+            member: D,
+        ) -> Result<Option<T>, D::Error> {
+            T::deserialize(member).map(Some)
+        }
+        use weaver_trace::{RuleGap, RuleOutcome, RuleRefusal, RuleResult, Sequence};
+        let frame: Frame = serde_json::from_str(line).ok()?;
+        let body = frame.answer.filtered;
+        if body.outcomes.len() > FILTER_OUTCOME_BOUND {
+            return None;
+        }
+        let mut last = 0;
+        let mut outcomes = Vec::with_capacity(body.outcomes.len());
+        for outcome in body.outcomes {
+            if outcome.n <= last {
+                return None;
+            }
+            last = outcome.n;
+            let result = match (outcome.row, outcome.refused.as_deref()) {
+                (Some(row), None) => RuleResult::Row(row),
+                (None, Some(reason)) => RuleResult::Refused(match reason {
+                    "type-mismatch" => RuleRefusal::TypeMismatch,
+                    "missing-member" => RuleRefusal::MissingMember,
+                    "row-too-large" => RuleRefusal::RowTooLarge,
+                    "tables-full" => RuleRefusal::TablesFull,
+                    "landing-refused" => RuleRefusal::LandingRefused,
+                    _ => return None,
+                }),
+                _ => return None,
+            };
+            outcomes.push(RuleOutcome {
+                n: outcome.n,
+                sequence: Sequence(outcome.sequence),
+                rule: outcome.rule,
+                result,
+            });
+        }
+        let gap = match body.gap {
+            None => None,
+            Some(gap) => {
+                let named = gap.landed.checked_add(gap.refused)?;
+                let range = gap.through_n.checked_sub(gap.from_n)?.checked_add(1)?;
+                if gap.from_n == 0 || named != range {
+                    return None;
+                }
+                Some(RuleGap {
+                    from_n: gap.from_n,
+                    through_n: gap.through_n,
+                    from_sequence: Sequence(gap.from_sequence),
+                    through_sequence: Sequence(gap.through_sequence),
+                    landed: gap.landed,
+                    refused: gap.refused,
+                })
+            }
+        };
+        Some(FilteredAnswer {
+            ordinal: body.ordinal,
+            through: body.through.map(Sequence),
+            outcomes,
+            gap,
+        })
+    }
 }
 
 /// A save point's stamp as the member answers it, per
@@ -214,17 +413,19 @@ pub struct StateSeam {
     /// after a timed-out ask would be read as the next ask's answer,
     /// mis-attributing its position in the stream, so a seam that failed
     /// one ask answers no later one. The ingest direction is the tee's
-    /// and is unaffected. **The snapshot's answer and finished legs are
-    /// the exception**, per `weaver-harness-Spec` section 6: a miss there
-    /// leaves the run entered for the operator's retry, so the seam stays
-    /// alive and settles instead, below.
+    /// and is unaffected. **The snapshot's answer and finished legs and the
+    /// `filtered` answer are the exceptions**, per `weaver-harness-Spec`
+    /// sections 6 and 4: a miss there leaves the run entered, for the
+    /// operator's retry or the next turn's ask, and each answer carries a
+    /// number a late one is told by, so the seam stays alive and settles
+    /// instead, below.
     dead: bool,
-    /// A snapshot leg missed its bound with the member alive: whatever the
-    /// member sends late, a whole line or part of one, is owed to no ask,
-    /// so the next ask drains it before it is sent, per
+    /// A snapshot leg or a `filtered` ask missed its bound with the member
+    /// alive: whatever the member sends late, a whole line or part of one,
+    /// is owed to no ask, so the next ask drains it before it is sent, per
     /// `weaver-harness-Spec` section 6, and the retry's answer is read as
     /// the retry's. A frame landing after the drain is dropped by the wait:
-    /// by its number at a snapshot ask, by its kind at every other.
+    /// by its number at an ask of its own kind, by its kind at every other.
     unsettled: bool,
     /// **The drain ended inside a line** (#140): the rest of that late frame
     /// is still owed to no ask, so the next line read is discarded where it
@@ -257,6 +458,9 @@ pub struct StateSeam {
     /// The `restored` ask's bound, `RESTORED_ANSWER_BOUND_MS` on every seam
     /// the crate builds; a test that needs it to miss shortens it.
     restored_answer_bound_ms: u64,
+    /// The `filtered` ask's bound, `ANSWER_BOUND_MS` on every seam the crate
+    /// builds; a test that needs it to miss shortens it.
+    pub(crate) filtered_answer_bound_ms: u64,
 }
 
 impl StateSeam {
@@ -276,6 +480,7 @@ impl StateSeam {
             residual: Vec::new(),
             snapshot_answer_bound_ms: SNAPSHOT_ANSWER_BOUND_MS,
             restored_answer_bound_ms: RESTORED_ANSWER_BOUND_MS,
+            filtered_answer_bound_ms: ANSWER_BOUND_MS,
         }
     }
 
@@ -443,6 +648,53 @@ impl StateSeam {
         self.await_answer(ANSWER_BOUND_MS, parse_query_answer)
     }
 
+    /// **The `filtered` ask**, per the contract's twelfth ask of 2026-12-17:
+    /// what the operator's rules did, `ordinal` this ask's number in the run
+    /// and `acknowledged` the highest outcome number recorded. `None` is the
+    /// ask missed, which the caller records.
+    ///
+    /// **A miss retires nothing** (`weaver-harness-Spec` section 4): an answer
+    /// carrying another ordinal is a late one, dropped and said, and the wait
+    /// goes on inside the one bound, so the next ask reads its own answer. A
+    /// write that does not send is the dead peer, and so is a line that is no
+    /// answer of a numbered ask.
+    pub(crate) fn ask_filtered(
+        &mut self,
+        run: &str,
+        ordinal: u64,
+        acknowledged: u64,
+    ) -> Option<FilteredAnswer> {
+        if self.dead {
+            return None;
+        }
+        if !self.send(filtered_ask(run, ordinal, acknowledged).as_bytes()) {
+            self.dead = true;
+            return None;
+        }
+        let deadline = std::time::Instant::now()
+            + std::time::Duration::from_millis(self.filtered_answer_bound_ms);
+        loop {
+            let Some(line) = self.await_line_until(deadline) else {
+                self.unsettled = true;
+                return None;
+            };
+            let late = match FilteredAnswer::parse(&line) {
+                Some(answer) if answer.ordinal == ordinal => return Some(answer),
+                Some(late) => format!("a filtered answer to ask {}", late.ordinal),
+                None => match protocol_ordinal(&line) {
+                    Some(carried) => format!("a snapshot-protocol answer to ask {carried}"),
+                    None => {
+                        self.dead = true;
+                        return None;
+                    }
+                },
+            };
+            eprintln!(
+                "weaver-harness: the state seam dropped {late} while waiting for filtered ask {ordinal}, a late answer to a missed ask"
+            );
+        }
+    }
+
     /// The `restored` ask, per the contract's `restored` ask of 2026-10-02: what
     /// the load restored, asked at every serving enter after the opener and
     /// before `load` is authored. A miss is `None`, the one ask beside the
@@ -599,7 +851,7 @@ impl StateSeam {
     /// nonblocking through this owner's constructor, and a peer that cannot
     /// take a frame now is not waited on.
     /// **Settle the seam before an ask**, per `weaver-harness-Spec` section
-    /// 6: after a missed snapshot leg, whatever the member sent late is
+    /// 6: after a missed snapshot leg or `filtered` ask, whatever the member sent late is
     /// read without blocking and discarded, the residual with it, and one
     /// line says how much, so the ask that follows reads its own answer.
     fn settle(&mut self) {
@@ -623,7 +875,7 @@ impl StateSeam {
             // A part of a line drained leaves its remainder owed to no ask.
             self.discarding = partial == 1;
             eprintln!(
-                "weaver-harness: the state seam drained {} bytes the member sent late after a missed save-point leg, {lines} whole lines and {partial} partial, owed to no ask",
+                "weaver-harness: the state seam drained {} bytes the member sent late after a missed answer, {lines} whole lines and {partial} partial, owed to no ask",
                 discarded.len()
             );
         }
@@ -648,11 +900,11 @@ impl StateSeam {
         remaining.as_millis().min(u128::from(POLL_CEILING_MS)) as u16
     }
 
-    /// **Await a non-snapshot ask's answer inside the bound**, per
-    /// `weaver-harness-Spec` section 6: a snapshot-protocol frame is never
-    /// another ask's answer, so one landing late after a missed save-point
-    /// leg, past the drain, is dropped and said and the wait goes on inside
-    /// the same deadline; any other line is the answer or the ask missed.
+    /// **Await a small ask's answer inside the bound**, per
+    /// `weaver-harness-Spec` section 6: a snapshot-protocol frame or a
+    /// `filtered` answer is never another ask's answer, so one landing late
+    /// after a missed one, past the drain, is dropped and said and the wait
+    /// goes on inside the same deadline; any other line is the answer or the ask missed.
     /// This owner's constructor sets the nonblocking flag, so the wait is a
     /// poll deadline rather than a read timeout.
     fn await_answer<T>(&mut self, bound_ms: u64, parse: fn(&str) -> Option<T>) -> Option<T> {
@@ -668,11 +920,15 @@ impl StateSeam {
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(bound_ms);
         loop {
             let line = self.await_line_managed(deadline, wait)?;
-            let Some(carried) = protocol_ordinal(&line) else {
+            let late = if let Some(carried) = protocol_ordinal(&line) {
+                format!("a snapshot-protocol answer carrying ask {carried}")
+            } else if let Some(late) = FilteredAnswer::parse(&line) {
+                format!("a filtered answer carrying ask {}", late.ordinal)
+            } else {
                 return parse(&line);
             };
             eprintln!(
-                "weaver-harness: the state seam dropped a snapshot-protocol answer carrying ask {carried} while waiting for another ask's answer, a late answer to a missed save-point leg"
+                "weaver-harness: the state seam dropped {late} while waiting for another ask's answer, a late answer to a missed one"
             );
         }
     }
@@ -682,9 +938,10 @@ impl StateSeam {
     /// carrying another ordinal is dropped and said, the wait going on
     /// (Codex on #94, rounds 10 and 11: a late `finished` frame of the ask
     /// before, landing after the drain while the retry's answer is awaited,
-    /// is dropped by its number like a late answer); a line that is the
-    /// kind awaited with this ordinal is the answer; a line that is no
-    /// numbered answer of the protocol at all is the leg missed, as a
+    /// is dropped by its number like a late answer); a late `filtered` answer
+    /// is dropped whatever its number, which counts asks of its own; a line
+    /// that is the kind awaited with this ordinal is the answer; a line that
+    /// is no numbered answer of the protocol at all is the leg missed, as a
     /// malformed answer always was.
     fn await_numbered<T>(
         &mut self,
@@ -698,6 +955,13 @@ impl StateSeam {
                 && carried == ordinal
             {
                 return Some(answer);
+            }
+            if let Some(late) = FilteredAnswer::parse(&line) {
+                eprintln!(
+                    "weaver-harness: the state seam dropped a filtered answer carrying ask {} while waiting for a snapshot's answer, a late answer to a missed one",
+                    late.ordinal
+                );
+                continue;
             }
             let carried = protocol_ordinal(&line)?;
             if carried == ordinal {
@@ -744,7 +1008,7 @@ impl StateSeam {
                 {
                     // The remainder of a late frame the drain cut (#140).
                     eprintln!(
-                        "weaver-harness: the state seam discarded the {position} bytes ending a line the member sent late after a missed save-point leg, owed to no ask"
+                        "weaver-harness: the state seam discarded the {position} bytes ending a line the member sent late after a missed answer, owed to no ask"
                     );
                     buffer.drain(..=position);
                     continue;
@@ -959,7 +1223,7 @@ fn prefix_message(event: &Recalled) -> Option<weaver_traits::Message> {
 /// `columns`, a list of strings, `rows`, lists of one value for each column,
 /// and `more`, a boolean, in that order, holding no number that is not an
 /// integer, and spelled in at most [`QUERY_ANSWER_BOUND`] bytes. `O` is one
-/// of the six origins. `V` is kept as the raw JSON that crossed.
+/// of the six origins or `filter`. `V` is kept as the raw JSON that crossed.
 fn parse_query_answer(line: &str) -> Option<QueryAnswer> {
     use serde_json::value::RawValue;
     use weaver_types::write_grammar::{Strict, parse_strict};
@@ -1040,13 +1304,7 @@ fn parse_query_answer(line: &str) -> Option<QueryAnswer> {
     }
     let origin = match frame.answer.origin.as_deref() {
         None => None,
-        Some("external") => Some(weaver_trace::Origin::External),
-        Some("tool") => Some(weaver_trace::Origin::Tool),
-        Some("model") => Some(weaver_trace::Origin::Model),
-        Some("loop") => Some(weaver_trace::Origin::Loop),
-        Some("runtime") => Some(weaver_trace::Origin::Runtime),
-        Some("operator") => Some(weaver_trace::Origin::Operator),
-        Some(_) => return None,
+        Some(spelled) => Some(AnswerOrigin::parse(spelled)?),
     };
     Some(QueryAnswer::Answered { value, origin })
 }

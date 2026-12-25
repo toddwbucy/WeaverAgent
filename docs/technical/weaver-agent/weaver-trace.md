@@ -48,8 +48,7 @@ are not interchangeable and neither answers the other's question, which is why
 there is no single occurrence time.
 
 **The closed kind set.** Thirty-six kinds in `weaver-trace-Spec` section 3 and in the
-code, where `state.filtered` is a kind the recorder admits and nothing writes yet; flat,
-every one recorded when it occurs: the
+code; flat, every one recorded when it occurs: the
 run brackets and the session close, the turn brackets, the four conversation messages,
 the tool brackets, the decode boundary with its measurement, the classify pair, the
 context edits - flush and elision, each carrying the resident counts either side - the

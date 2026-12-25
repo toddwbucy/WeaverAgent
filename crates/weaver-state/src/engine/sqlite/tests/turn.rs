@@ -18,6 +18,8 @@ fn distillate(
     pairs: &[(&str, &str)],
 ) -> Distillate {
     Distillate {
+        carried: Vec::new(),
+        elided: Vec::new(),
         session: session.into(),
         run: run.into(),
         turn: turn.map(Into::into),

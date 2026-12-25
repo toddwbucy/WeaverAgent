@@ -1074,6 +1074,8 @@ fn seed_save_point(directory: &std::path::Path) -> PathBuf {
     for session in ["target", "neighbor"] {
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
                 session: session.into(),
                 run: "old-run".into(),
                 turn: None,
@@ -1977,6 +1979,8 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let mut store = elected_store(&rule);
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
                 session: SESSION.into(),
                 run: "r-foreign".into(),
                 turn: None,
@@ -2019,6 +2023,8 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let standing = store.schema().unwrap();
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
                 session: SESSION.into(),
                 run: "r-lying".into(),
                 turn: None,
@@ -2066,6 +2072,8 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let standing = store.schema().unwrap();
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
                 session: SESSION.into(),
                 run: format!("r-{label}"),
                 turn: None,
@@ -2103,6 +2111,8 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let mut store = elected_store(&rule);
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
                 session: SESSION.into(),
                 run: "r-stamped".into(),
                 turn: None,
@@ -2147,6 +2157,8 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let mut store = Sqlite::stand().expect("stands");
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
                 session: SESSION.into(),
                 run: "r-unelected".into(),
                 turn: None,
@@ -2180,6 +2192,8 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let mut store = elected_store(&rule);
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
                 session: SESSION.into(),
                 run: "r-other-file".into(),
                 turn: None,
@@ -2211,6 +2225,8 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let mut store = elected_store(&rule);
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
                 session: SESSION.into(),
                 run: "r-elected".into(),
                 turn: None,
@@ -2290,6 +2306,8 @@ fn a_save_point_taken_before_the_turn_table_restores_with_it_empty() {
         for (kind, turn, sequence) in [("load", None, 0), ("turn.started", Some("t-1"), 1)] {
             store
                 .land(&weaver_state::Distillate {
+                    carried: Vec::new(),
+                    elided: Vec::new(),
                     session: SESSION.into(),
                     run: "r-older".into(),
                     turn: turn.map(Into::into),

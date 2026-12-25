@@ -342,8 +342,11 @@ pub struct Recorder {
     /// (the operator's ruling of 2026-10-08 on #99, R1): a detached tee drops
     /// every distillate after it while the state seam, a clone of the same
     /// socket, still answers, so the harness asks this before it takes a
-    /// save point and refuses one over holdings that stopped growing.
-    tee_lost: bool,
+    /// save point and refuses one over holdings that stopped growing. **It
+    /// holds the first sequence the tee did not carry**, the line whose feed
+    /// failed, which the harness records (`weaver-trace-Spec` section 3,
+    /// `state.filtered`'s `tee_lost_at`).
+    tee_lost: Option<Sequence>,
     /// **Whether this run's turn rule admits a turnless `state.write`**,
     /// fixed at the receive (`weaver-trace-Spec` section 3).
     turnless_writes: TurnlessWrites,
@@ -390,7 +393,7 @@ impl Recorder {
             structure: WorkingStructure::new(),
             writer: Writer::start(sink),
             tee: None,
-            tee_lost: false,
+            tee_lost: None,
             cleared: false,
         })
     }
@@ -406,6 +409,13 @@ impl Recorder {
 
     /// Whether a tee once attached has detached, its distillates since lost.
     pub fn tee_lost(&self) -> bool {
+        self.tee_lost.is_some()
+    }
+
+    /// **The first sequence the tee did not carry**, or none while no tee has
+    /// detached: every line below it crossed as the election says, and none
+    /// from it on reaches the member in this load.
+    pub fn tee_lost_at(&self) -> Option<Sequence> {
         self.tee_lost
     }
 
@@ -495,7 +505,7 @@ impl Recorder {
             && !tee.feed(&line)
         {
             self.tee = None;
-            self.tee_lost = true;
+            self.tee_lost = Some(sequence);
         }
         self.writer
             .enqueue(sequence, line, event.envelope.kind == Kind::Unload);

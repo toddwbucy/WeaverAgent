@@ -60,6 +60,8 @@ fn stood(queries: &str) -> Sqlite {
 
 fn install_write(run: &str, sequence: i64, key: &str, value: &str) -> Distillate {
     Distillate {
+        carried: Vec::new(),
+        elided: Vec::new(),
         session: "s-1".into(),
         run: run.into(),
         turn: None,

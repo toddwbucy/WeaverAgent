@@ -1735,8 +1735,14 @@ version 5, section 2.2). `arguments` are `name` and `params` as the relay parsed
 and the value is the one the relay answered the loop: `null`, the member's refusal, or
 the columns, the rows and `more`, a halted pass's query recording `null`. **Where the
 member named the answer's mark** (`weaver-state-Spec` section 4, a query that reads a
-table taking appends or the store's `part`), the payload carries it as `origin`, so a replay gives the answer
-the same origin without running the query. The
+table taking appends or rules, or the store's `part`), the payload carries it as
+`origin`, so a replay gives the answer
+the same origin without running the query. **An answer marked `filter` is recorded
+`external`**, the next mark toward the least trusted, since no record carries `filter`
+(`state.write` above): both follow the query's `translate_returns` switch
+(`state-management-spec-15` VB-ORIGIN), so a replay treats the answer as the run did,
+and the rows' own `origin` column, which such a query must select, still reads `filter`
+in the value. The
 `loop.ask` is authored before the return is sent, as for every ask, so the record holds
 the answer as the relay answered it and never says the loop read it. Where the pass
 breaks after it, the `fault` of the case `loop_broken` before the close
@@ -2037,10 +2043,7 @@ rebuild of a declared table from these records is written in `weaver-state-Spec`
 
 **`state.filtered` records what the operator's rules landed, the thirty-sixth kind**,
 on the operator's approval of 2026-12-17 (`state-management-spec-16` TF-RECORD).
-**Specified, not yet built:** no build writes this kind. It stands in the `Kind` enum
-and the counts of this section, and the harness authors it once
-`state-management-spec-16`'s code act is complete (that Spec's section 10). Its payload
-is `StateFiltered`:
+Its payload is `StateFiltered`:
 
 - `through`, the highest sequence the state member had landed when it answered;
 - `outcomes`, each rule's outcome on one event, by its number `n`, the event's
@@ -2056,14 +2059,14 @@ It is the harness's, `subsystem` `harness`, a state record as `state.write` is, 
 no diagnostic vocabulary. **The harness authors it after the member answers the
 `filtered` ask** (`weaver-harness-state-contract` section 2), after each serving turn's
 close and once in a leave, carrying only outcomes it has not recorded before, and never
-where nothing is new. It is turnless (section 5), since a turn's bracket closes before
-it, and each entry names its event by sequence. Every event it names precedes it in the
-record. Its spelling is at most 1024 outcomes and one gap, far inside the line bound. A
-rule never names it, so no rule records its own outcomes. A reader marks each event of
-a kind some rule names from these records: an outcome names what each rule did, a gap
-names events whose outcomes were not held, a sequence at or below `through` with
-neither matched no rule, and a sequence above the last `through` or at `tee_lost_at` or
-past it was seen by no rule.
+where nothing is new or no filter rule is laid. It is turnless (section 5), since a
+turn's bracket closes before it, and each entry names its event by sequence. Every event
+it names precedes it in the record. Its spelling is at most 1024 outcomes and one gap,
+far inside the line bound. A rule never names it, so no rule records its own outcomes. A
+reader marks each event of a kind some rule names from these records: an outcome names
+what each rule did, a gap names events whose outcomes were not held, a sequence at or
+below `through` with neither matched no rule, and a sequence above the last `through` or
+at `tee_lost_at` or past it was seen by no rule.
 
 **`conversation.set` records a channel's current conversation, the thirty-fifth
 kind**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC: only the
