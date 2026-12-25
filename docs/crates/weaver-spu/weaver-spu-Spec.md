@@ -2352,7 +2352,8 @@ and a tool result that could write a marker could end its own turn and open anot
 | A `User` turn's text: the gate's input, and what a loop puts in one | Outside | Is plain text |
 | A `System` message's text in a delta: a loop's framing, and the state rows it carries | Outside | Is plain text |
 | The granted tool schemas | Outside | Is plain text |
-| An `Assistant` turn: its text, its recovered call and its `UnrecoveredCall` fragment | The model's | Is a marker, as before |
+| Granite's recovered call, rebuilt: its name, its parameter names and its values (section 5.1) | The model's, written as characters | Is plain text |
+| The rest of an `Assistant` turn: its text, its `UnrecoveredCall` fragment, and another family's recovered call | The model's | Is a marker, as before |
 | The seated identity prefix | The operator's | Is a marker, as before |
 
 - **The renderer says which bytes are outside text, and the text does not change.** A
@@ -2374,13 +2375,15 @@ and a tool result that could write a marker could end its own turn and open anot
   the exchange as a decode fault. No altered text reaches the model.
 - **The system prompt keeps its markers** because it is the operator's own text and it
   is where a call's form is taught. The model's own turn keeps them because a call it
-  wrote is rendered back as it was written.
+  wrote is rendered back as it was written. Granite's recovered call follows section
+  5.1's rule instead.
 
 **Two limits stand.** A family's textual structure that its vocabulary does not declare
 is ordinary text on both sides, so no tokenizer can tell the framing's from the
 content's: granite's `<function=` and `<parameter=`, a role name, and `<tool_response>`
 under a vocabulary that declares no such token. And an `Assistant` turn that quotes a
-marker in ordinary tokens reads as the marker when it is rebuilt from its message.
+marker in ordinary tokens reads as the marker when it is rebuilt from its message, but
+for the name, the parameter names and the values of Granite's recovered call.
 
 **The unrecovered call crosses the decode seam as data, with its reason and the grammar
 that judged it**, on the operator's ruling of 2026-10-13 on #31, which retires the
@@ -2597,17 +2600,27 @@ bytes, which is the golden evidence. **A recovered call keeps its name and its v
 and not its spacing, and that is a named limit**: the common call holds no fragment,
 so a call the model wrote in other white space than the template's, which the recovery
 accepts, is rebuilt in the template's, and the rebuilt turn differs from the emission
-by that white space alone. **A marker in a value is a marker in the rebuilt turn**, the
-second limit of section 5: a value into which the model copied a tool's `<|im_end|>` in
-ordinary tokens reads as that marker once the turn is rebuilt from its message. **A
-value that ends in a carriage return is not stable across a rebuild**: the rebuilt turn
-writes the form's line feed after it, and a reader of that turn takes the pair as one
-line ending. A member whose value is a JSON string renders as the string's text, and any
-other JSON value as its compact JSON text, an object's names sorted. The template writes
-those values in other text: an object or an array with a space after each comma and each
-colon and the names in their own order, and a number, a boolean and a null as Python
-spells them. The parse produces none of them, so only a call from another producer meets
-the difference.
+by that white space alone. **A value that ends in a carriage return is not stable across
+a rebuild**: the rebuilt turn writes the form's line feed after it, and a reader of that
+turn takes the pair as one line ending. A member whose value is a JSON string renders as
+the string's text, and any other JSON value as its compact JSON text, an object's names
+sorted. The template writes those values in other text: an object or an array with a
+space after each comma and each colon and the names in their own order, and a number, a
+boolean and a null as Python spells them. The parse produces none of them, so only a
+call from another producer meets the difference.
+
+**A rebuilt call's name, its parameter names and its values are plain text to the
+tokenizer**, on the ruling of 2026-12-25, and count as outside text in section 5. The
+message holds them as characters, so a rebuild writes them as characters: a value into
+which the model copied a tool's `<|im_end|>` in ordinary tokens does not become that
+marker when its call is written back. The whole text of a value is plain, the JSON text
+of a value that is no string included. The call's markers, its function and parameter
+tags and its line feeds are the renderer's. The rendered text is the same text, and what
+the form refuses, below, it still refuses. A name holds no angle bracket, so the markers
+it can spell are those written without one. **One limit follows**: the message does not
+say whether the model drew a special token inside a value, so a rebuild writes that one
+as characters too.
+
 **A call the form cannot carry refuses `MalformedForFamily`**: a call in any role but
 the assistant's, arguments that are not one JSON object, a name the name rule refuses,
 a member given twice, a value holding `</parameter>` or `<parameter=`, and values whose
@@ -2716,6 +2729,15 @@ the instrument below reads them apart.
 | A call the form cannot carry refuses, and a value that is no string is compact JSON | `a_call_the_form_cannot_carry_refuses` | Remove the refusal |
 | A seated prompt that ends at `</IMPORTANT>` is the template's system turn, and a line feed after it is kept | `a_seated_prompt_ends_where_the_templates_system_turn_does` | Trim a system message's text |
 | The instruction above is the template's words, and a call made under it recovers | `the_seated_instruction_is_the_templates_own_words`, `a_call_made_under_the_seated_instruction_recovers` | Change a word of the block, or of the function tag |
+
+A rebuilt call's plain text is read by three tests. Each fails when the name, a
+parameter's name or a value is pushed as the renderer's own:
+
+| Behaviour | Test |
+|---|---|
+| The spans are the name, each parameter's name and each value whole, and the text is unchanged | `a_rebuilt_calls_name_and_parameters_are_plain_text`, in `family/granite/tests.rs` |
+| On a synthetic vocabulary of every family's markers, the call's tags are markers and nothing spelled inside is | `a_marker_spelled_in_a_rebuilt_granite_call_is_plain_text`, in `family/rendered/tests.rs` |
+| The same on each real vocabulary a run can reach, read as token identifiers | `a_marker_spelled_in_a_rebuilt_granite_call_reaches_the_model_as_plain_text`, in `tests/markers.rs` |
 
 Three more need the Granite vocabulary and no model. They are explicit instruments in
 `tests/markers.rs`, run with `--ignored`, and each fails by name where

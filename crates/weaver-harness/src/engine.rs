@@ -116,11 +116,14 @@ pub(crate) fn trace_cause(cause: weaver_types::Cause) -> weaver_trace::Cause {
     weaver_trace::Cause { uid: cause.uid }
 }
 
-/// The caller's clock per tool invocation, in milliseconds: the
-/// composition root's bound like `MAX_TOOL_ROUNDS`, stated by this caller
-/// on every execution per the one-clock rule and adopted by the gate as
-/// the kill clock. At or under the shell's declared maximum by
-/// construction here, so the refusal arm is for callers less careful.
+/// The caller's clock for a shell call, in milliseconds, and the ceiling on
+/// a `write_file` call's: the composition root's bound like
+/// `MAX_TOOL_ROUNDS`, stated by this caller on every execution per the
+/// one-clock rule and adopted by the gate as the kill clock. At or under the
+/// shell's declared maximum by construction here, so the refusal arm is for
+/// callers less careful. Each tool's clock is read from
+/// [`crate::tools::GrantedTools`], which holds the rule
+/// (`weaver-harness-Spec` section 6).
 pub(crate) const TOOL_CALL_CLOCK_MS: u64 = 30_000;
 
 /// The classify answer's bound, generous against a forward of tens of
@@ -151,9 +154,57 @@ pub(crate) struct GatePort<'a> {
     /// Where that kill's outcome is left for the lifecycle, which names it
     /// in the gate's death and ends service on it while serving.
     pub(crate) contained: Option<&'a mut Option<crate::tools_cgroup::Contained>>,
-    /// The enter carried the shell's grant (#29): only then does a call
-    /// naming the shell cross to the gate.
-    pub(crate) shell_granted: bool,
+    /// The tools the enter granted, each with its clock (#29,
+    /// `weaver-harness-Spec` section 6): only a call naming one of them
+    /// crosses to the gate, on that tool's clock.
+    pub(crate) granted: crate::tools::GrantedTools,
+}
+
+impl GatePort<'_> {
+    /// **A call judged before anything is sent** (`weaver-harness-Spec`
+    /// section 6): the execution's opening envelope, at the ordinal the
+    /// exchange would take and on the named tool's clock, or the words this
+    /// crate refuses the call in. Two refusals: a name the enter did not
+    /// grant, and a call that does not fit one message of this seam, judged
+    /// by the encoder the send itself uses, on the envelope the send would
+    /// carry, so the judgment and the send cannot disagree.
+    fn judge(&self, call: &weaver_traits::ToolCall) -> Result<weaver_types::OrganEnvelope, String> {
+        let Some(clock_ms) = self.granted.clock_ms(&call.name) else {
+            let elected = self.granted.elected();
+            let elected = if elected.is_empty() {
+                "no tool".to_string()
+            } else {
+                elected.join(", ")
+            };
+            return Err(format!(
+                "{} is not a tool this agent's declaration elects (it elects {elected}) - \
+                 nothing ran",
+                // The model's own text, quoted within the echo bound.
+                weaver_types::echoed(&call.name)
+            ));
+        };
+        let opening = weaver_types::OrganEnvelope {
+            exchange: weaver_types::ExchangeId {
+                opener: weaver_types::Opener::Harness,
+                ordinal: *self.ordinal + 1,
+            },
+            position: weaver_types::Position::Open,
+            payload: weaver_types::Payload::Tool(weaver_types::ToolExecution {
+                name: weaver_types::ToolName(call.name.clone()),
+                arguments: call.arguments.clone(),
+                clock_ms,
+            }),
+        };
+        match self.channel.encode(&opening) {
+            Err(crate::failure::ChannelFault::Truncated { bound }) => Err(format!(
+                "the call is too large to send: a call crosses as one message of at most \
+                 {bound} bytes, its name and arguments together, each quote, backslash and \
+                 line end in them counted as escaped - nothing ran. Send a smaller call"
+            )),
+            // Any other fault is the send's to meet, as it was.
+            _ => Ok(opening),
+        }
+    }
 }
 
 /// The wind-down turn's user message (`weaver-admin-Spec` 3.0, graceful step
@@ -2324,7 +2375,8 @@ impl<'a> Ports<'a> {
     /// and completes with one of the four contents, the grant constructed
     /// from the completion whichever arrived. This function holds every site
     /// that constructs a grant: that completion, and the three this crate
-    /// closes in its own word (a gate's death, the leave, an ungranted tool).
+    /// closes in its own word (a gate's death, the leave, and its refusal of
+    /// an ungranted tool or of a call too large for one message).
     /// The tool bracket's events ride the exchange: started as the harness's
     /// dispatch, completed as the gate's answer, the deferred payloads
     /// carrying the call and the outcome as this crate renders them.
@@ -2350,39 +2402,38 @@ impl<'a> Ports<'a> {
             )
             .map_err(|_| TurnError::ChannelLost)?;
 
-        // **A call naming a tool the enter did not grant opens no exchange**
-        // (#29, `weaver-harness-Spec` section 6): this crate closes it
-        // `Refused` in its own word, naming the tool as not elected, and the
-        // tool-result turn carries the refusal to the model. Nothing crosses
-        // the gate, which refuses an unelected name too, the second wall.
-        // Judged before the leave's branch wherever a gate stands, so a call
-        // that could never have run reads `Refused` during a wind-down too,
-        // never killed by the unload. A wind-down with no gate left keeps
-        // the leave's word below.
-        let refused = self
-            .gate
-            .as_ref()
-            .is_some_and(|gate| !(gate.shell_granted && call.name == crate::tools::SHELL_TOOL));
-        if refused {
-            let outcome = weaver_types::ToolOutcome::Refused {
-                reason: format!(
-                    "{} is not a tool this agent's declaration elects - nothing ran",
-                    call.name
-                ),
-            };
-            let completed = serde_json::to_string(&outcome).map_err(|_| TurnError::ChannelLost)?;
-            let completed = weaver_trace::raw_payload(&completed).ok_or(TurnError::ChannelLost)?;
-            self.author
-                .author(
-                    self.recorder,
-                    Kind::ToolCallCompleted,
-                    Subsystem::Harness,
-                    Some(turn),
-                    Some(Payload::Deferred(completed)),
-                )
-                .map_err(|_| TurnError::ChannelLost)?;
-            return Ok(crate::tools::ToolResult::granted(&outcome));
-        }
+        // **A call naming a tool the enter did not grant opens no exchange,
+        // and neither does one too large for one message** (#29,
+        // `weaver-harness-Spec` section 6): this crate closes it `Refused` in
+        // its own word, naming the tool as not elected beside what is, or the
+        // message's bound, and the tool-result turn carries the refusal to
+        // the model. Nothing crosses the gate, which refuses an unelected
+        // name too, the second wall, and an oversize call is no channel
+        // fault. Judged before the leave's branch wherever a gate stands, so
+        // a call that could never have run reads `Refused` during a
+        // wind-down too, never killed by the unload. A wind-down with no
+        // gate left keeps the leave's word below.
+        let opening = match self.gate.as_ref().map(|gate| gate.judge(call)) {
+            Some(Err(reason)) => {
+                let outcome = weaver_types::ToolOutcome::Refused { reason };
+                let completed =
+                    serde_json::to_string(&outcome).map_err(|_| TurnError::ChannelLost)?;
+                let completed =
+                    weaver_trace::raw_payload(&completed).ok_or(TurnError::ChannelLost)?;
+                self.author
+                    .author(
+                        self.recorder,
+                        Kind::ToolCallCompleted,
+                        Subsystem::Harness,
+                        Some(turn),
+                        Some(Payload::Deferred(completed)),
+                    )
+                    .map_err(|_| TurnError::ChannelLost)?;
+                return Ok(crate::tools::ToolResult::granted(&outcome));
+            }
+            Some(Ok(opening)) => Some(opening),
+            None => None,
+        };
 
         // **A call asked after the leave was heard is never sent** (3.0, S4 x
         // tool return): it completes killed by the unload in this crate's own
@@ -2412,21 +2463,13 @@ impl<'a> Ports<'a> {
             .gate
             .as_mut()
             .expect("execute_call runs only with a gate");
-        *gate.ordinal += 1;
-        let exchange = weaver_types::ExchangeId {
-            opener: weaver_types::Opener::Harness,
-            ordinal: *gate.ordinal,
-        };
+        // The envelope judged above is the one sent, at the ordinal it was
+        // judged with.
+        let opening = opening.expect("a gate that stands judged the call");
+        *gate.ordinal = opening.exchange.ordinal;
+        let exchange = opening.exchange.clone();
         gate.channel
-            .send(&weaver_types::OrganEnvelope {
-                exchange: exchange.clone(),
-                position: weaver_types::Position::Open,
-                payload: weaver_types::Payload::Tool(weaver_types::ToolExecution {
-                    name: weaver_types::ToolName(call.name.clone()),
-                    arguments: call.arguments.clone(),
-                    clock_ms: TOOL_CALL_CLOCK_MS,
-                }),
-            })
+            .send(&opening)
             .map_err(|_| TurnError::ChannelLost)?;
 
         // Await the completion. A turn frame arriving mid-execution is a

@@ -1,6 +1,6 @@
 use super::*;
 use crate::decoder::backend::FlushMechanism;
-use crate::family::{Content, ContentBlock, Reason, Role, select};
+use crate::family::{Content, ContentBlock, MarkerTexts, Reason, Role, select};
 use weaver_traits::{ToolCall, ToolResultBlock};
 use weaver_types::ToolName;
 
@@ -919,6 +919,84 @@ fn a_recovered_call_renders_back_as_the_model_wrote_it() {
     assert_eq!(
         render_delta(&turn).unwrap(),
         format!("{GENERATION_OPENER}{emission}{TURN_CLOSE}\n")
+    );
+}
+
+/// **A rebuilt call's name, its parameter names and its values are plain
+/// text, and nothing else in it is**, per Spec section 5.1. Each part spells a
+/// marker the vocabulary here declares: a string, a string inside a nested
+/// object and that object's own member name. A name holds no angle bracket, so
+/// it spells `[INST]`. The spans are read whole, the pieces show each spelling
+/// broken and each of the renderer's own tags kept, and the text is the
+/// form's, byte for byte.
+///
+/// Perturbation: push the name, a parameter's name or a value as the
+/// renderer's own in `render_call`, and this fails each time.
+#[test]
+fn a_rebuilt_calls_name_and_parameters_are_plain_text() {
+    let nested = "{\"<think>\":{\"b\":\"x<|end_of_text|>\"}}";
+    let arguments =
+        format!("{{\"p[INST]\":\"a<|end_of_text|>b<think>\",\"nested\":{nested},\"flag\":true}}");
+    let turn = Message {
+        role: Role::Assistant,
+        content: vec![call_block("sh[INST]", &arguments)],
+    };
+    let rendered = renderer().render_delta(&turn).unwrap();
+    let spans: Vec<&str> = rendered
+        .outside_spans()
+        .iter()
+        .map(|span| &rendered.text()[span.clone()])
+        .collect();
+    assert_eq!(
+        spans,
+        [
+            "sh[INST]",
+            "p[INST]",
+            "a<|end_of_text|>b<think>",
+            "nested",
+            nested,
+            "flag",
+            "true",
+        ]
+    );
+    let call = written(
+        "sh[INST]",
+        &[
+            ("p[INST]", "a<|end_of_text|>b<think>"),
+            ("nested", nested),
+            ("flag", "true"),
+        ],
+    );
+    assert_eq!(
+        rendered.text(),
+        format!("{GENERATION_OPENER}{call}{TURN_CLOSE}\n")
+    );
+
+    let vocabulary = [
+        TURN_OPEN,
+        TURN_CLOSE,
+        THINK_OPEN,
+        THINK_CLOSE,
+        CALL_OPEN,
+        CALL_CLOSE,
+        "[INST]",
+        "<|end_of_text|>",
+    ];
+    let markers = MarkerTexts::new(vocabulary.map(String::from));
+    assert_eq!(
+        rendered.pieces(&markers),
+        [
+            "<|im_start|>assistant\n<think></think><tool_call>\n<function=sh[",
+            "INST]>\n<parameter=p[",
+            "INST]>\na<",
+            "|end_of_text|>b<",
+            "think>\n</parameter>\n<parameter=nested>\n{\"<",
+            "think>\":{\"b\":\"x<",
+            concat!(
+                "|end_of_text|>\"}}\n</parameter>\n<parameter=flag>\ntrue\n</parameter>\n",
+                "</function>\n</tool_call><|im_end|>\n"
+            ),
+        ]
     );
 }
 

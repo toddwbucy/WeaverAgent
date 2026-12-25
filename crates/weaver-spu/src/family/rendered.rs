@@ -50,7 +50,8 @@ impl Rendered {
         self.text.push_str(text);
     }
 
-    /// Append text that came from outside the model.
+    /// Append text that came from outside the model, or that a rebuilt call
+    /// holds as characters.
     pub fn push_outside(&mut self, text: &str) {
         let start = self.text.len();
         self.text.push_str(text);
@@ -82,7 +83,7 @@ impl Rendered {
         self.text
     }
 
-    /// The spans of the text that came from outside the model.
+    /// The spans of the text that are outside text.
     pub fn outside_spans(&self) -> &[Range<usize>] {
         &self.outside
     }

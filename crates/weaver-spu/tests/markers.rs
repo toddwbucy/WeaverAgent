@@ -946,7 +946,7 @@ fn a_marker_spelled_in_a_granite_tool_result_reaches_the_model_as_plain_text() {
 
 /// **An ordinary granite tool conversation tokenizes exactly as its whole
 /// render does**, per SPU-RENDER: a call, its round's two results and the
-/// answer. The model's own call keeps its markers.
+/// answer. The call's own tags stay markers.
 ///
 /// The results open and close with line feeds, where the bracket's own line
 /// feeds join them, and the last assertion shows that a cut at those joins
@@ -1007,6 +1007,112 @@ fn an_ordinary_granite_tool_conversation_tokenizes_as_the_whole_render_does() {
     }
     apart.extend(whole_ids(&vocab, &rendered.text()[from..]));
     assert_ne!(apart, served, "no join here would show a cut");
+}
+
+/// **A marker spelled in a rebuilt granite call reaches the model as plain
+/// text**, per `weaver-spu-Spec` section 5.1, against each vocabulary this run
+/// can reach, since the form is text whatever tokenizer stands under it.
+///
+/// A value and a nested member's name spell every special token the vocabulary
+/// declares but the call markers, which the form refuses. A name spells those
+/// with no angle bracket and no white space, where the vocabulary declares
+/// one. The special tokens served are those of the same call spelling none,
+/// and the turn's and the call's own markers are among them wherever the
+/// vocabulary declares them.
+///
+/// Perturbation: push a value as the renderer's own and this fails for every
+/// vocabulary.
+#[test]
+fn a_marker_spelled_in_a_rebuilt_granite_call_reaches_the_model_as_plain_text() {
+    let (models, _) = reached();
+    for (probe, model) in &models {
+        let vocab = model.vocab();
+        let markers = marker_texts(&vocab);
+        let declared: Vec<String> = special_ids(&vocab, vocab.tokens().map(|token| token.0))
+            .into_iter()
+            .filter_map(|id| Some(vocab.text(LlamaToken(id))?.to_str().ok()?.to_string()))
+            .filter(|text| text.chars().count() > 1 && !text.trim().is_empty())
+            .collect();
+        let call_markers = [granite::CALL_OPEN, granite::CALL_CLOSE];
+        let in_value: Vec<&str> = declared
+            .iter()
+            .map(String::as_str)
+            .filter(|text| !call_markers.contains(text))
+            .collect();
+        let in_name: String = in_value
+            .iter()
+            .copied()
+            .filter(|text| !text.contains(|c: char| c.is_whitespace() || "<>".contains(c)))
+            .collect();
+        let value = in_value.join(" \n");
+        let render = |name: &str, arguments: serde_json::Value| {
+            let mut turn = message(Role::Assistant, "b");
+            turn.content.push(ContentBlock::ToolCall(ToolCall {
+                name: name.into(),
+                arguments: arguments.to_string(),
+            }));
+            render_generation(granite::renderer(), &[turn], &[], "").expect("the call renders")
+        };
+        let benign = render("sh", serde_json::json!({"a": "x"}));
+        let expected = special_ids(&vocab, whole_ids(&vocab, benign.text()));
+        let own = [
+            granite::TURN_OPEN,
+            granite::THINK_OPEN,
+            granite::THINK_CLOSE,
+            granite::CALL_OPEN,
+            granite::CALL_CLOSE,
+            granite::TURN_CLOSE,
+        ];
+        let tags: Vec<i32> = own
+            .into_iter()
+            .filter(|tag| declared.iter().any(|text| text == tag))
+            .map(|tag| one_id(&vocab, tag))
+            .collect();
+        assert_eq!(expected, tags, "{}: the tags are markers", probe.family);
+
+        let named = format!("n{in_name}");
+        for (spelled, rendered) in [
+            (
+                in_value.len(),
+                render("sh", serde_json::json!({"a": value.as_str()})),
+            ),
+            (
+                in_value.len(),
+                render(
+                    "sh",
+                    serde_json::json!({"a": {value.as_str(): [value.as_str()]}}),
+                ),
+            ),
+            (
+                usize::from(!in_name.is_empty()),
+                render(&named, serde_json::json!({ named.as_str(): "x" })),
+            ),
+        ] {
+            let tokens: Vec<i32> = tokenize_rendered(&vocab, &markers, &rendered)
+                .expect("the call tokenizes")
+                .iter()
+                .map(|token| token.0 as i32)
+                .collect();
+            let held = special_ids(&vocab, tokens.iter().copied());
+            assert_eq!(held, expected, "{}", probe.family);
+            let mut bytes = Vec::new();
+            for id in &tokens {
+                vocab.token_to_piece_into(LlamaToken(*id), &mut bytes, true, None);
+            }
+            let bytes = String::from_utf8(bytes).expect("the pieces spell UTF-8");
+            assert!(bytes.contains(rendered.text()), "{}", probe.family);
+            // Not vacuous: the text read whole holds each one spelled.
+            let whole = special_ids(&vocab, whole_ids(&vocab, rendered.text()));
+            assert!(whole.len() >= expected.len() + spelled, "{}", probe.family);
+        }
+        eprintln!(
+            "granite call plain for {}: {} declared texts, {} of the call's and the turn's {} markers declared",
+            probe.env,
+            declared.len(),
+            tags.len(),
+            own.len()
+        );
+    }
 }
 
 /// **Granite's call and response markers are one user-defined token each, and

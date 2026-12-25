@@ -1781,14 +1781,13 @@ fn grant_runner(
         folder: std::sync::Arc::new(folder),
         project,
     };
-    let capture_bytes =
-        weaver_types::RunnerBounds::resolve(inventory.config.runner.as_ref()).capture_bytes;
+    let bounds = weaver_types::RunnerBounds::resolve(inventory.config.runner.as_ref());
     if let weaver_types::EnterBinding::Serving { runner, .. } = &mut inventory.binding {
         *runner = Some(runner::grant(
             tools,
             &config.run_directory(),
             &judged,
-            capture_bytes,
+            &bounds,
         ));
     }
     inventory.runner = Some(judged);

@@ -49,8 +49,9 @@
 //! text**, per Spec section 5. The text is the template's rendering, byte for
 //! byte, and the renderer marks the content as outside text, so a turn marker
 //! or a `</tool_response>` that a tool's output spells ends nothing. A user's
-//! text and a system message in a delta are outside text as well, and the
-//! assistant's own turn is not.
+//! text and a system message in a delta are outside text as well. So are the
+//! name, the parameter names and the values of a call written back, per Spec
+//! section 5.1, and the rest of the assistant's own turn is not.
 //!
 //! **Two forms of the pinned template are still not built**, and the tests
 //! pin each against the template's own words:
@@ -263,12 +264,19 @@ impl Granite {
     /// given twice, a value holding a parameter marker, and values whose call
     /// markers leave the rendered call anything but one span of the scan. Each
     /// would render a call the parse reads back as another call.
-    fn render_call(call: &ToolCall) -> Result<String, RenderRefusal> {
+    ///
+    /// **The name, the parameter names and the values are plain text**, per
+    /// Spec section 5.1: the message holds them as characters, and a value may
+    /// be a copy of a tool's output. A value's whole text is one span, JSON
+    /// text included. The tags and the line feeds are the renderer's.
+    fn render_call(call: &ToolCall) -> Result<Rendered, RenderRefusal> {
         let members = members(&call.arguments).ok_or(RenderRefusal::MalformedForFamily)?;
         if !carries_name(&call.name) {
             return Err(RenderRefusal::MalformedForFamily);
         }
-        let mut rendered = format!("{CALL_OPEN}\n{FUNCTION_OPEN}{}>\n", call.name);
+        let mut rendered = Rendered::own(format!("{CALL_OPEN}\n{FUNCTION_OPEN}"));
+        rendered.push_outside(&call.name);
+        rendered.push_own(">\n");
         for (at, (name, value)) in members.iter().enumerate() {
             let text = match value {
                 serde_json::Value::String(text) => text.clone(),
@@ -278,14 +286,18 @@ impl Granite {
             if twice || !carries_name(name) || !carries_value(&text) {
                 return Err(RenderRefusal::MalformedForFamily);
             }
-            rendered.push_str(&format!(
-                "{PARAMETER_OPEN}{name}>\n{text}\n{PARAMETER_CLOSE}\n"
-            ));
+            rendered.push_own(PARAMETER_OPEN);
+            rendered.push_outside(name);
+            rendered.push_own(">\n");
+            rendered.push_outside(&text);
+            rendered.push_own("\n");
+            rendered.push_own(PARAMETER_CLOSE);
+            rendered.push_own("\n");
         }
-        rendered.push_str(FUNCTION_CLOSE);
-        rendered.push('\n');
-        rendered.push_str(CALL_CLOSE);
-        let read = scan(&rendered, None, Self::markers(), Self::recover);
+        rendered.push_own(FUNCTION_CLOSE);
+        rendered.push_own("\n");
+        rendered.push_own(CALL_CLOSE);
+        let read = scan(rendered.text(), None, Self::markers(), Self::recover);
         match read.content[..] {
             [Content::Call { .. }] => Ok(rendered),
             _ => Err(RenderRefusal::MalformedForFamily),
@@ -405,7 +417,8 @@ impl Family for Granite {
     /// well.
     ///
     /// **The assistant's turn is the model's and every other turn's text is
-    /// from outside it**, per Spec section 5.
+    /// from outside it**, per Spec section 5, but for what
+    /// [`Granite::render_call`] writes plain.
     fn render_delta(&self, message: &Message) -> Result<Rendered, RenderRefusal> {
         if message.role == Role::ToolResult {
             return Self::render_results(message);
@@ -420,9 +433,7 @@ impl Family for Granite {
             match block {
                 ContentBlock::Text { text } if assistant => body.push_own(text),
                 ContentBlock::Text { text } => body.push_outside(text),
-                ContentBlock::ToolCall(call) if assistant => {
-                    body.push_own(&Self::render_call(call)?)
-                }
+                ContentBlock::ToolCall(call) if assistant => body.append(&Self::render_call(call)?),
                 ContentBlock::UnrecoveredCall { fragment } if assistant => body.push_own(fragment),
                 _ => return Err(RenderRefusal::MalformedForFamily),
             }
