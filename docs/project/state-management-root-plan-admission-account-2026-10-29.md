@@ -165,7 +165,7 @@ No deployed agent is selected, restarted or changed.
 
 The correction evidence deposit is:
 
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/root-plan-admission-review-20261029`
+`store/weaver-testing/state-management-146-olympus-2026-10-22/root-plan-admission-review-20261029`
 
 The PR body supplies the archived commit and verified manifest. The deposit
 retains the source, review patch, source hashes, all gate/process logs, all
@@ -214,7 +214,7 @@ remain scoped to e62e8215, and no new types run is claimed.
 
 The supplemental evidence deposit is:
 
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/root-plan-aq1-20261029`
+`store/weaver-testing/state-management-146-olympus-2026-10-22/root-plan-aq1-20261029`
 
 The PR body supplies the final archived commit, gate results and verified
 manifest. AQ1 still requires Planner regrade. The PR remains draft.
@@ -286,7 +286,7 @@ are distinct in the preserved diffs and logs.
 
 Evidence location for this slice:
 
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/root-plan-admission-account-20261029`
+`store/weaver-testing/state-management-146-olympus-2026-10-22/root-plan-admission-account-20261029`
 
 The PR body identifies the archived commit and verified deposit manifest. The
 archive includes the source, exact base-to-head patch, source manifests, gate

@@ -116,7 +116,7 @@ check in mark admission has a distinct Busy-before-input-validation regression.
 
 ## Measured author check
 
-Olympus used private target /tmp/weaver-146-begin-task-target. The full joined harness
+The hypervisor used private target /tmp/weaver-146-begin-task-target. The full joined harness
 suite passed 1289 tests with 18 inherited ignored cases. The focused thirteen tests,
 strict all-target harness clippy, formatting and lock checks passed. The first clippy
 run found a nested-if style issue and a large exact-selector refusal return. The final

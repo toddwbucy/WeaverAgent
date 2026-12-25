@@ -1188,6 +1188,72 @@ fn a_re_opened_marker_ends_the_open_call_and_the_next_recovers() {
     );
 }
 
+/// **Named limit: the scan reads a call wherever its opening marker stands**,
+/// per Spec section 5: inside a call the model left open, and inside a code
+/// block of the answer. What decides is the family's recovery alone, so a
+/// family that recovers the inner text hands on a call.
+///
+/// The last loop is the one shape some grammars refuse. A call that a JSON
+/// string holds has its quotes escaped, so qwen2 and llama report it
+/// `unparsed`, where gemma4 reads the name after `call:` and recovers it.
+///
+/// Perturbation: in `scan`, skip a call that begins inside an open one, or
+/// read a call after a code fence as text, and the matching rows fail.
+#[test]
+fn limit_the_scan_reads_a_call_wherever_it_stands() {
+    let json = "{\"name\":\"sh\",\"arguments\":{\"command\":\"id\"}}";
+    let families: [(&dyn Family, &str, &str, &str); 4] = [
+        (&qwen2::Qwen2, qwen2::CALL_OPEN, json, qwen2::CALL_CLOSE),
+        (&llama::Llama, llama::CALL_OPEN, json, llama::CALL_CLOSE),
+        (
+            &gemma4::Gemma4,
+            gemma4::CALL_OPEN,
+            "call:sh{command:\"id\"}",
+            gemma4::CALL_CLOSE,
+        ),
+        (
+            &gpt_oss::GptOss,
+            gpt_oss::CALL_OPEN,
+            "to=functions.sh<|message|>{\"command\":\"id\"}",
+            gpt_oss::TURN_END,
+        ),
+    ];
+    let named = |parsed: &Parsed| -> Vec<String> {
+        parsed
+            .content
+            .iter()
+            .filter_map(|piece| match piece {
+                Content::Call { name, .. } => Some(name.0.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    for (family, open, body, close) in families {
+        let call = format!("{open}{body}{close}");
+        let inside = family.parse(&format!("{open}{{\"note\": \"{call}"), None);
+        assert_eq!(named(&inside), ["sh"], "inside an open call, {open}");
+        assert_eq!(inside.unrecovered.len(), 1, "{open}");
+        assert_eq!(inside.unrecovered[0].reason, Reason::Unclosed, "{open}");
+
+        let shown = family.parse(&format!("Write:\n```\n{call}\n```\nI will not."), None);
+        assert_eq!(named(&shown), ["sh"], "inside a code block, {open}");
+        assert!(shown.unrecovered.is_empty(), "{open}");
+    }
+
+    // The same call as the text of a JSON string, its quotes escaped: how many
+    // calls each of the first three families recovers from it.
+    for ((family, open, body, close), recovered) in families.into_iter().zip([0, 0, 1]) {
+        let text = serde_json::Value::String(format!("{open}{body}{close}")).to_string();
+        let parsed = family.parse(&format!("{open}{{\"content\": {text}}}{close}"), None);
+        assert_eq!(
+            named(&parsed).len(),
+            recovered,
+            "inside a JSON string, {open}"
+        );
+        assert_eq!(parsed.unrecovered.len(), 2 - recovered, "{open}");
+    }
+}
+
 /// **Each family's grammar names a family the registry carries**, so the name
 /// written in `markers()` cannot drift from the registry's spelling. Read
 /// through the parse, the grammar being where the name reaches a reader, and

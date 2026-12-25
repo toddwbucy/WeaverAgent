@@ -428,11 +428,11 @@ binding mechanics. The [mechanics record][spu-mechanics] and
 It adds no production checker, manifest locator or serving activation. C1 in later
 dependency rows means C1a, C1b and C1c, including qualification. C1t is the separately
 named harness transport.
-Host and Olympus cuda,gguf suites, lint, formatting and lock checks pass. Fifty
+Host and hypervisor cuda,gguf suites, lint, formatting and lock checks pass. Fifty
 mechanics perturbations and two cancellation-fixture perturbations failed their
 protective tests. The GPU pace instrument reports a skip, so no measured-pace claim
 follows from that run. Independent review found no unresolved mechanics defect.
-The empty-packet correction is published at 19e6afb9. Fresh host and Olympus gates
+The empty-packet correction is published at 19e6afb9. Fresh host and hypervisor gates
 pass, with three further compiled guard removals. A live empty datagram is framing
 failure, while full or write-half closure remains EOF. The correction changes no
 dispatcher states or production qualification claim.
@@ -621,7 +621,7 @@ placement measurement on the existing open session owner. The session supplies
 checked actual prefix, resident and capacity counts. The open owner adds the resolved
 generation limit and single terminator count. Measurement retains no proposal,
 permits oversized counts and preserves malformed-render and component-fault outcomes.
-The host suite reports 229 passes. The required Olympus cuda,gguf suite reports
+The host suite reports 229 passes. The required hypervisor cuda,gguf suite reports
 295 passes, with the pace instrument explicitly skipped. Both all-target lint gates,
 formatting and lock checks pass. The new real-model tests use Qwen2.5-0.5B through
 GGUF and native CUDA and check the actual legacy decode socket as well as the

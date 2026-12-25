@@ -45,7 +45,7 @@ backend-before-retained-input disposal remain separate requirements.
 
 ## Validation
 
-Full Olympus SPU cuda,gguf gates pass: 407 tests, zero failures and zero ignored,
+Full hypervisor SPU cuda,gguf gates pass: 407 tests, zero failures and zero ignored,
 including actual native/GGUF two-card and larger-than-one-card model fixtures.
 The focused precheck group passes two tests; the recursive scanner group passes
 nine. All-target SPU Clippy with warnings denied, formatting, lock and diff

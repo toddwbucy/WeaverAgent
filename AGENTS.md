@@ -29,7 +29,7 @@ repository root:
   tests one package.
 - `cargo test -p <crate> --locked <name_fragment>`: one test by substring.
 - `cargo clippy -p <crate> --all-targets --locked -- -D warnings`: lint each changed
-  crate. `weaver-spu` adds `--features cuda,gguf` and is gated on the olympus lane.
+  crate. `weaver-spu` adds `--features cuda,gguf` and is gated on the hypervisor lane.
 - `cargo fmt --all -- --check`: check formatting.
 
 Keep `--locked` on Cargo commands that resolve dependencies. The SPU defaults to GGUF

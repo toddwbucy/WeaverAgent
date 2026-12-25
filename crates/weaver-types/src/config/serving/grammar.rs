@@ -115,6 +115,7 @@ impl<'a> Object<'a> {
 pub(super) fn parse_state(
     value: &Value,
     elected: &[ToolName],
+    runner_clock_ms: u64,
 ) -> Result<DraftStateManagement, ConfigError> {
     let root = Object::new(
         value,
@@ -159,7 +160,7 @@ pub(super) fn parse_state(
     } else {
         None
     };
-    let tools = parse_tools(&root, elected)?;
+    let tools = parse_tools(&root, elected, runner_clock_ms)?;
     let placement = root.child("placement", &["c-head", "c-tail", "measurement-ref"])?;
     let c_head: u64 = placement.get("c-head")?;
     let c_tail: u64 = placement.get("c-tail")?;
@@ -357,24 +358,38 @@ fn parse_ste100(root: &Object<'_>) -> Result<Ste100Instruction, ConfigError> {
     Ok(value)
 }
 
-fn parse_tools(root: &Object<'_>, elected: &[ToolName]) -> Result<ToolPolicies, ConfigError> {
-    let tools = root.child("tools", &["sh"])?;
-    let sh = if tools.table.contains_key("sh") {
-        let policy = tools.child("sh", &["clock-ms", "measurement-ref"])?;
+/// **`[state-management.tools]`, closed on the three registered names** (option
+/// 1 of 2026-12-20): each tool's `clock-ms` and `measurement-ref`, the
+/// shell's clock from 1 to 60000 and a runner tool's from 1 to the
+/// declaration's `[runner]` `clock-max-seconds` times 1000. A clock past its
+/// bound refuses naming `state-management.tools.<tool>.clock-ms`.
+fn parse_tools(
+    root: &Object<'_>,
+    elected: &[ToolName],
+    runner_clock_ms: u64,
+) -> Result<ToolPolicies, ConfigError> {
+    let tools = root.child("tools", &crate::REGISTERED_TOOLS)?;
+    let policy = |name: &str, ceiling: u64| -> Result<Option<ToolPolicy>, ConfigError> {
+        if !tools.table.contains_key(name) {
+            return Ok(None);
+        }
+        let policy = tools.child(name, &["clock-ms", "measurement-ref"])?;
         let clock_ms: u64 = policy.get("clock-ms")?;
-        if !(1..=SHELL_MAX_CLOCK_MS).contains(&clock_ms) {
+        if !(1..=ceiling).contains(&clock_ms) {
             return Err(bad(&policy.path("clock-ms")));
         }
         let value = ToolPolicy {
             clock_ms,
             measurement_ref: policy.nonempty("measurement-ref")?,
         };
-        checked(&policy.path, value.validate())?;
-        Some(value)
-    } else {
-        None
+        checked(&policy.path, value.validate(ceiling))?;
+        Ok(Some(value))
     };
-    let value = ToolPolicies { sh };
+    let value = ToolPolicies {
+        sh: policy(crate::SHELL_TOOL, SHELL_MAX_CLOCK_MS)?,
+        run_python: policy(crate::RUN_PYTHON_TOOL, runner_clock_ms)?,
+        write_file: policy(crate::WRITE_FILE_TOOL, runner_clock_ms)?,
+    };
     let names = elected
         .iter()
         .map(|name| name.0.clone())

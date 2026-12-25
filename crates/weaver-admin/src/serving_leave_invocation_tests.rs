@@ -237,6 +237,7 @@ impl Drop for Children<'_> {
             dir.as_fd(),
             &self.config.agent,
             agent_cgroup::Concluding::Run(RUN),
+            None,
             Duration::from_secs(3),
         );
         let _ = self.worker.kill();
@@ -706,6 +707,40 @@ fn root_case(case: &str) {
             "{case}: {log}"
         );
     }
+}
+
+/// **The run ends by the kind its leave ended in, not the one it was
+/// directed** (Spec 6.1, the runner's signal; I2): only a `Left` whose
+/// `forced` is false reads graceful, so an `unload` that turned forced, a
+/// reply that is no `Left` and none at all give the runner no grace.
+///
+/// Perturbation: answer the directive's kind, and the turned leave reads
+/// graceful.
+#[test]
+fn the_kind_a_leave_ended_in_is_its_lefts() {
+    let received = |payload| {
+        vec![ReceivedCapture {
+            envelope: weaver_types::state_flow::capture::CaptureEnvelope {
+                exchange: weaver_types::ExchangeId {
+                    opener: weaver_types::Opener::Admin,
+                    ordinal: 1,
+                },
+                position: weaver_types::Position::Close,
+                payload,
+            },
+            wire: Vec::new(),
+        }]
+    };
+    let left = |forced| {
+        received(CapturePayload::Answer(CaptureAnswer::Left {
+            save_point: None,
+            forced,
+            no_state: false,
+        }))
+    };
+    assert_eq!(ended_as(&left(false)), crate::LeaveDirected::Graceful);
+    assert_eq!(ended_as(&left(true)), crate::LeaveDirected::Forced);
+    assert_eq!(ended_as(&[]), crate::LeaveDirected::Forced);
 }
 
 #[test]

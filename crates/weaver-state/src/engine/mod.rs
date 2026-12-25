@@ -68,7 +68,7 @@ fn raw_objects_survive_the_engine_and_answers(store: &mut dyn crate::store::Stor
 }
 
 /// Four lines of a recorded trace, verbatim: karl's seated prefix, a user
-/// message, an assistant message and a measurement, from the olympus baseline
+/// message, an assistant message and a measurement, from the hypervisor baseline
 /// of 2026-09-27 on the shared bulk store.
 // Test-only hook kept here (#118): the recorded lines the shared case below reads.
 #[cfg(all(test, feature = "sqlite"))]

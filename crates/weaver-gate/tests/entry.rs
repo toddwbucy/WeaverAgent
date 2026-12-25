@@ -44,6 +44,14 @@ fn spawn_gate_with(
     child_end: std::os::fd::RawFd,
     fourth: Option<std::os::fd::RawFd>,
 ) -> (Child, common::ScratchFile) {
+    match fourth {
+        Some(fourth) => spawn_gate_placing(&[child_end, fourth]),
+        None => spawn_gate_placing(&[child_end]),
+    }
+}
+
+/// The gate with `ends` placed at 3 upward: the channel's end, then 4, then 5.
+fn spawn_gate_placing(ends: &[std::os::fd::RawFd]) -> (Child, common::ScratchFile) {
     let log_path = common::ScratchFile(std::env::temp_dir().join(format!(
         "weaver-gate-entry-{}-{}.log",
         std::process::id(),
@@ -64,10 +72,7 @@ fn spawn_gate_with(
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::from(log));
-    match fourth {
-        Some(fourth) => place_inherited(&mut command, &[child_end, fourth]),
-        None => place_inherited(&mut command, &[child_end]),
-    }
+    place_inherited(&mut command, ends);
     (command.spawn().expect("the binary starts"), log_path)
 }
 
@@ -147,6 +152,7 @@ fn a_closed_channel_ends_the_gate_and_its_listener() {
             instruction: instruction(),
             socket: path.to_path_buf(),
             shell: None,
+            runner: None,
         },
     );
     assert_eq!(
@@ -194,6 +200,7 @@ fn raise_then_lower_round_trips_across_the_seam() {
             instruction: instruction(),
             socket: path.to_path_buf(),
             shell: None,
+            runner: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -246,6 +253,7 @@ fn the_harness_teardown_sequence_ends_the_gate_cleanly() {
             instruction: instruction(),
             socket: path.to_path_buf(),
             shell: None,
+            runner: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -315,6 +323,7 @@ fn the_running_gate_refuses_an_unauthorized_dial() {
             instruction: permissive,
             socket: path.to_path_buf(),
             shell: None,
+            runner: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -388,6 +397,7 @@ fn a_dial_storm_leaves_the_channel_answering() {
             instruction: instruction(),
             socket: path.to_path_buf(),
             shell: None,
+            runner: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -447,6 +457,7 @@ fn a_gate_without_its_tools_handle_refuses_every_directive() {
                 instruction: instruction(),
                 socket: path.to_path_buf(),
                 shell: None,
+                runner: None,
             },
         );
         drop(harness);
@@ -456,6 +467,147 @@ fn a_gate_without_its_tools_handle_refuses_every_directive() {
             answer.payload,
             Payload::Refusal(weaver_types::LifecycleRefusal::BoundaryUnverified),
             "{case} at 4"
+        );
+    }
+}
+
+/// **Something at descriptor 5 that is not a cgroup refuses every directive
+/// `BoundaryUnverified`** (`weaver-gate-Spec` section 2): it is judged as 4
+/// is, since a plain directory would let a lost runner's request run on while
+/// the kill read as contained. The control: the cgroup mount at 5 raises.
+/// Perturbation: drop `adopt_runner` from entry, and every case raises.
+#[test]
+fn something_at_5_that_is_not_a_cgroup_refuses_every_directive() {
+    let file = std::fs::File::open("/proc/self/exe").expect("a regular file opens");
+    let plain = common::not_a_cgroup();
+    let cgroup = common::plain_tools();
+    for (case, fifth, wanted) in [
+        (
+            "a regular file",
+            file.as_raw_fd(),
+            Payload::Refusal(weaver_types::LifecycleRefusal::BoundaryUnverified),
+        ),
+        (
+            "a directory not a cgroup",
+            plain.as_raw_fd(),
+            Payload::Refusal(weaver_types::LifecycleRefusal::BoundaryUnverified),
+        ),
+        (
+            "the cgroup mount",
+            cgroup.as_raw_fd(),
+            Payload::Answer(LifecycleAnswer::GateReady),
+        ),
+    ] {
+        let path = socket_path(&format!("fifth-{}", case.replace(' ', "-")));
+        let tools = common::plain_tools();
+        let (harness, child_end) = seqpacket_pair();
+        let (mut child, log_path) =
+            spawn_gate_placing(&[child_end.as_raw_fd(), tools.as_raw_fd(), fifth]);
+        drop(child_end);
+        let answer = ask(
+            &harness,
+            1,
+            LifecycleDirective::Raise {
+                instruction: instruction(),
+                socket: path.to_path_buf(),
+                shell: None,
+                runner: None,
+            },
+        );
+        drop(harness);
+        wait_bounded(&mut child, 30, "something_at_5");
+        std::fs::remove_file(&log_path).ok();
+        assert_eq!(answer.payload, wanted, "{case} at 5");
+    }
+}
+
+/// **A raise with the runner's grant and its cgroup at 5 installs the dial**
+/// (`weaver-gate-Spec` section 8.2): the raise answers `GateReady`, and a
+/// `run_python` at a socket nothing listens on is dialled, answering
+/// `runner_unreachable` in the runner's shape, not the no-grant refusal.
+/// Perturbation: drop the install after the bind, and the call refuses that
+/// no runner is granted.
+///
+/// **A name this gate does not hold is told what the grants hold** (section
+/// 8): the shell, not granted here, and a name no tool bears are both told of
+/// `run_python` alone. Perturbation: leave the runner's tools out of the
+/// refusal, and both are told the declaration elects no tool.
+#[test]
+fn a_raise_with_the_grant_and_its_cgroup_at_5_installs_the_dial() {
+    use nix::sys::socket::{MsgFlags, recv, send};
+    let path = socket_path("granted");
+    let absent = socket_path("granted-runner");
+    let tools = common::plain_tools();
+    let cgroup = common::plain_tools();
+    let (harness, child_end) = seqpacket_pair();
+    let (mut child, log_path) =
+        spawn_gate_placing(&[child_end.as_raw_fd(), tools.as_raw_fd(), cgroup.as_raw_fd()]);
+    drop(child_end);
+    let grant = weaver_types::RunnerGrant {
+        tools: vec![weaver_types::ToolName("run_python".into())],
+        socket: absent.to_path_buf(),
+        uid: nix::unistd::getuid().as_raw(),
+        interpreter: "/opt/weaver/python/bin/python3".into(),
+        tree_sha256: "a".repeat(64),
+        capture_bytes: 64 * 1024,
+        clock_max_seconds: 240,
+        code_bytes: 1_048_576,
+        file_bytes: 8_388_608,
+        answer_bytes: 16_384,
+    };
+    let raised = ask(
+        &harness,
+        1,
+        LifecycleDirective::Raise {
+            instruction: instruction(),
+            socket: path.to_path_buf(),
+            shell: None,
+            runner: Some(grant),
+        },
+    );
+    assert_eq!(raised.payload, Payload::Answer(LifecycleAnswer::GateReady));
+    bound_receives(&harness, 10);
+    let call = |ordinal: u64, name: &str| {
+        let execution = weaver_types::OrganEnvelope {
+            exchange: weaver_types::ExchangeId {
+                opener: weaver_types::Opener::Harness,
+                ordinal,
+            },
+            position: weaver_types::Position::Open,
+            payload: Payload::Tool(weaver_types::ToolExecution {
+                name: weaver_types::ToolName(name.into()),
+                arguments: r#"{"code":"1"}"#.into(),
+                clock_ms: 1000,
+            }),
+        };
+        let body = serde_json::to_vec(&execution).expect("the execution encodes");
+        send(harness.as_raw_fd(), &body, MsgFlags::empty()).expect("the execution is sent");
+        let mut buffer = vec![0u8; weaver_types::MAX_ENVELOPE_BYTES];
+        let read = recv(harness.as_raw_fd(), &mut buffer, MsgFlags::empty()).expect("an answer");
+        serde_json::from_slice::<weaver_types::OrganEnvelope>(&buffer[..read])
+            .expect("the answer is an envelope")
+            .payload
+    };
+    let dialled = call(2, "run_python");
+    let unheld = [(3, "sh"), (4, "calculator")].map(|(ordinal, name)| (name, call(ordinal, name)));
+    drop(harness);
+    wait_bounded(&mut child, 30, "a_raise_with_the_grant");
+    std::fs::remove_file(&log_path).ok();
+    let Payload::ToolAnswer(weaver_types::ToolOutcome::Errored { detail }) = dialled else {
+        panic!("the dial's own error expected, got {dialled:?}");
+    };
+    let detail: serde_json::Value = serde_json::from_str(&detail).expect("the detail is JSON");
+    assert_eq!(detail["word"], "runner_unreachable", "{detail}");
+    assert_eq!(detail["id"], "0000000000000002", "{detail}");
+    for (name, answer) in unheld {
+        assert_eq!(
+            answer,
+            Payload::ToolAnswer(weaver_types::ToolOutcome::Refused {
+                reason: format!(
+                    "{name} is not a tool this agent's declaration elects (it elects \
+                     run_python) - nothing ran"
+                ),
+            })
         );
     }
 }

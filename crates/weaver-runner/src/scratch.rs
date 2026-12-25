@@ -1,0 +1,392 @@
+//! **The suite's scratch places** (`weaver-runner-Spec` section 9): folders
+//! beneath the test's own temporary folder, each removed when dropped.
+
+use std::os::fd::OwnedFd;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use nix::fcntl::OFlag;
+use nix::sys::stat::Mode;
+
+use crate::empty::empty;
+
+pub(crate) struct Folder(pub(crate) PathBuf);
+
+impl Folder {
+    pub(crate) fn new(tag: &str) -> Folder {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("weaver-runner-{tag}-{}-{n}", std::process::id()));
+        std::fs::create_dir(&path).unwrap();
+        Folder(path)
+    }
+
+    pub(crate) fn fd(&self) -> OwnedFd {
+        nix::fcntl::open(
+            &self.0,
+            OFlag::O_PATH | OFlag::O_DIRECTORY | OFlag::O_CLOEXEC,
+            Mode::empty(),
+        )
+        .unwrap()
+    }
+}
+
+impl Drop for Folder {
+    fn drop(&mut self) {
+        // A test that failed part way may leave a folder it closed.
+        let _ = empty(&self.fd(), Instant::now() + Duration::from_secs(10));
+        let _ = std::fs::remove_dir(&self.0);
+    }
+}
+
+// ------------------------------------------------------------ the machine's interpreter
+
+/// The machine's own interpreter, which a scratch tree stands over: its file,
+/// its loader and libraries as `ldd` resolves them, and its standard library's
+/// folders, which a test's layout grants read beneath.
+pub(crate) struct Machine {
+    pub(crate) interpreter: PathBuf,
+    pub(crate) loader: PathBuf,
+    pub(crate) libraries: Vec<PathBuf>,
+    pub(crate) stdlib: Vec<PathBuf>,
+}
+
+pub(crate) fn machine() -> &'static Machine {
+    static MACHINE: std::sync::OnceLock<Machine> = std::sync::OnceLock::new();
+    MACHINE.get_or_init(|| {
+        let interpreter = std::fs::canonicalize("/usr/bin/python3")
+            .expect("the suite stands a scratch tree over the machine's /usr/bin/python3");
+        let ldd = std::process::Command::new("ldd")
+            .arg(&interpreter)
+            .output()
+            .expect("ldd runs");
+        let text = String::from_utf8(ldd.stdout).expect("ldd's output is text");
+        let mut loader = None;
+        let mut libraries = Vec::new();
+        for line in text.lines() {
+            let line = line.trim();
+            if let Some((_, path)) = line.split_once(" => ") {
+                let path = path.split(" (").next().unwrap_or_default();
+                if path.starts_with('/') {
+                    libraries.push(std::fs::canonicalize(path).unwrap());
+                }
+            } else if line.starts_with('/') {
+                let path = line.split(" (").next().unwrap_or_default();
+                loader = Some(std::fs::canonicalize(path).unwrap());
+            }
+        }
+        libraries.sort();
+        libraries.dedup();
+        let paths = std::process::Command::new(&interpreter)
+            .args(["-I", "-c", "import sys; print('\\n'.join(sys.path))"])
+            .output()
+            .expect("the machine's interpreter runs");
+        let mut stdlib: Vec<PathBuf> = String::from_utf8(paths.stdout)
+            .unwrap()
+            .lines()
+            .filter(|line| std::path::Path::new(line).is_dir())
+            .map(|line| std::fs::canonicalize(line).unwrap())
+            .collect();
+        stdlib.sort();
+        stdlib.dedup();
+        Machine {
+            interpreter,
+            loader: loader.expect("ldd names the loader"),
+            libraries,
+            stdlib,
+        }
+    })
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    use sha2::Digest;
+    sha2::Sha256::digest(bytes)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// **A scratch prefix**: `lib/weaver-runner-python/` with `bin/python3.10` a
+/// copy of the machine's interpreter, its manifest and its closure, every
+/// entry the suite's own uid's.
+pub(crate) struct Prefix {
+    pub(crate) folder: Folder,
+}
+
+impl Prefix {
+    pub(crate) fn new() -> Prefix {
+        Prefix::with_mode(0o755)
+    }
+
+    /// A prefix whose interpreter's mode, and its row's, is `mode`.
+    pub(crate) fn with_mode(mode: u32) -> Prefix {
+        use std::os::unix::fs::PermissionsExt;
+        let folder = Folder::new("prefix");
+        let tree = folder.0.join(crate::vector::TREE);
+        std::fs::create_dir_all(tree.join("bin")).unwrap();
+        std::fs::create_dir_all(folder.0.join("bin")).unwrap();
+        let interpreter = tree.join("bin/python3.10");
+        std::fs::copy(&machine().interpreter, &interpreter).unwrap();
+        for (path, mode) in [
+            (folder.0.join("lib"), 0o755),
+            (tree.clone(), 0o755),
+            (tree.join("bin"), 0o755),
+            (interpreter.clone(), mode),
+        ] {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+        }
+        let digest = sha256_hex(&std::fs::read(&interpreter).unwrap());
+        let manifest = format!(
+            "# weaver runner interpreter 1\n# python 3.10.22\n# lock {}\ndir\t-\t0755\tbin\nfile\t{digest}\t{mode:04o}\tbin/python3.10\n",
+            "0".repeat(64)
+        );
+        let prefix = Prefix { folder };
+        prefix.write_lib("weaver-runner-python.manifest", &manifest, 0o644);
+        prefix.write_lib("weaver-runner-python.closure", &closure_text(), 0o644);
+        prefix
+    }
+
+    pub(crate) fn path(&self) -> &std::path::Path {
+        &self.folder.0
+    }
+
+    pub(crate) fn write_lib(&self, name: &str, text: &str, mode: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        let path = self.folder.0.join("lib").join(name);
+        std::fs::write(&path, text).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    pub(crate) fn interpreter(&self) -> PathBuf {
+        self.folder.0.join(crate::vector::INTERPRETER)
+    }
+
+    pub(crate) fn exe(&self) -> PathBuf {
+        self.folder.0.join("bin/weaver-runner")
+    }
+}
+
+/// The machine's closure in the closure file's grammar, sorted by path.
+pub(crate) fn closure_text() -> String {
+    let machine = machine();
+    let mut rows: Vec<(String, &str)> = machine
+        .libraries
+        .iter()
+        .map(|path| (path.display().to_string(), "read"))
+        .collect();
+    rows.push((machine.loader.display().to_string(), "exec"));
+    rows.sort();
+    let mut text = String::from("# weaver runner closure 1\n");
+    for (path, kind) in rows {
+        text.push_str(&format!("{kind}\t{path}\n"));
+    }
+    text
+}
+
+// ------------------------------------------------------------ a scratch cgroup
+
+/// **A scratch `runner/` with `serve/` and `request/`**, beneath the
+/// delegated scope the suite runs in, one per test, killed and removed when
+/// dropped. Outside a delegated scope it fails naming why, never passing by
+/// skip.
+pub(crate) struct ScratchCgroup {
+    pub(crate) top: PathBuf,
+    /// The runner's path as `/proc/self/cgroup` names it, from the root.
+    pub(crate) runner: String,
+}
+
+pub(crate) const DELEGATED: &str = "the runner's instruments need a delegated scope this account owns: run them as \
+     `systemd-run --user --scope -p Delegate=yes cargo test -p weaver-runner --locked -- --ignored`";
+
+impl ScratchCgroup {
+    pub(crate) fn new() -> ScratchCgroup {
+        use std::os::unix::fs::MetadataExt;
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let own = std::fs::read_to_string("/proc/self/cgroup")
+            .ok()
+            .and_then(|text| {
+                text.lines()
+                    .find_map(|line| line.strip_prefix("0::"))
+                    .map(|own| own.trim().trim_end_matches('/').to_string())
+            })
+            .expect("/proc/self/cgroup names a unified cgroup");
+        let parent = PathBuf::from(format!("/sys/fs/cgroup{own}"));
+        assert!(
+            std::fs::metadata(&parent)
+                .is_ok_and(|meta| meta.uid() == nix::unistd::getuid().as_raw())
+                && parent.join("cgroup.procs").exists(),
+            "{DELEGATED}; {own} is not one"
+        );
+        let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let name = format!("weaver-runner-test-{}-{n}", std::process::id());
+        let top = parent.join(&name);
+        for leaf in ["", "runner", "runner/serve", "runner/request"] {
+            std::fs::create_dir(top.join(leaf)).expect("a scratch cgroup is made");
+        }
+        ScratchCgroup {
+            top,
+            runner: format!("{own}/{name}/runner"),
+        }
+    }
+
+    pub(crate) fn request(&self) -> PathBuf {
+        self.top.join("runner/request")
+    }
+}
+
+impl Drop for ScratchCgroup {
+    fn drop(&mut self) {
+        let request = self.request();
+        let _ = std::fs::write(request.join("cgroup.kill"), "1");
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while Instant::now() < deadline
+            && !std::fs::read_to_string(request.join("cgroup.events"))
+                .is_ok_and(|text| text.contains("populated 0"))
+        {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        for leaf in ["runner/request", "runner/serve", "runner", ""] {
+            let _ = std::fs::remove_dir(self.top.join(leaf));
+        }
+    }
+}
+
+// ------------------------------------------------------------ a scratch runner
+
+/// **A scratch runner's every place** (section 9): four folders for
+/// `/run/work`, `/run/serve`, `/tmp` and `/dev/shm`, a stood-in file for each
+/// `/proc` fact, the scratch prefix, and the scratch cgroup where the test is
+/// an instrument.
+pub(crate) struct Scratch {
+    /// Held for its drop, which removes every place.
+    _places: Folder,
+    pub(crate) prefix: Prefix,
+    pub(crate) cgroup: Option<ScratchCgroup>,
+    pub(crate) layout: crate::layout::Layout,
+    /// The vector as flag and value, the agent's uid the suite's own.
+    pub(crate) args: Vec<(String, String)>,
+}
+
+/// The uid the suite's runner names as its own, so the suite's own uid, the
+/// client's, is the agent's.
+pub(crate) const RUNNER_UID: u32 = u32::MAX - 7;
+
+impl Scratch {
+    /// Every place but the cgroup, whose root is a plain folder: the start
+    /// refuses `cgroup` at step 5.
+    pub(crate) fn plain() -> Scratch {
+        Scratch::laid(None, Prefix::new())
+    }
+
+    /// Every place, the cgroup a scratch one beneath the delegated scope.
+    pub(crate) fn delegated() -> Scratch {
+        Scratch::with_prefix(Prefix::new())
+    }
+
+    pub(crate) fn with_prefix(prefix: Prefix) -> Scratch {
+        Scratch::laid(Some(ScratchCgroup::new()), prefix)
+    }
+
+    fn laid(cgroup: Option<ScratchCgroup>, prefix: Prefix) -> Scratch {
+        let places = Folder::new("places");
+        let at = |name: &str| places.0.join(name);
+        for folder in ["work", "serve", "tmp", "shm", "cgroup-root"] {
+            std::fs::create_dir(at(folder)).unwrap();
+        }
+        let zero = "0000000000000000";
+        std::fs::write(
+            at("status"),
+            format!("Name:\trunner\nCapInh:\t{zero}\nCapPrm:\t{zero}\nCapEff:\t{zero}\nCapBnd:\t{zero}\nCapAmb:\t{zero}\n"),
+        )
+        .unwrap();
+        std::fs::write(at("oom_score_adj"), "0\n").unwrap();
+        let (own, root) = match &cgroup {
+            Some(cgroup) => (
+                format!("0::{}/serve\n", cgroup.runner),
+                PathBuf::from("/sys/fs/cgroup"),
+            ),
+            None => {
+                // A plain folder holding a cgroup's names, so step 5 meets
+                // the filesystem's judgment rather than a missing folder.
+                std::fs::create_dir_all(at("cgroup-root/a/runner/request")).unwrap();
+                std::fs::write(
+                    at("cgroup-root/a/runner/request/cgroup.events"),
+                    "populated 0\n",
+                )
+                .unwrap();
+                ("0::/a/runner/serve\n".to_string(), at("cgroup-root"))
+            }
+        };
+        std::fs::write(at("own-cgroup"), own).unwrap();
+        let layout = crate::layout::Layout {
+            work: at("work"),
+            serve: at("serve"),
+            tmp: at("tmp"),
+            shm: at("shm"),
+            null: PathBuf::from("/dev/null"),
+            urandom: PathBuf::from("/dev/urandom"),
+            status: at("status"),
+            own_cgroup: at("own-cgroup"),
+            oom_score_adj: at("oom_score_adj"),
+            cgroup_root: root,
+            owner: nix::unistd::getuid().as_raw(),
+            securebits: Some(crate::start::SECURE_BITS),
+            extra_read: machine().stdlib.clone(),
+        };
+        let own = nix::unistd::getuid().as_raw().to_string();
+        let interpreter = prefix.interpreter().display().to_string();
+        let args = [
+            ("--code-bytes", "1048576"),
+            ("--file-bytes", "8388608"),
+            ("--clock-max-seconds", "240"),
+            ("--address-space-bytes", "4294967296"),
+            ("--processes", "4096"),
+            ("--open-files", "1024"),
+            ("--file-size-bytes", "1073741824"),
+            ("--capture-bytes", "65536"),
+            ("--interpreter", interpreter.as_str()),
+            ("--agent-uid", own.as_str()),
+        ]
+        .iter()
+        .map(|(flag, value)| (flag.to_string(), value.to_string()))
+        .collect();
+        Scratch {
+            _places: places,
+            prefix,
+            cgroup,
+            layout,
+            args,
+        }
+    }
+
+    /// The vector with `flag` set to `value`.
+    pub(crate) fn set(&mut self, flag: &str, value: &str) {
+        let slot = self
+            .args
+            .iter_mut()
+            .find(|(at, _)| at == flag)
+            .expect("a known flag");
+        slot.1 = value.to_string();
+    }
+
+    pub(crate) fn argv(&self) -> Vec<String> {
+        self.args
+            .iter()
+            .flat_map(|(flag, value)| [flag.clone(), value.clone()])
+            .collect()
+    }
+
+    /// Steps 1 to 10 alone, on the calling thread: the domain restricts it,
+    /// so a caller runs this in a thread of its own.
+    pub(crate) fn start_in_thread(&self) -> Result<(), (crate::start::Word, String)> {
+        let args = self.argv();
+        let exe = self.prefix.exe();
+        let layout = self.layout.clone();
+        std::thread::spawn(move || {
+            crate::start::start(&args, Some(&exe), RUNNER_UID, layout).map(|_| ())
+        })
+        .join()
+        .expect("the start's thread")
+    }
+}

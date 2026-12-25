@@ -168,7 +168,7 @@ diff and all affected all-target lint gates pass. Results:
 The SPU scope here is lib/bins plus the real loaded decode seam, not a rerun of
 #259's full 336-test suite. The loaded check used
 /opt/weaver/models/qwen2.5-0.5b-instruct-q6_k.gguf; the retained SPU model fixture
-path was /bulk-store/models/Qwen--Qwen2.5-0.5B-Instruct. Host execution was required
+path was store/models/Qwen--Qwen2.5-0.5B-Instruct. Host execution was required
 for Unix sockets and CUDA.
 
 All 54 final protective mutations compiled and failed their intended assertions;
@@ -187,7 +187,7 @@ The state suite passes at eight test threads after descriptor-test isolation.
 Local evidence: /tmp/state-review-custody-gates/ and
 /tmp/state-review-custody-final-mutation-evidence/. The published source archive,
 hashes, recipes, logs and source reviews are retained under
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/
+store/weaver-testing/state-management-146-olympus-2026-10-22/
 review-custody-followups-e3833de2/.
 
 The required local review/verification skills remain unavailable; internal

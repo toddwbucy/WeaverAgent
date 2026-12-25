@@ -12,6 +12,14 @@ use super::{
 /// The existing gate ceiling, shared by declaration and wire validation.
 pub const SHELL_MAX_CLOCK_MS: u64 = 60_000;
 
+/// **A runner tool's ceiling where no declaration is read**: the top of the
+/// `[runner]` table's `clock-max-seconds` range, in milliseconds
+/// (`weaver-types-Spec` section 2), derived from [`crate::RUNNER_BOUNDS`] so
+/// the two cannot drift. The declaration's own bound, `clock-max-seconds`
+/// times 1000, is judged at the parse, which reads the table; structural
+/// validation reads none and holds the range's top.
+pub const RUNNER_MAX_CLOCK_MS: u64 = crate::runner_bound("clock-max-seconds").2 * 1000;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StateManagementConfig {
@@ -31,16 +39,17 @@ pub struct StateManagementConfig {
 
 impl StateManagementConfig {
     /// Structural validation only. Artifact custody and measured qualification are callers' duties.
+    ///
+    /// **A tool needs no classifier** (the operator's ruling of 2026-12-20,
+    /// `weaver-types-Spec-amendment`): an elected STE100 instruction is
+    /// validated where it stands, and an elected tool is judged by its policy
+    /// alone.
     pub fn validate(&self, elected_tools: &[String]) -> Result<(), ValidationError> {
         self.flow.validate()?;
         self.persistence.validate()?;
         self.reads.validate()?;
         if let Some(instruction) = &self.ste100 {
             instruction.validate()?;
-        } else if !elected_tools.is_empty() {
-            return Err(ValidationError(
-                "tools require an elected STE100 classifier",
-            ));
         }
         self.tools.validate(elected_tools)?;
         self.placement.validate()
@@ -294,20 +303,60 @@ pub struct ToolPolicies {
         deserialize_with = "present_option"
     )]
     pub sh: Option<ToolPolicy>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_option"
+    )]
+    pub run_python: Option<ToolPolicy>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_option"
+    )]
+    pub write_file: Option<ToolPolicy>,
 }
 
 impl ToolPolicies {
+    /// **Closed on the three registered names** (`weaver-types-Spec` section 2):
+    /// each elected name is `sh`, `run_python` or `write_file`, none twice, and
+    /// each policy stands exactly where its tool is elected. The shell's clock
+    /// runs to [`SHELL_MAX_CLOCK_MS`], and a runner tool's to
+    /// [`RUNNER_MAX_CLOCK_MS`] here, the parse holding it to the declaration's
+    /// `clock-max-seconds`.
     pub fn validate(&self, elected: &[String]) -> Result<(), ValidationError> {
-        if elected.len() > 1 || elected.iter().any(|name| name != "sh") {
-            return Err(ValidationError("unknown or duplicate elected tool"));
+        let mut seen = BTreeSet::new();
+        for name in elected {
+            if !crate::REGISTERED_TOOLS.contains(&name.as_str()) || !seen.insert(name.as_str()) {
+                return Err(ValidationError("unknown or duplicate elected tool"));
+            }
         }
-        if self.sh.is_some() != (elected.len() == 1) {
-            return Err(ValidationError("tool policy does not match election"));
-        }
-        if let Some(policy) = &self.sh {
-            policy.validate()?;
+        for (name, policy, ceiling) in self.each() {
+            if policy.is_some() != seen.contains(name) {
+                return Err(ValidationError("tool policy does not match election"));
+            }
+            if let Some(policy) = policy {
+                policy.validate(ceiling)?;
+            }
         }
         Ok(())
+    }
+
+    /// Each registered tool's name, its policy and its clock's ceiling.
+    pub fn each(&self) -> [(&'static str, Option<&ToolPolicy>, u64); 3] {
+        [
+            (crate::SHELL_TOOL, self.sh.as_ref(), SHELL_MAX_CLOCK_MS),
+            (
+                crate::RUN_PYTHON_TOOL,
+                self.run_python.as_ref(),
+                RUNNER_MAX_CLOCK_MS,
+            ),
+            (
+                crate::WRITE_FILE_TOOL,
+                self.write_file.as_ref(),
+                RUNNER_MAX_CLOCK_MS,
+            ),
+        ]
     }
 }
 
@@ -319,8 +368,9 @@ pub struct ToolPolicy {
 }
 
 impl ToolPolicy {
-    pub fn validate(&self) -> Result<(), ValidationError> {
-        if !(1..=SHELL_MAX_CLOCK_MS).contains(&self.clock_ms) || self.measurement_ref.is_empty() {
+    /// A clock from 1 to `ceiling` milliseconds and a measurement reference.
+    pub fn validate(&self, ceiling: u64) -> Result<(), ValidationError> {
+        if !(1..=ceiling).contains(&self.clock_ms) || self.measurement_ref.is_empty() {
             return Err(ValidationError(
                 "invalid tool clock or measurement reference",
             ));
@@ -412,11 +462,52 @@ mod tests {
                 clock_ms: SHELL_MAX_CLOCK_MS,
                 measurement_ref: "measured".into(),
             }),
+            run_python: None,
+            write_file: None,
         };
         assert!(policies.validate(&["sh".into()]).is_ok());
+        assert!(
+            policies.validate(&["sh".into(), "sh".into()]).is_err(),
+            "a name elected twice, its policy present"
+        );
         assert!(policies.validate(&[]).is_err());
         policies.sh.as_mut().unwrap().clock_ms += 1;
         assert!(policies.validate(&["sh".into()]).is_err());
+    }
+
+    /// **The runner's two tools stand beside the shell** (option 1 of
+    /// 2026-12-20): each policy exactly where its tool is elected, a runner
+    /// clock to the range's top here, a name twice or unregistered refused.
+    ///
+    /// Perturbation: hold a runner tool's clock to the shell's ceiling and the
+    /// 240000 ms case refuses.
+    #[test]
+    fn runner_tool_policies_follow_their_election() {
+        let policy = |clock_ms| {
+            Some(ToolPolicy {
+                clock_ms,
+                measurement_ref: "measured".into(),
+            })
+        };
+        let mut policies = ToolPolicies {
+            sh: None,
+            run_python: policy(240_000),
+            write_file: policy(RUNNER_MAX_CLOCK_MS),
+        };
+        let both = ["run_python".to_string(), "write_file".to_string()];
+        assert!(policies.validate(&both).is_ok());
+        assert!(
+            policies.validate(&both[..1]).is_err(),
+            "write_file unelected"
+        );
+        assert!(
+            policies
+                .validate(&["run_python".into(), "run_python".into()])
+                .is_err()
+        );
+        assert!(policies.validate(&["python".into()]).is_err());
+        policies.write_file = policy(RUNNER_MAX_CLOCK_MS + 1);
+        assert!(policies.validate(&both).is_err());
     }
 
     #[test]

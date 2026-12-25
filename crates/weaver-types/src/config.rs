@@ -72,6 +72,20 @@ pub struct AgentConfig {
     /// of the field's absence.
     #[serde(default)]
     pub tool_set: Vec<ToolName>,
+    /// **The most bytes of one tool answer the model is given**, per
+    /// `weaver-types-Spec` section 2: one number for every elected tool.
+    /// Absent, it is the default of [`TOOL_ANSWER_BYTES`], which
+    /// [`AgentConfig::resolved_tool_answer_bytes`] answers. Its range is
+    /// judged at the parse, and naming it with no tool elected refuses.
+    #[serde(default)]
+    pub tool_answer_bytes: Option<u64>,
+    /// **The most time one turn's tool calls may take together**, in seconds,
+    /// per `weaver-types-Spec` section 2. Absent, it is the default of
+    /// [`TURN_TOOL_SECONDS`], which
+    /// [`AgentConfig::resolved_turn_tool_seconds`] answers. Its range is
+    /// judged at the parse, and naming it with no tool elected refuses.
+    #[serde(default)]
+    pub turn_tool_seconds: Option<u64>,
     /// What this load is for, per `weaver-types-Spec` section 2 and
     /// `weaver-agent-PRD` section 6: absence means serving, the ruled
     /// meaning of the field's absence. Admin resolves the absence at
@@ -110,6 +124,27 @@ pub struct AgentConfig {
     /// so the worker never re-derives it.
     #[serde(default)]
     pub turn_context: Option<TurnContext>,
+    /// **The runner's bounds**, the `[runner]` table, per `weaver-types-Spec`
+    /// section 2 and `weaver-gate-runner-contract` section 4: absent, every
+    /// bound is the contract's default. Each key's range is judged at the
+    /// parse, and a table where `tool-set` elects neither runner tool refuses.
+    #[serde(default)]
+    pub runner: Option<RunnerBounds>,
+}
+
+impl AgentConfig {
+    /// The answer bound in force: the declared value, or the default of
+    /// [`TOOL_ANSWER_BYTES`]. Admin carries it on each tool's grant.
+    pub fn resolved_tool_answer_bytes(&self) -> u64 {
+        self.tool_answer_bytes.unwrap_or(TOOL_ANSWER_BYTES.0)
+    }
+
+    /// The turn's tool time in force, in seconds: the declared value, or the
+    /// default of [`TURN_TOOL_SECONDS`]. Admin carries it on the enter's
+    /// serving binding.
+    pub fn resolved_turn_tool_seconds(&self) -> u64 {
+        self.turn_tool_seconds.unwrap_or(TURN_TOOL_SECONDS.0)
+    }
 }
 
 /// **The turn-context election**, per `weaver-types-Spec` section 2 (#423):
@@ -628,17 +663,308 @@ pub struct DeviceOrdinal(pub u32);
 /// A tool's name. It stays a name: the family parse mints one from every
 /// emission, and the declaration's `tool-set` is judged against
 /// [`REGISTERED_TOOLS`] at the parse, per `weaver-types-Spec` section 2.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ToolName(pub String);
 
 /// **The shell's name**, `sh` (the operator's ruling of 2026-10-16 on #29):
 /// the one source the parse, the gate and the harness each read.
 pub const SHELL_TOOL: &str = "sh";
 
+/// **The runner's two tools** (`weaver-gate-runner-contract` section 2): the
+/// one source the parse, the gate and the harness each read.
+pub const RUN_PYTHON_TOOL: &str = "run_python";
+pub const WRITE_FILE_TOOL: &str = "write_file";
+/// The tools the runner answers, either of which a `[runner]` table bounds.
+pub const RUNNER_TOOLS: [&str; 2] = [RUN_PYTHON_TOOL, WRITE_FILE_TOOL];
+
 /// **The tools a declaration may elect** (#29, the operator's rulings of
-/// 2026-10-15 and 2026-10-16): the shell, `sh`, is the one. A name outside
-/// this list refuses `BadValue` naming `tool-set` at the parse.
-pub const REGISTERED_TOOLS: [&str; 1] = [SHELL_TOOL];
+/// 2026-10-15 and 2026-10-16, and `weaver-types-Spec` section 2 for the
+/// runner's two): the shell, `sh`, and the runner's `run_python` and
+/// `write_file`. A name outside this list refuses `BadValue` naming
+/// `tool-set` at the parse.
+pub const REGISTERED_TOOLS: [&str; 3] = [SHELL_TOOL, RUN_PYTHON_TOOL, WRITE_FILE_TOOL];
+
+/// **`tool-answer-bytes`**, per `weaver-types-Spec` section 2, on the
+/// operator's approval of 2026-12-25: its default and its range, both ends
+/// inclusive, as (default, low, high), the order [`runner_bound`] answers in.
+/// The one source the declaration's parse, its resolution and both grants'
+/// parses read.
+pub const TOOL_ANSWER_BYTES: (u64, u64, u64) = (16_384, 1_024, 61_440);
+
+/// **`turn-tool-seconds`**, per `weaver-types-Spec` section 2, on the
+/// operator's approval of 2026-12-25: its default and its range, both ends
+/// inclusive, as (default, low, high). The default is under the shortest
+/// connector wait the consumer states for a whole turn, 240 s. The one source
+/// the declaration's parse, its resolution and the enter's parse read.
+pub const TURN_TOOL_SECONDS: (u64, u64, u64) = (180, 1, 3_600);
+
+/// **The `[runner]` table's keys**, per `weaver-types-Spec` section 2: each
+/// key's name as the operator spells it, its default and its range, both ends
+/// inclusive (`weaver-gate-runner-contract` section 4). The one source the
+/// parse's range check and [`RunnerBounds::resolve`] read.
+pub const RUNNER_BOUNDS: [(&str, u64, u64, u64); 12] = [
+    ("code-bytes", 1_048_576, 1_024, 4_194_304),
+    ("file-bytes", 8_388_608, 1_024, 12_582_912),
+    ("clock-max-seconds", 240, 1, 3_600),
+    (
+        "address-space-bytes",
+        4_294_967_296,
+        268_435_456,
+        68_719_476_736,
+    ),
+    ("processes", 1_024, 16, 4_096),
+    ("open-files", 1_024, 64, 65_536),
+    ("file-size-bytes", 1_073_741_824, 1_048_576, 17_179_869_184),
+    ("tmp-bytes", 1_073_741_824, 67_108_864, 34_359_738_368),
+    ("shm-bytes", 1_073_741_824, 67_108_864, 34_359_738_368),
+    ("folder-bytes", 4_294_967_296, 67_108_864, 1_099_511_627_776),
+    ("folder-files", 100_000, 1_000, 10_000_000),
+    ("capture-bytes", 1_048_576, 65_536, 16_777_216),
+];
+
+/// **One `[runner]` key's row of [`RUNNER_BOUNDS`]**, as (default, low, high),
+/// read at compile time where a constant is derived from the table. A key the
+/// table does not name fails the build.
+pub const fn runner_bound(key: &str) -> (u64, u64, u64) {
+    let mut at = 0;
+    while at < RUNNER_BOUNDS.len() {
+        let (name, default, low, high) = RUNNER_BOUNDS[at];
+        if name.len() == key.len() {
+            let (a, b) = (name.as_bytes(), key.as_bytes());
+            let mut i = 0;
+            while i < a.len() && a[i] == b[i] {
+                i += 1;
+            }
+            if i == a.len() {
+                return (default, low, high);
+            }
+        }
+        at += 1;
+    }
+    panic!("the key is not in RUNNER_BOUNDS")
+}
+
+/// **The `[runner]` table as declared**, per `weaver-types-Spec` section 2:
+/// every key optional, its absence the contract's default, and a key the
+/// table does not name refusing as an unknown field. The contract's fixed and
+/// derived bounds are not keys.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct RunnerBounds {
+    #[serde(default)]
+    pub code_bytes: Option<u64>,
+    #[serde(default)]
+    pub file_bytes: Option<u64>,
+    #[serde(default)]
+    pub clock_max_seconds: Option<u64>,
+    #[serde(default)]
+    pub address_space_bytes: Option<u64>,
+    #[serde(default)]
+    pub processes: Option<u64>,
+    #[serde(default)]
+    pub open_files: Option<u64>,
+    #[serde(default)]
+    pub file_size_bytes: Option<u64>,
+    #[serde(default)]
+    pub tmp_bytes: Option<u64>,
+    #[serde(default)]
+    pub shm_bytes: Option<u64>,
+    #[serde(default)]
+    pub folder_bytes: Option<u64>,
+    #[serde(default)]
+    pub folder_files: Option<u64>,
+    #[serde(default)]
+    pub capture_bytes: Option<u64>,
+}
+
+/// **The runner's bounds in force**: each declared value, or the contract's
+/// default where the key is absent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResolvedRunnerBounds {
+    pub code_bytes: u64,
+    pub file_bytes: u64,
+    pub clock_max_seconds: u64,
+    pub address_space_bytes: u64,
+    pub processes: u64,
+    pub open_files: u64,
+    pub file_size_bytes: u64,
+    pub tmp_bytes: u64,
+    pub shm_bytes: u64,
+    pub folder_bytes: u64,
+    pub folder_files: u64,
+    pub capture_bytes: u64,
+}
+
+impl RunnerBounds {
+    /// The bounds in force: each key's declared value, or its default from
+    /// [`RUNNER_BOUNDS`]. An absent table resolves as an empty one.
+    pub fn resolve(table: Option<&Self>) -> ResolvedRunnerBounds {
+        let declared = table.cloned().unwrap_or_default();
+        let or = |value: Option<u64>, key: &str| {
+            value.unwrap_or_else(|| {
+                RUNNER_BOUNDS
+                    .iter()
+                    .find(|(name, ..)| *name == key)
+                    .map(|(_, default, ..)| *default)
+                    .expect("every key of the table is in RUNNER_BOUNDS")
+            })
+        };
+        ResolvedRunnerBounds {
+            code_bytes: or(declared.code_bytes, "code-bytes"),
+            file_bytes: or(declared.file_bytes, "file-bytes"),
+            clock_max_seconds: or(declared.clock_max_seconds, "clock-max-seconds"),
+            address_space_bytes: or(declared.address_space_bytes, "address-space-bytes"),
+            processes: or(declared.processes, "processes"),
+            open_files: or(declared.open_files, "open-files"),
+            file_size_bytes: or(declared.file_size_bytes, "file-size-bytes"),
+            tmp_bytes: or(declared.tmp_bytes, "tmp-bytes"),
+            shm_bytes: or(declared.shm_bytes, "shm-bytes"),
+            folder_bytes: or(declared.folder_bytes, "folder-bytes"),
+            folder_files: or(declared.folder_files, "folder-files"),
+            capture_bytes: or(declared.capture_bytes, "capture-bytes"),
+        }
+    }
+}
+
+/// **The runner's grant**, per `weaver-types-Spec` section 2: built by admin at
+/// inventory and the start step where `tool-set` elects `run_python` or
+/// `write_file`, and carried on the enter's serving binding and the gate's
+/// raise beside the shell's grant (`weaver-gate-runner-contract` section 9,
+/// `weaver-gate-Spec` section 8.2). Its presence is the operator's election,
+/// and admin authors its ten members: the runner tools `tool-set` elects,
+/// which the gate refuses any other name by (the operator's approval
+/// of 2026-12-21); the runner's socket in the run directory's
+/// `runner/`; the uid of the account `weaver-<agent>-runner`; the pinned
+/// interpreter's path; the sha256 of the interpreter's tree's manifest;
+/// the capture bound the gate derives its answer bound from; the declared
+/// clock maximum, in seconds, which the harness clocks the runner's calls by
+/// (the operator's approval of 2026-12-24, `weaver-harness-Spec` section 6);
+/// the declared code and file bounds, in bytes, which the harness states
+/// in the schemas it assembles (its section 5); and `answer_bytes`, the most of
+/// one answer the model is given, which the gate cuts to and the harness
+/// states. The gate uses neither `interpreter` nor `tree_sha256`, which are
+/// the record's, nor the clock maximum and the code and file bounds, which
+/// are the harness's. Every member is required: a grant that lacks one does
+/// not parse.
+///
+/// **Every number is judged at the parse, wherever the grant is read** (the
+/// review of 2026-12-24): each bound within its key's range in
+/// [`RUNNER_BOUNDS`], both ends inclusive - `clock_max_seconds` 1 to 3600,
+/// `capture_bytes` 65536 to 16777216, `code_bytes` 1024 to 4194304 and
+/// `file_bytes` 1024 to 12582912 - `answer_bytes` within
+/// [`TOOL_ANSWER_BYTES`], and `uid` never 0, root's. So the harness
+/// and the gate each compute from a number a declaration could carry.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct RunnerGrant {
+    pub tools: Vec<ToolName>,
+    pub socket: PathBuf,
+    #[serde(deserialize_with = "granted_uid")]
+    pub uid: u32,
+    pub interpreter: PathBuf,
+    pub tree_sha256: String,
+    #[serde(deserialize_with = "granted_capture_bytes")]
+    pub capture_bytes: u64,
+    #[serde(deserialize_with = "granted_clock_max_seconds")]
+    pub clock_max_seconds: u64,
+    #[serde(deserialize_with = "granted_code_bytes")]
+    pub code_bytes: u64,
+    #[serde(deserialize_with = "granted_file_bytes")]
+    pub file_bytes: u64,
+    #[serde(deserialize_with = "granted_answer_bytes")]
+    pub answer_bytes: u64,
+}
+
+/// One of the grant's bounds, refused outside `key`'s range of
+/// [`RUNNER_BOUNDS`], the table the declaration's own check reads.
+fn granted_bound<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+    key: &str,
+) -> Result<u64, D::Error> {
+    let value = u64::deserialize(deserializer)?;
+    let (_, low, high) = runner_bound(key);
+    if (low..=high).contains(&value) {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom(format!(
+            "the runner's grant carries {key} {value}, outside {low} to {high}"
+        )))
+    }
+}
+
+fn granted_capture_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    granted_bound(d, "capture-bytes")
+}
+
+fn granted_clock_max_seconds<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    granted_bound(d, "clock-max-seconds")
+}
+
+fn granted_code_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    granted_bound(d, "code-bytes")
+}
+
+fn granted_file_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    granted_bound(d, "file-bytes")
+}
+
+/// A grant's answer bound, the shell's or the runner's, refused outside
+/// [`TOOL_ANSWER_BYTES`], the range the declaration's own check reads.
+fn granted_answer_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    let value = u64::deserialize(d)?;
+    let (_, low, high) = TOOL_ANSWER_BYTES;
+    if (low..=high).contains(&value) {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom(format!(
+            "a tool's grant carries answer-bytes {value}, outside {low} to {high}"
+        )))
+    }
+}
+
+/// The serving binding's tool time for a turn, refused outside
+/// [`TURN_TOOL_SECONDS`], the range the declaration's own check reads.
+pub(crate) fn bound_turn_tool_seconds<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<u64, D::Error> {
+    let value = u64::deserialize(d)?;
+    let (_, low, high) = TURN_TOOL_SECONDS;
+    if (low..=high).contains(&value) {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom(format!(
+            "the serving binding carries turn_tool_seconds {value}, outside {low} to {high}"
+        )))
+    }
+}
+
+/// The runner's uid, refused where it is root's: admin refuses an account of
+/// uid 0 (`weaver-admin-Spec` section 9), and the gate trusts the peer whose
+/// uid this is.
+fn granted_uid<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    match u32::deserialize(d)? {
+        0 => Err(serde::de::Error::custom(
+            "the runner's grant carries uid 0, which is root's",
+        )),
+        uid => Ok(uid),
+    }
+}
+
+impl RunnerGrant {
+    /// Whether `tool` is among the runner tools this grant names.
+    pub fn grants(&self, tool: &str) -> bool {
+        self.tools.iter().any(|name| name.0 == tool)
+    }
+
+    /// **`tools` is one or two of [`RUNNER_TOOLS`], each once**: the shape
+    /// the gate's raise refuses otherwise.
+    pub fn tools_in_shape(&self) -> bool {
+        !self.tools.is_empty()
+            && self.tools.iter().enumerate().all(|(at, name)| {
+                RUNNER_TOOLS.contains(&name.0.as_str()) && !self.tools[..at].contains(name)
+            })
+    }
+}
 
 /// **The shell's grant**, per `weaver-types-Spec` section 2 (#29): built by
 /// admin at inventory and the start step where `tool-set` elects `sh`, and
@@ -647,12 +973,18 @@ pub const REGISTERED_TOOLS: [&str; 1] = [SHELL_TOOL];
 /// its two paths are deployment facts admin authors: the static busybox the
 /// gate grants execute on, and the run directory's `commands/`, which the
 /// gate sets `PATH` to. The gate reads no admin root, so the paths reach it
-/// here or nowhere.
+/// here or nowhere. **`answer_bytes` is the declaration's `tool-answer-bytes`
+/// as admin resolves it**, the number the runner's grant carries too: the
+/// gate cuts the shell's answer to it and the harness states it in the
+/// shell's schema. It is required, and judged at the parse as the runner's
+/// numbers are.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct ShellGrant {
     pub binary: PathBuf,
     pub commands: PathBuf,
+    #[serde(deserialize_with = "granted_answer_bytes")]
+    pub answer_bytes: u64,
 }
 
 /// A config field's name, as the operator spells it, kebab-case.
@@ -708,6 +1040,8 @@ impl std::error::Error for ConfigError {}
 pub fn parse(source: &str) -> Result<AgentConfig, ConfigError> {
     check_provided_engine(source)?;
     check_lifecycle_bounds(source)?;
+    check_runner_bounds(source)?;
+    check_tool_bounds(source)?;
     check_turn_context(source)?;
     check_base_members(source)?;
     schema::check_state_schema(source)?;
@@ -814,8 +1148,110 @@ fn check_tool_set(config: &AgentConfig) -> Result<(), ConfigError> {
     {
         return Err(refused());
     }
+    // **Each tool once** (`weaver-types-Spec` section 2): a name elected
+    // twice says nothing the first did not, and the runner's grant names
+    // each of its tools once.
+    if config
+        .tool_set
+        .iter()
+        .enumerate()
+        .any(|(at, name)| config.tool_set[..at].contains(name))
+    {
+        return Err(refused());
+    }
     if matches!(config.binding_kind, Some(BindingKind::Diagnostic)) && !config.tool_set.is_empty() {
         return Err(refused());
+    }
+    // **A `[runner]` table where `tool-set` elects neither runner tool
+    // refuses** (`weaver-types-Spec` section 2): a bound declared for a tool
+    // nothing offers is a declaration that says nothing true.
+    let runner_elected = config
+        .tool_set
+        .iter()
+        .any(|ToolName(name)| RUNNER_TOOLS.contains(&name.as_str()));
+    if config.runner.is_some() && !runner_elected {
+        return Err(ConfigError {
+            field: Some(FieldName("runner".to_string())),
+            kind: ConfigErrorKind::BadValue,
+        });
+    }
+    // **`tool-answer-bytes` and `turn-tool-seconds` with no tool elected
+    // refuse** the same way: each bounds what nothing can do.
+    for (key, named) in [
+        ("tool-answer-bytes", config.tool_answer_bytes.is_some()),
+        ("turn-tool-seconds", config.turn_tool_seconds.is_some()),
+    ] {
+        if named && config.tool_set.is_empty() {
+            return Err(ConfigError {
+                field: Some(FieldName(key.to_string())),
+                kind: ConfigErrorKind::BadValue,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// **`tool-answer-bytes` and `turn-tool-seconds` within their ranges**
+/// (`weaver-types-Spec` section 2): a value that is not an integer, or one
+/// outside [`TOOL_ANSWER_BYTES`] or [`TURN_TOOL_SECONDS`], refuses `BadValue`
+/// naming the key. Read off the raw table, as the `[runner]` keys are, so a
+/// negative value or a string is named by its key.
+#[cfg(feature = "config")]
+fn check_tool_bounds(source: &str) -> Result<(), ConfigError> {
+    let Ok(table) = source.parse::<toml::Table>() else {
+        return Ok(());
+    };
+    for (key, (_, low, high)) in [
+        ("tool-answer-bytes", TOOL_ANSWER_BYTES),
+        ("turn-tool-seconds", TURN_TOOL_SECONDS),
+    ] {
+        let Some(value) = table.get(key) else {
+            continue;
+        };
+        let within = value
+            .as_integer()
+            .and_then(|n| u64::try_from(n).ok())
+            .is_some_and(|n| (low..=high).contains(&n));
+        if !within {
+            return Err(ConfigError {
+                field: Some(FieldName(key.to_string())),
+                kind: ConfigErrorKind::BadValue,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// **Each `[runner]` key within its range** (`weaver-types-Spec` section 2,
+/// `weaver-gate-runner-contract` section 4): a value that is not an integer,
+/// or one outside its range, refuses `BadValue` naming `runner.<key>`. Read
+/// off the raw table, as the lifecycle's bounds are, so a negative or a
+/// fractional value is named by its key rather than refused unnamed by the
+/// deserializer. A key the table does not name is left to the parse, which
+/// refuses it as an unknown field. A source that does not read as TOML, or a
+/// `runner` that is not a table, is left to the parse too.
+#[cfg(feature = "config")]
+fn check_runner_bounds(source: &str) -> Result<(), ConfigError> {
+    let Ok(table) = source.parse::<toml::Table>() else {
+        return Ok(());
+    };
+    let Some(runner) = table.get("runner").and_then(|value| value.as_table()) else {
+        return Ok(());
+    };
+    for (key, _, low, high) in RUNNER_BOUNDS {
+        let Some(value) = runner.get(key) else {
+            continue;
+        };
+        let within = value
+            .as_integer()
+            .and_then(|n| u64::try_from(n).ok())
+            .is_some_and(|n| (low..=high).contains(&n));
+        if !within {
+            return Err(ConfigError {
+                field: Some(FieldName(format!("runner.{key}"))),
+                kind: ConfigErrorKind::BadValue,
+            });
+        }
     }
     Ok(())
 }

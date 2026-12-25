@@ -1463,6 +1463,21 @@ pub struct Elections {
     /// unrecoverable from the record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub schema: Option<SchemaIdentity>,
+    /// **The runner's interpreter and tree**, per `weaver-trace-Spec`
+    /// section 3 on the operator's approval of 2026-12-21: present only
+    /// where the enter carried the runner's grant, copied from it, and
+    /// absent otherwise, never null.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub runner: Option<RunnerIdentity>,
+}
+
+/// **The runner as the load event names it** (`weaver-trace-Spec` section
+/// 3): the pinned interpreter's path and the sha256 hex of its tree's
+/// manifest.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RunnerIdentity {
+    pub interpreter: String,
+    pub tree_sha256: String,
 }
 
 /// **The agent's schema as the load event names it** (`weaver-trace-Spec`

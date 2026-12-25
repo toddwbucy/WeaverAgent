@@ -36,7 +36,7 @@ consumer of its new module, and the harness has no dependency or activation here
 
 ## Evidence
 
-On Olympus, lock.sh, formatting and all-target strict clippy passed. The complete
+On the hypervisor, lock.sh, formatting and all-target strict clippy passed. The complete
 weaver-internal suite passed: eight unit tests, two manifest tests and two
 compile-fail doctests. The private target was
 /tmp/weaver-146-internal-recall-target, outside the home directory.
@@ -54,4 +54,4 @@ still owes Planner and third-party review.
 
 Logs, direct compiler probes, result metadata and source hashes are deposited in
 weaver-testing/state-management-146-olympus-2026-10-21/internal-recall/ on the shared
-bulk store. No ThinkPad-local evidence was copied or claimed available here.
+bulk store. No laptop-local evidence was copied or claimed available here.
