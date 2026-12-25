@@ -7883,6 +7883,128 @@ fn admin_log_counts_a_listing_and_copies_no_line() {
     );
 }
 
+/// A serving inventory whose binding carries `shell` and `runner`.
+fn serving_with(
+    shell: Option<weaver_types::ShellGrant>,
+    runner: Option<weaver_types::RunnerGrant>,
+) -> inventory::Inventory {
+    let mut inventory = seeding_over("fixture-session", "a prompt");
+    inventory.binding = weaver_types::EnterBinding::Serving {
+        gate_instruction: weaver_types::GateInstruction {
+            access_rule: weaver_types::AccessRule {
+                allowed_uids: [1000].into(),
+                allowed_gids: [].into(),
+                denied_uids: [].into(),
+            },
+        },
+        shell,
+        runner,
+    };
+    inventory
+}
+
+/// A shell's grant and a runner's naming both its tools, each number away
+/// from its default.
+fn both_grants() -> (weaver_types::ShellGrant, weaver_types::RunnerGrant) {
+    let shell = weaver_types::ShellGrant {
+        binary: "/nonexistent/busybox".into(),
+        commands: "/nonexistent/commands".into(),
+        answer_bytes: 2_048,
+    };
+    let runner = weaver_types::RunnerGrant {
+        tools: vec![
+            weaver_types::ToolName("write_file".into()),
+            weaver_types::ToolName("run_python".into()),
+        ],
+        socket: "/nonexistent/runner.sock".into(),
+        uid: 1234,
+        interpreter: "/nonexistent/python3".into(),
+        tree_sha256: "ab".repeat(32),
+        capture_bytes: 65_536,
+        clock_max_seconds: 77,
+        code_bytes: 5_000,
+        file_bytes: 6_000,
+        answer_bytes: 2_048,
+    };
+    (shell, runner)
+}
+
+/// **`validate` answers the text of the tools its inventory grants**
+/// (`weaver-admin-Spec` section 3, the operator's ruling of 2026-12-25): the
+/// floor's text of the very grants a load's enter would carry, with this
+/// agent's own numbers, and no member for an agent that elects no tool or is
+/// diagnostic.
+///
+/// Perturbations: answer the text of default grants, and the numbers are not
+/// this agent's; answer an empty text for no tool, and the last rows carry
+/// the member.
+#[test]
+fn validate_answers_the_text_of_the_tools_it_grants() {
+    let (config, _base) = log_config("validate-tool-text");
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    let agent = AgentName("alpha".into());
+    let answered = |inventory: inventory::Inventory| {
+        TEST_INVENTORIES.with(|queued| *queued.borrow_mut() = vec![inventory]);
+        validate(&config, &agent).expect("the inventory stands")
+    };
+    let (shell, runner) = both_grants();
+    let LifecycleAnswer::Validated {
+        tool_text: Some(text),
+    } = answered(serving_with(Some(shell.clone()), Some(runner.clone())))
+    else {
+        panic!("an agent with tools is answered their text");
+    };
+    assert_eq!(
+        Some(&text),
+        weaver_types::GrantedTools::granted_by(Some(&shell), Some(&runner))
+            .text()
+            .as_ref()
+    );
+    assert_eq!(text.lines().count(), 3);
+    for number in ["2048 bytes", "77 seconds", "5000 bytes", "6000 bytes"] {
+        assert!(text.contains(number), "{number}: {text}");
+    }
+    let alone = answered(serving_with(Some(shell), None));
+    assert!(surface::render_answer(&alone).contains(r#"\"name\":\"sh\""#));
+
+    let mut diagnostic = serving_with(None, None);
+    diagnostic.binding = weaver_types::EnterBinding::Diagnostic;
+    for none in [serving_with(None, None), diagnostic] {
+        assert_eq!(
+            surface::render_answer(&answered(none)),
+            r#"{"kind":"validated"}"#
+        );
+    }
+}
+
+/// **admin.log names a validate's tool text and holds none of it** (Spec
+/// section 8): its sha256 and its byte count, the line's `kind` as before,
+/// and the unit answer where there is no text.
+///
+/// Perturbation: record `Validated` as rendered, and the text appears.
+#[test]
+fn admin_log_names_a_tool_text_and_copies_none() {
+    let (shell, runner) = both_grants();
+    let text = weaver_types::GrantedTools::granted_by(Some(&shell), Some(&runner))
+        .text()
+        .expect("three tools");
+    let logged = logged_answer(&LifecycleAnswer::Validated {
+        tool_text: Some(text.clone()),
+    });
+    assert_eq!(
+        logged,
+        format!(
+            r#"{{"kind":"validated","tool_text_sha256":"{}","tool_text_bytes":{}}}"#,
+            acts::digest(text.as_bytes()),
+            text.len()
+        )
+    );
+    assert_eq!(
+        logged_answer(&LifecycleAnswer::Validated { tool_text: None }),
+        r#"{"kind":"validated"}"#
+    );
+}
+
 /// A `Seeding` inventory over a declaration naming `session`, carrying the
 /// prompt `prompt` (#743). The enter carries the declaration's digest, 64
 /// characters whatever the file's size, so what a declaration can widen it by

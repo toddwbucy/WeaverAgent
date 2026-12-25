@@ -722,7 +722,7 @@ fn gate_raise(
                 // bounds below, and nothing else.
                 runner: runner.clone(),
             },
-            crate::tools::GrantedTools::granted_by(shell.as_ref(), runner.as_ref()),
+            crate::tools::GrantedTools::of_binding(binding),
         )),
         weaver_types::EnterBinding::Diagnostic | weaver_types::EnterBinding::Seeding { .. } => None,
     }

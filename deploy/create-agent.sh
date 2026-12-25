@@ -2162,8 +2162,10 @@ sys.exit(0 if d.get("kind") == "schema_laid" and d.get("sha256") == sys.argv[2] 
 fi
 printf '   no loop is installed: build the first one in Weaver Web, which lays it through the\n'
 printf '   install-loop verb of %q for %s; a serving load refuses the agent until then,\n' "$ADMIN_BINARY" "$NAME"
+printf '   then, once a loop is laid, validate it with the validate verb of that binary as root,\n'
+[ "${#TOOL_SET[@]}" -eq 0 ] \
+  || printf '   put the tool_text of its answer in the draft, since the prompt alone tells the model its tools,\n'
 printf '   install its prompt while it is unloaded, from the draft %s, with the install-state verb of\n' "$PROMPT"
 printf '   that binary as root, which needs no loop; the gate refuses every system line (deploy/HowToDeployANewAgent.md section 4),\n'
-printf '   then, once a loop is laid, validate it with the validate verb of that binary as root,\n'
 printf '   then prove its load with deploy/verify-load.sh as root (deploy/HowToDeployANewAgent.md section 4),\n'
 printf '   then send a turn as %s (deploy/HowToDeployANewAgent.md section 4), whose gate admits it alone\n' "$GATECON_USER"
