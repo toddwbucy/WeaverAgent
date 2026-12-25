@@ -125,7 +125,7 @@ not claimed effective. The two model fixtures are:
 
 ```text
 /opt/weaver/models/qwen2.5-0.5b-instruct-q6_k.gguf
-/bulk-store/models/Qwen--Qwen2.5-0.5B-Instruct
+store/models/Qwen--Qwen2.5-0.5B-Instruct
 ```
 
 Source snapshots, checksums, command arrays, failed cohorts and all controls
@@ -133,7 +133,7 @@ are retained. The final commit/archive reconciliation is stated in the PR.
 The evidence destination is:
 
 ```text
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/refeed-interruption-20261030
+store/weaver-testing/state-management-146-olympus-2026-10-22/refeed-interruption-20261030
 ```
 
 ## Review and limits

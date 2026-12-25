@@ -21,7 +21,8 @@ use llama_cpp_2::model::params::LlamaModelParams;
 use sha2::{Digest as _, Sha256};
 use weaver_traits::{ContentBlock, Message, Role};
 
-use weaver_spu::family::{granite, render_generation};
+use weaver_spu::decoder::gguf::{marker_texts, tokenize_rendered};
+use weaver_spu::family::{Rendered, granite, render_generation};
 
 /// The sha256 of the folded system prompt the R1 plan names.
 const FOLDED_SHA256: &str = "0fe2ee35a59f6b1e30734af4d7a72e32bd6dbc0e728abc98e32e2c609dad07ed";
@@ -58,12 +59,23 @@ fn text(role: Role, text: String) -> Message {
     }
 }
 
+/// The identity prefix as the SPU tokenizes it: one text, every marker read.
 fn ids(model: &LlamaModel, rendered: &str) -> Vec<i64> {
     // No leading special token, specials parsed, as `str_to_token(..,
     // AddBos::Never)` called the engine before v1.1.1. The call cannot fail.
     model
         .vocab()
         .tokenize(rendered.as_bytes(), false, true)
+        .iter()
+        .map(|token| i64::from(token.0))
+        .collect()
+}
+
+/// The delta as the SPU tokenizes it: the user's text as plain text.
+fn delta_ids(model: &LlamaModel, rendered: &Rendered) -> Vec<i64> {
+    let vocab = model.vocab();
+    tokenize_rendered(&vocab, &marker_texts(&vocab), rendered)
+        .expect("the delta tokenizes")
         .iter()
         .map(|token| i64::from(token.0))
         .collect()
@@ -120,7 +132,7 @@ fn the_granite_renderer_reproduces_the_r1_held_out_prompt_ids() {
         )
         .expect("the user turn renders");
         let mut ours = prefix_ids.clone();
-        ours.extend(ids(&model, &delta));
+        ours.extend(delta_ids(&model, &delta));
         let expected: Vec<i64> = entry["input_ids"]
             .as_array()
             .expect("an entry carries input_ids")

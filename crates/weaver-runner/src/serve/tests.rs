@@ -204,6 +204,27 @@ fn a_program_runs_and_its_answer_follows_the_emptying() {
     assert_eq!(binary["stdout_base64"], "/wA=");
 }
 
+/// **A request starts with no signal blocked** (contract section 8.3, step
+/// 3), though the runner's own thread holds `SIGTERM`: the program reads an
+/// empty mask, and its own child ends on `SIGTERM`, as `terminate()` sends
+/// it, before the sleep it stands in is over.
+///
+/// Perturbation: leave the mask as the fork gives it, and the program reads
+/// `SIGTERM` blocked.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_request_starts_with_no_signal_blocked() {
+    let served = Served::stood();
+    let code = "import os, signal, time\n\
+        print(sorted(signal.pthread_sigmask(signal.SIG_BLOCK, [])), flush=True)\n\
+        child = os.fork()\n\
+        if child == 0: time.sleep(5); os._exit(7)\n\
+        os.kill(child, signal.SIGTERM)\n\
+        print(os.waitstatus_to_exitcode(os.waitpid(child, 0)[1]))\n";
+    let result = &served.ask(&run_line(code, 30_000))["result"];
+    assert_eq!(result["stdout"], "[]\n-15\n", "{result}");
+}
+
 /// **I2: no answer before the request's cgroup is empty.** Perturbation: drop
 /// the kill and the sleeper holds `populated 1` past the answer, or the wait
 /// passes its bound.

@@ -619,8 +619,11 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
     return CLOSURE_HEAD + "\n" + "".join(f"{kind}\t{path}\n" for kind, path in rows)
 
 
-def write_synced(path, data, mode):
+def write_synced(path, data, mode, made):
+    """The file at `path`, whole and synced. **Its name joins `made` as soon as it
+    stands**, so a write that fails part way leaves a file the caller removes."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, mode)
+    made.append(path)
     with open(fd, "wb") as f:
         f.write(data)
         f.flush()
@@ -758,8 +761,7 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
         suffix = os.path.basename(staging).rpartition("-")[2]
         pairs = ((manifest_at + f".new-{suffix}", manifest_at), (closure_at + f".new-{suffix}", closure_at))
         for (at, _), data in zip(pairs, (manifest, closure)):
-            write_synced(at, data, 0o644)
-            temporaries.append(at)
+            write_synced(at, data, 0o644, temporaries)
         closure_rows = closure.count(b"\n") - 1
         say(f"   step 5: the manifest and the closure ({closure_rows} rows) written beside their places")
         kept = {}

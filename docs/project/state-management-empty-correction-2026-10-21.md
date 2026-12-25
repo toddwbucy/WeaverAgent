@@ -1,6 +1,6 @@
 # Empty correction implementation
 
-Date: 2026-10-21. Author verification on Olympus. Advances issue #146, section A's
+Date: 2026-10-21. Author verification on the hypervisor. Advances issue #146, section A's
 implementation of merged PR #213. Branch: `code/state-empty-correction-implementation`.
 Base: main `c2646e293c8c1bb4376c4b9ea1d41cbebcc080b2`.
 
@@ -59,7 +59,7 @@ empty-Text classification. Every exact source restoration passed its focused tes
 
 Durable evidence deposit:
 `weaver-testing/state-management-146-olympus-2026-10-21/empty/` on the bulk store.
-Its Olympus path begins `/bulk-store/`. It contains mutation logs, SHA-256 restoration
+It contains mutation logs, SHA-256 restoration
 records and the source manifest identifying the tested Rust files. The deposit's
 parent `SHA256.json` verifies the copied files. `/tmp/weaver-146-evidence/empty/`
 is staging only. Harness gates used isolated Unix sockets, with no deployed agent.

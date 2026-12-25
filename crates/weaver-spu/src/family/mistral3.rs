@@ -40,7 +40,9 @@
 use weaver_traits::Role;
 use weaver_types::ToolName;
 
-use super::{Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal, lookup};
+use super::{
+    Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal, Rendered, lookup,
+};
 
 /// The instruction markers. Written here and nowhere else in the crate.
 pub const TURN_OPEN: &str = "[INST]";
@@ -168,7 +170,7 @@ impl Family for Mistral3 {
         //
         // conforms: spu-system-folds-where-the-template-has-no-system-turn
         let mut rendered = String::from(BOS);
-        rendered.push_str(&super::render_each(self, messages)?);
+        rendered.push_str(super::render_each(self, messages)?.text());
         Ok(rendered)
     }
 
@@ -215,13 +217,17 @@ impl Family for Mistral3 {
     /// inventing a shape for it would be the silent substitution the registry
     /// refuses one level up. It renders when the tool workflow lands and names
     /// the block, and not before.
-    fn render_delta(&self, message: &Message) -> Result<String, RenderRefusal> {
+    fn render_delta(&self, message: &Message) -> Result<Rendered, RenderRefusal> {
         let content = super::text_content(message)?;
-        Ok(match message.role {
-            Role::System | Role::User => format!("{TURN_OPEN}{content}{TURN_CLOSE}"),
-            Role::Assistant => format!("{content}{TURN_END}"),
+        let (open, close) = match message.role {
+            Role::System | Role::User => (TURN_OPEN, TURN_CLOSE),
+            Role::Assistant => ("", TURN_END),
             _ => return Err(RenderRefusal::MalformedForFamily),
-        })
+        };
+        let mut turn = Rendered::own(open);
+        turn.append(&content);
+        turn.push_own(close);
+        Ok(turn)
     }
 
     fn parse(&self, emission: &str, ended_by: Option<&str>) -> Parsed {

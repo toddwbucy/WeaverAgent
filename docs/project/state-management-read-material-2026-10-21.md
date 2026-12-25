@@ -81,7 +81,7 @@ content, repeated span positions, source roles, step-query provenance, foreign c
 with equal trace metadata, lifecycle refusal and exact input retention. Compile-time
 pins exclude Clone and conversion from raw records for the private material types. Their
 lack of Deserialize is source-reviewed, not compile-pinned. Existing tool-grant
-constructor manifests remain applicable. The prior-head serial Olympus validation used
+constructor manifests remain applicable. The prior-head serial hypervisor validation used
 /tmp/weaver-146-recall-target, --locked and the lock gate before Cargo. The harness
 suite passed 1218 tests with 18 inherited ignored cases. Strict all-target clippy,
 formatting and diff checks passed. Nineteen compiled protective mutations failed, each

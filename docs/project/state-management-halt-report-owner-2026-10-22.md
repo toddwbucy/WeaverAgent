@@ -95,7 +95,7 @@ author review and a separate parent-join reading found no remaining concrete def
 this scope. The code-review skill was unavailable, so no skill invocation is claimed.
 
 Logs, source hashes, runners and recipes are deposited under `halt-report/` in
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-21/`.
+`store/weaver-testing/state-management-146-olympus-2026-10-21/`.
 
 ## Review follow-up
 

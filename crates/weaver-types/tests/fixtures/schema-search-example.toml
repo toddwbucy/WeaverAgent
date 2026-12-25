@@ -1,0 +1,30 @@
+[[table]]
+name = "docs"
+key = "id"
+
+[[table.column]]
+name = "id"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "title"
+type = "text"
+required = true
+
+[[table.column]]
+name = "body"
+type = "text"
+required = true
+
+[table.search]
+name = "docs_search"
+columns = ["title", "body"]
+
+[[query]]
+name = "find_docs"
+sql = """
+SELECT d.title, snippet(docs_search, 1, '[', ']', '...', 16)
+FROM docs_search JOIN docs d ON d.id = docs_search.rowid
+WHERE docs_search MATCH :q ORDER BY docs_search.rank"""
+parameters = [{ name = "q", type = "text" }]

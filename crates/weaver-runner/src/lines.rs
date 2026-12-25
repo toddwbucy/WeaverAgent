@@ -3,6 +3,8 @@
 //! and the answer line, written compactly as UTF-8 with no character escaped
 //! but those JSON requires.
 
+use std::collections::HashSet;
+
 use serde_json::Value;
 
 use crate::vector::Vector;
@@ -491,13 +493,13 @@ pub fn parse_cancel(line: &[u8], id: &str) -> Option<By> {
 fn duplicate_key(text: &[u8]) -> Option<(usize, String)> {
     // A stack of the open containers: an object's keys so far, or none for an
     // array; and whether the next string in the innermost object is a key.
-    let mut stack: Vec<Option<Vec<String>>> = Vec::new();
+    let mut stack: Vec<Option<HashSet<String>>> = Vec::new();
     let mut expect_key = false;
     let mut at = 0;
     while at < text.len() {
         match text[at] {
             b'{' => {
-                stack.push(Some(Vec::new()));
+                stack.push(Some(HashSet::new()));
                 expect_key = true;
             }
             b'[' => {
@@ -526,7 +528,7 @@ fn duplicate_key(text: &[u8]) -> Option<(usize, String)> {
                         if keys.contains(&key) {
                             return Some((depth, key));
                         }
-                        keys.push(key);
+                        keys.insert(key);
                     }
                     expect_key = false;
                 }

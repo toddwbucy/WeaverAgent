@@ -820,7 +820,7 @@ fn dispatch_at(
             // present, an ABI below the floor, a failed query, or a ruleset
             // that will not build refuses the raise `BoundaryUnverified` with
             // nothing held, so no shell is ever offered unconfined. Absent,
-            // the gate holds no tool.
+            // the gate holds no shell.
             let confined = match shell.as_ref().map(Shell::confined).transpose() {
                 Ok(confined) => confined,
                 Err(fault) => {

@@ -5,7 +5,7 @@ authoritative as it remains functional, never above a Spec or a live run, and it
 moving target until the repository is locked down (the operator's word of 2026-10-15).
 
 One agent, on a box that already runs the stack. First written 2026-09-30 from the
-thinkpad redeploy, and rewritten for the start step of #50, which took the agent out of
+development laptop redeploy, and rewritten for the start step of #50, which took the agent out of
 systemd on the operator's ruling of 2026-10-03: admin stands the agent itself, holds its
 run by a run lock, and stands its state member beside it. The run that proved this
 layout is logged under `docs/project/`. Standing the stack itself up is `REDEPLOY.md`,
@@ -358,16 +358,17 @@ read either through the access group. The fields are in
 `docs/technical/weaver-agent/agent-declaration.md`, a snapshot of 2026-08-25 that still
 shows an identity table, and `docs/crates/weaver-types/weaver-types-Spec.md` section 2
 is the authority. A required key absent, or any key misspelled, refuses the parse by
-name, and the optional keys (`tool-set`, `binding-kind`, `gate-instruction`,
-`state-schema`, `state-store`, `lifecycle`, `turn-context`) carry the absence their Spec
-rules. `state-schema` is admin's to write, by `lay-schema` alone (section 4), and the
-election the state member applies is the laid schema's `[election]`: a declaration
-carrying the retired `[state-election]` refuses naming it. `turn-context =
-"independent"` (#423), a top-level key that `--turn-context independent` writes, answers
-every turn from the seated prompt and that turn's request alone, the decode context
-returned to the prompt before each turn and the load event naming the election. Absent,
-it is `continuous`, the conversation accumulating as before. The key retires with a
-later code act (`weaver-types-Spec` section 2): a flush is then the loop's alone.
+name, and the optional keys (`tool-set`, `tool-answer-bytes`, `turn-tool-seconds`,
+`binding-kind`, `gate-instruction`, `state-schema`, `state-store`, `lifecycle`,
+`turn-context`, `runner`) carry the absence their Spec rules.
+`state-schema` is admin's to write, by `lay-schema` alone (section 4), and the election
+the state member applies is the laid schema's `[election]`: a declaration carrying the
+retired `[state-election]` refuses naming it. `turn-context = "independent"` (#423), a
+top-level key that `--turn-context independent` writes, answers every turn from the
+seated prompt and that turn's request alone, the decode context returned to the prompt
+before each turn and the load event naming the election. Absent, it is `continuous`, the
+conversation accumulating as before. The key retires with a later code act
+(`weaver-types-Spec` section 2): a flush is then the loop's alone.
 
 **The tools are chosen when the agent is made: `--tools`.** It takes the registered
 tools' names, comma-separated, each once and in any order: `sh`, `run_python` and
@@ -395,6 +396,26 @@ it down by section 7 and make it again with the `--tools` it should have. Do not
 `tool-set` on a standing agent with `sudoedit`. Nothing stops you today: no verb
 compares the tool set with the one the agent was made with, so an edited one loads where
 its tools' own checks pass.
+
+**How much of a tool's answer the model is given: `tool-answer-bytes`** (the operator's
+approval of 2026-12-25, `weaver-types-Spec` section 2). It is a top-level key beside
+`tool-set`, one number for every elected tool: 16384 bytes where the declaration is
+silent, and 1024 to 61440 where it is named. A longer answer keeps the start of standard
+output and the end of standard error and says how much was cut. The script does not
+write the key. To change it, add it to `agent.toml`, as `tool-answer-bytes = 32768`,
+above the first table, then validate and load again. An agent that elects no tool
+refuses it by name. The model learns of the number only where the seated system prompt
+states it.
+
+**How long a turn's tools may run in all: `turn-tool-seconds`** (the operator's approval
+of 2026-12-25, `weaver-types-Spec` section 2). It is a top-level key beside
+`tool-answer-bytes`: 180 seconds where the declaration is silent, and 1 to 3600 where it
+is named. Every call of a turn spends from it. A call is killed when it runs out, and
+later calls of that turn are refused, so the model answers with what it has. **For a
+program that needs longer than 180 seconds, raise this and the `[runner]` table's
+`clock-max-seconds` both**: a call ends at whichever comes first. Weaver Web states that
+its connectors wait at least 240 seconds for a turn, so a larger number can outlast one.
+The script does not write the key, and an agent that elects no tool refuses it by name.
 
 **The shell** (#29). `--tools sh` offers the agent one tool, a POSIX `sh`
 (busybox's ash) over the stack's listed commands (`<prefix>/bin/busybox.applets`), in
@@ -532,8 +553,10 @@ per agent moved. Where `default.py` already stands beside it, the update refuses
 the agent and leaves both: remove the one that should not stay, as root, and run the
 update again. Where `loop/` is a symlink or not a folder, it refuses naming the agent
 too, and a rollback puts back every move the update may have made. The loop library's
-`loop-runner/library/context-keeping.py` is one wire file to start from. Seeding the
-prompt (below) needs no loop.
+`loop-runner/library/context-keeping.py` is one wire file to start from, and
+`loop-runner/library/bare.py`, the bare loop (`Loops/bare-loop.md`), another: every turn
+from the identity prefix, or an empty context where nothing is seated, one decode, for a
+baseline. Seeding the prompt (below) needs no loop.
 
 **Then, the model's check** (`weaver-admin-Spec` section 4, the model's check at
 pairing). With the agent down, `check-model` reads the declared base as root beneath the
@@ -1019,12 +1042,14 @@ account's uid as its project: `sudo lsattr -pd <agent-directory>/<name>` prints 
 folder carries project 0, the script set no cap, and a limit on that number is
 another's. Never take the project from `lsattr` on the home, which the agent can
 change.
-Where the agent was made with `--runner`, remove the runner's limits too, while its
-account stands: admin's start step sets them
-at every load on the project of the runner account's uid, so `id -u
-weaver-<name>-runner` names the project and `sudo setquota -P <uid> 0 0 0 0 <mount
-point>` sets its limits to none, on the drive of the agent's folder. Never take the
-project from `lsattr` on `<territory>/runner`, which the runner's uid owns.
+Where the agent was made with `--runner` and `<territory>/runner` stands, remove the
+runner's limits too, while its account stands. Without that folder leave them: the
+script lays it only after it has found the project free, so a limit on the number is
+then another's. Admin's start step sets the runner's at every load on the project of
+the runner account's uid, so `id -u weaver-<name>-runner` names the project and
+`sudo setquota -P <uid> 0 0 0 0 <mount point>` sets its limits to none, on the drive of
+the agent's folder. Never take the project from `lsattr` on `<territory>/runner`, which
+the runner's uid owns.
 Then `userdel -r` the agent's account, which removes its home in the agent's folder, and
 `userdel` the member's and, where they stand, the runner's, the relay's and the
 per-agent connector's,

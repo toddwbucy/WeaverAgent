@@ -16,10 +16,12 @@
 //! runner's two refuses by name, never a nearest match, and there is no dyn
 //! table to search: the three names are dispatched directly.
 //!
-//! **An answer is cut to fit its message** (the operator's approval of
-//! 2026-12-24): the shell's text here ([`joined`]) and the runner's object in
-//! [`runner`], both against the one room [`fit`] states, so no answer is a
-//! channel fault for its size.
+//! **An answer is cut to the declaration's `tool-answer-bytes`** (the
+//! operator's approval of 2026-12-25): the shell's text here ([`joined`]) and
+//! the runner's object in [`runner`], both against the rooms [`fit`] states
+//! from the tool's own grant. The bound is inside the message's, so no answer
+//! is a channel fault for its size, and this is the one cut: the harness
+//! gives the model and the record what crosses here.
 //!
 //! **One clock, the caller's.** Every invocation carries the caller's
 //! timeout, validated here against the declared maximum and adopted as the
@@ -119,7 +121,7 @@ pub fn execute(
     let Some(shell) = GRANTED.get() else {
         return Ok(ExecutionAnswer {
             outcome: ToolOutcome::Refused {
-                reason: not_held(&execution.name.0, false, &runner::granted()),
+                reason: fit::prose(not_held(&execution.name.0, false, &runner::granted())),
             },
             containment_deadline: None,
         });
@@ -149,7 +151,8 @@ pub fn execute(
 /// raise carried, in the words the harness refuses such a call in. `shell` is
 /// whether the shell's grant is held, and `runner` the runner's tools its
 /// grant names. The name is the model's own text, quoted within the echo
-/// bound.
+/// bound, and the callers hold the whole to the least answer bound
+/// ([`fit::prose`]).
 fn not_held(name: &str, shell: bool, runner: &[&str]) -> String {
     let mut elected: Vec<&str> = shell.then_some(SHELL_NAME).into_iter().collect();
     elected.extend(runner);
@@ -193,7 +196,6 @@ fn execute_answer_in(
         tools,
         shell,
         &mut containment_deadline,
-        fit::ROOM,
     )
     .or_else(|end| match end {
         ShellEnd::Channel(fault) => Err(Unanswered::Channel(fault)),
@@ -203,21 +205,30 @@ fn execute_answer_in(
         ShellEnd::Uncontained => Err(Unanswered::Uncontained),
         other => Ok(other.into_outcome()),
     })?;
+    // **A refusal and an error are this crate's own words**, held to the
+    // least bound; a result and a kill's partial were cut to the grant's and
+    // judged against it ([`result_answer`], [`killed_answer`]).
+    let outcome = match outcome {
+        ToolOutcome::Refused { reason } => ToolOutcome::Refused {
+            reason: fit::prose(reason),
+        },
+        ToolOutcome::Errored { detail } => ToolOutcome::Errored {
+            detail: fit::prose(detail),
+        },
+        cut => cut,
+    };
     Ok(ExecutionAnswer {
         outcome,
         containment_deadline,
     })
 }
 
-/// `room` is what the answer's text may take in its message, [`fit::ROOM`]
-/// for every call the gate serves.
 fn execute_inner(
     execution: &ToolExecution,
     supervision: Supervision<'_>,
     tools: &Tools,
     shell: &Shell,
     containment_deadline: &mut Option<std::time::Instant>,
-    room: usize,
 ) -> Result<ToolOutcome, ShellEnd> {
     // The runner's two names never reach here ([`execute`]), so a name
     // that is not the shell's is none of the three.
@@ -255,7 +266,6 @@ fn execute_inner(
         supervision,
         tools,
         containment_deadline,
-        room,
     ) {
         Ok(content) => Ok(ToolOutcome::Result { content }),
         Err(end) => Err(end),
@@ -298,7 +308,7 @@ impl ShellEnd {
 
 /// Fork, supervise to the caller's clock, and account for the exit - every
 /// path one of the contract's contents, never a hung exchange. The output is
-/// cut to `room` and judged against it.
+/// cut to the shell's `rooms` and judged against them.
 fn run_in_home(
     command: &str,
     shell_program: &Shell,
@@ -306,7 +316,6 @@ fn run_in_home(
     mut supervision: Supervision<'_>,
     tools: &Tools,
     containment_deadline: &mut Option<std::time::Instant>,
-    room: usize,
 ) -> Result<String, ShellEnd> {
     use std::os::unix::process::CommandExt;
     use std::process::Stdio;
@@ -442,22 +451,31 @@ fn run_in_home(
     })?;
     let (out, err) = drained?;
     if let Some(by) = killed_by {
-        return Err(killed_answer(joined(&out, &err, room), by, room));
+        return Err(killed_answer(
+            joined(&out, &err, shell_program.rooms.led),
+            by,
+            shell_program.rooms.led,
+        ));
     }
-    result_answer(accounted(&out, &err, exit_account(status), room), room)
+    result_answer(
+        accounted(&out, &err, exit_account(status), shell_program.rooms.result),
+        shell_program.rooms.result,
+    )
 }
 
-/// Why a cut text is not answered: it is past the room all the same.
+/// Why a cut text is not answered: it is past its room all the same. Whole in
+/// the least bound's room, as an error's detail and as a partial's one line.
 const CUT_PAST_ROOM: &str =
-    "the command ran and its output was dropped: its cut does not fit one message";
+    "the command ran and its output was dropped: its cut is past the answer's bound";
 
 /// **A result's text, judged once more before it is answered**
-/// (`weaver-gate-Spec` section 8). Held by [`joined`]'s arithmetic, and
-/// judged all the same, as the runner's rebuilt object is: nothing leaves
-/// here that its message cannot carry, so a defect in the cut costs an
-/// output and never the channel.
+/// (`weaver-gate-Spec` section 8), against the `room` it was cut to. Held by
+/// [`joined`]'s arithmetic, and judged all the same, as the runner's rebuilt
+/// object is: nothing leaves here past its room, which is inside the
+/// message's, so a defect in the cut costs an output, and never gives the
+/// model more than the grant's number or the channel a fault.
 fn result_answer(content: String, room: usize) -> Result<String, ShellEnd> {
-    if !fit::fits_in(&content, room) {
+    if !fit::fits(&content, room) {
         return Err(ShellEnd::Errored {
             detail: CUT_PAST_ROOM.to_string(),
         });
@@ -466,11 +484,12 @@ fn result_answer(content: String, room: usize) -> Result<String, ShellEnd> {
 }
 
 /// **A kill's answer, its partial judged as a result's text is**
-/// ([`result_answer`]). The kill keeps its cause, which no other member of
-/// the record carries, and one line in the partial's place says the output
-/// was dropped, since an absent partial says there was none.
+/// ([`result_answer`]), against a kill's `room`. The kill keeps its cause,
+/// which no other member of the record carries, and one line in the partial's
+/// place says the output was dropped, since an absent partial says there was
+/// none.
 fn killed_answer(partial: String, by: KillCause, room: usize) -> ShellEnd {
-    let partial = if fit::fits_in(&partial, room) {
+    let partial = if fit::fits(&partial, room) {
         partial
     } else {
         format!("[{CUT_PAST_ROOM}]")
@@ -493,9 +512,9 @@ fn exit_account(status: std::process::ExitStatus) -> Option<String> {
     })
 }
 
-/// **A result's text**: the output, then the exit account on a line of its
-/// own. The account is metadata, so its room is taken from the message
-/// before the output is cut, and even a noisy command cannot lose its
+/// **A result's text**, within `room`: the output, then the exit account on a
+/// line of its own. The account is metadata, so its line is taken from the
+/// room before the output is cut, and even a noisy command cannot lose its
 /// nonzero status.
 fn accounted(out: &Drained, err: &Drained, account: Option<String>, room: usize) -> String {
     // The account's line and the line feed before it, as the message
@@ -961,10 +980,10 @@ fn laid_out(
 }
 
 /// **Assemble stdout and stderr once, for results and killed partials, cut
-/// to render within `room` bytes of the message** (`weaver-gate-Spec`
-/// section 8, the operator's approval of 2026-12-24). The capture bound
-/// counts raw bytes and the message carries escaped text, so a capture
-/// within its bound can still render past the message.
+/// to render within `room` bytes** (`weaver-gate-Spec` section 8, the
+/// operator's approvals of 2026-12-24 and 2026-12-25). The capture bound
+/// counts raw bytes and is not the answer's bound: each stream may hold more
+/// than the whole answer may.
 ///
 /// **What fits is laid out whole.** Otherwise the frame is costed first, at
 /// its largest: every marker, with a count as long as any the capture bound

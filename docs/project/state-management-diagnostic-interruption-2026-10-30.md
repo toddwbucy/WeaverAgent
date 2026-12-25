@@ -123,7 +123,7 @@ The actual artifacts are:
 
 ```text
 /opt/weaver/models/qwen2.5-0.5b-instruct-q6_k.gguf
-/bulk-store/models/Qwen--Qwen2.5-0.5B-Instruct/model.safetensors
+store/models/Qwen--Qwen2.5-0.5B-Instruct/model.safetensors
 ```
 
 GPU 0 is NVIDIA RTX A6000, UUID
@@ -155,7 +155,7 @@ explicitly a two-guard control, not two independent controls.
 All deposits are beneath the authorized root:
 
 ```text
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/
+store/weaver-testing/state-management-146-olympus-2026-10-22/
 ```
 
 The prior directories are diagnostic-consumer-progress-20261030-checkpoint1

@@ -235,18 +235,18 @@ gate's cancel, or the unload's interrupt (section 5).
 member. A pipe left unread would fill and block the program, and turn a program that
 writes much into a false kill.
 
-**The gate may cut each stream further, to fit the harness's one message** (the
-operator's approval of 2026-12-24; `weaver-gate-Spec` section 8.2,
-`weaver-harness-gate-contract` section 2). An answer that fits the message crosses as
-the runner wrote it. Where a `result` or a `killed` does not, the gate keeps the start
-of stdout and the end of the captured stderr, an error's last line being the one that
-matters, and adds the bytes it cuts to that stream's `_dropped`, so the member the
-harness reads counts every byte of the program's output the answer does not carry.
-**The runner keeps the first bytes of a stream, up to the capture bound**, so the end
-of a stderr longer than the bound is already gone, and the end the gate keeps is the
-end of those first bytes. The gate needs a count it can add to: where a
-stream must be cut and its `_dropped` is absent or is not a non-negative integer, the
-answer is out of shape, a loss (section 7).
+**The gate may cut each stream further, to fit the declaration's `tool-answer-bytes`**
+(the operator's approvals of 2026-12-24 and 2026-12-25; `weaver-gate-Spec` section 8.2,
+`weaver-harness-gate-contract` section 2, which states what the number counts). An
+answer that fits it crosses as the runner wrote it. Where a `result` or a `killed` does
+not, the gate keeps the start of stdout and the end of the captured stderr, an error's
+last line being the one that matters, and adds the bytes it cuts to that stream's
+`_dropped`, so the member the harness reads counts every byte of the program's output
+the answer does not carry. **The runner keeps the first bytes of a stream, up to the
+capture bound**, so the end of a stderr longer than the bound is already gone, and the
+end the gate keeps is the end of those first bytes. The gate needs a count it can add
+to: where a stream must be cut and its `_dropped` is absent or is not a non-negative
+integer, the answer is out of shape, a loss (section 7).
 
 **Where the gate cuts stderr, it adds one member, `stderr_dropped_before`**, right
 after `stderr_dropped`: the bytes of the program's output it cut from the start of the
@@ -256,8 +256,18 @@ concludes this: with the member absent, the kept stderr starts where the program
 did, and `stderr_dropped` bytes followed it; with it present, that many bytes went
 before the kept text, and `stderr_dropped` less that many followed it. Stdout needs no
 such member, since the runner's discard and the gate's cut both follow its kept start.
-**The member is the gate's alone.** The runner never writes it, and an answer of any
-kind whose object carries it from the runner is out of shape, a loss (section 7).
+
+**An answer that holds no stream has its one long text shortened** where it is past the
+bound. A `write_file`'s `result` keeps the end of its `path`, which holds the file's own
+name, and gains `path_dropped` right after it; a `refused` or an `errored` keeps the
+start of its `detail` and gains `detail_dropped`. Each count is the bytes of the text
+that are gone. Neither text passes 1,024 bytes (section 2.2, `weaver-runner-Spec`
+section 8), so only a declared number near its low end meets this. The file was written
+at the path the call named, whatever is shown of it.
+
+**The three members are the gate's alone**, `stderr_dropped_before`, `path_dropped` and
+`detail_dropped`. The runner never writes one, and an answer of any
+kind whose object carries one from the runner is out of shape, a loss (section 7).
 
 **Every end of a `run_python` kills the request's cgroup whole before the answer is
 sent**: the program's own exit, the clock, the cancel and the unload alike.
@@ -288,7 +298,9 @@ agent's declaration within the range given. The declaration's table and its keys
 `weaver-types-Spec` section 2's, in R2. The defaults run HumanEval+ as the baseline
 runs it: a 4 GiB address-space cap, 1024 processes and 240 seconds a task. For
 BigCodeBench, which the baseline runs under 30 GiB, the agent's declaration raises the
-address-space bound (section 9).
+address-space bound (section 9). **The 240 seconds are reached only where the
+declaration also raises `turn-tool-seconds`**, the bound on all of a turn's calls
+together, 180 by default (`weaver-types-Spec` section 2).
 
 | Bound | Default | Range | Holds | Instrument |
 | --- | --- | --- | --- | --- |
@@ -316,10 +328,9 @@ thirds of the bytes it carries. 64 KiB holds the envelope and the path. A stream
 in at most twice its kept bytes (section 3), so four times the capture bound holds two.
 
 **The capture bound is what the runner keeps, and less of it may cross to the
-harness.** The gate carries one call's answer in one message of 65,536 bytes and cuts
-the two streams to fit it (section 3), so the two together reach the harness within
-about 64 KiB as that message renders them, whatever the capture bound, with the rest
-counted in `_dropped`.
+harness.** The gate cuts the two streams so that the whole answer fits the declaration's
+`tool-answer-bytes` (section 3), 16,384 bytes by default and 61,440 at most, whatever
+the capture bound, with the rest counted in `_dropped`.
 
 **`RLIMIT_NPROC` bounds the request here, as it cannot bound the shell.** It counts
 every process of a uid. The shell runs as the agent's uid, beside the worker's organs,
@@ -384,11 +395,12 @@ line from the gate, then the runner's one answer line, then the runner's close.
   call completes by its deadline, and a gate that cannot contain exits by it, the
   harness's close then falling within twice the bound, that section's second arm.
 - **The gate runs one call at a time, so the gate's other dialers wait while a request
-  runs**, up to the declared maximum, 240 s by default, and the containment bound past
-  it. Weaver Web states, as of 2026-12-24, that none of its connectors times out under
-  240 s and that a person's turn page answers 202 after 60 s by default: the consumer's
-  stated behaviour, and no guarantee of this repository's
-  (`weaver-harness-gate-contract` section 2).
+  runs**, up to the request's clock and the containment bound past it. The clock is at
+  most the declared maximum, 240 s by default, and at most what is left of the turn's
+  tool time, 180 s by default (`weaver-harness-Spec` section 6). Weaver Web states, as
+  of 2026-12-24, that none of its connectors times out under 240 s and that a person's
+  turn page answers 202 after 60 s by default: the consumer's stated behaviour, and no
+  guarantee of this repository's (`weaver-harness-gate-contract` section 2).
 
 ## 6. The runner's folder
 
@@ -592,7 +604,9 @@ its first use, so the two lists move together.
    still the runner. A child whose parent has already gone exits.
 2. **Its cgroup.** It writes its own pid to `request/cgroup.procs`. Failing, the request
    is answered `errored` `cgroup_failed`.
-3. **Its session.** `setsid`.
+3. **Its session and its signals.** `setsid`, then an empty signal mask: the runner
+   holds `SIGTERM` blocked, a blocked signal crosses the exec, and a program's own child
+   would not end on `terminate()`.
 4. **Its standing at a shortage**, inherited: the runner's `oom_score_adj` of 1000
    (section 8.2). Nothing is written beneath `/proc`.
 5. **Its resources.** The rlimits of section 4, soft and hard alike.
@@ -694,7 +708,8 @@ The grant's shape is `weaver-types-Spec`'s, in R2.
 
 **The bounds the benchmark runs under.** The address-space default stays 4 GiB, which
 is HumanEval+'s cap in the baseline. The declaration of the benchmark run (s122) sets
-30 GiB for BigCodeBench, with the default 1024 processes and a 240 s clock.
+30 GiB for BigCodeBench, with the default 1024 processes and a 240 s clock, which needs
+`turn-tool-seconds` at 240 or more, since its default ends a call at 180 s.
 
 **What the comparison must name, where the runner differs from BigCodeBench's own
 image:** that image takes a floating `python:3.10-slim`, installs numpy 1.24.3 and
@@ -818,7 +833,7 @@ Each is a child of this act (R2), after this contract is graded:
   admin's start step under an account `create-agent.sh` makes, not by the operator's
   hand.
 - `weaver-gate-Spec` section 8: the dial, the peer's uid, the answers carried, the
-  answer bound, the cut of an answer to the harness's message (section 3), and the
+  answer bound, the cut of an answer to `tool-answer-bytes` (section 3), and the
   loss of section 7 with its kill of the runner's cgroup.
 - `weaver-types-Spec` section 2: `tool-set` names `run_python` and `write_file`, and the
   bounds of section 4 are the declaration's keys.
@@ -842,5 +857,7 @@ Each is a child of this act (R2), after this contract is graded:
 - `create-agent.sh`: the account, the folder and its project with `--runner`, its
   refusal where the drive has none, and `-runner` in its name rule.
 - `decommission.sh`: the account and the folder removed with the agent, where they
-  stand.
+  stand, and the folder's project limits set to none before them. Without the folder in
+  its root-owned territory, a limit on the number is not shown to be this agent's, and
+  it is said and left.
 - `HowToDeployANewAgent.md`, in the code act that lays the account and the folder.

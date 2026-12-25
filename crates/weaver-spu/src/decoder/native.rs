@@ -40,7 +40,7 @@ use candle_transformers::generation::{LogitsProcessor, Sampling};
 use candle_transformers::models::qwen2::{Config, ModelForCausalLM};
 
 use super::backend::{Backend, DecodeFault, TokenId};
-use crate::family::{FamilyName, FamilyRefusal, same_key};
+use crate::family::{FamilyName, FamilyRefusal, MarkerTexts, Rendered, recover, same_key};
 use crate::residency::{Admission, AdmitRefusal};
 
 /// The weights resident on the device, held by the residency.
@@ -60,6 +60,8 @@ pub(crate) enum Forward {
 pub struct ResidentModel {
     model: Forward,
     tokenizer: tokenizers::Tokenizer,
+    /// The vocabulary's special-token texts, read once at load.
+    markers: MarkerTexts,
     /// The artifact's declared end-of-sequence, `config.json`'s
     /// `eos_token_id`, retained at load because the stop set's backstop
     /// reads it after the sidecars are out of hand. The scalar is the
@@ -122,6 +124,8 @@ impl ResidentModel {
                 }
             })?;
 
+        let markers = marker_texts(&tokenizer)?;
+
         let model = if let [_, second] = ordinals.as_slice() {
             let second = Device::new_cuda(1).map_err(|error| AdmitRefusal::LoadFailed {
                 detail: format!("cuda device {second}: {error}"),
@@ -158,6 +162,7 @@ impl ResidentModel {
         Ok(ResidentModel {
             model,
             tokenizer,
+            markers,
             device,
             eos,
         })
@@ -170,13 +175,25 @@ impl ResidentModel {
 
     /// Tokenize against the artifact's own vocabulary.
     pub(crate) fn tokenize(&self, text: &str) -> Result<Vec<TokenId>, DecodeFault> {
-        let encoding = self
-            .tokenizer
-            .encode(text, false)
-            .map_err(|error| DecodeFault::Engine {
-                detail: format!("encode: {error}"),
-            })?;
-        Ok(encoding.get_ids().iter().map(|&id| TokenId(id)).collect())
+        encode(&self.tokenizer, text)
+    }
+
+    /// Tokenize a render, its outside text as plain text.
+    pub(crate) fn tokenize_rendered(
+        &self,
+        rendered: &Rendered,
+    ) -> Result<Vec<TokenId>, DecodeFault> {
+        tokenize_rendered(&self.tokenizer, &self.markers, rendered)
+    }
+
+    /// Tokenize a recorded render, its plain-text markers found from the
+    /// recorded identifiers.
+    pub(crate) fn tokenize_recorded(
+        &self,
+        text: &str,
+        recorded: &[TokenId],
+    ) -> Result<Vec<TokenId>, DecodeFault> {
+        tokenize_recorded(&self.tokenizer, &self.markers, text, recorded)
     }
 
     /// Render token ids back to text.
@@ -188,6 +205,85 @@ impl ResidentModel {
                 detail: format!("decode: {error}"),
             })
     }
+}
+
+/// One text's tokens, no leading special token and every marker read as one.
+fn encode(tokenizer: &tokenizers::Tokenizer, text: &str) -> Result<Vec<TokenId>, DecodeFault> {
+    let encoding = tokenizer
+        .encode(text, false)
+        .map_err(|error| DecodeFault::Engine {
+            detail: format!("encode: {error}"),
+        })?;
+    Ok(encoding.get_ids().iter().map(|&id| TokenId(id)).collect())
+}
+
+/// **Every text this vocabulary reads as one special token wherever it
+/// stands**: its added tokens, whether or not the file calls them special,
+/// because the tokenizer finds both kinds before it splits anything.
+///
+/// **A vocabulary that can make a marker by normalizing is refused**, per
+/// `weaver-spu-Spec` section 5. [`Rendered::pieces`] cuts the spellings the
+/// file declares, and a normalizer runs after the cut, inside the library: it
+/// can turn another spelling, in other case or in wide characters, into a
+/// marker's. Two things then give the marker's identifier, a token the library
+/// looks for in the normalized text and a model that holds the text as a word
+/// of its own. With neither, or with no normalizer, no text but the declared
+/// spelling gives it.
+fn marker_texts(tokenizer: &tokenizers::Tokenizer) -> Result<MarkerTexts, AdmitRefusal> {
+    use tokenizers::Model;
+
+    let mut added: Vec<_> = tokenizer.get_added_tokens_decoder().into_iter().collect();
+    added.sort_unstable_by_key(|(id, _)| *id);
+    let model = tokenizer.get_model();
+    let made = |token: &tokenizers::AddedToken| {
+        MarkerTexts::marks(&token.content)
+            && (token.normalized || model.token_to_id(&token.content).is_some())
+    };
+    if tokenizer.get_normalizer().is_some()
+        && let Some((_, token)) = added.iter().find(|(_, token)| made(token))
+    {
+        return Err(AdmitRefusal::LoadFailed {
+            detail: format!(
+                "tokenizer.json: its normalizer can turn other text into the marker {:?}",
+                token.content
+            ),
+        });
+    }
+    Ok(MarkerTexts::new(
+        added.into_iter().map(|(_, token)| token.content),
+    ))
+}
+
+/// **A render against one vocabulary, its outside text as plain text**, per
+/// `weaver-spu-Spec` section 5 and SPU-RENDER. The family this engine serves
+/// carries a byte-pair vocabulary that adds no space before a text, so the
+/// pieces' tokens join as they are.
+fn tokenize_rendered(
+    tokenizer: &tokenizers::Tokenizer,
+    markers: &MarkerTexts,
+    rendered: &Rendered,
+) -> Result<Vec<TokenId>, DecodeFault> {
+    let mut tokens = Vec::new();
+    for piece in rendered.pieces(markers) {
+        tokens.extend(encode(tokenizer, piece)?);
+    }
+    Ok(tokens)
+}
+
+/// **A recorded render against one vocabulary**, per `weaver-spu-Spec` section
+/// 4.6, on the GGUF path's rule.
+fn tokenize_recorded(
+    tokenizer: &tokenizers::Tokenizer,
+    markers: &MarkerTexts,
+    text: &str,
+    recorded: &[TokenId],
+) -> Result<Vec<TokenId>, DecodeFault> {
+    let whole = encode(tokenizer, text)?;
+    if whole == recorded {
+        return Ok(whole);
+    }
+    let piece = |_, piece: &str| encode(tokenizer, piece).ok();
+    Ok(recover(text, markers, recorded, piece).unwrap_or(whole))
 }
 
 /// The directory the artifact's sidecar files are read from, the one the

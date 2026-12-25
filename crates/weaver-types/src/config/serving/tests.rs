@@ -862,6 +862,36 @@ fn the_serving_draft_judges_the_runner_table() {
     assert_bad(&format!("{}runner.code-bytes = 2048\n", full()), "runner");
 }
 
+/// **The serving draft judges `tool-answer-bytes` and `turn-tool-seconds` as
+/// the declaration parse does** (`weaver-types-Spec` section 2): out of range
+/// refuses naming the key, and so does any value with no tool elected.
+///
+/// Perturbation: drop `check_tool_bounds` from `parse_serving_draft`,
+/// and the first case is judged by another check or none.
+#[test]
+fn the_serving_draft_judges_the_tools_bounds() {
+    let with = |value: &str| format!("tool-answer-bytes = {value}\n{}", full());
+    let draft = parse_serving_draft(&with("61440")).expect("the shell is elected");
+    assert_eq!(draft.agent.tool_answer_bytes, Some(61_440));
+    assert_bad(&with("\"16384\""), "tool-answer-bytes");
+    assert_bad(&with("1023"), "tool-answer-bytes");
+    assert_bad(&with("61441"), "tool-answer-bytes");
+    assert_bad(
+        &replace(&with("16384"), "tool-set", "[]"),
+        "tool-answer-bytes",
+    );
+    let with = |value: &str| format!("turn-tool-seconds = {value}\n{}", full());
+    let draft = parse_serving_draft(&with("3600")).expect("the shell is elected");
+    assert_eq!(draft.agent.turn_tool_seconds, Some(3_600));
+    assert_bad(&with("\"180\""), "turn-tool-seconds");
+    assert_bad(&with("0"), "turn-tool-seconds");
+    assert_bad(&with("3601"), "turn-tool-seconds");
+    assert_bad(
+        &replace(&with("180"), "tool-set", "[]"),
+        "turn-tool-seconds",
+    );
+}
+
 /// **Each runner tool carries its own policy, bounded by `[runner]`** (option 1
 /// of 2026-12-20): `run_python` and `write_file` each take `clock-ms` and
 /// `measurement-ref`, required exactly where elected, the clock from 1 to

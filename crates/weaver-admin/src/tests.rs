@@ -219,6 +219,7 @@ fn the_vector_follows_the_kind_in_both_directions() {
         },
         shell: None,
         runner: None,
+        turn_tool_seconds: 180,
     };
     let serving = member_vector(territory, &serving_binding);
     assert_eq!(
@@ -1787,6 +1788,42 @@ fn end(mut child: std::process::Child) {
     let _ = child.wait();
 }
 
+/// How long a test waits for the end of a process that the act has signalled.
+const END_BOUND: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// **The end of a process that an act has signalled**, waited for within
+/// `bound` on its pidfd, which reads ready once the process can be reaped, and
+/// `None` where it still runs then. A freed run lock comes earlier: the kernel
+/// closes a dying process's descriptors, the lock's among them, before its
+/// parent can reap it, so a `try_wait` at the lock's freeing can read a killed
+/// process as running.
+fn ended_within(
+    child: &mut std::process::Child,
+    bound: std::time::Duration,
+) -> Option<std::process::ExitStatus> {
+    use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+    use std::os::fd::AsFd;
+    let pidfd = start::pidfd_open(child.id() as i32).expect("a pidfd on an unreaped child");
+    let deadline = std::time::Instant::now() + bound;
+    loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let mut fds = [PollFd::new(pidfd.as_fd(), PollFlags::POLLIN)];
+        match poll(&mut fds, PollTimeout::try_from(left).unwrap()) {
+            Ok(0) => return None,
+            Ok(_) => return Some(child.wait().unwrap()),
+            Err(nix::errno::Errno::EINTR) => {}
+            Err(error) => panic!("the pidfd's poll: {error}"),
+        }
+    }
+}
+
+/// Whether a process ended by a signal, as the escalation ends one, and not
+/// by itself.
+fn signalled(ended: Option<std::process::ExitStatus>) -> bool {
+    use std::os::unix::process::ExitStatusExt;
+    ended.is_some_and(|status| status.signal().is_some())
+}
+
 /// The `Left` a joined leave answers, forced, with no save point named.
 fn left_forced() -> weaver_types::Payload {
     weaver_types::Payload::Answer(LifecycleAnswer::Left {
@@ -2517,12 +2554,12 @@ fn a_leave_refused_past_the_seal_concludes_as_no_answer() {
         );
         let answered = unload_within(&config, TEST_UNLOAD_BOUNDS, true);
         let _ = worker.join();
-        let ended = holder.try_wait().unwrap();
+        let ended = ended_within(&mut holder, END_BOUND);
         end(holder);
         assert_eq!(answered, Err(refusal.clone()));
         assert!(
-            ended.is_some(),
-            "{refusal:?}: the escalation ended the standing run"
+            signalled(ended),
+            "{refusal:?}: the escalation ended the standing run: {ended:?}"
         );
         assert_eq!(
             save_points::read_marker(&config.root),
@@ -2555,11 +2592,14 @@ fn a_join_refused_past_the_seal_ends_the_run() {
         let worker = recording_worker(&config, vec![payload]);
         let answered = unload_within(&config, TEST_UNLOAD_BOUNDS, true);
         let _ = worker.join();
-        let ended = run.try_wait().unwrap();
+        let ended = ended_within(&mut run, END_BOUND);
         end(run);
         end(holder);
         assert_eq!(answered, Err(refusal.clone()));
-        assert!(ended.is_some(), "{refusal:?}: the run was ended");
+        assert!(
+            signalled(ended),
+            "{refusal:?}: the run was ended: {ended:?}"
+        );
         assert_eq!(
             save_points::read_marker(&config.root),
             Some(open),
@@ -4946,7 +4986,8 @@ fn unload_leaves_waits_and_escalates() {
             }),
             "{tag}"
         );
-        assert!(holder.wait().is_ok(), "{tag}: the holder ended");
+        let ended = ended_within(&mut holder, END_BOUND);
+        assert!(signalled(ended), "{tag}: the holder was ended: {ended:?}");
         assert!(
             !start::run_lock_held(&config.run_directory()).unwrap(),
             "{tag}"
@@ -5207,7 +5248,8 @@ fn unload_ends_a_run_that_never_entered() {
             constituents: Vec::new(),
         })
     );
-    assert!(holder.wait().is_ok());
+    let ended = ended_within(&mut holder, END_BOUND);
+    assert!(signalled(ended), "the holder was ended: {ended:?}");
     assert!(!start::run_lock_held(&config.run_directory()).unwrap());
 }
 
@@ -5450,6 +5492,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
             gate_instruction,
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         lineage: None,
         member_account: member,
@@ -6158,16 +6201,16 @@ fn containment_a_rollback_whose_run_end_refuses_answers_it() {
 fn the_shells_grant_refuses_without_its_binary() {
     let run = PathBuf::from("/run/weaver.run/alpha");
     assert_eq!(
-        shell_grant(false, None, &run, 0).map(|g| g.is_none()),
+        shell_grant(false, None, &run, 0, 16_384).map(|g| g.is_none()),
         Ok(true)
     );
     assert_eq!(
-        shell_grant(true, None, &run, 0).err(),
+        shell_grant(true, None, &run, 0, 16_384).err(),
         Some(LifecycleRefusal::ConfigInvalid { field: None })
     );
     let missing = std::path::Path::new("/nonexistent/busybox");
     assert_eq!(
-        shell_grant(true, Some(missing), &run, 0).err(),
+        shell_grant(true, Some(missing), &run, 0, 16_384).err(),
         Some(LifecycleRefusal::BoundaryUnverified)
     );
 }
@@ -6287,6 +6330,7 @@ fn runner_fixture(tag: &str) -> RunnerFixture {
             gate_instruction,
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
@@ -6338,11 +6382,13 @@ fn fixture_accounts(name: &str) -> (Option<runner::Found>, Option<u32>) {
 /// Perturbations: leave the grant off the serving binding, and the binding's
 /// assertion fails; fill any of the four bounds from
 /// `RunnerBounds::resolve(None)`, and the grant carries that key's default
-/// where another value is declared.
+/// where another value is declared; carry the default answer bound, and the
+/// declared 2048 is lost.
 #[test]
 fn a_serving_inventory_carries_the_runners_grant() {
     use sha2::Digest;
     let mut fixture = runner_fixture("grant");
+    fixture.inventory.config.tool_answer_bytes = Some(2_048);
     fixture.inventory.config.runner = Some(weaver_types::RunnerBounds {
         clock_max_seconds: Some(77),
         capture_bytes: Some(131_072),
@@ -6376,6 +6422,7 @@ fn a_serving_inventory_carries_the_runners_grant() {
         clock_max_seconds: 77,
         code_bytes: 2_048,
         file_bytes: 4_096,
+        answer_bytes: 2_048,
     };
     match &fixture.inventory.binding {
         weaver_types::EnterBinding::Serving { runner, .. } => {
@@ -6509,18 +6556,9 @@ fn the_run_end_removes_the_runners_socket_folder() {
     remove_commands(&config, "unload");
 }
 
-/// **The grant names the judged busybox and the run directory's
-/// `commands/`** (#29, Spec section 4): over the stack's build, the grant's
-/// binary is the canonical path and its commands are `<run>/commands`, and
-/// the judged list is the build's.
-#[test]
-#[ignore = "judges a built busybox: needs WEAVER_BUSYBOX"]
-fn the_shells_grant_names_the_judged_binary_and_commands() {
+/// The pinned busybox copied into `base` with its applet list beside it.
+fn laid_busybox(base: &std::path::Path) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
-    let base = std::env::temp_dir().join(format!("weaver-admin-grant-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&base);
-    std::fs::create_dir_all(&base).unwrap();
-    std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
     let binary = base.join("busybox");
     crate::test_isolation::copy_executable(
         std::env::var_os("WEAVER_BUSYBOX").expect("WEAVER_BUSYBOX names the pinned build"),
@@ -6534,15 +6572,63 @@ fn the_shells_grant_names_the_judged_binary_and_commands() {
         std::fs::Permissions::from_mode(0o644),
     )
     .unwrap();
+    binary
+}
+
+/// **The grant names the judged busybox and the run directory's
+/// `commands/`** (#29, Spec section 4): over the stack's build, the grant's
+/// binary is the canonical path and its commands are `<run>/commands`, and
+/// the judged list is the build's.
+#[test]
+#[ignore = "judges a built busybox: needs WEAVER_BUSYBOX"]
+fn the_shells_grant_names_the_judged_binary_and_commands() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = std::env::temp_dir().join(format!("weaver-admin-grant-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let binary = laid_busybox(&base);
     let run = PathBuf::from("/run/weaver.run/alpha");
     let owner = nix::unistd::geteuid().as_raw();
-    let (judged, grant) = shell_grant(true, Some(&binary), &run, owner)
+    let (judged, grant) = shell_grant(true, Some(&binary), &run, owner, 16_384)
         .expect("the build judges")
         .expect("elected");
     assert_eq!(grant.binary, std::fs::canonicalize(&binary).unwrap());
     assert_eq!(grant.commands, run.join("commands"));
+    assert_eq!(grant.answer_bytes, 16_384);
     assert_eq!(judged.applets.len(), 14);
     let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **The shell's grant carries the declaration's `tool-answer-bytes`, with no
+/// runner elected** (Spec section 4, the operator's approval of 2026-12-25):
+/// the inventory electing `sh` alone puts the resolved number on the serving
+/// binding, 16384 where the declaration is silent and the declared one where
+/// it is not.
+///
+/// Perturbation: pass `grant_shell` the default whatever is declared, and the
+/// second case fails.
+#[test]
+#[ignore = "judges a built busybox: needs WEAVER_BUSYBOX"]
+fn an_inventory_electing_the_shell_alone_carries_the_answer_bound() {
+    let mut fixture = runner_fixture("shell-answer");
+    let base = fixture.config.run_directory();
+    fixture.config.shell_binary = Some(laid_busybox(&base));
+    fixture.inventory.config.tool_set = vec![weaver_types::ToolName("sh".into())];
+    for (declared, carried) in [(None, 16_384), (Some(61_440), 61_440)] {
+        fixture.inventory.config.tool_answer_bytes = declared;
+        grant_shell(&fixture.config, &mut fixture.inventory).expect("the build judges");
+        match &fixture.inventory.binding {
+            weaver_types::EnterBinding::Serving { shell, runner, .. } => {
+                assert_eq!(
+                    shell.as_ref().map(|grant| grant.answer_bytes),
+                    Some(carried)
+                );
+                assert_eq!(*runner, None);
+            }
+            other => panic!("the binding stays serving, not {other:?}"),
+        }
+    }
 }
 
 /// A run directory of the test's own for the start step's making. The
@@ -6669,6 +6755,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
         gate_instruction,
         shell: None,
         runner: None,
+        turn_tool_seconds: 180,
     });
     assert_eq!(
         judge_loop(&config, &AgentName("alpha".into()), &mut serving),
@@ -6743,6 +6830,7 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
             gate_instruction,
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
@@ -6835,6 +6923,7 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
             gate_instruction: gate_instruction.clone(),
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
@@ -7028,6 +7117,7 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
             gate_instruction: gate_instruction.clone(),
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         lineage: None,
         member_account: inventory::MemberAccount {
@@ -7167,6 +7257,7 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
             .expect("a serving declaration"),
         shell: None,
         runner: None,
+        turn_tool_seconds: 180,
     };
     let seeding = || weaver_types::EnterBinding::Seeding {
         prompt: Some("You are Ada.".into()),
@@ -8540,16 +8631,23 @@ fn only_unload_signals_the_runner_before_the_kill() {
 /// unload's graceful `Left` signals it first** (Spec 6, at an unload; 6.1,
 /// the runner's signal, G3): the verb's own leave, answered by a stand-in
 /// worker, concludes the run, and the runner standing in `runner/serve/`
-/// ends by `SIGKILL` under the force and by `SIGTERM` under the unload.
+/// ends by `SIGKILL` under the force and by `SIGTERM` under the unload. **An
+/// unload whose graceful leave turned forced**, which its `Left` says (I2),
+/// kills with no signal too.
 ///
 /// Perturbation: conclude the forced leave as graceful, and the force's
-/// runner ends by `SIGTERM`.
+/// runner ends by `SIGTERM`; go by the directive alone, and the turned
+/// leave's does.
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
 fn containment_a_forced_left_kills_the_runner_with_no_signal() {
-    for (forced, by) in [(true, nix::libc::SIGKILL), (false, nix::libc::SIGTERM)] {
+    for (forced, ended_forced, by) in [
+        (true, true, nix::libc::SIGKILL),
+        (false, false, nix::libc::SIGTERM),
+        (false, true, nix::libc::SIGKILL),
+    ] {
         use std::os::unix::process::ExitStatusExt;
-        let tag = format!("cg-left-{forced}");
+        let tag = format!("cg-left-{forced}-{ended_forced}");
         let (config, _report, base) = territory_with_one_room_file(&tag);
         let (uid, gid) = (
             nix::unistd::getuid().as_raw(),
@@ -8571,13 +8669,13 @@ fn containment_a_forced_left_kills_the_runner_with_no_signal() {
             forced,
             LifecycleAnswer::Left {
                 save_point: None,
-                forced,
+                forced: ended_forced,
                 no_state: true,
             },
         );
         let ended = runner.wait().ok().and_then(|status| status.signal());
-        assert!(answered.is_ok(), "forced {forced}: {answered:?}");
-        assert_eq!(ended, Some(by), "forced {forced}");
+        assert!(answered.is_ok(), "{tag}: {answered:?}");
+        assert_eq!(ended, Some(by), "{tag}");
         let _ = std::fs::remove_dir_all(&base);
     }
 }
@@ -8637,11 +8735,13 @@ fn containment_a_joined_force_kills_the_runner_with_no_signal() {
 /// runner's cgroup, whose absence refuses with the quota already set. The
 /// fork and the readiness wait run as root (the root lane, R3.9).
 ///
-/// Perturbation: skip the quota's set, and the drive records nothing; stand
-/// a runner for a `Seeding` binding, and the first case forks.
+/// Perturbation: skip the quota's set, and the drive records nothing; go on
+/// past a quota that refuses, and the cgroup's reason is logged; stand a
+/// runner for a `Seeding` binding, and the first case forks.
 #[test]
 fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
     let mut fixture = runner_fixture("stand");
+    fixture.config.territory = fixture.prefix.parent().unwrap().join("territory");
     grant_runner(
         &fixture.config,
         &mut fixture.inventory,
@@ -8660,6 +8760,12 @@ fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
     seeding.binding = weaver_types::EnterBinding::Seeding {
         prompt: Some("p".into()),
         entries: None,
+    };
+    // Both refusals are `BoundaryUnverified`, so the operations log's reason
+    // tells the quota's from the absent cgroup's.
+    let last = || {
+        let log = std::fs::read_to_string(fixture.config.admin_log()).unwrap();
+        log.lines().last().unwrap().to_owned()
     };
     let drive = runner::tests::Drive::default();
     assert_eq!(
@@ -8682,6 +8788,7 @@ fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
         ),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
+    assert!(last().contains("reads back"), "{}", last());
     assert_eq!(
         stand_runner(
             &fixture.config,
@@ -8693,6 +8800,7 @@ fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
         ),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
+    assert!(last().contains("its cgroup does not open"), "{}", last());
     let bounds = weaver_types::RunnerBounds::resolve(None);
     assert_eq!(
         drive.set.get(),

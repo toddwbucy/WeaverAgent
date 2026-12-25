@@ -596,6 +596,7 @@ fn the_declared_election_reaches_the_tee() {
             },
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -731,6 +732,7 @@ fn serving_binding() -> weaver_types::EnterBinding {
         },
         shell: None,
         runner: None,
+        turn_tool_seconds: 180,
     }
 }
 
@@ -1472,6 +1474,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
             },
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -1660,6 +1663,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
                 },
                 shell: None,
                 runner: None,
+                turn_tool_seconds: 180,
             },
             state_store: weaver_types::StateStore::default(),
             declaration: String::new(),
@@ -1814,6 +1818,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
             },
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -2044,6 +2049,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
             },
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -2288,6 +2294,7 @@ fn enter_against_a_member_seating(
                 },
                 shell: None,
                 runner: None,
+                turn_tool_seconds: 180,
             }
         },
         state_store: weaver_types::StateStore::default(),
@@ -3671,6 +3678,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
             },
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -3787,6 +3795,7 @@ fn the_declared_elections_reach_the_load_record() {
                 // The runner's grant rides the elected half, so the load's
                 // `runner` is watched present and absent.
                 runner: elected.then(runner_grant),
+                turn_tool_seconds: 180,
             },
             state_store: weaver_types::StateStore::default(),
             declaration: String::new(),
@@ -4137,6 +4146,7 @@ fn the_turn_rehearses_on_the_device() {
             },
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -5626,12 +5636,16 @@ fn unload_is_terminal_under_recorder_pressure() {
 }
 
 /// **An SPU that never answers its `Release` reads `Unconfirmed` at the
-/// shared deadline** (Review Focus 5), and the leave returns by it.
+/// shared deadline** (Review Focus 5), and the leave returns by it. **The
+/// writer is held** (`stalled_writer`), so the spent deadline refuses the
+/// `Left` (I2) whatever the scheduling, as in the test below, and `unload` is
+/// read from the record's structure, which holds it unwritten.
 /// Perturbation: wait on the release unbounded, and the leave never
 /// returns.
 #[test]
 fn a_spu_that_never_answers_release_reads_unconfirmed() {
     let (mut run, _spare, _sink) = entered_run(None);
+    let reader = stalled_writer(&mut run, 32, 8_192);
     let (spu_lifecycle, spu_far) = OrganChannel::pair().expect("pair");
     run.spu.as_mut().expect("the arm").lifecycle = spu_lifecycle;
     // Held open and never answered.
@@ -5655,6 +5669,7 @@ fn a_spu_that_never_answers_release_reads_unconfirmed() {
         unload["payload"]["release"]["spu"], "unconfirmed",
         "{unload}"
     );
+    let _ = record_then_drop(run, reader);
 }
 
 /// **An organ that never exits is killed, then reaped, at the shared
@@ -7647,6 +7662,7 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
     let grant = weaver_types::ShellGrant {
         binary: "/usr/local/libexec/weaver/busybox".into(),
         commands: "/run/weaver.run/a/commands".into(),
+        answer_bytes: 16_384,
     };
     let runner_grant = |tools: &[&str]| weaver_types::RunnerGrant {
         tools: tools
@@ -7661,6 +7677,7 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
         clock_max_seconds: 240,
         code_bytes: 1_048_576,
         file_bytes: 8_388_608,
+        answer_bytes: 16_384,
     };
     let socket = PathBuf::from("/run/weaver.run/a/gate.sock");
     for (shell, runner, elected) in [
@@ -7683,6 +7700,7 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
             gate_instruction: instruction.clone(),
             shell: shell.clone(),
             runner: runner.clone(),
+            turn_tool_seconds: 90,
         };
         let (raise, granted) = gate_raise(&binding, socket.clone()).expect("serving raises");
         assert_eq!(
@@ -7699,6 +7717,11 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
             granted.elected(),
             elected,
             "the run keeps the tools the grants elect"
+        );
+        assert_eq!(
+            granted,
+            crate::tools::GrantedTools::granted_by(shell.as_ref(), runner.as_ref(), 90),
+            "and the turn's tool time as the binding carries it"
         );
     }
     assert!(gate_raise(&weaver_types::EnterBinding::Diagnostic, socket.clone()).is_none());
@@ -11267,6 +11290,7 @@ fn runner_grant() -> weaver_types::RunnerGrant {
         clock_max_seconds: 240,
         code_bytes: 1_048_576,
         file_bytes: 8_388_608,
+        answer_bytes: 16_384,
     }
 }
 
@@ -11282,6 +11306,7 @@ fn binding_with_runner(granted: bool) -> weaver_types::EnterBinding {
         },
         shell: None,
         runner: granted.then(runner_grant),
+        turn_tool_seconds: 180,
     }
 }
 
@@ -11585,6 +11610,7 @@ fn the_runner_identity_is_the_grants_path_unchanged() {
         },
         shell: None,
         runner: Some(parsed.clone()),
+        turn_tool_seconds: 180,
     };
     assert_eq!(
         runner_identity(&binding).map(|identity| identity.interpreter),

@@ -536,7 +536,13 @@ impl Resident {
         }
     }
 
-    /// Tokenize rendered text against the resident model's vocabulary.
+    /// Tokenize a text against the resident model's vocabulary, every marker
+    /// in it read as a marker.
+    ///
+    /// The callers are the ones whose text is not from outside the model: the
+    /// seated identity and a family's stop conditions. A delta's render goes
+    /// through [`Self::tokenize_rendered`], and a re-feed's recorded form
+    /// through [`Self::tokenize_recorded`].
     ///
     /// On the residency rather than in the engine because the vocabulary is
     /// the model's and not the context's: rendering and tokenizing precede
@@ -562,6 +568,65 @@ impl Resident {
                 .collect()),
             #[cfg(feature = "cuda")]
             LoadedModel::Native(model) => model.tokenize(text),
+            #[allow(unreachable_patterns)]
+            _ => Err(DecodeFault::ContainerNotBuilt {
+                container: self.header.container,
+            }),
+        }
+    }
+
+    /// **Tokenize a render, its outside text as plain text**, per
+    /// `weaver-spu-Spec` section 5 and SPU-RENDER: a marker spelled in text
+    /// that came from outside the model becomes ordinary tokens spelling the
+    /// same characters. A render whose outside text spells no marker is
+    /// tokenized exactly as [`Self::tokenize`] tokenizes its text.
+    pub fn tokenize_rendered(
+        &self,
+        rendered: &family::Rendered,
+    ) -> Result<Vec<TokenId>, DecodeFault> {
+        #[cfg(not(feature = "gguf"))]
+        let _ = rendered;
+        match &self.model {
+            #[cfg(feature = "gguf")]
+            LoadedModel::Gguf(model) => crate::decoder::gguf::tokenize_rendered(
+                &model.model().vocab(),
+                model.marker_texts(),
+                rendered,
+            ),
+            #[cfg(feature = "cuda")]
+            LoadedModel::Native(model) => model.tokenize_rendered(rendered),
+            #[allow(unreachable_patterns)]
+            _ => Err(DecodeFault::ContainerNotBuilt {
+                container: self.header.container,
+            }),
+        }
+    }
+
+    /// **Tokenize a recorded render, its plain-text markers found from the
+    /// recorded identifiers**, per `weaver-spu-Spec` section 4.6: the record
+    /// holds the string and not its spans of outside text.
+    ///
+    /// The answer is always this vocabulary's own tokenization of the text.
+    /// It equals `recorded` where some reading of the text's markers gives
+    /// exactly that, and is the whole text's, as [`Self::tokenize`] gives it,
+    /// where none does. No recorded identifier reaches an engine call.
+    pub fn tokenize_recorded(
+        &self,
+        text: &str,
+        recorded: &[TokenId],
+    ) -> Result<Vec<TokenId>, DecodeFault> {
+        #[cfg(not(feature = "gguf"))]
+        let _ = (text, recorded);
+        match &self.model {
+            #[cfg(feature = "gguf")]
+            LoadedModel::Gguf(model) => crate::decoder::gguf::tokenize_recorded(
+                &model.model().vocab(),
+                model.marker_texts(),
+                text,
+                recorded,
+            ),
+            #[cfg(feature = "cuda")]
+            LoadedModel::Native(model) => model.tokenize_recorded(text, recorded),
             #[allow(unreachable_patterns)]
             _ => Err(DecodeFault::ContainerNotBuilt {
                 container: self.header.container,

@@ -4,6 +4,22 @@
 use super::*;
 use weaver_traits::{ToolCall, ToolResultBlock};
 
+/// A render's text, which is what the record carries. Which of its bytes are
+/// outside text is `rendered/tests.rs`'s to read.
+fn render_each(family: &dyn Family, messages: &[Message]) -> Result<String, RenderRefusal> {
+    super::render_each(family, messages).map(Rendered::into_text)
+}
+
+fn render_generation(
+    family: &dyn Family,
+    delta: &[Message],
+    tool_schemas: &[String],
+    generation_opener: &str,
+) -> Result<String, RenderRefusal> {
+    super::render_generation(family, delta, tool_schemas, generation_opener)
+        .map(Rendered::into_text)
+}
+
 fn text(role: Role, body: &str) -> Message {
     Message {
         role,
