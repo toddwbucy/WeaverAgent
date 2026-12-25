@@ -125,6 +125,25 @@ pub(super) fn prose(text: String) -> String {
     format!("{}{}", &text[..kept.size], marker(text.len() - kept.size))
 }
 
+/// **A text judged to fit its room.** [`Fitted::judged`] is its one
+/// constructor, so a function that answers this type cannot hand on a text
+/// it did not judge: the runner's rebuilt object, whose cut no room makes
+/// pass, has its judgment held here by the compiler.
+#[derive(Debug)]
+pub(super) struct Fitted(String);
+
+impl Fitted {
+    /// `text` where it fits `room`, and `None`, nothing copied, where not.
+    pub(super) fn judged(text: impl AsRef<str> + Into<String>, room: usize) -> Option<Self> {
+        fits(text.as_ref(), room).then(|| Self(text.into()))
+    }
+
+    /// The text, for the answer's content.
+    pub(super) fn into_text(self) -> String {
+        self.0
+    }
+}
+
 /// What a cut keeps of one stream.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct Kept {

@@ -48,6 +48,8 @@ use weaver_spu::family::{FamilyName, gemma4, gpt_oss, granite, llama, mistral3, 
 ///
 /// The paths are defaults an operator overrides with `WEAVER_VOCAB_<FAMILY>`,
 /// because a workshop's model layout is not a fact this crate should hold.
+/// Every default follows the `/opt/weaver/models` convention and names no
+/// machine's own store.
 struct Probe {
     family: &'static str,
     env: &'static str,
@@ -59,7 +61,7 @@ const PROBES: &[Probe] = &[
     Probe {
         family: "llama",
         env: "WEAVER_VOCAB_LLAMA",
-        default_path: "/fastpool/scratch/llama.cpp/models/ggml-vocab-llama-bpe.gguf",
+        default_path: "/opt/weaver/models/ggml-vocab-llama-bpe.gguf",
         rendered: llama::RENDERED_MARKERS,
     },
     Probe {
@@ -95,7 +97,7 @@ const PROBES: &[Probe] = &[
         // community quantizations of Qwen3.6, which declare `qwen35`.
         family: "qwen35",
         env: "WEAVER_VOCAB_QWEN35",
-        default_path: "/bulk-store/models/DavidAU--Qwen3.6-40B-Claude-4.6-Opus-Deckard-Heretic-Uncensored-Thinking-NEO-CODE-Di-IMatrix-MAX-GGUF/Qwen3.6-40B-Deck-Opus-NEO-CODE-HERE-2T-OT-IQ2_M.gguf",
+        default_path: "/opt/weaver/models/Qwen3.6-40B-Deck-Opus-NEO-CODE-HERE-2T-OT-IQ2_M.gguf",
         rendered: qwen2::RENDERED_MARKERS,
     },
     Probe {
@@ -104,7 +106,7 @@ const PROBES: &[Probe] = &[
         // the dense one.
         family: "qwen35moe",
         env: "WEAVER_VOCAB_QWEN35MOE",
-        default_path: "/bulk-store/books/models/unsloth--Qwen3.6-35B-A3B-GGUF/Qwen3.6-35B-A3B-UD-IQ1_M.gguf",
+        default_path: "/opt/weaver/models/Qwen3.6-35B-A3B-UD-IQ1_M.gguf",
         rendered: qwen2::RENDERED_MARKERS,
     },
     Probe {
@@ -274,7 +276,12 @@ fn every_rendered_marker_promotes_to_one_token() {
             probe.family
         );
         if !path.exists() {
-            absent.push(format!("{} (no vocab at {})", probe.family, path.display()));
+            absent.push(format!(
+                "{} (no vocab at {}, and {} names none)",
+                probe.family,
+                path.display(),
+                probe.env
+            ));
             continue;
         }
         let model = match vocab_only(backend, &path) {
@@ -392,7 +399,10 @@ fn a_truncating_family_is_not_served_by_an_engine_that_cannot_roll_back() {
             probe.family
         );
         if !path.exists() {
-            absent.push(format!("{} (no vocab)", probe.family));
+            absent.push(format!(
+                "{} (no vocab, and {} names none)",
+                probe.family, probe.env
+            ));
             continue;
         }
         let model = match vocab_only(backend, &path) {

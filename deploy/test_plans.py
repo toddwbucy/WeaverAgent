@@ -2518,6 +2518,54 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                     self.assertIn("beneath the prefix that holds its runner-binary", result.stderr)
                     self.assert_no_provisioning()
 
+    def test_a_tools_path_cannot_break_the_refusals_line(self):
+        """**A path of the stack record is escaped where the refusal prints
+        it**: a prefix beneath a folder whose name holds a line break, with the
+        manifest absent, with an interpreter beneath another prefix, and with
+        each of the record's two files absent. Each refusal is one line. The
+        refusals no fixture reaches, a file that stands and does not resolve
+        or that the stand-ins hold closed, are read in the script. Perturbation:
+        print the path as it stands in one of them, and this fails."""
+        script = (DEPLOY / "create-agent.sh").read_text()
+        start = script.index("tool_file() {")
+        refusals = [line for line in script[start:script.index("\ndone\n", start)].splitlines() if 'die "' in line]
+        self.assertEqual(len(refusals), 6, refusals)
+        for line in refusals:
+            said = re.sub(r'\$\(shown "\$\w+"\)', "", line[line.index('die "'):])
+            self.assertEqual(set(re.findall(r"\$\w+|\$\{[^}]*\}", said)) - {"$1", "$key", "$STACK", "${TOOL_SET[*]}"},
+                             set(), line)
+        self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
+        given = ("--tools", "run_python", "--runner")
+        self.name_the_tools_keys()
+        odd = self.root / "a\nREFUSED: b"
+        shown = f"$'{self.root}/a\\nREFUSED: b"
+        binary = odd / "bin" / "weaver-runner"
+        interpreter = odd / "lib" / "weaver-runner-python" / "bin" / "python3.10"
+        manifest = odd / "lib" / "weaver-runner-python.manifest"
+        elsewhere = self.root / "c\nREFUSED: d" / "python3.10"
+        for file in (binary, interpreter, elsewhere):
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("fixture\n")
+
+        def refused(runner, python):
+            (self.stack / "runner-binary").write_text(f"{runner}\n")
+            (self.stack / "runner-interpreter").write_text(f"{python}\n")
+            result = self.create(*given)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            said = [line for line in result.stderr.splitlines() if line]
+            self.assertEqual(len(said), 1, result.stderr)
+            return said[0]
+        self.assertIn(f"manifest {shown}/lib/weaver-runner-python.manifest' is not a regular file",
+                      refused(binary, interpreter))
+        manifest.write_text("fixture\n")
+        said = refused(binary, elsewhere)
+        self.assertIn(f"runner-interpreter $'{self.root}/c\\nREFUSED: d/python3.10' is not lib/", said)
+        self.assertIn(f"runner-binary {shown}/bin/weaver-runner' as bin/weaver-runner", said)
+        for runner, python, named in ((odd / "bin" / "none", interpreter, "runner-binary"),
+                                      (binary, odd / "none", "runner-interpreter")):
+            with self.subTest(absent=named):
+                self.assertIn(f"record's {named} {shown}/", refused(runner, python))
+
     def test_a_malformed_decoder_value_refuses_before_anything(self):
         # **#580**: each value refuses in both modes before any command, as a
         # load would refuse it: an empty device set and a turn-context outside
@@ -15475,6 +15523,106 @@ class RunnerTreeTests(unittest.TestCase):
         staged = self.lay({"lib/my pkg/mod.so": self.elf(machine=40)}, needed=())
         self.assertRegex(self.closure_refusal(staged, cache, defaults=(), home=home),
                          "^'lib/my pkg/mod.so' is for ELF machine 40, not the interpreter's [0-9]+$")
+
+    def test_every_path_the_installer_prints_is_quoted(self):
+        """**No line of runner_tree.py prints a value as it stands but those
+        listed here**, each of which cannot hold a line break: a number, a
+        digest, a count, a constant, the system's or tarfile's own words
+        (tarfile writes a member's name by its repr), or text already quoted.
+        So a new refusal that prints a path bare fails here, wherever it is.
+        Perturbation: print any path as it stands, and it is named."""
+        import ast
+        plain = {"HEAD[0]!r", "HEAD[1]!r", "number", "owner", "INTERPRETER", "magic.decode()", "machine",
+                 "parsed[path].machine", "tag", "pairs", "'does' if len(missed) == 1 else 'do'", "error.strerror",
+                 "sha256_of(manifest)", "manifest_sha256", "'directory' if at == tree else 'file'", "got", "tar_sha256",
+                 "error", "len(rows)", "len(members)", "len(found)", "closure_rows", "st.st_uid", "why", "second_why",
+                 "where", "problem", "failure.args[0]", "reason", "refusal", "os_error_text(error)", "sha"}
+        bare = set()
+        for text in ast.walk(ast.parse((DEPLOY / "runner_tree.py").read_text())):
+            if not isinstance(text, ast.JoinedStr):
+                continue
+            # Words have a space among them; a path or a row the install makes has none.
+            if not any(isinstance(part, ast.Constant) and " " in part.value for part in text.values):
+                continue
+            for part in text.values:
+                if isinstance(part, ast.FormattedValue):
+                    source = ast.unparse(part.value) + ("!r" if part.conversion == ord("r") else "")
+                    if source not in plain and not re.search(r"^quoted\(|\(map\(quoted, ", source):
+                        bare.add(f"line {part.lineno}: {source}")
+        self.assertEqual(sorted(bare), [])
+
+    def test_a_folder_of_the_prefix_cannot_break_a_refusals_line(self):
+        """**Each refusal outside the closure is one line, its paths quoted**,
+        under a prefix whose folder's name holds a line break: lib/ absent and
+        lib/ open to others, the lock held, an earlier run's leftovers, the
+        carried files absent, a place taken, the put-back that fails, and a
+        staging folder that cannot be removed. The lines of an install that
+        succeeds are each one line too. Perturbation: print the path as it
+        stands in one of them, and its case fails."""
+        import fcntl
+        odd = self.root / "a\nREFUSED: b"
+        self.prefix = odd
+        lib = odd / "lib"
+        shown = f"'{self.root}/a\\nREFUSED: b/lib"
+
+        def refused(*args, **kwargs):
+            with self.assertRaises(self.rt.Refused) as caught:
+                self.install(self.entries(), *args, **kwargs)
+            said = str(caught.exception)
+            self.assertNotIn("\n", said)
+            return said
+        self.assertTrue(refused().startswith(f"{shown}' cannot be read: "))
+        lib.mkdir(parents=True)
+        lib.chmod(0o775)
+        self.assertTrue(refused().startswith(f"{shown}' is not a directory of uid"))
+        lib.chmod(0o755)
+        fd = os.open(lib, os.O_RDONLY | os.O_DIRECTORY)
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        self.assertEqual(refused(), f"another install holds the lock on {shown}'")
+        os.close(fd)
+        left = lib / "weaver-runner-python.manifest.new-x\ny"
+        left.write_text("")
+        self.assertTrue(refused().startswith(
+            f"{shown}' holds what an earlier run left: 'weaver-runner-python.manifest.new-x\\ny';"))
+        left.unlink()
+        for name in ("weaver-runner-python", "weaver-runner-python.manifest"):
+            place = lib / name
+            place.symlink_to("nowhere")
+            self.assertTrue(refused().startswith(f"{shown}/{name}' stands and is not the "))
+            place.unlink()
+        sha = "00" * 32
+        for tar, manifest, what in ((str(odd / "none.tar"), None, "tar file"), ("", str(odd / "none"), "manifest")):
+            manifest = manifest or str(self.root / "carried.manifest")
+            with self.subTest(absent=what), self.assertRaises(self.rt.Refused) as caught:
+                self.rt.install(str(odd), tar, sha, manifest, hashlib.sha256(self.manifest(self.entries())).hexdigest(),
+                                owner=self.owner, say=self.said.append)
+            self.assertRegex(str(caught.exception), rf"\Athe {what} '[^\n]*\\nREFUSED: b/none[^\n]*' cannot be read: [^\n]*\Z")
+
+        def failing(src, dst):
+            if dst.endswith("weaver-runner-python.closure") or dst.endswith("/tree"):
+                raise OSError(errno.EIO, "a rename the test fails", dst)
+            os.rename(src, dst)
+        said = refused(rename=failing)
+        for part in (f"the new tree stands at {shown}/weaver-runner-python';",
+                     f"{shown}/weaver-runner-python.manifest' is the new one;", f"; {shown}/.weaver-runner-python.staging-"):
+            self.assertIn(part, said)
+        real = self.rt.remove_tree
+        real(str(lib))
+        lib.mkdir()
+        lib.chmod(0o755)
+        self.rt.remove_tree = lambda path: (_ for _ in ()).throw(OSError(errno.EBUSY, "a removal the test fails", path))
+        self.addCleanup(setattr, self.rt, "remove_tree", real)
+        self.assertIn(f"; afterwards the staging folder {shown}/.weaver-runner-python.staging-", refused(tar_sha256=sha))
+        self.rt.remove_tree = real
+        real(str(lib))
+        lib.mkdir()
+        lib.chmod(0o755)
+        self.said.clear()
+        self.install(self.entries())
+        self.assertEqual([line for line in self.said if "\n" in line], [])
+        self.assertIn(f"   step 6: the tree placed at {shown}/weaver-runner-python'", self.said)
+        self.assertEqual(self.rt.os_error_text(OSError(errno.EIO, "gone", str(left))),
+                         f"{shown}/weaver-runner-python.manifest.new-x\\ny': gone")
 
     def test_the_loader_is_followed_as_any_path_is(self):
         """**The loader the interpreter names is read where the placed tree

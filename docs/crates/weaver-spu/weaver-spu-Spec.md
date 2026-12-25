@@ -479,8 +479,8 @@ to: spu-gguf-is-the-default-gate
 **A skip is a pass to the harness.** `tests/loaded.rs` states the rule this section
 generalises: an explicit request that cannot be met is a failure rather than a skip,
 because a green run on a machine without the fixture reports that the engine was
-watched decoding when nothing was decoded. The implicit skip survives only for the
-machine that simply does not hold the artifact.
+watched decoding when nothing was decoded. The implicit skip survives only where no
+variable names the artifact and none stands at a default.
 
 **What was missing is the account.** A green result carried no record of which subset
 produced it, and no document enumerated what a machine would need to run everything.
@@ -498,7 +498,7 @@ Process section 6 names the two invocations that reach them.
 | `markers.rs` | `gguf` | `WEAVER_VOCAB_<FAMILY>`, one per registry entry |
 | `granite_heldout.rs` | `gguf` | `WEAVER_GRANITE_R1_HELDOUT`, `WEAVER_VOCAB_GRANITE` |
 | `selection.rs` | `gguf` | `WEAVER_ARTIFACT_GEMMA4`, `WEAVER_ARTIFACT_MISTRAL_SMALL`, `WEAVER_ARTIFACT_PHI4`, `WEAVER_ARTIFACT_PHI4_MINI`, `WEAVER_ARTIFACT_SMOLLM2` |
-| `native_loaded.rs` | `cuda` | `WEAVER_ARTIFACT_QWEN25_SAFETENSORS`, `WEAVER_ARTIFACT_QWEN25_32B`, `WEAVER_MEASURE_PACE` |
+| `native_loaded.rs` | `cuda` | `WEAVER_ARTIFACT_QWEN25_SAFETENSORS`, `WEAVER_ARTIFACT_QWEN25_32B`, `WEAVER_TEST_GGUF`, `WEAVER_ARTIFACT_COLUMN_LAYERS`, `WEAVER_MEASURE_PACE` |
 | `loaded.rs` | `cuda` and `gguf` | `WEAVER_TEST_GGUF`, `WEAVER_ARTIFACT_QWEN25_SAFETENSORS`, `WEAVER_ARTIFACT_COLUMN_LAYERS`, `WEAVER_ARTIFACT_COLUMN_WIDTH` |
 | `two_card.rs` | `cuda` and `gguf` | `WEAVER_ARTIFACT_TWO_CARD`, `WEAVER_ARTIFACT_SPLIT` |
 | `readout_neutral.rs` | `cuda` and `gguf` | `WEAVER_ARTIFACT_READOUT`, `WEAVER_ARTIFACT_READOUT_LAYERS` |
@@ -508,6 +508,27 @@ Process section 6 names the two invocations that reach them.
 | `lora_proof.rs` | `cuda` and `gguf` | `WEAVER_LORA_BASE`, `WEAVER_LORA_BASE_BLAKE3`, `WEAVER_LORA_ADAPTER`, `WEAVER_LORA_ADAPTER_SHA256`, `WEAVER_LORA_SCALE`, `WEAVER_LORA_DEVICES`, `WEAVER_LORA_ENTRIES`, `WEAVER_LORA_REPORT`, `WEAVER_LORA_PINNED_ID` |
 | `lora_heldout.rs` | `cuda` and `gguf` | `WEAVER_LORA_BASE`, `WEAVER_LORA_BASE_BLAKE3`, `WEAVER_LORA_ADAPTER`, `WEAVER_LORA_ADAPTER_SHA256`, `WEAVER_LORA_SCALE`, `WEAVER_LORA_DEVICES`, `WEAVER_LORA_ENTRIES`, `WEAVER_LORA_REPORT` |
 | `scale_proof.rs` | `cuda` and `gguf` | `WEAVER_LORA_BASE`, `WEAVER_LORA_BASE_BLAKE3`, `WEAVER_LORA_ADAPTER`, `WEAVER_LORA_ADAPTER_SHA256`, `WEAVER_LORA_SCALE`, `WEAVER_LORA_DEVICES`, `WEAVER_LORA_ENTRIES`, `WEAVER_LORA_REPORT`, `WEAVER_SCALE_PROMPT_IDS`, `WEAVER_SCALE_DELTA_IDS` |
+
+**A device machine names its artifacts: these variables have no default.** Where one is
+unset its tests skip with a line that names it, which the harness counts as a pass, so a
+device run that means to watch these sets every row. **The line shows only with
+`--nocapture`** (`cargo test ... -- --nocapture`), because cargo hides the output of a
+test that passes, so a run on a card machine uses it. A path of one machine's store is
+not written in the source.
+
+| variable | the tests that skip without it | the artifact |
+|---|---|---|
+| `WEAVER_ARTIFACT_QWEN25_SAFETENSORS` | six of `native_loaded.rs` (`the_header_reads_the_sidecars` needs no card), and `the_pair_reports_its_pace` under `WEAVER_MEASURE_PACE`; `loaded.rs`, `native_cancelled_refeed_retains_zero_prefix_and_answers_before_at_rest`; the unit suite's `the_halves_recompose_the_whole` and the native half of `real_residencies_measure_cut_and_generate_without_observable_mutation` | the Qwen2.5-0.5B-Instruct safetensors directory |
+| `WEAVER_TEST_GGUF` | `native_loaded.rs`, `an_elected_readout_is_admitted_by_a_gguf_family_that_declares_a_tap` | a Qwen2.5-0.5B-Instruct GGUF, or another tapped ChatML family's with `WEAVER_ARTIFACT_COLUMN_LAYERS` |
+| `WEAVER_ARTIFACT_QWEN25_32B` | `native_loaded.rs`, `a_large_sharded_safetensors_serves_across_the_pair` | the Qwen2.5-32B-Instruct safetensors directory; the emission's content is judged only where the directory's name ends in `Qwen2.5-32B-Instruct` |
+| `WEAVER_ARTIFACT_TWO_CARD` | `two_card.rs`, `a_pair_binding_admits_split_by_layer_and_serves` | `Qwen-AgentWorld-35B-A3B-Q8_0.gguf` |
+| `WEAVER_ARTIFACT_SPLIT` | `two_card.rs`, `a_split_artifact_larger_than_any_card_admits_across_the_pair` | `Qwen3.6-35B-A3B-BF16-00001-of-00002.gguf`, its second shard beside it |
+| `WEAVER_ARTIFACT_READOUT` | `readout_neutral.rs`, `an_elected_readout_changes_no_token_on_the_device` | `Qwen-AgentWorld-35B-A3B-Q8_0.gguf` |
+| `WEAVER_VOCAB_LLAMA`, `WEAVER_VOCAB_QWEN35`, `WEAVER_VOCAB_QWEN35MOE` | the family's row of the two `markers.rs` probes, where `/opt/weaver/models` does not hold the default | a GGUF of the family, its vocabulary enough |
+
+**Set them only for a run that holds the cards.** With the cards hidden, a named
+artifact fails `real_residencies_measure_cut_and_generate_without_observable_mutation`,
+an explicit request that cannot be met. The other tests skip on the lease.
 
 **A device target holds the device mask of each binding it admits.** The SPU refuses
 a binding whose ordinals its process mask does not name in binding order (device pair
@@ -540,8 +561,8 @@ points at owes per forward and per column. They exist because a demonstration is
 architecture, so a run against another architecture must carry that architecture's
 counts, and the counts are named rather than derived on the rule those instruments
 already followed - a count taken from the thing under test agrees with itself whatever
-the tap did. Each defaults to the fixture its target documents, so a run that names no
-artifact needs none of them.
+the tap did. Each defaults to the shape of the fixture its target documents, so a run on
+that fixture needs none of them.
 
 **The vocabulary set is per entry rather than fixed.** `markers.rs` asks each registry
 entry for its own artifact under `WEAVER_VOCAB_<FAMILY>`, so the set grows with the
