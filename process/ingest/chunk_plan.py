@@ -57,7 +57,7 @@ MANIFEST = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chunk-plan.
 # The embedder's ceiling, and the target this cuts to. The gap is headroom for
 # the tokenizer disagreeing with the ratio below, which it will.
 #
-# **The hold-out test uses TARGET and not CEILING**, per the olympus review of
+# **The hold-out test uses TARGET and not CEILING**, per the hypervisor review of
 # 2026-09-13. Testing at the ceiling applied the headroom to the pieces of a
 # file already held out and never to the decision about which files to hold,
 # so `crates/weaver-spu/src/main.rs` at about 31,844 estimated tokens - 2.8
@@ -155,7 +155,7 @@ def resolve(rev):
     # A local `main` that had not been pulled made `--check` report a correct
     # manifest as stale, in the failing direction, and `--check` against main is
     # the one command a second seat runs to confirm a settle. Found by the
-    # olympus seat on #591.
+    # hypervisor seat on #591.
     #
     # **Local is still tried first**, because `--ref HEAD` must mean this HEAD.
     # An earlier form of this fix put `origin/` first and resolved `--ref HEAD`
@@ -405,7 +405,7 @@ def main():
         # this check could not see it: `63d38586` stood on `main` through six
         # acts, written by an in-act `--ref HEAD` run against a commit that was
         # then amended away, and every run exited 0. The provenance line named a
-        # commit reachable from no branch. Found by the olympus seat on #587.
+        # commit reachable from no branch. Found by the hypervisor seat on #587.
         # **A missing `ref` is refused, not skipped.** The first form guarded
         # with `if was_ref:`, so a manifest carrying no ref at all skipped both
         # git checks - and the parity comparison below strips `ref` from each

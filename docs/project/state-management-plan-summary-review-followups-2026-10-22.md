@@ -120,7 +120,7 @@ port/read custody across fallible hooks.
 Evidence is /tmp/state-plan-summary-review-followups-gates/ and
 /tmp/state-plan-summary-review-followups-mutation-evidence/. Published source,
 source/input hashes, logs, recipes and review notes are deposited at
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/plan-summary-review-followups-742ae9cb/.
+store/weaver-testing/state-management-146-olympus-2026-10-22/plan-summary-review-followups-742ae9cb/.
 These are author checks and independent source reviews, not a Planner grade or
 production qualification. The state comment retains its existing typed/public
 parity boundary. Full plan production, lifecycle/placement composition and active

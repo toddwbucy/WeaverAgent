@@ -115,10 +115,10 @@ Source manifest SHA256:
 `9a1ded52e32d88c3506de3f869e101b5bcf8d81b456638d3de01d6f99f34a5a9`.
 
 Evidence destination:
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/state-wind-down-observe-20261026-4b96126b/.
+store/weaver-testing/state-management-146-olympus-2026-10-22/state-wind-down-observe-20261026-4b96126b/.
 
 Accepted F1 evidence remains at:
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/state-ready-owner-20261026-ad43ecee/.
+store/weaver-testing/state-management-146-olympus-2026-10-22/state-ready-owner-20261026-ad43ecee/.
 
 The archive contains 1,025 tracked files and excludes this record, rewritten
 after the gates and retained separately. The deposit carries diagnostic probes,

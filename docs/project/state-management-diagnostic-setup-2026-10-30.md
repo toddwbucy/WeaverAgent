@@ -272,12 +272,12 @@ archive/commit reconciliation is stated in the PR body.
 
 First evidence deposit, scoped to 59034ba9:
 ```text
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/diagnostic-setup-20261030
+store/weaver-testing/state-management-146-olympus-2026-10-22/diagnostic-setup-20261030
 ```
 
 Final correction evidence:
 ```text
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/diagnostic-setup-silent-peer-20261030
+store/weaver-testing/state-management-146-olympus-2026-10-22/diagnostic-setup-silent-peer-20261030
 ```
 
 ## Review and limits

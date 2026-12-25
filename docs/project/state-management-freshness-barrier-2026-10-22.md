@@ -94,7 +94,7 @@ its own StateControl bound. Context identity is checked against a second real
 context. Compile-time ambiguity pins reject Clone and From<Sequence> for the
 prepared result. Probe recipes and their results are retained with the gate logs.
 
-The Olympus run used private target /tmp/weaver-146-freshness-target. Lock,
+The hypervisor run used private target /tmp/weaver-146-freshness-target. Lock,
 formatting and strict all-target harness clippy passed. Thirteen focused tests
 and the full harness suite passed: 1273 tests, with 18 inherited ignored cases.
 All seventeen protective mutations compiled and failed their assertions, then

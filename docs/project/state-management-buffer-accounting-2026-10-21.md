@@ -101,7 +101,7 @@ qualifies a production memory limit or makes deeper uninstrumented paths complet
 
 ## Validation
 
-Serial Olympus checks used /tmp/weaver-146-accounting-target, --locked and the
+Serial hypervisor checks used /tmp/weaver-146-accounting-target, --locked and the
 lock gate before Cargo. Types passed 130 tests, or 185 with config. State passed
 212 tests with 8 inherited ignored. The joined material/accounting harness passed
 1218 tests with 18 inherited ignored. No-engine state passed 31 tests. Strict
@@ -176,7 +176,7 @@ The existing actual-process, failed-encoding-prefix, refused-query-prefix and st
 wire fixtures remain the regression checks. Protective recipes omit the final
 Release from the child count, omit payload writer bytes, and lose an exact-bound
 query prefix before its later refusal. No new tests mirror the pure cleanup.
-The Olympus run used private target /tmp/weaver-146-accounting-target. Types
+The hypervisor run used private target /tmp/weaver-146-accounting-target. Types
 passed 130 tests, and its config-feature suite passed 185. State passed 212 tests
 with 8 inherited ignored, and the no-default-feature suite passed 31. Strict
 all-target clippy passed for both types configurations and both state feature

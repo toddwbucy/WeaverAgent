@@ -134,5 +134,5 @@ Precision changed where the path went, not whether the path repeats.
 
 The cross-architecture entries stand open: the same script, the same
 artifacts by hash, on the Ada and on a single Ampere device, are the
-olympus seat's arm, tracked on the repository issue that carries the
+hypervisor seat's arm, tracked on the repository issue that carries the
 pre-registered expectations.
