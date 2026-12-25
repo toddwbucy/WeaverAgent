@@ -47,6 +47,11 @@
 # <string>, all three or none: the agent's schema, laid once it is admitted,
 # or --no-schema in their place: no schema laid.
 #
+# **An option that takes a value is given once**: a second one refuses, the
+# same value included, naming both values and taking neither, before anything
+# is read or made. --apply, --runner and --root-operator take no value and may
+# repeat.
+#
 # **Every agent gets a schema** (the operator's word of 2026-12-12): without
 # --schema the script lays template 1, deploy/schema-template-1.toml, at
 # version 1 with origin `weaveragent-template-1`. It lays it through
@@ -239,7 +244,25 @@ TOOL_NAMES=(sh run_python write_file)
 RUNNER_TOOL_NAMES=(run_python write_file)
 # **The schema: template 1 unless all three options name another.**
 SCHEMA_FILE='' SCHEMA_VERSION='' SCHEMA_ORIGIN='' SCHEMA_GIVEN=0 NO_SCHEMA=0
+# **An option that takes a value is given once**, judged here for every option
+# but those named: the switches, which may repeat, and the schema's four, which
+# are counted and refuse below in their own words. So a new option is judged
+# with no line of its own. The last of two would be taken with no word, and
+# `--connector-role observer --connector-role operator` would widen the sudo
+# rule. What was given is kept apart from the variables, whose defaults stand
+# before the loop. No value here is a secret: they are paths, digests, names,
+# counts and sizes. An option with no value after it is left to its own arm.
+declare -A GIVEN=()
 while [ $# -gt 0 ]; do
+  case "$1" in
+    --apply|--runner|--root-operator|--no-schema|--schema|--schema-version|--schema-origin) ;;
+    --*)
+      if [ $# -ge 2 ]; then
+        [ -z "${GIVEN[$1]+given}" ] \
+          || die "$1 is given twice, '${GIVEN[$1]}' and then '$2', and neither is taken: give it once (a list is one value, comma-separated)"
+        GIVEN[$1]=$2
+      fi ;;
+  esac
   case "$1" in
     --apply)    APPLY=1 ;;
     --root-operator) ROOT_OPERATOR=1 ;;
@@ -269,9 +292,7 @@ while [ $# -gt 0 ]; do
     --context-capacity) [ $# -ge 2 ] || die "--context-capacity needs a count of tokens"; CONTEXT_CAPACITY=$2; shift ;;
     --turn-context)     [ $# -ge 2 ] || die "--turn-context needs continuous or independent"; TURN_CONTEXT=$2; shift ;;
     --home-quota)       [ $# -ge 2 ] || die "--home-quota needs a size, such as 64G"; HOME_QUOTA=$2; shift ;;
-    --tools)            [ $# -ge 2 ] || die "--tools needs tool names, such as sh or sh,run_python"
-                        [ -z "${TOOLS+given}" ] || die "--tools is given twice, '$TOOLS' and then '$2', and neither is taken: name every tool in one list, such as sh,run_python"
-                        TOOLS=$2; shift ;;
+    --tools)            [ $# -ge 2 ] || die "--tools needs tool names, such as sh or sh,run_python"; TOOLS=$2; shift ;;
     --runner)           RUNNER=1 ;;
     --schema)           [ $# -ge 2 ] || die "--schema needs a path"; SCHEMA_FILE=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
     --schema-version)   [ $# -ge 2 ] || die "--schema-version needs a count"; SCHEMA_VERSION=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
