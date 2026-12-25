@@ -3,6 +3,7 @@
 //! not buy, while the run struct itself is constructible here.
 
 use super::*;
+use crate::tools::tests::GrantedFor as _;
 
 #[test]
 fn diagnostic_open_retains_each_evidence_cause_and_the_original_refusal() {
@@ -375,6 +376,7 @@ fn entered_run_on(
             gate_contained: None,
             diagnostic: None,
             state: None,
+            filtered: Default::default(),
             grants_at_enter: None,
             load: weaver_types::LoadFacts {
                 session: SessionId("s".into()),
@@ -614,6 +616,7 @@ fn the_declared_election_reaches_the_tee() {
                 kind: "load".into(),
                 paths: vec!["origin".into()],
             }],
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
@@ -712,6 +715,7 @@ fn loop_enter(
                 kind: "load".into(),
                 paths: vec!["origin".into()],
             }],
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         wires,
@@ -1489,6 +1493,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
         state_election: weaver_types::StateElection {
             all_kinds: false,
             keys: Vec::new(),
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
@@ -1678,6 +1683,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
             state_election: weaver_types::StateElection {
                 all_kinds: false,
                 keys: Vec::new(),
+                carried: Vec::new(),
             },
             turn_context: if standing {
                 weaver_types::TurnContext::Independent
@@ -1833,6 +1839,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
         state_election: weaver_types::StateElection {
             all_kinds: false,
             keys: Vec::new(),
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
@@ -2098,17 +2105,32 @@ fn member_lines(far: std::os::unix::net::UnixStream) -> impl Iterator<Item = Str
     BufReader::new(far).lines().map_while(move |line| {
         let line = line.ok()?;
         let answer = if line.starts_with(r#"{"ask":{"restored""#) {
-            Some(EMPTY_RESTORED)
+            Some(EMPTY_RESTORED.to_string())
         } else if line.starts_with(r#"{"ask":{"grants""#) {
-            Some(r#"{"answer":{"grants":{"surface":[]}}}"#)
+            Some(r#"{"answer":{"grants":{"surface":[]}}}"#.to_string())
         } else {
-            None
+            filtered_answer(&line, NOTHING_FILTERED)
         };
         if let Some(answer) = answer {
             let _ = answers.write_all(format!("{answer}\n").as_bytes());
         }
         Some(line)
     })
+}
+
+/// The members after `ordinal` of a `filtered` answer that names nothing.
+const NOTHING_FILTERED: &str = r#""outcomes":[]"#;
+
+/// A scripted member's answer where `line` is the `filtered` ask, carrying the
+/// ask's own ordinal and `members`, or none for any other line.
+fn filtered_answer(line: &str, members: &str) -> Option<String> {
+    let ask = line.strip_prefix(r#"{"ask":"filtered","#)?;
+    let ask: serde_json::Value =
+        serde_json::from_str(&format!("{{{ask}")).expect("the filtered ask parses");
+    let ordinal = ask["ordinal"].as_u64().expect("the ask's ordinal");
+    Some(format!(
+        r#"{{"answer":{{"filtered":{{"ordinal":{ordinal},{members}}}}}}}"#
+    ))
 }
 
 /// Enters a serving run against a scripted state member, one half of a
@@ -2230,6 +2252,33 @@ fn enter_against_a_member_seating(
     Option<weaver_types::Payload>,
     bool,
 ) {
+    enter_against_a_member_filtering(
+        restore,
+        diagnostic,
+        restored_answer,
+        identity_answer,
+        mode,
+        None,
+    )
+}
+
+/// [`enter_against_a_member_seating`] with a schema that lays a rule where
+/// `filtered` holds: the members the double answers each `filtered` ask with,
+/// after its ordinal.
+fn enter_against_a_member_filtering(
+    restore: Option<weaver_types::Lineage>,
+    diagnostic: bool,
+    restored_answer: &'static str,
+    identity_answer: &'static str,
+    mode: LeaveMode,
+    filtered: Option<&'static str>,
+) -> (
+    Vec<serde_json::Value>,
+    Option<LifecycleRefusal>,
+    Vec<String>,
+    Option<weaver_types::Payload>,
+    bool,
+) {
     use std::io::{BufRead, BufReader, Write};
     let finished_answered = !matches!(
         mode,
@@ -2312,6 +2361,13 @@ fn enter_against_a_member_seating(
         state_election: weaver_types::StateElection {
             all_kinds: true,
             keys: Vec::new(),
+            carried: filtered
+                .map(|_| weaver_types::ElectedKindConfig {
+                    kind: "turn.started".into(),
+                    paths: Vec::new(),
+                })
+                .into_iter()
+                .collect(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
@@ -2338,6 +2394,11 @@ fn enter_against_a_member_seating(
                 r#"{"answer":{"grants":{"surface":[]}}}"#
             } else if line.starts_with(r#"{"ask":{"identity""#) {
                 identity_answer
+            } else if let Some(answer) =
+                filtered_answer(&line, filtered.unwrap_or(NOTHING_FILTERED))
+            {
+                echoed = answer;
+                echoed.as_str()
             } else if line.starts_with(r#"{"ask":{"restored""#) {
                 restored_answer
             } else if line.starts_with(r#"{"ask":{"snapshot""#) {
@@ -3173,6 +3234,7 @@ fn a_save_point_after_the_tee_was_lost_is_refused() {
             weaver_trace::Election {
                 all_kinds: true,
                 keys: Vec::new(),
+                carried: Vec::new(),
             },
             None,
         )
@@ -3693,6 +3755,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
         state_election: weaver_types::StateElection {
             all_kinds: false,
             keys: Vec::new(),
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
@@ -3813,6 +3876,10 @@ fn the_declared_elections_reach_the_load_record() {
                     kind: "turn.closed".to_string(),
                     paths: vec!["close".to_string()],
                 }],
+                carried: vec![weaver_types::ElectedKindConfig {
+                    kind: "turn.started".to_string(),
+                    paths: vec!["loop".to_string(), "request".to_string()],
+                }],
             },
             turn_context: weaver_types::TurnContext::Continuous,
             // Every serving enter names its loop (section 2.5).
@@ -3867,10 +3934,11 @@ fn the_declared_elections_reach_the_load_record() {
             load["payload"]["tee"],
             serde_json::json!({
                 "all_kinds": false,
-                "keys": [{"kind": "turn.closed", "paths": ["close"]}]
+                "keys": [{"kind": "turn.closed", "paths": ["close"]}],
+                "carried": [{"kind": "turn.started", "paths": ["loop", "request"]}]
             }),
-            "the tee's rule is the enter's declared election, keys and \
-             all, not a default"
+            "the tee's rule is the enter's declared election, keys, \
+             carried and all, not a default"
         );
         if elected {
             assert_eq!(
@@ -7720,8 +7788,13 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
         );
         assert_eq!(
             granted,
-            crate::tools::GrantedTools::granted_by(shell.as_ref(), runner.as_ref(), 90),
+            weaver_types::GrantedTools::granted_by(shell.as_ref(), runner.as_ref(), 90),
             "and the turn's tool time as the binding carries it"
+        );
+        assert_eq!(
+            granted,
+            weaver_types::GrantedTools::of_binding(&binding),
+            "the floor's reading of the binding, which admin prints from"
         );
     }
     assert!(gate_raise(&weaver_types::EnterBinding::Diagnostic, socket.clone()).is_none());
@@ -7743,7 +7816,9 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
 /// Perturbations: let `offered_schemas` ignore the grant, and the ungranted
 /// cases carry a schema; offer both runner schemas wherever a runner's grant
 /// is present, and the one-tool cases carry two; offer the shell's alone, and
-/// the runner's cases carry none.
+/// the runner's cases carry none. **They are the lines admin prints**
+/// (`weaver-types-Spec` section 2.2): add a word to a schema in this crate, or
+/// drop one, and the comparison with the floor's text fails.
 #[test]
 fn the_seat_offers_the_elected_schemas_alone() {
     let runner = |tools: &[&str]| {
@@ -7754,7 +7829,7 @@ fn the_seat_offers_the_elected_schemas_alone() {
             .collect();
         grant
     };
-    let cases: [(Option<crate::tools::GrantedTools>, &[&str]); 7] = [
+    let cases: [(Option<crate::tools::GrantedTools>, &[&str]); 9] = [
         (None, &[]),
         (Some(crate::tools::GrantedTools::default()), &[]),
         (Some(crate::tools::GrantedTools::of(true, None)), &["sh"]),
@@ -7778,6 +7853,20 @@ fn the_seat_offers_the_elected_schemas_alone() {
                 Some(&runner(&["write_file", "run_python"])),
             )),
             &["run_python", "write_file"],
+        ),
+        (
+            Some(crate::tools::GrantedTools::of(
+                true,
+                Some(&runner(&["run_python"])),
+            )),
+            &["sh", "run_python"],
+        ),
+        (
+            Some(crate::tools::GrantedTools::of(
+                true,
+                Some(&runner(&["write_file"])),
+            )),
+            &["sh", "write_file"],
         ),
         (
             Some(crate::tools::GrantedTools::of(
@@ -7810,10 +7899,13 @@ fn the_seat_offers_the_elected_schemas_alone() {
             composer: Some(weaver_trace::LoopIdentity::compiled("test")),
         };
         let seat = harness.grant_seat().expect("an idle run grants the seat");
-        let schemas: Vec<serde_json::Value> = seat
-            .assembled()
-            .expect("the seat's prompt")
-            .tool_schemas
+        let offers = &seat.assembled().expect("the seat's prompt").tool_schemas;
+        assert_eq!(
+            (!offers.is_empty()).then(|| offers.join("\n")),
+            granted.and_then(|granted| granted.text()),
+            "the seat's schemas are the text admin prints, byte for byte"
+        );
+        let schemas: Vec<serde_json::Value> = offers
             .iter()
             .map(|schema| serde_json::from_str(schema).expect("the schema is JSON"))
             .collect();
@@ -10906,6 +10998,9 @@ mod seated;
 
 #[path = "seeding_tests.rs"]
 mod seeding;
+
+#[path = "filtered_tests.rs"]
+mod filtered;
 
 #[path = "seeding_tables_tests.rs"]
 mod seeding_tables;

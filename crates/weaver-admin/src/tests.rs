@@ -2683,6 +2683,7 @@ fn idle_declaring(bounds: (Option<u64>, Option<u64>)) -> weaver_types::Payload {
             state_election: weaver_types::StateElection {
                 all_kinds: false,
                 keys: Vec::new(),
+                carried: Vec::new(),
             },
             state_store: weaver_types::StateStore::default(),
             state_member: false,
@@ -7317,6 +7318,40 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
     let mut laid = inventory_of(declaration(&key(bare)), seeding());
     judge_laid_schema(&config, &mut laid).expect("laid and declared");
     assert_eq!(laid.election(), weaver_types::StateElection::default());
+    // **What the rules read stands beside the operator's election**
+    // (`state-management-spec-16` TF-CARRY), whose `keys` are the file's own,
+    // the default's none where the file has no `[election]`. Perturbation:
+    // leave `carried` as the file's election holds it, and both are empty.
+    let ruled = std::str::from_utf8(include_bytes!(
+        "../../weaver-types/tests/fixtures/schema-one-rule.toml"
+    ))
+    .unwrap();
+    let carried = vec![weaver_types::ElectedKindConfig {
+        kind: "turn.started".into(),
+        paths: vec!["loop".into(), "request".into()],
+    }];
+    let keys = vec![weaver_types::ElectedKindConfig {
+        kind: "turn.started".into(),
+        paths: vec!["request".into()],
+    }];
+    let elected = format!(
+        "[election]\nall-kinds = false\nkeys = [{{ kind = \"turn.started\", paths = [\"request\"] }}]\n\n{ruled}"
+    );
+    for (source, all_kinds, keys) in [(ruled, true, Vec::new()), (&elected, false, keys)] {
+        put(source.as_bytes());
+        for binding in [serving(), seeding()] {
+            let mut laid = inventory_of(declaration(&key(source.as_bytes())), binding);
+            judge_laid_schema(&config, &mut laid).expect("laid and declared");
+            assert_eq!(
+                laid.election(),
+                weaver_types::StateElection {
+                    all_kinds,
+                    keys: keys.clone(),
+                    carried: carried.clone(),
+                }
+            );
+        }
+    }
 }
 
 /// `read-loop`'s line asking for the loop `default`.
@@ -7929,6 +7964,136 @@ fn admin_log_counts_a_listing_and_copies_no_line() {
     assert_eq!(
         logged_answer(&LifecycleAnswer::NoPrompt),
         surface::render_answer(&LifecycleAnswer::NoPrompt)
+    );
+}
+
+/// A serving inventory whose binding carries `shell` and `runner`.
+fn serving_with(
+    shell: Option<weaver_types::ShellGrant>,
+    runner: Option<weaver_types::RunnerGrant>,
+) -> inventory::Inventory {
+    let mut inventory = seeding_over("fixture-session", "a prompt");
+    inventory.binding = weaver_types::EnterBinding::Serving {
+        gate_instruction: weaver_types::GateInstruction {
+            access_rule: weaver_types::AccessRule {
+                allowed_uids: [1000].into(),
+                allowed_gids: [].into(),
+                denied_uids: [].into(),
+            },
+        },
+        shell,
+        runner,
+        turn_tool_seconds: 55,
+    };
+    inventory
+}
+
+/// A shell's grant and a runner's naming both its tools, each number away
+/// from its default.
+fn both_grants() -> (weaver_types::ShellGrant, weaver_types::RunnerGrant) {
+    let shell = weaver_types::ShellGrant {
+        binary: "/nonexistent/busybox".into(),
+        commands: "/nonexistent/commands".into(),
+        answer_bytes: 2_048,
+    };
+    let runner = weaver_types::RunnerGrant {
+        tools: vec![
+            weaver_types::ToolName("write_file".into()),
+            weaver_types::ToolName("run_python".into()),
+        ],
+        socket: "/nonexistent/runner.sock".into(),
+        uid: 1234,
+        interpreter: "/nonexistent/python3".into(),
+        tree_sha256: "ab".repeat(32),
+        capture_bytes: 65_536,
+        clock_max_seconds: 77,
+        code_bytes: 5_000,
+        file_bytes: 6_000,
+        answer_bytes: 2_048,
+    };
+    (shell, runner)
+}
+
+/// **`validate` answers the text of the tools its inventory grants**
+/// (`weaver-admin-Spec` section 3, the operator's ruling of 2026-12-25): the
+/// floor's text of the very grants a load's enter would carry, with this
+/// agent's own numbers, and no member for an agent that elects no tool or is
+/// diagnostic.
+///
+/// Perturbations: answer the text of default grants, or of the default turn's
+/// time, and the numbers are not this agent's; answer an empty text for no tool, and the last rows carry
+/// the member.
+#[test]
+fn validate_answers_the_text_of_the_tools_it_grants() {
+    let (config, _base) = log_config("validate-tool-text");
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    let agent = AgentName("alpha".into());
+    let answered = |inventory: inventory::Inventory| {
+        TEST_INVENTORIES.with(|queued| *queued.borrow_mut() = vec![inventory]);
+        validate(&config, &agent).expect("the inventory stands")
+    };
+    let (shell, runner) = both_grants();
+    let LifecycleAnswer::Validated {
+        tool_text: Some(text),
+    } = answered(serving_with(Some(shell.clone()), Some(runner.clone())))
+    else {
+        panic!("an agent with tools is answered their text");
+    };
+    assert_eq!(
+        Some(&text),
+        weaver_types::GrantedTools::granted_by(Some(&shell), Some(&runner), 55)
+            .text()
+            .as_ref()
+    );
+    assert_eq!(text.lines().count(), 3);
+    for number in ["2048 bytes", "5000 bytes", "6000 bytes"] {
+        assert!(text.contains(number), "{number}: {text}");
+    }
+    // The call's clock and the turn's total beside it, this agent's own: the
+    // program's 77 s is stated as the turn's 55, which no call outlasts.
+    for (line, own) in text.lines().zip([30, 55, 30]) {
+        let clocks =
+            format!("killed after {own} seconds, or sooner where the 55 seconds that one turn's");
+        assert!(line.contains(&clocks), "{clocks}: {line}");
+    }
+    let alone = answered(serving_with(Some(shell), None));
+    assert!(surface::render_answer(&alone).contains(r#"\"name\":\"sh\""#));
+
+    let mut diagnostic = serving_with(None, None);
+    diagnostic.binding = weaver_types::EnterBinding::Diagnostic;
+    for none in [serving_with(None, None), diagnostic] {
+        assert_eq!(
+            surface::render_answer(&answered(none)),
+            r#"{"kind":"validated"}"#
+        );
+    }
+}
+
+/// **admin.log names a validate's tool text and holds none of it** (Spec
+/// section 8): its sha256 and its byte count, the line's `kind` as before,
+/// and the unit answer where there is no text.
+///
+/// Perturbation: record `Validated` as rendered, and the text appears.
+#[test]
+fn admin_log_names_a_tool_text_and_copies_none() {
+    let (shell, runner) = both_grants();
+    let text = weaver_types::GrantedTools::granted_by(Some(&shell), Some(&runner), 55)
+        .text()
+        .expect("three tools");
+    let logged = logged_answer(&LifecycleAnswer::Validated {
+        tool_text: Some(text.clone()),
+    });
+    assert_eq!(
+        logged,
+        format!(
+            r#"{{"kind":"validated","tool_text_sha256":"{}","tool_text_bytes":{}}}"#,
+            acts::digest(text.as_bytes()),
+            text.len()
+        )
+    );
+    assert_eq!(
+        logged_answer(&LifecycleAnswer::Validated { tool_text: None }),
+        r#"{"kind":"validated"}"#
     );
 }
 

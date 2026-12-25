@@ -1,0 +1,346 @@
+## models-place
+## The person types places create-agent.sh does not take for the models, then takes the default.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+Setup's files and the programs it calls are as this appliance was made.
+
+This machine's network cards:
+  enp1s0  52:54:00:aa:01:01  link up  holds 192.0.2.10/24 and 2001:db8::10/64
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+
+Card: NVIDIA RTX A6000
+The driver is loaded and answers.
+
+== The network ==
+Weaver Web manages this machine through one card, the management plane.
+The agent reaches the world outside through one card too, the data plane. The two may share a card.
+Setup asks about each card in turn, and gives a card an address where you ask it to.
+This step is safest at the console: changing the card an SSH login came in on ends that login.
+For what this step does not cover, nmtui is on this machine.
+
+  enp1s0  52:54:00:aa:01:01  link up  holds 192.0.2.10/24 and 2001:db8::10/64
+Is this address correct for enp1s0? Type yes, no to give enp1s0 another, or unused to leave it serving neither plane: yes
+Which plane does enp1s0 serve? Type management, data or both: management
+
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+Is this address correct for enp2s0? Type yes, no to give enp2s0 another, or unused to leave it serving neither plane: yes
+The management plane is on enp1s0, so enp2s0 serves the data plane.
+
+Weaver Web reaches this machine at 192.0.2.10, on enp1s0.
+The agent reaches the world outside at 198.51.100.10, on enp2s0.
+The two planes are on separate cards and networks, as recommended.
+
+== The disks ==
+State and the models each go on a disk of their own, or in a folder on a disk this machine already uses.
+State holds what the agent keeps. Setup suggests at least 10 GiB for it.
+The models hold the model, with 10 GB to spare.
+Setup's default is a disk for each, and this machine has the disks for it.
+Attach, detach or change no disk in the hypervisor until setup is done.
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+Which disk is the state disk? Type its number: 2
+
+Disk sdb: 120 GiB QEMU HARDDISK, serial drive-scsi1, empty.
+Formatting prepares this disk for its use.
+To go on, type the disk's name, sdb: sdb
+Formatting sdb as the state disk. This takes a moment.
+The state disk is formatted.
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (the state disk)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+Which disk is the models disk? Type its number: 3
+
+Disk sdc: 500 GiB QEMU HARDDISK, serial drive-scsi2, holds ext4, label old.
+Type erase to erase it, keep to keep what it holds, or back to choose again: erase
+Erasing removes everything on this disk.
+To go on, type the disk's name, sdc: sdc
+Formatting sdc as the models disk. This takes a moment.
+The models disk is formatted.
+
+== Where the disks are mounted ==
+Each disk or folder is mounted at its own place, and again at every start of the machine.
+
+The state disk will be mounted at /mnt/weaver/state.
+Press Enter to keep this place, or type another: /srv/weaver-state
+The state disk is mounted at /srv/weaver-state.
+
+The models disk will be mounted at /mnt/weaver/models.
+Press Enter to keep this place, or type another: /root/models
+That place cannot hold the disk: create-agent.sh does not take it. It says: the models root /root/models is, lies inside or holds /root, which check-model would read as root.
+Type another place, or press Enter for /mnt/weaver/models.
+
+The models disk will be mounted at /mnt/weaver/models.
+Press Enter to keep this place, or type another: /var/lib/weaver/models
+That place cannot hold the disk: create-agent.sh does not take it. It says: the models root /var/lib/weaver/models is, lies inside or holds /var/lib/weaver, which check-model would read as root.
+Type another place, or press Enter for /mnt/weaver/models.
+
+The models disk will be mounted at /mnt/weaver/models.
+Press Enter to keep this place, or type another: /mnt/weaver
+That place cannot hold the disk: create-agent.sh does not take it. It says: the models root /mnt/weaver is, lies inside or holds /mnt/weaver/state, which check-model would read as root.
+Type another place, or press Enter for /mnt/weaver/models.
+
+The models disk will be mounted at /mnt/weaver/models.
+Press Enter to keep this place, or type another: 
+The models disk is mounted at /mnt/weaver/models.
+
+== The disks are ready ==
+State is mounted at /srv/weaver-state.
+The models are mounted at /mnt/weaver/models. Their disk holds 500 GiB.
+It must hold the model with 10 GB to spare. Weaver Web checks this when you pick the model.
+
+== The survey ==
+Setup reads this machine's facts for Weaver Web: its CPU, memory, card, disks and network.
+The survey is done. It is kept in /etc/weaver/survey.json, and goes to Weaver Web with the pairing.
+
+== This machine's key ==
+This machine holds a key for its management link to Weaver Web. No key leaves it.
+
+== Pairing with Weaver Web ==
+Setup asks where Weaver Web is on the management network, then this machine's name.
+Then it calls Weaver Web from 192.0.2.10, the management plane's address, and shows a code to enter there.
+
+Where is Weaver Web?
+Type its address on the management network, with no prefix such as /24,
+or its address and port as Weaver Web shows them, such as 192.0.2.5:7443.
+Weaver Web's address: 
+Setup stopped without an answer.
+Type weaver-setup to go on from here.
+
+## The judgment of a models place cannot be asked.
+
+
+Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
+
+== This machine ==
+Setup's files and the programs it calls are as this appliance was made.
+
+This machine's network cards:
+  enp1s0  52:54:00:aa:01:01  link up  holds 192.0.2.10/24 and 2001:db8::10/64
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+
+Card: NVIDIA RTX A6000
+The driver is loaded and answers.
+
+== The network ==
+Weaver Web manages this machine through one card, the management plane.
+The agent reaches the world outside through one card too, the data plane. The two may share a card.
+Setup asks about each card in turn, and gives a card an address where you ask it to.
+This step is safest at the console: changing the card an SSH login came in on ends that login.
+For what this step does not cover, nmtui is on this machine.
+
+  enp1s0  52:54:00:aa:01:01  link up  holds 192.0.2.10/24 and 2001:db8::10/64
+Is this address correct for enp1s0? Type yes, no to give enp1s0 another, or unused to leave it serving neither plane: yes
+Which plane does enp1s0 serve? Type management, data or both: management
+
+  enp2s0  52:54:00:aa:02:02  link up  holds 198.51.100.10/24
+Is this address correct for enp2s0? Type yes, no to give enp2s0 another, or unused to leave it serving neither plane: yes
+The management plane is on enp1s0, so enp2s0 serves the data plane.
+
+Weaver Web reaches this machine at 192.0.2.10, on enp1s0.
+The agent reaches the world outside at 198.51.100.10, on enp2s0.
+The two planes are on separate cards and networks, as recommended.
+
+== The disks ==
+State and the models each go on a disk of their own, or in a folder on a disk this machine already uses.
+State holds what the agent keeps. Setup suggests at least 10 GiB for it.
+The models hold the model, with 10 GB to spare.
+Setup's default is a disk for each, and this machine has the disks for it.
+Attach, detach or change no disk in the hypervisor until setup is done.
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (empty)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+Which disk is the state disk? Type its number: 2
+
+Disk sdb: 120 GiB QEMU HARDDISK, serial drive-scsi1, empty.
+Formatting prepares this disk for its use.
+To go on, type the disk's name, sdb: sdb
+Formatting sdb as the state disk. This takes a moment.
+The state disk is formatted.
+
+This machine has these disks:
+  1  sda       40 GiB QEMU HARDDISK, serial drive-scsi0  (this system's own disk)
+  2  sdb       120 GiB QEMU HARDDISK, serial drive-scsi1  (the state disk)
+  3  sdc       500 GiB QEMU HARDDISK, serial drive-scsi2  (holds ext4, label old)
+Which disk is the models disk? Type its number: 3
+
+Disk sdc: 500 GiB QEMU HARDDISK, serial drive-scsi2, holds ext4, label old.
+Type erase to erase it, keep to keep what it holds, or back to choose again: erase
+Erasing removes everything on this disk.
+To go on, type the disk's name, sdc: sdc
+Formatting sdc as the models disk. This takes a moment.
+The models disk is formatted.
+
+== Where the disks are mounted ==
+Each disk or folder is mounted at its own place, and again at every start of the machine.
+
+The state disk will be mounted at /mnt/weaver/state.
+Press Enter to keep this place, or type another: 
+The state disk is mounted at /mnt/weaver/state.
+
+The models disk will be mounted at /mnt/weaver/models.
+Press Enter to keep this place, or type another: 
+
+Setup cannot check a place for the models.
+Its reason is in /var/lib/weaver-setup/places.log. Type weaver-setup to try again.
+
+## The models are at a place the person typed.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, is running.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /srv/weaver-models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+== The agent ==
+Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
+Weaver Web confirmed the agent's setup.
+The agent's folder goes on the state disk, at /mnt/weaver/state.
+The agent's model is read from the models' place, /srv/weaver-models.
+Setup runs create-agent.sh, which makes the agent's accounts and its folder. This takes a minute.
+
+create-agent.sh ended with 0. Its last words:
+  plan   the agent first
+  Made first.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+Setup leaves the management link as it is, so the model's move that Confirm started goes on.
+The agent's grants show in Weaver Web at the link's next hello, or when you press "Read the grants again" there.
+Weaver Web refuses that press while the model moves, so press it once the move is done.
+Setup asked weaver-admin to validate the agent first. It answers config_invalid, naming loop: the agent has no loop yet.
+A new agent answers so. Its state and its loop come from Weaver Web's pages.
+The agent first is set up.
+Setup runs once on a paired machine, so it stops here.
+
+## Another agent stands, with its models at another place.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, is running.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /srv/weaver-models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+== The agent ==
+Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
+Weaver Web confirmed the agent's setup.
+The agent's folder goes on the state disk, at /mnt/weaver/state.
+
+An agent already stands on this machine, with its models under /mnt/weaver/models, so setup does not move where models are read.
+To set up this agent here, take that agent down first, by WeaverAgent's deploy/HowToDeployANewAgent.md section 7. Then type weaver-setup.
+
+## Another agent stands, with its models at this place.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, is running.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+== The agent ==
+Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
+Weaver Web confirmed the agent's setup.
+The agent's folder goes on the state disk, at /mnt/weaver/state.
+The agent's model is read from the models' place, /mnt/weaver/models.
+Setup runs create-agent.sh, which makes the agent's accounts and its folder. This takes a minute.
+
+create-agent.sh ended with 0. Its last words:
+  plan   the agent first
+  Made first.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+Setup leaves the management link as it is, so the model's move that Confirm started goes on.
+The agent's grants show in Weaver Web at the link's next hello, or when you press "Read the grants again" there.
+Weaver Web refuses that press while the model moves, so press it once the move is done.
+Setup asked weaver-admin to validate the agent first. It answers config_invalid, naming loop: the agent has no loop yet.
+A new agent answers so. Its state and its loop come from Weaver Web's pages.
+The agent first is set up.
+Setup runs once on a paired machine, so it stops here.
+
+## The stack's models-root cannot be written.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, is running.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+== The agent ==
+Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
+Weaver Web confirmed the agent's setup.
+The agent's folder goes on the state disk, at /mnt/weaver/state.
+
+Setup cannot record where the models are read.
+Type weaver-setup to try again.
+
+## The models are at a place an earlier setup took, which create-agent.sh does not take.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, is running.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /root/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+== The agent ==
+Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
+Weaver Web confirmed the agent's setup.
+The agent's folder goes on the state disk, at /mnt/weaver/state.
+
+The models are at /root/models, which create-agent.sh does not take: the models root /root/models is, lies inside or holds /root, which check-model would read as root.
+Make this machine again from the appliance file, and choose another place for the models.
+
+## The models are inside a state place the person typed, by an earlier setup's record.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, is running.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /srv/weaver-state/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+== The agent ==
+Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
+Weaver Web confirmed the agent's setup.
+The agent's folder goes on the state disk, at /srv/weaver-state.
+
+The models are at /srv/weaver-state/models, which create-agent.sh does not take: the models root /srv/weaver-state/models is, lies inside or holds /srv/weaver-state, which check-model would read as root.
+Make this machine again from the appliance file, and choose another place for the models.

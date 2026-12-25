@@ -73,6 +73,8 @@ The models folder /srv/weaver-models is mounted at /mnt/weaver/models.
 
 == The disks are ready ==
 State is mounted at /mnt/weaver/state.
+State here has no project quotas: setup gives them only to a state disk it formats.
+So this machine's agents cannot use the runner's tools. Setup goes on.
 The models are mounted at /mnt/weaver/models, from the folder /srv/weaver-models.
 It must hold the model with 10 GB to spare. Weaver Web checks this when you pick the model.
 

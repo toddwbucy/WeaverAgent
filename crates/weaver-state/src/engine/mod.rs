@@ -31,6 +31,9 @@ fn raw_objects_survive_the_engine_and_answers(store: &mut dyn crate::store::Stor
     const RAW: &str = r#"{"z": 1.00, "a": {"second":2,"first":1}}"#;
     store
         .land(&Distillate {
+            carried: Vec::new(),
+            elided: Vec::new(),
+            past_carrying: false,
             session: "raw-session".into(),
             run: "raw-run".into(),
             turn: None,
@@ -116,6 +119,7 @@ fn recorded_lines_land_typed_and_serve_what_the_record_reads(store: &mut dyn cra
                 &["perplexity", "entropies", "surprisals", "input_tokens"],
             ),
         ],
+        carried: Vec::new(),
     };
     let mut crossed = Vec::new();
     for line in RECORDED.lines() {
@@ -192,6 +196,9 @@ fn a_nul_in_a_message_lands_verbatim_and_serves_whole(store: &mut dyn crate::sto
     use crate::store::Distillate;
     let content = r#"[{"type":"text","text":"before\u0000after"}]"#;
     let sent = Distillate {
+        carried: Vec::new(),
+        elided: Vec::new(),
+        past_carrying: false,
         session: "nul-session".into(),
         run: "nul-run".into(),
         turn: Some("t-1".into()),

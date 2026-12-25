@@ -20,7 +20,7 @@ fn sha256_hex(bytes: &[u8]) -> String {
 
 /// The enter's `schema` member naming `bytes`, under `version` 3 and the
 /// origin `template-1`.
-fn named(bytes: &[u8]) -> weaver_types::EnterSchema {
+pub(super) fn named(bytes: &[u8]) -> weaver_types::EnterSchema {
     weaver_types::EnterSchema {
         sha256: sha256_hex(bytes),
         bytes: bytes.len() as u64,
@@ -222,6 +222,45 @@ fn the_laid_schema_memfd_is_bounded_before_it_is_read() {
     let why = judge_schema_memfd(&memfd_holding(SCHEMA.as_bytes(), every_seal()), &wide)
         .expect_err("refused");
     assert!(why.contains("outside 1 to 65536"), "{why}");
+}
+
+/// **Each rule's kind is judged as the enter carries it, before `load`**
+/// (`weaver-harness-Spec` section 6.1, `state-management-spec-16` TF-RULE): an
+/// election whose `carried` names a kind outside the trace's vocabulary
+/// refuses `Malformed` with nothing on the record, a misspelling, another
+/// case and the empty name among them, wherever it stands in the list, and
+/// one naming kinds of the trace stands.
+///
+/// Perturbation: drop the judgment, and each misspelling enters.
+#[test]
+fn a_rules_kind_outside_the_vocabulary_refuses_before_load() {
+    for (kinds_named, stands) in [
+        (vec!["turn.started", "tool.call.completed"], true),
+        (vec!["turn.start"], false),
+        (vec!["Turn.Started"], false),
+        (vec![""], false),
+        (vec!["turn.started", "loop_ask"], false),
+    ] {
+        let mut payload = seeding_payload(ADA);
+        payload.state_election.carried = kinds_named
+            .iter()
+            .map(|kind| weaver_types::ElectedKindConfig {
+                kind: kind.to_string(),
+                paths: vec!["request".into()],
+            })
+            .collect();
+        let seeded = seed_carrying(payload, true, None, None, None, ReadBack::Honest);
+        if stands {
+            assert_eq!(seeded.refusal, None, "{kinds_named:?}");
+        } else {
+            assert_eq!(
+                seeded.refusal,
+                Some(LifecycleRefusal::Malformed),
+                "{kinds_named:?}"
+            );
+            assert!(seeded.events.is_empty(), "{:?}", kinds(&seeded.events));
+        }
+    }
 }
 
 /// **A diagnostic enter naming `schema` is refused before anything**

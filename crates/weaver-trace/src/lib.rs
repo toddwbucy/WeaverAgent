@@ -69,6 +69,7 @@
 //!         Kind::StateClear => "state.clear",
 //!         Kind::StateAppend => "state.append",
 //!         Kind::ConversationSet => "conversation.set",
+//!         Kind::StateFiltered => "state.filtered",
 //!     }
 //! }
 //! ```
@@ -168,14 +169,18 @@ pub use event::{
     LOOP_ASK_LINE_BOUND, LaidLoopIdentity, Line, Lineage, LoopAsk, LoopIdentity, Match, MatchEnd,
     MemberRelease, ModelContext, ModelField, ModelOutput, Origin, Pair, Payload, RecallAccount,
     RecallAsk, RecallVerb, RecalledIdentity, RefusedCause, Release, ReleaseOutcome, Reply, Reset,
-    RiskyHit, RowRef, RunRef, RunnerIdentity, STATE_WRITE_VALUE_BOUND, SavePointTaken,
-    SchemaIdentity, ScoreRatio, SessionRef, Side, SourceRef, StateAppend, StateClear, StateWrite,
-    StopReason, StoreIdentity, Subsystem, TaskScore, Translation, TurnClose, TurnContext, TurnPath,
-    TurnRef, TurnSource, TurnStarted, UnloadClose, Written, raw_payload,
+    RiskyHit, RowRef, RuleGap, RuleOutcome, RuleRefusal, RuleResult, RunRef, RunnerIdentity,
+    STATE_WRITE_VALUE_BOUND, SavePointTaken, SchemaIdentity, ScoreRatio, SessionRef, Side,
+    SourceRef, StateAppend, StateClear, StateFiltered, StateWrite, StopReason, StoreIdentity,
+    Subsystem, TaskScore, Translation, TurnClose, TurnContext, TurnPath, TurnRef, TurnSource,
+    TurnStarted, UnloadClose, Written, raw_payload,
 };
 pub use failure::{Failure, FieldName, SubmitRefusal, WriteError};
 pub use structure::{Record, WorkingStructure};
-pub use tee::{ElectedKind, Election, LaidSchema, OPENER_SEND_TIMEOUT, Tee, distill, opener};
+pub use tee::{
+    CARRY_FRAME_BOUND, CARRY_NAMES_BOUND, CARRYING_ELECTED_BOUND, CARRYING_FRAME_BOUND,
+    ElectedKind, Election, LaidSchema, OPENER_SEND_TIMEOUT, Tee, distill, opener,
+};
 pub use writer::{
     Boundary, Drained, HIGH_WATER_MARK, Pressure, QUEUE_DEPTH, Recorder, TurnlessWrites,
     UNLOAD_RESERVE, payload_pairing_licensed,

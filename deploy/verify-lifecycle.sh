@@ -952,7 +952,7 @@ step_1() {
     "the agent's own uid cannot pass the territory"
     "reads the declaration and writes nothing of the territory"
     "== sudo rule" "== admission" "== made")
-  [ "$ADMIN_BASE" != /etc/weaver/admin ] || needles+=("$ADMIN_ACCOUNT ran validate through its rule: {\"kind\":\"validated\"}")
+  [ "$ADMIN_BASE" != /etc/weaver/admin ] || needles+=("$ADMIN_ACCOUNT ran validate through its rule: {\"kind\":\"config_invalid\",\"field\":\"loop\"}")
   expect_in_order "create-agent.sh's apply prints its sections in order" "$out.apply" "${needles[@]}"
 
   expect_operator_groups
@@ -1054,7 +1054,7 @@ step_2() {
   root WEAVER_ADMIN_CONFIG="$ADMIN_BASE" WEAVER_STACK_RECORD="$STACK" bash "$CHECKOUT/deploy/verify-load.sh" "$A" --keep >"$out" 2>&1 || rc=$?
   sed 's/^/     /' "$out"
   expect_eq "verify-load.sh --keep exits 0" 0 "$rc"
-  expect_eq "verify-load validates" yes "$(grep -qF 'validate    {"kind":"validated"}' "$out" && echo yes || echo no)"
+  expect_eq "verify-load validates" yes "$(grep -qxF '   validate    validated' "$out" && echo yes || echo no)"
   local loaded; loaded=$(sed -n '/^   load        /{s///p;q}' "$out")
   ANSWER=$loaded; expect_state "verify-load's load" idle
   expect_eq "verify-load finds the worker in worker/run" yes \

@@ -28,6 +28,13 @@ pub const WRITTEN_DEPTH: usize = 64;
 /// links both, pins the two equal at compile time.
 pub const WRITTEN_BOUND: usize = 61440;
 
+/// **The longest frame the tee adds a rule's pairs to**, in bytes with its
+/// newline: the tee's `CARRYING_ELECTED_BOUND` (`weaver-trace-Spec` section
+/// 11). A frame past it is the election's own and names no path it left out,
+/// so the state member tells it by its length. The number is written here as
+/// [`WRITTEN_BOUND`] is, and the harness pins the two equal.
+pub const CARRYING_ELECTED_BOUND: usize = 196_608;
+
 /// The most entries one state-form seed carries (`weaver-admin-Spec` section
 /// 4): the answer names each entry's key and digest, and a verb's answer stays
 /// within 64 KiB.

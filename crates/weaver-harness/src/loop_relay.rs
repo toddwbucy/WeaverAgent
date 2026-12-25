@@ -38,7 +38,7 @@ use crate::channel::{reassemble_if_series, send_segmented};
 use crate::engine::{Decoded, LoopWait, PassEnd, StepSampling, TurnError, TurnOutcome};
 use crate::failure::ChannelFault;
 use crate::seat::{Seat, wait_alone};
-use crate::state::{QueryAnswer, ReadAnswer, Recalled, SessionShape};
+use crate::state::{AnswerOrigin, QueryAnswer, ReadAnswer, Recalled, SessionShape};
 
 /// The `hello`'s `version`, the contract's section 2.1.
 pub const LOOP_VERSION: &str = "weaver-loop/5";
@@ -60,6 +60,17 @@ const ADAPTER_BYTES: usize = 255;
 /// crate, and this crate, which links both, pins the two equal.
 const _: () =
     assert!(weaver_types::write_grammar::WRITTEN_BOUND == weaver_trace::STATE_WRITE_VALUE_BOUND);
+
+/// **The tee and the state member measure a frame by one number, and the names
+/// a rule can cost it by the election's bound** (`weaver-trace-Spec` section
+/// 11): neither the floor nor the trace crate links the other, so this crate
+/// pins both here.
+const _: () = {
+    assert!(
+        weaver_types::write_grammar::CARRYING_ELECTED_BOUND == weaver_trace::CARRYING_ELECTED_BOUND
+    );
+    assert!(weaver_types::SCHEMA_ELECTION_BOUND == weaver_trace::CARRY_NAMES_BOUND);
+};
 
 /// The relay's bounds: the `hello`'s own wait, the pass's summed waits, and
 /// the asks a pass may make (the contract's sections 3 and 5). Deployed, they
@@ -252,7 +263,8 @@ impl<W: Write> LoopRelay<W> {
                     };
                     // A found read's `written`, for its `loop.ask` alone.
                     let mut written: Option<weaver_trace::Written> = None;
-                    // A query's mark, for its `loop.ask` alone.
+                    // A query's mark as the record names it, for its
+                    // `loop.ask` alone.
                     let mut origin: Option<weaver_trace::Origin> = None;
                     let (name, arguments, value): (&str, Box<RawValue>, Box<RawValue>) = match ask {
                         Ask::End(reply) => {
@@ -393,7 +405,7 @@ impl<W: Write> LoopRelay<W> {
                                         value,
                                         origin: marked,
                                     }) => {
-                                        origin = marked;
+                                        origin = marked.map(AnswerOrigin::recorded);
                                         value
                                     }
                                 }

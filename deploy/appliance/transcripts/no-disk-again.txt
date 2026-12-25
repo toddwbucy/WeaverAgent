@@ -37,6 +37,8 @@ The agent reaches the world outside at 198.51.100.10, on enp2s0.
 The two planes are on separate cards and networks, as recommended.
 
 The disks were set up before. State is at /mnt/weaver/state, the models at /mnt/weaver/models.
+State here has no project quotas: setup gives them only to a state disk it formats.
+So this machine's agents cannot use the runner's tools. Setup goes on.
 
 == The survey ==
 Setup reads this machine's facts for Weaver Web: its CPU, memory, card, disks and network.

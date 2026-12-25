@@ -116,16 +116,6 @@ pub(crate) fn trace_cause(cause: weaver_types::Cause) -> weaver_trace::Cause {
     weaver_trace::Cause { uid: cause.uid }
 }
 
-/// The caller's clock for a shell call, in milliseconds, and the ceiling on
-/// a `write_file` call's: the composition root's bound like
-/// `MAX_TOOL_ROUNDS`, stated by this caller on every execution per the
-/// one-clock rule and adopted by the gate as the kill clock. At or under the
-/// shell's declared maximum by construction here, so the refusal arm is for
-/// callers less careful. Each tool's clock is read from
-/// [`crate::tools::GrantedTools`], which holds the rule
-/// (`weaver-harness-Spec` section 6).
-pub(crate) const TOOL_CALL_CLOCK_MS: u64 = 30_000;
-
 /// The classify answer's bound, generous against a forward of tens of
 /// milliseconds: the turn thread's protection, and its expiry retires the
 /// arm one-strike, the state seam's economics on the label seam.
@@ -203,7 +193,9 @@ impl GatePort<'_> {
             ));
         };
         let (clock_ms, clock) = match spent {
-            Some(spent) => self.granted.within_the_turn(own_ms, spent)?,
+            Some(spent) => {
+                crate::tools::within_the_turn(self.granted.turn_seconds(), own_ms, spent)?
+            }
             None => (own_ms, crate::tools::ClockOf::Call),
         };
         let opening = weaver_types::OrganEnvelope {

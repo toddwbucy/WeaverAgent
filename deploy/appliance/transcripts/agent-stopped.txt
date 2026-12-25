@@ -1,0 +1,33 @@
+## agent-stopped
+## create-agent.sh makes the agent, then a later step fails.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, is running.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+== The agent ==
+Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
+Weaver Web confirmed the agent's setup.
+The agent's folder goes on the state disk, at /mnt/weaver/state.
+The agent's model is read from the models' place, /mnt/weaver/models.
+Setup runs create-agent.sh, which makes the agent's accounts and its folder. This takes a minute.
+
+create-agent.sh ended with 1. Its last words:
+  FAILED: systemctl exited 1
+  STANDS MADE: first was admitted before this run stopped, and needs no take-down. Finish by hand: systemctl restart weaver-admin.service
+The agent first stands, and create-agent.sh stopped before its last steps. All it said is in /var/lib/weaver-setup/create-agent.log.
+The weaver-admin service's unit, weaver-admin.service, was not running. Setup started it.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+Setup leaves the management link as it is, so the model's move that Confirm started goes on.
+The agent's grants show in Weaver Web at the link's next hello, or when you press "Read the grants again" there.
+Weaver Web refuses that press while the model moves, so press it once the move is done.
+Setup asked weaver-admin to validate the agent first. It answers config_invalid, naming loop: the agent has no loop yet.
+A new agent answers so. Its state and its loop come from Weaver Web's pages.
+The agent first stands, as create-agent.sh left it.
+Setup runs once on a paired machine, so it stops here.

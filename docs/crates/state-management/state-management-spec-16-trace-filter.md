@@ -41,8 +41,8 @@ exists. This Spec specifies one.
 1. The operator writes `[[rule]]` sections in the agent's `schema.toml` (TF-RULE). Admin
    lays them with the file, so a changed rule is a new agent (TF-SCHEMA).
 2. At each load admin resolves `carried` beside the operator's election: every rule's
-   kind and paths, so the tee carries what the rules read, within a bound that keeps a
-   rule from losing the tee (TF-CARRY).
+   kind and paths, so the tee carries what the rules read, within bounds that keep any
+   one frame a rule adds to from losing the tee (TF-CARRY).
 3. The recorder accepts and sequences each line, feeds it to the tee and enqueues it to
    the record's sink, as it does today.
 4. The member lands the line's event row, then runs every rule whose kind and conditions
@@ -88,27 +88,28 @@ copy = [
   a harness test pins `TRACE_KINDS` to the trace's kinds (`weaver-trace-Spec` section
   3), and the harness judges each rule's kind again at the enter as the backstop
   (`weaver-harness-Spec` section 6.1). So a misspelled kind never lays, and never stands
-  a rule that silently matches nothing. It names none of these:
-  - `save_point` and `admin.act`, which the tee never carries;
-  - `state.write`, `state.append`, `state.clear` and `state.filtered`, which are
-    themselves state's records (TF-WRITE).
+  a rule that silently matches nothing. It names none of these: - `save_point` and
+  `admin.act`, which the tee never carries; - `state.write`, `state.append`,
+  `state.clear` and `state.filtered`, which are themselves state's records (TF-WRITE).
 - **`match`** lists 0 to 8 conditions (`RULE_MATCH_BOUND`), and the rule matches an
-  event only where every condition holds. A condition is a `path` and an `equals`.
-    - The path names a member of the event's payload, in the election's path grammar
-      (`weaver-types-Spec` section 2). A path absent from the event fails its condition.
-  - **A path only where the tee can carry it**, else `BadValue` naming the path: a rule
-    on `turn.path` or `match` names no payload path, since no election carries their
-    payloads (`weaver-trace-Spec` section 3), and copies only the envelope's members; a
-    rule on `message.system` names top-level members alone, since a turnless
-    `message.system` crosses as top-level pairs (`weaver-trace-Spec` section 11).
-  - `equals` is a TOML string, integer or boolean. It holds where the member is a JSON
-    value of the same type and equal value. A string never equals a number, and a member
-    that is an object or an array equals nothing.
-  - An empty `match` matches every event of the kind.
+  event only where every condition holds. A condition is a `path` and an `equals`. - The
+  path names a member of the event's payload, in the election's path grammar
+  (`weaver-types-Spec` section 2). A path absent from the event fails its condition. -
+  **A path only where the tee can carry it**, else `BadValue` naming the path: a rule on
+  `turn.path` or `match` names no payload path, since no election carries their payloads
+  (`weaver-trace-Spec` section 3), and copies only the envelope's members; a rule on
+  `message.system` names top-level members alone, since a turnless `message.system`
+  crosses as top-level pairs (`weaver-trace-Spec` section 11). No kind's payload holds a
+  member `envelope`, so a condition's path never begins there, and a copy's only as one
+  of the five below. - `equals` is a TOML
+  string, integer or boolean. It holds where the member is a JSON value of the same type
+  and equal value. A string never equals a number, and a member that is an object or an
+  array equals nothing. - An empty `match` matches every event of the kind.
 - **`table`** names a declared table of the file, else `BadValue` naming
   `rule.<n>.table`. It names none of the nine tables (`state-management-spec-15` section
-  8), and no table a named append names, else the same refusal. So a table takes rows
-  from rules or from appends, never from both (TF-BESIDE).
+  8), no table a named append names, and no table with a search index
+  (`weaver-types-Spec` section 2.1), else the same refusal. So a table takes rows from
+  rules or from appends, never from both (TF-BESIDE).
 - **`copy`** lists, for each column the rule fills, the member it copies: `column`, a
   column of the table, and `path`. The path names a payload member, as a condition's
   does, or one of the envelope's members the tee carries: `envelope.session`,
@@ -136,24 +137,60 @@ into that one table and nothing else (`weaver-state-Spec` section 3).
 At each inventory admin resolves the tee's election from the laid file as today, and
 resolves beside it `carried`: for each rule's kind, every payload path its conditions
 and copies name, by the floor's `SchemaFile::carried` (`weaver-admin-Spec` section 4,
-`weaver-types-Spec` section 2.1). `keys` is unchanged, so the operator's election means
+`weaver-types-Spec` section 2.1). **Every condition's path of a kind goes before any
+copy's**, on the planning seat's answer of 2026-12-25. `keys` is unchanged, so the operator's election means
 what it meant. **The rendering of the election with `carried` stays inside
 `SCHEMA_ELECTION_BOUND`**, judged at the parse, else `BadValue` naming `rule`.
 
 **The tee bounds what the rules add to a frame** (`weaver-trace-Spec` section 11). For a
 line of a carried kind it adds the carried paths' pairs in a frame member of their own,
-`carried`, beside `pairs`, and adds none whose raw spelling passes 61,440 bytes, or
-whose addition would take the carried pairs past `CARRY_FRAME_BOUND`, 131,072 bytes.
+`carried`, beside `pairs`, and adds none whose raw spelling passes 61,440 bytes, whose
+addition would take the carried pairs past `CARRY_FRAME_BOUND`, 131,072 bytes, or whose
+addition would take the whole frame past `CARRYING_FRAME_BOUND`, 204,800 bytes with its
+newline and every name it may leave out.
 Each path it leaves out for size is named in the frame's `elided`. A path the operator's
-election already names crosses in `pairs` as today, and the rule reads it there. So the
-rules add at most 131,072 bytes to any frame, far under the tee socket's send buffer of
-212,992 bytes, and no rule can be what loses the tee: a frame that passes the buffer
-does so by the operator's election, as before this Spec. This is selection by a size the
-tee measures, never a value it computes.
+election already names crosses in `pairs` as today, and the rule reads it there. **A
+frame whose envelope and elected pairs alone pass `CARRYING_ELECTED_BOUND`, 196,608
+bytes with the newline, is the election's own to the byte**: the tee adds nothing and
+names nothing. So no one frame loses the tee by a rule's addition: a frame the rules add
+to goes whole into the tee socket's default send buffer of 212,992 bytes where nothing
+large is unread there, and one that passes the buffer does so by the operator's
+election, as before this Spec. This is selection by a size the tee measures, never a
+value it computes.
 
-**Carried pairs land as no field row.** The member reads them for the rules and drops
-them, so `event` and `field` hold what the operator elected and nothing more, and recall
-serves no member the operator's election left out (`weaver-state-Spec` section 4).
+**A burst can still lose the tee, and a rule's copies make that likelier.** The buffer
+holds every frame the member has not yet read, and a frame that does not fit beside them
+detaches the tee, whatever filled them. `weaver-trace-Spec` section 11 gives the sizes
+measured: with 65,536 bytes unread the next frame fits up to 146,176, and with 196,608
+unread up to 36,544. An operator whose rules copy large members of kinds that come close
+together should expect it. The loss is on the record (TF-RECORD's `tee_lost_at`).
+
+**A copy is left out before a condition is**, since the tee spends the frame's bound in
+`carried`'s order. A copy left out refuses its row, `row-too-large`, on the record.
+**Past 196,608 bytes of envelope and elected pairs the frame names none, so the member
+tells it by its length** and refuses every row with a copy the frame does not hold,
+`row-too-large`. There a member the line never held reads the same as one left out, and
+its row is refused too: a refusal on the record, where a null would claim the line held
+nothing. A
+condition left out makes its rule not match, and nothing records it. Where the member
+alone passes 61,440 bytes that answer is right for every value under 10,240 bytes, since
+none spells that long. **What is left is two cases, both unseen:** an event whose
+conditions' own members pass the carried pairs' room together, 131,072 bytes, or less
+where the envelope and the elected pairs pass 65,536, so a later condition's member is
+left out; and an event whose envelope and elected pairs alone pass 196,608 bytes, where
+every condition on a member the operator did not elect is. In each a rule that would
+have matched does not, and nothing on the record says so. An operator who elects large
+members of a kind a rule names elects the rule's condition members too, which then cross
+in `pairs` whatever the size.
+
+**Every line that crosses lands its event row, and carried pairs land as no field
+row.** The event row holds the envelope's members and lands for every line that crosses,
+one that crossed only because a rule names its kind included, so a rule's row always has
+the event it names (section 5). The field rows are the operator's election and nothing
+more: the member reads the carried pairs for the rules and drops them, so recall serves
+no member the operator's election left out (`weaver-state-Spec` section 4). A line that
+crossed for a rule alone therefore leaves an event row with its envelope and no field
+row.
 
 **TF-RUN. The member runs the rules as it lands each line**:
 
@@ -180,15 +217,15 @@ column's type:
 A copied member absent from the line is `NULL`, and a required column left `NULL` that
 way refuses the row, `missing-member`. A copied member the frame names in `elided`
 refuses the row, `row-too-large`, since its value alone passes the row's bound or the
-frame's.
+frame's, and so does one absent from a frame past `CARRYING_ELECTED_BOUND` (TF-CARRY).
 
 **The trace line is never at a rule's mercy.** The recorder accepts and sequences the
 line, feeds the tee, and enqueues the line to the record's sink whatever the feed did
 (`weaver-trace-Spec` sections 5 and 11). The tee never blocks the turn path
 (`weaver-trace-Spec` section 11), the rules run in another process after the feed, and a
 dead member costs the distillate and never the turn (`weaver-harness-state-contract`
-section 5). So no rule can lose, change or delay a trace line, and no rule can detach
-the tee (TF-CARRY).
+section 5). So no rule can lose, change or delay a trace line. No one frame a rule adds
+to detaches the tee, and a burst of them can (TF-CARRY).
 
 **What waits.** A turn never waits on a rule. The serve loop does: after each turn's
 close, the next frame waits for TF-RECORD's answer, at most two seconds, and the member
@@ -219,11 +256,11 @@ words, and a `model.output` holds the model's. So a reader tells a copied row fr
 input by its mark: gate input is `external` or `operator`, and a row a rule copied is
 `filter`, whatever text it holds.
 
-- **In the order of trust, `filter` stands after `external` and before `tool`**, since
-  a copied row may hold the world's words. A mix holding any gate input is `external`,
-  and a mix of copied rows and the agent's own items is `filter`.
-- A named query that reads a rule's table selects its `origin` column, as one reading
-  an append's table does, and its answer is marked by that order (`weaver-state-Spec`
+- **In the order of trust, `filter` stands after `external` and before `tool`**, since a
+  copied row may hold the world's words. A mix holding any gate input is `external`, and
+  a mix of copied rows and the agent's own items is `filter`.
+- A named query that reads a rule's table selects its `origin` column, as one reading an
+  append's table does, and its answer is marked by that order (`weaver-state-Spec`
   section 4).
 - **An answer marked `filter` follows its query's `translate_returns` switch** as one
   marked `external` does (VB-TOOLS), since it may hold the world's words.
@@ -280,7 +317,10 @@ it is new (`weaver-trace-Spec` section 3). Once the recorder accepts that record
 `acknowledged` becomes the highest number it names, the gap's included. It is turnless,
 since it follows the turn's close and a record inside a closed turn's bracket would
 break it, and each entry names its event by sequence. An answer holding no new outcome,
-no new gap and a `through` already recorded authors nothing.
+no new gap and a `through` already recorded authors nothing. **An agent with no filter
+rule laid asks nothing**, after a turn or in a leave, and writes no `state.filtered`
+record, on the operator's approval of 2026-12-24: no rule ran, so there is no outcome to
+tell.
 
 **A missed answer is recorded.** The harness awaits the answer inside two seconds, as it
 awaits `query` and `append`. Where none comes it authors `state.filtered` with
@@ -334,6 +374,8 @@ The harness's side of one ask:
 | The election with `carried` | `SCHEMA_ELECTION_BOUND`, 8192 bytes rendered | `weaver-types` | `BadValue` naming `rule` |
 | One carried pair | 61,440 bytes of raw spelling | `weaver-trace` | elided, and a row copying it `row-too-large` |
 | A frame's carried pairs | 131,072 bytes, `CARRY_FRAME_BOUND` | `weaver-trace` | the rest elided |
+| A frame the rules add to, whole | 204,800 bytes with its newline, `CARRYING_FRAME_BOUND` | `weaver-trace` | the rest elided |
+| The envelope and elected pairs of a frame the rules add to | 196,608 bytes with the newline, `CARRYING_ELECTED_BOUND` | `weaver-trace`, and `weaver-types` for the member | nothing carried and nothing named, and a row copying a member the frame does not hold `row-too-large` |
 | One row's copied values | 61,440 bytes, the sum of each value's JSON spelling as carried, `STATE_WRITE_VALUE_BOUND` | `weaver-state` | the row refused, `row-too-large` |
 | Every rule table's copied values together | 268,435,456 bytes, `RULE_TABLES_BOUND` | `weaver-state` | the row refused, `tables-full` |
 | Outcomes held between asks | 1024, `FILTER_OUTCOME_BOUND` | `weaver-state` | a gap, its range named |
@@ -401,9 +443,9 @@ never both. The reasons:
    received text, the noun, the turn, the time and the origin. A rule copies the
    record's members verbatim.
 3. **Different provenance.** An append's row carries the origin the harness computed
-   (VB-ORIGIN). A rule's row carries its event's run and sequence and the mark
-   `filter`. One table takes rows from one of the two, so its rows' provenance is
-   uniform and a query reading it knows which.
+   (VB-ORIGIN). A rule's row carries its event's run and sequence and the mark `filter`.
+   One table takes rows from one of the two, so its rows' provenance is uniform and a
+   query reading it knows which.
 4. **Different owners of the moment.** An append is the agent's act inside a turn, with
    chains, budgets and a Failed outcome the match acts on (VB-MATCH). A rule is the
    operator's standing projection, and its outcome changes no turn.
@@ -429,21 +471,20 @@ claims it.
 | Clause | Instrument | The perturbation it must catch |
 | --- | --- | --- |
 | TF-RULE | The parse's tests, a harness test pinning `TRACE_KINDS`, and the enter's tests | A rule naming a refused kind or a kind outside `TRACE_KINDS`, a payload path on `turn.path` or `match`, a dotted path on `message.system`, a table of the nine or an append's table, a copy naming the key, `event_run`, `event_sequence` or `origin`, a required column left uncopied, a ninth condition or a thirty-third rule, is parsed; `TRACE_KINDS` differs from the trace's kinds |
-| TF-CARRY | Admin's inventory tests and the tee's distill tests | A rule's path is missing from `carried`, `keys` changes by a rule, an election with `carried` past 8192 bytes is laid; a carried pair past 61,440 bytes crosses, the carried pairs of one frame pass 131,072 bytes, an elided path goes unnamed; a carried pair lands as a field row |
+| TF-CARRY | Admin's inventory tests and the tee's distill tests | A rule's path is missing from `carried`, a copy's path goes before a condition's of its kind, `keys` changes by a rule, an election with `carried` past 8192 bytes is laid; a carried pair past 61,440 bytes crosses, the carried pairs of one frame pass 131,072 bytes, a frame the rules add to passes 204,800 or does not go whole into a socket's default buffer, one past 196,608 of envelope and elected pairs gains a byte, an elided path goes unnamed; a carried pair lands as a field row |
 | TF-RUN | The member's landing tests | A rule runs on a line of another kind or one its conditions reject; a refused row takes the event row or another rule's row with it; rows land out of sequence order; a string is taken for an integer column other than as decimal digits; a copy of an elided member lands |
 | TF-ROW | The member's and admin's tests | A row lands without `event_run`, `event_sequence` or the mark `filter`; a query reading a rule's table is answered without the mark `filter` or a less trusted one; an Install state entry for a rule's table is installed |
 | TF-RECORD | The harness's and the member's tests | An outcome is dropped before an ask acknowledges it, or recorded twice; an answer with another ordinal is recorded; an ask is answered before a distillate carried ahead of it; the 1025th outcome is held, or a gap's range is not named; `through` moves past a line not landed; a turn's outcomes are not recorded before the next frame is served; a missed answer authors nothing; a detached tee is not recorded, or an ask follows it |
-| TF-BOUND | The member's tests | A row past 61,440 bytes lands; a row past `RULE_TABLES_BOUND` lands, or the sum is not restored at open; a refusal stops the landing |
+| TF-BOUND | The member's tests, and an instrument over the real tee and the member's binary | A row past 61,440 bytes lands; a copy absent from a frame past 196,608 bytes lands null, or the tee and the member part on which frame that is; a row past `RULE_TABLES_BOUND` lands, or the sum is not restored at open; a refusal stops the landing |
 | TF-RAM | The declared tables' rebuild instrument, in the act that lands it | A rebuild from a record with no loss lands other rule rows than the run did |
 | TF-SCHEMA | The laying's tests | A changed rule lays under the old digest, or a save point of the old file loads |
 | TF-WRITE | The parse's tests | A rule naming `state.write` is parsed |
 
 ## 11. Open questions for the operator
 
-Nothing is left open. The operator answered this Spec's three questions on
-2026-12-17: a rule's row takes the mark `filter` (TF-ROW), rules sit beside named
-appends (TF-BESIDE), and `state.filtered` names every landed row and every refusal
-(TF-RECORD).
+Nothing is left open. The operator answered this Spec's three questions on 2026-12-17: a
+rule's row takes the mark `filter` (TF-ROW), rules sit beside named appends (TF-BESIDE),
+and `state.filtered` names every landed row and every refusal (TF-RECORD).
 
 ## 12. Owning-document changes
 
@@ -466,7 +507,7 @@ Written in the same pull request as this Spec:
   loss. Section 6.1: the enter's judgment of each rule's kind.
 - `weaver-admin-Spec` section 4: the inventory resolves `carried`, and Install state
   refuses a rule's table.
-- `state-management-spec-15` VB-ORIGIN: the mark `filter` in the lineage rule, its
-  place in the order of trust, and the `translate_returns` switch an answer marked
-  `filter` follows.
+- `state-management-spec-15` VB-ORIGIN: the mark `filter` in the lineage rule, its place
+  in the order of trust, and the `translate_returns` switch an answer marked `filter`
+  follows.
 - The state-management README lists this Spec.

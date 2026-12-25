@@ -358,7 +358,10 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         | Kind::Match
         | Kind::StateClear
         | Kind::StateAppend
-        | Kind::ConversationSet => {
+        | Kind::ConversationSet
+        // Nor `state.filtered`, which is in no diagnostic vocabulary
+        // (`weaver-trace-Spec` section 3).
+        | Kind::StateFiltered => {
             return Err(RecordFailure::OutsideDiagnosticVocabulary);
         }
     };
@@ -513,6 +516,8 @@ fn convert_shared(
         | K::StateClear
         | K::StateAppend
         | K::ConversationSet
+        // Nor `state.filtered` of `state-management-spec-16`.
+        | K::StateFiltered
         // Serving recall has no legacy RecallAccount payload variant.
         | K::Recall
         | K::ToolReturnRejected

@@ -650,13 +650,23 @@ fn record_final(
 
 /// **The answer as admin.log records it**: the answer's own rendering, but
 /// for `SavePoints`, whose lines are counted rather than copied, so a caller
-/// that lists often does not grow the log by up to 64 KiB a call.
+/// that lists often does not grow the log by up to 64 KiB a call, **and
+/// `Validated`'s tool text, named by sha256 and byte count and never copied**
+/// (Spec section 8): the verb is asked often and prints the same text each
+/// time.
 fn logged_answer(answer: &LifecycleAnswer) -> String {
     match answer {
         LifecycleAnswer::SavePoints { lines, cut } => format!(
             "{{\"kind\":\"save_points\",\"listed\":{},\"cut\":{}}}",
             lines.len(),
             cut.unwrap_or(0)
+        ),
+        LifecycleAnswer::Validated {
+            tool_text: Some(text),
+        } => format!(
+            "{{\"kind\":\"validated\",\"tool_text_sha256\":\"{}\",\"tool_text_bytes\":{}}}",
+            acts::digest(text.as_bytes()),
+            text.len()
         ),
         other => surface::render_answer(other),
     }
@@ -1054,15 +1064,20 @@ fn prepare_run_directory(config: &ServiceConfig, owner: u32) -> Result<PathBuf, 
 
 /// **`validate` is the load's front half**, and it stops at the report: it
 /// touches no seam and starts no process, which is what makes `Validated`
-/// mean an outcome rather than a transition.
+/// mean an outcome rather than a transition. **Its answer carries the text of
+/// the tools the inventory grants** (Spec section 3, the operator's ruling of
+/// 2026-12-25), made by the floor from the very grants a load's enter
+/// carries, for the operator or Weaver Web to seat in the system prompt.
 fn validate(
     config: &ServiceConfig,
     agent: &AgentName,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let _invocation =
         start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::Validate)?;
-    take_inventory(config, agent)?;
-    Ok(LifecycleAnswer::Validated)
+    let inventory = take_inventory(config, agent)?;
+    Ok(LifecycleAnswer::Validated {
+        tool_text: weaver_types::GrantedTools::of_binding(&inventory.binding).text(),
+    })
 }
 
 /// **The name is authorized before it reaches the filesystem**, and every verb

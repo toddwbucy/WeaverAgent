@@ -106,13 +106,25 @@ except ValueError:
 sys.exit(0 if isinstance(d, dict) and d.get("kind") == "state" and d.get("state") == sys.argv[2] else 1)' "$1" "$2"
 }
 
+# **answered_validated ANSWER: admin's answer is `validated`**, read as JSON
+# by its `kind` and never matched as text: an agent that elects a tool answers
+# with `tool_text` beside it (weaver-admin-Spec section 3).
+answered_validated() {
+  python3 -c 'import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if isinstance(d, dict) and d.get("kind") == "validated" else 1)' "$1"
+}
+
 # **Admin judges the root before this script reads anything in it.** It once
 # read `agent.toml` as root before admin had judged the root, so a writable
 # root or declaration chose what root opened (Codex on #45). `validate` applies admin's root, ancestor
 # and entry judgments (Spec section 9), so the root is read only once admin
 # answers `validated`, and through admin's judgment rather than a copy of it.
 VERDICT=$(admin validate "$AGENT" | tail -1)
-[ "$VERDICT" = '{"kind":"validated"}' ] || die "admin does not validate $AGENT, so its root is not read: $VERDICT"
+answered_validated "$VERDICT" || die "admin does not validate $AGENT, so its root is not read: $VERDICT"
 # The territory is the root's key, judged by the validate above, and the
 # declaration stands in it (the operator's ruling of 2026-10-07 on #1).
 TERRITORY=$(< "$ROOT/territory")
@@ -137,7 +149,7 @@ say "$AGENT"
 plan "declaration $DECL"
 plan "base        $(sed -n 1p <<<"$BINDING") (declared)"
 plan "adapter     $(sed -n 2p <<<"$BINDING") (declared)"
-plan "validate    $VERDICT"
+plan "validate    validated"
 # **The state member's last words**, beside a load that did not stand. Read as
 # the member, whose room it is, never as root: the member can put a link at
 # that name, and root's read would follow it anywhere. Admin creates the log

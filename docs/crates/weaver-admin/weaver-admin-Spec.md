@@ -1058,9 +1058,32 @@ being the inventory's first read of what the load restores. Each step's failure 
 
 **`validate` stays the load's front half, and it is left room to grow.** WeaverWeb's
 registration is where proper setup is confirmed, and `validate` is the natural command
-line for it to call. This act does not extend it: what it answers is section 4's
-inventory and nothing more. It closes nothing off either, its answer being a
-`lifecycle-answer` case a later act may widen with the setup facts registration needs.
+line for it to call. What it judges is section 4's inventory and nothing more, and its
+answer is a `lifecycle-answer` case a later act may widen with the setup facts
+registration needs.
+
+**Its answer carries the elected tools' text**, on the operator's ruling of 2026-12-25:
+the seated system prompt carries the descriptions of the agent's tools, and admin prints
+their exact text so that Weaver Web, or the operator at a root shell, seats it.
+`Validated` carries `tool_text`, the floor's text of the tools the inventory's binding
+grants (`weaver-types-Spec` section 2.2), and the member is absent where it grants none:
+an agent that elects no tool, and a diagnostic declaration.
+
+- **It is made from the inventory's own grants**, the ones a load's enter carries, so
+  each number in it is the number the agent's calls are held to. This crate writes no
+  word of it.
+- **It is a member of this answer and not a verb of its own.** The text needs the whole
+  inventory, which this verb takes, and it is read with the agent loaded or unloaded,
+  as this verb is asked. The fixed sudo line and the service's `verb` ask already reach
+  the verb at every version, so an agent made before the member stands as it is. An
+  observer's rule grants neither this line nor the one that installs a prompt.
+- **An agent that does not validate prints no text.** So a new agent's loop and schema
+  are laid first (section 4), and its prompt is installed after.
+- **Nothing compares the printed text with the seated one.** The prompt is state, and
+  this verb reads no state. A declaration whose bounds change, or a stack that changes
+  the floor's words, leaves the seated prompt saying the old ones: the operator prints
+  the text again and installs the prompt again, which replaces all of state (section 4,
+  the prompt and the save points).
 
 **`validate` is the load's front half, and the pin is one function.** The
 inventory of section 4 is a single function that both the verb and the load
@@ -1400,24 +1423,24 @@ bounds as this crate resolves them**, a declared value or the key's default:
 `capture-bytes`, which the gate reads; `clock-max-seconds`, the ceiling on each of the
 runner's calls, the call's own clock being its tool's and the harness's to state (the
 operator's approval of 2026-12-24, `weaver-harness-Spec` section 6); and `code-bytes`
-and `file-bytes`, which the harness states in the schemas it
-assembles (its section 5). They are the values the start step puts on the runner's
-argument vector (section 6), so the three parties hold one number each. **Each grant
+and `file-bytes`, which the tools' text states (`weaver-types-Spec` section 2.2). They
+are the values the start step puts on the runner's argument vector (section 6), so the
+three parties hold one number each. **Each grant
 that lets a tool run carries `tool-answer-bytes` as this crate resolves it**, the
 shell's and the runner's alike and the same number on both, whether or not the
 declaration elects the other (the operator's approval of 2026-12-25, `weaver-types-Spec`
-section 2): the gate cuts each tool's answer to it and the harness states it in each
-schema. **The serving binding itself carries `turn-tool-seconds` as this crate resolves
-it** (the operator's approval of 2026-12-25, `weaver-types-Spec` section 2), beside the
-grants and on neither: it is one number for a turn, whatever tools are elected, and the
-harness alone reads it. Any failure refuses with `BoundaryUnverified`, nothing is
-repaired, and nothing is built, per charter section 2. **The model binding's artifact is
-checked for presence and never resolved here.** An empty member refuses `ConfigInvalid`
-naming `spu-instruction.decoder.model-binding.artifact`, the omission being the
-declaration's, and whether the named artifact resolves is the SPU's at admission under
-the agent's identity, per `weaver-spu-Spec` section 3: a look from here runs as root and
-cannot see a directory the agent uid is denied, so `ArtifactUnresolvable` is never this
-crate's refusal and the walk raises it at no site. `check-model`'s read as root, the one
+section 2): the gate cuts each tool's answer to it and the tools' text states it. **The
+serving binding itself carries `turn-tool-seconds` as this crate resolves it** (the
+operator's approval of 2026-12-25, `weaver-types-Spec` section 2), beside the grants and
+on neither: it is one number for a turn, whatever tools are elected, and the harness
+alone reads it. Any failure refuses with `BoundaryUnverified`, nothing is repaired, and
+nothing is built, per charter section 2. **The model binding's artifact is checked for
+presence and never resolved here.** An empty member refuses `ConfigInvalid` naming
+`spu-instruction.decoder.model-binding.artifact`, the omission being the declaration's,
+and whether the named artifact resolves is the SPU's at admission under the agent's
+identity, per `weaver-spu-Spec` section 3: a look from here runs as root and cannot see
+a directory the agent uid is denied, so `ArtifactUnresolvable` is never this crate's
+refusal and the walk raises it at no site. `check-model`'s read as root, the one
 override of that rule, refuses with its own `ModelUnread` (below, the model's check at
 pairing). **A declared adapter's artifact is checked the same way** (weaver-spu adapter
 binding amendment ADP-1): an empty member refuses `ConfigInvalid` naming
@@ -2094,7 +2117,8 @@ Then, in order:
    (`weaver-types-Spec` section 2.1) refuse `SchemaRefused` naming the member the parse
    names. Then a frame asking for `routes` refuses a schema that declares none,
    `SchemaRefused` naming `routes`, and a named query that hides the `origin` of a table
-   taking appends refuses `SchemaRefused` naming `grammar` with `query.<n>` (below).
+   taking appends or rules refuses `SchemaRefused` naming `grammar` with `query.<n>`
+   (below).
    **The lay judges the file under the grammar and proves no named query**: this
    crate links no engine, so a query is proved only by the state member at its open
    (`weaver-state-Spec` section 3). A laid file whose query does not prove refuses the
@@ -2294,12 +2318,12 @@ count, the save point and the entries' digest and count.
   `Seeding` inventory of `install-state` never refuses it, so the old agent's state
   can be read out, but `install-tables` refuses it at both its judgments (above), so
   no tables-form run stands on a schema whose clear would name no table.
-- **`lay-schema` refuses a named query that reads a table a named append names and
-  selects no `origin` column**, `SchemaRefused` naming `grammar` with `field`
-  `query.<n>`, the query's place, on the planning seat's answer of 2026-12-17
-  (`state-management-spec-15` VB-APPEND). **The member's proof at open is the final
-  judge** (`weaver-state-Spec` section 3): it asks the engine which table and column
-  each result column comes from. Admin links no engine, since it runs as root and
+- **`lay-schema` refuses a named query that reads a table a named append or a
+  `[[rule]]` names and selects no `origin` column**, `SchemaRefused` naming
+  `grammar` with `field` `query.<n>`, the query's place, on the planning seat's answer
+  of 2026-12-17 (`state-management-spec-15` VB-APPEND). **The member's proof at open is
+  the final judge** (`weaver-state-Spec` section 3): it asks the engine which table and
+  column each result column comes from. Admin links no engine, since it runs as root and
   parses a producer's text, so its judgment is a reading of the statement's text, and
   a schema whose query the reading admits and the proof refuses lays, then refuses its
   first load, and is never replaced. So the reading leans to refusal. It reads a table
@@ -5587,7 +5611,12 @@ it was asked for as `loop`, a `remove-loop`'s the loop it was asked for as `loop
 where it removed one, the removed wire file's sha256 and byte count, a `gate-adopt`'s
 the sha256 of the config it laid, and a `lay-schema`'s the sha256 and the byte count it
 laid or found laid, the frame's `version` and `origin`, and which of the file and the
-declaration's `[state-schema]` it wrote (section 4, the schema, laid). A loop's install
+declaration's `[state-schema]` it wrote (section 4, the schema, laid). **A `validate`'s
+line names the tool text it printed by sha256 and byte count and never holds it**: the
+outcome reads `{"kind":"validated","tool_text_sha256":"...","tool_text_bytes":N}`. The
+verb is asked often and prints the same text each time, and a line that grew with the
+text would near the 8 KiB past which the service sends no line whole
+(`weaver-admin-operator-contract` section 8.6). A loop's install
 changes nothing in a running agent, and the loop reaches the trace at the next load, as
 the `load` event's composer and its `loops` (`weaver-trace-Spec` section 3). **A refusal
 before the agent's root is admitted has no `admin.log` to reach**: a malformed name or
@@ -6793,20 +6822,19 @@ Each names what settles it, and none is this Spec's to settle alone.
   two by agent, verb and time. **Settled by:** the operator's ruling, since carrying the
   service's run into the root program is a caller-chosen input to root, whatever its
   path.
-- **The two values the argument vector does not carry.** Section 6's vector carries the
+- **The value the argument vector does not carry.** Section 6's vector carries the
   socket path, the two placed organ binaries, the SPU's the agent's own, the
   gate's socket in its door, the headroom where the root names it, the derived classify binary where one
   stands, and the derived launcher and grant file where the enter carries a loop, and
-  the worker's remaining two
-  inputs are named here rather than routed, because routing either now would carry a
-  value nothing reads. The assembled prompt's identity is one: the agent's declaration
-  holds an identity the SPU makes resident as the session's prefix, the assembled prompt
-  holds a second the loop reads, and whether those are one thing is the assembly
-  question rather than this act's. The tool schemas are the other, the declaration's
-  tool set reaching this crate and going no further while nothing dispatches a tool.
-  **Settled by:** the assembly and distillation act for the first, and the tool workflow
-  that charters dispatch for the second. Until then the worker defaults both, which is
-  why a load stands without either. - **The sandbox's hardening. Settled 2026-10-03**
+  the worker's remaining input is named here rather than routed, because routing it now
+  would carry a value nothing reads: the assembled prompt's identity. The state member
+  holds the identity the SPU makes resident as the session's prefix, the assembled
+  prompt holds a second the loop reads, and whether those are one thing is the assembly
+  question. **Settled by:** the assembly and distillation act. Until then the worker
+  defaults it, which is why a load stands without it. The tool schemas are not such a
+  value: the harness makes them from the enter's grants (`weaver-types-Spec` section
+  2.2).
+- **The sandbox's hardening. Settled 2026-10-03**
   with the agent's departure from systemd (#50): hardening is the operator's to wrap
   around a packaged agent, with systemd, a container or anything else, and is not this
   framework's, per `weaver-admin-PRD` section 7. What the start step itself delivers is

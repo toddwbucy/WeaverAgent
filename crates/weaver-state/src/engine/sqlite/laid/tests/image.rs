@@ -31,6 +31,9 @@ fn event(kind: &str, turn: Option<&str>, sequence: i64, pairs: &[(&str, &str)]) 
             .iter()
             .map(|(key, value)| (key.to_string(), value.to_string()))
             .collect(),
+        carried: Vec::new(),
+        elided: Vec::new(),
+        past_carrying: false,
     }
 }
 

@@ -1564,7 +1564,8 @@ section 6 as amended 2026-08-24. The shell's grant and the runner's ride the rai
 unaltered where the enter carries them. This crate reads the shell's by its presence and
 its `answer_bytes`, and five members of the runner's: `tools` and `clock_max_seconds`,
 from which it keeps the tools the run elects and each one's clock (section 6), and
-`code_bytes`, `file_bytes` and `answer_bytes`, which its schemas state (section 5).
+`code_bytes`, `file_bytes` and `answer_bytes`, which the floor's schemas state
+(`weaver-types-Spec` section 2.2).
 The enter's `turn_tool_seconds` does not ride the raise: it is this crate's to hold a
 turn to (section 6).
 
@@ -2030,7 +2031,10 @@ TF-RECORD). After each serving turn, once the turn's close is authored and sent 
 dialer and before the serve loop takes the next frame, it sends the `filtered` ask of
 `weaver-harness-state-contract` section 2 for the run, and once more in a leave, before
 the leave's `snapshot` ask, so turnless lines are covered too. A `Seeding` run serves no
-turn, so its leave's ask is its one. The ask carries its ordinal in the run, from 1, and
+turn, so its leave's ask is its one. **An agent with no filter rule laid asks nothing**,
+after a turn or in a leave, and writes no `state.filtered` record, on the operator's
+approval of 2026-12-24: the enter's election then has an empty `carried`, which is how
+this crate knows it. The ask carries its ordinal in the run, from 1, and
 `acknowledged`, the highest outcome number this crate has recorded, 0 for none. It
 awaits the answer inside two seconds, as it awaits `query`, so the next frame waits that
 long at most, and drops an answer whose ordinal is not its ask's, a late answer to an
@@ -2040,11 +2044,26 @@ earlier ask. From an answer it authors one turnless `state.filtered`
 number it named, the gap's included, once the recorder accepts that record. An answer
 with nothing new authors nothing. Where no answer comes, or the state seam is dead, it
 authors `state.filtered` with `unanswered` true and keeps `acknowledged`, so nothing the
-member holds is lost. **Where the recorder's tee has detached**, the next
-`state.filtered` carries `tee_lost_at`, the first sequence the tee did not carry, and
-this crate sends no further `filtered` ask in the load, since no later line reaches a
-rule. The ask runs between turns, so no turn waits on a rule, and it reads no table and
-judges no row: the rules are the member's.
+member holds is lost. **A missed `filtered` answer retires nothing**, unlike a missed
+`query` or `append`, since its number tells a late one from the next: the seam settles
+before its next ask as it does after a missed save-point leg (section 6), and a
+`filtered` answer that arrives while any other ask is awaited is dropped and said, and
+the wait goes on inside that ask's own bound. A send that fails, or a line that is
+neither an answer of this ask nor a late one, is the dead peer, as for every ask.
+**Where the recorder's tee has detached**, the next `state.filtered` carries
+`tee_lost_at`, the first sequence the tee did not carry, and this crate sends no further
+`filtered` ask in the load, since no later line reaches a rule. A detachment met as the
+ask's own record crossed the tee is recorded at once, in a `state.filtered` of its own,
+since a leave has no later one. **Every leave asks**, a forced one and a load's rollback
+included, after the gate is lowered and the loop stopped. An unwind that ends service
+with no leave directed asks nothing, and so does a run that stood no tee, where no
+member runs a rule. **A turn that holds a leave leaves its ask to that leave**, which
+comes next and covers the turn's lines: so a silent member costs the leave one wait of
+two seconds, as section 6's sum counts, and the turn's record never blocks a leave over
+a full queue. **In a leave the record waits on room**: where the queue holds only
+the slots `unload` keeps, the leave neither asks nor authors it, as it leaves out its
+other optional records. The ask runs between turns, so no turn waits on a rule, and it
+reads no table and judges no row: the rules are the member's.
 
 ## 5. Prompt assembly's deterministic floor
 
@@ -2084,40 +2103,13 @@ binding carries its grant, the shell's for `sh` and the runner's naming it in `t
 for `run_python` and `write_file`, and nowhere else, in that order. **No model is sent
 one today**: the assembled prompt that holds them reaches the loop's seat, no loop reads
 them there, and the engine sends every generation with its `tool_schemas` empty. A model
-knows its tools only by what the seated system prompt says of them, their bounds
-included. Each is this crate's own text and states the clock its calls are sent with
-(section 6) **and the most bytes of an answer the model is given**, the `answer_bytes`
-of the tool's own grant, with the two that carry output saying that a longer answer
-keeps the start of standard output and the end of standard error (the operator's
-approval of 2026-12-25). **The clock's sentence states the turn's tool time too**: the
-call is killed after its own seconds, or sooner where the turn's, all its calls
-together, run out first. Its own are stated as no more than the turn's, which no call
-can outlast. **A schema names no other tool**, since the other may not be
-elected:
-
-- **`sh`** takes `command`. It describes a POSIX `sh` command line (busybox's ash, no
-  bash arrays or `[[ ]]`) over the build's listed commands, run in the agent's home,
-  with no network.
-- **`run_python`** takes `code`. It describes one program run by CPython 3.10 with the
-  agent's pinned libraries; the answer's members, the two `_dropped` counts among them,
-  whoever dropped the bytes; the working folder kept between calls, which is not on
-  `sys.path`; no network and no other program; and the most the code may hold.
-- **`write_file`** takes `path` and `content`. It describes one UTF-8 text file written
-  whole in the working folder, where the agent's Python programs start; the relative
-  path's grammar, with the runner's three limits on it, 1 to 16 names, each of 1 to 255
-  bytes, and 1024 bytes in all (`weaver-gate-runner-contract` section 2.2); and the most
-  the content may hold.
-
-The arguments are `weaver-gate-Spec` section 8.2's: every one a string, every one
-required, no other named. **The most the code or the content may hold is the smaller of
-two numbers** (the review of 2026-12-24): the declared bound the runner's grant carries,
-`code_bytes` or `file_bytes`, past which the runner refuses; and 60,000 bytes, which one
-message carries beside its envelope and the longest path when the text needs no
-escaping. Escaped text costs more, so both schemas also state that the whole call must
-fit one message of 65,536 bytes (section 6), and what a tab, a line end, a double quote
-and a backslash cost there. A schema is rendered from the run's elected tools, their
-clocks, the turn's tool time and their bounds alone, so the same grants and the same
-time render the same bytes. Where the enter
+knows its tools only by what the seated system prompt says of them. **On the operator's
+ruling of 2026-12-25 that prompt carries the elected tools' text, and admin prints it**
+(`weaver-admin-Spec` section 3, `validate`): sending the schemas from this crate is a
+later act. **The schemas are the floor's text and not this crate's**
+(`weaver-types-Spec` section 2.2, which states what each says): this crate assembles
+`GrantedTools::schemas` of the enter's grants, and admin prints the same function's
+answer from the grants it hands, so the two cannot differ. Where the enter
 carries no grant, the schemas are empty. **The two claims take two instruments and both
 are bought.** Determinism is section 8's perturbation bullet. The order of parts was
 review's by election, a test reading the three parts out of an assembled prompt named as
@@ -2334,8 +2326,9 @@ declaration a running agent loads cannot name those tables (`weaver-types-Spec` 
 validated declaration back to text, each `state-management.tools.<tool>.clock-ms` among
 its lines, into the artifact it publishes. That text records what was declared and
 clocks no call. One value holds a run's elected tools, their clocks, the turn's tool
-time and the bounds their schemas state, and the election, the clock sent and the
-schema's text are each read from it.
+time and the bounds their schemas state, the floor's `GrantedTools` (`weaver-types-Spec`
+section 2.2), and the election, the clock sent and the schema's text are each read from
+it.
 
 **A turn's tool calls share one total, the declaration's `turn-tool-seconds`** (the
 operator's approval of 2026-12-25, `weaver-types-Spec` section 2), 180 seconds by
@@ -3160,14 +3153,16 @@ Where the declaration sets one, a leg past its bound turns the leave forced from
 stands, as a join does, with no `forced_by` and the cause staying the graceful caller's,
 `unload` and `Left` then carrying `forced` true and a missed leg coming down as a forced
 leave's does; with both set, admin's bound is as `weaver-admin-Spec` section 3's leave
-bound states it, from the leave's direction, which precedes this crate's hearing of it. Every other leg is bounded in this crate: the save point's ask and `finished`
-legs and the grants read-back under `ANSWER_BOUND_MS`, its answer leg under
+bound states it, from the leave's direction, which precedes this crate's hearing of it.
+Every other leg is bounded in this crate: the `filtered` ask, the save point's ask and
+`finished` legs and the grants read-back under `ANSWER_BOUND_MS`, its answer leg under
 `SNAPSHOT_ANSWER_BOUND_MS`, and `GateStopped` from a draining gate under the lower bound,
 10 seconds (`LOWER_BOUND_MS`, the operator's ruling of 2026-10-09 on #1, defined once in
 `weaver-types` and read by this crate and the gate), past which an unread delivery is lost
 per `weaver-gate-PRD` section 13.4; these, the trace's drain, the SPU's `Release` and the
-reaps sum inside admin's 150 seconds: the three two-second legs, the 120-second answer leg
-and the 10-second lower take 136 seconds, leaving 14 for the trace's drain, the release
+reaps sum inside admin's 150 seconds: the four two-second legs, the leave's `filtered`
+ask among them (section 4), the 120-second answer leg
+and the 10-second lower take 138 seconds, leaving 12 for the trace's drain, the release
 and the reaps. **Those three share one deadline**, the lower's start plus the leave bound,
 150 seconds (`LEAVE_BOUND_MS`, defined once in `weaver-types` and read by this crate and
 admin), so they get whatever the lower and the legs left (the Planner's ruling of
@@ -3235,10 +3230,11 @@ dropped and said while the wait goes on inside the bound, so a
 member whose every snapshot outruns the bound never leaves the retry one answer behind,
 which a longer bound would not close, the race being one of order and not of time.
 **A snapshot-protocol frame is never another ask's answer**: one that lands past the
-drain while any other ask is awaited, `recall`, `grants`, `shape`, `identity`, `replay`
-or `restored`, is dropped and said and the wait goes on inside that ask's own
-bound, so a late save-point frame never misses the next ask and never retires the seam;
-only a line that is neither the awaited answer nor such a frame misses it. A
+drain while any other ask is awaited, `recall`, `grants`, `shape`, `identity`, `replay`,
+`restored`, `read`, `query` or `filtered`, is dropped and said and the wait goes on
+inside that ask's own bound, so a late save-point frame never misses the next ask and
+never retires the seam. A late `filtered` answer is dropped the same way (section 4).
+Only a line that is neither the awaited answer nor such a frame misses it. A
 late finished answer's file stands in the room unrecorded and is published as recovered
 at the next publication, the leave's at the latest. A missed write, the ask itself unsent, is the dead peer as every send failure is.
 **A save point on demand
@@ -3409,12 +3405,15 @@ by `fstat` before reading it, then its four seals, its count and its sha256 agai
 enter's, and bytes that are not UTF-8, since they ride the opener as one JSON string and
 the schema grammar admin judged them by never passes such bytes; any that fails refuses
 the enter `Malformed` before `load`, as a diagnostic enter naming `schema` does. **It
-reads one thing more, each `[[rule]]`'s `kind`**, by the floor's `parse_schema`, and
-refuses the enter `Malformed` before `load` where a rule names no kind of the trace's
-vocabulary (`weaver-trace-Spec` section 3, `state-management-spec-16` TF-RULE). The
+judges each rule's kind too, as the enter carries it**: the election's `carried` holds
+one entry for each kind a `[[rule]]` names (`weaver-admin-Spec` section 4), and an entry
+that names no kind of the trace's vocabulary refuses the enter `Malformed` before `load`
+(`weaver-trace-Spec` section 3, `state-management-spec-16` TF-RULE). The
 parse already judges the kind against the floor's `TRACE_KINDS`, and this is the
 backstop where the two lists could part: this crate links both, and a test here pins
-`TRACE_KINDS` to the trace's kinds. It parses nothing else in them, and carries the
+`TRACE_KINDS` to the trace's kinds. It parses nothing in the schema's bytes, whose
+grammar sits behind the floor's `config` feature, which this crate does not take
+(section 1), and carries the
 bytes and their sha256 unchanged in the state channel's opener
 (`weaver-harness-state-contract` section 2), under the serving and the `Seeding` binding
 alike, holding no opinion about what it says. `Tee::open` sends that opener blocking,
@@ -4753,26 +4752,28 @@ for the organs whose side is unwritten.
   taken, when a call's time is not added, when the sum outlives its turn or is reset by
   a decode, when the least is moved by a millisecond, and when the two kills share their
   words.
-- The elected schemas alone are assembled, per section 5: none, the shell's, either
-  runner tool's, both, and all three, each with its arguments, and each schema's stated
-  clock is the clock a turn's first call is sent with, beside the turn's tool time.
-  Confirmed by watching a case fail when
-  the assembly ignores the grant, when it holds both runner schemas on any runner grant,
-  and when a schema's seconds are a constant.
-- The bounds a schema states, per section 5: the declared code and file bounds, each in
-  its own tool's schema, where they are under 60,000 bytes, and 60,000 where they are
-  not; 60,000 bytes of plain text crosses beside the longest path, and the costs stated
-  for escaped characters are the encoder's; and the path's limits are the runner's own
-  constants, read from its source, since no crate links the runner. Confirmed by
-  watching a row fail when a bound is a constant, when the two bounds are exchanged, and
-  when a limit differs from the runner's.
-- The answer's bound, per sections 5 and 6: each schema states its own grant's
-  `answer_bytes`, at two numbers and with the two grants apart; the words set before an
-  outcome's text take at most the floor's 100 bytes and the longest takes them all; and
-  each of this crate's own refusals and kills is at most 1,024 bytes as a JSON string
-  spells it, a name of control characters refused with every tool elected among them.
-  Confirmed by watching a row fail when a schema's number is a constant or the other
-  grant's, when a word is made longer, and when the name is quoted by `echoed` alone.
+- The elected schemas alone are assembled, per section 5, for every set of the three
+  tools, each with its arguments, and they are the floor's text line for line, which is
+  what admin prints. Confirmed by watching a case fail when the assembly ignores the
+  grant, and when it changes a word of a schema. **The next bullet's tests, and those of
+  a schema's clock, the turn's tool time and answer bound, stand in the floor with the
+  text**
+  (`weaver-types-Spec` section 5).
+- The bounds a schema states, per `weaver-types-Spec` section 2.2: the declared code and
+  file bounds, each in its own tool's schema, where they are under 60,000 bytes, and
+  60,000 where they are not; 60,000 bytes of plain text crosses beside the longest path,
+  and the costs stated for escaped characters are the encoder's; and the path's limits
+  are the runner's own constants, read from its source, since no crate links the runner.
+  Confirmed by watching a row fail when a bound is a constant, when the two bounds are
+  exchanged, and when a limit differs from the runner's.
+- The answer's bound, per section 6 and `weaver-types-Spec` section 2.2: each schema
+  states its own grant's `answer_bytes`, at two numbers and with the two grants apart;
+  the words set before an outcome's text take at most the floor's 100 bytes and the
+  longest takes them all; and each of this crate's own refusals and kills is at most
+  1,024 bytes as a JSON string spells it, a name of control characters refused with
+  every tool elected among them. Confirmed by watching a row fail when a schema's number
+  is a constant or the other grant's, when a word is made longer, and when the name is
+  quoted by `echoed` alone.
 - The refusal's quote, per section 6: a long name is cut on a character boundary at 256
   bytes with the cut marked, on the record and in the tool-result turn. Confirmed by
   watching it fail when the name is quoted whole.

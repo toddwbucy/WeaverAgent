@@ -67,7 +67,7 @@
 //!         LifecycleAnswer::GateReady => "gate_ready",
 //!         LifecycleAnswer::GateStopped => "gate_stopped",
 //!         LifecycleAnswer::GateQuiesced => "gate_quiesced",
-//!         LifecycleAnswer::Validated => "validated",
+//!         LifecycleAnswer::Validated { .. } => "validated",
 //!         LifecycleAnswer::InTransition { .. } => "in_transition",
 //!         LifecycleAnswer::State { .. } => "state",
 //!         LifecycleAnswer::LoopInstalled { .. } => "loop_installed",
@@ -144,6 +144,7 @@ pub mod conversation;
 mod identity;
 pub mod laid_loop;
 pub mod state_flow;
+mod tool_text;
 mod wire;
 pub mod write_grammar;
 
@@ -160,10 +161,11 @@ pub use config::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, FIXED_TABLES,
     FixedColumn, FixedTable, LOOPS_LAID, MAX_DECODES, MAX_DECODES_DEFAULT, NamedAppend, NamedQuery,
     ParameterType, PartSpelling, QueryParameter, RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES,
-    SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND,
-    SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SEARCH_RESERVED_NAMES,
-    SEARCH_SHADOW_SUFFIXES, SchemaFile, SearchTokenizer, StateSchema, TableKey, TablePart,
-    TableSearch, approved_at_admitted, approved_by_admitted, fixed_table, is_identifier,
+    RULE_MATCH_BOUND, RuleCondition, RuleCopy, RuleValue, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND,
+    SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_RULE_BOUND,
+    SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND, SEARCH_RESERVED_NAMES, SEARCH_SHADOW_SUFFIXES,
+    SchemaFile, SearchTokenizer, StateSchema, TRACE_KINDS, TableKey, TablePart, TableSearch,
+    TraceRule, approved_at_admitted, approved_by_admitted, fixed_table, is_identifier,
     loop_name_admitted, origin_admitted, part_spelling, schema_version_admitted, sha256_admitted,
     table_name_admitted, table_part, vocabulary_tables,
 };
@@ -179,6 +181,7 @@ pub use config::{
 pub use identity::{
     AccessRule, Cause, GROUP_ROUTES_BOUND, PeerIdentity, authorized, dialer_groups,
 };
+pub use tool_text::{GrantedTools, SHELL_CLOCK_MS};
 pub use wire::absent_or_null;
 pub use wire::{
     AgentName, AgentState, Branch, CallGrammar, Candidate, Composer, ContextOpened, ConversationAt,

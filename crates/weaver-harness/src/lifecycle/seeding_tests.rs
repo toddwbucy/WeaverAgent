@@ -38,6 +38,7 @@ pub(super) fn seeding_payload(prompt: &str) -> weaver_types::EnterPayload {
         state_election: weaver_types::StateElection {
             all_kinds: true,
             keys: Vec::new(),
+            carried: Vec::new(),
         },
         turn_context: weaver_types::TurnContext::Continuous,
         wires: None,
@@ -215,6 +216,9 @@ pub(super) fn seed_carrying(
                             )
                         }
                     };
+                    echoed.as_str()
+                } else if let Some(answer) = filtered_answer(&line, NOTHING_FILTERED) {
+                    echoed = answer;
                     echoed.as_str()
                 } else if line.starts_with(r#"{"ask":{"grants""#) {
                     r#"{"answer":{"grants":{"surface":[]}}}"#

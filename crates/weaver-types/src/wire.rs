@@ -588,7 +588,15 @@ pub enum LifecycleAnswer {
     GateStopped,
     /// The gate's answer to `Quiesce`, once every frame it admitted is flushed.
     GateQuiesced,
-    Validated,
+    /// **`validate`'s answer**, and with it the text that tells a model of the
+    /// elected tools (`weaver-types-Spec` section 2.2, the operator's ruling of
+    /// 2026-12-25): the exact bytes a system prompt seats, once JSON's escapes
+    /// are undone. Absent where the declaration elects no tool, so that answer
+    /// is the unit answer's bytes.
+    Validated {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        tool_text: Option<String>,
+    },
     /// **An answer, not a state**, per `weaver-types-Spec` section 3.1:
     /// `show` meets another invocation holding the agent's invocation lock,
     /// a load or an unload in flight, and claims no `AgentState`, the

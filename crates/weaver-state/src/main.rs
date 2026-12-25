@@ -380,6 +380,7 @@ fn member_entry(
         unlanded: None,
         schema_refused,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
     };
     let code = serve(lines, preload, preload_socket, &mut custody);
     // **An unacknowledged part does not outlive the member**, per
@@ -492,6 +493,10 @@ struct Custody<'a> {
     /// it reads and drops it, and every `state.append` whose outcome is
     /// recorded replaces it, so at most one stands under every election.
     append: Option<(String, i64, weaver_state::AppendOutcome)>,
+    /// **What the operator's rules did, held until the harness has recorded
+    /// it** (`weaver-state-Spec` section 4): the `filtered` ask answers from
+    /// it and drops what the ask acknowledges.
+    filter: weaver_state::RuleHolding,
 }
 
 /// **Land one distillate, or say it did not land and remember it** (N2):
@@ -515,7 +520,7 @@ fn land_or_note(custody: &mut Custody<'_>, distillate: &weaver_state::Distillate
         use weaver_state::AppendOutcome;
         let outcome = match (named, &landed) {
             (false, _) => Some(AppendOutcome::UnknownAppend),
-            (true, Ok(())) => Some(AppendOutcome::Landed),
+            (true, Ok(_)) => Some(AppendOutcome::Landed),
             (true, Err(weaver_state::CustodyFault::LandingRefused(_))) => {
                 Some(AppendOutcome::LandingRefused)
             }
@@ -526,7 +531,15 @@ fn land_or_note(custody: &mut Custody<'_>, distillate: &weaver_state::Distillate
         }
     }
     let what = match landed {
-        Ok(()) => return,
+        // **The rules' outcomes are held and `through` moves only where the
+        // landing committed**: a line that failed or was refused records
+        // nothing (`state-management-spec-16` TF-RECORD).
+        Ok(landings) => {
+            if let Ok(sequence) = u64::try_from(distillate.sequence) {
+                custody.filter.landed(&distillate.run, sequence, landings);
+            }
+            return;
+        }
         Err(fault @ weaver_state::CustodyFault::LandingFailed(_)) => {
             format!("a distillate failed to land ({fault:?})")
         }
@@ -950,6 +963,18 @@ fn answer_frame(
                 serde_json::json!({"answer": {"append": answer}}).to_string(),
             ))
         }
+        // **What the rules landed and refused**, dropped only as the ask
+        // acknowledges it: answered against the lines the stream carried
+        // before it, parking never.
+        Ask::Filtered {
+            run,
+            ordinal,
+            acknowledged,
+        } => Ok(one_line(custody.filter.answer(
+            run,
+            *ordinal,
+            *acknowledged,
+        ))),
         // **A named query's answer**, per `weaver-state-Spec` section 4:
         // answered against the holdings the stream carried before it, parking
         // never, its clock started at the member's read of the ask. An
@@ -984,8 +1009,8 @@ fn answer_frame(
 /// **An answer is one line**: the harness reads the seam by lines, so a frame
 /// that does not end in its line feed is never read, the wait runs out and
 /// the leg retires (`weaver-harness-state-contract` section 2). The shape,
-/// read and other renderers end their own frames; the `append`, `tables` and
-/// `query` arms end theirs here.
+/// read and other renderers end their own frames; the `append`, `filtered`,
+/// `tables` and `query` arms end theirs here.
 fn one_line(mut frame: String) -> String {
     frame.push('\n');
     frame
@@ -1358,6 +1383,9 @@ fn stand_laid_schema(store: &mut dyn Store, laid: &LaidSchema) -> Result<(), Lai
                 }
                 weaver_state::SchemaRefusal::Append { name, fault } => {
                     format!("append {name}: {fault}")
+                }
+                weaver_state::SchemaRefusal::Rule { name, fault } => {
+                    format!("rule {name}: {fault}")
                 }
                 weaver_state::SchemaRefusal::Store { fault } => fault.clone(),
             };

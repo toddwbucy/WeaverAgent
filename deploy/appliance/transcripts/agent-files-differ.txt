@@ -1,0 +1,61 @@
+## agent-files-differ
+## On a paired machine, a file create-agent.sh sources differs from the appliance's record.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, is running.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+== The agent ==
+Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
+Weaver Web confirmed the agent's setup.
+
+The agent's programs are not as this appliance was made, so setup does not run them.
+Each file is named in /var/lib/weaver-setup/files.log. Make this machine again from the appliance file.
+
+## The walk again, after the agent was made: weaver-admin differs from the appliance's record.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, is running.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+== The agent ==
+Setup made the agent first before, and stopped before its last step. Setup goes on from there.
+Setup leaves the management link as it is, so the model's move that Confirm started goes on.
+The agent's grants show in Weaver Web at the link's next hello, or when you press "Read the grants again" there.
+Weaver Web refuses that press while the model moves, so press it once the move is done.
+
+The agent's programs are not as this appliance was made, so setup does not run them.
+Each file is named in /var/lib/weaver-setup/files.log. Make this machine again from the appliance file.
+
+## The walk again: the appliance's record of its files is cut short.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, is running.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+== The agent ==
+Setup made the agent first before, and stopped before its last step. Setup goes on from there.
+Setup leaves the management link as it is, so the model's move that Confirm started goes on.
+The agent's grants show in Weaver Web at the link's next hello, or when you press "Read the grants again" there.
+Weaver Web refuses that press while the model moves, so press it once the move is done.
+
+This appliance's record of its files, /etc/weaver-appliance/MANIFEST, is missing or damaged, so setup cannot check the agent's programs.
+Make this machine again from the appliance file.

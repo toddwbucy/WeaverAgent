@@ -306,6 +306,7 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
     };
     let finished = |dir: &std::path::Path| {
         std::fs::read_dir(dir)
@@ -359,7 +360,10 @@ impl weaver_state::Store for RefusingLand {
     fn index_election(&mut self, e: &Election) -> Result<(), weaver_state::CustodyFault> {
         self.0.index_election(e)
     }
-    fn land(&mut self, _: &weaver_state::Distillate) -> Result<(), weaver_state::CustodyFault> {
+    fn land(
+        &mut self,
+        _: &weaver_state::Distillate,
+    ) -> Result<Vec<weaver_state::RuleLanding>, weaver_state::CustodyFault> {
         Err((self.1)())
     }
     fn is_table_part(&self, d: &weaver_state::Distillate) -> bool {
@@ -478,6 +482,7 @@ fn a_landing_the_schema_refuses_poisons_nothing() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
     };
     let (mut ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
     let mut reader = LineReader::new(&mut ours);
@@ -530,6 +535,7 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
     };
     answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect("before any failed landing the snapshot answers");
@@ -584,6 +590,7 @@ fn a_part_refused_at_landing_refuses_every_later_snapshot() {
     let naming_nothing = weaver_trace::Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     let installed = |sequence: u32, key: &str, value: &str| {
         let line = format!(
@@ -608,6 +615,7 @@ fn a_part_refused_at_landing_refuses_every_later_snapshot() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
     };
     land_or_note(
         &mut custody,
@@ -674,6 +682,7 @@ fn a_snapshot_past_the_bound_answers_nothing_and_leaves_no_part() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
     };
     let answered = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect("at the standing bound the snapshot answers");
@@ -722,6 +731,7 @@ fn a_snapshot_under_a_refused_schema_answers_nothing() {
         unlanded: None,
         schema_refused: Some("query-refused: wipe".into()),
         append: None,
+        filter: weaver_state::RuleHolding::default(),
     };
     let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect_err("under a refused schema the snapshot answers nothing");
@@ -772,6 +782,9 @@ fn a_save_point_under_another_search_index_is_refused() {
                         r#"[{"id":1,"title":"os.path","body":"Join path components."}]"#.into(),
                     ),
                 ],
+                carried: Vec::new(),
+                elided: Vec::new(),
+                past_carrying: false,
             })
             .expect("the row lands");
         store
@@ -830,6 +843,9 @@ fn a_save_point_whose_index_disagrees_is_refused() {
             kind: "state.write".into(),
             sequence: 1,
             pairs: vec![("key".into(), r#""docs""#.into())],
+            carried: Vec::new(),
+            elided: Vec::new(),
+            past_carrying: false,
         })
         .expect("lands");
     let image = store.image().expect("serializes");
@@ -884,6 +900,9 @@ fn a_snapshot_over_a_run_past_the_bound_answers_nothing() {
     let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
     store
         .land(&weaver_state::Distillate {
+            carried: Vec::new(),
+            elided: Vec::new(),
+            past_carrying: false,
             session: "s-1".into(),
             run: "r".repeat(129),
             turn: None,
@@ -903,6 +922,7 @@ fn a_snapshot_over_a_run_past_the_bound_answers_nothing() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
     };
     let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect_err("a run past 128 bytes answers nothing");
@@ -975,6 +995,7 @@ fn the_opener_round_trips_across_the_seam() {
             kind: "turn.closed".into(),
             paths: vec!["close".into(), "request.sampling".into()],
         }],
+        carried: Vec::new(),
     };
     let opener = weaver_trace::opener("s-1", &sent, None);
     let received = parse_election(opener.trim_end()).expect("the opener parses");
@@ -1078,6 +1099,7 @@ fn a_distillate_crosses_from_tee_to_row() {
             kind: "turn.closed".into(),
             paths: vec!["close".into()],
         }],
+        carried: Vec::new(),
     };
     let frame = weaver_trace::distill(line, &election).expect("distills");
     let distillate = parse_distillate(frame.trim_end()).expect("parses");
@@ -1118,6 +1140,7 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
     let naming_nothing = weaver_trace::Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     let written = |sequence: u32, value: &str| {
         let line = format!(
@@ -1145,6 +1168,7 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
     };
     let read = |custody: &mut Custody<'_>, key: &str| {
         answer_frame(&Ask::Read { key: key.into() }, custody).expect("answers")
@@ -1253,8 +1277,12 @@ fn an_appends_outcome_is_held_for_its_ask_and_read_once() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
     };
     let append = |sequence: i64, name: &str, values: &str| weaver_state::Distillate {
+        carried: Vec::new(),
+        elided: Vec::new(),
+        past_carrying: false,
         session: "s-1".into(),
         run: "r-1".into(),
         turn: Some("t-1".into()),
@@ -1378,6 +1406,7 @@ fn a_query_answer_carries_its_mark_beside_the_value() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
     };
     let ask = |custody: &mut Custody<'_>, name: &str| {
         one_line_of(
@@ -1406,6 +1435,9 @@ fn a_query_answer_carries_its_mark_beside_the_value() {
     land_or_note(
         &mut custody,
         &weaver_state::Distillate {
+            carried: Vec::new(),
+            elided: Vec::new(),
+            past_carrying: false,
             session: "s-1".into(),
             run: "r-1".into(),
             turn: Some("t-1".into()),
@@ -1471,6 +1503,7 @@ fn an_engine_refusal_answers_on_the_seam_and_a_full_answer_is_one_line() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
     };
     let query = |custody: &mut Custody<'_>, name: &str, params| {
         answer_frame(
@@ -1515,4 +1548,159 @@ fn an_engine_refusal_answers_on_the_seam_and_a_full_answer_is_one_line() {
         "{}",
         &full[full.len() - 60..]
     );
+}
+
+/// A store under one rule `seen`, copying a `tool.call.completed`'s member `v` into an
+/// integer column.
+#[cfg(feature = "sqlite")]
+fn one_rule_store() -> weaver_state::engine::sqlite::Sqlite {
+    let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+    let schema = weaver_types::parse_schema(
+        concat!(
+            "[[table]]\nname = \"seen\"\nkey = \"id\"\n",
+            "[[table.column]]\nname = \"id\"\ntype = \"integer\"\nrequired = true\n",
+            "[[table.column]]\nname = \"event_run\"\ntype = \"text\"\nrequired = true\n",
+            "[[table.column]]\nname = \"event_sequence\"\ntype = \"text\"\nrequired = true\n",
+            "[[table.column]]\nname = \"origin\"\ntype = \"text\"\nrequired = true\n",
+            "[[table.column]]\nname = \"v\"\ntype = \"integer\"\nrequired = true\n",
+            "[[rule]]\nname = \"seen\"\nkind = \"tool.call.completed\"\ntable = \"seen\"\n",
+            "copy = [{ column = \"v\", path = \"v\" }]\n",
+        )
+        .as_bytes(),
+    )
+    .expect("parses");
+    weaver_state::Store::stand_schema(&mut store, &schema).expect("stands");
+    store
+}
+
+/// A distillate's frame as the tee sends it, `v` carried for the rule.
+#[cfg(feature = "sqlite")]
+fn tool_frame(sequence: u64, v: &str) -> String {
+    format!(
+        concat!(
+            r#"{{"envelope":{{"session":"s-1","run":"r-1","kind":"tool.call.completed","sequence":"{}"}},"#,
+            r#""pairs":{{}},"carried":{{"v":{}}}}}"#,
+            "\n"
+        ),
+        sequence, v
+    )
+}
+
+/// **A `filtered` ask is answered against the lines carried before it on the
+/// stream and none after it** (`state-management-spec-16` TF-RECORD), one line
+/// each, through the member's own drain: an ask between two distillates names
+/// the first line's outcome alone, a refusal poisons no save point, the same
+/// acknowledgement repeats what is held, and the one after drops it.
+///
+/// Perturbations: answer the asks before the lines are landed, and the first
+/// answer holds nothing; drop an outcome as it is answered; end the arm
+/// without its line feed.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_filtered_ask_is_answered_against_the_lines_before_it() {
+    use std::io::Read;
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "weaver-state-filtered-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let mut store = one_rule_store();
+    let mut custody = Custody {
+        store: &mut store,
+        room: &room,
+        session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
+        restored: weaver_state::Restored::Empty,
+        pending: None,
+        save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+        unlanded: None,
+        schema_refused: None,
+        append: None,
+        filter: weaver_state::RuleHolding::default(),
+    };
+    let ask = |ordinal: u64, acknowledged: u64| {
+        format!(
+            "{{\"ask\":\"filtered\",\"run\":\"r-1\",\"ordinal\":{ordinal},\"acknowledged\":{acknowledged}}}\n"
+        )
+    };
+    let (mut ours, mut theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
+    let mut reader = LineReader::new(&mut ours);
+    reader.buffer = [
+        ask(1, 0),
+        tool_frame(4, "7"),
+        ask(2, 0),
+        tool_frame(6, "\"seven\""),
+        ask(3, 0),
+        ask(4, 1),
+    ]
+    .concat()
+    .into_bytes();
+    // A door that stands unsealed parks a replay, and never this ask.
+    let mut parking = ReplayParking::new(true);
+    assert!(drain_harness_lines(&mut reader, &mut custody, &mut parking).is_none());
+    assert!(parking.parked.is_empty());
+    assert!(custody.unlanded.is_none(), "a refused row is no fault");
+    drop(reader);
+    drop(ours);
+    let mut answers = String::new();
+    theirs.read_to_string(&mut answers).expect("reads");
+    let first = r#"{"n":1,"sequence":4,"rule":"seen","row":1}"#;
+    let second = r#"{"n":2,"sequence":6,"rule":"seen","refused":"type-mismatch"}"#;
+    let expected = [
+        r#"{"answer":{"filtered":{"ordinal":1,"outcomes":[]}}}"#.to_string(),
+        format!(r#"{{"answer":{{"filtered":{{"ordinal":2,"through":4,"outcomes":[{first}]}}}}}}"#),
+        format!(
+            r#"{{"answer":{{"filtered":{{"ordinal":3,"through":6,"outcomes":[{first},{second}]}}}}}}"#
+        ),
+        format!(r#"{{"answer":{{"filtered":{{"ordinal":4,"through":6,"outcomes":[{second}]}}}}}}"#),
+    ];
+    assert_eq!(answers.lines().collect::<Vec<_>>(), expected);
+    assert!(answers.ends_with('\n'));
+}
+
+/// **A landing that failed or was refused records no outcome and does not move
+/// `through`** (`state-management-spec-16` TF-RECORD): the line before it stays
+/// the highest the member says it landed.
+///
+/// Perturbation: record the line whatever its landing did, and `through` is 5.
+#[cfg(feature = "sqlite")]
+#[test]
+fn through_does_not_move_past_a_line_not_landed() {
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "weaver-state-through-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let faults: [fn() -> weaver_state::CustodyFault; 2] = [
+        || weaver_state::CustodyFault::LandingFailed("database or disk is full".into()),
+        || weaver_state::CustodyFault::LandingRefused("CHECK constraint failed".into()),
+    ];
+    for fault in faults {
+        let mut filter = weaver_state::RuleHolding::default();
+        filter.landed("r-1", 4, Vec::new());
+        let mut store = RefusingLand(one_rule_store(), fault, None);
+        let mut custody = Custody {
+            store: &mut store,
+            room: &room,
+            session: "s-1",
+            schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
+            restored: weaver_state::Restored::Empty,
+            pending: None,
+            save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+            unlanded: None,
+            schema_refused: None,
+            append: None,
+            filter,
+        };
+        let line = weaver_state::parse_distillate(&tool_frame(5, "7")).expect("parses");
+        land_or_note(&mut custody, &line);
+        assert_eq!(
+            custody.filter.answer("r-1", 1, 0),
+            r#"{"answer":{"filtered":{"ordinal":1,"through":4,"outcomes":[]}}}"#
+        );
+    }
 }

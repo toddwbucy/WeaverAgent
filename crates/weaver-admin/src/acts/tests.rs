@@ -76,9 +76,12 @@ fn an_act_queues_its_record_beside_its_final_line() {
     let answered = crate::dispatch_with_plan(
         &config,
         surface::Request::PlanUpdate(agent.clone()),
-        |_, _| Ok(weaver_types::LifecycleAnswer::Validated),
+        |_, _| Ok(weaver_types::LifecycleAnswer::Validated { tool_text: None }),
     );
-    assert_eq!(answered, Ok(weaver_types::LifecycleAnswer::Validated));
+    assert_eq!(
+        answered,
+        Ok(weaver_types::LifecycleAnswer::Validated { tool_text: None })
+    );
     let refused =
         crate::dispatch_with_plan(&config, surface::Request::PlanUpdate(agent), |_, _| {
             Err(LifecycleRefusal::Malformed)
@@ -201,11 +204,11 @@ fn a_refused_queue_names_unqueued_and_changes_no_answer() {
         let answered = crate::dispatch_with_plan(
             &config,
             surface::Request::PlanUpdate(AgentName("alpha".into())),
-            |_, _| Ok(weaver_types::LifecycleAnswer::Validated),
+            |_, _| Ok(weaver_types::LifecycleAnswer::Validated { tool_text: None }),
         );
         assert_eq!(
             answered,
-            Ok(weaver_types::LifecycleAnswer::Validated),
+            Ok(weaver_types::LifecycleAnswer::Validated { tool_text: None }),
             "{plant}"
         );
         let line = log_lines(&config).pop().expect("the final line");
