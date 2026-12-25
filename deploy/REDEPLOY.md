@@ -876,6 +876,11 @@ thing the next box will hit first.
   OpenSSL lookup on, which the build step refuses (section 3, step 4).
 - The bulk store is local, and exported to the development laptop. Name the archive path on the
   hypervisor side.
+- **`store/` in the records of `docs/project/` is the root of the bulk store on the
+  machine at hand, not a relative path.** So `store/weaver-testing/x` is
+  `weaver-testing/x` under the folder where that machine mounts the store. To find the
+  folder, list the mounts with `findmnt` and take the one whose root holds
+  `weaver-testing/`. It differs from machine to machine, so the records do not name it.
 - `~/.cargo/config.toml` may carry a `CUDARC_CUDA_VERSION` override. Remove it
   (handoff of 2026-09-29, step 2).
 - Its recorded runs used the `e69916a` stack and its CUDA user-space libraries. The
