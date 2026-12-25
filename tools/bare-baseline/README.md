@@ -71,7 +71,8 @@ sudo -n -u weaver-gatecon python3 -I - send <agent> --prompts <prompts.jsonl> \
   below says what such tasks cost a reader.
 - A text with no UTF-8 form, a lone surrogate from a JSON escape, refuses with status 2
   before anything is sent. The texts of every share are compared, so one in another
-  share's task refuses this one too.
+  share's task refuses this one too. A `too_long` task's text is never sent and not
+  read for this, so it refuses nothing.
 - A task that two done lines name, in one file or in two, is not sent, and is named in a
   warning on standard error: `merge` refuses a task named twice.
 - `--bound SECONDS`: a turn that does not answer in time stops the run with status 3,

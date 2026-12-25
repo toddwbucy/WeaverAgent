@@ -449,7 +449,7 @@ def send(args):
     tasks = tasks_of(read_lines(named["prompts"]), config)
     mine = [task for index, task in enumerate(tasks) if index % every == first]
     named_tasks = {task["task_id"]: task for task in tasks}
-    # Each done task, and whether its text was sent.
+    # Each done task, and whether any of its lines says its text was sent.
     done = {}
     undigested = 0
     for path in named.get("done", []):
@@ -472,7 +472,7 @@ def send(args):
             if task in done:
                 print("send: warning: %s names %s, which a done line named before: merge "
                       "refuses a task named twice" % (path, task), file=sys.stderr)
-            done[task] = line.get("reason") != "too_long"
+            done[task] = done.get(task, False) or line.get("reason") != "too_long"
     # Over every share's tasks, the done ones among them, so a resume names a group that an
     # earlier send began.
     alike = same_texts([task for task in tasks

@@ -379,6 +379,28 @@ class Driver(unittest.TestCase):
         self.assertEqual((status, len(lines)), (0, 1), said)
         self.assertEqual(self.same_text_warnings(said), ["send: warning: T/0 and T/1"])
 
+    def test_a_task_that_any_done_line_says_was_sent_is_in_the_same_text_warning(self):
+        # One line says T/1 was sent and one that it was not, in either order of the files.
+        prompts = self.prompts([task(1, 0, content="same"), task(1, 1, content="same", n_prompt=9000)])
+        files = []
+        for name, line in (("sent", card_line(1)), ("unsent", card_line(1, reason="too_long"))):
+            files.append(os.path.join(self.dir, "done.%s.jsonl" % name))
+            with open(files[-1], "w", encoding="utf-8") as f:
+                f.write(json.dumps(line) + "\n")
+        self.stub()
+        for order in (files, files[::-1], files[1:] * 2):
+            status, lines, said = self.send(prompts, "--done", order[0], "--done", order[1])
+            self.assertEqual((status, [line["task_id"] for line in lines]), (0, ["T/0"]), said)
+            self.assertEqual(self.same_text_warnings(said),
+                             ["send: warning: T/0 and T/1"] if files[0] in order else [], order)
+
+    def test_a_too_long_task_with_no_utf8_form_refuses_nothing(self):
+        prompts = self.prompts([task(1, 0), task(1, 1, content="ab\ud83d", n_prompt=9000)])
+        self.stub()
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, [(l["task_id"], l["reason"]) for l in lines]),
+                         (0, [("T/0", None), ("T/1", "too_long")]), said)
+
     def test_a_text_with_no_utf8_form_refuses_before_any_send(self):
         prompts = self.prompts([task(1, 0), task(1, 1, content="ab\ud83d")])
         self.stub()
