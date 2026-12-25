@@ -14909,8 +14909,8 @@ class RunnerTreeTests(unittest.TestCase):
     def elf(self, needed=(), runpath=None, interp=None, rpath=None, soname=None, machine=None):
         """A minimal 64-bit little-endian ELF file: one PT_LOAD over the whole
         file, PT_INTERP where given, and PT_DYNAMIC with DT_NEEDED, DT_SONAME,
-        DT_RPATH, DT_RUNPATH and DT_STRTAB; of the interpreter's machine
-        unless MACHINE is given."""
+        DT_RPATH, DT_RUNPATH and DT_STRTAB, a path tag given as a tuple once for
+        each text; of the interpreter's machine unless MACHINE is given."""
         import struct
         strings, dyn = b"\0", []
 
@@ -14922,8 +14922,8 @@ class RunnerTreeTests(unittest.TestCase):
         for name in needed:
             dyn.append((1, string(name)))
         for tag, text in ((14, soname), (15, rpath), (29, runpath)):
-            if text:
-                dyn.append((tag, string(text)))
+            for one in (text,) if isinstance(text, str) else text or ():
+                dyn.append((tag, string(one)))
         interp_at = string(interp) if interp else None
         phnum = 3 if interp else 2
         strtab_at = 64 + phnum * 56
@@ -14989,7 +14989,7 @@ class RunnerTreeTests(unittest.TestCase):
         for name in ("weaver-runner-python.manifest", "weaver-runner-python.closure"):
             self.assertEqual(stat.S_IMODE((lib / name).stat().st_mode), 0o644, name)
         closure = (lib / "weaver-runner-python.closure").read_text()
-        self.assertEqual(closure, self.rt.compute_closure(str(tree), (str(tree),)))
+        self.assertEqual(closure, self.rt.compute_closure(str(tree), str(tree)))
         self.assertIn(f"exec\t{os.path.realpath(self.interp)}\n", closure)
         self.assertTrue(closure.startswith("# weaver runner closure 1\n"))
         self.assertEqual([line.split()[1] for line in self.said], ["1:", "2:", "3:", "4:", "5:", "6:", "7:"])
@@ -15157,17 +15157,17 @@ class RunnerTreeTests(unittest.TestCase):
         final = "/opt/weaver/lib/weaver-runner-python"
         (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libin.so.1"], runpath="$ORIGIN/../lib", interp=self.interp))
         (staged / "lib" / "libin.so.1").write_bytes(self.elf(needed=["libc.so.6"]))
-        closure = self.rt.compute_closure(str(staged), (final,))
+        closure = self.rt.compute_closure(str(staged), final)
         libc = os.path.realpath(self.rt.loader_cache(self.rt.Elf(self.python).machine)["libc.so.6"][0])
         self.assertIn(f"read\t{libc}\n", closure)
         self.assertIn(f"exec\t{os.path.realpath(self.interp)}\n", closure)
         self.assertNotIn("libin", closure)
         # An absolute RUNPATH naming the placed tree is read in the staged one.
         (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libin.so.1"], runpath=final + "/lib", interp=self.interp))
-        self.assertEqual(self.rt.compute_closure(str(staged), (final,)), closure)
+        self.assertEqual(self.rt.compute_closure(str(staged), final), closure)
         (staged / "lib" / "libin.so.1").write_bytes(self.elf(needed=["libnot-on-this-box.so.9"]))
         with self.assertRaises(self.rt.Refused) as caught:
-            self.rt.compute_closure(str(staged), (final,))
+            self.rt.compute_closure(str(staged), final)
         self.assertIn("lib/libin.so.1 needs libnot-on-this-box.so.9, which does not resolve on this box", str(caught.exception))
         # The runner's own closure grammar takes what is written.
         self.assertTrue(closure.endswith("\n"))
@@ -15201,15 +15201,14 @@ class RunnerTreeTests(unittest.TestCase):
                 (staged / "lib" / "libA.so.1").write_bytes(self.elf(needed=["libB.so.1"], soname="libA.so.1"))
                 (staged / "lib" / "libB.so.1").write_bytes(self.elf(needed=["libc.so.6"], soname="libB.so.1"))
                 (staged / "lib" / "python3.10" / "ext.so").write_bytes(self.elf(needed=["libA.so.1"]))
-                closure = self.rt.compute_closure(str(staged), (final,))
+                closure = self.rt.compute_closure(str(staged), final)
                 self.assertNotIn("libA", closure)
                 self.assertNotIn("libB", closure)
                 self.assertIn("libc.so.6", closure)
                 shutil.rmtree(staged)
         # A chain two loaders deep: libA's RPATH finds libD for libC, which
-        # names no path, so libC walked alone as a dlopen finds libD only as
-        # the interpreter's load set holds it, which the tree's libraries
-        # walked inside that set make true.
+        # names no path. Each is in the interpreter's load set, so none is
+        # walked alone.
         staged = self.staged_tree()
         (staged / "lib" / "sub").mkdir()
         (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libA.so.1"], interp=self.interp,
@@ -15217,9 +15216,465 @@ class RunnerTreeTests(unittest.TestCase):
         (staged / "lib" / "libA.so.1").write_bytes(self.elf(needed=["libC.so.1"], rpath="$ORIGIN/sub"))
         (staged / "lib" / "sub" / "libC.so.1").write_bytes(self.elf(needed=["libD.so.1"], soname="libC.so.1"))
         (staged / "lib" / "sub" / "libD.so.1").write_bytes(self.elf(needed=["libc.so.6"], soname="libD.so.1"))
-        closure = self.rt.compute_closure(str(staged), (final,))
+        closure = self.rt.compute_closure(str(staged), final)
         self.assertNotIn("sub/", closure)
         self.assertIn("libc.so.6", closure)
+
+    FINAL = "/opt/weaver/lib/weaver-runner-python"
+
+    def lay(self, files, needed=("libc.so.6",), **interpreter):
+        """A staged tree of FILES, `{path: ELF bytes}`, under an interpreter that
+        needs NEEDED."""
+        shutil.rmtree(self.root / "staged", ignore_errors=True)
+        staged = self.staged_tree()
+        (staged / "bin" / "python3.10").write_bytes(self.elf(needed=needed, interp=self.interp, **interpreter))
+        for path, data in files.items():
+            (staged / path).parent.mkdir(parents=True, exist_ok=True)
+            (staged / path).write_bytes(data)
+        return staged
+
+    def closure_refusal(self, staged, *args, home=FINAL, **kwargs):
+        with self.assertRaises(self.rt.Refused) as caught:
+            self.rt.compute_closure(str(staged), home, *args, **kwargs)
+        return str(caught.exception)
+
+    def test_origin_in_a_needed_name_is_the_needing_files_folder(self):
+        """**A DT_NEEDED name with a slash is a path, its $ORIGIN the needing
+        file's folder** (glibc's dl-load): `$ORIGIN/../lib/NAME` and
+        `${ORIGIN}/...` open the tree's own file, whose own needs are walked;
+        one that is not there refuses, with the name as the file spells it;
+        one spelling in two folders is two files, so the folder that lacks it
+        refuses though the other holds it; and a `..` that leaves the tree
+        leads where the placed tree's would, not where the staged tree's
+        does, an absolute name's too. Perturbations: drop the expansion,
+        expand to the staged folder, leave an absolute name unexpanded, look
+        the loaded names up by the spelling, or read every path in the staged
+        tree, and a case fails."""
+        for spelled in ("$ORIGIN/../lib/libreal.so.1.0", "${ORIGIN}/../lib/libreal.so.1.0"):
+            with self.subTest(spelled=spelled):
+                staged = self.lay({"lib/libstable.so": self.elf(needed=[spelled]),
+                                   "lib/libreal.so.1.0": self.elf(needed=["libz.so.9"])})
+                host = self.root / "host"
+                host.mkdir(exist_ok=True)
+                (host / "libz.so.9").write_bytes(self.elf())
+                (host / "libc.so.6").write_bytes(self.elf())
+                cache = self.cache([("libz.so.9", str(host / "libz.so.9")), ("libc.so.6", str(host / "libc.so.6"))])
+                closure = self.rt.compute_closure(str(staged), self.FINAL, cache, defaults=())
+                self.assertIn(f"read\t{host}/libz.so.9\n", closure)
+                self.assertNotIn("libreal", closure)
+                (staged / "lib" / "libreal.so.1.0").unlink()
+                self.assertEqual(self.closure_refusal(staged, cache, defaults=()),
+                                 f"lib/libstable.so needs {spelled}, which does not resolve on this box")
+        with self.subTest(case="one spelling in two folders"):
+            needing = self.elf(needed=["$ORIGIN/libside.so"])
+            files = {"lib/a/one.so": needing, "lib/a/libside.so": self.elf(), "lib/b/two.so": needing,
+                     "lib/top.so": self.elf(needed=["one.so", "two.so"], runpath="$ORIGIN/a:$ORIGIN/b")}
+            self.assertEqual(self.closure_refusal(self.lay(files)),
+                             "lib/b/two.so needs $ORIGIN/libside.so, which does not resolve on this box")
+            self.rt.compute_closure(str(self.lay({**files, "lib/b/libside.so": self.elf()})), self.FINAL)
+        with self.subTest(case="a .. that leaves the tree"):
+            place = self.root / "place" / "lib"
+            (place / "extra").mkdir(parents=True)
+            (place / "extra" / "libout.so").write_bytes(self.elf())
+            final = str(place / "weaver-runner-python")
+            for needing in (self.elf(needed=["$ORIGIN/../../extra/libout.so"]),
+                            self.elf(needed=[final + "/../extra/libout.so"]),
+                            self.elf(needed=["libout.so"], runpath="$ORIGIN/../../extra")):
+                staged = self.lay({"lib/mod.so": needing})
+                self.assertIn(f"read\t{place}/extra/libout.so\n", self.rt.compute_closure(str(staged), final))
+
+    def placed(self):
+        """A place for the tree on this box, `(its lib folder, the tree's path)`, a
+        folder of this box holding the marks `libtree.so` and `libout.so`, and a
+        cache of the two."""
+        place, host = self.root / "place" / "lib", self.root / "host"
+        place.mkdir(parents=True)
+        host.mkdir()
+        marks = ("libtree.so", "libout.so")
+        for name in marks:
+            (host / name).write_bytes(self.elf())
+        return place, str(place / "weaver-runner-python"), host, self.cache([(m, str(host / m)) for m in marks])
+
+    def reads(self, staged, home, cache):
+        closure = self.rt.compute_closure(str(staged), home, cache, defaults=())
+        return [row.split("\t")[1] for row in closure.splitlines() if row.startswith("read")]
+
+    def test_a_dotdot_past_a_link_is_the_parent_of_the_folder_it_leads_to(self):
+        """**A path leads where the kernel would lead it once the tree is
+        placed**: a `..` after a link in the tree is the parent of the folder
+        the link leads to, in a slashed name, a search folder, a glibc-hwcaps
+        folder and an entry of the loader's cache alike, so the tree's own file is found and the
+        file outside it that the path's text names is not. So is one after a
+        link of this box, a path that leaves the tree and comes back, and one
+        that comes to the tree by a link of the box or an absolute link of the
+        tree, which reads the staged tree though an older one stands at the
+        place. A path through a missing folder, through a file or past forty
+        links leads nowhere. Perturbations: resolve `..` by the path's text,
+        read a path that comes to the tree by a link as it stands on this box,
+        go on past what is no folder, or count no links, and a case fails."""
+        place, home, host, cache = self.placed()
+        ours, theirs = self.elf(needed=["libtree.so"]), self.elf(needed=["libout.so"])
+        # What each path's text names, or an older tree holds, where the kernel's
+        # reading names another file.
+        for path in (place / "x.so", place / "v/x.so", place / "v/glibc-hwcaps/x86-64-v2/x.so",
+                     host / "y/x.so", host / "lib/x.so", Path(home) / "lib/x.so"):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(theirs)
+        (host / "p" / "q").mkdir(parents=True)
+        (host / "p" / "y").mkdir()
+        (host / "p" / "y" / "x.so").write_bytes(ours)
+        (host / "l").symlink_to("p/q")
+        (host / "t").symlink_to(home + "/bin")
+        tree = [f"{host}/libtree.so"]
+        deep, link = {"sub/a/b/c/keep": b"", "x.so": ours}, {"lib/a": "../sub/a/b/c"}
+        inner, up = {"lib/x.so": ours}, "/a/../../../../x.so"
+        chain = {f"lib/l{n}": f"l{n + 1}" for n in range(40)}
+        cases = [
+            ("a needed name", {**deep, "lib/mod.so": self.elf(needed=["$ORIGIN" + up])}, link, {}, tree),
+            ("an absolute name", {**deep, "lib/mod.so": self.elf(needed=[home + "/lib" + up])}, link, {}, tree),
+            ("a RUNPATH", {**deep, "lib/mod.so": self.elf(needed=["x.so"], runpath="$ORIGIN/a/../../../..")},
+             link, {}, tree),
+            ("an RPATH to a glibc-hwcaps folder",
+             {"sub/a/b/c/keep": b"", "sub/v/glibc-hwcaps/x86-64-v2/x.so": ours,
+              "lib/mod.so": self.elf(needed=["x.so"], rpath="$ORIGIN/a/../../../v")}, link, {}, tree),
+            ("a link of the box", {}, {}, dict(needed=["x.so"], runpath="$ORIGIN/../../../../host/l/../y"),
+             tree + [f"{host}/p/y/x.so"]),
+            ("out and back", inner, {}, dict(needed=["x.so"], runpath="$ORIGIN/../../weaver-runner-python/lib"), tree),
+            ("a link of the box into the tree", inner, {}, dict(needed=["x.so"], runpath=f"{host}/t/../lib"), tree),
+            ("an absolute link of the tree", inner, {"lib/a": home + "/bin"},
+             dict(needed=["$ORIGIN/../lib/a/../lib/x.so"]), tree),
+            ("a missing folder", inner, {}, dict(needed=["$ORIGIN/../nope/../lib/x.so"]), None),
+            ("a file", inner, {}, dict(needed=["$ORIGIN/../lib/x.so/../x.so"]), None),
+            ("a file and a slash", inner, {}, dict(needed=["$ORIGIN/../lib/x.so/"]), None),
+            ("forty links", {"lib/l40": ours}, chain, dict(needed=["$ORIGIN/../lib/l0"]), tree),
+            ("forty-one links", {"lib/l41": ours}, {**chain, "lib/l40": "l41"},
+             dict(needed=["$ORIGIN/../lib/l0"]), None)]
+        for case, files, links, interpreter, wanted in cases:
+            with self.subTest(case=case):
+                staged = self.lay(files, **{"needed": (), **interpreter})
+                for at, target in links.items():
+                    (staged / at).symlink_to(target)
+                if wanted is None:
+                    self.assertEqual(self.closure_refusal(staged, cache, defaults=(), home=home),
+                                     f"bin/python3.10 needs {interpreter['needed'][0]}, which does not resolve on this box")
+                else:
+                    self.assertEqual(self.reads(staged, home, cache), wanted)
+        with self.subTest(case="a cache entry"):
+            entries = [("libtree.so", f"{host}/libtree.so"), ("x.so", f"{host}/t/../lib/x.so")]
+            self.assertEqual(self.reads(self.lay(inner, needed=["x.so"]), home, self.cache(entries)), tree)
+
+    def test_a_dollar_that_begins_no_origin_refuses(self):
+        """**No `$` token but `$ORIGIN` and `${ORIGIN}` passes**, in a needed
+        name, a DT_RPATH or a DT_RUNPATH: `$LIB` and `$PLATFORM`, which the
+        loader expands, so the box's own library is not taken for the tree's;
+        `$ORIGINAL`, `$ORIGIN_1` and `${ORIGIN`, which are no `$ORIGIN` to it;
+        an unknown token; and a bare `$`. The refusal names the file, the tag
+        and the token, though an earlier folder holds the library, though the
+        file's DT_RUNPATH shuts its DT_RPATH out, and in a library of this box
+        too. `$ORIGIN` ends as the loader ends it, at any character that is no
+        letter, digit or underscore. Perturbations: check no token, one tag's
+        alone, pass a token glibc does not know, or match `$ORIGIN` by its
+        letters alone, and a case fails."""
+        place, home, host, cache = self.placed()
+        marked = {"lib/libtree.so": self.elf()}
+
+        def said(tag, text, token, file="lib/mod.so"):
+            return f"{file} holds the token {token} in its {tag} {text}, and the walk expands $ORIGIN alone"
+        for token in ("$LIB", "${LIB}", "$PLATFORM", "${PLATFORM}", "$ORIGINAL", "$ORIGIN_1", "${ORIGIN", "${ORIGINAL}",
+                      "$FOO", "$"):
+            text = f"$ORIGIN/{token}"
+            for tag, module in (("DT_NEEDED", dict(needed=[text + "/libtree.so"])),
+                                ("DT_RPATH", dict(needed=["libtree.so"], rpath="$ORIGIN:" + text)),
+                                ("DT_RUNPATH", dict(needed=["libtree.so"], runpath="$ORIGIN:" + text)),
+                                ("DT_RPATH", dict(needed=["libtree.so"], runpath="$ORIGIN", rpath=text))):
+                with self.subTest(token=token, tag=tag):
+                    staged = self.lay({**marked, "lib/mod.so": self.elf(**module)}, needed=())
+                    text_said = text + "/libtree.so" if tag == "DT_NEEDED" else text
+                    self.assertEqual(self.closure_refusal(staged, cache, defaults=(), home=home),
+                                     said(tag, text_said, token))
+        with self.subTest(case="a library of this box"):
+            (host / "libout.so").write_bytes(self.elf(runpath="/opt/$LIB"))
+            self.assertEqual(self.closure_refusal(self.lay({}, needed=["libout.so"]), cache, defaults=(), home=home),
+                             said("DT_RUNPATH", "/opt/$LIB", "$LIB", f"{host}/libout.so"))
+        with self.subTest(case="where $ORIGIN ends"):
+            staged = self.lay({"lib/pkg/mod.so": self.elf(needed=["x.so", "${ORIGIN}s/y.so"], runpath="$ORIGIN.libs"),
+                               "lib/pkg.libs/x.so": self.elf(needed=["libtree.so"]), "lib/pkgs/y.so": self.elf()}, needed=())
+            self.assertEqual(self.reads(staged, home, cache), [f"{host}/libtree.so"])
+
+    def test_a_relative_path_leads_nowhere(self):
+        """**A relative needed name, and a relative or an empty search folder,
+        offers nothing**, since the loader reads each in the folder the process
+        works in: a file beside the needing one, or beneath the folder the
+        install runs in, is not taken for it, and refuses where nothing else
+        serves. A folder after it still does. Perturbations: read a relative
+        name beside the needing file, or a relative path in the folder the
+        install runs in, and a case lays a closure."""
+        place, home, host, cache = self.placed()
+        beside = {"lib/sub/x.so": self.elf(), "lib/x.so": self.elf(needed=["libtree.so"])}
+        here = os.path.relpath(self.root / "staged" / "lib")
+        for case, module, name in (("a name", dict(needed=["sub/x.so"]), "sub/x.so"),
+                                   ("a name with a dot", dict(needed=["./x.so"]), "./x.so"),
+                                   ("a name found from here", dict(needed=[here + "/x.so"]), here + "/x.so"),
+                                   ("a RUNPATH", dict(needed=["x.so"], runpath=here), "x.so"),
+                                   ("an RPATH", dict(needed=["x.so"], rpath=here), "x.so")):
+            with self.subTest(case=case):
+                staged = self.lay({**beside, "lib/mod.so": self.elf(**module)}, needed=())
+                self.assertEqual(self.closure_refusal(staged, cache, defaults=(), home=home),
+                                 f"lib/mod.so needs {name}, which does not resolve on this box")
+        for path in (here + ":$ORIGIN", ":$ORIGIN", "$ORIGIN:"):
+            with self.subTest(path=path):
+                staged = self.lay({**beside, "lib/mod.so": self.elf(needed=["x.so"], rpath=path)}, needed=())
+                self.assertEqual(self.reads(staged, home, cache), [f"{host}/libtree.so"])
+
+    def test_an_empty_runpath_still_shuts_the_rpath_out(self):
+        """**A DT_RUNPATH shuts out the file's DT_RPATH and its loaders', an
+        empty one too**, and the last of two tags of one kind is the one read,
+        as glibc reads them. Perturbations: take an empty DT_RUNPATH for none,
+        or join two tags, and a case lays a closure."""
+        place, home, host, cache = self.placed()
+        for case, paths in (("its loaders'", dict(runpath="")), ("its own", dict(runpath="", rpath="$ORIGIN")),
+                            ("two RUNPATHs", dict(runpath=("$ORIGIN", "/none"))),
+                            ("two RPATHs", dict(rpath=("$ORIGIN", "/none")))):
+            with self.subTest(case=case):
+                lent = {} if case == "two RPATHs" else {"rpath": "$ORIGIN"}
+                staged = self.lay({"lib/top.so": self.elf(needed=["$ORIGIN/mod.so"], **lent),
+                                   "lib/mod.so": self.elf(needed=["x.so"], **paths), "lib/x.so": self.elf()}, needed=())
+                self.assertEqual(self.closure_refusal(staged, cache, defaults=(), home=home),
+                                 "lib/mod.so needs x.so, which does not resolve on this box")
+
+    def test_a_folders_name_cannot_break_the_refusals_line(self):
+        """**The refusal quotes a file's path as it quotes a needed name**: a
+        library in a folder of this box whose name holds a line break, or a
+        file of the tree whose path holds a space, is written quoted and
+        escaped, beside a miss and beside a token. Perturbation: write the
+        path as it stands, and a case fails."""
+        place, home, host, cache = self.placed()
+        odd = host / "a\nREFUSED b"
+        odd.mkdir()
+        name = f"'{host}/a\\nREFUSED b/libodd.so'"
+        staged = self.lay({"lib/my pkg/mod.so": self.elf(needed=["libgone.so"])}, needed=["libodd.so"], runpath=str(odd))
+        (odd / "libodd.so").write_bytes(self.elf(needed=["libgone.so"]))
+        self.assertEqual(self.closure_refusal(staged, cache, defaults=(), home=home),
+                         f"{name} needs libgone.so; 'lib/my pkg/mod.so' needs libgone.so, which do not resolve on this box")
+        (odd / "libodd.so").write_bytes(self.elf(needed=["$LIB/x.so"]))
+        self.assertEqual(self.closure_refusal(staged, cache, defaults=(), home=home),
+                         f"{name} holds the token $LIB in its DT_NEEDED $LIB/x.so, and the walk expands $ORIGIN alone")
+
+    def test_the_loader_is_followed_as_any_path_is(self):
+        """**The loader the interpreter names is read where the placed tree
+        leads**: one inside the tree refuses, though an older tree stands there
+        with one, and so does a relative path, though it leads to one from the
+        folder the install runs in. Perturbation: read the path as it stands on
+        this box, and a case lays a closure."""
+        place, home, host, cache = self.placed()
+        (Path(home) / "lib").mkdir(parents=True)
+        (Path(home) / "lib" / "ld.so").write_bytes(self.elf())
+        for interp in (home + "/lib/ld.so", os.path.relpath(host / "libout.so")):
+            with self.subTest(interp=interp):
+                staged = self.lay({"lib/ld.so": self.elf()}, needed=())
+                (staged / "bin" / "python3.10").write_bytes(self.elf(interp=interp))
+                self.assertEqual(self.closure_refusal(staged, cache, defaults=(), home=home),
+                                 f"the loader {interp} bin/python3.10 names does not stand outside the tree "
+                                 "as an ELF file of its machine")
+
+    def test_a_vendored_library_is_walked_by_the_modules_that_need_it(self):
+        """**A library is walked from the files that need it, with their
+        chain**: a package's module lends its DT_RPATH to the library it
+        needs, which finds its neighbour by it though it names no path of its
+        own, and what the neighbour needs outside the tree is a row. **A name
+        is never found because a file of the tree bears it**: the same two
+        libraries refuse where the module's path is a DT_RUNPATH, which lends
+        nothing, and where a second module needs the library with no path to
+        its neighbour. Perturbations: walk every file as a dlopen, walk a
+        library with the interpreter alone as its chain, take a name the tree
+        bears as found, or walk a library once whoever needs it, and a case
+        fails."""
+        host = self.root / "host"
+        host.mkdir()
+        for name in ("libc.so.6", "libm.so.9"):
+            (host / name).write_bytes(self.elf())
+        cache = self.cache([(name, str(host / name)) for name in ("libc.so.6", "libm.so.9")])
+        libs = "lib/python3.10/pkg.libs/"
+        files = {libs + "libfortran-0a.so.5": self.elf(needed=["libquad-0b.so.0"], soname="libfortran-0a.so.5"),
+                 libs + "libquad-0b.so.0": self.elf(needed=["libm.so.9"], soname="libquad-0b.so.0"),
+                 "lib/python3.10/pkg/core/mod.so": self.elf(needed=["libfortran-0a.so.5"],
+                                                            rpath="$ORIGIN/../../pkg.libs")}
+        closure = self.rt.compute_closure(str(self.lay(files)), self.FINAL, cache, defaults=())
+        self.assertEqual([r for r in closure.splitlines() if r.startswith("read")],
+                         [f"read\t{host}/libc.so.6", f"read\t{host}/libm.so.9"])
+        refusal = libs + "libfortran-0a.so.5 needs libquad-0b.so.0, which does not resolve on this box"
+        with self.subTest(case="a RUNPATH lends nothing"):
+            runpath = {**files, "lib/python3.10/pkg/core/mod.so": self.elf(needed=["libfortran-0a.so.5"],
+                                                                           runpath="$ORIGIN/../../pkg.libs")}
+            self.assertEqual(self.closure_refusal(self.lay(runpath), cache, defaults=()), refusal)
+        with self.subTest(case="a second module with another chain"):
+            second = {**files, "lib/python3.10/pkg/other.so": self.elf(needed=["libfortran-0a.so.5"],
+                                                                       runpath="$ORIGIN/../pkg.libs")}
+            self.assertEqual(self.closure_refusal(self.lay(second), cache, defaults=()), refusal)
+
+    def test_no_elf_file_of_the_tree_goes_unwalked(self):
+        """**An ELF file no walk reached is walked as a dlopen, whatever needs
+        its name**: two files that need only each other, and a file whose
+        only needer found its name on this box, each refuse for a library that
+        resolves nowhere, and each names the library it needs outside the tree
+        where one is found. Of two files that need each other, the one that
+        cannot stand alone refuses though the other's walk would reach it.
+        Perturbations: skip the files left unwalked, or drop each from the list
+        as another's walk reaches it, and a case fails."""
+        host = self.root / "host"
+        host.mkdir()
+        for name in ("libc.so.6", "libtwin.so.1", "libfar.so.1"):
+            (host / name).write_bytes(self.elf())
+        cache = self.cache([(name, str(host / name)) for name in ("libc.so.6", "libtwin.so.1", "libfar.so.1")])
+
+        def cycle(far):
+            return {"lib/liba.so": self.elf(needed=["libb.so"], runpath="$ORIGIN"),
+                    "lib/libb.so": self.elf(needed=["liba.so", far], runpath="$ORIGIN")}
+
+        def elsewhere(far):
+            # mod.so names no path, so its libtwin.so.1 is this box's and the tree's
+            # is reached by nothing.
+            return {"lib/mod.so": self.elf(needed=["libtwin.so.1"]),
+                    "lib/pkg.libs/libtwin.so.1": self.elf(needed=[far])}
+        for case, files, needing in (("a cycle", cycle, "lib/libb.so"),
+                                     ("found elsewhere", elsewhere, "lib/pkg.libs/libtwin.so.1")):
+            with self.subTest(case=case):
+                closure = self.rt.compute_closure(str(self.lay(files("libfar.so.1"))), self.FINAL, cache, defaults=())
+                self.assertIn(f"read\t{host}/libfar.so.1\n", closure)
+                self.assertEqual(self.closure_refusal(self.lay(files("libnowhere.so.1")), cache, defaults=()),
+                                 f"{needing} needs libnowhere.so.1, which does not resolve on this box")
+        with self.subTest(case="a cycle one of whose files cannot stand alone"):
+            staged = self.lay({"lib/liba.so": self.elf(needed=["libb.so"], rpath="$ORIGIN"),
+                               "lib/libb.so": self.elf(needed=["liba.so"])})
+            self.assertEqual(self.closure_refusal(staged, cache, defaults=()),
+                             "lib/libb.so needs liba.so, which does not resolve on this box")
+
+    def test_the_closure_does_not_hang_on_the_folders_order(self):
+        """**The rows, the misses' line, and which refusal comes first, are one
+        whatever order the folders are read in.** Perturbations: read the
+        files unsorted, or name the misses as the walks met them, and the
+        refusals differ."""
+        from unittest import mock
+        real = os.walk
+
+        def backwards(top):
+            return reversed([(here, dirs, sorted(files, reverse=True)) for here, dirs, files in real(top)])
+        modules = {f"lib/python3.10/{name}.so": self.elf(needed=["libc.so.6"]) for name in ("a", "b", "c")}
+        lacking = {f"lib/python3.10/{name}/mod.so": self.elf(needed=["libnowhere.so.1"]) for name in ("d", "e")}
+        for order in (real, backwards):
+            with self.subTest(order=order.__name__):
+                staged = self.lay(modules)
+                with mock.patch.object(self.rt.os, "walk", order):
+                    closure = self.rt.compute_closure(str(staged), self.FINAL)
+                self.assertEqual(closure, self.rt.compute_closure(str(staged), self.FINAL))
+                staged = self.lay({**modules, **lacking})
+                with mock.patch.object(self.rt.os, "walk", order):
+                    self.assertEqual(self.closure_refusal(staged),
+                                     "lib/python3.10/d/mod.so needs libnowhere.so.1; "
+                                     "lib/python3.10/e/mod.so needs libnowhere.so.1, which do not resolve on this box")
+                staged = self.lay({f"lib/{name}.so": self.elf(machine=40) for name in ("f", "g")})
+                with mock.patch.object(self.rt.os, "walk", order):
+                    self.assertRegex(self.closure_refusal(staged), r"^lib/f\.so is for ELF machine 40")
+
+    def test_one_refusal_names_every_library_that_does_not_resolve(self):
+        """**Every name that does not resolve is named in one refusal of one
+        line**: two misses of one file, one of another, one of the
+        interpreter's own load set and one of a file no walk reached, each pair
+        once though two modules reach the file that misses it, sorted, none cut
+        however many there are, and none where a name resolved. No closure is
+        written. Another refusal, of a file of another machine, still comes
+        alone. Perturbations: stop at the first miss, leave a file's needs at
+        its first miss, name the last pair met alone, name a pair each time it
+        is met, write a name as it stands, or write the closure whatever was
+        missed, and a case fails."""
+        rpath = {"rpath": "$ORIGIN/v.libs"}
+        files = {"lib/liba.so": self.elf(needed=["libgone-loop.so", "libb.so", "libc.so.6"], runpath="$ORIGIN"),
+                 "lib/libb.so": self.elf(needed=["liba.so"], runpath="$ORIGIN"),
+                 "lib/python3.10/one.so": self.elf(needed=["libgone-2.so", "libc.so.6", "libgone-1.so", "libv.so"],
+                                                  **rpath),
+                 "lib/python3.10/two.so": self.elf(needed=["libv.so"], **rpath),
+                 "lib/python3.10/v.libs/libv.so": self.elf(needed=["libgone-1.so"])}
+        pairs = ["bin/python3.10 needs libgone-0.so", "lib/liba.so needs libgone-loop.so",
+                 "lib/python3.10/one.so needs libgone-1.so", "lib/python3.10/one.so needs libgone-2.so",
+                 "lib/python3.10/v.libs/libv.so needs libgone-1.so"]
+        interpreter = ("libgone-0.so", "libc.so.6")
+        self.assertEqual(self.closure_refusal(self.lay(files, interpreter)),
+                         "; ".join(pairs) + ", which do not resolve on this box")
+        with self.subTest(case="many"):
+            many = {f"lib/python3.10/m{n:03}.so": self.elf(needed=[f"libgone-{n:03}.so"]) for n in range(300)}
+            said = self.closure_refusal(self.lay(many))
+            self.assertEqual([said.count(f"m{n:03}.so needs libgone-{n:03}.so") for n in range(300)], [1] * 300)
+            self.assertNotIn("\n", said)
+        with self.subTest(case="a name that could break the line"):
+            for name, shown in (("a\nREFUSED: b", r"'a\nREFUSED: b'"), ("a\x1b[2J", r"'a\x1b[2J'"),
+                                ("a; x needs b", "'a; x needs b'")):
+                self.assertEqual(self.closure_refusal(self.lay({"lib/mod.so": self.elf(needed=[name])})),
+                                 f"lib/mod.so needs {shown}, which does not resolve on this box")
+        with self.subTest(case="another refusal comes alone"):
+            foreign = {**files, "lib/python3.10/z.so": self.elf(machine=40)}
+            self.assertRegex(self.closure_refusal(self.lay(foreign, interpreter)),
+                             r"^lib/python3\.10/z\.so is for ELF machine 40, not the interpreter's \d+$")
+        with self.subTest(case="an install"):
+            entries = self.entries()
+            entries["lib/python3.10/one.so"] = ("file", files["lib/python3.10/two.so"], 0o755)
+            entries["lib/python3.10/two.so"] = ("file", self.elf(needed=["libgone-1.so"]), 0o755)
+            with self.assertRaises(self.rt.Refused) as caught:
+                self.install(entries)
+            self.assertEqual(str(caught.exception), "lib/python3.10/one.so needs libv.so; "
+                             "lib/python3.10/two.so needs libgone-1.so, which do not resolve on this box")
+            self.assertEqual(self.lib_listing(), [])
+
+    def test_a_miss_may_name_its_own_consequence(self):
+        """**A pair may be another's consequence, and goes when the first is
+        mended** (the Spec's words): a module whose path does not reach its
+        vendored library leaves that library walked alone, so its need of its
+        neighbour is named beside the module's, and with the module's path
+        right the tree has a closure. What the library truly lacks is named
+        in both. Perturbation: leave a library a walk missed unwalked, and
+        the first refusal falls short."""
+        def package(rpath, *lacking):
+            return self.lay({"lib/pkg/mod.so": self.elf(needed=["libfirst.so"], rpath=rpath),
+                             "lib/pkg.libs/libfirst.so": self.elf(needed=["libnext.so", *lacking]),
+                             "lib/pkg.libs/libnext.so": self.elf(needed=["libc.so.6"])})
+        self.assertEqual(self.closure_refusal(package("$ORIGIN/wrong", "libgone.so")),
+                         "lib/pkg.libs/libfirst.so needs libgone.so; lib/pkg.libs/libfirst.so needs libnext.so; "
+                         "lib/pkg/mod.so needs libfirst.so, which do not resolve on this box")
+        self.assertEqual(self.closure_refusal(package("$ORIGIN/../pkg.libs", "libgone.so")),
+                         "lib/pkg.libs/libfirst.so needs libgone.so, which does not resolve on this box")
+        self.rt.compute_closure(str(package("$ORIGIN/../pkg.libs")), self.FINAL)
+        with self.subTest(case="a name the missed library would have loaded"):
+            files = {"lib/mod.so": self.elf(needed=["libfirst.so", "libafter.so"], runpath="$ORIGIN/a"),
+                     "lib/a/libafter.so": self.elf(needed=["libquiet.so"]),
+                     "lib/a/b/libquiet.so": self.elf()}
+            self.assertEqual(self.closure_refusal(self.lay(files)),
+                             "lib/a/libafter.so needs libquiet.so; lib/mod.so needs libfirst.so, "
+                             "which do not resolve on this box")
+            files["lib/a/libfirst.so"] = self.elf(needed=["libquiet.so"], runpath="$ORIGIN/b")
+            self.rt.compute_closure(str(self.lay(files)), self.FINAL)
+
+    def test_a_library_this_box_lacks_refuses_the_install(self):
+        """**A library no file of the tree and no folder of this box holds
+        refuses, naming the file and the library**, whether a module needs it
+        or a library the module's own path reached, and an install so refused
+        lays nothing. Perturbation: pass over a name that does not resolve, and
+        each case lays a closure."""
+        module = "lib/python3.10/lib-dynload/_crypt.so"
+        for case, files, needing in (
+                ("a module's own", {module: self.elf(needed=["liblacking.so.1", "libc.so.6"])}, module),
+                ("a vendored library's", {"lib/python3.10/mod.so": self.elf(needed=["libv.so"], rpath="$ORIGIN/v.libs"),
+                                          "lib/python3.10/v.libs/libv.so": self.elf(needed=["liblacking.so.1"])},
+                 "lib/python3.10/v.libs/libv.so")):
+            with self.subTest(case=case):
+                entries = self.entries()
+                for path, data in files.items():
+                    parent = os.path.dirname(path)
+                    entries.setdefault(parent, ("dir", None, 0o755))
+                    entries[path] = ("file", data, 0o755)
+                with self.assertRaises(self.rt.Refused) as caught:
+                    self.install(entries)
+                self.assertEqual(str(caught.exception),
+                                 f"{needing} needs liblacking.so.1, which does not resolve on this box")
+                self.assertEqual(self.lib_listing(), [])
 
     def test_the_closure_names_every_variant_and_passes_over_another_machine(self):
         """**The CPU picks among a library's glibc-hwcaps variants, so each is
@@ -15247,7 +15702,7 @@ class RunnerTreeTests(unittest.TestCase):
             needed=["libfake.so.1", "libv.so.1", "libin.so.1"], interp=self.interp,
             runpath=f"{only}:{wrong}:$ORIGIN/../lib"))
         (staged / "lib" / "libin.so.1").write_bytes(self.elf())
-        closure = self.rt.compute_closure(str(staged), (final,), cache)
+        closure = self.rt.compute_closure(str(staged), final, cache)
         self.assertIn(f"read\t{host}/glibc-hwcaps/x86-64-v3/libfake.so.1\n", closure)
         self.assertIn(f"read\t{host}/libfake.so.1\n", closure)
         self.assertIn(f"read\t{only}/glibc-hwcaps/x86-64-v2/libv.so.1\n", closure)
@@ -15280,15 +15735,19 @@ class RunnerTreeTests(unittest.TestCase):
             with self.subTest(case=case):
                 (staged / "lib" / "python3.10" / "bad.so").write_bytes(data)
                 with self.assertRaises(self.rt.Refused) as caught:
-                    self.rt.compute_closure(str(staged), (final,))
+                    self.rt.compute_closure(str(staged), final)
                 self.assertIn("lib/python3.10/bad.so is an ELF file the closure cannot read", str(caught.exception))
 
     def test_a_prefix_spelled_through_a_link_names_the_tree(self):
         """**A RUNPATH built against the prefix as the caller spells it names
-        the tree**, where that spelling passes a link: the install maps it to
-        the staged tree as it maps the canonical one, so the tree's library
-        is walked there and named in no row. Perturbation: map the canonical
-        spelling alone, and the install refuses."""
+        the tree**, where that spelling passes a link: the walk follows the link
+        to the tree's place and reads the staged tree, so the tree's library
+        is walked there and named in no row. A prefix that holds a `..` past a
+        link names the folder the link leads to, and the folder its text names
+        is not the tree's place, so a RUNPATH built against that refuses.
+        Perturbations: read a path that comes to the tree by a link as it
+        stands on this box, or take the prefix's text for the tree's place,
+        and a case fails."""
         link = self.root / "prefix-link"
         link.symlink_to(self.prefix)
         entries = self.entries()
@@ -15304,6 +15763,19 @@ class RunnerTreeTests(unittest.TestCase):
         closure = (self.prefix / "lib" / "weaver-runner-python.closure").read_text()
         self.assertNotIn("libin", closure)
         self.assertIn("libc.so.6", closure)
+        (self.root / "other" / "deep").mkdir(parents=True)
+        (self.root / "other" / "p" / "lib").mkdir(parents=True)
+        (self.root / "other" / "p" / "lib").chmod(0o755)
+        (self.root / "deep").symlink_to("other/deep")
+        entries["bin/python3.10"] = ("file", self.elf(needed=["libin.so.1"], interp=self.interp,
+                                                      runpath=f"{self.root}/p/lib/weaver-runner-python/lib"), 0o755)
+        manifest = self.manifest(entries)
+        mfile.write_bytes(manifest)
+        tar = self.tar(entries)
+        with self.assertRaises(self.rt.Refused) as caught:
+            self.rt.install(f"{self.root}/deep/../p", str(tar), hashlib.sha256(tar.read_bytes()).hexdigest(),
+                            str(mfile), hashlib.sha256(manifest).hexdigest(), owner=self.owner, say=self.said.append)
+        self.assertEqual(str(caught.exception), "bin/python3.10 needs libin.so.1, which does not resolve on this box")
 
     def test_a_failed_put_back_keeps_what_stood(self):
         """**Where step 7's put-back fails too, the old tree is not
@@ -15683,7 +16155,7 @@ class RunnerTreeTests(unittest.TestCase):
                                                                          **interpreter))
                     (staged / at / "libA.so.1").write_bytes(self.elf(needed=["libZ.so.1"], **library))
                     (staged / "rp" / "libZ.so.1").write_bytes(self.elf())
-                    closure = self.rt.compute_closure(str(staged), (final,), cache, defaults=())
+                    closure = self.rt.compute_closure(str(staged), final, cache, defaults=())
                     if from_cache:
                         self.assertIn(f"read\t{host}/libZ.so.1\n", closure)
                     else:
@@ -15711,7 +16183,7 @@ class RunnerTreeTests(unittest.TestCase):
         cache = self.cache([("libq.so.1", str(other / "libq.so.1"), 0x03 | foreign)])
         staged = self.staged_tree()
         (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libdef.so.1", "libq.so.1"], interp=self.interp))
-        closure = self.rt.compute_closure(str(staged), (final,), cache, defaults=(str(default),))
+        closure = self.rt.compute_closure(str(staged), final, cache, defaults=(str(default),))
         self.assertIn(f"read\t{default}/libdef.so.1\n", closure)
         self.assertIn(f"read\t{default}/libq.so.1\n", closure)
         self.assertNotIn(str(other), closure)
