@@ -1754,12 +1754,15 @@ than receiving it in place of a sequence.** The obligation below is
 unchanged: pressure reaches the operator as a `fault` naming
 `RecorderCommitPressure`, and it is this crate that authors it.
 
-**The reading is per authored event and the fault is not.** A fault for
-every submission above the mark would answer a full queue by filling it,
-which is the one direction that cannot help, so the report is authored when
-the mark is first crossed and not again until the depth has fallen back
-under it. **A pressure report is a report about a condition rather than
-about an event**, and a condition that persists is one condition.
+**The reading is per authored event and the fault is not.** A fault for every submission
+above the mark would answer a full queue by filling it, which is the one direction that
+cannot help, so the report is authored when the mark is first crossed and not again
+until the depth has fallen back under it. **A `Seeding` run is read once, at its
+leave**, after its last entry and before `unload`, so it authors at most one, on the
+review of 2026-12-24: its enter writes its entries with no reading between them, and an
+install's room is counted by that (`weaver-admin-operator-contract` section 8.20). **A
+pressure report is a report about a condition rather than about an event**, and a
+condition that persists is one condition.
 
 **A fault the worker survives is authored, not signalled.** The pressure and
 failure reports the recorder surfaces, and the organ deaths observed through

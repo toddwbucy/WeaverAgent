@@ -813,12 +813,12 @@ log connection `log_behind` and `ask_malformed` close it.
 | `agent_unknown` | control | the ask is a `trace_full` and no agent of the name stands: its root is no folder under the base (section 8.5.4). It changes nothing, and the connection stands |
 | `log_behind` | log | 1 MiB stands unsent (section 8.6). Best effort: a connector that does not read may never receive it |
 
-**A service answers every version at or below its own as that version was written**,
-so a newer connector reads `version_unknown` or `purpose_unknown` as "not here yet",
-and the exchanges of an older version never change, but for the one exception section
-8.8 names. The `refused` line, its `word` and
-its `detail` are one shape on every connection: a refusal of the service's own is
-always this line, and never an exit code or a part of the root program's object.
+**A service answers every version at or below its own as that version was written**, so
+a newer connector reads `version_unknown` or `purpose_unknown` as "not here yet", and
+the exchanges of an older version never change, but for the exceptions section 8.8
+names. The `refused` line, its `word` and its `detail` are one shape on every
+connection: a refusal of the service's own is always this line, and never an exit code
+or a part of the root program's object.
 
 ### 8.3 The grants
 
@@ -1022,7 +1022,7 @@ the connector's. This section states what the service sends and what it reads.
 **Versions 1 to 10 read the trace from a relay, which is retired.** At those versions a
 `trace` opening is refused `relay_unreachable`, which a connector of those versions
 reads as a closed door. This is the one exception to section 8.2's rule that an older
-version's exchanges never change, besides the one section 8.8 names. Version 11 is this
+version's exchanges never change, besides those section 8.8 names. Version 11 is this
 section.
 
 #### 8.5.1 The feed
@@ -1258,12 +1258,15 @@ of `on_full` waits for the end of a series' run** (section 8.20): from the step 
 admits an intake whose opening names a `series` to that run's `end`, it is refused
 `busy` and changes nothing, `buffer` included, and the connector asks again after the
 `end`. So the setting the run's room was judged under is the setting it ends under, and
-its `run` line stays true. The refusal meets a connection of any version, and no other
-run brings it. A change of `buffer` alone never waits: it is answered at once, writes no
-line and takes effect from the next run's intake, whose `run` line names it. **Both are
-held in the service's RAM**: every agent is `hold` with the ceiling when the service
-starts, so a connector sends them again whenever it reads a new `instance`. The ask runs
-no root line, and no grant names it.
+its `run` line stays true. **A run left standing by a leave refused `SavePointNotTaken`
+keeps the setting** until an `unload` or a `force-unload` ends it, and that needs no
+change to `mark_gap`, since the room was judged for the run's every line. The refusal
+meets a connection of any version, and no other run brings it. A change of `buffer`
+alone never waits: it is answered at once, writes no line and takes effect from the next
+run's intake, whose `run` line names it. **Both are held in the service's RAM**: every
+agent is `hold` with the ceiling when the service starts, so a connector sends them
+again whenever it reads a new `instance`. The ask runs no root line, and no grant names
+it.
 
 #### 8.5.5 What is lost
 
@@ -1602,6 +1605,11 @@ operator's answer of 2026-12-02, so the root program's `restore` takes the save 
 name on its standard input. A version 1 `verb` ask of `restore` feeds none, and the root
 program answers it with its refusal `RestoreUnnamed` at exit 1, carried in `ran`. A
 connector names a save point with version 4's `restore_named`.
+
+**A third exception, `trace_full`.** While a series' run stands, a change of `on_full`
+is refused `busy` on a connection of any version from 11 (section 8.5.4), since the
+setting is the agent's and not the connection's. A connector of version 11 meets it only
+beside a series run at a root shell, or one asked on another connector's connection.
 
 **The invariants.**
 
@@ -3191,15 +3199,15 @@ records and the answers above.
 2026-12-24 that the state install is widened so a whole library's documents table fits.
 An install of state crosses as a series of frames, and the root program lands them in
 the one `Seeding` run `install-state` stands, all of them or none. No ask of versions 1
-to 11 changes, but that a `trace_full` may be `busy` while a series' run stands (section
-8.5.4). `install_state` stays as section 8.16 states it, one frame of at most 262144
-bytes and 32 entries, and an install that fits one frame may cross either way. On a
-connection below version 12 the ask is `ask_unknown`, and the connection stands. It goes
-through the fixed root line `install_state` runs, `weaver-admin install-state <agent>`,
-with no caller-chosen argument, so version 12 adds no grant and no root line
-(`weaver-admin-Spec` sections 2 and 4.1). **The sending half is built from this section
-alone.** Where a rule is another section's, this section states what the sender needs of
-it and cites the owner.
+to 11 changes, but that a `trace_full` may be `busy` while a series' run stands
+(sections 8.5.4 and 8.8). `install_state` stays as section 8.16 states it, one frame of
+at most 262144 bytes and 32 entries, and an install that fits one frame may cross either
+way. On a connection below version 12 the ask is `ask_unknown`, and the connection
+stands. It goes through the fixed root line `install_state` runs, `weaver-admin
+install-state <agent>`, with no caller-chosen argument, so version 12 adds no grant and
+no root line (`weaver-admin-Spec` sections 2 and 4.1). **The sending half is built from
+this section alone.** Where a rule is another section's, this section states what the
+sender needs of it and cites the owner.
 
 **Why a series, and not one larger frame.** Each reason is a bound that stands today:
 
@@ -3553,10 +3561,10 @@ lines, and the root program's travel inside `ran` at exit 1 (section 8.8, S8):
 | `ran`, `PromptRefused` naming `bound`, before the last `fed` | `bytes` is past the agent's bound. The refusal names it, as in `{"kind":"prompt_refused","cause":"bound","bound":33554432}` | nothing written | sends nothing again as it is. It shows the bound in force and the install's size, and the operator raises `install-bound-bytes` or the person installs less |
 | `ran`, `TablesRefused` | a row fails a check of section 8.16 | nothing written | corrects the rows |
 | `ran`, `ConfigInvalid` | the declaration or the laid schema does not judge (section 8.16), or, naming `install-bound-bytes`, the operator's key for the bound does not read or is out of its range, or, naming no field, another value of the agent's root does not read, which is answered before a frame is read, or, naming `session`, the agent's name and its declaration's `session` pass 640 bytes together (above) | nothing written | lays the schema first, or shows the fault for the operator to correct. Where it names `install-bound-bytes` it changes nothing and shows that the appliance's operator corrects the key |
-| `ran`, `DescriptorsUnusable`, its `stderr` naming `buffer_short` | the room judged again at the run's intake was short (above): it fell after the ask, or the setting became `hold` | nothing written, and no run stands. The agent is down, as it was | as for `buffer_short` at the ask, by the same four numbers, and sends the whole series again |
+| `ran`, `DescriptorsUnusable`, its `stderr` naming `buffer_short` | the room judged again at the run's intake was short (above): it fell after the ask, or the setting became `hold` | nothing of the install written, and no run stands. The agent is down, as it was. Where `stderr` names an earlier run's save point published as recovered in this attempt, the next load seats that one | as for `buffer_short` at the ask, by the same four numbers, and sends the whole series again |
 | `ran`, `AgentRunning` | the agent is loaded | nothing written | unloads first. An install is answered only while the agent is down |
 | `ran`, `InvocationInFlight` | another command holds the agent | nothing written | asks again once that command ends |
-| `ran`, any other refusal | the `Seeding` run refused at its load or its leave, as a load's or an unload's would read | the old state; or, where the run had taken its save point, the new state whole once a later verb recovers it (below); or, where the leave was refused `SavePointNotTaken` with the run standing, every entry in the run, and the state an `unload` or a `force-unload` leaves | reads what the refusal says of the save point, in `ran`'s `stderr` (section 8.12). Where it names one that stays in the member's room, it shows that the install may take effect at the next load. Where it says the save point is published, it shows that the next load seats the install. Where it says the run stands, the state is not settled: it shows that the agent must be unloaded, and that the unload may publish the install. Where it says that nothing new is published, it shows the refusal, and that the state before the install stands. Where it says none of these, or is cut, it shows the install as not known. It never shows it as refused content, and it reads `save_points` after the next `load`, `unload` or install, where a recovered save point stands with its `sha256` |
+| `ran`, any other refusal | the `Seeding` run refused at its load or its leave, as a load's or an unload's would read | the old state; or, where the run had taken its save point, the new state whole once a later verb recovers it (below); or, where the leave was refused `SavePointNotTaken` with the run standing, every entry in the run, and the state an `unload` or a `force-unload` leaves | reads what the refusal says of the save point, in `ran`'s `stderr` (section 8.12). Where it names one that stays in the member's room, it shows that the install may take effect at the next load. Where it says the save point is published, it shows that the next load seats the install. Where it says the run stands, the state is not settled: it shows that the agent must be unloaded, and that the unload may publish the install. Where it says that the run published nothing, it shows the refusal, and that the state before the install stands, or, where it names an earlier run's save point published as recovered in the attempt, that the next load seats that one. Where it says none of these, or is cut, it shows the install as not known. It never shows it as refused content, and it reads `save_points` after the next `load`, `unload` or install, where a recovered save point stands with its `sha256` |
 | `fault`, after the last `fed` | the root program ended without its object | not known from the line | reads `show` and `save_points`, as after any `fault` (section 8.4) |
 
 **When the exchange is cut.** Nothing of a series' content is kept anywhere until the
@@ -3828,7 +3836,8 @@ the entries; and an install of a running agent.
   8.10, 8.16 and 8.18. `weaver-admin-Spec` section 4.1 states the root program's half,
   the bounds and the planning figures, with its sections 2, 3.0, 4, 5 and 9.
   `weaver-admin-harness-contract` sections 3 and 6 and `weaver-harness-Spec` section 6.1
-  state the wider entries memfd, `weaver-types-Spec` section 4.2 the answer
+  state the wider entries memfd, `weaver-harness-Spec` section 4 the one pressure
+  reading of a `Seeding` run, `weaver-types-Spec` section 4.2 the answer
   `StateInstalled` and the refusal cause `bound`, `weaver-state-Spec` section 4 and
   `weaver-harness-state-contract` section 2 the nine tables in a series' first frame,
   `weaver-trace-Spec` section 3 the series' writes and its act record, and

@@ -3150,7 +3150,7 @@ the operator contract's (section 8.8), and the harness's writes are
 | N1, N2, N3 | the root program is killed, or the machine loses power | N0 | the old state: nothing was written |
 | N3 | every judgment passes | N4 | |
 | N3 | the agent is loaded, or another command holds it | N0, `AgentRunning` or `InvocationInFlight` | the old state |
-| N4 | the service refuses the run's intake, `buffer_short` or any word that refuses a load's (section 5), before the marker is written and before a worker is forked | N0, `DescriptorsUnusable`, the agent down as it was | the old state |
+| N4 | the service refuses the run's intake, `buffer_short` or any word that refuses a load's (section 5), before the marker is written and before a worker is forked | N0, `DescriptorsUnusable`, the agent down as it was | the old state, or the state of an earlier run whose save point this attempt recovered from the room before it opened the intake, as any load does |
 | N4 | every entry reads back | N5 | |
 | N4 | an entry does not read back, a part's row is refused by its table, the recorder refuses a write, or the enter passes its bound | N0, the run rolled back and its refusal answered (section 3) | the old state: the member answers no `snapshot` after a refused part (`weaver-state-Spec` section 4) |
 | N4, N5 | the run dies, the service stops, which ends the run's sink, or the machine loses power | N0, the marker left `Open` | the old state, the load recording `NoCleanUnload` |
@@ -3225,10 +3225,12 @@ ExecStart=
 ExecStart=<prefix>/bin/weaver-admin-service --trace-buffer 134217728
 ```
 
-Then `systemctl daemon-reload` and a restart of the service, with no agent loaded, since
-a restart ends every run (section 5, its stop). Weaver Web, where it set the agent a
-`buffer`, raises that too. The ceiling is each agent's, so the memory it may take is the
-ceiling for every agent whose lines are untaken.
+Then `systemctl daemon-reload` and a restart of the service, **with no agent loaded and
+every agent's lines taken by Weaver Web**: a restart ends every run, and the service
+holds untaken lines in RAM alone, so those of every agent that Weaver Web has not taken
+within the 30 seconds a stop waits are lost (section 5, its stop). Weaver Web, where it
+set the agent a `buffer`, raises that too. The ceiling is each agent's, so the memory it
+may take is the ceiling for every agent whose lines are untaken.
 
 **The corpus measured** is a documentation table built from a Python tree: one row for
 each of 85,475 documented names of 169 packages, and a second table of one row a
@@ -3391,16 +3393,18 @@ wrote since the last install is gone from the next load, and stays on the trace 
 **What a refusal says of a save point left behind.** This holds for `install-state` in
 every form and for `install-tables`, which leave by one path. A refusal of the run, at
 its enter or at its leave, says one of four things on standard error: the save point
-stays in the room, it is published, the run stands, or nothing new is published. Where
-the run took its save point and did not publish it, the refusal says so on standard
-error, naming the file and that it stays in the member's room, as section 4 has every
-`install-state` say, and the `admin.log` line names the file. The service carries
-standard error as `stderr` (operator contract section 8.4), and the sender shows by it
-that the install may take effect at the next load. **It is said in every such case, a
-leave refused after the save point included.** The code that stands says it only where
-the leave was answered, and of a leave refused or unanswered says that nothing new is
-published. The code act finds the file by the run its stamp names, by section 6's scan
-of the room, and says it there too.
+stays in the room, it is published, the run stands, or this run published nothing.
+Beside any of the four it names each save point of an earlier run that this attempt
+published as recovered, since the next load then seats that one and not the state that
+stood before. Where the run took its save point and did not publish it, the refusal says
+so on standard error, naming the file and that it stays in the member's room, as section
+4 has every `install-state` say, and the `admin.log` line names the file. The service
+carries standard error as `stderr` (operator contract section 8.4), and the sender shows
+by it that the install may take effect at the next load. **It is said in every such
+case, a leave refused after the save point included.** The code that stands says it only
+where the leave was answered, and of a leave refused or unanswered says that nothing new
+is published. The code act finds the file by the run its stamp names, by section 6's
+scan of the room, and says it there too.
 
 **What does not change.** The prompt's own bounds. That `install-state` is answered
 only in S0 and S0d (section 3.0), and replaces all of state. The `Seeding` binding: no
@@ -3451,9 +3455,9 @@ is removed (`weaver-agent-PRD` section 11):
   agent is not refused for it (`a_series_whose_names_pass_the_bound_is_refused`).
 - A refused series whose run left a finished save point in the room names the file on
   standard error, the leave refused after the save point included
-  (`a_refused_install_names_the_save_point_it_left`), and each other refusal of the run
-  says which of the four holds. The test runs under `install-state` and
-  `install-tables`.
+  (`a_refused_install_names_the_save_point_it_left`), each other refusal of the run says
+  which of the four holds, and one whose attempt recovered an earlier run's save point
+  names that one too. The test runs under `install-state` and `install-tables`.
 - `StateInstalled`'s `save_point_sha256` is the sha256 of the published file's bytes and
   the `sha256` `list-save-points` answers for it
   (`state_installed_names_the_published_files_digest`).
@@ -3547,7 +3551,8 @@ lock, before it forks the worker:
    refused intake comes before the marker is written, before the channels' conversations
    are emptied and before anything forks, so the agent is down as it was, and what the
    room held has been published as at any load. The refusal's standard error names the
-   word, for `buffer_short` its four numbers, and that nothing new is published.
+   word, for `buffer_short` its four numbers, and that this run published nothing
+   (section 4.1, what a refusal says).
 3. On `open`, the service writes the run's `run` line into the agent's feed, and the
    start step hands the connected socket to the worker, as the record's sink, by the
    same descriptor passing that `weaver-admin-harness-contract` section 5 names. Its own
