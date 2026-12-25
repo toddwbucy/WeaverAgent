@@ -14,7 +14,7 @@ into the script, not around it.
     g++         16.2.1; there is no /usr/bin/g++-15, which update-stack.sh names as NVCC_CCBIN's default
     postgresql  18.6-1.1, active; the operator has no role of its own
     toolchain   nightly-2026-02-13 via rust-toolchain.toml
-    bulk store  192.168.0.203:/bulk-store on /mnt/bulk-store, 9.5T free
+    bulk store  mounted over NFS, 9.5T free
     sudo        password required; nothing privileged runs from the session unattended
 
 ## 0. What stood, discovered 14:30
@@ -110,7 +110,7 @@ so the installed 8B is not a copy of it. Models are kept in place through the pu
        `/opt/cuda/bin` when root's PATH lacks it, and a partial run's files cleared before writing.
 
 14:58  `--archive`, second run, completed and verified: 15 files, 3.2 G on the bulk store at
-       `/mnt/bulk-store/dev-archive-20260930-thinkpad`. The per-tarball size the script printed read 512 for
+       `store/dev-archive-20260930-thinkpad`. The per-tarball size the script printed read 512 for
        most of them, NFS reporting unallocated blocks; the script now prints the apparent size. Checked
        after the purge, as the operator: SHA256SUMS verifies, every tarball lists, and inside are
        karl's 3,839,610,101-byte trace, m1's and karl2's traces, acorn's under /var/lib/weaver, the five
@@ -219,7 +219,7 @@ so the installed 8B is not a copy of it. Models are kept in place through the pu
 
 The thinkpad runs the stack built from WeaverAgents at the suite split, `nogit-eda642e70b70`, with
 karl and m1 declared, validated and proven to load. Neither is loaded now. The old stack is whole in
-`/mnt/bulk-store/dev-archive-20260930-thinkpad`.
+`store/dev-archive-20260930-thinkpad`.
 
 Owed, for the operator to rule on before olympus:
 
