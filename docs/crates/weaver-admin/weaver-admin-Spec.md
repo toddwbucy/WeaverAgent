@@ -3195,7 +3195,7 @@ the operator contract's (section 8.8), and the harness's writes are
 | An entry's spelling, a table's part among them | at most 61440 bytes, so a row's at most 61438 | fixed | the tee's socket (`weaver-harness-loop-contract` section 2.2) | `PromptRefused` `entries` |
 | Frames in a series | 1 to 256 | fixed | with the frame's bound it is the series' top in bytes | `PromptRefused` `frame` |
 | Bytes in a series, the frames' lengths summed | 1 to 67108864 | fixed | 256 frames of 262144. It keeps the worker's lines of one install inside the feed's largest buffer, and the member's holding of it and one save point far inside the save point's 1 GiB | `PromptRefused` `frame` |
-| Bytes of an install in force for an agent | `install-bound-bytes`, 262144 to 67108864, and 33554432 where the root names none | the machine's operator's, for each agent (section 9) | what a loaded agent holds in memory and every save point holds on disk is the machine's to spend (below). **Raised past 56623104, 54 MiB, the trace buffer is raised with it** (below) | `PromptRefused` `bound`, naming the bound |
+| Bytes of an install in force for an agent | `install-bound-bytes`, 262144 to 67108864, and 67108864, the fixed top, where the root names none, on the operator's ruling of 2026-12-25 | the machine's operator's, for each agent, who can only lower it (section 9) | what a loaded agent holds in memory and every save point holds on disk is the machine's to spend (below). **An install past 56623104 bytes, 54 MiB, may need a larger trace buffer than the default** (below) | `PromptRefused` `bound`, naming the bound |
 | Entries in a series | 0 to 8192 | fixed | 256 frames of 32 | `PromptRefused` `frame` |
 | Parts of one table | 2 to 8192 | fixed | the series' entries bound them, and no other number does | `PromptRefused` `entries` |
 | The nine tables' entries | in frame 1 | fixed | the `tables` ask's bound (judgment 5) | `PromptRefused` `entries` |
@@ -3207,15 +3207,27 @@ the operator contract's (section 8.8), and the harness's writes are
 | The save point | at most 1 GiB (section 6) | fixed | unchanged | the leave's refusal |
 | Free space to publish | the save point's size and 64 MiB (section 6) | fixed | unchanged | the publication deferred |
 
-**A larger bound may need a larger trace buffer.** Under `hold` an install needs its
-bytes and up to 10 MiB more of the agent's buffer (operator contract section 8.20,
-`needs`), and the buffer is 64 MiB where nobody has set it. So the default bound of
-33554432 bytes always fits an empty default buffer, needing at most 42 MiB, a bound past
-56623104 bytes, 54 MiB, may not, and **an install at the fixed top never does: it needs
-77594624 bytes, 74 MiB**. The machine's operator who raises `install-bound-bytes` past
-54 MiB therefore raises the service's `--trace-buffer` with it (section 1), to the bound
-and 10 MiB and what the agent's untaken lines may hold beside it. 134217728, 128 MiB,
-holds any install with 54 MiB to spare. It is set in a drop-in of the service's unit,
+**The key `install-bound-bytes` only lowers.** Its default is the fixed top, on the
+operator's ruling of 2026-12-25, so no value of it admits an install that an agent
+without it refuses. A machine's operator writes it for an agent whose installs should
+stay smaller: where the machine's memory or disk does not hold the figures below, or, at
+56623104, so that every install the agent admits fits an empty trace buffer of the
+default size (next). A series past a lowered bound refuses `bound`. One past 67108864
+bytes refuses `frame` for its first line, whatever the key holds (judgment 1), so
+`bound` is met only where the key was lowered.
+
+**A large install may need a larger trace buffer, and the default bound admits one.**
+Under `hold`, the default setting, an install needs its bytes and up to 10 MiB more of
+the agent's buffer (operator contract section 8.20, `needs`), and the buffer is 64 MiB
+where nobody has set it. So an install of at most 56623104 bytes, 54 MiB, always fits an
+empty default buffer. A larger one may not, by its count of entries, and **an install at
+the fixed top never does: it needs up to 77594624 bytes, 74 MiB**. On a machine with
+every setting at its default, an install the buffer has no room for is refused
+`buffer_short` before it starts, with nothing written, and the refusal names the four
+numbers. **The way through is the machine's operator's**, who raises the service's
+`--trace-buffer` (section 1) to what the install needs, at most 77594624, and what the
+agent's untaken lines may hold beside it. 134217728, 128 MiB, holds any install with 54
+MiB to spare. It is set in a drop-in of the service's unit,
 `weaver-admin.service.d/trace-buffer.conf` beside the unit's own file, which the scripts
 that lay the stack write anew:
 
@@ -3240,16 +3252,12 @@ section 8.20 it is **41,941,988 bytes in 173 frames and 690 entries**, a quarter
 than its text, for JSON's escapes and the rows' members. Every figure below that says
 "measured" is this corpus's.
 
-**The corpus needs the bound raised.** It is 1.25 times the default of 33554432 bytes,
-so its agent's root declares `install-bound-bytes`, as every setting a run uses is
-declared, and the machine's operator reads the memory and disk figures below before
-doing so. The default holds a library of 15 MB of text, about 19 MB of frames at the
-corpus's ratio, with about four fifths as much again to spare. **The corpus is
-inside every fixed bound**: 62 percent of the top in bytes, 68 percent in frames and 8
-percent in entries, and with a tenth more rows it is 46,174,282 bytes in 190 frames
-and 759 entries. **The frames bind before the bytes**: four parts near 61440 bytes
-fill a frame, so 256 frames hold about 62 MB of such a table and not 67. A library
-past that is not installed by this section.
+**The corpus fits every bound at its default**, the agent's root naming none and the
+trace buffer 64 MiB: it is 62 percent of the top in bytes, 68 percent in frames and 8
+percent in entries, and with a tenth more rows it is 46,174,282 bytes in 190 frames and
+759 entries. **The frames bind before the bytes**: four parts near 61440 bytes fill a
+frame, so 256 frames hold about 62 MB of such a table and not 67, about 50 MB of text at
+the corpus's ratio. A library past that is not installed by this section.
 
 **How long it takes.** Measured in a release build of the member's store and of this
 crate's judgment, driven by an instrument and not by a whole run, on a machine of 16
@@ -3289,23 +3297,24 @@ most rows the bytes can hold (below):
 | The state member, at its peak | as it renders a save point, and as it adopts one at a load | about eight times `B`, 321 MiB measured at a load: the image, its scratch copy and the store at once |
 | The root program, publishing | at the leave | the save point's image once (section 6), about 2.4 times `B` |
 
-**The member alone, while the agent is loaded**, plans for about 100 MB at the default
-bound and about 200 MB at the top, beside the model, and at a load's peak for about
-270 MB and 540 MB. **The install needs more, since its holders stand together.** At the
-save point the root program holds about six times `B`, the worker twice, the service's
-buffer once and the member eight times: about seventeen times `B` in all, 700 MB for
-the corpus, 570 MB at the default bound and 1.1 GB at the top. The agent is down while
-an install runs, so no model stands beside it.
+**The member alone, while the agent is loaded**, plans for about 130 MB for the corpus
+and about 200 MB at the top, beside the model, and at a load's peak for about 340 MB and
+540 MB. **The install needs more, since its holders stand together.** At the save point
+the root program holds about six times `B`, the worker twice, the service's buffer once
+and the member eight times: about seventeen times `B` in all, 700 MB for the corpus and
+1.1 GB at the top, **which the default bound admits**: a machine that cannot spend it
+has the key lowered. The agent is down while an install runs, so no model stands beside
+it.
 
 **Disk is the save point's.** A save point is the member's whole store
 (`weaver-state-Spec` section 3), so one that holds a library is about 2.4 times `B`:
-102.2 MB measured, under a tenth of the save point's 1 GiB. The publication needs that
-and 64 MiB free, and the room's file and its published copy stand together until the
-copy is read back. **Every later save point of the agent holds the library again**,
-each clean unload publishing one, and this Spec removes no published save point: what
-is kept is the machine's operator's. **The act that states a retention rule is due
-before such an agent runs routinely**, on the review of 2026-12-24: at 102.2 MB for each
-clean unload, ten unloads are a gigabyte.
+102.2 MB measured, under a tenth of the save point's 1 GiB, and about 160 MB at the top.
+The publication needs that and 64 MiB free, and the room's file and its published copy
+stand together until the copy is read back. **Every later save point of the agent holds
+the library again**, each clean unload publishing one, and this Spec removes no
+published save point: what is kept is the machine's operator's. **The act that states a
+retention rule is due before such an agent runs routinely**, on the operator's ruling of
+2026-12-25: at 102.2 MB for each clean unload, ten unloads are a gigabyte.
 
 **The trace carries every part whole, as an install always has.** The harness authors
 one turnless `state.write` for each entry of the series, carrying its value, and the
@@ -3366,29 +3375,18 @@ So the record holds an install's every part wherever Weaver Web takes lines whil
 install runs, or the buffer has room for it, and under `hold` the service sees to the
 second before a series writes an entry.
 
-**Spec gap, for the operator's ruling: a part on the trace as its digest and its
-length.** It is not specified here, and nothing in this section depends on it. The
-trace's kinds and payloads are closed by the operator's ruling, and `state.write` "has
-no digest form" (`weaver-trace-Spec` section 3). Carrying a part as `sha256` and
-`bytes` would need that form added to `state.write`'s payload, for the record's line
-alone, the tee still carrying the value to the member. It would cut an install's
-lines on the feed from about `B` to under 1 KiB each. It would also end the record's
-holding of an installed table's rows: the trace would prove that a part of that
-digest and length was written, in which run and in what order, and would no longer
-hold what it said. Three merged statements would change with it: that a
-`state.write` has no digest form (`weaver-trace-Spec` section 3), that state is
-rebuildable from the trace (`weaver-trace-PRD` section 2, `weaver-agent-PRD` sections
-2 and 5, `weaver-state-PRD` sections 2 and 4), and that the record holds what a
-rebuild needs (`weaver-state-Spec` section 3). A rebuild would then need the frames from
-Weaver Web, which keeps them
-under no contract today. **The alternative that needs no ruling is this section's**:
-every part whole, and the buffer sized or the lines taken.
+**A part never rides the trace as a digest and a length**, on the operator's ruling of
+2026-12-25. That form would cut an install's lines on the feed from about `B` to under
+1 KiB each, and would end the record's holding of an installed table's rows: state would
+no longer be rebuildable from the trace, and a rebuild would need the frames from Weaver
+Web, which keeps them under no contract. So every part is whole, and the buffer is sized
+or the lines are taken.
 
-**A library is refreshed only by an install of all state.** No ask replaces one table
-and keeps the rest, but `install-tables` for the nine. So every refresh of a library's
-table sends the prompt and every entry again and replaces all of state: what a loop
-wrote since the last install is gone from the next load, and stays on the trace (section
-4).
+**Every refresh of a library replaces all of the agent's state**, until an install of
+one table alone exists, which this act does not add (the operator's ruling of
+2026-12-25). No ask replaces one table and keeps the rest, but `install-tables` for the
+nine. So a refresh sends the prompt and every entry again, and what a loop wrote since
+the last install is gone from the next load, and stays on the trace (section 4).
 
 **What a refusal says of a save point left behind.** This holds for `install-state` in
 every form and for `install-tables`, which leave by one path. A refusal of the run, at
@@ -3423,15 +3421,15 @@ is removed (`weaver-agent-PRD` section 11):
   end of input.
 - A refusal met in frame 1 is answered after the last frame's last byte, and never
   before.
-- A series past the bound, and one whose bound's key does not read, is answered with no
-  frame read, and the service sends that answer where a frame it was writing met the
-  ended root program (`a_series_past_the_bound_is_answered_at_its_first_line`). The
+- A series past a lowered bound, and one whose bound's key does not read, is answered
+  with no frame read, and the service sends that answer where a frame it was writing met
+  the ended root program (`a_series_past_the_bound_is_answered_at_its_first_line`). The
   perturbation reads to the end of input first.
 - Under `hold`, a series that needs one byte more than the room is refused
   `buffer_short` with no run drawn and no root program started, one that needs exactly
   the room is started, and lines held count against the room. The same series under
-  `mark_gap` is started, and one at the fixed top is refused at the default ceiling with
-  no line held
+  `mark_gap` is started, and one at the fixed top, for an agent whose root names no
+  `install-bound-bytes`, is refused at the default ceiling with no line held
   (`under_hold_a_series_past_the_buffers_room_is_refused_before_started`). The
   perturbations drop the judgment, and judge the size with no regard to the lines held.
 - `needs` is one function, the operator contract's formula, at the ask and at the intake
@@ -3464,8 +3462,12 @@ is removed (`weaver-agent-PRD` section 11):
 - A series whose entries' digest or count is not the first line's refuses `digest`
   before any lock, and so does one frame whose bytes are not its line's.
 - One of the nine tables in a later frame refuses `entries`.
-- A series past the agent's bound refuses `bound` naming it, with the key absent, at
-  its floor and at its top.
+- A series one byte past a lowered bound refuses `bound` naming it, with the key at its
+  floor and at one byte below its top, and one of exactly the bound does not. With the
+  key absent, and with it at its top, a series of 67108864 bytes passes the judgment,
+  and one byte more refuses `frame`
+  (`the_install_bound_only_lowers_and_is_the_top_where_none_is_set`). The perturbation
+  reads an absent key as half the top.
 - A run that dies between two entries seats the old state at the next load, and one
   that dies after its save point seats the new state whole.
 - A table's keys are judged in time that grows with its rows and not with their square.
@@ -3492,31 +3494,32 @@ is removed (`weaver-agent-PRD` section 11):
   bytes, the time of the judgment, the landing, the save point and the adoption, and the
   peak each holder reached.
 
-**Open questions for the operator.** The Spec above stands on the recommended answer
-to each:
+**The operator's rulings of 2026-12-25** settle what this section left to the operator:
 
-1. **Do an install's parts stay whole on the trace?** Recommended: yes, as specified.
-   The digest form is the Spec gap above.
-2. **Is 67108864 bytes the right fixed top?** Recommended: yes for this act. It holds
-   the corpus with half as much again to spare. A larger library needs the feed's
-   buffer, the save point's size and the member's memory measured first, and is a
-   later act.
-3. **May a library's table be installed alone, keeping the rest of state?** Recommended:
-   not in this act. A series replaces all of state, as every `install-state` does, so
-   every refresh of a library replaces all of it (above). `install-tables` keeps the
-   rest and carries the nine tables alone. Widening it to another table is a design of
-   its own, with its own state table.
-4. **Is a part's second copy in the store wanted?** The member holds each part as
-   written and again as its table's rows, and the run's read-back reads the first.
-   Recommended: keep both in this act, and decide on the code act's measurement. The
-   first copy is 42.5 MB of the corpus's 102.2 MB save point.
-5. **Who removes old save points, now that each may hold a library?** Recommended: a
-   retention rule of the machine's operator's, stated in its own act, which is due
-   before the agent runs routinely. This act adds none.
-6. **Is `bound` a refusal cause of its own?** Recommended: yes. It is the one refusal
-   of a series that a person can lift without changing the content, and its number is
-   what they need. The alternative that adds no word is `frame`, which reads as a
-   defect in the sender.
+1. **An install's parts stay whole on the trace** (above).
+2. **The fixed top is 67108864 bytes.** It holds the corpus with half as much again to
+   spare. A larger library needs the feed's buffer, the save point's size and the
+   member's memory measured first, and is a later act.
+3. **An install of a library's table alone, keeping the rest of state, is not in this
+   act.** It is a design of its own, with its own state table.
+4. **The store keeps both copies of a part**, as written and as its table's rows. The
+   run's read-back reads the first, which is 42.5 MB of the corpus's 102.2 MB save
+   point.
+5. **The retention of save points is its own act** (below).
+6. **`bound` is a refusal cause of its own.** It is the one cause of `PromptRefused`
+   that a person can lift without changing the content, and its number is what they
+   need.
+7. **The default of `install-bound-bytes` is the fixed top** (the bounds, above).
+
+**Open items, each for a later act and none a question this act waits on:**
+
+- **A retention rule for save points**, the machine's operator's, in its own act, due
+  before the agent runs routinely, since each save point may hold a library. This act
+  adds none.
+- **An install of one table alone.** Until it lands a refresh of a library replaces all
+  of the agent's state.
+- **Whether the store still needs a part as written**, taken up again on the code act's
+  measurement.
 
 ## 5. The sink: the intake
 
@@ -5594,10 +5597,10 @@ the boundary file `roles.toml` with the trace door on the operator's approval of
 (section 4). Optional: `headroom-bytes`, `library-path`, per section 6,
 `load-bound-seconds`, per section 2, `install-bound-bytes`, the most bytes one install
 in a series may carry (section 4.1), a decimal integer from 262144 to 67108864 with no
-sign and no leading zero, 33554432 where no file stands, which the machine's operator
-writes for an agent whose library needs more and no script of this repository writes.
-**Past 56623104, 54 MiB, the service's `--trace-buffer` is raised with it**, as section
-4.1 states beside the bounds. **`install-state` alone judges it, and for a series
+sign and no leading zero, 67108864 where no file stands, on the operator's ruling of
+2026-12-25, which the machine's operator writes to lower an agent's bound and no script
+of this repository writes. No value of it raises the bound (section 4.1).
+**`install-state` alone judges it, and for a series
 alone**, as `check-model` alone judges `models-root` below: the root's read keeps the
 file's text, and an empty file, a file that does not read or a value out of the rules
 refuses a series `ConfigInvalid` naming `install-bound-bytes`, while every other verb

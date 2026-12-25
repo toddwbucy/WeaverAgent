@@ -1437,7 +1437,7 @@ service:
 | An `install_prompt`'s, a `seed_state`'s, a `lay_schema`'s, an `install_state`'s or an `install_tables`'s bytes | 10 seconds from its line | `refused` `ask_malformed`, closed, nothing started |
 | An `install_series`'s frames (section 8.20) | 1 to 256, each of 1 to 262144 bytes with its sha256, and 1 to 67108864 bytes in all | a line or a frame outside it is `refused` `ask_malformed`, closed |
 | An `install_series`'s entries | at most 8192 in all, and at most 32 in one frame | a line that names more is `refused` `ask_malformed`, closed. A frame that holds more than 32 is the root program's refusal, `PromptRefused` naming `entries`, answered `ran` |
-| The bytes of an install in force for an agent | the agent's `install-bound-bytes`, 262144 to 67108864, and 33554432 where the operator has set none (`weaver-admin-Spec` section 4.1). Past 56623104 an install may need a trace buffer larger than the default (section 8.20) | the root program refuses a series past it `PromptRefused` naming `bound` at the series' line, before it reads a frame, answered `ran` and the connection closed, nothing written. A key that does not read or is out of that range refuses a series `ConfigInvalid` naming `install-bound-bytes`, answered the same way |
+| The bytes of an install in force for an agent | the agent's `install-bound-bytes`, 262144 to 67108864, and 67108864 where the operator has set none, so the key only lowers it (`weaver-admin-Spec` section 4.1). Past 56623104 bytes an install may need a trace buffer larger than the default (section 8.20) | the root program refuses a series past it `PromptRefused` naming `bound` at the series' line, before it reads a frame, answered `ran` and the connection closed, nothing written. A key that does not read or is out of that range refuses a series `ConfigInvalid` naming `install-bound-bytes`, answered the same way |
 | The room a series needs under `hold` | `needs`, section 8.20's formula, within the size set for the agent's next run less the bytes held. An install needs at most 10 MiB above its bytes | at the ask, `refused` `buffer_short`, no run started. At the run's intake, the run refused `DescriptorsUnusable`, nothing written. Under `mark_gap` it is not judged |
 | A frame's line in an open series | 10 seconds from `started`, or from the `fed` before it | `refused` `ask_malformed`, closed. The input ends, and the run goes on to its refusal |
 | A frame's bytes in an open series | 10 seconds from its line | `refused` `ask_malformed`, closed. The input ends, and the run goes on to its refusal |
@@ -3272,10 +3272,12 @@ frame there, and goes on. Where the prompt and the nine do not fit frame 1, the 
 cannot be sent. It refuses, before it sends anything, a row or a table the bounds
 below cannot hold, and never truncates a row or leaves rows out.
 
-**A library is refreshed only by an install of all state.** No ask replaces a library's
-table and keeps the rest of state, so every refresh sends the prompt and every entry
-again, and replaces all of state: what a loop wrote since the last install is gone from
-the next load, and stays on the trace. Weaver Web says so before it asks.
+**Every refresh of a library replaces all of the agent's state**, until an install of
+one table alone exists, which version 12 does not open (the operator's ruling of
+2026-12-25). No ask replaces a library's table and keeps the rest of state, so every
+refresh sends the prompt and every entry again, and replaces all of state: what a loop
+wrote since the last install is gone from the next load, and stays on the trace. Weaver
+Web says so before it asks.
 
 **The entries' digest.** The sender computes one digest over all the entries before it
 sends, names it on the ask, and reads the same value back in the answer.
@@ -3436,8 +3438,8 @@ the sender does one of these before it asks again:
 - **`needs` is past `ceiling`**: no line taken helps. The appliance's operator raises
   the service's `--trace-buffer` as `weaver-admin-Spec` section 4.1 states beside the
   bounds, and Weaver Web then sets `buffer`. **An install at the fixed top of 67108864
-  bytes is always this case at the default ceiling of 64 MiB**: it needs 77594624 bytes,
-  74 MiB, at 8192 entries.
+  bytes, which the default bound admits, is always this case at the default ceiling of
+  64 MiB**: it needs 77594624 bytes, 74 MiB, at 8192 entries.
 
 Under `mark_gap` nothing is judged, since the operator of Weaver Web has chosen a marked
 gap over a wait.
@@ -3519,7 +3521,7 @@ operator sets:
 | Parts of one table | 2 to 8192 | fixed | the series' entries bound them, and no other number does | `PromptRefused` naming `entries` |
 | The nine tables' entries | all in frame 1 | fixed | a serving load reads those tables within 262144 bytes | `PromptRefused` naming `entries` |
 | Bytes in a series, the frames' lengths summed | 1 to 67108864 | fixed | 256 frames of 262144. One `state.write` line stays far under the feed's line bound, and the whole install under the feed's largest buffer (section 8.5.2) | `refused` `ask_malformed`, closed |
-| Bytes of an install in force for the agent | the agent's `install-bound-bytes`, from 262144 to 67108864, and 33554432 where none is set | the appliance's operator's, for each agent (`weaver-admin-Spec` sections 4.1 and 9) | the machine's memory and disk are the operator's to spend: a loaded agent holds an install about three times over, and every save point holds it again (`weaver-admin-Spec` section 4.1). **Whoever raises it past 56623104, 54 MiB, raises the trace buffer too**: an install needs up to 10 MiB of buffer above its bytes under `hold`, and the default buffer is 64 MiB (above) | `PromptRefused` naming `bound`, with the bound in force |
+| Bytes of an install in force for the agent | the agent's `install-bound-bytes`, from 262144 to 67108864, and 67108864, the fixed top, where none is set, on the operator's ruling of 2026-12-25 | the appliance's operator's, for each agent, who can only lower it (`weaver-admin-Spec` sections 4.1 and 9) | the machine's memory and disk are the operator's to spend: a loaded agent holds an install about three times over, and every save point holds it again (`weaver-admin-Spec` section 4.1). **An install past 56623104 bytes, 54 MiB, may need a larger trace buffer than the default**: it needs up to 10 MiB of buffer above its bytes under `hold`, and the default buffer is 64 MiB (above) | `PromptRefused` naming `bound`, with the bound in force |
 | A frame's line | within 10 seconds of `started` or of the `fed` before it | fixed | section 8.7's bound on a frame's bytes, kept for its line | `refused` `ask_malformed`, closed |
 | A frame's bytes | within 10 seconds of its line | fixed | section 8.7's | `refused` `ask_malformed`, closed |
 | The series | its last byte within 120 seconds of `started` | fixed | the run holds the agent while frames cross (section 8.8, machine A), so a slow sender must not hold it for 256 frames of 10 seconds each | `refused` `ask_malformed`, closed |
@@ -3529,13 +3531,14 @@ operator sets:
 digest of all the entries and the 120 seconds run from `started`. It never relays a
 series it is still receiving.
 
-The default of 33554432 bytes holds 128 full frames. **A whole documentation corpus is
-past it**: the one `weaver-admin-Spec` section 4.1 measures is 41,941,988 bytes in 173
-frames and 690 entries, so the appliance's operator declares a larger
-`install-bound-bytes` for that agent before the sender asks, and a sender that asks
-first is refused `bound`. The fixed bounds hold it with half as much again to spare.
-**Four parts near 61440 bytes fill a frame**, so 256 frames hold about 62 MB of such a
-table. A larger install is not opened by version 12.
+**The agent's bound is the fixed top unless the appliance's operator lowered it.** So a
+sender judges its series against the fixed bounds before it asks, and one inside them is
+refused `bound` only where the key was lowered. No answer but that refusal names a
+lowered bound. **A whole documentation corpus fits the default**: the one
+`weaver-admin-Spec` section 4.1 measures is 41,941,988 bytes in 173 frames and 690
+entries, 62 percent of it in bytes, and the fixed bounds hold it with half as much again
+to spare. **Four parts near 61440 bytes fill a frame**, so 256 frames hold about 62 MB
+of such a table. A larger install is not opened by version 12.
 
 **Every refusal, and what the sender does.** The service's own refusals are `refused`
 lines, and the root program's travel inside `ran` at exit 1 (section 8.8, S8):
@@ -3558,7 +3561,7 @@ lines, and the root program's travel inside `ran` at exit 1 (section 8.8, S8):
 | `ran`, `PromptRefused` naming `encoding` | bytes that are not UTF-8, a NUL, or a control character in the prompt (section 8.12) | nothing written | corrects the content |
 | `ran`, `PromptRefused` naming `entries` | an entry out of the rules above or of sections 8.14 and 8.16 | nothing written | corrects the content |
 | `ran`, `PromptRefused` naming `identity` | the prompt cannot be seated (`weaver-admin-Spec` section 4) | nothing written | corrects the prompt |
-| `ran`, `PromptRefused` naming `bound`, before the last `fed` | `bytes` is past the agent's bound. The refusal names it, as in `{"kind":"prompt_refused","cause":"bound","bound":33554432}` | nothing written | sends nothing again as it is. It shows the bound in force and the install's size, and the operator raises `install-bound-bytes` or the person installs less |
+| `ran`, `PromptRefused` naming `bound`, before the last `fed` | `bytes` is past the agent's bound, which the operator lowered. The refusal names it, as in `{"kind":"prompt_refused","cause":"bound","bound":16777216}` | nothing written | sends nothing again as it is. It shows the bound in force and the install's size, and the operator removes `install-bound-bytes` or lowers it less, to 67108864 at most, or the person installs less |
 | `ran`, `TablesRefused` | a row fails a check of section 8.16 | nothing written | corrects the rows |
 | `ran`, `ConfigInvalid` | the declaration or the laid schema does not judge (section 8.16), or, naming `install-bound-bytes`, the operator's key for the bound does not read or is out of its range, or, naming no field, another value of the agent's root does not read, which is answered before a frame is read, or, naming `session`, the agent's name and its declaration's `session` pass 640 bytes together (above) | nothing written | lays the schema first, or shows the fault for the operator to correct. Where it names `install-bound-bytes` it changes nothing and shows that the appliance's operator corrects the key |
 | `ran`, `DescriptorsUnusable`, its `stderr` naming `buffer_short` | the room judged again at the run's intake was short (above): it fell after the ask, or the setting became `hold` | nothing of the install written, and no run stands. The agent is down, as it was. Where `stderr` names an earlier run's save point published as recovered in this attempt, the next load seats that one | as for `buffer_short` at the ask, by the same four numbers, and sends the whole series again |
@@ -3610,8 +3613,9 @@ as it meets any line, and a `Seeding` run has no turn for `hold` to stop:
 
 - **Under `hold`, the room was judged at the ask and at the intake** (above), so the
   service reads every line of the run whether or not the catcher takes one, and the
-  install finishes. An empty buffer at the default ceiling of 64 MiB has room for an
-  install at the default bound of 33554432 bytes, with at least 22 MiB to spare.
+  install finishes. An empty buffer at the default ceiling of 64 MiB has room for any
+  install of at most 56623104 bytes, 54 MiB. A larger one may need more, up to 77594624
+  bytes, and where the room is short it is refused `buffer_short` before it starts.
 - **What can still end in the new state and a short record, after a refusal or a
   close**, is a run that took its save point and then lost lines, by a stop or a starved
   machine, and an install in one frame, whose room nothing judges. `weaver-admin-Spec`

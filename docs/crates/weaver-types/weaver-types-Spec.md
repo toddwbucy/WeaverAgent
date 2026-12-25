@@ -2282,7 +2282,7 @@ binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
   A series' own faults, a frame out of its order or its count, are `frame`, and its
   entries' digest or count disagreeing with its first line is `digest`. **`bound`
   alone carries a sibling**, `bound`, the bound in force in bytes, as in
-  `{"kind":"prompt_refused","cause":"bound","bound":33554432}`, absent under every
+  `{"kind":"prompt_refused","cause":"bound","bound":16777216}`, absent under every
   other cause.
 - **`RestoreUnnamed`** refuses a `restore` whose standard input names no save point, or
   is out of its one-line shape.
