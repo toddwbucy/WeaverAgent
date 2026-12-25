@@ -88,27 +88,26 @@ copy = [
   a harness test pins `TRACE_KINDS` to the trace's kinds (`weaver-trace-Spec` section
   3), and the harness judges each rule's kind again at the enter as the backstop
   (`weaver-harness-Spec` section 6.1). So a misspelled kind never lays, and never stands
-  a rule that silently matches nothing. It names none of these:
-  - `save_point` and `admin.act`, which the tee never carries;
-  - `state.write`, `state.append`, `state.clear` and `state.filtered`, which are
-    themselves state's records (TF-WRITE).
+  a rule that silently matches nothing. It names none of these: - `save_point` and
+  `admin.act`, which the tee never carries; - `state.write`, `state.append`,
+  `state.clear` and `state.filtered`, which are themselves state's records (TF-WRITE).
 - **`match`** lists 0 to 8 conditions (`RULE_MATCH_BOUND`), and the rule matches an
-  event only where every condition holds. A condition is a `path` and an `equals`.
-    - The path names a member of the event's payload, in the election's path grammar
-      (`weaver-types-Spec` section 2). A path absent from the event fails its condition.
-  - **A path only where the tee can carry it**, else `BadValue` naming the path: a rule
-    on `turn.path` or `match` names no payload path, since no election carries their
-    payloads (`weaver-trace-Spec` section 3), and copies only the envelope's members; a
-    rule on `message.system` names top-level members alone, since a turnless
-    `message.system` crosses as top-level pairs (`weaver-trace-Spec` section 11).
-  - `equals` is a TOML string, integer or boolean. It holds where the member is a JSON
-    value of the same type and equal value. A string never equals a number, and a member
-    that is an object or an array equals nothing.
-  - An empty `match` matches every event of the kind.
+  event only where every condition holds. A condition is a `path` and an `equals`. - The
+  path names a member of the event's payload, in the election's path grammar
+  (`weaver-types-Spec` section 2). A path absent from the event fails its condition. -
+  **A path only where the tee can carry it**, else `BadValue` naming the path: a rule on
+  `turn.path` or `match` names no payload path, since no election carries their payloads
+  (`weaver-trace-Spec` section 3), and copies only the envelope's members; a rule on
+  `message.system` names top-level members alone, since a turnless `message.system`
+  crosses as top-level pairs (`weaver-trace-Spec` section 11). - `equals` is a TOML
+  string, integer or boolean. It holds where the member is a JSON value of the same type
+  and equal value. A string never equals a number, and a member that is an object or an
+  array equals nothing. - An empty `match` matches every event of the kind.
 - **`table`** names a declared table of the file, else `BadValue` naming
   `rule.<n>.table`. It names none of the nine tables (`state-management-spec-15` section
-  8), and no table a named append names, else the same refusal. So a table takes rows
-  from rules or from appends, never from both (TF-BESIDE).
+  8), no table a named append names, and no table with a search index
+  (`weaver-types-Spec` section 2.1), else the same refusal. So a table takes rows from
+  rules or from appends, never from both (TF-BESIDE).
 - **`copy`** lists, for each column the rule fills, the member it copies: `column`, a
   column of the table, and `path`. The path names a payload member, as a condition's
   does, or one of the envelope's members the tee carries: `envelope.session`,
@@ -219,11 +218,11 @@ words, and a `model.output` holds the model's. So a reader tells a copied row fr
 input by its mark: gate input is `external` or `operator`, and a row a rule copied is
 `filter`, whatever text it holds.
 
-- **In the order of trust, `filter` stands after `external` and before `tool`**, since
-  a copied row may hold the world's words. A mix holding any gate input is `external`,
-  and a mix of copied rows and the agent's own items is `filter`.
-- A named query that reads a rule's table selects its `origin` column, as one reading
-  an append's table does, and its answer is marked by that order (`weaver-state-Spec`
+- **In the order of trust, `filter` stands after `external` and before `tool`**, since a
+  copied row may hold the world's words. A mix holding any gate input is `external`, and
+  a mix of copied rows and the agent's own items is `filter`.
+- A named query that reads a rule's table selects its `origin` column, as one reading an
+  append's table does, and its answer is marked by that order (`weaver-state-Spec`
   section 4).
 - **An answer marked `filter` follows its query's `translate_returns` switch** as one
   marked `external` does (VB-TOOLS), since it may hold the world's words.
@@ -401,9 +400,9 @@ never both. The reasons:
    received text, the noun, the turn, the time and the origin. A rule copies the
    record's members verbatim.
 3. **Different provenance.** An append's row carries the origin the harness computed
-   (VB-ORIGIN). A rule's row carries its event's run and sequence and the mark
-   `filter`. One table takes rows from one of the two, so its rows' provenance is
-   uniform and a query reading it knows which.
+   (VB-ORIGIN). A rule's row carries its event's run and sequence and the mark `filter`.
+   One table takes rows from one of the two, so its rows' provenance is uniform and a
+   query reading it knows which.
 4. **Different owners of the moment.** An append is the agent's act inside a turn, with
    chains, budgets and a Failed outcome the match acts on (VB-MATCH). A rule is the
    operator's standing projection, and its outcome changes no turn.
@@ -440,10 +439,9 @@ claims it.
 
 ## 11. Open questions for the operator
 
-Nothing is left open. The operator answered this Spec's three questions on
-2026-12-17: a rule's row takes the mark `filter` (TF-ROW), rules sit beside named
-appends (TF-BESIDE), and `state.filtered` names every landed row and every refusal
-(TF-RECORD).
+Nothing is left open. The operator answered this Spec's three questions on 2026-12-17: a
+rule's row takes the mark `filter` (TF-ROW), rules sit beside named appends (TF-BESIDE),
+and `state.filtered` names every landed row and every refusal (TF-RECORD).
 
 ## 12. Owning-document changes
 
@@ -466,7 +464,7 @@ Written in the same pull request as this Spec:
   loss. Section 6.1: the enter's judgment of each rule's kind.
 - `weaver-admin-Spec` section 4: the inventory resolves `carried`, and Install state
   refuses a rule's table.
-- `state-management-spec-15` VB-ORIGIN: the mark `filter` in the lineage rule, its
-  place in the order of trust, and the `translate_returns` switch an answer marked
-  `filter` follows.
+- `state-management-spec-15` VB-ORIGIN: the mark `filter` in the lineage rule, its place
+  in the order of trust, and the `translate_returns` switch an answer marked `filter`
+  follows.
 - The state-management README lists this Spec.
