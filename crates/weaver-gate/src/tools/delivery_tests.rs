@@ -379,3 +379,384 @@ fn production_leader_reap_cannot_bypass_its_retained_refusal_deadline() {
         assert_eq!(scratch.tools.populated(), Some(false));
     });
 }
+
+// --- The answer cut to its message (the operator's approval of 2026-12-24) -------
+//
+// Plain tests: the captures are built here and no shell runs, so the cut is
+// watched without a delegated scope. The shell's own instruments
+// (`tools/tests.rs`) still read the markers off a real run.
+
+use super::fit::tests::assert_sends;
+
+/// **The answer leaves on the real channel and arrives as it was answered**,
+/// through `send_answer`, the path every answer takes.
+pub(super) fn assert_delivers(outcome: ToolOutcome) {
+    let (gate, harness) = pair();
+    let answer = ExecutionAnswer {
+        outcome: outcome.clone(),
+        containment_deadline: None,
+    };
+    send_answer(&gate, &exchange(), answer, &BTreeSet::new()).expect("the answer is sent");
+    let arrived = harness.recv().expect("the harness reads one message");
+    assert_eq!(arrived.payload, Payload::ToolAnswer(outcome));
+}
+
+fn captured(bytes: &[u8], truncated: bool) -> Drained {
+    Drained {
+        bytes: bytes.to_vec(),
+        truncated,
+    }
+}
+
+/// The bytes `text` takes in the message, by `serde_json` itself.
+fn in_the_message(text: &str) -> usize {
+    serde_json::to_string(text).expect("a string renders").len() - 2
+}
+
+/// **Every answer the shell can make of two captures sends**: a result with
+/// no exit account and with each account, the longest included, and a
+/// killed partial under every cause. Each result keeps its account as its
+/// last line. Answers the result with no account.
+fn answers(out: &Drained, err: &Drained) -> String {
+    for account in [
+        "exit status: 7",
+        "exit status: -2147483648",
+        "exit status: killed by signal",
+    ] {
+        let content = accounted(out, err, Some(account.to_string()));
+        assert!(in_the_message(&content) <= fit::ROOM);
+        assert!(
+            content == account || content.ends_with(&format!("\n{account}")),
+            "the account is the last line"
+        );
+        let outcome = ToolOutcome::Result { content };
+        assert_sends(&outcome);
+        assert_delivers(outcome);
+    }
+    let partial = joined(out, err, fit::ROOM);
+    assert!(in_the_message(&partial) <= fit::ROOM);
+    let outcome = ToolOutcome::Killed {
+        partial: (!partial.is_empty()).then_some(partial),
+        by: KillCause::Unload,
+    };
+    assert_sends(&outcome);
+    assert_delivers(outcome);
+
+    let content = accounted(out, err, None);
+    assert!(in_the_message(&content) <= fit::ROOM);
+    let outcome = ToolOutcome::Result {
+        content: content.clone(),
+    };
+    assert_sends(&outcome);
+    assert_delivers(outcome);
+    content
+}
+
+/// **What fits is laid out as the two streams alone**, the shape a short
+/// command has always had, and the exit account and the empty answer keep
+/// theirs. **The fit is exact**: text that renders at exactly the room is
+/// whole, with no marker's reserve taken from it, and one byte more is cut.
+///
+/// Perturbation: mark every answer, and the short ones change; cost the
+/// markers before judging the fit, and the exact text is cut.
+#[test]
+fn an_answer_that_fits_is_the_two_streams_alone() {
+    // Two streams and the frame between them, at exactly the room: a line
+    // feed, two bytes in the message, and the eight of `stderr: `.
+    let full = captured(&[b'o'; SHELL_OUTPUT_BOUND], false);
+    let rest = fit::ROOM - SHELL_OUTPUT_BOUND - 2 - 8;
+    let exact = joined(&full, &captured(&vec![b'e'; rest], false), fit::ROOM);
+    assert_eq!(
+        exact,
+        format!(
+            "{}\nstderr: {}",
+            "o".repeat(SHELL_OUTPUT_BOUND),
+            "e".repeat(rest)
+        )
+    );
+    assert_eq!(in_the_message(&exact), fit::ROOM);
+    assert_sends(&ToolOutcome::Killed {
+        partial: Some(exact),
+        by: KillCause::Unload,
+    });
+    let past = joined(&full, &captured(&vec![b'e'; rest + 1], false), fit::ROOM);
+    assert!(past.contains("\n[stdout cut: ") || past.contains("\n[stderr cut: "));
+    assert!(in_the_message(&past) <= fit::ROOM);
+
+    let none = captured(b"", false);
+    let out = captured(b"done\n", false);
+    let err = captured(b"warned\n", false);
+    assert_eq!(answers(&out, &none), "done\n");
+    assert_eq!(answers(&none, &err), "stderr: warned\n");
+    assert_eq!(answers(&out, &err), "done\n\nstderr: warned\n");
+    assert_eq!(answers(&none, &none), "(no output)");
+    assert_eq!(
+        accounted(&out, &err, Some("exit status: 7".to_string())),
+        "done\n\nstderr: warned\n\nexit status: 7"
+    );
+    assert_eq!(
+        accounted(&none, &none, Some("exit status: 7".to_string())),
+        "exit status: 7"
+    );
+    assert_eq!(joined(&none, &none, fit::ROOM), "");
+    // Invalid UTF-8 is replaced as it always was.
+    let invalid = captured(b"a\xffb\xe2\x82c", false);
+    assert_eq!(
+        answers(&invalid, &invalid),
+        format!(
+            "{0}\nstderr: {0}",
+            String::from_utf8_lossy(b"a\xffb\xe2\x82c")
+        )
+    );
+}
+
+/// **A capture within its bound that renders past the message is cut by
+/// what it costs there**: 32 KiB of line feeds or of quotes, two bytes each
+/// in the message, and of a control byte, six. Stdout keeps its start, and
+/// the line after it counts what was dropped.
+///
+/// Perturbation: cut at the capture bound's raw bytes, as before, and none
+/// of the three sends; charge each character one byte, the same.
+#[test]
+fn a_capture_that_renders_past_the_message_is_cut_by_its_cost() {
+    let none = captured(b"", false);
+    let frame = in_the_message("x\n[stdout cut: 32768 bytes dropped]");
+    for (byte, cost) in [(b'\n', 2), (b'"', 2), (1u8, 6)] {
+        let out = captured(&[byte; SHELL_OUTPUT_BOUND], false);
+        let kept = (fit::ROOM - frame) / cost;
+        assert!(kept < SHELL_OUTPUT_BOUND);
+        assert_eq!(
+            answers(&out, &none),
+            format!(
+                "{}\n[stdout cut: {} bytes dropped]",
+                char::from(byte).to_string().repeat(kept),
+                SHELL_OUTPUT_BOUND - kept
+            ),
+            "byte {byte}"
+        );
+    }
+}
+
+/// **Invalid UTF-8 is measured after its replacement and counted in the
+/// command's own bytes**: a lone invalid byte and a cut-short sequence of
+/// two each cross as one U+FFFD, three bytes in the message, and the marker
+/// counts the one byte or the two that each dropped character stood for.
+///
+/// Perturbation: charge each character the raw bytes it stands for, and
+/// the first does not send; count the replaced text's bytes as dropped, and
+/// the counts are wrong.
+#[test]
+fn invalid_utf8_is_measured_replaced_and_counted_raw() {
+    let none = captured(b"", false);
+    let out = captured(&[0xff; SHELL_OUTPUT_BOUND], false);
+    let frame = in_the_message("x\n[stdout cut: 32768 bytes dropped]");
+    let kept = (fit::ROOM - frame) / 3;
+    assert_eq!(
+        answers(&out, &none),
+        format!(
+            "{}\n[stdout cut: {} bytes dropped]",
+            "\u{fffd}".repeat(kept),
+            SHELL_OUTPUT_BOUND - kept
+        )
+    );
+
+    // Two bytes to a character, in both streams, so both are cut.
+    let pairs = captured(&[0xe2, 0x82].repeat(SHELL_OUTPUT_BOUND / 2), false);
+    let frame = in_the_message(
+        "x\n[stdout cut: 32768 bytes dropped]\n[stderr cut: 32768 bytes dropped before this]\nstderr: ",
+    );
+    let room = fit::ROOM - frame;
+    let head = room / 2 / 3;
+    let tail = (room - head * 3) / 3;
+    assert_eq!(
+        answers(&pairs, &pairs),
+        format!(
+            "{}\n[stdout cut: {} bytes dropped]\n[stderr cut: {} bytes dropped before this]\nstderr: {}",
+            "\u{fffd}".repeat(head),
+            SHELL_OUTPUT_BOUND - head * 2,
+            SHELL_OUTPUT_BOUND - tail * 2,
+            "\u{fffd}".repeat(tail),
+        )
+    );
+}
+
+/// **Both streams full: stdout keeps its start and stderr its end, each
+/// sure of half the room**, and where the drain discarded more the markers
+/// say so without a count they do not have.
+///
+/// Perturbation: keep stderr's start, and its last line is gone; cut the
+/// joined text at one bound, as before, and stderr is gone whole.
+#[test]
+fn both_streams_full_keep_a_start_and_an_end() {
+    let fill = |first: &str, last: &str, with: u8| {
+        let mut bytes = first.as_bytes().to_vec();
+        bytes.resize(SHELL_OUTPUT_BOUND - last.len(), with);
+        bytes.extend_from_slice(last.as_bytes());
+        bytes
+    };
+    let out = fill("first line of stdout\n", "last line of stdout\n", b'o');
+    let err = fill("sh: first complaint\n", "sh: the last complaint\n", b'e');
+    let text = |bytes: &[u8]| String::from_utf8(bytes.to_vec()).expect("UTF-8");
+
+    // The drain kept everything: both counts are exact.
+    let frame = in_the_message(
+        "x\n[stdout cut: 32768 bytes dropped]\n[stderr cut: 32768 bytes dropped before this]\nstderr: ",
+    );
+    let room = fit::ROOM - frame;
+    // Each line feed among the kept bytes takes two bytes of the room.
+    let head = room / 2 - 1;
+    let tail = room - (head + 1) - 1;
+    let content = answers(&captured(&out, false), &captured(&err, false));
+    assert_eq!(
+        content,
+        format!(
+            "{}\n[stdout cut: {} bytes dropped]\n[stderr cut: {} bytes dropped before this]\nstderr: {}",
+            text(&out[..head]),
+            SHELL_OUTPUT_BOUND - head,
+            SHELL_OUTPUT_BOUND - tail,
+            text(&err[SHELL_OUTPUT_BOUND - tail..]),
+        )
+    );
+    assert!(content.starts_with("first line of stdout\n"));
+    assert!(content.ends_with("sh: the last complaint\n"));
+    assert!(!content.contains("last line of stdout") && !content.contains("first complaint"));
+
+    // The drain discarded more of each: stdout's count is a floor, and
+    // stderr says more followed what was captured.
+    let frame = in_the_message(
+        "x\n[stdout cut: more than 32768 bytes dropped]\n[stderr cut: 32768 bytes dropped before this]\nstderr: \n[stderr cut: more bytes dropped after this]",
+    );
+    let room = fit::ROOM - frame;
+    let head = room / 2 - 1;
+    let tail = room - (head + 1) - 1;
+    assert_eq!(
+        answers(&captured(&out, true), &captured(&err, true)),
+        format!(
+            "{}\n[stdout cut: more than {} bytes dropped]\n[stderr cut: {} bytes dropped before this]\nstderr: {}\n[stderr cut: more bytes dropped after this]",
+            text(&out[..head]),
+            SHELL_OUTPUT_BOUND - head,
+            SHELL_OUTPUT_BOUND - tail,
+            text(&err[SHELL_OUTPUT_BOUND - tail..]),
+        )
+    );
+}
+
+/// **Stderr alone keeps its end**, the line before it counting what was
+/// dropped, and **a stream the drain cut short says so though the answer
+/// fits**: nothing more is cut, and the marker stays true without a count.
+///
+/// Perturbation: keep stderr's start, and the error's last line is gone;
+/// drop the drain's marker where the text fits, and a capture cut at its
+/// bound reads as whole.
+#[test]
+fn stderr_alone_keeps_its_end_and_the_drains_cut_is_marked() {
+    let none = captured(b"", false);
+    let last = "ValueError: the last line\n";
+    let mut err = vec![b'\n'; SHELL_OUTPUT_BOUND - last.len()];
+    err.extend_from_slice(last.as_bytes());
+    let frame = in_the_message("[stderr cut: 32768 bytes dropped before this]\nstderr: ");
+    // The last line takes its bytes and one more for its line feed, and
+    // each line feed before it two.
+    let feeds = (fit::ROOM - frame - (last.len() + 1)) / 2;
+    assert_eq!(
+        answers(&none, &captured(&err, false)),
+        format!(
+            "[stderr cut: {} bytes dropped before this]\nstderr: {}{last}",
+            SHELL_OUTPUT_BOUND - feeds - last.len(),
+            "\n".repeat(feeds),
+        )
+    );
+
+    let full = [b'x'; SHELL_OUTPUT_BOUND];
+    assert_eq!(
+        answers(&captured(&full, true), &none),
+        format!(
+            "{}\n[stdout cut: more bytes dropped after this]",
+            "x".repeat(SHELL_OUTPUT_BOUND)
+        )
+    );
+    assert_eq!(
+        answers(&none, &captured(b"eee", true)),
+        "stderr: eee\n[stderr cut: more bytes dropped after this]"
+    );
+}
+
+/// **A stream takes what the other does not use**: a short stderr crosses
+/// whole and unmarked beside a stdout that is cut, and a short stdout
+/// beside a stderr that is cut, the long one taking the rest of the room.
+///
+/// Perturbation: give each stream half and no more, and the long stream
+/// keeps half as much.
+#[test]
+fn a_short_stream_crosses_whole_beside_a_long_one() {
+    let short = "sh: nope: not found\n";
+    let long = captured(&[b'"'; SHELL_OUTPUT_BOUND], false);
+    let frame = in_the_message(
+        "x\n[stdout cut: 32768 bytes dropped]\n[stderr cut: 32768 bytes dropped before this]\nstderr: ",
+    );
+    let kept = (fit::ROOM - frame - in_the_message(short)) / 2;
+    assert!(kept > SHELL_OUTPUT_BOUND * 9 / 10);
+    assert_eq!(
+        answers(&long, &captured(short.as_bytes(), false)),
+        format!(
+            "{}\n[stdout cut: {} bytes dropped]\nstderr: {short}",
+            "\"".repeat(kept),
+            SHELL_OUTPUT_BOUND - kept
+        )
+    );
+    assert_eq!(
+        answers(&captured(short.as_bytes(), false), &long),
+        format!(
+            "{short}\n[stderr cut: {} bytes dropped before this]\nstderr: {}",
+            SHELL_OUTPUT_BOUND - kept,
+            "\"".repeat(kept),
+        )
+    );
+}
+
+/// **The worst the two captures can render still answers, with its exit
+/// account, and a killed partial cut under `unload` still sends once
+/// `send_answer` names the flow failure**: both streams full of a control
+/// byte, six times their size in the message.
+///
+/// Perturbation: take the account's room after the cut and not before, and
+/// the result with an account renders past the bound; size the reserve
+/// with `unload`'s own word, and the upgraded partial does.
+#[test]
+fn the_worst_captures_answer_with_their_account_and_after_the_upgrade() {
+    let worst = captured(&[1u8; SHELL_OUTPUT_BOUND], true);
+    let content = answers(&worst, &worst);
+    // The room is used: the frame's reserve is the only slack.
+    assert!(in_the_message(&content) + 64 > fit::ROOM);
+    let account = "exit status: killed by signal".to_string();
+    let content = accounted(&worst, &worst, Some(account));
+    assert!(in_the_message(&content) + 64 > fit::ROOM);
+    assert!(in_the_message(&content) <= fit::ROOM);
+
+    let partial = joined(&worst, &worst, fit::ROOM);
+    let (gate, harness) = pair();
+    harness
+        .send(&OrganEnvelope {
+            exchange: exchange(),
+            position: Position::Continue,
+            payload: Payload::ToolInterrupt {
+                by: KillCause::FlowFailure,
+            },
+        })
+        .expect("the interrupt is sent");
+    let answer = ExecutionAnswer {
+        outcome: ToolOutcome::Killed {
+            partial: Some(partial.clone()),
+            by: KillCause::Unload,
+        },
+        containment_deadline: None,
+    };
+    send_answer(&gate, &exchange(), answer, &BTreeSet::new()).expect("the answer is sent");
+    assert_eq!(
+        harness.recv().expect("one message").payload,
+        Payload::ToolAnswer(ToolOutcome::Killed {
+            partial: Some(partial),
+            by: KillCause::FlowFailure,
+        })
+    );
+}
