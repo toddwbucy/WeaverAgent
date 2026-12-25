@@ -191,15 +191,18 @@ impl MarkerTexts {
     /// of one character. Ordinary prose holds both, and a text of one
     /// character has no inside to cut.
     pub fn new(texts: impl IntoIterator<Item = String>) -> Self {
-        let blank = |c: char| c.is_whitespace() || c == '\u{2581}';
-        let mut sorted: Vec<String> = texts
-            .into_iter()
-            .filter(|text| text.chars().nth(1).is_some() && !text.chars().all(blank))
-            .collect();
+        let mut sorted: Vec<String> = texts.into_iter().filter(|text| Self::marks(text)).collect();
         sorted.sort_unstable();
         sorted.dedup();
         let longest = sorted.iter().map(String::len).max().unwrap_or(0);
         MarkerTexts { sorted, longest }
+    }
+
+    /// Whether a special token's text is a marker, by [`MarkerTexts::new`]'s
+    /// rule.
+    pub(crate) fn marks(text: &str) -> bool {
+        let blank = |c: char| c.is_whitespace() || c == '\u{2581}';
+        text.chars().nth(1).is_some() && !text.chars().all(blank)
     }
 
     /// The first position at or after `from` where a marker opens, and where

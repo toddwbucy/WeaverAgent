@@ -124,7 +124,7 @@ impl ResidentModel {
                 }
             })?;
 
-        let markers = marker_texts(&tokenizer);
+        let markers = marker_texts(&tokenizer)?;
 
         let model = if let [_, second] = ordinals.as_slice() {
             let second = Device::new_cuda(1).map_err(|error| AdmitRefusal::LoadFailed {
@@ -220,13 +220,38 @@ fn encode(tokenizer: &tokenizers::Tokenizer, text: &str) -> Result<Vec<TokenId>,
 /// **Every text this vocabulary reads as one special token wherever it
 /// stands**: its added tokens, whether or not the file calls them special,
 /// because the tokenizer finds both kinds before it splits anything.
-fn marker_texts(tokenizer: &tokenizers::Tokenizer) -> MarkerTexts {
-    MarkerTexts::new(
-        tokenizer
-            .get_added_tokens_decoder()
-            .into_values()
-            .map(|token| token.content),
-    )
+///
+/// **A vocabulary that can make a marker by normalizing is refused**, per
+/// `weaver-spu-Spec` section 5. [`Rendered::pieces`] cuts the spellings the
+/// file declares, and a normalizer runs after the cut, inside the library: it
+/// can turn another spelling, in other case or in wide characters, into a
+/// marker's. Two things then give the marker's identifier, a token the library
+/// looks for in the normalized text and a model that holds the text as a word
+/// of its own. With neither, or with no normalizer, no text but the declared
+/// spelling gives it.
+fn marker_texts(tokenizer: &tokenizers::Tokenizer) -> Result<MarkerTexts, AdmitRefusal> {
+    use tokenizers::Model;
+
+    let mut added: Vec<_> = tokenizer.get_added_tokens_decoder().into_iter().collect();
+    added.sort_unstable_by_key(|(id, _)| *id);
+    let model = tokenizer.get_model();
+    let made = |token: &tokenizers::AddedToken| {
+        MarkerTexts::marks(&token.content)
+            && (token.normalized || model.token_to_id(&token.content).is_some())
+    };
+    if tokenizer.get_normalizer().is_some()
+        && let Some((_, token)) = added.iter().find(|(_, token)| made(token))
+    {
+        return Err(AdmitRefusal::LoadFailed {
+            detail: format!(
+                "tokenizer.json: its normalizer can turn other text into the marker {:?}",
+                token.content
+            ),
+        });
+    }
+    Ok(MarkerTexts::new(
+        added.into_iter().map(|(_, token)| token.content),
+    ))
 }
 
 /// **A render against one vocabulary, its outside text as plain text**, per

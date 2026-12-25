@@ -2408,6 +2408,14 @@ and a tool result that could write a marker could end its own turn and open anot
   artifact declares as a control, a user-defined or an unknown token, and on the Native
   container every added token. No list is held in code. A text of one character, or of
   white space alone, is not one: ordinary prose holds both.
+- **A vocabulary that can make a marker by normalizing is refused at load.** The cut
+  below finds a marker's declared spelling. The Native container's tokenizer may carry a
+  normalizer, which runs after the cut and can turn another spelling, in other case or in
+  wide characters, into the declared one. So that path refuses with `LoadFailed`, naming
+  the marker, a `tokenizer.json` that has a normalizer and a marker its file calls
+  `normalized`, or one its model also holds as a word. Qwen's has a normalizer and
+  neither, and loads. The GGUF engine looks for its special tokens in the text as it
+  stands, before it changes any of it, so that path has no such case.
 - **A marker that an outside byte is part of is broken for the tokenizer.** The string
   is tokenized in two pieces that meet inside the spelling, so its tokens are ordinary
   ones that spell the same characters. The tokenizer's own switch for special tokens
