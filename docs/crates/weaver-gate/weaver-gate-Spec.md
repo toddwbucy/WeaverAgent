@@ -1968,7 +1968,10 @@ shape** because a map keeping the last would let a second `id` or `by` pass the 
 Any other shape is a loss. **This crate's own three words take the same shape**,
 `{"id":"<the call's id>", "word":"runner_lost","detail":"<text>"}` and likewise
 `runner_unreachable` and `runner_untrusted`, so the record reads every runner word one
-way. Its refusals before any dial stay prose, as the shell's do.
+way. The object always fits the least bound once its `detail` is shortened (the cut,
+below). One that did not would still answer the call by its word, with a `null` `id` and
+a fixed `detail`, and never end this crate. Its refusals before any dial stay prose, as
+the shell's do.
 
 **The answer bound**: four times the capture bound and 64 KiB, one answer line as this
 crate reads it (contract section 4). A line past it, or out of the contract's shape, is

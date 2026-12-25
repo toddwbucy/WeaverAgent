@@ -529,8 +529,9 @@ fn the_words_before_an_answer_take_what_the_gate_leaves_them() {
         // With no partial there is no gate's text: the whole is this crate's.
         for clock in [ClockOf::Call, ClockOf::Turn] {
             let alone = outcome_content(&ToolOutcome::Killed { partial: None, by }, clock);
+            let spelled = serde_json::to_string(&alone).expect("a string").len();
             assert!(
-                alone.len() < usize::try_from(weaver_types::TOOL_ANSWER_BYTES.1).unwrap(),
+                spelled <= usize::try_from(weaver_types::TOOL_ANSWER_BYTES.1).unwrap(),
                 "{alone}"
             );
         }

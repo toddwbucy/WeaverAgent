@@ -197,8 +197,9 @@ impl GatePort<'_> {
             return Err(format!(
                 "{} is not a tool this agent's declaration elects (it elects {elected}) - \
                  nothing ran",
-                // The model's own text, quoted within the echo bound.
-                weaver_types::echoed(&call.name)
+                // The model's own text, quoted so that the whole refusal is
+                // under the least answer bound.
+                crate::tools::quoted(&call.name)
             ));
         };
         let (clock_ms, clock) = match spent {
