@@ -2428,6 +2428,25 @@ name and the markers the kernel scanned with**, the closing marker absent for a 
 whose calls run to the end of the emission, read from the family's module and never
 from the artifact, since the module is what judged.
 
+**A call is read wherever its opening marker stands, and a call that is read runs.** The
+scan reads markers and not the text around them, in every family that has a call form.
+Three texts that ask for nothing are therefore calls, on the review of 2026-12-25:
+
+- a call that stands inside a call the model left open;
+- a call shown inside another call's value, as a file's content or a command's text;
+- a call quoted in the answer, in prose or in a code block, even where the answer says
+  that it will not make it.
+
+Each is recovered where the family's own recovery reads the text between the markers,
+and the harness then runs it where the enter grants its tool, per
+`weaver-harness-Spec` section 6. The record holds it as any other call. A call inside
+another one follows an `unclosed` entry, and a quoted one follows none. **What bounds
+such a call is the tools the agent elects and each tool's own containment, never the
+parse.** One shape is refused in two families: where a JSON string holds the inner call,
+its quotes are escaped, and qwen2 and llama report it `unparsed`. A family that closes
+nothing takes the rest of the emission as the call, the text after a quoted call
+included. A test pins the limit over the four families that close a call.
+
 **The family renders an `UnrecoveredCall` block back as written**, the fragment's bytes
 unchanged and no marker added or dropped, so a context the harness rebuilds from the
 message kinds, at a re-entry after a flush or a recall, gives the model what it emitted.
@@ -2509,6 +2528,16 @@ here: what follows a malformed call is the loop's, per `weaver-harness-Spec` sec
 `</parameter>` or `<parameter=`, and it cannot hold either call marker, which the
 kernel cuts the call at.
 
+**A call the model only shows is a call, and it runs where its tool is elected**, as
+section 5 states for every family. This form escapes nothing inside a value, so no shape
+of it is refused:
+
+| The emission holds | What is recovered |
+|---|---|
+| A whole call inside the value of a call that never closed | The first is `unclosed`. The inner one is a call |
+| A `write_file` whose content shows a call | The part before the shown call is `unclosed`, the shown call is a call, and the rest is text. The file is not written |
+| An answer that quotes a call, in prose or in a code block, and says it will not make it | The quoted call is a call, and the answer around it is text |
+
 **A recovered call renders back in the same form, and a turn's blocks are joined with
 nothing between them.** An assistant turn's body is the opener's empty thought, then
 each block in order: text as written, an unrecovered call as written, and a recovered
@@ -2525,10 +2554,15 @@ so a call the model wrote in other white space than the template's, which the re
 accepts, is rebuilt in the template's, and the rebuilt turn differs from the emission
 by that white space alone. **A marker in a value is a marker in the rebuilt turn**, the
 second limit of section 5: a value into which the model copied a tool's `<|im_end|>` in
-ordinary tokens reads as that marker once the turn is rebuilt from its message. A member
-whose value is a JSON string renders as the string's text, and any other JSON value as
-its JSON text, where the template spells a boolean and a null as Python does and the
-parse produces neither.
+ordinary tokens reads as that marker once the turn is rebuilt from its message. **A
+value that ends in a carriage return is not stable across a rebuild**: the rebuilt turn
+writes the form's line feed after it, and a reader of that turn takes the pair as one
+line ending. A member whose value is a JSON string renders as the string's text, and any
+other JSON value as its compact JSON text, an object's names sorted. The template writes
+those values in other text: an object or an array with a space after each comma and each
+colon and the names in their own order, and a number, a boolean and a null as Python
+spells them. The parse produces none of them, so only a call from another producer meets
+the difference.
 **A call the form cannot carry refuses `MalformedForFamily`**: a call in any role but
 the assistant's, arguments that are not one JSON object, a name the name rule refuses,
 a member given twice, and a value holding `</parameter>`, `<parameter=` or a call
@@ -2592,9 +2626,14 @@ Reminder:
 ```
 
 The line between `<tools>` and `</tools>` stands for one line of JSON for each offered
-tool, the tool's name, description and parameters as its schema states them. Every
-other line is the template's, byte for byte, and a test reads this block against the
-template's rendering. The harness's own schema text still follows in its user turn.
+tool, the tool's name, description and parameters as its schema states them. Every other
+line is the template's, byte for byte, and a test reads this block against the
+template's rendering. **The seated prompt ends at `</IMPORTANT>`, with no line feed
+after it.** The template writes `<|im_end|>` directly after that tag, and the renderer
+writes the prompt as it stands and trims nothing. A text editor ends a file with a line
+feed and `weaver-admin-operator-contract` section 8.12 accepts one, so nothing refuses
+it: whoever writes the prompt leaves it off. The harness's own schema text still follows
+in its user turn, with every generation.
 **Whether a Granite model calls in this grammar under a prompt-carried instruction is
 not measured**, and neither is how it writes several lines of code in one value. The
 first live run takes both.
@@ -2615,6 +2654,9 @@ the instrument below reads them apart.
 | No value is typed, and quotes, nested JSON and non-ASCII text arrive whole | `values_are_strings_whatever_they_hold` | Read a value as JSON where it parses, or write it unescaped |
 | The members keep the model's order, recovered and rendered | `parameters_keep_the_models_order` | Render from a sorted map |
 | A call cut by the token limit is `unclosed` | `a_call_cut_short_is_unclosed` | Declare no closing marker |
+| Named limit: a call inside an unclosed call is recovered | `limit_a_call_inside_an_unclosed_call_is_recovered` | Skip a call that begins inside an open one |
+| Named limit: a call shown inside a value is recovered, and the call that holds it is not | `limit_a_call_shown_inside_a_value_is_recovered` | Skip a call that begins inside an open one, or search the closer across the second opener |
+| Named limit: a call quoted in the answer is recovered | `limit_a_call_quoted_in_the_answer_is_recovered` | Read a call after a code fence as text |
 | Each malformed body is `unparsed` with its detail | `a_malformed_body_is_unparsed_with_its_detail` | Remove the row's refusal |
 | A name no tool carries recovers | `an_unknown_tool_name_recovers_as_a_call` | Refuse a name outside a list |
 | The template's own call turns recover, and render back as its bytes | `the_templates_call_turns_recover_and_render_back` | Add a line feed before a rendered call, or drop the one after `</tool_response>` |
@@ -2622,7 +2664,9 @@ the instrument below reads them apart.
 | A tool result is the template's user turn, and adjacent results are one | `a_tool_result_renders_as_the_templates_user_turn`, `adjacent_tool_results_fold_into_one_turn` | Render an empty result message, or remove the fold |
 | A value's line ending may carry a carriage return | `a_values_line_ending_may_carry_a_carriage_return` | Drop a bare line feed alone |
 | Named limit: a call's own white space is not kept | `limit_a_calls_own_white_space_is_not_kept` | Refuse white space the template does not write |
-| A call the form cannot carry refuses | `a_call_the_form_cannot_carry_refuses` | Remove the refusal |
+| Named limit: a value that ends in a carriage return loses it in a rebuilt turn | `limit_a_value_that_ends_in_a_carriage_return_loses_it` | Drop a bare line feed alone |
+| A call the form cannot carry refuses, and a value that is no string is compact JSON | `a_call_the_form_cannot_carry_refuses` | Remove the refusal |
+| A seated prompt that ends at `</IMPORTANT>` is the template's system turn, and a line feed after it is kept | `a_seated_prompt_ends_where_the_templates_system_turn_does` | Trim a system message's text |
 | The instruction above is the template's words, and a call made under it recovers | `the_seated_instruction_is_the_templates_own_words`, `a_call_made_under_the_seated_instruction_recovers` | Change a word of the block, or of the function tag |
 
 Three more need the Granite vocabulary and no model. They are explicit instruments in
@@ -4226,6 +4270,11 @@ than a code fact.
   reads the first `unclosed` and recovers the second, confirmed by watching the two read
   as one `unparsed` fragment, the well-formed call lost, when the kernel searches for
   the closer across the whole remainder.
+- A call is read wherever it stands (section 5, a named limit): a call inside a call
+  left open, and a call inside a code block of the answer, each recovered over the four
+  families that close a call. Confirmed by watching the inner call go when the scan
+  skips a call that begins inside an open one, and the quoted one go when the scan reads
+  a call after a code fence as text.
 - The registry substitutes nothing: an artifact whose header names an architecture this
   binary does not carry refuses at admit naming that architecture, confirmed by watching
   the admit proceed on a carried architecture's module when the table gains a
