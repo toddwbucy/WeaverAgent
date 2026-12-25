@@ -768,7 +768,10 @@ digest under the root before and after a run, as root and not, and find them equ
   lack: `dnf install libgomp`. The check reads the file and not the package, since rpm
   says `libgomp` is installed where only its 32-bit build is, or where its file is gone.
   Without it A5 reads missing, so `finish-copy` and `finish` refuse the image at its
-  making, not the runner's install on the machine made from it.
+  making, not the runner's install on the machine made from it. A5 reads the file's
+  first six bytes alone, so a file cut short after them passes. The tree's `libgcc_s`,
+  `libstdc++`, `libz` and `libexpat` are not read here, and the runner's install refuses
+  where one is missing.
 - **G1 and G4 compare** the installed walk and prompt with this repository's `walk/`.
 - **C1 rests on WeaverAgent's install drafts of 2026-11-23**, which are not merged.
 - **I4, I5 and I7 rest on leans** of 2026-11-24, not rulings. The hostname

@@ -302,6 +302,10 @@ read<TAB><absolute path>
   missed was lent no path, so it is walked alone by item 3 and its own needs may be
   named though its module's path would serve them, and a name that library would have
   loaded may be named for a file after it. Such a pair goes when the first is mended.
+- **Every line the installer prints quotes the paths in it the same way**, the closure's
+  refusals and all others: the prefix, `lib/`, the carried files, the tree's entries,
+  the staging folder and what an earlier run left. A folder's name can hold a line
+  break, and a refusal is one line.
 - **Where the walk differs from glibc**, each a named limit:
   - A search folder that is empty or relative is passed over, and the search goes on.
     Where the process's working folder holds the library, glibc opens that one.

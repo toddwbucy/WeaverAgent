@@ -453,11 +453,13 @@ elects the runner, and the interpreter's tree is laid apart from these scripts.
 (`weaver-gate-runner-contract` section 9), and no script installs one. The tree built on
 2026-12-24 needs `libgomp`, GCC's OpenMP runtime, which a clean box may lack: on Fedora,
 `sudo dnf install libgomp`. Look before the install: `ls -L /usr/lib64/libgomp.so.1`
-names the file where it stands. The installer has no run that only checks, but
-`deploy/runner_tree.py install` works out what the tree needs before it moves anything
-that stands: where a library is missing it refuses with one `REFUSED:` line that names
-the file and the library it needs, and leaves the box as it was. Install the package that
-holds the library, then run the install again. Once the tree stands,
+names the file where it stands. It also needs `libgcc_s`, `libstdc++`, `libz` and
+`libexpat`, and no check at an appliance image's making looks for those four: where one
+is missing, this install is the first to say so. The installer has no run that only
+checks, but `deploy/runner_tree.py install` works out what the tree needs before it
+moves anything that stands: where a library is missing it refuses with one `REFUSED:`
+line that names the file and the library it needs, and leaves the box as it was. Install
+the package that holds the library, then run the install again. Once the tree stands,
 `<prefix>/lib/weaver-runner-python.closure` lists every file it reads from the box.
 
 ## 3. No agent without a store
