@@ -228,6 +228,13 @@ for name, completed, content, told in OUTCOMES:
               marked(completed, content) and text is not None
               and "\n\nThe last program you ran failed: " + TOLD[told] in text and asks[-1] == ("end", {"decode": 2}))
 
+# The one outcome where the two readings differ: a turn whose tool time is used up runs no further
+# call, so no second decode is asked, though the record marks the clock's kill.
+content = killed("the turn's total tool time ran out and the command was killed", "clock")
+asks, _, _ = drive(LOOKUP, REQUEST, script(content))
+check("a call the turn's total tool time killed asks no second decode, though the record marks a failure",
+      asks == ONE_DECODE and marked({"outcome": "killed", "by": "clock"}, content))
+
 # 3. Where the loop cannot say, the pass ends with its first decode.
 for name, answer in (
         ("a query the member did not answer", None),

@@ -70,7 +70,7 @@ return:
 **2.03. What a failure is.** The loop reads the text that the model saw. It cannot read
 the tool's own events, since a named query reads the store's `turn`, `event`, `message`
 and `part` alone (`weaver-state-Spec` section 3). `tool.call.completed` is the record
-that marks an outcome, and the two readings agree by this table:
+that marks an outcome, and the two readings agree by this table, but in one row:
 
 | The tool's end | The text, `part.content` | The loop | `tool.call.completed` |
 | --- | --- | --- | --- |
@@ -79,9 +79,15 @@ that marks an outcome, and the two readings agree by this table:
 | a program ended by a signal of its own | the object, `signal` for `exit` | **failure** | `result`, **failure** |
 | `write_file` landed | an object with `path` and no `exit` | no failure | `result`, no failure |
 | the clock killed the call | `the command ran past the clock and was killed`, then what it had printed | **failure** | `killed` by `clock`, **failure** |
+| the turn's total tool time ended it | `the turn's total tool time ran out and the command was killed`, then what it had printed | cannot say | `killed` by `clock`, **failure** |
 | the stop, the unload, a flow failure or a fault ended it | another sentence | cannot say | `killed` by another cause, cannot say |
 | the call was refused | `the call was refused: ` and the reason | cannot say | `refused`, counted apart |
 | the machinery failed | `the tool machinery failed: ` and the detail | cannot say | `errored`, counted apart |
+
+**The row where they differ:** a turn whose tool time is used up runs no further tool call
+(`weaver-harness-Spec` section 6), so a second decode could run nothing, and the loop asks
+for none. The record marks the same `killed` by `clock` for both clocks, and only the text
+tells them apart.
 
 **Cannot say is never a failure**, and the pass ends with its first decode. These cannot
 say either: a query answered `null` or refused, a `null` content, a text in no shape of
