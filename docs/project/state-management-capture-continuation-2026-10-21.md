@@ -1,6 +1,6 @@
 # Capture cleanup continuation
 
-Date: 2026-10-21. Author verification on Olympus. Advances issue #146 and answers
+Date: 2026-10-21. Author verification on the hypervisor. Advances issue #146 and answers
 issue #223. Branch: `code/state-capture-cleanup-resume`, stacked on PR #226 at
 `0f42f7395e980bc8f4071d3fa9539fefafc7b99f`.
 

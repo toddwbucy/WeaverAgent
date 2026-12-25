@@ -39,7 +39,7 @@ system_prompt Read is not retrospectively a Boot record. Production cutover is h
 
 ## Evidence
 
-Author checks use Olympus, private target /tmp/weaver-146-recall-target, serialized
+Author checks use the hypervisor, private target /tmp/weaver-146-recall-target, serialized
 Cargo with --locked and the lock gate first. The joined source passed 1188 harness
 tests (18 inherited ignored), 151 trace tests, both affected all-target clippy gates,
 formatting and lock checks. Twelve compiled protective mutations failed; each exact

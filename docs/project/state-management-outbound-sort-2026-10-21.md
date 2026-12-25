@@ -79,7 +79,7 @@ Before editing, the restored harness and types suites passed 1,228 tests with th
 same 18 ignored cases at four threads. Only the harness changes in this slice.
 The final gate commands and exits are in /tmp/state-sort-final-gates.json, with
 logs at /tmp/state-sort-final-*.log. The tested Rust source hashes are recorded in
-/tmp/state-sort-source-sha256.json. These files are local to Olympus and are not
+/tmp/state-sort-source-sha256.json. These files are local to the hypervisor and are not
 production qualification or a Planner grade.
 
 ## Protective probes
@@ -87,7 +87,7 @@ production qualification or a Planner grade.
 Fourteen guard-removal probes compiled and failed their named tests. Each probe
 restored saved source bytes. The last two cover fixes from the local review and
 ran after the first twelve. Evidence is under /tmp/state-sort-mutations/ and
-/tmp/state-sort-review-mutations/. These are Olympus-local test records.
+/tmp/state-sort-review-mutations/. These are hypervisor-local test records.
 
 | Removed protection | Detecting test |
 | --- | --- |

@@ -152,7 +152,7 @@ hashes remain unchanged through these gates. Reverse-transform SHA-256 checks
 isolate the test-only additions and lint rewrite between the control cohorts.
 
 The SPU cuda,gguf package passes 407 tests with 0 ignored; its all-target
-strict lint passes. The package takes 744.65 seconds on Olympus,
+strict lint passes. The package takes 744.65 seconds on the hypervisor,
 using private target /var/tmp/weaver-state-root-plan-cuda-20261029 with debug
 symbols disabled. The native model suite passes all ten cases, including the
 two-device generation route. These gates retain the same 803 source hashes.
@@ -162,7 +162,7 @@ follows from these tests.
 The source archive, binary tracked patch, untracked source archive, gate logs,
 controls, source-cohort proofs and failed development runs are deposited at:
 
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/root-plan-composition-20261029T022316Z-70c7b1d3`
+`store/weaver-testing/state-management-146-olympus-2026-10-22/root-plan-composition-20261029T022316Z-70c7b1d3`
 
 The deposit verifies every file by SHA-256. It identifies the #379 base and the
 uncommitted tested diff; the PR names the resulting commit. The final census

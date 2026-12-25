@@ -69,7 +69,7 @@ pressure setup: its five-second socket write timeout returned EAGAIN. That
 fixture passed in isolation; the complete four-thread rerun then passed. Both
 full-suite logs remain in the evidence. Ignored cases are not claimed as passes.
 
-Evidence is local to Olympus at
+Evidence is local to the hypervisor at
 /tmp/weaver-146-evidence/read-resume-225/. The private target is
 /tmp/weaver-225-read-resume-target. Dependencies are locked and Cargo/Git
 mutations are serialized. No shared-storage deposit is claimed. The first

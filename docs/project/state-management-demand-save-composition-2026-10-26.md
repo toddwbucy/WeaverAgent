@@ -175,7 +175,7 @@ for 618ea138; this correction does not claim to have rerun those mutations.
 
 Correction source archive SHA256: 2c3b27151619df4032ebbacdeb4e77733e5fa62cf82e095553a0f3a19078efc3.
 Correction source manifest SHA256: fd651c1de3be4d7f80d26870995d55372936af8068331d0acd6ebdf130c0d9a1.
-Evidence: /bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/state-demand-save-review-20261027/.
+Evidence: store/weaver-testing/state-management-146-olympus-2026-10-22/state-demand-save-review-20261027/.
 The deposit manifest, source tree and commit receipt bind the published correction.
 The original nine-control evidence remains at state-demand-save-20261026/ under
 the same approved parent directory and applies to 618ea138.

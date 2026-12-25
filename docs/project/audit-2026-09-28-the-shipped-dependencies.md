@@ -86,7 +86,7 @@ operator decides about them is the report's largest call.
 
 ## Out of scope, by name
 
-`weaver-spu` is the olympus lane and is not read here. `weaver-web` left the
+`weaver-spu` is the hypervisor lane and is not read here. `weaver-web` left the
 repository on 2026-09-26 for `WeaverTools_Project/weaver-web/` and is not read
 here. Neither is skipped silently.
 

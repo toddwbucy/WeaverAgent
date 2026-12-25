@@ -74,7 +74,7 @@ its schedule directly.
 With both repairs, twenty parallel and twenty serial five-case selections
 passed: 200 process-case executions, not 200 distinct tests. They include the
 original retry, force, SPU-loss and orphan cases plus the paced owner. This is
-Olympus author evidence. It does not replace the Planner's recheck on the host
+the hypervisor author evidence. It does not replace the Planner's recheck on the host
 that first reported S1 or establish that every intermittent failure is removed.
 
 Before the scheduling corrections, four compiled controls detected fatal

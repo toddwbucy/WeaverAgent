@@ -5,7 +5,7 @@ authoritative as it remains functional, never above a Spec or a live run, and it
 moving target until the repository is locked down (the operator's word of 2026-10-15).
 
 One agent, on a box that already runs the stack. First written 2026-09-30 from the
-thinkpad redeploy, and rewritten for the start step of #50, which took the agent out of
+development laptop redeploy, and rewritten for the start step of #50, which took the agent out of
 systemd on the operator's ruling of 2026-10-03: admin stands the agent itself, holds its
 run by a run lock, and stands its state member beside it. The run that proved this
 layout is logged under `docs/project/`. Standing the stack itself up is `REDEPLOY.md`,

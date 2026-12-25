@@ -128,7 +128,7 @@ review hold is lifted. The merge joins here retain the original reviewed parents
 
 Source archive SHA256: 07f41cd5abac144cdee83a76fee7c48337af2cabd3ea86c04aef0f7976e6a6c4.
 Source manifest SHA256: 0bc8e9e0042108b9ed458cf5e07e30249a532e56354a289f6b90e79c2178514d.
-Evidence: /bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/state-graceful-management-20261026-07f41cd5/.
+Evidence: store/weaver-testing/state-management-146-olympus-2026-10-22/state-graceful-management-20261026-07f41cd5/.
 
 The source archive includes all tested tracked and new source files. This record
 is written after the gates and retained separately. The deposit includes all

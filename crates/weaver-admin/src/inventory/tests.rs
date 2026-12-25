@@ -910,7 +910,7 @@ fn identity_command_lands_the_whole_identity_as_root() {
 /// the instrument above to report exactly one test passed, so a filter
 /// that matched nothing cannot read as green.
 ///
-/// **Where it runs.** On thinkpad, measured 2026-09-24: `newuidmap` and
+/// **Where it runs.** On the development laptop, measured 2026-09-24: `newuidmap` and
 /// `newgidmap` present, the operator's user holding `100000:65536` in
 /// `/etc/subuid` and `/etc/subgid`. A box where the namespace cannot be
 /// entered prints a SKIP naming why and passes. That box has no watch, and

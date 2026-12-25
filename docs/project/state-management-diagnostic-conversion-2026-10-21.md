@@ -77,7 +77,7 @@ unload refusal, every copied envelope member, raw spelling, subsystem admission,
 record-latch propagation and the diagnostic-only arm. All eighteen compiled, failed
 their named assertions and passed after byte-exact restoration.
 
-The Olympus gate used private target /tmp/weaver-146-diagnostic-target. Lock,
+The hypervisor gate used private target /tmp/weaver-146-diagnostic-target. Lock,
 formatting and strict all-target harness clippy passed. Eight focused conversion
 tests passed. The full harness suite passed 1260 tests with 18 inherited ignored
 cases. The diagnostic suite passed 16 tests. Two independent source readings

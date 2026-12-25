@@ -128,5 +128,5 @@ Host evidence is /tmp/state-ste100-review-followups-gates/ and
 /tmp/state-ste100-review-followups-mutation-evidence/. The published source archive,
 source/input hashes, logs, recipes and independent reviews are deposited at the
 shared evidence destination
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/ste100-review-followups-7cad4da7/.
+store/weaver-testing/state-management-146-olympus-2026-10-22/ste100-review-followups-7cad4da7/.
 

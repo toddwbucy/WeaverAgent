@@ -60,11 +60,11 @@ later combined-head checks from this original producer/consumer evidence.
 The restored types and harness suites passed 498 tests, with 16 inherited ignored
 instruments. The types config-feature suite passed 171 tests. Both host all-target
 lint gates passed. The local target is /tmp/weaver-state-decode-target.
-The required Olympus cuda,gguf suite reported 299 passes and its all-target lint
+The required hypervisor cuda,gguf suite reported 299 passes and its all-target lint
 gate passed. The existing pace instrument explicitly skipped because
 WEAVER_MEASURE_PACE was unset, so no throughput claim follows from that reported
 pass. Both real measurement backends ran. Formatting and the lock gate passed.
-The Olympus source and private target are under
+The hypervisor source and private target are under
 /var/tmp/weaver-state-decode-20261021. The device lane uses cuda,gguf and explicitly
 names the Qwen2.5 GGUF and native safetensors fixtures. These fixtures do not qualify
 production capacity, throughput, every model or the STE100 classifier.
@@ -83,7 +83,7 @@ that measurement did not advance the generation ordinal. Prequeued probes test t
 active generation and re-feed refusal paths without a scheduling race.
 
 Twelve perturbations compiled and failed their protective tests: seven on the host
-and five on Olympus. Exact saved source bytes were restored after every probe.
+and five on the hypervisor. Exact saved source bytes were restored after every probe.
 The full host suites and both real measurement backends passed on restored source.
 All 350 crate and manifest files match between the local and device snapshots.
 
