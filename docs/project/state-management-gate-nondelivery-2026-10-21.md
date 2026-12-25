@@ -29,7 +29,7 @@ Author grade: conforms. No containment duration, kill rule or wire case is added
 
 ## Evidence
 
-Author checks ran on Olympus with private target /tmp/weaver-146-gate-target and
+Author checks ran on the hypervisor with private target /tmp/weaver-146-gate-target and
 serialized Cargo invocations using --locked after the lock gate:
 
 - Gate tests: 84 passed, 56 inherited ignored.

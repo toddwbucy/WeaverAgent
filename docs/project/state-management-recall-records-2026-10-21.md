@@ -1,6 +1,6 @@
 # Serving recall records
 
-Date: 2026-10-21. Author verification on Olympus. Advances issue #146, section A's
+Date: 2026-10-21. Author verification on the hypervisor. Advances issue #146, section A's
 recall representation work from merged PR #189. Branch: `code/state-recall-records`,
 stacked on PR #225 at `01479f057ea54d81c81b5c5a4912986781b8ee29`.
 

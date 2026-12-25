@@ -6,7 +6,9 @@
 //! with the `config` feature, which is the parser's whole surface.
 #![cfg(feature = "config")]
 
-use weaver_types::{ConfigErrorKind, FieldName, TurnContext, parse};
+use weaver_types::{
+    BindingKind, ConfigErrorKind, FieldName, REGISTERED_TOOLS, ToolName, TurnContext, parse,
+};
 
 fn full_config() -> String {
     // Top-level keys first, then one table per section: TOML reads a bare key
@@ -299,6 +301,26 @@ fn tool_set_elects_registered_names_only() {
         assert_eq!(err.kind, ConfigErrorKind::BadValue, "{unknown:?}");
         assert_eq!(err.field, Some(FieldName("tool-set".into())), "{unknown:?}");
     }
+}
+
+/// **`tool-set` elects each tool once** (`weaver-types-Spec` section 2): a
+/// registered name elected twice refuses `BadValue` naming `tool-set`, and
+/// two different names parse.
+///
+/// Perturbation: drop the duplicate check, and the doubled names parse.
+#[test]
+fn tool_set_elects_each_tool_once() {
+    for doubled in [
+        r#"["sh", "sh"]"#,
+        r#"["run_python", "write_file", "run_python"]"#,
+    ] {
+        let source = full_config().replace("tool-set = []", &format!("tool-set = {doubled}"));
+        let err = parse(&source).expect_err("refuses");
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{doubled}");
+        assert_eq!(err.field, Some(FieldName("tool-set".into())), "{doubled}");
+    }
+    let both = full_config().replace("tool-set = []", r#"tool-set = ["sh", "write_file"]"#);
+    parse(&both).expect("two different tools parse");
 }
 
 /// **An absent `tool-set` is the empty list** (#29): nothing offered and
@@ -1315,4 +1337,372 @@ fn a_state_schema_member_refuses_by_its_name() {
     let error = parse(&format!("state-schema = 1\n{}", full_config())).expect_err("refuses");
     assert_eq!(error.kind, ConfigErrorKind::BadValue);
     assert_eq!(error.field, Some(FieldName("state-schema".into())));
+}
+
+/// **The runner's two tools are registered** (`weaver-types-Spec` section 2):
+/// `run_python` and `write_file` parse alone and beside the shell.
+///
+/// Perturbation: drop either name from `REGISTERED_TOOLS` and its election
+/// refuses naming `tool-set`.
+#[test]
+fn the_runner_tools_are_registered() {
+    for set in [
+        "[\"run_python\"]",
+        "[\"write_file\"]",
+        "[\"sh\", \"run_python\", \"write_file\"]",
+    ] {
+        let config = parse(&full_config().replace("tool-set = []", &format!("tool-set = {set}")))
+            .unwrap_or_else(|err| panic!("{set} parses: {err:?}"));
+        assert!(!config.tool_set.is_empty(), "{set}");
+    }
+}
+
+/// The declaration `deploy/create-agent.sh` writes, made with every tool.
+/// `deploy/test_plans.py` holds the script's written text to this file, so a
+/// change to either without the other fails there.
+const CREATED_AGENT: &str = include_str!("fixtures/created-agent.toml");
+
+/// **A made agent's declaration parses with every set of the registered
+/// tools** (`weaver-types-Spec` section 2), the empty one included, each as
+/// the script writes it: the elected names in the registered order.
+///
+/// Perturbations: drop a name from `REGISTERED_TOOLS`, or write the fixture's
+/// line after a table header, and this fails.
+#[test]
+fn a_created_agents_declaration_parses_with_every_tool_set() {
+    let every = r#"tool-set = ["sh", "run_python", "write_file"]"#;
+    assert_eq!(format!("tool-set = {REGISTERED_TOOLS:?}"), every);
+    assert_eq!(CREATED_AGENT.matches(every).count(), 1);
+    for mask in 0..1u32 << REGISTERED_TOOLS.len() {
+        let set: Vec<&str> = REGISTERED_TOOLS
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| mask & (1 << at) != 0)
+            .map(|(_, name)| *name)
+            .collect();
+        let line = format!("tool-set = {set:?}");
+        let config = parse(&CREATED_AGENT.replace(every, &line))
+            .unwrap_or_else(|err| panic!("{line} parses: {err:?}"));
+        let elected: Vec<&str> = config
+            .tool_set
+            .iter()
+            .map(|ToolName(name)| name.as_str())
+            .collect();
+        assert_eq!(elected, set, "{line}");
+        assert!(matches!(config.binding_kind, Some(BindingKind::Serving)));
+        assert!(config.runner.is_none(), "the script writes no [runner]");
+        assert_eq!(
+            (config.tool_answer_bytes, config.turn_tool_seconds),
+            (None, None),
+            "the script leaves tool-answer-bytes and turn-tool-seconds to their defaults"
+        );
+    }
+}
+
+/// **A diagnostic binding electing a runner tool refuses** naming `tool-set`
+/// (`weaver-types-Spec` section 2): it raises no gate, so nothing would offer
+/// the tool.
+///
+/// Perturbation: remove the diagnostic arm of `check_tool_set` and both
+/// elections parse.
+#[test]
+fn a_diagnostic_binding_electing_a_runner_tool_refuses() {
+    for tool in ["run_python", "write_file"] {
+        let source = format!(
+            "binding-kind = \"diagnostic\"\n{}",
+            full_config().replace("tool-set = []", &format!("tool-set = [\"{tool}\"]"))
+        );
+        let err = parse(&source).expect_err("refuses");
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{tool}");
+        assert_eq!(err.field, Some(FieldName("tool-set".into())), "{tool}");
+    }
+}
+
+/// The `[runner]` table's keys, defaults and ranges as `weaver-types-Spec`
+/// section 2 states them, written out here rather than read from
+/// `RUNNER_BOUNDS`, so a slip in that table is caught.
+const RUNNER_KEYS: [(&str, u64, u64, u64); 12] = [
+    ("code-bytes", 1048576, 1024, 4194304),
+    ("file-bytes", 8388608, 1024, 12582912),
+    ("clock-max-seconds", 240, 1, 3600),
+    ("address-space-bytes", 4294967296, 268435456, 68719476736),
+    ("processes", 1024, 16, 4096),
+    ("open-files", 1024, 64, 65536),
+    ("file-size-bytes", 1073741824, 1048576, 17179869184),
+    ("tmp-bytes", 1073741824, 67108864, 34359738368),
+    ("shm-bytes", 1073741824, 67108864, 34359738368),
+    ("folder-bytes", 4294967296, 67108864, 1099511627776),
+    ("folder-files", 100000, 1000, 10000000),
+    ("capture-bytes", 1048576, 65536, 16777216),
+];
+
+/// A declaration electing `run_python`, with `[runner]` appended as given.
+fn runner_config(table: &str) -> String {
+    full_config().replace("tool-set = []", "tool-set = [\"run_python\"]") + "\n[runner]\n" + table
+}
+
+/// The key's value in force, read by its spelling.
+fn resolved(bounds: &weaver_types::ResolvedRunnerBounds, key: &str) -> u64 {
+    match key {
+        "code-bytes" => bounds.code_bytes,
+        "file-bytes" => bounds.file_bytes,
+        "clock-max-seconds" => bounds.clock_max_seconds,
+        "address-space-bytes" => bounds.address_space_bytes,
+        "processes" => bounds.processes,
+        "open-files" => bounds.open_files,
+        "file-size-bytes" => bounds.file_size_bytes,
+        "tmp-bytes" => bounds.tmp_bytes,
+        "shm-bytes" => bounds.shm_bytes,
+        "folder-bytes" => bounds.folder_bytes,
+        "folder-files" => bounds.folder_files,
+        "capture-bytes" => bounds.capture_bytes,
+        other => panic!("no key {other}"),
+    }
+}
+
+/// **An absent `[runner]` table, and an empty one, resolve to the contract's
+/// defaults** (`weaver-types-Spec` section 2).
+///
+/// Perturbation: change any default in `RUNNER_BOUNDS` and its key's
+/// assertion fails.
+#[test]
+fn an_absent_or_empty_runner_table_resolves_to_the_defaults() {
+    let absent = parse(&full_config().replace("tool-set = []", "tool-set = [\"run_python\"]"))
+        .expect("parses");
+    assert_eq!(absent.runner, None);
+    let empty = parse(&runner_config("")).expect("an empty table parses");
+    assert_eq!(empty.runner, Some(weaver_types::RunnerBounds::default()));
+    for config in [&absent, &empty] {
+        let bounds = weaver_types::RunnerBounds::resolve(config.runner.as_ref());
+        for (key, default, ..) in RUNNER_KEYS {
+            assert_eq!(resolved(&bounds, key), default, "{key}");
+        }
+    }
+}
+
+/// **Each key parses at both ends of its range and resolves to the value
+/// declared, the other keys keeping their defaults** (`weaver-types-Spec`
+/// section 2).
+///
+/// Perturbation: map a key to the wrong field in `RunnerBounds::resolve`, or
+/// narrow a range in `RUNNER_BOUNDS`, and that key's case fails.
+#[test]
+fn each_runner_key_parses_at_both_ends_of_its_range() {
+    for (key, _, low, high) in RUNNER_KEYS {
+        for value in [low, high] {
+            let config = parse(&runner_config(&format!("{key} = {value}\n")))
+                .unwrap_or_else(|err| panic!("{key} = {value} parses: {err:?}"));
+            let bounds = weaver_types::RunnerBounds::resolve(config.runner.as_ref());
+            for (other, default, ..) in RUNNER_KEYS {
+                let expected = if other == key { value } else { default };
+                assert_eq!(
+                    resolved(&bounds, other),
+                    expected,
+                    "{key} = {value}: {other}"
+                );
+            }
+        }
+    }
+}
+
+/// **A value outside its key's range, or not a non-negative integer, refuses
+/// `BadValue` naming `runner.<key>`** (`weaver-types-Spec` section 2).
+///
+/// Perturbation: remove the `check_runner_bounds` call from `parse` and the
+/// out-of-range values parse, the others refusing unnamed.
+#[test]
+fn a_runner_value_out_of_range_refuses_naming_its_key() {
+    for (key, _, low, high) in RUNNER_KEYS {
+        for value in [
+            (low - 1).to_string(),
+            (high + 1).to_string(),
+            "-1".to_string(),
+            "1.5".to_string(),
+            "\"1024\"".to_string(),
+        ] {
+            let err = parse(&runner_config(&format!("{key} = {value}\n")))
+                .expect_err(&format!("{key} = {value} refuses"));
+            assert_eq!(err.kind, ConfigErrorKind::BadValue, "{key} = {value}");
+            assert_eq!(
+                err.field,
+                Some(FieldName(format!("runner.{key}"))),
+                "{key} = {value}"
+            );
+        }
+    }
+}
+
+/// **A key the `[runner]` table does not name refuses as an unknown field**
+/// (`weaver-types-Spec` section 2), the contract's fixed bounds among them.
+///
+/// Perturbation: drop `deny_unknown_fields` from `RunnerBounds` and the keys
+/// parse.
+#[test]
+fn an_unknown_runner_key_refuses() {
+    for key in ["code-byte", "request-bytes", "answer-bytes"] {
+        let err = parse(&runner_config(&format!("{key} = 1024\n"))).expect_err("refuses");
+        assert_eq!(err.kind, ConfigErrorKind::UnknownField, "{key}");
+        assert_eq!(err.field, Some(FieldName(key.into())), "{key}");
+    }
+}
+
+/// **A `[runner]` table where `tool-set` elects neither runner tool refuses
+/// `BadValue` naming `runner`** (`weaver-types-Spec` section 2), the shell
+/// alone included; electing either tool admits it.
+///
+/// Perturbation: remove the runner arm of `check_tool_set` and the two
+/// refusals parse.
+#[test]
+fn a_runner_table_without_a_runner_tool_refuses() {
+    for set in ["[]", "[\"sh\"]"] {
+        let source = full_config().replace("tool-set = []", &format!("tool-set = {set}"))
+            + "\n[runner]\ncode-bytes = 2048\n";
+        let err = parse(&source).expect_err("refuses");
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{set}");
+        assert_eq!(err.field, Some(FieldName("runner".into())), "{set}");
+    }
+    for tool in ["run_python", "write_file"] {
+        let source = full_config().replace("tool-set = []", &format!("tool-set = [\"{tool}\"]"))
+            + "\n[runner]\ncode-bytes = 2048\n";
+        let config = parse(&source).unwrap_or_else(|err| panic!("{tool}: {err:?}"));
+        assert_eq!(config.runner.and_then(|table| table.code_bytes), Some(2048));
+    }
+}
+
+/// A declaration electing `tools`, with `tool-answer-bytes` as given.
+fn answering(tools: &str, value: &str) -> String {
+    full_config().replace(
+        "tool-set = []",
+        &format!("tool-set = {tools}\ntool-answer-bytes = {value}"),
+    )
+}
+
+/// **`tool-answer-bytes` is one number for every elected tool**
+/// (`weaver-types-Spec` section 2, the operator's approval of 2026-12-25):
+/// absent it resolves to 16384, and it parses at both ends of its range and
+/// between, whichever tool is elected alone. The numbers here are the Spec's,
+/// written out, so a slip in `TOOL_ANSWER_BYTES` is caught.
+///
+/// Perturbations: change the default, and the absent case fails; exclude
+/// either end of the range, and that end's case refuses; refuse the key where
+/// no runner tool is elected, and the shell's cases refuse.
+#[test]
+fn the_answer_bound_parses_across_its_range_for_any_tool() {
+    for tools in [
+        "[\"sh\"]",
+        "[\"run_python\"]",
+        "[\"write_file\"]",
+        "[\"sh\", \"run_python\", \"write_file\"]",
+    ] {
+        let absent = parse(&full_config().replace("tool-set = []", &format!("tool-set = {tools}")))
+            .expect("parses");
+        assert_eq!(absent.tool_answer_bytes, None, "{tools}");
+        assert_eq!(absent.resolved_tool_answer_bytes(), 16_384, "{tools}");
+        for value in [1_024, 1_025, 16_384, 61_439, 61_440] {
+            let config = parse(&answering(tools, &value.to_string()))
+                .unwrap_or_else(|err| panic!("{tools} at {value}: {err:?}"));
+            assert_eq!(config.tool_answer_bytes, Some(value), "{tools}");
+            assert_eq!(config.resolved_tool_answer_bytes(), value, "{tools}");
+        }
+    }
+}
+
+/// **A value outside the range, or not an integer, refuses `BadValue` naming
+/// the key, and so does any value where no tool is elected**
+/// (`weaver-types-Spec` section 2).
+///
+/// Perturbations: drop the range check from `parse`, and the numbers out of
+/// range parse; drop the no-tool arm of `check_tool_set`, and the last cases
+/// parse.
+#[test]
+fn an_answer_bound_out_of_range_or_with_no_tool_refuses() {
+    let refused = |source: &str, case: &str| {
+        let err = parse(source).expect_err(case);
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{case}");
+        assert_eq!(
+            err.field,
+            Some(FieldName("tool-answer-bytes".into())),
+            "{case}"
+        );
+    };
+    for tools in ["[\"sh\"]", "[\"run_python\"]"] {
+        for value in ["1023", "61441", "0", "-1", "16384.0", "\"16384\"", "true"] {
+            refused(&answering(tools, value), &format!("{tools} at {value}"));
+        }
+    }
+    for value in ["1024", "16384", "61440"] {
+        refused(&answering("[]", value), &format!("no tool at {value}"));
+        let unset = answering("[]", value).replace("tool-set = []\n", "");
+        refused(&unset, &format!("no tool-set at {value}"));
+    }
+}
+
+/// A declaration electing `tools`, with `turn-tool-seconds` as given.
+fn timing(tools: &str, value: &str) -> String {
+    full_config().replace(
+        "tool-set = []",
+        &format!("tool-set = {tools}\nturn-tool-seconds = {value}"),
+    )
+}
+
+/// **`turn-tool-seconds` is one number for a turn, whatever is elected**
+/// (`weaver-types-Spec` section 2, the operator's approval of 2026-12-25):
+/// absent it resolves to 180, and it parses at both ends of its range and
+/// between. It may be under the runner's `clock-max-seconds`, declared or
+/// silent, and nothing refuses. The numbers here are the Spec's, written out,
+/// so a slip in `TURN_TOOL_SECONDS` is caught.
+///
+/// Perturbations: change the default, and the absent case fails; exclude
+/// either end of the range, and that end's case refuses.
+#[test]
+fn the_turns_tool_time_parses_across_its_range_for_any_tool() {
+    for tools in [
+        "[\"sh\"]",
+        "[\"run_python\"]",
+        "[\"write_file\"]",
+        "[\"sh\", \"run_python\", \"write_file\"]",
+    ] {
+        let absent = parse(&full_config().replace("tool-set = []", &format!("tool-set = {tools}")))
+            .expect("parses");
+        assert_eq!(absent.turn_tool_seconds, None, "{tools}");
+        assert_eq!(absent.resolved_turn_tool_seconds(), 180, "{tools}");
+        for value in [1, 2, 180, 240, 3_599, 3_600] {
+            let config = parse(&timing(tools, &value.to_string()))
+                .unwrap_or_else(|err| panic!("{tools} at {value}: {err:?}"));
+            assert_eq!(config.turn_tool_seconds, Some(value), "{tools}");
+            assert_eq!(config.resolved_turn_tool_seconds(), value, "{tools}");
+        }
+    }
+    let under = timing("[\"run_python\"]", "10") + "\n[runner]\nclock-max-seconds = 3600\n";
+    let config = parse(&under).expect("a turn's time may be under a call's clock");
+    assert_eq!(config.resolved_turn_tool_seconds(), 10);
+}
+
+/// **A value outside the range, or not an integer, refuses `BadValue` naming
+/// the key, and so does any value where no tool is elected**
+/// (`weaver-types-Spec` section 2).
+///
+/// Perturbations: drop the key from `check_tool_bounds`, and the numbers out
+/// of range parse; drop it from `check_tool_set`, and the last cases parse.
+#[test]
+fn a_turns_tool_time_out_of_range_or_with_no_tool_refuses() {
+    let refused = |source: &str, case: &str| {
+        let err = parse(source).expect_err(case);
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{case}");
+        assert_eq!(
+            err.field,
+            Some(FieldName("turn-tool-seconds".into())),
+            "{case}"
+        );
+    };
+    for tools in ["[\"sh\"]", "[\"run_python\"]"] {
+        for value in ["0", "3601", "-1", "180.0", "\"180\"", "true"] {
+            refused(&timing(tools, value), &format!("{tools} at {value}"));
+        }
+    }
+    for value in ["1", "180", "3600"] {
+        refused(&timing("[]", value), &format!("no tool at {value}"));
+        let unset = timing("[]", value).replace("tool-set = []\n", "");
+        refused(&unset, &format!("no tool-set at {value}"));
+    }
 }

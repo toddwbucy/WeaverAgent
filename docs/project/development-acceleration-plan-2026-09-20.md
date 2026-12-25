@@ -135,11 +135,10 @@ would otherwise turn the milestone into the wider web program.
 The proposed release profile is Linux with systemd, operator-provisioned identities,
 the pinned Rust toolchain, one native CUDA Qwen2.5-0.5B-Instruct residency, compiled
 Rust loop, SQLite state member, and an operator-owned file sink. The native fixture
-already has `WEAVER_ARTIFACT_QWEN25_SAFETENSORS` and the documented fallback directory
-`/bulk-store/models/Qwen--Qwen2.5-0.5B-Instruct`. Pin the actual artifact, tokenizer,
-configuration, binary and dependency digests before the first acceptance run.
+is the directory `WEAVER_ARTIFACT_QWEN25_SAFETENSORS` names. Pin the actual artifact,
+tokenizer, configuration, binary and dependency digests before the first acceptance run.
 
-Olympus is the proposed deployment/device lane, subject to an available slot and
+The hypervisor is the proposed deployment/device lane, subject to an available slot and
 preflight. This plan does not assert that it is provisioned or idle. Host development
 also uses the existing CPU GGUF fixture
 `/opt/weaver/models/qwen2.5-0.5b-instruct-q6_k.gguf`. CPU results do not certify the

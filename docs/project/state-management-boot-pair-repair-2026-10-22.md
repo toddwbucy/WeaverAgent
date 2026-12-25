@@ -178,7 +178,7 @@ Earlier type probes below describe the original implementation.
 Compile-time ambiguity pins require PriorBootOpen and RepairedBootPairs to remain
 non-Clone and non-Default. Additional pins forbid StartIdentity-to-prerequisite and
 pair-vector-to-result conversions. The production prerequisite has no constructor.
-Olympus used private target /tmp/weaver-146-boot-pairs-target and the pinned toolchain.
+The hypervisor used private target /tmp/weaver-146-boot-pairs-target and the pinned toolchain.
 The prior joined baseline passed 1356 tests with 18 inherited ignored cases.
 All 17 focused boot tests, strict all-target harness clippy, formatting and lock passed.
 All nineteen protective mutations compiled, failed their intended test and passed after

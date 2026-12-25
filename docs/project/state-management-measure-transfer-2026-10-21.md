@@ -25,7 +25,7 @@ repair that lost ownership by retrying.
 
 ## Validation
 
-Serial Olympus checks used /tmp/weaver-146-recall-target and --locked, after the
+Serial hypervisor checks used /tmp/weaver-146-recall-target and --locked, after the
 lock gate. The harness suite passed 1194 tests with 18 inherited ignored cases.
 Strict all-target harness clippy, formatting and diff checks passed. The Q3
 mutation compiled and failed the new regression. Exact source restoration passed

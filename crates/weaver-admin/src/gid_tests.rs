@@ -5,7 +5,7 @@ use super::{merge_gids, principal_gids};
 /// **The group the unit sets is in the set, and the passwd primary alone
 /// is not the set.**
 ///
-/// This is the custody hole olympus found on 2026-08-29: the unit forces
+/// This is the custody hole the hypervisor found on 2026-08-29: the unit forces
 /// `Group={identity}` so the worker's egid is `weaver-<agent>`, while the
 /// denial walk read the passwd primary. Where the operator provisioned a
 /// shared primary - `users`, `nogroup` - the two disagree, and a sink at

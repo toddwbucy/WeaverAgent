@@ -5,7 +5,7 @@
 use weaver_spu::decoder::backend::{DecodeFault, TokenId};
 use weaver_spu::decoder::scales::Lanes;
 use weaver_spu::decoder::session::Session;
-use weaver_spu::family::{self, Family};
+use weaver_spu::family::{self, Family, Rendered};
 use weaver_spu::residency::{Resident, StopSet};
 use weaver_spu::sampling::EffectiveSessionParameters;
 use weaver_traits::Message;
@@ -137,8 +137,9 @@ impl<'r> OpenedSession<'r> {
         }
     }
 
-    /// Render and tokenize the whole generation input once. The caller owns
-    /// this temporary; measurement returns only its count and retains nothing.
+    /// Render the whole generation input once and tokenize it, its outside
+    /// text as plain text. The caller owns this temporary; measurement returns
+    /// only its count and retains nothing.
     pub(super) fn prepare_delta(
         &self,
         delta: &[Message],
@@ -149,7 +150,7 @@ impl<'r> OpenedSession<'r> {
             self.generation_opener,
             delta,
             tool_schemas,
-            |text| self.resident.tokenize(text),
+            |rendered| self.resident.tokenize_rendered(rendered),
         )
     }
 
@@ -201,6 +202,8 @@ impl<'r> OpenedSession<'r> {
     }
 }
 
+/// The seated identity is the operator's own words, so it is tokenized as one
+/// text with every marker in it read as a marker, per SPU-OPEN.
 pub(super) fn prepare_identity(
     renderer: &dyn Family,
     messages: &[Message],
@@ -290,16 +293,20 @@ fn count(value: usize) -> Result<u64, DecodeFault> {
 }
 
 /// This private sequencing seam also lets the host instrument observe the
-/// single whole-string tokenizer call without fabricating a Resident.
+/// single tokenizer call over the complete render without fabricating a
+/// Resident.
 pub(super) fn prepare_generation(
     renderer: &dyn Family,
     generation_opener: &str,
     delta: &[Message],
     tool_schemas: &[String],
-    tokenize: impl FnOnce(&str) -> Result<Vec<TokenId>, DecodeFault>,
+    tokenize: impl FnOnce(&Rendered) -> Result<Vec<TokenId>, DecodeFault>,
 ) -> Result<PreparedDelta, PlacementFailure> {
     let rendered = family::render_generation(renderer, delta, tool_schemas, generation_opener)
         .map_err(|refusal| PlacementFailure::Render(refusal.into()))?;
     let tokens = tokenize(&rendered).map_err(PlacementFailure::Decode)?;
-    Ok(PreparedDelta { rendered, tokens })
+    Ok(PreparedDelta {
+        rendered: rendered.into_text(),
+        tokens,
+    })
 }

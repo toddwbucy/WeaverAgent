@@ -49,7 +49,7 @@ must stay alive serving a store. The engine-independent run-lock unit fixture st
 runs without SQLite. Shared engine-only test helpers follow their SQLite callers'
 feature guard.
 
-Serial checks on Olympus used /tmp/weaver-146-no-engine-target, --locked and the
+Serial checks on the hypervisor used /tmp/weaver-146-no-engine-target, --locked and the
 lock gate before Cargo. The completed state matrix is:
 
 - Default features: 203 tests passed, 8 inherited ignored; all-target clippy passed.

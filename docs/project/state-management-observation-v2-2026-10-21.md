@@ -1,6 +1,6 @@
 # State observation version 2
 
-Date: 2026-10-21. Author verification on Olympus. Advances issue #146, section A's
+Date: 2026-10-21. Author verification on the hypervisor. Advances issue #146, section A's
 implementation of merged PR #192. Branch: `code/state-observation-v2`, stacked on
 PR #224 at `fbe313d5316324be0216f0db12f3f7184fa438a9`.
 

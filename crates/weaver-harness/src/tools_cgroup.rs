@@ -2,6 +2,8 @@
 //! `weaver-harness-Spec` section 2.2, #111): the handle on `tools/` the
 //! worker opens once at the enter and hands the gate at descriptor 4, and the
 //! kill of `tools/` it makes when it reads the gate's death and at its unwind.
+//! Where the runner is granted, the handle on the runner's cgroup `runner/`
+//! follows at 5, and the gate's death kills it beside `tools/`.
 //!
 //! The primitives are this crate's own, by the plan of 2026-10-14 (each organ
 //! carries what it calls; no organ links another): the kill, the wait on
@@ -34,23 +36,29 @@ const RUN_LEAF: &str = "/worker/run";
 /// The shell executions' leaf, beside `run/`.
 const TOOLS_LEAF: &str = "tools";
 
-/// Why the worker could not open or judge `tools/` at the enter: each refuses
-/// the gate's arm `BoundaryUnverified` (6.1; `weaver-harness-Spec` section
-/// 2.2).
+/// The runner's cgroup, beside `worker/` beneath the agent's cgroup and
+/// never beneath `worker/` (6.1, the layout).
+const RUNNER_LEAF: &str = "runner";
+
+/// Why the worker could not open or judge `tools/`, or `runner/` where the
+/// runner is granted, at the enter: each refuses the gate's arm
+/// `BoundaryUnverified` (6.1; `weaver-harness-Spec` section 2.2). The
+/// caller names the cgroup; the refusal says what failed in it.
 #[derive(Debug)]
 pub enum OpenRefused {
     /// `/proc/self/cgroup` did not read or carries no unified line.
     OwnCgroup,
     /// The worker's own cgroup is not a `worker/run` leaf, so no `tools/`
-    /// stands beside it.
+    /// and no `runner/` stands where the layout puts it.
     NotInRun(String),
-    /// `tools/` did not open.
+    /// The cgroup did not open.
     Open(nix::Error),
     /// What opened is not a directory.
     NotADirectory,
     /// What opened is on no `cgroup2` filesystem.
     NotACgroup,
-    /// A file the worker must write beneath `tools/` did not open for write.
+    /// A file the worker must write beneath the cgroup did not open for
+    /// write.
     File(&'static str, nix::Error),
     /// `cgroup.events` does not read.
     Events,
@@ -59,13 +67,18 @@ pub enum OpenRefused {
 impl std::fmt::Display for OpenRefused {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::OwnCgroup => write!(f, "/proc/self/cgroup names no unified cgroup"),
-            Self::NotInRun(own) => write!(f, "the worker's cgroup {own} is not a worker/run leaf"),
-            Self::Open(errno) => write!(f, "tools/ does not open: {errno}"),
-            Self::NotADirectory => write!(f, "tools/ is not a directory"),
-            Self::NotACgroup => write!(f, "tools/ is not on the cgroup2 filesystem"),
-            Self::File(name, errno) => write!(f, "tools/{name} does not open for write: {errno}"),
-            Self::Events => write!(f, "tools/cgroup.events does not read"),
+            Self::OwnCgroup => write!(f, "is not found: /proc/self/cgroup names no unified cgroup"),
+            Self::NotInRun(own) => write!(
+                f,
+                "is not found: the worker's cgroup {own} is not a worker/run leaf"
+            ),
+            Self::Open(errno) => write!(f, "does not open: {errno}"),
+            Self::NotADirectory => write!(f, "is not a directory"),
+            Self::NotACgroup => write!(f, "is not on the cgroup2 filesystem"),
+            Self::File(name, errno) => {
+                write!(f, "has a {name} that does not open for write: {errno}")
+            }
+            Self::Events => write!(f, "has a cgroup.events that does not read"),
         }
     }
 }
@@ -98,7 +111,17 @@ impl ToolsCgroup {
             .strip_suffix("/run")
             .filter(|_| own.ends_with(RUN_LEAF))
             .ok_or_else(|| OpenRefused::NotInRun(own.to_string()))?;
-        let relative = format!("{worker}/{TOOLS_LEAF}");
+        Self::open_judged(
+            format!("{worker}/{TOOLS_LEAF}"),
+            &["cgroup.kill", "cgroup.procs"],
+        )
+    }
+
+    /// **The open and the judgment both handles share**: the cgroup at
+    /// `relative` opened `O_DIRECTORY | O_NOFOLLOW`, judged a directory by
+    /// `fstat` and a `cgroup2` one by `fstatfs`, each of `writes` opened for
+    /// write once, and `cgroup.events` read once.
+    fn open_judged(relative: String, writes: &[&'static str]) -> Result<Self, OpenRefused> {
         let path = format!("{CGROUP_ROOT}{relative}");
         let dir = nix::fcntl::open(
             path.as_str(),
@@ -116,7 +139,7 @@ impl ToolsCgroup {
             return Err(OpenRefused::NotACgroup);
         }
         let tools = Self { dir, relative };
-        for name in ["cgroup.kill", "cgroup.procs"] {
+        for &name in writes {
             tools
                 .open_for_write(name)
                 .map_err(|errno| OpenRefused::File(name, errno))?;
@@ -161,7 +184,11 @@ impl ToolsCgroup {
     /// **The wait**: `true` once `tools/` reads `populated 0` within `bound`,
     /// a read that fails read as not yet empty (6.1).
     pub fn wait_empty(&self, bound: Duration) -> bool {
-        let deadline = Instant::now() + bound;
+        self.wait_until(Instant::now() + bound)
+    }
+
+    /// The wait to `deadline` rather than for a bound.
+    fn wait_until(&self, deadline: Instant) -> bool {
         loop {
             if self.populated() == Some(false) {
                 return true;
@@ -249,6 +276,64 @@ impl AsFd for ToolsCgroup {
     }
 }
 
+/// **The worker's handle on the runner's cgroup `runner/`** (6.1, the gate's
+/// handle), opened `O_DIRECTORY` once at the enter where the runner is
+/// granted and never resolved by path again. It is judged as `tools/` is,
+/// but only `cgroup.kill` is opened for write: `runner/`'s `cgroup.procs` is
+/// the runner's account's, so a probe of it would refuse every load. It has
+/// no pinned fallback, since the runner's processes are another account's,
+/// which the agent's account cannot signal.
+#[derive(Debug)]
+pub struct RunnerCgroup(ToolsCgroup);
+
+impl RunnerCgroup {
+    /// **Opened from the cgroup the worker starts in**: `/proc/self/cgroup`'s
+    /// unified line names `<agent>/worker/run`, and `runner/` is beneath
+    /// `<agent>`, beside `worker/`.
+    pub fn open_from_own() -> Result<Self, OpenRefused> {
+        let own = own_cgroup().ok_or(OpenRefused::OwnCgroup)?;
+        Self::open_beside_worker(&own)
+    }
+
+    /// `runner/` beside the `worker/` whose `run/` leaf `own` names.
+    pub fn open_beside_worker(own: &str) -> Result<Self, OpenRefused> {
+        let agent = own
+            .strip_suffix(RUN_LEAF)
+            .ok_or_else(|| OpenRefused::NotInRun(own.to_string()))?;
+        ToolsCgroup::open_judged(format!("{agent}/{RUNNER_LEAF}"), &["cgroup.kill"]).map(Self)
+    }
+
+    /// The path beneath the mount, `/` first.
+    #[cfg(test)]
+    pub fn relative(&self) -> &str {
+        self.0.relative()
+    }
+
+    /// **The kill**: `1` written to `runner/cgroup.kill`, which ends the
+    /// runner and every request it holds.
+    pub fn kill(&self) -> nix::Result<()> {
+        self.0.kill()
+    }
+
+    /// `cgroup.events`' `populated` line: `None` where it does not read.
+    #[cfg(test)]
+    pub fn populated(&self) -> Option<bool> {
+        self.0.populated()
+    }
+
+    /// The wait the worker makes, for a test's own bound.
+    #[cfg(test)]
+    pub fn wait_empty_for_test(&self, bound: Duration) -> bool {
+        self.0.wait_empty(bound)
+    }
+}
+
+impl AsFd for RunnerCgroup {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.0.as_fd()
+    }
+}
+
 /// Where the worker meets `tools/`: while serving, it waits a full bound from
 /// its own kill; inside a leave, and at its unwind, it kills and does not
 /// wait (6.1, the worker's rows).
@@ -305,6 +390,50 @@ pub fn contain(tools: &ToolsCgroup, context: Context, bound: Duration) -> Contai
         (Context::Leave, false) => (tools.signal_pinned_pass(), false),
     };
     step(context, written, fallback, emptied)
+}
+
+/// **What the worker's containment came to**: the context it ran in,
+/// `tools/`'s outcome, and `runner/`'s where the gate's death reached a
+/// granted runner, `None` otherwise (`weaver-harness-Spec` section 2.2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Contained {
+    pub context: Context,
+    pub tools: Containment,
+    pub runner: Option<Containment>,
+}
+
+/// **The worker's containment at the gate's death** (6.1, the worker's kill
+/// and wait reach the runner): `runner/`'s kill is written first, where one
+/// is granted, then `tools/` is contained by [`contain`], and while serving
+/// `runner/` is waited on to a full bound from its own kill, so neither
+/// wait spends the other's bound. Inside a leave neither is waited on.
+/// `runner/` has no fallback: its kill delivered is its write succeeding.
+pub fn contain_at_death(
+    tools: &ToolsCgroup,
+    runner: Option<&RunnerCgroup>,
+    context: Context,
+    bound: Duration,
+) -> Contained {
+    let runner_kill = runner.map(|runner| (runner, runner.kill().is_ok(), Instant::now() + bound));
+    let tools_outcome = contain(tools, context, bound);
+    let runner_outcome = runner_kill.map(|(runner, written, deadline)| {
+        let emptied = context == Context::Serving && written && runner.0.wait_until(deadline);
+        step(context, written, false, emptied)
+    });
+    Contained {
+        context,
+        tools: tools_outcome,
+        runner: runner_outcome,
+    }
+}
+
+/// **`runner/`'s containment alone**, by the same rows: the write, and while
+/// serving the wait of `bound` from it. For a death that takes an earlier
+/// kill which did not reach `runner/`.
+pub fn contain_runner(runner: &RunnerCgroup, context: Context, bound: Duration) -> Containment {
+    let written = runner.kill().is_ok();
+    let emptied = context == Context::Serving && written && runner.0.wait_empty(bound);
+    step(context, written, false, emptied)
 }
 
 /// A pid pinned by a pidfd, confirmed in `relative` after the open, then

@@ -184,7 +184,13 @@ relay reads the delta itself. A delta is a list of at least one message. Each me
 an object of exactly `role` and `content`. `role` is `"system"` or `"user"`. `content` is
 a list of at least one block, and each block is an object of exactly `type`, which is
 `"text"`, and `text`, a string. **An empty `text` is legal**, since the turn's text may be
-empty and a loop may send it unchanged. Each of these is a break where it fails:
+empty and a loop may send it unchanged. **A `text` is read as text**: a special token of
+the model's vocabulary spelled in it, under either role, reaches the model as plain text
+(`weaver-spu-Spec` section 5), so no text ends its own turn or opens another, and a loop
+writes no framing of the model's. **The rule does not cover a tag the vocabulary
+declares no token for**, such as `<tool_response>` under some vocabularies: that tag is
+ordinary text wherever it stands, and a loop that frames a tool's words or a state row
+by such a tag cannot rely on it to hold. Each of these is a break where it fails:
 
 - an empty delta, or a delta that is not a list.
 - a message with a member other than `role` and `content`, or missing one.
@@ -538,8 +544,10 @@ break:
 - The stop directive, which the harness hears and which halts the pass.
 - The tool rounds, which run inside each decode and are never shown to the loop: each
   round generates, recovers the calls, executes them through the gate and feeds the
-  results back, bounded per decode. Showing a round to the loop is the tool-round debt
-  of 2026-11-11, still later.
+  results back, bounded per decode. The time their calls take is bounded per turn, so a
+  later decode of a pass has what the earlier ones left, and with none left its calls
+  are refused to the model (`weaver-harness-Spec` section 6). Showing a round to the
+  loop is the tool-round debt of 2026-11-11, still later.
 - The wind-down turn of a graceful unload, which is the harness's own and never reaches
   the loop.
 
