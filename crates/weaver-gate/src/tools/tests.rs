@@ -425,7 +425,7 @@ fn a_refusal_quotes_a_long_name_within_the_echo_bound() {
             let ToolOutcome::Refused { reason } = &outcome else {
                 panic!("a refusal answers: {outcome:?}");
             };
-            assert!(reason.starts_with("no tool named "), "{reason}");
+            assert!(reason.contains(&unit.repeat(20)), "{reason}");
             assert_eq!(reason.contains("[cut at 256 of 12000 octets]"), whole);
             assert_eq!(reason.ends_with(" bytes dropped]"), !whole, "{reason}");
             let counted = serde_json::to_string(reason).expect("a string").len();
