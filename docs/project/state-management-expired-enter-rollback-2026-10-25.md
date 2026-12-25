@@ -188,7 +188,7 @@ terminal's precedence. Source restoration is verified before the final gates.
 
 The checkpoint's archive, source hashes, controls and logs are preserved under
 the approved evidence root at
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/state-expired-spu-local-20261025`.
+`store/weaver-testing/state-management-146-olympus-2026-10-22/state-expired-spu-local-20261025`.
 Its manifest identifies every deposited file. This supersedes no earlier
 deposit and publishes no PR.
 

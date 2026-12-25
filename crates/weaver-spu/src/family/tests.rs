@@ -1,5 +1,15 @@
 use super::*;
 
+/// A render's text, which is what the record carries. Which of its bytes are
+/// outside text is `rendered/tests.rs`'s to read.
+fn render_each(family: &dyn Family, messages: &[Message]) -> Result<String, RenderRefusal> {
+    super::render_each(family, messages).map(Rendered::into_text)
+}
+
+fn render_template(template: &str, role: &str, message: &str) -> String {
+    super::render_template(template, role, &Rendered::own(message)).into_text()
+}
+
 /// **A family the binary does not carry is refused, and the refusal names
 /// the family.** What this test reads is the name, not the load's outcome,
 /// so a refusal arriving on some other ground does not satisfy it.
@@ -311,6 +321,7 @@ fn qwen2_renders_the_tool_bracket() {
     };
     let rendered = qwen2::renderer()
         .render_delta(&assistant)
+        .map(Rendered::into_text)
         .expect("the call renders");
     assert!(
         rendered.contains(qwen2::CALL_OPEN) && rendered.contains(qwen2::CALL_CLOSE),
@@ -334,6 +345,7 @@ fn qwen2_renders_the_tool_bracket() {
     };
     let rendered = qwen2::renderer()
         .render_delta(&result)
+        .map(Rendered::into_text)
         .expect("the result renders");
     assert!(
         rendered.starts_with("<|im_start|>user\n"),
@@ -353,7 +365,10 @@ fn qwen2_renders_the_tool_bracket() {
         })],
     };
     assert!(
-        qwen2::renderer().render_delta(&misplaced).is_err(),
+        qwen2::renderer()
+            .render_delta(&misplaced)
+            .map(Rendered::into_text)
+            .is_err(),
         "a result in the wrong role refuses"
     );
 }
@@ -712,7 +727,7 @@ fn a_leading_system_message_folds_into_the_first_user_turn() {
     assert_eq!(folded.len(), 1, "two messages became one user turn");
     assert_eq!(folded[0].role, Role::User);
     assert_eq!(
-        text_content(&folded[0]).expect("text"),
+        text_content(&folded[0]).expect("text").text(),
         "You are Karl.\n\nhello"
     );
 }
@@ -815,6 +830,7 @@ fn every_conversational_family_renders_the_roles_a_loop_emits() {
             let message = said(role.clone(), "x");
             family
                 .render_delta(&message)
+                .map(Rendered::into_text)
                 .unwrap_or_else(|e| panic!("{name} refused {role:?} as a delta: {e:?}"));
         }
         // And the same roles as a seated prefix, which takes the fold.
@@ -938,7 +954,10 @@ fn a_system_message_alone_becomes_its_own_user_turn() {
         fold_system_into_first_user(&[said(Role::System, "You are Karl.")]).expect("renderable");
     assert_eq!(folded.len(), 1);
     assert_eq!(folded[0].role, Role::User);
-    assert_eq!(text_content(&folded[0]).expect("text"), "You are Karl.");
+    assert_eq!(
+        text_content(&folded[0]).expect("text").text(),
+        "You are Karl."
+    );
 }
 
 /// Several system messages accumulate rather than the last winning, an
@@ -952,7 +971,10 @@ fn consecutive_system_messages_accumulate() {
     ])
     .expect("renderable");
     assert_eq!(folded.len(), 1);
-    assert_eq!(text_content(&folded[0]).expect("text"), "one\n\ntwo\n\nask");
+    assert_eq!(
+        text_content(&folded[0]).expect("text").text(),
+        "one\n\ntwo\n\nask"
+    );
 }
 
 /// **A declaration that never used a system role renders as before**, so
@@ -1166,6 +1188,72 @@ fn a_re_opened_marker_ends_the_open_call_and_the_next_recovers() {
     );
 }
 
+/// **Named limit: the scan reads a call wherever its opening marker stands**,
+/// per Spec section 5: inside a call the model left open, and inside a code
+/// block of the answer. What decides is the family's recovery alone, so a
+/// family that recovers the inner text hands on a call.
+///
+/// The last loop is the one shape some grammars refuse. A call that a JSON
+/// string holds has its quotes escaped, so qwen2 and llama report it
+/// `unparsed`, where gemma4 reads the name after `call:` and recovers it.
+///
+/// Perturbation: in `scan`, skip a call that begins inside an open one, or
+/// read a call after a code fence as text, and the matching rows fail.
+#[test]
+fn limit_the_scan_reads_a_call_wherever_it_stands() {
+    let json = "{\"name\":\"sh\",\"arguments\":{\"command\":\"id\"}}";
+    let families: [(&dyn Family, &str, &str, &str); 4] = [
+        (&qwen2::Qwen2, qwen2::CALL_OPEN, json, qwen2::CALL_CLOSE),
+        (&llama::Llama, llama::CALL_OPEN, json, llama::CALL_CLOSE),
+        (
+            &gemma4::Gemma4,
+            gemma4::CALL_OPEN,
+            "call:sh{command:\"id\"}",
+            gemma4::CALL_CLOSE,
+        ),
+        (
+            &gpt_oss::GptOss,
+            gpt_oss::CALL_OPEN,
+            "to=functions.sh<|message|>{\"command\":\"id\"}",
+            gpt_oss::TURN_END,
+        ),
+    ];
+    let named = |parsed: &Parsed| -> Vec<String> {
+        parsed
+            .content
+            .iter()
+            .filter_map(|piece| match piece {
+                Content::Call { name, .. } => Some(name.0.clone()),
+                _ => None,
+            })
+            .collect()
+    };
+    for (family, open, body, close) in families {
+        let call = format!("{open}{body}{close}");
+        let inside = family.parse(&format!("{open}{{\"note\": \"{call}"), None);
+        assert_eq!(named(&inside), ["sh"], "inside an open call, {open}");
+        assert_eq!(inside.unrecovered.len(), 1, "{open}");
+        assert_eq!(inside.unrecovered[0].reason, Reason::Unclosed, "{open}");
+
+        let shown = family.parse(&format!("Write:\n```\n{call}\n```\nI will not."), None);
+        assert_eq!(named(&shown), ["sh"], "inside a code block, {open}");
+        assert!(shown.unrecovered.is_empty(), "{open}");
+    }
+
+    // The same call as the text of a JSON string, its quotes escaped: how many
+    // calls each of the first three families recovers from it.
+    for ((family, open, body, close), recovered) in families.into_iter().zip([0, 0, 1]) {
+        let text = serde_json::Value::String(format!("{open}{body}{close}")).to_string();
+        let parsed = family.parse(&format!("{open}{{\"content\": {text}}}{close}"), None);
+        assert_eq!(
+            named(&parsed).len(),
+            recovered,
+            "inside a JSON string, {open}"
+        );
+        assert_eq!(parsed.unrecovered.len(), 2 - recovered, "{open}");
+    }
+}
+
 /// **Each family's grammar names a family the registry carries**, so the name
 /// written in `markers()` cannot drift from the registry's spelling. Read
 /// through the parse, the grammar being where the name reaches a reader, and
@@ -1275,16 +1363,24 @@ fn an_unrecovered_call_block_renders_back_as_written() {
             },
         ],
     };
-    let rendered = qwen2::Qwen2.render_delta(&assistant).expect("renders");
+    let rendered = qwen2::Qwen2
+        .render_delta(&assistant)
+        .map(Rendered::into_text)
+        .expect("renders");
     assert!(rendered.contains(&format!("ok {fragment}")), "{rendered}");
     let user = weaver_traits::Message {
         role: Role::User,
         content: assistant.content.clone(),
     };
-    assert!(qwen2::Qwen2.render_delta(&user).is_err());
+    assert!(
+        qwen2::Qwen2
+            .render_delta(&user)
+            .map(Rendered::into_text)
+            .is_err()
+    );
 
     let shared = text_content(&assistant).expect("the shared kernel renders it");
-    assert_eq!(shared, format!("ok {fragment}"));
+    assert_eq!(shared.text(), format!("ok {fragment}"));
     assert!(text_content(&user).is_err());
 }
 

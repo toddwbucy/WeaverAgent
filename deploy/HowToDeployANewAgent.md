@@ -5,7 +5,7 @@ authoritative as it remains functional, never above a Spec or a live run, and it
 moving target until the repository is locked down (the operator's word of 2026-10-15).
 
 One agent, on a box that already runs the stack. First written 2026-09-30 from the
-thinkpad redeploy, and rewritten for the start step of #50, which took the agent out of
+development laptop redeploy, and rewritten for the start step of #50, which took the agent out of
 systemd on the operator's ruling of 2026-10-03: admin stands the agent itself, holds its
 run by a run lock, and stands its state member beside it. The run that proved this
 layout is logged under `docs/project/`. Standing the stack itself up is `REDEPLOY.md`,
@@ -545,8 +545,10 @@ per agent moved. Where `default.py` already stands beside it, the update refuses
 the agent and leaves both: remove the one that should not stay, as root, and run the
 update again. Where `loop/` is a symlink or not a folder, it refuses naming the agent
 too, and a rollback puts back every move the update may have made. The loop library's
-`loop-runner/library/context-keeping.py` is one wire file to start from. Seeding the
-prompt (below) needs no loop.
+`loop-runner/library/context-keeping.py` is one wire file to start from, and
+`loop-runner/library/bare.py`, the bare loop (`Loops/bare-loop.md`), another: every turn
+from the identity prefix, or an empty context where nothing is seated, one decode, for a
+baseline. Seeding the prompt (below) needs no loop.
 
 **Then, the model's check** (`weaver-admin-Spec` section 4, the model's check at
 pairing). With the agent down, `check-model` reads the declared base as root beneath the

@@ -94,7 +94,7 @@ producer authority and private effect ports, complete placement/generation,
 failed-run teardown, actual STE100 artifacts/model/prompt/limits and the qualified
 coupled cutover remain required. No owner primitive closes #146 by itself.
 
-Evidence deposit: /bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/plan-summary-owner-ef32e86b/.
+Evidence deposit: store/weaver-testing/state-management-146-olympus-2026-10-22/plan-summary-owner-ef32e86b/.
 It retains initial failures, the surviving probe, final gates/mutations and the
 exact published source archive with hashes. Local author skill packages requested
 by repository process remain unavailable; internal source reads and explicit

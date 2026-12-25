@@ -86,7 +86,7 @@ These author checks are not a Planner grade or production qualification.
 Evidence is /tmp/state-review-ledger-followups-gates/ and
 /tmp/state-review-ledger-followups-mutation-evidence/. Published source, hashes,
 logs, recipes and review notes are deposited at
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/review-ledger-followups-a17eba63/.
+store/weaver-testing/state-management-146-olympus-2026-10-22/review-ledger-followups-a17eba63/.
 
 The source is dormant infrastructure. Full lifecycle and worker caller migration,
 ready-gate and placement composition, qualified artifacts and limits, and the coupled

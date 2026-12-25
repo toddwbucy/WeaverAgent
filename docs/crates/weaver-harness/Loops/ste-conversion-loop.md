@@ -768,7 +768,7 @@ The rename also applies to [WeaverTrain #2][train2] rulings 6 and 9.
 
 ## 9. Machines and qualification
 
-**9.01. Split.** Make and qualify the loop on the thinkpad while olympus trains the
+**9.01. Split.** Make and qualify the loop on the development laptop while the hypervisor trains the
 adapter.
 Use Qwen 8B at any quantization as the stand-in.
 `Ruling F`, [#437][epic], set completion by the end of the week of 2026-11-02.
@@ -776,20 +776,20 @@ The initial training estimate was one to three days from 2026-11-02.
 Record measured completion dates with the results.
 
 **9.02. Hybrid path.** Also use `nvidia/NVIDIA-Nemotron-3-Nano-4B-GGUF` at `Q4_K_M` on
-the thinkpad.
+the development laptop.
 Read its `general.architecture` key from the downloaded artifact.
 Do not infer that key from the model name.
-A 4B family entry can come from the thinkpad under `ruling I`, [#436][i436].
+A 4B family entry can come from the development laptop under `ruling I`, [#436][i436].
 `Ruling G`, [#437][epic], makes this the first target of [#382][i382].
-If the key is `nemotron_h`, test MoE routing on olympus.
-The remainder of the olympus lane stays unchanged.
+If the key is `nemotron_h`, test MoE routing on the hypervisor.
+The remainder of the hypervisor lane stays unchanged.
 
-**9.03. Cards.** Complete an end-to-end test on the thinkpad before the transfer to
-olympus.
+**9.03. Cards.** Complete an end-to-end test on the development laptop before the transfer to
+the hypervisor.
 Use the gate, the state member, the trace and the SPU.
-The thinkpad uses the RTX PRO Blackwell laptop, `sm_120`, with CUDA 13.4.
-Olympus uses the A6000 pair, Ampere, `sm_86`.
-Use the same loop on olympus with the declaration's new `model-binding` value.
+The development laptop uses the RTX PRO Blackwell card, `sm_120`, with CUDA 13.4.
+The hypervisor uses the A6000 pair, Ampere, `sm_86`.
+Use the same loop on the hypervisor with the declaration's new `model-binding` value.
 Put the result records under `weaver-testing/` and commit only the result note.
 These are `ruling F`, [#437][epic], and the [hardware record][hardware].
 
@@ -890,7 +890,7 @@ The operator sets the scope of `CLASS-10` through its own PRD amendment.
 `Ruling O` still keeps dataset `think` fields unchanged.
 
 **10.10. Cards.** Complete one end-to-end deposit per card with the declared model.
-Record the thinkpad result first and the olympus result second.
+Record the development laptop result first and the hypervisor result second.
 The deposits give the results for the two card cells.
 
 **10.11. Splice tags.** For each candidate entry, test all forms of the word as splices

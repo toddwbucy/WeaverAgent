@@ -3284,6 +3284,7 @@ impl<'a> Ports<'a> {
         &mut self,
         turn: &TurnKey,
         rendered: String,
+        input_tokens: Vec<u32>,
         path: Vec<u32>,
         sampling: weaver_types::Sampling,
     ) -> Result<weaver_types::Generation, TurnError> {
@@ -3291,6 +3292,7 @@ impl<'a> Ports<'a> {
             .send_directive(&TokenDirective::ReFeed {
                 turn: turn.clone(),
                 rendered,
+                input_tokens,
                 path,
                 sampling,
                 scale: None,
