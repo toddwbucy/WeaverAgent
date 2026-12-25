@@ -1742,6 +1742,13 @@ grant's number at 1,024, 16,384 and 61,440. Each is confirmed by the removal nam
   at a raised gate that holds the runner and no shell. It fails where the refusal names
   the shell whatever is granted, or leaves the runner's tools out.
 
+- **The shell's path answers what that judgment says**: a real command run through the
+  call, lent a room of 8 bytes in place of the message's, answers `Errored` with the
+  dropped output's line, and under the clock a kill with that line for its partial. No
+  cut fits so small a room, so the judgment is what answers. Its `tools/` is a plain
+  folder holding the cgroup's three files, so the test needs no delegated scope. It
+  fails where the call's end answers the cut unjudged.
+
 The shell's own instruments, which need a delegated scope, read the drain's markers off
 a real run.
 
@@ -1968,7 +1975,10 @@ shape** because a map keeping the last would let a second `id` or `by` pass the 
 Any other shape is a loss. **This crate's own three words take the same shape**,
 `{"id":"<the call's id>", "word":"runner_lost","detail":"<text>"}` and likewise
 `runner_unreachable` and `runner_untrusted`, so the record reads every runner word one
-way. Its refusals before any dial stay prose, as the shell's do.
+way. The object always fits the least bound once its `detail` is shortened (the cut,
+below). One that did not would still answer the call by its word, with a `null` `id` and
+a fixed `detail`, and never end this crate. Its refusals before any dial stay prose, as
+the shell's do.
 
 **The answer bound**: four times the capture bound and 64 KiB, one answer line as this
 crate reads it (contract section 4). A line past it, or out of the contract's shape, is
@@ -2147,6 +2157,9 @@ so none needs a delegated scope. Each is confirmed by the removal named:
   single escape, where the cut falls inside a character or a group, where stderr
   keeps its start, where each stream has half and no more, and where the cut's count
   replaces the runner's.
+- **The rebuilt object is judged by its type.** No room makes this cut pass the room, so
+  no test can drive the judgment through the call. The cut answers a type whose one
+  constructor is the judgment, so a cut handed on unjudged does not compile.
 - **A killed partial cut under `unload` sends after the flow failure's rename**: one
   of exactly the room fills the longest message to the byte once renamed. It fails
   where the reserve is sized with `unload`'s own word.

@@ -424,7 +424,8 @@ refusal, an error and a kill among them, and this is how it is counted:
   declared. A refusal quotes at most 256 bytes of the call. The gate's own text that
   would still pass, a quote of many escaped characters, keeps its start and ends
   `... [cut: N bytes dropped]`. The harness's own refusals and kills never cross this
-  seam and are not cut: each is under 1,024 bytes as the model reads it.
+  seam and are not cut: each is at most 1,024 bytes as counted here, a refused name
+  quoted in fewer bytes where its spelling is long.
 
 **The gate keeps the start of stdout and the end of stderr and says what it dropped**,
 the shell's answer by a marked line (`weaver-gate-Spec` section 8) and the runner's by

@@ -170,6 +170,39 @@ impl ToolResult {
     }
 }
 
+/// The most bytes a quoted name takes as a JSON string spells it, its cut's
+/// marker apart: half the least `tool-answer-bytes`, so the words around it
+/// fit in the other half.
+const QUOTED_SPELLED_BYTES: usize = 512;
+
+/// **The model's own text as a refusal of this crate quotes it**
+/// (`weaver-harness-Spec` section 6): the floor's `echoed`, and a shorter
+/// prefix, marked the same way, where a JSON string spells that one in more
+/// than [`QUOTED_SPELLED_BYTES`]. A control character is spelled in six bytes,
+/// so 256 of them alone would pass the least answer bound, which counts the
+/// spelling.
+pub(crate) fn quoted(text: &str) -> String {
+    let mut spelled = 0;
+    let end = text
+        .char_indices()
+        .take_while(|(_, c)| {
+            // A JSON string of one character, less its two quotes.
+            spelled += serde_json::Value::from(c.to_string()).to_string().len() - 2;
+            spelled <= QUOTED_SPELLED_BYTES
+        })
+        .map(|(at, c)| at + c.len_utf8())
+        .last()
+        .unwrap_or(0);
+    if end >= text.len().min(weaver_types::ECHO_BOUND) {
+        return weaver_types::echoed(text).into_owned();
+    }
+    format!(
+        "{}... [cut at {end} of {} octets]",
+        &text[..end],
+        text.len()
+    )
+}
+
 /// Pure presentation shared with held records; this creates no live tool grant.
 /// **The words set before an outcome's text take at most
 /// `weaver_types::TOOL_ANSWER_LEAD` bytes**, which the gate leaves out of the

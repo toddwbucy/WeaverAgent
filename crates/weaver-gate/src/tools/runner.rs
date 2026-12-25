@@ -21,7 +21,7 @@ use weaver_types::{
 };
 
 use super::cgroup::{self, Tools};
-use super::fit::{self, Kept, Rooms};
+use super::fit::{self, Fitted, Kept, Rooms};
 use super::{ContainmentSupervisor, ExecutionAnswer, ShellEnd, Supervision, Unanswered};
 
 /// **How long past the clock the gate waits for the answer**, or past the
@@ -501,8 +501,10 @@ fn refused(reason: String) -> ExecutionAnswer {
 /// **The gate's own three words take the runner's shape** (section 8.2):
 /// `{"id","word","detail"}`, so the record reads every runner word one way.
 /// They are this crate's own words, held to the least bound, `detail`
-/// shortened as the runner's is.
-fn gate_errored(id: &str, word: &str, detail: &str) -> ToolOutcome {
+/// shortened as the runner's is. The other members are short, so the object
+/// always fits; one that did not would still answer the call, `id` `null` and
+/// `detail` a fixed text, and never end the gate.
+fn gate_errored(id: &str, word: &'static str, detail: &str) -> ToolOutcome {
     let own = format!(
         "{{\"id\":{},\"word\":{},\"detail\":{}}}",
         serde_json::Value::from(id),
@@ -512,7 +514,13 @@ fn gate_errored(id: &str, word: &str, detail: &str) -> ToolOutcome {
     let detail = serde_json::from_str(&own)
         .map_err(|error| error.to_string())
         .and_then(|fields| fitted(&fields, &own, Rooms::LEAST.led, false))
-        .expect("this crate's object holds a detail, and its other members are short");
+        .map(Fitted::into_text)
+        .unwrap_or_else(|_| {
+            format!(
+                "{{\"id\":null,\"word\":\"{word}\",\"detail\":\"the gate's own account of this \
+                 did not fit an answer\"}}"
+            )
+        });
     ToolOutcome::Errored { detail }
 }
 
@@ -709,7 +717,9 @@ pub(super) fn carried(
     // hold streams, and the harness sets words of its own before every kind
     // but a `result`.
     let own = |room: usize, streams: bool| {
-        fitted(&fields, inner.get(), room, streams).map_err(|what| out_of_shape(&what))
+        fitted(&fields, inner.get(), room, streams)
+            .map(Fitted::into_text)
+            .map_err(|what| out_of_shape(&what))
     };
     match kind.as_str() {
         "result" => Ok(ToolOutcome::Result {
@@ -760,9 +770,9 @@ pub(super) fn carried(
 /// one long text has that shortened ([`shortened`]): a `write_file`'s `result`
 /// its `path`, and a `refused` or an `errored` its `detail`. An object that
 /// still does not fit is out of shape: a loss.
-fn fitted(fields: &Members, own: &str, room: usize, streams: bool) -> Result<String, String> {
-    if fit::fits(own, room) {
-        return Ok(own.to_string());
+fn fitted(fields: &Members, own: &str, room: usize, streams: bool) -> Result<Fitted, String> {
+    if let Some(whole) = Fitted::judged(own, room) {
+        return Ok(whole);
     }
     let within = if !streams {
         shortened(fields, &DETAIL, room)
@@ -808,15 +818,15 @@ const DETAIL: Text = Text {
 /// crate's own right after it. A text that fits once the object is written
 /// compactly is not shortened and gains no count. The count is costed at the
 /// digits of the whole text's length, which no cut passes.
-fn shortened(fields: &Members, text: &Text, room: usize) -> Result<String, String> {
+fn shortened(fields: &Members, text: &Text, room: usize) -> Result<Fitted, String> {
     let member = text.member;
     let Some(serde_json::Value::String(whole)) = fields.value(member) else {
         return Err(format!("it carries no {member} to shorten"));
     };
     let string = |part: &str| serde_json::Value::from(part).to_string();
     let compact = rebuilt(fields, &[(member, string(&whole))], None);
-    if fit::fits(&compact, room) {
-        return Ok(compact);
+    if let Some(whole) = Fitted::judged(compact, room) {
+        return Ok(whole);
     }
     let with = |part: &str, gone: usize| {
         let count = Added {
@@ -836,7 +846,10 @@ fn shortened(fields: &Members, text: &Text, room: usize) -> Result<String, Strin
     } else {
         &whole[..fit::keep(whole.chars().map(unit), left).size]
     };
-    Ok(with(part, whole.len() - part.len()))
+    let own = with(part, whole.len() - part.len());
+    // Held by the arithmetic above, and judged all the same, as [`cut`]'s is:
+    // nothing leaves here past its room, which the answer's type holds.
+    Fitted::judged(own, room).ok_or_else(|| format!("its shortened {member} does not fit either"))
 }
 
 /// One captured stream of a `result` or a `killed`, read only where the
@@ -1064,7 +1077,7 @@ fn is_base64(text: &str) -> bool {
 /// what the runner read.
 ///
 /// The error is why the answer cannot be cut, for the loss's reason.
-fn cut(fields: &Members, room: usize) -> Result<String, String> {
+fn cut(fields: &Members, room: usize) -> Result<Fitted, String> {
     let stdout = Stream::read(fields, "stdout", "stdout_dropped", false)?;
     let stderr = Stream::read(fields, "stderr", "stderr_dropped", true)?;
     if stdout.is_none() && stderr.is_none() {
@@ -1110,11 +1123,8 @@ fn cut(fields: &Members, room: usize) -> Result<String, String> {
     }
     let own = rebuilt(fields, &cut, before);
     // Held by the arithmetic above, and judged all the same: nothing leaves
-    // here past its room.
-    if !fit::fits(&own, room) {
-        return Err("its cut does not fit either".to_string());
-    }
-    Ok(own)
+    // here past its room, which the answer's type holds.
+    Fitted::judged(own, room).ok_or_else(|| "its cut does not fit either".to_string())
 }
 
 /// A count of this crate's own that a rebuilt object gains, one of

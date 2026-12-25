@@ -307,7 +307,8 @@ impl ShellEnd {
 }
 
 /// Fork, supervise to the caller's clock, and account for the exit - every
-/// path one of the contract's contents, never a hung exchange.
+/// path one of the contract's contents, never a hung exchange. The output is
+/// cut to the shell's `rooms` and judged against them.
 fn run_in_home(
     command: &str,
     shell_program: &Shell,
@@ -521,7 +522,7 @@ fn accounted(out: &Drained, err: &Drained, account: Option<String>, room: usize)
     let held = account
         .as_ref()
         .map_or(0, |account| fit::cost('\n') + fit::rendered(account));
-    let mut output = joined(out, err, room - held);
+    let mut output = joined(out, err, room.saturating_sub(held));
     if let Some(account) = account {
         if !output.is_empty() {
             output.push('\n');

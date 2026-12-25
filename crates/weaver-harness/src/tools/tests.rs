@@ -92,6 +92,33 @@ fn a_call_is_sent_on_the_lesser_clock() {
     }
 }
 
+/// **The refusal for the turn's time keeps to the least answer bound**
+/// (`weaver-harness-Spec` section 6, the operator's approval of 2026-12-25),
+/// counted as the JSON string the model is given it in, the lead words
+/// included, at both ends of `turn-tool-seconds`'s range: no gate cuts it, so
+/// its words must fit.
+///
+/// Perturbation: write the refusal in more words than the number holds, and
+/// both rows fail.
+#[test]
+fn the_refusal_for_the_turns_time_keeps_to_the_least_answer_bound() {
+    let (_, low, high) = weaver_types::TURN_TOOL_SECONDS;
+    for seconds in [low, high] {
+        let reason = within_the_turn(seconds, 30_000, std::time::Duration::from_secs(seconds))
+            .expect_err("the turn's time is used up");
+        let content = outcome_content(&ToolOutcome::Refused { reason }, ClockOf::Call);
+        assert!(
+            content.contains(&format!("may take {seconds} seconds")),
+            "{content}"
+        );
+        let counted = serde_json::to_string(&content).expect("a string").len();
+        assert!(
+            counted <= usize::try_from(weaver_types::TOOL_ANSWER_BYTES.1).unwrap(),
+            "{counted}: {content}"
+        );
+    }
+}
+
 /// **The words set before an outcome's text take at most the floor's
 /// `TOOL_ANSWER_LEAD`**, spelled as the answer is counted
 /// (`weaver-harness-Spec` section 6): for every outcome and cause that
@@ -134,8 +161,9 @@ fn the_words_before_an_answer_take_what_the_gate_leaves_them() {
         // With no partial there is no gate's text: the whole is this crate's.
         for clock in [ClockOf::Call, ClockOf::Turn] {
             let alone = outcome_content(&ToolOutcome::Killed { partial: None, by }, clock);
+            let spelled = serde_json::to_string(&alone).expect("a string").len();
             assert!(
-                alone.len() < usize::try_from(weaver_types::TOOL_ANSWER_BYTES.1).unwrap(),
+                spelled <= usize::try_from(weaver_types::TOOL_ANSWER_BYTES.1).unwrap(),
                 "{alone}"
             );
         }
