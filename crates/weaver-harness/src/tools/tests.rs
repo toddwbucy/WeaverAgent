@@ -487,6 +487,35 @@ fn a_schema_states_the_answer_bound_of_its_own_grant() {
     }
 }
 
+/// **The refusal for the turn's time keeps to the least answer bound**
+/// (`weaver-harness-Spec` section 6, the operator's approval of 2026-12-25),
+/// counted as the JSON string the model is given it in, the lead words
+/// included, at both ends of `turn-tool-seconds`'s range: no gate cuts it, so
+/// its words must fit.
+///
+/// Perturbation: write the refusal in more words than the number holds, and
+/// both rows fail.
+#[test]
+fn the_refusal_for_the_turns_time_keeps_to_the_least_answer_bound() {
+    let (_, low, high) = weaver_types::TURN_TOOL_SECONDS;
+    for seconds in [low, high] {
+        let reason = GrantedTools::of(true, None)
+            .in_turns_of(seconds)
+            .within_the_turn(30_000, std::time::Duration::from_secs(seconds))
+            .expect_err("the turn's time is used up");
+        let content = outcome_content(&ToolOutcome::Refused { reason }, ClockOf::Call);
+        assert!(
+            content.contains(&format!("may take {seconds} seconds")),
+            "{content}"
+        );
+        let counted = serde_json::to_string(&content).expect("a string").len();
+        assert!(
+            counted <= usize::try_from(weaver_types::TOOL_ANSWER_BYTES.1).unwrap(),
+            "{counted}: {content}"
+        );
+    }
+}
+
 /// **The words set before an outcome's text take at most the floor's
 /// `TOOL_ANSWER_LEAD`**, spelled as the answer is counted
 /// (`weaver-harness-Spec` section 6): for every outcome and cause that
