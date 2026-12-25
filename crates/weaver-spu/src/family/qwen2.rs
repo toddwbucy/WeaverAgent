@@ -153,9 +153,14 @@ impl Family for Qwen2 {
                     // string it is rather than being repaired.
                     let arguments = serde_json::from_str::<serde_json::Value>(&call.arguments)
                         .unwrap_or_else(|_| serde_json::Value::String(call.arguments.clone()));
-                    body.push_own(
-                        &serde_json::json!({"name": call.name, "arguments": arguments}).to_string(),
-                    );
+                    // The model wrote the arguments' strings and the name as
+                    // characters, so a marker spelled in one stays text, per
+                    // Spec section 5. The wrapper around them is the form's.
+                    body.push_own("{\"arguments\":");
+                    body.push_json(&arguments);
+                    body.push_own(",\"name\":");
+                    body.push_json_string(&call.name);
+                    body.push_own("}");
                     body.push_own("\n");
                     body.push_own(CALL_CLOSE);
                 }

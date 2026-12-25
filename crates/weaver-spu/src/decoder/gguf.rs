@@ -60,7 +60,7 @@ use llama_cpp_2::vocab::LlamaVocab;
 
 use crate::decoder::backend::{Backend, Blocks, DecodeFault, FlushMechanism, TokenId};
 use crate::decoder::gguf_tap;
-use crate::family::{MarkerTexts, Rendered};
+use crate::family::{MarkerTexts, Rendered, recover, stretches};
 use crate::sampling::Sampling;
 use llama_cpp_2::model::params::{LlamaModelParams, LlamaSplitMode};
 
@@ -321,16 +321,54 @@ pub fn tokenize_rendered(
 ) -> Result<Vec<TokenId>, DecodeFault> {
     let mut tokens = Vec::new();
     for (index, piece) in rendered.pieces(markers).into_iter().enumerate() {
-        // No leading special token, specials parsed, as the whole text is
-        // tokenized where nothing is cut.
-        let taken = vocab.tokenize(piece.as_bytes(), false, true);
-        tokens.extend(if index == 0 {
-            taken
-        } else {
-            without_added_space(vocab, piece, taken)?
-        });
+        tokens.extend(tokenize_piece(vocab, index == 0, piece)?);
     }
-    Ok(tokens
+    Ok(tokens)
+}
+
+/// **A recorded render against one vocabulary**, per `weaver-spu-Spec` section
+/// 4.6: the whole text's tokens where they are the recorded ones, else the
+/// tokens of the reading of its markers that gives the recorded ones, else the
+/// whole text's, which the harness's comparison then finds to differ.
+pub fn tokenize_recorded(
+    vocab: &LlamaVocab<'_>,
+    markers: &MarkerTexts,
+    text: &str,
+    recorded: &[TokenId],
+) -> Result<Vec<TokenId>, DecodeFault> {
+    let piece = |first, piece: &str| {
+        let mut tokens = Vec::new();
+        for (index, part) in stretches(piece, markers, STRETCH).into_iter().enumerate() {
+            tokens.extend(tokenize_piece(vocab, first && index == 0, part)?);
+        }
+        Ok(tokens)
+    };
+    let whole = piece(true, text)?;
+    if whole == recorded {
+        return Ok(whole);
+    }
+    let read = |first, part: &str| piece(first, part).ok();
+    Ok(recover(text, markers, recorded, read).unwrap_or(whole))
+}
+
+/// The most markers one engine call is handed on the recorded path, where a
+/// text may hold many read as markers. It bounds the time and changes no token.
+const STRETCH: usize = 1024;
+
+/// One piece of a render: no leading special token, specials parsed, and
+/// without the space some vocabularies add where it is not the first piece.
+fn tokenize_piece(
+    vocab: &LlamaVocab<'_>,
+    first: bool,
+    piece: &str,
+) -> Result<Vec<TokenId>, DecodeFault> {
+    let taken = vocab.tokenize(piece.as_bytes(), false, true);
+    let taken = if first {
+        taken
+    } else {
+        without_added_space(vocab, piece, taken)?
+    };
+    Ok(taken
         .into_iter()
         .map(|token| TokenId(token.0 as u32))
         .collect())
