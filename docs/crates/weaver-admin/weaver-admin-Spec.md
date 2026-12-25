@@ -3053,9 +3053,10 @@ first line, and is answered there**, on the review of 2026-12-24: the root progr
 answers, reads no frame and ends, so nobody sends a whole library to learn that the
 agent does not take it. The service meets the ended root program as the operator
 contract's section 8.8 states (K12, K13): it sends the refusal and closes the
-connection. **It waits at most 30 seconds for the first line, 60 seconds for each frame
-after what came before it, and 180 seconds from its start for the end of input**, and
-past any of them refuses `PromptRefused` naming `frame`. Each is longer than the service
+connection. Where it had written the last frame already, the refusal is the run's final
+line and the connection stands (K5). **It waits at most 30 seconds for the first line,
+60 seconds for each frame after what came before it, and 180 seconds from its start for
+the end of input**, and past any of them refuses `PromptRefused` naming `frame`. Each is longer than the service
 lets a sender take, so a sender inside the operator contract's bounds never meets one
 (its section 8.20): between two frames the service waits 10 seconds to send `fed`, 10
 for the next line and 10 for its bytes, and the root program waits those 30 and as much
@@ -3612,10 +3613,11 @@ to: admin-sink-path-dies-at-open-site
   it never sends `hold` and drops what does not fit, counting it. Where an agent's
   buffer is past the mark when a run's intake opens under the `hold` setting, it sends
   `hold` at once. Under `hold` it refuses a series whose lines the buffer has no room
-  for, `buffer_short`, at the ask and at the run's intake, and from that intake to the
-  run's `end` it refuses a change of the setting `busy` (section 4.1). Its own lines
-  count in the buffer, in a room of 64 KiB above the size, and a run's intake opens only
-  where the run's own lines fit it (`weaver-admin-operator-contract` section 8.5.2). It
+  for, `buffer_short`, at the ask and at the run's intake. Under either setting it
+  refuses a change of the setting `busy` from the intake of a series' run to that run's
+  `end` (section 4.1). Its own lines count in the buffer, in a room of 64 KiB above the
+  size, and a run's intake opens only where the run's own lines fit it
+  (`weaver-admin-operator-contract` section 8.5.2). It
   holds a setting and a size only for an agent whose root stands under the base, and
   refuses a `trace_full` for any other name `agent_unknown` (section 8.5.4).
 - **Its stop.** On `SIGTERM` it writes `end` `stopping` into every open intake's run and
