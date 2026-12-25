@@ -226,6 +226,14 @@ def say_undigested(command, count):
               "they stand as they are" % (command, count), file=sys.stderr)
 
 
+def turn_named(close):
+    """The `run` and `turn` a close names as text, which join a line to its turn. One of
+    them alone joins nothing, and is kept as what was said."""
+    if not isinstance(close, dict):
+        return {}
+    return {key: close[key] for key in ("run", "turn") if isinstance(close.get(key), str)}
+
+
 def gate_path(agent):
     """The gate's socket under the agent's coordination root, read as deploy/turn.py
     reads it."""
@@ -341,7 +349,7 @@ def reply_line(task, answer, seconds, card, budget, config):
         unreadable = "an answered close names an unknown finish"
     if unreadable:
         line = unsent(task, "gate_unreadable", card, budget, config)
-        line["gate"] = {"raw": answer.decode("utf-8", "replace")[:4096]}
+        line["gate"] = dict(turn_named(close), raw=answer.decode("utf-8", "replace")[:4096])
         line["sent_sha256"] = sent_digest(task)
         line["wall_seconds"] = round(seconds, 3)
         raise Unreadable("%s: %s: %r" % (task["task_id"], unreadable, answer[:200]), line)
@@ -461,6 +469,9 @@ def send(args):
                 raise Usage("%s: %s carries prompt_sha256 %r, and the prompts file %r"
                             % (path, task, line.get("prompt_sha256"), expected))
             undigested += not check_sent(path, named_tasks[task], line)
+            if task in done:
+                print("send: warning: %s names %s, which a done line named before: merge "
+                      "refuses a task named twice" % (path, task), file=sys.stderr)
             done[task] = line.get("reason") != "too_long"
     # Over every share's tasks, the done ones among them, so a resume names a group that an
     # earlier send began.
@@ -484,16 +495,28 @@ def send(args):
           file=sys.stderr)
     say_undigested("send", undigested)
     say_same_texts(alike)
-    for task, line in requests:
-        if line is None:
-            emit(unsent(task, "too_long", card, budget, config))
-            continue
-        answer, seconds = ask(path, line, bound, task["task_id"])
-        try:
-            emit(reply_line(task, answer, seconds, card, budget, config))
-        except Unreadable as e:
-            emit(e.line)
-            raise
+    unjoined = 0
+    try:
+        for task, line in requests:
+            if line is None:
+                emit(unsent(task, "too_long", card, budget, config))
+                continue
+            answer, seconds = ask(path, line, bound, task["task_id"])
+            try:
+                reply = reply_line(task, answer, seconds, card, budget, config)
+            except Unreadable as e:
+                emit(e.line)
+                raise
+            emit(reply)
+            if len(turn_named(reply["gate"])) < 2:
+                unjoined += 1
+                print("send: warning: %s: the gate's close names no run and turn as text: its "
+                      "line joins its turn by its text alone" % task["task_id"], file=sys.stderr)
+    finally:
+        # However the run ends: the lines written before it stand.
+        if unjoined:
+            print("send: warning: %d lines of this run carry no gate.run and gate.turn"
+                  % unjoined, file=sys.stderr)
     return 0
 
 

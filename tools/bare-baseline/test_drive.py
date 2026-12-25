@@ -510,6 +510,90 @@ class Driver(unittest.TestCase):
             os.unlink(self.gate.path)
             self.gate = None
 
+    def test_an_unreadable_answer_keeps_the_run_and_turn_it_names(self):
+        for close, kept in (
+                ({"kind": "answered", "run": "r", "turn": "t-4"}, {"run": "r", "turn": "t-4"}),
+                ({"kind": "answered", "text": "x", "finish": "stop", "run": "r", "turn": "t"},
+                 {"run": "r", "turn": "t"}),
+                ({"kind": "spoken", "run": "r", "turn": 4}, {"run": "r"}),
+                ({"run": None, "turn": ["t"]}, {}),
+                (["run", "turn"], {})):
+            prompts = self.prompts([task(1, 0)])
+            raw = json.dumps(close) + "\n"
+            self.stub(lambda text, raw=raw: raw.encode())
+            status, lines, said = self.send(prompts)
+            self.assertEqual(status, 1, said)
+            self.assertEqual([(l["reason"], l["gate"]) for l in lines],
+                             [("gate_unreadable", dict(kept, raw=raw))])
+            self.assertNotIn("Traceback", said)
+            self.gate.close()
+            os.unlink(self.gate.path)
+            self.gate = None
+
+    def unjoined(self, said):
+        return [line for line in said.splitlines() if "names no run and turn" in line
+                or "carry no gate.run and gate.turn" in line]
+
+    def test_a_close_without_its_run_and_turn_is_warned_of_and_counted(self):
+        closes = [{"run": "r", "turn": "t-1"}, {}, {"run": "r"}, {"turn": "t-4"},
+                  {"run": 7, "turn": "t-5"}, {"run": "r", "turn": None}]
+        prompts = self.prompts([task(1, i) for i in range(len(closes) + 1)])
+
+        def answer(text):
+            index = int(text.split()[1])
+            if index == len(closes):
+                return {"kind": "ended"}
+            return dict({"kind": "answered", "text": "x"}, **closes[index])
+
+        self.stub(answer)
+        status, lines, said = self.send(prompts)
+        self.assertEqual(status, 0, said)
+        # Every line stands, its answer kept and the close as the gate wrote it.
+        self.assertEqual([line["gate"] for line in lines],
+                         [dict(close, kind="answered") for close in closes] + [{"kind": "ended"}])
+        self.assertEqual([line["reason"] for line in lines], [None] * 6 + ["gate_ended"])
+        warned = self.unjoined(said)
+        self.assertEqual([line.split(":")[2].strip() for line in warned[:-1]],
+                         ["T/%d" % i for i in range(1, 7)], said)
+        self.assertEqual(warned[-1], "send: warning: 6 lines of this run carry no gate.run and gate.turn")
+
+    def test_the_count_of_unjoined_lines_is_said_when_the_run_stops_early(self):
+        prompts = self.prompts([task(1, i) for i in range(3)])
+        self.stub(lambda text: {"kind": "stopped", "reason": "x"} if text.startswith("request 1")
+                  else {"kind": "answered", "text": "x"})
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, len(lines)), (4, 1), said)
+        self.assertEqual(self.unjoined(said)[-1],
+                         "send: warning: 1 lines of this run carry no gate.run and gate.turn")
+
+    def test_a_whole_run_whose_closes_name_their_turns_warns_nothing(self):
+        prompts = self.prompts([task(1, 0), task(1, 1, n_prompt=8000)])
+        self.stub()
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, [line["reason"] for line in lines]), (0, [None, "too_long"]), said)
+        self.assertNotIn("warning", said)
+
+    def test_a_task_two_done_lines_name_is_warned_of_and_not_sent(self):
+        prompts = self.prompts([task(1, i) for i in range(3)])
+        files = []
+        for number, indexes in enumerate(((0, 1), (1,))):
+            files.append(os.path.join(self.dir, "done.%d.jsonl" % number))
+            with open(files[-1], "w", encoding="utf-8") as f:
+                f.write("".join(json.dumps(card_line(i)) + "\n" for i in indexes))
+        self.stub()
+        status, lines, said = self.send(prompts, "--done", files[0], "--done", files[1])
+        self.assertEqual((status, [line["task_id"] for line in lines]), (0, ["T/2"]), said)
+        self.assertEqual([line for line in said.splitlines() if "named before" in line],
+                         ["send: warning: %s names T/1, which a done line named before: merge "
+                          "refuses a task named twice" % files[1]])
+
+    def test_a_lone_surrogate_in_another_share_refuses_this_one(self):
+        prompts = self.prompts([task(1, 0), task(1, 1, content="\ud800")])
+        self.stub()
+        status, lines, said = self.send(prompts, "--share", "0/2")
+        self.assertEqual((status, lines, self.gate.seen), (2, [], []), said)
+        self.assertIn("T/1: its text has no UTF-8 form", said)
+
     def test_no_gate_exits_1(self):
         prompts = self.prompts([task(1, 0)])
         self.stub()
