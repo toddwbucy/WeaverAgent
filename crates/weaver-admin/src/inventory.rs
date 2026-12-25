@@ -161,12 +161,17 @@ impl Inventory {
     /// **The election the tee applies**, per `weaver-admin-Spec` section 4:
     /// the laid schema's `[election]`, and where the schema has none, or
     /// the binding names no schema, the default, every kind with no payload
-    /// path.
+    /// path. **Beside it stands what the schema's rules read**, `carried`, by
+    /// the floor's one function, with `keys` as the file spells them
+    /// (`state-management-spec-16` TF-CARRY).
     pub fn election(&self) -> weaver_types::StateElection {
-        self.schema
-            .as_ref()
-            .and_then(|schema| schema.election.clone())
-            .unwrap_or_default()
+        let Some(schema) = &self.schema else {
+            return weaver_types::StateElection::default();
+        };
+        weaver_types::StateElection {
+            carried: schema.carried(),
+            ..schema.election.clone().unwrap_or_default()
+        }
     }
 }
 

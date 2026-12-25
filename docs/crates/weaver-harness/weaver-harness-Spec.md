@@ -2030,7 +2030,10 @@ TF-RECORD). After each serving turn, once the turn's close is authored and sent 
 dialer and before the serve loop takes the next frame, it sends the `filtered` ask of
 `weaver-harness-state-contract` section 2 for the run, and once more in a leave, before
 the leave's `snapshot` ask, so turnless lines are covered too. A `Seeding` run serves no
-turn, so its leave's ask is its one. The ask carries its ordinal in the run, from 1, and
+turn, so its leave's ask is its one. **An agent with no filter rule laid asks nothing**,
+after a turn or in a leave, and writes no `state.filtered` record, on the operator's
+approval of 2026-12-24: the enter's election then has an empty `carried`, which is how
+this crate knows it. The ask carries its ordinal in the run, from 1, and
 `acknowledged`, the highest outcome number this crate has recorded, 0 for none. It
 awaits the answer inside two seconds, as it awaits `query`, so the next frame waits that
 long at most, and drops an answer whose ordinal is not its ask's, a late answer to an
@@ -2040,11 +2043,26 @@ earlier ask. From an answer it authors one turnless `state.filtered`
 number it named, the gap's included, once the recorder accepts that record. An answer
 with nothing new authors nothing. Where no answer comes, or the state seam is dead, it
 authors `state.filtered` with `unanswered` true and keeps `acknowledged`, so nothing the
-member holds is lost. **Where the recorder's tee has detached**, the next
-`state.filtered` carries `tee_lost_at`, the first sequence the tee did not carry, and
-this crate sends no further `filtered` ask in the load, since no later line reaches a
-rule. The ask runs between turns, so no turn waits on a rule, and it reads no table and
-judges no row: the rules are the member's.
+member holds is lost. **A missed `filtered` answer retires nothing**, unlike a missed
+`query` or `append`, since its number tells a late one from the next: the seam settles
+before its next ask as it does after a missed save-point leg (section 6), and a
+`filtered` answer that arrives while any other ask is awaited is dropped and said, and
+the wait goes on inside that ask's own bound. A send that fails, or a line that is
+neither an answer of this ask nor a late one, is the dead peer, as for every ask.
+**Where the recorder's tee has detached**, the next `state.filtered` carries
+`tee_lost_at`, the first sequence the tee did not carry, and this crate sends no further
+`filtered` ask in the load, since no later line reaches a rule. A detachment met as the
+ask's own record crossed the tee is recorded at once, in a `state.filtered` of its own,
+since a leave has no later one. **Every leave asks**, a forced one and a load's rollback
+included, after the gate is lowered and the loop stopped. An unwind that ends service
+with no leave directed asks nothing, and so does a run that stood no tee, where no
+member runs a rule. **A turn that holds a leave leaves its ask to that leave**, which
+comes next and covers the turn's lines: so a silent member costs the leave one wait of
+two seconds, as section 6's sum counts, and the turn's record never blocks a leave over
+a full queue. **In a leave the record waits on room**: where the queue holds only
+the slots `unload` keeps, the leave neither asks nor authors it, as it leaves out its
+other optional records. The ask runs between turns, so no turn waits on a rule, and it
+reads no table and judges no row: the rules are the member's.
 
 ## 5. Prompt assembly's deterministic floor
 
@@ -3160,14 +3178,16 @@ Where the declaration sets one, a leg past its bound turns the leave forced from
 stands, as a join does, with no `forced_by` and the cause staying the graceful caller's,
 `unload` and `Left` then carrying `forced` true and a missed leg coming down as a forced
 leave's does; with both set, admin's bound is as `weaver-admin-Spec` section 3's leave
-bound states it, from the leave's direction, which precedes this crate's hearing of it. Every other leg is bounded in this crate: the save point's ask and `finished`
-legs and the grants read-back under `ANSWER_BOUND_MS`, its answer leg under
+bound states it, from the leave's direction, which precedes this crate's hearing of it.
+Every other leg is bounded in this crate: the `filtered` ask, the save point's ask and
+`finished` legs and the grants read-back under `ANSWER_BOUND_MS`, its answer leg under
 `SNAPSHOT_ANSWER_BOUND_MS`, and `GateStopped` from a draining gate under the lower bound,
 10 seconds (`LOWER_BOUND_MS`, the operator's ruling of 2026-10-09 on #1, defined once in
 `weaver-types` and read by this crate and the gate), past which an unread delivery is lost
 per `weaver-gate-PRD` section 13.4; these, the trace's drain, the SPU's `Release` and the
-reaps sum inside admin's 150 seconds: the three two-second legs, the 120-second answer leg
-and the 10-second lower take 136 seconds, leaving 14 for the trace's drain, the release
+reaps sum inside admin's 150 seconds: the four two-second legs, the leave's `filtered`
+ask among them (section 4), the 120-second answer leg
+and the 10-second lower take 138 seconds, leaving 12 for the trace's drain, the release
 and the reaps. **Those three share one deadline**, the lower's start plus the leave bound,
 150 seconds (`LEAVE_BOUND_MS`, defined once in `weaver-types` and read by this crate and
 admin), so they get whatever the lower and the legs left (the Planner's ruling of
@@ -3235,10 +3255,11 @@ dropped and said while the wait goes on inside the bound, so a
 member whose every snapshot outruns the bound never leaves the retry one answer behind,
 which a longer bound would not close, the race being one of order and not of time.
 **A snapshot-protocol frame is never another ask's answer**: one that lands past the
-drain while any other ask is awaited, `recall`, `grants`, `shape`, `identity`, `replay`
-or `restored`, is dropped and said and the wait goes on inside that ask's own
-bound, so a late save-point frame never misses the next ask and never retires the seam;
-only a line that is neither the awaited answer nor such a frame misses it. A
+drain while any other ask is awaited, `recall`, `grants`, `shape`, `identity`, `replay`,
+`restored`, `read`, `query` or `filtered`, is dropped and said and the wait goes on
+inside that ask's own bound, so a late save-point frame never misses the next ask and
+never retires the seam. A late `filtered` answer is dropped the same way (section 4).
+Only a line that is neither the awaited answer nor such a frame misses it. A
 late finished answer's file stands in the room unrecorded and is published as recovered
 at the next publication, the leave's at the latest. A missed write, the ask itself unsent, is the dead peer as every send failure is.
 **A save point on demand
@@ -3409,12 +3430,15 @@ by `fstat` before reading it, then its four seals, its count and its sha256 agai
 enter's, and bytes that are not UTF-8, since they ride the opener as one JSON string and
 the schema grammar admin judged them by never passes such bytes; any that fails refuses
 the enter `Malformed` before `load`, as a diagnostic enter naming `schema` does. **It
-reads one thing more, each `[[rule]]`'s `kind`**, by the floor's `parse_schema`, and
-refuses the enter `Malformed` before `load` where a rule names no kind of the trace's
-vocabulary (`weaver-trace-Spec` section 3, `state-management-spec-16` TF-RULE). The
+judges each rule's kind too, as the enter carries it**: the election's `carried` holds
+one entry for each kind a `[[rule]]` names (`weaver-admin-Spec` section 4), and an entry
+that names no kind of the trace's vocabulary refuses the enter `Malformed` before `load`
+(`weaver-trace-Spec` section 3, `state-management-spec-16` TF-RULE). The
 parse already judges the kind against the floor's `TRACE_KINDS`, and this is the
 backstop where the two lists could part: this crate links both, and a test here pins
-`TRACE_KINDS` to the trace's kinds. It parses nothing else in them, and carries the
+`TRACE_KINDS` to the trace's kinds. It parses nothing in the schema's bytes, whose
+grammar sits behind the floor's `config` feature, which this crate does not take
+(section 1), and carries the
 bytes and their sha256 unchanged in the state channel's opener
 (`weaver-harness-state-contract` section 2), under the serving and the `Seeding` binding
 alike, holding no opinion about what it says. `Tee::open` sends that opener blocking,

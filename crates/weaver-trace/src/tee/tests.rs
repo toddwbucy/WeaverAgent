@@ -1,5 +1,7 @@
 use super::*;
 
+mod carried;
+
 const LINE: &str = concat!(
     r#"{"session":"alpha-1","run":"r-1","turn":"t-1","kind":"turn.closed","#,
     r#""sequence":"7","subsystem":"harness","wall_ms":1,"monotonic_ns":"2","#,
@@ -24,6 +26,7 @@ fn a_save_point_never_crosses_the_tee() {
             kind: "save_point".into(),
             paths: vec!["save_point".into()],
         }],
+        carried: Vec::new(),
     };
     assert!(distill(SAVE_POINT, &naming).is_none());
     assert!(distill(LINE, &naming).is_some(), "other kinds still cross");
@@ -48,6 +51,7 @@ fn an_admin_act_never_crosses_the_tee() {
             kind: "admin.act".into(),
             paths: vec!["uid".into()],
         }],
+        carried: Vec::new(),
     };
     assert!(distill(ADMIN_ACT, &naming).is_none());
     assert!(distill(LINE, &naming).is_some(), "other kinds still cross");
@@ -86,6 +90,7 @@ fn elected_paths_cross_verbatim_and_misses_cost_nothing() {
                 "absent.path".into(),
             ],
         }],
+        carried: Vec::new(),
     };
     let frame = distill(LINE, &election).expect("distills");
     assert!(frame.contains(r#""close":"clean""#), "{frame}");
@@ -106,6 +111,7 @@ fn an_unelected_kind_is_not_distilled() {
             kind: "turn.started".into(),
             paths: Vec::new(),
         }],
+        carried: Vec::new(),
     };
     assert!(distill(LINE, &election).is_none());
 }
@@ -147,6 +153,7 @@ fn the_seated_prefix_distills_whole_under_every_election() {
             kind: "turn.closed".into(),
             paths: vec![],
         }],
+        carried: Vec::new(),
     };
     let frame = distill(PREFIX, &narrowed).expect("the prefix crosses");
     assert_eq!(
@@ -186,6 +193,7 @@ fn a_restored_message_distills_whole_under_every_election() {
             kind: "turn.closed".into(),
             paths: vec![],
         }],
+        carried: Vec::new(),
     };
     let frame = distill(RESTORED, &narrowed).expect("the restored message crosses");
     assert_eq!(
@@ -238,6 +246,7 @@ fn a_state_write_distills_whole_under_every_election() {
     let naming_nothing = Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     let naming_it_bare = Election {
         all_kinds: false,
@@ -245,6 +254,7 @@ fn a_state_write_distills_whole_under_every_election() {
             kind: "state.write".into(),
             paths: Vec::new(),
         }],
+        carried: Vec::new(),
     };
     let naming_others = Election {
         all_kinds: false,
@@ -252,6 +262,7 @@ fn a_state_write_distills_whole_under_every_election() {
             kind: "turn.closed".into(),
             paths: vec!["close".into()],
         }],
+        carried: Vec::new(),
     };
     for (election, what) in [
         (&naming_nothing, "an election naming no kind"),
@@ -424,6 +435,7 @@ fn naming_nothing() -> Election {
     Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     }
 }
 
@@ -459,6 +471,7 @@ fn the_three_changes_of_state_distill_whole_under_every_election() {
     let all = Election {
         all_kinds: true,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     for (kind, turn, payload, pairs) in [
         (
@@ -521,6 +534,7 @@ fn a_turn_started_carries_its_keys_under_every_election() {
             kind: "turn.started".into(),
             paths: vec!["request".into()],
         }],
+        carried: Vec::new(),
     };
     assert_eq!(
         distill(&keyed, &naming_request),
@@ -553,6 +567,7 @@ fn a_turn_path_and_a_match_cross_as_envelopes_only() {
     let all = Election {
         all_kinds: true,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     for (kind, turn, payload) in [
         (
@@ -578,6 +593,7 @@ fn a_turn_path_and_a_match_cross_as_envelopes_only() {
                 kind: kind.into(),
                 paths: vec!["state".into(), "text".into(), "by".into()],
             }],
+            carried: Vec::new(),
         };
         for election in [&all, &naming_paths] {
             assert_eq!(

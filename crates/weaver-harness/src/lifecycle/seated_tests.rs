@@ -71,13 +71,13 @@ const UNSEEDED: &str = r#"{"answer":{"identity":{"messages":[]}}}"#;
 
 /// One earlier run with two closed turns, so the unseated opening carries
 /// a continuity line and the seated case has one to withhold.
-const SHAPE: &str = concat!(
+pub(super) const SHAPE: &str = concat!(
     r#"{"answer":{"shape":{"runs":[{"run":"r-0","kinds":{"load":1,"#,
     r#""turn.closed":2}},{"run":"r-1","kinds":{"load":1}}]}}}"#
 );
 
 /// One recalled user message, quoted by the re-entry.
-const RECALL: &str = concat!(
+pub(super) const RECALL: &str = concat!(
     r#"{"answer":{"recall":{"events":[{"envelope":{"session":"s-1","run":"r-1","#,
     r#""turn":"t-1","kind":"message.user","sequence":"11"},"#,
     r#""pairs":{"content":[{"type":"text","text":"the plan"}]}}]}}}"#
@@ -208,10 +208,10 @@ fn seated_spu_child() {
 
 /// A serving run entered through the real enter against the stand-in SPU,
 /// with a gate peer standing where the gate would, ready for frames.
-struct Entered {
-    harness: Harness,
-    gate: OrganChannel,
-    root: crate::scratch::Scratch,
+pub(super) struct Entered {
+    pub(super) harness: Harness,
+    pub(super) gate: OrganChannel,
+    pub(super) root: crate::scratch::Scratch,
     spu: nix::unistd::Pid,
     _coordination: crate::scratch::Scratch,
     _wires: crate::scratch::Scratch,
@@ -226,7 +226,7 @@ impl Entered {
     /// Serves one frame through the serve loop's frame path, the deployed
     /// loop composing through the seat, and answers the delta the SPU was
     /// handed.
-    fn turn(&mut self, ordinal: u64, text: &str) -> Vec<weaver_traits::Message> {
+    pub(super) fn turn(&mut self, ordinal: u64, text: &str) -> Vec<weaver_traits::Message> {
         let line = serde_json::json!({ "text": text }).to_string();
         self.gate
             .send(&OrganEnvelope {
@@ -250,9 +250,8 @@ impl Entered {
         serde_json::from_str(last).unwrap()
     }
 
-    /// The `seated` member of the record's identity recall, the record
-    /// drained first, or `None` where the record holds no identity recall.
-    fn identity_seated(&mut self) -> Option<serde_json::Value> {
+    /// The record so far, drained first where the run stands.
+    pub(super) fn events(&mut self) -> Vec<serde_json::Value> {
         if let ChannelState::Entered(run) = &mut self.harness.state {
             run.recorder.drain().expect("the record drains");
         }
@@ -260,6 +259,14 @@ impl Entered {
             .expect("the sink reads back")
             .lines()
             .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("each line parses"))
+            .collect()
+    }
+
+    /// The `seated` member of the record's identity recall, or `None` where
+    /// the record holds no identity recall.
+    fn identity_seated(&mut self) -> Option<serde_json::Value> {
+        self.events()
+            .into_iter()
             .find(|e| e["kind"] == "recall" && e["payload"]["ask"]["verb"] == "identity")
             .map(|e| e["payload"]["seated"].clone())
     }
@@ -299,6 +306,71 @@ fn enter_seated_with(
     identity: Option<&'static str>,
     acts: Option<&[weaver_types::admin_act::AdminActRecord]>,
 ) -> Entered {
+    let state_end = identity.map(|identity| {
+        let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
+        std::thread::spawn(move || {
+            let mut answers = far.try_clone().expect("clone");
+            let mut echoed;
+            for line in BufReader::new(far).lines() {
+                let Ok(line) = line else { break };
+                let answer = if line.starts_with(r#"{"ask":{"grants""#) {
+                    r#"{"answer":{"grants":{"surface":[]}}}"#
+                } else if line.starts_with(r#"{"ask":{"identity""#) {
+                    identity
+                } else if line.starts_with(r#"{"ask":{"restored""#) {
+                    EMPTY_RESTORED
+                } else if line.starts_with(r#"{"ask":{"shape""#) {
+                    SHAPE
+                } else if line.starts_with(r#"{"ask":{"recall""#) {
+                    RECALL
+                } else if let Some(answer) = filtered_answer(&line, NOTHING_FILTERED) {
+                    echoed = answer;
+                    echoed.as_str()
+                } else {
+                    continue;
+                };
+                if answers.write_all(format!("{answer}\n").as_bytes()).is_err() {
+                    break;
+                }
+            }
+        });
+        OwnedFd::from(near)
+    });
+    enter_over(Seating {
+        state_end,
+        acts,
+        ..Seating::default()
+    })
+}
+
+/// What a test stands the seated enter over.
+#[derive(Default)]
+pub(super) struct Seating<'a> {
+    /// The harness's end of the state seam, or no member.
+    pub(super) state_end: Option<OwnedFd>,
+    /// Admin's act records, where the enter hands any.
+    pub(super) acts: Option<&'a [weaver_types::admin_act::AdminActRecord]>,
+    /// The loop's wire file, the context-keeping loop where none.
+    pub(super) wires: Option<&'a std::path::Path>,
+    /// Whether every kind crosses the tee, or the rules' alone.
+    pub(super) all_kinds: bool,
+    /// What the enter names for the operator's rules.
+    pub(super) carried: Vec<weaver_types::ElectedKindConfig>,
+    /// The laid schema's bytes, where the enter names one.
+    pub(super) schema: Option<&'a [u8]>,
+}
+
+/// The enter, over what the test stands.
+pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
+    let Seating {
+        state_end,
+        acts,
+        wires,
+        all_kinds,
+        carried,
+        schema,
+    } = seating;
+    let wires = wires.map_or(CONTEXT_KEEPING, |wires| wires.to_str().expect("UTF-8"));
     let tag = format!(
         "weaver-seated-{}-{:?}",
         std::process::id(),
@@ -307,7 +379,7 @@ fn enter_seated_with(
     let root = crate::scratch::dir(tag.clone());
     let coordination_dir = crate::scratch::dir(format!("{tag}-c"));
     let wires_dir = crate::scratch::dir(format!("{tag}-w"));
-    let (launch, election) = launch_over(&wires_dir, CONTEXT_KEEPING);
+    let (launch, election) = launch_over(&wires_dir, wires);
     let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
     let spu = root.0.join("spu");
     std::fs::write(
@@ -381,8 +453,9 @@ fn enter_seated_with(
         drain_bound: None,
         wind_down_bound: None,
         state_election: weaver_types::StateElection {
-            all_kinds: false,
+            all_kinds,
             keys: Vec::new(),
+            carried,
         },
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5): this one names
@@ -399,41 +472,17 @@ fn enter_seated_with(
         payload.acts = Some(super::acts::named(form.as_bytes(), records.len() as u64));
         super::seeding::memfd_holding(form.as_bytes(), super::seeding::every_seal())
     });
-    let state_end = match identity {
-        None => None,
-        Some(identity) => {
-            let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
-            std::thread::spawn(move || {
-                let mut answers = far.try_clone().expect("clone");
-                for line in BufReader::new(far).lines() {
-                    let Ok(line) = line else { break };
-                    let answer = if line.starts_with(r#"{"ask":{"grants""#) {
-                        r#"{"answer":{"grants":{"surface":[]}}}"#
-                    } else if line.starts_with(r#"{"ask":{"identity""#) {
-                        identity
-                    } else if line.starts_with(r#"{"ask":{"restored""#) {
-                        EMPTY_RESTORED
-                    } else if line.starts_with(r#"{"ask":{"shape""#) {
-                        SHAPE
-                    } else if line.starts_with(r#"{"ask":{"recall""#) {
-                        RECALL
-                    } else {
-                        continue;
-                    };
-                    if answers.write_all(format!("{answer}\n").as_bytes()).is_err() {
-                        break;
-                    }
-                }
-            });
-            Some(OwnedFd::from(near))
-        }
-    };
+    let schema_memfd = schema.map(|bytes| {
+        payload.schema = Some(super::schema::named(bytes));
+        super::seeding::memfd_holding(bytes, super::seeding::every_seal())
+    });
     // The gate binary does not exist, so the fan-out stops at the gate's
     // fork with the SPU standing: everything the seat reads is in place,
     // the gate's step being all that the enter leaves unrun.
     let handed = Handed {
         state_end,
         acts: acts_memfd,
+        schema: schema_memfd,
         ..Handed::default()
     };
     let mut run = match harness.enter_handed(payload, Some(sink), handed) {

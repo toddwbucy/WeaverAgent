@@ -684,6 +684,7 @@ fn serving_enter(session: &str, bounds: (Option<u64>, Option<u64>)) -> Lifecycle
             state_election: weaver_types::StateElection {
                 all_kinds: false,
                 keys: Vec::new(),
+                carried: Vec::new(),
             },
             turn_context: weaver_types::TurnContext::Continuous,
             wires: Some(wires()),

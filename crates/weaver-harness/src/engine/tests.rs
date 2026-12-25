@@ -8112,6 +8112,7 @@ fn the_write_port_authors_its_write_and_answers_the_tees_taking() {
     let election = weaver_trace::Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     let tee = weaver_trace::Tee::open(ours, "s-1".into(), election, None).expect("the tee");
     let ((answers, fed), run) = with_pass(vec![], false, |ports| {
@@ -8257,6 +8258,7 @@ fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
     let election = || weaver_trace::Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     let (ours, theirs) = tee_pair();
     let tee = weaver_trace::Tee::open(ours, "s-1".into(), election(), None).expect("the tee");
@@ -9034,7 +9036,10 @@ fn the_query_port_carries_the_members_value_and_retires_on_a_malformed_answer() 
                 value.get(),
                 r#"{"columns":["v"],"rows":[[{"b":1,"a":2}]],"more":false}"#
             );
-            assert_eq!(origin, Some(weaver_trace::Origin::Loop));
+            assert_eq!(
+                origin,
+                Some(crate::state::AnswerOrigin::Held(weaver_trace::Origin::Loop))
+            );
         }
         other => panic!("answered: {other:?}"),
     }

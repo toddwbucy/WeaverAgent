@@ -95,6 +95,7 @@ fn diagnostic_write_child() {
                 &weaver_trace::Election {
                     all_kinds: true,
                     keys: Vec::new(),
+                    carried: Vec::new(),
                 },
                 None,
             );
@@ -147,6 +148,7 @@ fn diagnostic_opener_and_identity_ask_preserve_the_same_stream_and_exact_order()
         &weaver_trace::Election {
             all_kinds: true,
             keys: Vec::new(),
+            carried: Vec::new(),
         },
         None,
     );

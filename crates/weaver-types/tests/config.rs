@@ -474,6 +474,7 @@ fn the_default_election_is_every_kind_and_no_path() {
         weaver_types::StateElection {
             all_kinds: true,
             keys: Vec::new(),
+            carried: Vec::new(),
         },
     );
 }

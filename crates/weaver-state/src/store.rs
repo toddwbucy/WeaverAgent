@@ -38,6 +38,12 @@ impl Default for Election {
 /// Values parsed from one frame and landed whole by the store, per the
 /// `distillate` term in `weaver-harness-state-contract`'s Vocabulary.
 /// Pair values remain the frame's raw text; this crate does not select them.
+/// `carried` holds the pairs the tee carries for the operator's rules apart
+/// from the election, and `elided` the paths it left out of them for size
+/// (`weaver-trace-Spec` section 11): the rules read them and neither lands
+/// (`weaver-state-Spec` section 4). `past_carrying` says the frame's own length
+/// passes the bound the tee adds a rule's pairs under, so it added none and
+/// named none.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Distillate {
     pub session: String,
@@ -46,6 +52,23 @@ pub struct Distillate {
     pub kind: String,
     pub sequence: i64,
     pub pairs: Vec<(String, String)>,
+    pub carried: Vec<(String, String)>,
+    pub elided: Vec<String>,
+    pub past_carrying: bool,
+}
+
+impl Distillate {
+    /// **Whether the tee may have left a path out for size**: the frame names
+    /// it in `elided`, or passes the length under which the tee adds and names
+    /// anything and does not hold the path. In such a frame a member the line
+    /// never held reads the same, and is judged as left out. The envelope's
+    /// members cross in every frame, so none of them is ever left out.
+    pub fn left_out(&self, path: &str) -> bool {
+        self.elided.iter().any(|named| named == path)
+            || (self.past_carrying
+                && !path.starts_with("envelope.")
+                && !self.pairs.iter().any(|(held, _)| held == path))
+    }
 }
 
 /// What custody refuses. The set is small because the charter is: a
@@ -73,7 +96,7 @@ pub enum CustodyFault {
 /// parameters by name with their `:` prefix, and, per result column, whether
 /// the column is a declared table's `json` column read as it is, whose values
 /// the `query` ask splices raw (`weaver-state-Spec` section 4), and **the
-/// tables taking appends it reads**, from the authorizer's `SQLITE_READ`
+/// tables taking appends or rules it reads**, from the authorizer's `SQLITE_READ`
 /// actions as it prepared, which name the answer's mark (section 4), and
 /// whether it reads the store's `part`, which marks the answer `external`.
 /// `types` holds each parameter's declared type, in the order of
@@ -102,6 +125,32 @@ pub struct ProvenAppend {
     pub sql: String,
 }
 
+/// **A trace filter rule the member proved at open**, per `weaver-state-Spec`
+/// section 3 (`state-management-spec-16` TF-RULE): the kind and the conditions
+/// it matches a line by, its table, its copies in the file's order, and the
+/// one `INSERT` the member built from them and the three columns it fills,
+/// prepared under an authorizer that allows inserting into that table alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvenRule {
+    pub name: String,
+    pub kind: String,
+    pub conditions: Vec<weaver_types::RuleCondition>,
+    pub table: String,
+    pub copies: Vec<ProvenCopy>,
+    pub sql: String,
+}
+
+/// **One column a proven rule fills**, with what judges its value: the
+/// column's type, whether it is required, and the path of the member it
+/// copies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvenCopy {
+    pub column: String,
+    pub column_type: weaver_types::ColumnType,
+    pub required: bool,
+    pub path: String,
+}
+
 /// **An append's outcome**, held by its record's `run` and `sequence` until
 /// the `append` ask reads it (`weaver-state-Spec` section 4): the row landed
 /// with its event row, the table refused it, or the laid schema declares no
@@ -126,8 +175,11 @@ impl AppendOutcome {
 
 /// **The origins in their order of trust**, least trusted first, the order
 /// the query answer's mark is read in (`weaver-state-Spec` section 4,
-/// `state-management-spec-15` VB-ORIGIN).
-pub const ORIGINS: [&str; 6] = ["external", "tool", "model", "loop", "runtime", "operator"];
+/// `state-management-spec-15` VB-ORIGIN). `filter` is a rule's row's alone,
+/// next to `external` since a copied row may hold the world's words.
+pub const ORIGINS: [&str; 7] = [
+    "external", "filter", "tool", "model", "loop", "runtime", "operator",
+];
 
 /// **An origin's place in [`ORIGINS`]**, a text no origin spells read as
 /// `external`, the least trusted, so the mark is never more trusted than a
@@ -173,7 +225,7 @@ pub enum QueryAnswer {
 }
 
 /// **Why the laid schema did not stand**: a table the engine refused, or a
-/// named query that did not prove, with the query's name. The member says
+/// named query, a named append or a rule that did not prove, by its name. The member says
 /// the fault on its standard error and answers the `restored` ask with the
 /// refusal, so the load refuses before `load` is authored. A store that
 /// failed while the schema stood, no fault of the schema's, is `Store`: the
@@ -184,12 +236,14 @@ pub enum SchemaRefusal {
     Table { name: String, fault: String },
     Query { name: String, fault: String },
     Append { name: String, fault: String },
+    Rule { name: String, fault: String },
     Store { fault: String },
 }
 
 impl SchemaRefusal {
     /// The reason the `restored` ask answers: `query-refused: <name>` for a
-    /// query, per `weaver-harness-state-contract` section 2, and
+    /// query, per `weaver-harness-state-contract` section 2, `append-refused:
+    /// <name>` for an append, `rule-refused: <name>` for a rule, and
     /// `schema-refused: <name>` for a table the engine would not stand.
     /// A store's failure is no refusal and the member answers none for it, so
     /// its reason names the store and never the schema.
@@ -198,6 +252,7 @@ impl SchemaRefusal {
             SchemaRefusal::Table { name, .. } => format!("schema-refused: {name}"),
             SchemaRefusal::Query { name, .. } => format!("query-refused: {name}"),
             SchemaRefusal::Append { name, .. } => format!("append-refused: {name}"),
+            SchemaRefusal::Rule { name, .. } => format!("rule-refused: {name}"),
             SchemaRefusal::Store { .. } => "store-failed".into(),
         }
     }
@@ -209,13 +264,19 @@ impl SchemaRefusal {
 /// query language is spelled, each engine in its own dialect.
 pub trait Store {
     /// Stand the agent's laid schema at open, before any distillate and any
-    /// adoption: every named query proved, then every declared table stood,
-    /// whole or not at all.
+    /// adoption: every named query, named append and rule proved, then every
+    /// declared table stood, whole or not at all.
     fn stand_schema(&mut self, schema: &weaver_types::SchemaFile) -> Result<(), SchemaRefusal>;
     /// Build the elected keys' indexes, read from the seam's opener.
     fn index_election(&mut self, election: &Election) -> Result<(), CustodyFault>;
-    /// Land one distillate whole or not at all.
-    fn land(&mut self, distillate: &Distillate) -> Result<(), CustodyFault>;
+    /// Land one distillate whole or not at all, and run the laid rules on it
+    /// inside the same landing (`weaver-state-Spec` section 4). Answers what
+    /// each rule the line matched did, in the file's order, a refused row
+    /// among them; an `Err` landed nothing and answers no outcome.
+    fn land(
+        &mut self,
+        distillate: &Distillate,
+    ) -> Result<Vec<crate::filter::RuleLanding>, CustodyFault>;
     /// **Whether a distillate is a part of a declared table's install**, per
     /// `weaver-state-Spec` sections 3 and 4: a turnless `state.write` whose key
     /// names a declared table or one of its numbered parts. Such a part the
@@ -235,7 +296,7 @@ pub trait Store {
     /// spelling passes [`TABLES_ANSWER_BOUND`].
     fn tables(&self) -> Result<Option<String>, CustodyFault>;
     /// **A proven query's mark**, the least trusted origin any row of the
-    /// tables taking appends that it reads has held since the member opened,
+    /// tables taking appends or rules that it reads has held since the member opened,
     /// `external` for a query that reads the store's `part`, or `None` where
     /// it reads neither or none of those tables has held a row
     /// (`weaver-state-Spec` section 4). Held for the `query` ask.
@@ -384,6 +445,16 @@ pub enum Ask {
     /// **The nine tables' rows**, per the contract's `tables` ask of
     /// 2026-12-16: `{"ask":"tables"}`, carrying nothing else.
     Tables,
+    /// **What the operator's rules landed and refused**, per the contract's
+    /// `filtered` ask of 2026-12-17:
+    /// `{"ask":"filtered","run":R,"ordinal":K,"acknowledged":A}`, the
+    /// harness's ordinal for the ask, which the answer echoes, and the highest
+    /// outcome number it has recorded, 0 for none.
+    Filtered {
+        run: String,
+        ordinal: u64,
+        acknowledged: u64,
+    },
     /// **A named query's run**, per the contract's ninth ask of 2026-12-12:
     /// `{"ask":"query","name":N,"params":{...}}`, the name a string and
     /// `params` an object, its members kept in order as the strict reading
@@ -421,7 +492,8 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
         return Some(Ask::Acknowledge { ordinal, digest });
     }
     // **The asks of 2026-12-16 name themselves as a string**, beside their
-    // members: `{"ask":"tables"}` and `{"ask":"append","run":R,"sequence":S}`.
+    // members: `{"ask":"tables"}` and `{"ask":"append","run":R,"sequence":S}`,
+    // and so does `filtered`, of 2026-12-17.
     if let Some(name) = value.get("ask")?.as_str() {
         let frame = value.as_object()?;
         return match name {
@@ -429,6 +501,11 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
             "append" if frame.len() == 3 => Some(Ask::Append {
                 run: frame.get("run")?.as_str()?.to_string(),
                 sequence: frame.get("sequence")?.as_u64()?,
+            }),
+            "filtered" if frame.len() == 4 => Some(Ask::Filtered {
+                run: frame.get("run")?.as_str()?.to_string(),
+                ordinal: frame.get("ordinal")?.as_u64()?,
+                acknowledged: frame.get("acknowledged")?.as_u64()?,
             }),
             // A backstop: `parse_query` reads the frame strictly, so a member
             // named twice is no frame and only `ask`, `name` and `params`
@@ -749,16 +826,32 @@ pub fn parse_distillate(frame: &str) -> Option<Distillate> {
     // The pair values land as the raw text that crossed, never re-rendered,
     // because the distillate is a projection of the canonical form and a
     // reshaping here would break that on the last step.
-    let pairs = match top.get("pairs") {
-        Some(raw) => {
-            serde_json::from_str::<std::collections::BTreeMap<String, &RawValue>>(raw.get())
-                .ok()?
+    // What the tee carries for the rules is read the same way.
+    let raw_pairs = |member: &str| -> Option<Vec<(String, String)>> {
+        let Some(raw) = top.get(member) else {
+            return Some(Vec::new());
+        };
+        let pairs: std::collections::BTreeMap<String, &RawValue> =
+            serde_json::from_str(raw.get()).ok()?;
+        Some(
+            pairs
                 .into_iter()
                 .map(|(key, value)| (key, value.get().to_string()))
-                .collect()
-        }
+                .collect(),
+        )
+    };
+    let pairs = raw_pairs("pairs")?;
+    let carried = raw_pairs("carried")?;
+    let elided = match top.get("elided") {
+        Some(raw) => serde_json::from_str(raw.get()).ok()?,
         None => Vec::new(),
     };
+    // Measured as the tee measures it, the frame with its one newline, whether
+    // or not the reader took that off.
+    let length = frame.strip_suffix('\n').unwrap_or(frame).len() + 1;
+    let past_carrying = length > weaver_types::write_grammar::CARRYING_ELECTED_BOUND
+        && !top.contains_key("carried")
+        && !top.contains_key("elided");
     Some(Distillate {
         session: envelope.get("session")?.as_str()?.to_string(),
         run: envelope.get("run")?.as_str()?.to_string(),
@@ -778,6 +871,9 @@ pub fn parse_distillate(frame: &str) -> Option<Distillate> {
             .ok()
             .filter(|sequence: &i64| *sequence >= 0)?,
         pairs,
+        carried,
+        elided,
+        past_carrying,
     })
 }
 
@@ -798,6 +894,7 @@ pub(crate) fn branch_record() -> Vec<Distillate> {
                 paths: vec!["role".into(), "content".into()],
             })
             .collect(),
+        carried: Vec::new(),
     };
     let line = |sequence: u32, turn: Option<&str>, kind: &str, role: &str, text: &str| {
         let turn = turn

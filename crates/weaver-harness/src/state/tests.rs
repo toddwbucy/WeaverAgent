@@ -1008,8 +1008,8 @@ fn a_snapshot_answered_past_the_small_bound_is_taken() {
 ///
 /// Perturbations: parse the value through `serde_json::Value`, and its
 /// members sort; admit a refusal of another reason, or one carrying a mark;
-/// read a `null` origin as none; drop the row width check or the bound;
-/// each fails here.
+/// read a `null` origin as none; drop `filter` from the marks; drop the row
+/// width check or the bound; each fails here.
 #[test]
 fn the_query_answer_is_one_of_its_three_forms() {
     let answered = parse_query_answer(
@@ -1022,11 +1022,47 @@ fn the_query_answer_is_one_of_its_three_forms() {
         value.get(),
         r#"{"columns":["v","n"],"rows":[[{"b":1,"a":2},-9223372036854775808]],"more":true}"#
     );
-    assert_eq!(origin, Some(weaver_trace::Origin::Tool));
+    assert_eq!(origin, Some(AnswerOrigin::Held(weaver_trace::Origin::Tool)));
     assert!(matches!(
         parse_query_answer(r#"{"answer":{"query":{"columns":[],"rows":[],"more":false}}}"#),
         Some(QueryAnswer::Answered { origin: None, .. })
     ));
+    // Every mark the member spells reads as its own, `filter` as no member
+    // of the record's six (`state-management-spec-16` TF-ROW).
+    use weaver_trace::Origin;
+    for (spelled, mark, recorded) in [
+        (
+            "external",
+            AnswerOrigin::Held(Origin::External),
+            Origin::External,
+        ),
+        ("filter", AnswerOrigin::Filter, Origin::External),
+        ("tool", AnswerOrigin::Held(Origin::Tool), Origin::Tool),
+        ("model", AnswerOrigin::Held(Origin::Model), Origin::Model),
+        ("loop", AnswerOrigin::Held(Origin::Loop), Origin::Loop),
+        (
+            "runtime",
+            AnswerOrigin::Held(Origin::Runtime),
+            Origin::Runtime,
+        ),
+        (
+            "operator",
+            AnswerOrigin::Held(Origin::Operator),
+            Origin::Operator,
+        ),
+    ] {
+        let line = format!(
+            r#"{{"answer":{{"query":{{"columns":[],"rows":[],"more":false}},"origin":"{spelled}"}}}}"#
+        );
+        let Some(QueryAnswer::Answered {
+            origin: Some(origin),
+            ..
+        }) = parse_query_answer(&line)
+        else {
+            panic!("not answered: {line}");
+        };
+        assert_eq!((origin, origin.recorded()), (mark, recorded), "{spelled}");
+    }
     for reason in [
         "unknown-query",
         "parameters",
@@ -1086,9 +1122,276 @@ fn a_full_member_frame_reads_and_one_byte_more_does_not() {
     assert!(matches!(
         parse_query_answer(&full),
         Some(QueryAnswer::Answered {
-            origin: Some(weaver_trace::Origin::External),
+            origin: Some(AnswerOrigin::Held(weaver_trace::Origin::External)),
             ..
         })
     ));
     assert!(parse_query_answer(&frame(QUERY_ANSWER_BOUND + 1)).is_none());
+}
+
+/// **The `filtered` ask is spelled as the member parses it**, the line the
+/// member's own parse test reads (`weaver-state`, `store/tests.rs`).
+#[test]
+fn the_filtered_ask_is_the_contracts_line() {
+    assert_eq!(
+        filtered_ask("r-1", 3, 0),
+        "{\"ask\":\"filtered\",\"run\":\"r-1\",\"ordinal\":3,\"acknowledged\":0}\n"
+    );
+}
+
+/// **The `filtered` answer reads into the record's own types**, from the lines
+/// the member's own tests spell (`weaver-state`, `filter/tests.rs`): each
+/// outcome by its number, a row by its key and a refusal by its reason, the
+/// gap, and an answer for a run the member landed no line of.
+///
+/// Perturbation: read `through` as required, and the bare answer is malformed.
+#[test]
+fn the_filtered_answer_reads_into_the_records_types() {
+    use weaver_trace::{RuleGap, RuleOutcome, RuleRefusal, RuleResult, Sequence};
+    let outcome = |n: u64, rule: &str, result: RuleResult| RuleOutcome {
+        n,
+        sequence: Sequence(4),
+        rule: rule.into(),
+        result,
+    };
+    assert_eq!(
+        FilteredAnswer::parse(concat!(
+            r#"{"answer":{"filtered":{"ordinal":1,"through":5,"outcomes":["#,
+            r#"{"n":1,"sequence":4,"rule":"chat_turns","row":7},"#,
+            r#"{"n":2,"sequence":4,"rule":"d","refused":"type-mismatch"}]}}}"#,
+            "\n"
+        )),
+        Some(FilteredAnswer {
+            ordinal: 1,
+            through: Some(Sequence(5)),
+            outcomes: vec![
+                outcome(1, "chat_turns", RuleResult::Row(7)),
+                outcome(2, "d", RuleResult::Refused(RuleRefusal::TypeMismatch)),
+            ],
+            gap: None,
+        })
+    );
+    let gapped = FilteredAnswer::parse(concat!(
+        r#"{"answer":{"filtered":{"ordinal":3,"through":1033,"outcomes":[],"#,
+        r#""gap":{"from_n":1025,"through_n":1027,"from_sequence":1030,"#,
+        r#""through_sequence":1033,"landed":1,"refused":2}}}}"#
+    ))
+    .expect("parses");
+    assert_eq!(
+        gapped.gap,
+        Some(RuleGap {
+            from_n: 1025,
+            through_n: 1027,
+            from_sequence: Sequence(1030),
+            through_sequence: Sequence(1033),
+            landed: 1,
+            refused: 2,
+        })
+    );
+    assert_eq!(
+        FilteredAnswer::parse(r#"{"answer":{"filtered":{"ordinal":9,"outcomes":[]}}}"#),
+        Some(FilteredAnswer {
+            ordinal: 9,
+            through: None,
+            outcomes: Vec::new(),
+            gap: None,
+        })
+    );
+    for (reason, refusal) in [
+        ("missing-member", RuleRefusal::MissingMember),
+        ("row-too-large", RuleRefusal::RowTooLarge),
+        ("tables-full", RuleRefusal::TablesFull),
+        ("landing-refused", RuleRefusal::LandingRefused),
+    ] {
+        let line = format!(
+            r#"{{"answer":{{"filtered":{{"ordinal":1,"through":4,"outcomes":[{{"n":1,"sequence":4,"rule":"r","refused":"{reason}"}}]}}}}}}"#
+        );
+        let read = FilteredAnswer::parse(&line).expect("parses");
+        assert_eq!(
+            read.outcomes,
+            [outcome(1, "r", RuleResult::Refused(refusal))]
+        );
+    }
+}
+
+/// **A `filtered` answer of any other shape is malformed**: a member missing,
+/// extra, `null` or of another type, an outcome with both results or neither,
+/// numbers that do not rise from 1, a gap whose counts are not its range, or
+/// more outcomes than the member holds.
+///
+/// Perturbations: drop the order's check, the gap's sum or the count.
+#[test]
+fn a_filtered_answer_of_any_other_shape_is_malformed() {
+    let body = |members: &str| format!(r#"{{"answer":{{"filtered":{{{members}}}}}}}"#);
+    let of = |outcomes: &str| {
+        body(&format!(
+            r#""ordinal":1,"through":4,"outcomes":[{outcomes}]"#
+        ))
+    };
+    let gap = |members: &str| body(&format!(r#""ordinal":1,"outcomes":[],"gap":{members}"#));
+    let one = r#"{"n":1,"sequence":4,"rule":"r","row":7}"#;
+    assert!(FilteredAnswer::parse(&of(one)).is_some());
+    for malformed in [
+        r#"{"answer":{"append":"landed"}}"#.to_string(),
+        body(r#""outcomes":[]"#),
+        body(r#""ordinal":1"#),
+        body(r#""ordinal":"1","outcomes":[]"#),
+        body(r#""ordinal":1,"through":null,"outcomes":[]"#),
+        body(r#""ordinal":1,"through":"4","outcomes":[]"#),
+        body(r#""ordinal":1,"outcomes":[],"gap":null"#),
+        body(r#""ordinal":1,"outcomes":[],"more":1"#),
+        of(r#"{"n":1,"sequence":4,"rule":"r"}"#),
+        of(r#"{"n":1,"sequence":4,"rule":"r","row":7,"refused":"tables-full"}"#),
+        of(r#"{"n":1,"sequence":4,"rule":"r","row":null}"#),
+        of(r#"{"n":1,"sequence":4,"rule":"r","refused":"other"}"#),
+        of(r#"{"n":0,"sequence":4,"rule":"r","row":7}"#),
+        of(&format!("{one},{one}")),
+        gap(
+            r#"{"from_n":3,"through_n":4,"from_sequence":1,"through_sequence":2,"landed":1,"refused":0}"#,
+        ),
+        gap(
+            r#"{"from_n":4,"through_n":3,"from_sequence":1,"through_sequence":2,"landed":0,"refused":0}"#,
+        ),
+        gap(r#"{"from_n":3,"through_n":3,"from_sequence":1,"through_sequence":2,"landed":1}"#),
+    ] {
+        assert_eq!(FilteredAnswer::parse(&malformed), None, "{malformed}");
+    }
+    let many = |count: u64| {
+        let outcomes: Vec<String> = (1..=count)
+            .map(|n| format!(r#"{{"n":{n},"sequence":4,"rule":"r","row":7}}"#))
+            .collect();
+        of(&outcomes.join(","))
+    };
+    assert!(FilteredAnswer::parse(&many(1024)).is_some());
+    assert!(FilteredAnswer::parse(&many(1025)).is_none());
+}
+
+/// A scripted peer over `seam`: reads one line per step and writes what the
+/// step says, and answers the lines it read.
+fn scripted(theirs: UnixStream, steps: Vec<&'static str>) -> std::thread::JoinHandle<Vec<String>> {
+    use std::io::BufRead;
+    std::thread::spawn(move || {
+        let mut reader = std::io::BufReader::new(theirs.try_clone().expect("clone"));
+        let mut writer = theirs;
+        steps
+            .into_iter()
+            .map(|answer| {
+                let mut line = String::new();
+                reader.read_line(&mut line).expect("an ask");
+                writer.write_all(answer.as_bytes()).expect("answers");
+                line
+            })
+            .collect()
+    })
+}
+
+/// **A `filtered` answer carrying another ordinal is dropped, and a miss
+/// retires nothing** (`weaver-harness-Spec` section 4,
+/// `state-management-spec-16` TF-RECORD): ask 1 misses its bound; the member
+/// then sends ask 1's answer late, behind ask 2, and ask 2 reads past it to
+/// its own.
+///
+/// Perturbations: retire the seam on the miss, and ask 2 answers nothing;
+/// take whatever answer arrives, and ask 2 reads ask 1's.
+#[test]
+fn a_late_filtered_answer_is_dropped_by_its_ordinal_and_the_next_is_read() {
+    let (ours, theirs) = UnixStream::pair().expect("pair");
+    ours.set_nonblocking(true).expect("nonblocking");
+    let mut seam = StateSeam::new(ours);
+    seam.filtered_answer_bound_ms = 100;
+    let peer = scripted(
+        theirs,
+        vec![
+            "",
+            concat!(
+                r#"{"answer":{"filtered":{"ordinal":1,"through":4,"outcomes":[]}}}"#,
+                "\n",
+                r#"{"answer":{"filtered":{"ordinal":2,"through":9,"outcomes":[]}}}"#,
+                "\n"
+            ),
+        ],
+    );
+    assert_eq!(
+        seam.ask_filtered("r-1", 1, 0),
+        None,
+        "silent past the bound"
+    );
+    seam.filtered_answer_bound_ms = ANSWER_BOUND_MS;
+    let answer = seam.ask_filtered("r-1", 2, 0).expect("ask 2 is answered");
+    assert_eq!(
+        (answer.ordinal, answer.through),
+        (2, Some(weaver_trace::Sequence(9)))
+    );
+    assert_eq!(peer.join().unwrap()[1], filtered_ask("r-1", 2, 0));
+}
+
+/// **The seam's one bound is two seconds** (`weaver-harness-Spec` section 4):
+/// what a turn's next frame waits at most. Perturbation: give the ask another
+/// bound, and this fails.
+#[test]
+fn the_filtered_asks_bound_is_the_small_asks() {
+    let (ours, _theirs) = UnixStream::pair().expect("pair");
+    assert_eq!(StateSeam::new(ours).filtered_answer_bound_ms, 2_000);
+}
+
+/// **A late `filtered` answer is dropped by its kind at every other ask**
+/// (`weaver-harness-Spec` section 6): after a missed ask, the grants ask and
+/// the snapshot's two legs each read past one to their own answer, though its
+/// ordinal is the snapshot's own.
+///
+/// Perturbations: drop it at the small asks no longer, and the grants ask
+/// misses and retires the seam; drop it at the snapshot no longer, and the
+/// save point is not taken.
+#[test]
+fn a_late_filtered_answer_is_dropped_by_every_other_ask() {
+    let (ours, theirs) = UnixStream::pair().expect("pair");
+    ours.set_nonblocking(true).expect("nonblocking");
+    let mut seam = StateSeam::new(ours);
+    seam.filtered_answer_bound_ms = 100;
+    let peer = scripted(
+        theirs,
+        vec![
+            "",
+            concat!(
+                r#"{"answer":{"filtered":{"ordinal":1,"outcomes":[]}}}"#,
+                "\n",
+                r#"{"answer":{"grants":{"surface":["a"]}}}"#,
+                "\n"
+            ),
+            concat!(
+                r#"{"answer":{"filtered":{"ordinal":1,"outcomes":[]}}}"#,
+                "\n",
+                r#"{"answer":{"snapshot":{"ask":1,"save-point":"a","run":"r","sequence":1,"turn":1,"digest":"d"}}}"#,
+                "\n"
+            ),
+            concat!(
+                r#"{"answer":{"filtered":{"ordinal":1,"outcomes":[]}}}"#,
+                "\n",
+                r#"{"answer":{"finished":{"ask":1,"save-point":"a"}}}"#,
+                "\n"
+            ),
+        ],
+    );
+    assert_eq!(seam.ask_filtered("r-1", 1, 0), None);
+    assert_eq!(seam.ask_grants(), Some(vec!["a".to_string()]));
+    assert_eq!(seam.ask_snapshot().expect("taken").stamp.digest, "d");
+    peer.join().unwrap();
+}
+
+/// **A line that is no numbered answer retires the seam at the `filtered` ask
+/// too** (`weaver-harness-Spec` section 4), and a retired seam sends nothing.
+/// Perturbation: drop a malformed line as a late one, and the ask waits out
+/// its bound and the seam stands.
+#[test]
+fn a_malformed_filtered_answer_retires_the_seam() {
+    let (ours, theirs) = UnixStream::pair().expect("pair");
+    ours.set_nonblocking(true).expect("nonblocking");
+    let mut seam = StateSeam::new(ours);
+    let peer = scripted(theirs, vec!["{\"answer\":{\"filtered\":{}}}\n"]);
+    let started = std::time::Instant::now();
+    assert_eq!(seam.ask_filtered("r-1", 1, 0), None);
+    assert!(started.elapsed() < std::time::Duration::from_millis(ANSWER_BOUND_MS));
+    peer.join().unwrap();
+    assert!(seam.dead);
+    assert_eq!(seam.ask_filtered("r-1", 2, 0), None);
 }

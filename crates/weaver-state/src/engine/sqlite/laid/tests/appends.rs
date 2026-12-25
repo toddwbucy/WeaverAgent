@@ -72,6 +72,9 @@ translate-returns = false
 
 fn append(sequence: i64, name: &str, table: &str, values: &str) -> Distillate {
     Distillate {
+        carried: Vec::new(),
+        elided: Vec::new(),
+        past_carrying: false,
         session: "s".into(),
         run: "r".into(),
         turn: Some("t".into()),
@@ -106,7 +109,7 @@ fn events(store: &Sqlite, kind: &str) -> i64 {
         .expect("counts")
 }
 
-fn landing_refused(result: Result<(), CustodyFault>) {
+fn landing_refused(result: Result<Vec<crate::filter::RuleLanding>, CustodyFault>) {
     assert!(
         matches!(result, Err(CustodyFault::LandingRefused(_))),
         "{result:?}"
@@ -447,6 +450,9 @@ fn an_appends_values_name_each_member_once() {
 
 fn clear(sequence: i64, tables: &str) -> Distillate {
     Distillate {
+        carried: Vec::new(),
+        elided: Vec::new(),
+        past_carrying: false,
         session: "s".into(),
         run: "r".into(),
         turn: None,

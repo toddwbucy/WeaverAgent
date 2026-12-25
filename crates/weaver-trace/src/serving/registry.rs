@@ -65,6 +65,9 @@ vocabulary!(Kind {
     // (`state-management-spec-15`), carried by name as `admin.act` is.
     TurnPath => "turn.path", Match => "match", StateClear => "state.clear",
     StateAppend => "state.append", ConversationSet => "conversation.set",
+    // The legacy record's thirty-sixth kind (`state-management-spec-16`),
+    // carried by name as `admin.act` is.
+    StateFiltered => "state.filtered",
 });
 
 /// The finite selectable shape, not a decoder for event-specific metadata.
@@ -128,7 +131,8 @@ pub fn content_schema(kind: Kind) -> ContentSchema {
         | K::Match
         | K::StateClear
         | K::StateAppend
-        | K::ConversationSet => S::None,
+        | K::ConversationSet
+        | K::StateFiltered => S::None,
     }
 }
 
@@ -175,6 +179,7 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::AdminAct
         | K::StateClear
         | K::ConversationSet
+        | K::StateFiltered
         | K::InputOffered => T::Forbidden,
         K::MessageSystem
         | K::Fault

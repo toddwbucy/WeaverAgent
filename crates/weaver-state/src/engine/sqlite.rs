@@ -13,7 +13,7 @@ use rusqlite::Connection;
 
 use crate::store::{
     CustodyFault, Distillate, Election, HeldWrite, ImageFacts, ORIGINS, ProvenAppend, ProvenQuery,
-    RecalledEvent, RunShape, SchemaRefusal, Store, origin_rank,
+    ProvenRule, RecalledEvent, RunShape, SchemaRefusal, Store, origin_rank,
 };
 
 mod laid;
@@ -34,8 +34,16 @@ pub struct Sqlite {
     /// The laid schema's named appends as proved at open, which a
     /// `state.append` runs (`weaver-state-Spec` section 4).
     appends: Vec<ProvenAppend>,
-    /// **Each table taking appends' least trusted origin since the member
-    /// opened**, its place in [`ORIGINS`]: read at open from the rows the
+    /// The laid schema's trace filter rules as proved at open, run on every
+    /// line in the file's order (`weaver-state-Spec` section 4).
+    rules: Vec<ProvenRule>,
+    /// **The rules' tables' copied values together**, in bytes of their
+    /// spellings (`weaver-state-Spec` section 3): read at open from the rows
+    /// the restore stood, raised by each row that lands, and held against
+    /// `RULE_TABLES_BOUND`.
+    rule_tables: u64,
+    /// **Each table taking appends or rules' least trusted origin since the
+    /// member opened**, its place in [`ORIGINS`]: read at open from the rows the
     /// restore stood, lowered as a row lands and never raised. A table that
     /// has held no row is absent (`weaver-state-Spec` section 4).
     marks: std::collections::BTreeMap<String, usize>,
@@ -92,6 +100,8 @@ impl Sqlite {
             declared: std::collections::BTreeMap::new(),
             proven: Vec::new(),
             appends: Vec::new(),
+            rules: Vec::new(),
+            rule_tables: 0,
             marks: std::collections::BTreeMap::new(),
             readable: laid::Readable::default(),
             search: Vec::new(),
@@ -132,6 +142,11 @@ impl Sqlite {
         &self.appends
     }
 
+    /// The trace filter rules the laid schema declared, as proved at open.
+    pub fn rules(&self) -> &[ProvenRule] {
+        &self.rules
+    }
+
     /// The proven append a `state.append` names by its `append` pair, read as
     /// a JSON string.
     fn named_append(&self, distillate: &Distillate) -> Option<&ProvenAppend> {
@@ -150,9 +165,12 @@ impl Sqlite {
             .collect()
     }
 
-    /// Read every table taking appends' least trusted origin from its rows.
+    /// Read every table taking appends or rules' least trusted origin from its
+    /// rows.
     fn read_marks(&self) -> Result<std::collections::BTreeMap<String, usize>, rusqlite::Error> {
-        let tables = self.appends.iter().map(|a| a.table.clone()).collect();
+        let appended = self.appends.iter().map(|a| a.table.clone());
+        let ruled = self.rules.iter().map(|r| r.table.clone());
+        let tables = appended.chain(ruled).collect();
         laid::read_marks(&self.connection, &tables)
     }
 }
@@ -168,11 +186,11 @@ fn pair<'a>(distillate: &'a Distillate, key: &str) -> Option<&'a str> {
 
 impl Store for Sqlite {
     /// **Stand the laid schema**, per `weaver-state-Spec` section 3: prove
-    /// every named query on a scratch connection first, then stand each
-    /// declared table on the live one in one transaction, so a schema that
-    /// does not stand whole stands nothing. A scratch store that does not
-    /// stand, or a transaction that does not open or commit, is the store's
-    /// fault and never the schema's.
+    /// every named query, append and rule on a scratch connection first, then
+    /// stand each declared table on the live one in one transaction, so a
+    /// schema that does not stand whole stands nothing. A scratch store that
+    /// does not stand, or a transaction that does not open or commit, is the
+    /// store's fault and never the schema's.
     fn stand_schema(&mut self, schema: &weaver_types::SchemaFile) -> Result<(), SchemaRefusal> {
         let scratch = Sqlite::stand().map_err(|e| SchemaRefusal::Store {
             fault: format!("the proof's scratch store does not stand: {e:?}"),
@@ -180,6 +198,7 @@ impl Store for Sqlite {
         laid::nine_tables(schema)?;
         let proven = laid::prove_queries(&scratch.connection, schema)?;
         let appends = laid::prove_appends(&scratch.connection, schema)?;
+        let rules = laid::rules::prove_rules(&scratch.connection, schema)?;
         let transaction = self
             .connection
             .transaction()
@@ -197,6 +216,7 @@ impl Store for Sqlite {
             .collect();
         self.proven = proven;
         self.appends = appends;
+        self.rules = rules;
         self.readable = laid::Readable::of(schema);
         self.search = laid::search::names(schema);
         Ok(())
@@ -212,8 +232,13 @@ impl Store for Sqlite {
     /// Land one distillate, whole or not at all, per the Spec: the event
     /// row and its field rows in one transaction that rolls back entire on
     /// any failure, because a distillate held in part would be an
-    /// attributable envelope over missing pairs.
-    fn land(&mut self, distillate: &Distillate) -> Result<(), CustodyFault> {
+    /// attributable envelope over missing pairs. **The laid rules run last in
+    /// the same transaction**, each row in a save point of its own, so a rule's
+    /// row lands with its event and a refused one costs itself alone.
+    fn land(
+        &mut self,
+        distillate: &Distillate,
+    ) -> Result<Vec<crate::filter::RuleLanding>, CustodyFault> {
         let rows_table = self
             .rows_table(distillate)
             .map(|(table, number)| (table.clone(), number));
@@ -256,7 +281,7 @@ impl Store for Sqlite {
         } else {
             None
         };
-        let transaction = self.connection.transaction().map_err(landing_fault)?;
+        let mut transaction = self.connection.transaction().map_err(landing_fault)?;
         // The two inserts ride cached statements: one prepare per schema
         // for the store's life rather than one per event, with the
         // transaction boundary unchanged.
@@ -300,6 +325,7 @@ impl Store for Sqlite {
         // `state.write` whose key names a declared table. A loop's write
         // carries its turn and never lands in one.
         let mut laid_marks = None;
+        let mut rule_tables = self.rule_tables;
         if let Some((table, number)) = rows_table.as_ref() {
             let value = distillate
                 .pairs
@@ -313,10 +339,17 @@ impl Store for Sqlite {
                     laid::RowsFault::Engine(e) => landing_fault(e),
                 },
             )?;
-            // **An install's rows lower the mark of a table taking appends**
-            // as an append's row does (`weaver-state-Spec` section 4), read
-            // inside the transaction, so a read that fails lands nothing.
-            if self.appends.iter().any(|append| append.table == table.name) {
+            // **An install's rows lower the mark of a table taking appends or
+            // rules** as an append's row does (`weaver-state-Spec` section 4),
+            // read inside the transaction, so a read that fails lands nothing.
+            // Admin installs no row of a rule's table; one that reached here
+            // counts in the rules' tables' sum as any row does.
+            let ruled = self.rules.iter().any(|rule| rule.table == table.name);
+            if ruled {
+                rule_tables = laid::rules::tables_size(&transaction, &self.declared, &self.rules)
+                    .map_err(landing_fault)?;
+            }
+            if ruled || self.appends.iter().any(|append| append.table == table.name) {
                 let tables = std::collections::BTreeSet::from([table.name.clone()]);
                 laid_marks = Some(laid::read_marks(&transaction, &tables).map_err(landing_fault)?);
             }
@@ -335,9 +368,18 @@ impl Store for Sqlite {
                     laid::RowsFault::Engine(e) => landing_fault(e),
                 })?;
         }
+        let landings =
+            laid::rules::run_rules(&mut transaction, &self.rules, distillate, &mut rule_tables)
+                .map_err(landing_fault)?;
         transaction.commit().map_err(landing_fault)?;
+        self.rule_tables = rule_tables;
         // **The mark is lowered as a row lands**, never raised.
         let mut lowered: Vec<(String, usize)> = laid_marks.into_iter().flatten().collect();
+        for landing in landings.iter().filter(|landing| landing.result.is_ok()) {
+            if let Some(rule) = self.rules.iter().find(|rule| rule.name == landing.rule) {
+                lowered.push((rule.table.clone(), origin_rank(laid::rules::FILTER_ORIGIN)));
+            }
+        }
         if let Some(append) = &append {
             let rank = origin_rank(appended_origin.as_deref().unwrap_or(""));
             lowered.push((append.table.clone(), rank));
@@ -348,7 +390,7 @@ impl Store for Sqlite {
                 .and_modify(|held| *held = (*held).min(rank))
                 .or_insert(rank);
         }
-        Ok(())
+        Ok(landings)
     }
 
     fn append_named(&self, distillate: &Distillate) -> Option<bool> {
@@ -780,7 +822,10 @@ impl Store for Sqlite {
         // **The mark is read again from the rows the restore stood.**
         self.marks = self
             .read_marks()
-            .map_err(|e| fault("the appended tables' origins", e))?;
+            .map_err(|e| fault("the appended and rules' tables' origins", e))?;
+        // **So is the rules' tables' sum** (`weaver-state-Spec` section 3).
+        self.rule_tables = laid::rules::tables_size(&self.connection, &self.declared, &self.rules)
+            .map_err(|e| fault("the rules' tables' sum", e))?;
         Ok(())
     }
 

@@ -557,7 +557,11 @@ opener whole and answers `restored` with `rule-refused: <name>` (section 4). **T
 rules' tables are bounded together**, `RULE_TABLES_BOUND`, 268435456 bytes of copied
 values' spellings across every rule's table: the member sums them from the restored
 rows at open and by each row it lands, and refuses a row that would pass the sum,
-`tables-full` (section 4), so the rules' rows cannot exhaust the member's memory. A
+`tables-full` (section 4), so the rules' rows cannot exhaust the member's memory. **The
+sum measures each value as its column holds it**, spelled as JSON, at the landing and at
+open alike, so a save point and its restore stand the same sum: a decimal string landed
+in an `integer` column counts its digits and not its quotes, which the column no longer
+holds. A `NULL`, the key and the three filled columns count nothing. A
 rule's row is held as an appended row is, by the save point, and one landed since the latest
 save point is lost on an unclean stop, and the rebuild below does not restore it in
 this act. A rule's rows are a function of the record's lines and the laid schema, so the
@@ -1143,18 +1147,26 @@ same transaction (`state-management-spec-16` TF-RUN): each rule whose `kind` is 
 line's kind and whose conditions hold on the line's pairs and carried pairs, in the
 file's order. **A frame's `carried` pairs land as no field row**: the tee carries them
 for the rules apart from the operator's election (`weaver-trace-Spec` section 11), the
-member reads them for the rules and drops them, so `event` and `field` hold what the
-operator elected and recall serves no other member. The member binds each copied column
+member reads them for the rules and drops them, so `field` holds what the operator
+elected and recall serves no other member. **The event row lands for every line that
+crosses**, with the envelope's members, one that crossed only because a rule names its
+kind included: that line leaves its event row and no field row
+(`state-management-spec-16` section 3). The member binds each copied column
 from the pairs, the carried pairs or the envelope by the rule's path, under
 `state-management-spec-16` section 3's table of types, and the three filled columns
 from the envelope's `run` and `sequence` and the mark `filter`. It inserts each rule's
 row inside its own nested save point of the landing, so a rule whose row is refused
 rolls back alone: the event row, its field rows and every other rule's row stand, and a
 refusal is no fault. A refusal is `type-mismatch`, `missing-member`, `row-too-large`
-past 61440 bytes of copied values or for a member the frame names in `elided`,
+past 61440 bytes of copied values or for a member the tee left out for size, one the
+frame names in `elided`, or one absent from a frame longer than
+`CARRYING_ELECTED_BOUND`, 196,608 bytes with its newline, in which the tee adds and
+names nothing (`weaver-trace-Spec` section 11),
 `tables-full` past `RULE_TABLES_BOUND` (section 3), or `landing-refused` where the
-table refused the row. A store that fails under the landing is the landing's failure,
-as for any distillate, and records no outcome.
+table refused the row. **A row refused for more than one reason names the first met**:
+the first copy, in the rule's order, whose member refuses it, then the row's bound, then
+the tables' bound, then the table's own refusal. A store that fails under the landing is
+the landing's failure, as for any distillate, and records no outcome.
 
 **The member holds each matched rule's outcome until an ask acknowledges it**
 (`state-management-spec-16` TF-RECORD). It numbers a run's outcomes from 1, in landing
@@ -1164,7 +1176,12 @@ yet acknowledged (`FILTER_OUTCOME_BOUND`), a bound on what is held between asks 
 per run. Past it, it holds a gap instead, `{"from_n":N1,"through_n":N2,
 "from_sequence":S1,"through_sequence":S2,"landed":L,"refused":F}`, naming the outcomes
 it did not hold, which are contiguous, since the holding stays full until an ask
-acknowledges it. It keeps `through`, the highest sequence it has landed in the run.
+acknowledges it. **A gap an answer has named does not grow**, so no outcome is recorded
+twice: the outcomes past the bound after that answer open the next gap, which stands
+alone once an ask acknowledges the first. Where the next ask does not acknowledge the
+first, its answer was never recorded, and that ask joins the two gaps and the outcomes
+held between them into one, so one gap still names one contiguous run. It keeps
+`through`, the highest sequence it has landed in the run.
 
 **The `filtered` ask answers the rules' outcomes**:
 `{"ask":"filtered","run":R,"ordinal":K,"acknowledged":A}`. The member drops every
@@ -1174,7 +1191,8 @@ with every outcome it still holds, in number order, and the gap where one stands
 (`weaver-harness-state-contract` section 2). An outcome leaves the member only once an
 ask says the harness recorded it. It is answered against the holdings the stream
 carried before it, immediately, parking never, so it covers every line the harness
-recorded before it asked.
+recorded before it asked. `through` is absent where the member has landed no line of the
+run the ask names, `outcomes` is then empty, and that ask drops nothing.
 
 **The `append` ask answers one append's outcome**: `{"ask":"append","run":R,
 "sequence":S}` answers `{"answer":{"append":"landed"}}`,
@@ -1500,6 +1518,21 @@ the `preload_door` suite beside the room's own unit tests.
   `measurement` and `series`, and a query that reads `part` is marked `external`,
   watched by leaving a table out of the admitted four, admitting every store table, and
   dropping the mark's `part` branch.
+- The laid rules land as sections 3 and 4 state (`state-management-spec-16` section 10),
+  each clause watched at the landing: a rule runs on its own kind and only where every
+  condition holds, a value is taken by its column's type at the edges of a signed 64-bit
+  integer, a refused row leaves the event row and every other rule's row standing, a
+  carried pair lands as no field row, a line that crossed for a rule alone lands its
+  event row, each row carries its event's run and sequence and the mark `filter`, a row
+  past 61440 bytes or past `RULE_TABLES_BOUND` is refused, and a restore stands the rows
+  and their sum. A rule whose statement would write another table, a trigger's among
+  them, refuses the opener. The perturbations drop each judgment in turn.
+- The rules' outcomes stay held until an ask acknowledges them, per section 4: 1024 are
+  held and the 1025th opens the gap, an ask drops only what it acknowledges, `through`
+  stays where a landing failed, and an ask is answered against the lines before it on
+  the stream and none after it. The perturbations hold the 1025th, drop an outcome as it
+  is answered, move `through` on a failed landing, and answer the ask ahead of a line
+  carried before it.
 - The `read` ask answers the newest write under its key, watched by ordering the rows
   by ascending `id`, which answers the oldest of two writes, and by dropping the key
   predicate, which answers another key's value. Its `written` names the chosen row,

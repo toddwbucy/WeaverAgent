@@ -1,6 +1,6 @@
 # weaver-harness / the loop - contract
 
-**Status:** DRAFT. Version 5 of the loop seam, `weaver-loop/5`, on the operator's
+**Status:** MERGED. Version 5 of the loop seam, `weaver-loop/5`, on the operator's
 rulings of 2026-12-02 (Loop Page v0.3, amendment 2, with the answers to its survey), for
 the state write, the planning seat's acceptance of 2026-12-03 of act 4's plan, for the
 adapter's scale, the operator's approval of 2026-12-15

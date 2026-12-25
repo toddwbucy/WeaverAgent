@@ -7,7 +7,7 @@ build order. Code is written against it under the gates of Working Process secti
 **Document ID:** `weaver-trace-Spec`
 **Parent:** `weaver-trace-PRD`
 **Editorial:** Per the Working Rules.
-**Landing PR:** #619
+**Landing PR:** #891
 
 ---
 
@@ -1735,8 +1735,14 @@ version 5, section 2.2). `arguments` are `name` and `params` as the relay parsed
 and the value is the one the relay answered the loop: `null`, the member's refusal, or
 the columns, the rows and `more`, a halted pass's query recording `null`. **Where the
 member named the answer's mark** (`weaver-state-Spec` section 4, a query that reads a
-table taking appends or the store's `part`), the payload carries it as `origin`, so a replay gives the answer
-the same origin without running the query. The
+table taking appends or rules, or the store's `part`), the payload carries it as
+`origin`, so a replay gives the answer
+the same origin without running the query. **An answer marked `filter` is recorded
+`external`**, the next mark toward the least trusted, since no record carries `filter`
+(`state.write` above): both follow the query's `translate_returns` switch
+(`state-management-spec-15` VB-ORIGIN), so a replay treats the answer as the run did,
+and the rows' own `origin` column, which such a query must select, still reads `filter`
+in the value. The
 `loop.ask` is authored before the return is sent, as for every ask, so the record holds
 the answer as the relay answered it and never says the loop read it. Where the pass
 breaks after it, the `fault` of the case `loop_broken` before the close
@@ -1983,12 +1989,13 @@ members:
 **`turn.path` and `match` cross the state tee by the election, as envelopes only**
 (section 11). The election decides whether the envelope crosses, as for every kind:
 under `all_kinds` true it crosses, and under `all_kinds` false it crosses only where
-`keys` names the kind, so an election that names neither carries neither, the turnless
+`keys` names the kind or a rule does, by the election's `carried` (section 11), so an
+election that names neither carries neither, the turnless
 `answer_dropped` included. No election carries a member of their payloads, paths named
 for the kind included. A payload holds the world's text (a `held` record's English) and
 facts of the run with no origin, and state takes the world's text only through an
 action's save or append, under VB-ORIGIN, or through an operator's rule marked
-`external`, which may name no payload path of these two kinds
+`filter`, which may name no payload path of these two kinds
 (`state-management-spec-16` TF-RULE). Weaver Web and WeaverAnalysis read these
 records from the trace, not from state.
 
@@ -2036,10 +2043,7 @@ rebuild of a declared table from these records is written in `weaver-state-Spec`
 
 **`state.filtered` records what the operator's rules landed, the thirty-sixth kind**,
 on the operator's approval of 2026-12-17 (`state-management-spec-16` TF-RECORD).
-**Specified, not yet built:** no build writes this kind. It joins the `Kind` enum, and
-so the counts of this section, with the first code child of `state-management-spec-16`'s
-act, and the harness authors it once that act is complete (that Spec's section 10). Its
-payload is `StateFiltered`:
+Its payload is `StateFiltered`:
 
 - `through`, the highest sequence the state member had landed when it answered;
 - `outcomes`, each rule's outcome on one event, by its number `n`, the event's
@@ -2055,14 +2059,17 @@ It is the harness's, `subsystem` `harness`, a state record as `state.write` is, 
 no diagnostic vocabulary. **The harness authors it after the member answers the
 `filtered` ask** (`weaver-harness-state-contract` section 2), after each serving turn's
 close and once in a leave, carrying only outcomes it has not recorded before, and never
-where nothing is new. It is turnless (section 5), since a turn's bracket closes before
-it, and each entry names its event by sequence. Every event it names precedes it in the
-record. Its spelling is at most 1024 outcomes and one gap, far inside the line bound. A
-rule never names it, so no rule records its own outcomes. A reader marks each event of
-a kind some rule names from these records: an outcome names what each rule did, a gap
-names events whose outcomes were not held, a sequence at or below `through` with
-neither matched no rule, and a sequence above the last `through` or at `tee_lost_at` or
-past it was seen by no rule.
+where nothing is new or no filter rule is laid. It is turnless (section 5), since a
+turn's bracket closes before it, and each entry names its event by sequence. Every event
+it names precedes it in the record. Its spelling is at most 1024 outcomes and one gap,
+far inside the line bound. A rule never names it, so no rule records its own outcomes. A
+reader marks each event of a kind some rule names from these records: an outcome names
+what each rule did, a gap names events whose outcomes were not held, a sequence at or
+below `through` with neither matched no rule on what its frame held, and a sequence
+above the last `through` or at `tee_lost_at` or past it was seen by no rule. **A rule
+whose condition's member the tee left out for size reads as one that did not match**
+(section 11), and nothing on the record tells the two apart
+(`state-management-spec-16` TF-CARRY names the frames where that can be).
 
 **`conversation.set` records a channel's current conversation, the thirty-fifth
 kind**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC: only the
@@ -2319,9 +2326,7 @@ member differing from its container by one letter is the collision the Working
 Rules ask us to avoid, and because `tee` says whose rule it is. The type is this
 crate's own `Election`, which the tee already holds, so the record carries the
 rule in the shape the tee applied it in and no reader reconstructs it from a
-neighbour's spelling. **Specified, not yet built:** no build writes the election's
-`carried`; it arrives with the code act of `state-management-spec-16` (TF-CARRY, section
-11).
+neighbour's spelling.
 
 **The record spells it as the seam spells it, and that is not the schema file's
 spelling.** `weaver-types-Spec` section 2.1 renames the declared type's fields to
@@ -3361,7 +3366,8 @@ of the schema: `weaver-types-Spec` section 2.1's schema file declares it as its
 enter, and a changed election is a new agent. Where the rule is written moves none of
 the floors below, each kind that crosses whole or never crosses doing so whatever the
 election. With `all_kinds` true every kind crosses with its envelope, with it false only
-the kinds named in `keys` cross at all, and each `ElectedKind` names one kind as the
+the kinds named in `keys` cross at all, beside the kinds `carried` names (below), and
+each `ElectedKind` names one kind as the
 canonical form spells it beside the payload key paths elected for it, each path dotted
 from the payload root. An entry with no paths is a meaningful election, presence itself
 being state. `Default` is the charter's default election, `all_kinds` true and `keys`
@@ -3369,13 +3375,43 @@ empty: the envelope of every kind and nothing more, and the meaning of a schema 
 with no `[election]`. **`carried` holds what the operator's rules read**
 (`state-management-spec-16` TF-CARRY): each rule's kind with every payload path its
 conditions and copies name, resolved by admin beside `keys`, which it leaves as the
-operator elected. A line of a carried kind crosses with its carried paths' pairs in the
+operator elected. **A line of a carried kind crosses whatever `all_kinds` and `keys`
+say**, since a rule runs on every line of its kind the recorder accepted
+(`state-management-spec-16` section 1 and TF-LOSS): where the election names the kind
+its pairs are the election's, and where it does not the frame holds the envelope and no
+pair but those this section has cross under every election, the members `distill` adds
+to a `turn.started` line and the kinds it distills whole (below). The floors below hold: `save_point` and `admin.act` never cross, and `turn.path`
+and `match` cross as their envelopes only, a carried path included. A line of a carried
+kind crosses with its carried paths' pairs in the
 frame's own `carried` member, beside `pairs`, under a bound this crate holds: no carried
-pair whose raw spelling passes 61,440 bytes, and none whose addition would take the
-frame's carried pairs past `CARRY_FRAME_BOUND`, 131,072 bytes, each path left out for
-size named in the frame's `elided`. A path `keys` already names crosses in `pairs`
-alone. So the rules add at most 131,072 bytes to any frame, under the socket's send
-buffer, and no rule can be what detaches the tee. The tee measures sizes and selects,
+pair whose raw spelling passes 61,440 bytes, none whose addition would take the
+frame's carried pairs past `CARRY_FRAME_BOUND`, 131,072 bytes, and none whose addition
+would take the whole frame, with its newline and every name it may leave out, past
+`CARRYING_FRAME_BOUND`, 204,800 bytes, each path left out for size named in the frame's
+`elided`. A carried pair is measured as the frame renders
+it: its key's JSON spelling, the colon, the value's raw spelling and one comma. **The
+whole frame's bound is three numbers together**: the carried pairs' 131,072, the names'
+`CARRY_NAMES_BOUND`, 8,192, which is the election's own rendering bound
+(`SCHEMA_ELECTION_BOUND`, `weaver-types-Spec` section 2.1), and 65,536 of envelope and
+elected pairs, up to which a rule loses none of its room. **A frame whose envelope and
+elected pairs alone pass `CARRYING_ELECTED_BOUND`, 196,608 bytes with the newline, gains
+nothing and names nothing**: it is the election's own to the byte, and the member tells
+it by its length (`weaver-state-Spec` section 4). A compile-time check holds each sum,
+and the harness, which links both crates, holds the floor's numbers equal to these. The
+paths are judged in the order `carried` names them, and a path left out stops none
+after it. A path the line's payload does not hold is in neither member, and each member
+is absent from a frame where it would be empty, so a frame no rule reads is the frame
+it was. A path `keys` already names crosses in `pairs`
+alone. **So no one frame detaches the tee by a rule's addition**: a frame the rules add
+to is at most 204,800 bytes, which one nonblocking write puts whole into the socket's
+default send buffer of 212,992 where nothing large is unread there. **A burst is not
+bounded, and a rule's copies make it likelier**: the buffer is shared with every frame
+the member has not yet read, and a write that does not fit detaches the tee, as before.
+Measured on 2026-12-25 on Linux 7.3 over a socket pair of the default buffer, one
+nonblocking write takes at most 219,264 bytes with nothing or twenty 600-byte frames
+unread, 182,720 with fifty such, 146,176 with 65,536 bytes unread, 109,632 with 131,072
+and 36,544 with 196,608. So two frames of the largest size sent before the member reads
+the first detach it. The tee measures sizes and selects,
 and the rules run in the member, never here. The authority split of section 3 governs
 these fields, the declared shape being `weaver-types-Spec` section 2's and the term's
 meaning the contract's, and what this section owns is their spelling here, snake_case,
