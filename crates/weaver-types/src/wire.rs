@@ -347,7 +347,7 @@ pub enum LifecycleDirective {
     /// the operator's name on a value they do not choose.
     /// The shell's grant rides beside them where the declaration elects the
     /// shell (#29), its own field for the same reason: admin authors its
-    /// paths. Absent, the gate holds no tool.
+    /// paths. Absent, the gate holds no shell.
     /// The runner's grant rides beside the shell's where the declaration elects
     /// `run_python` or `write_file` (`weaver-types-Spec` section 2), for the
     /// same reason, and absent rather than null where it elects neither.
@@ -1655,8 +1655,12 @@ pub enum ResetReason {
 /// there the wrong pairing is refused (`EnterPayload::well_formed`). The grouping is
 /// representation rather than a term of its own: the vocabulary node stays
 /// `binding-kind` alone.
+///
+/// The serving case is the large one because it carries both tools' grants.
+/// One is built per load and none is held in number, so it is not boxed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "kebab-case")]
+#[allow(clippy::large_enum_variant)]
 pub enum EnterBinding {
     Serving {
         gate_instruction: crate::config::GateInstruction,
@@ -1754,6 +1758,15 @@ pub enum AgentState {
 /// quoted a line whole could render past `MAX_ENVELOPE_BYTES` on the return
 /// leg, and the harness's send would fault rather than answer.
 pub const ECHO_BOUND: usize = 256;
+
+/// **The most a tool answer gains before the model reads it**, in the bytes
+/// a JSON string spells it in: the harness sets its own words before a
+/// refusal, an error and a kill's partial (`weaver-harness-Spec` section 6),
+/// and none before a result. The gate leaves this room out of the answer
+/// bound for those three (`weaver-gate-Spec` section 8), so the bound holds
+/// what the model is given and not only what the gate sent. The harness's
+/// suite holds the number to the words.
+pub const TOOL_ANSWER_LEAD: usize = 100;
 
 /// Client content as a refusal reason quotes it: whole when it is at most
 /// [`ECHO_BOUND`] octets, and otherwise its longest prefix within the bound

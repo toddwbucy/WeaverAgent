@@ -301,7 +301,11 @@ fn granted_shell() -> weaver_types::ShellGrant {
         commands.is_dir(),
         "a root-owned /var/empty stands on this box"
     );
-    weaver_types::ShellGrant { binary, commands }
+    weaver_types::ShellGrant {
+        binary,
+        commands,
+        answer_bytes: 16_384,
+    }
 }
 
 /// A socket path inside a directory of its own, the directory removed
@@ -669,6 +673,7 @@ fn a_grant_that_cannot_be_confined_refuses_the_raise() {
             &raise(Some(weaver_types::ShellGrant {
                 binary: missing.clone(),
                 commands: missing.clone(),
+                answer_bytes: 16_384,
             })),
         ),
         Payload::Refusal(LifecycleRefusal::BoundaryUnverified),
@@ -714,6 +719,7 @@ fn a_runner_grant_the_raise_cannot_hold_refuses_it() {
                 clock_max_seconds: 240,
                 code_bytes: 1_048_576,
                 file_bytes: 8_388_608,
+                answer_bytes: 16_384,
             }),
         })
     };

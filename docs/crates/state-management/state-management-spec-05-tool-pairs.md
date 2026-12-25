@@ -247,7 +247,10 @@ gate refusal consume one constant. The gate retains its refusal for an invalid w
 value, even after load validation. No change is made to ShellGrant, the fixed command
 set, output confinement, network denial or the merged tool registry. The complete
 ToolOutcome the gate returns is the pair block, including its existing explicit
-output-bound notice. State performs no further truncation. [PAIR-3, PAIR-4]
+output-bound notice. State performs no further truncation. The gate's bound is the
+declaration's `tool-answer-bytes` (weaver-types-Spec section 2), carried on ShellGrant
+and RunnerGrant as `answer_bytes`. A per-tool `answer-bytes` in the tables above is its
+longer-lived home and is not specified here. [PAIR-3, PAIR-4]
 
 **RETRY.** retry_of is an optional lineage reference supplied by the caller when opening
 a fresh request. It must identify a filed terminal external pair from this run, with the

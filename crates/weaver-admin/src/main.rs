@@ -1681,7 +1681,8 @@ fn judge_loop(
 /// **The shell's grant, built at the inventory where the declaration elects
 /// `sh`** (#29, Spec section 4): the root's `shell-binary` required, then
 /// judged by `shell::judge`, and the grant names the judged binary and the
-/// run directory's `commands/`, the gate reading no root of this crate's. A
+/// run directory's `commands/`, the gate reading no root of this crate's, and
+/// carries the declaration's `tool-answer-bytes` as resolved. A
 /// missing key refuses `ConfigInvalid` with no field, as every root value
 /// that fails to read does (section 9). A judgment that fails refuses
 /// `BoundaryUnverified`, said on standard error, nothing repaired.
@@ -1699,6 +1700,7 @@ fn grant_shell(
         config.shell_binary.as_deref(),
         &config.run_directory(),
         nix::unistd::geteuid().as_raw(),
+        inventory.config.resolved_tool_answer_bytes(),
     )?
     else {
         return Ok(());
@@ -1788,6 +1790,7 @@ fn grant_runner(
             &config.run_directory(),
             &judged,
             &bounds,
+            inventory.config.resolved_tool_answer_bytes(),
         ));
     }
     inventory.runner = Some(judged);
@@ -1919,6 +1922,7 @@ fn shell_grant(
     shell_binary: Option<&std::path::Path>,
     run_directory: &std::path::Path,
     owner: u32,
+    answer_bytes: u64,
 ) -> Result<Option<(shell::Judged, weaver_types::ShellGrant)>, LifecycleRefusal> {
     if !elected {
         return Ok(None);
@@ -1936,6 +1940,7 @@ fn shell_grant(
     let grant = weaver_types::ShellGrant {
         binary: judged.binary.clone(),
         commands: run_directory.join(shell::COMMANDS),
+        answer_bytes,
     };
     Ok(Some((judged, grant)))
 }

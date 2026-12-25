@@ -187,6 +187,7 @@ fn serving_leaves_runner_out_when_none_and_round_trips_a_grant() {
         clock_max_seconds: 240,
         code_bytes: 1_048_576,
         file_bytes: 8_388_608,
+        answer_bytes: 16_384,
     });
     let bytes = envelope.encode().unwrap();
     let mut value: Value = serde_json::from_slice(&bytes).unwrap();

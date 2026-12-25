@@ -235,18 +235,18 @@ gate's cancel, or the unload's interrupt (section 5).
 member. A pipe left unread would fill and block the program, and turn a program that
 writes much into a false kill.
 
-**The gate may cut each stream further, to fit the harness's one message** (the
-operator's approval of 2026-12-24; `weaver-gate-Spec` section 8.2,
-`weaver-harness-gate-contract` section 2). An answer that fits the message crosses as
-the runner wrote it. Where a `result` or a `killed` does not, the gate keeps the start
-of stdout and the end of the captured stderr, an error's last line being the one that
-matters, and adds the bytes it cuts to that stream's `_dropped`, so the member the
-harness reads counts every byte of the program's output the answer does not carry.
-**The runner keeps the first bytes of a stream, up to the capture bound**, so the end
-of a stderr longer than the bound is already gone, and the end the gate keeps is the
-end of those first bytes. The gate needs a count it can add to: where a
-stream must be cut and its `_dropped` is absent or is not a non-negative integer, the
-answer is out of shape, a loss (section 7).
+**The gate may cut each stream further, to fit the declaration's `tool-answer-bytes`**
+(the operator's approvals of 2026-12-24 and 2026-12-25; `weaver-gate-Spec` section 8.2,
+`weaver-harness-gate-contract` section 2, which states what the number counts). An
+answer that fits it crosses as the runner wrote it. Where a `result` or a `killed` does
+not, the gate keeps the start of stdout and the end of the captured stderr, an error's
+last line being the one that matters, and adds the bytes it cuts to that stream's
+`_dropped`, so the member the harness reads counts every byte of the program's output
+the answer does not carry. **The runner keeps the first bytes of a stream, up to the
+capture bound**, so the end of a stderr longer than the bound is already gone, and the
+end the gate keeps is the end of those first bytes. The gate needs a count it can add
+to: where a stream must be cut and its `_dropped` is absent or is not a non-negative
+integer, the answer is out of shape, a loss (section 7).
 
 **Where the gate cuts stderr, it adds one member, `stderr_dropped_before`**, right
 after `stderr_dropped`: the bytes of the program's output it cut from the start of the
@@ -256,8 +256,18 @@ concludes this: with the member absent, the kept stderr starts where the program
 did, and `stderr_dropped` bytes followed it; with it present, that many bytes went
 before the kept text, and `stderr_dropped` less that many followed it. Stdout needs no
 such member, since the runner's discard and the gate's cut both follow its kept start.
-**The member is the gate's alone.** The runner never writes it, and an answer of any
-kind whose object carries it from the runner is out of shape, a loss (section 7).
+
+**An answer that holds no stream has its one long text shortened** where it is past the
+bound. A `write_file`'s `result` keeps the end of its `path`, which holds the file's own
+name, and gains `path_dropped` right after it; a `refused` or an `errored` keeps the
+start of its `detail` and gains `detail_dropped`. Each count is the bytes of the text
+that are gone. Neither text passes 1,024 bytes (section 2.2, `weaver-runner-Spec`
+section 8), so only a declared number near its low end meets this. The file was written
+at the path the call named, whatever is shown of it.
+
+**The three members are the gate's alone**, `stderr_dropped_before`, `path_dropped` and
+`detail_dropped`. The runner never writes one, and an answer of any
+kind whose object carries one from the runner is out of shape, a loss (section 7).
 
 **Every end of a `run_python` kills the request's cgroup whole before the answer is
 sent**: the program's own exit, the clock, the cancel and the unload alike.
@@ -316,10 +326,9 @@ thirds of the bytes it carries. 64 KiB holds the envelope and the path. A stream
 in at most twice its kept bytes (section 3), so four times the capture bound holds two.
 
 **The capture bound is what the runner keeps, and less of it may cross to the
-harness.** The gate carries one call's answer in one message of 65,536 bytes and cuts
-the two streams to fit it (section 3), so the two together reach the harness within
-about 64 KiB as that message renders them, whatever the capture bound, with the rest
-counted in `_dropped`.
+harness.** The gate cuts the two streams so that the whole answer fits the declaration's
+`tool-answer-bytes` (section 3), 16,384 bytes by default and 61,440 at most, whatever
+the capture bound, with the rest counted in `_dropped`.
 
 **`RLIMIT_NPROC` bounds the request here, as it cannot bound the shell.** It counts
 every process of a uid. The shell runs as the agent's uid, beside the worker's organs,
@@ -818,7 +827,7 @@ Each is a child of this act (R2), after this contract is graded:
   admin's start step under an account `create-agent.sh` makes, not by the operator's
   hand.
 - `weaver-gate-Spec` section 8: the dial, the peer's uid, the answers carried, the
-  answer bound, the cut of an answer to the harness's message (section 3), and the
+  answer bound, the cut of an answer to `tool-answer-bytes` (section 3), and the
   loss of section 7 with its kill of the runner's cgroup.
 - `weaver-types-Spec` section 2: `tool-set` names `run_python` and `write_file`, and the
   bounds of section 4 are the declaration's keys.

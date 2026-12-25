@@ -1,12 +1,15 @@
-//! **The room an answer has in its message**, per `weaver-gate-Spec` sections
-//! 8 and 8.2 and the operator's approval of 2026-12-24: the channel carries
-//! one message of at most `MAX_ENVELOPE_BYTES`, an answer's text rides in it
-//! as one JSON string, and a JSON string escapes what it holds. So the text's
-//! size is measured here as the message renders it, never as raw bytes, and
-//! the shell's answer and the runner's are both cut against the one room this
-//! module states. Nothing here knows either tool's shape.
+//! **The room an answer has**, per `weaver-gate-Spec` sections 8 and 8.2: the
+//! declaration's `tool-answer-bytes`, which each tool's grant carries (the
+//! operator's approval of 2026-12-25), and never more than one message of the
+//! channel holds. An answer's text rides in the message as one JSON string,
+//! and a JSON string escapes what it holds, so the text's size is measured
+//! here as the message renders it, never as raw bytes. No character renders
+//! shorter than itself, so a text within the bound so measured is within it
+//! as the model reads it too. The shell's answer and the runner's are both
+//! cut against the rooms this module states. Nothing here knows either
+//! tool's shape.
 
-use weaver_types::MAX_ENVELOPE_BYTES;
+use weaver_types::{MAX_ENVELOPE_BYTES, TOOL_ANSWER_BYTES, TOOL_ANSWER_LEAD};
 
 /// **The bytes of the message that are not the answer's text**: the envelope
 /// with an empty text, at its longest. That is the exchange with the longest
@@ -17,9 +20,41 @@ use weaver_types::MAX_ENVELOPE_BYTES;
 /// that envelope and every other and holds this number to the longest.
 pub(super) const ENVELOPE_RESERVE: usize = 180;
 
-/// **The room**: the bytes an answer's text may take as the message renders
-/// it. A text within it sends whatever exchange and outcome carry it.
+/// **The message's room**: the most bytes an answer's text may take as the
+/// message renders it. A text within it sends whatever exchange and outcome
+/// carry it. No answer bound passes it: the range's top is held to it below.
 pub(super) const ROOM: usize = MAX_ENVELOPE_BYTES - ENVELOPE_RESERVE;
+
+const _: () = assert!(Rooms::of(TOOL_ANSWER_BYTES.2).result <= ROOM);
+
+/// **The rooms one answer bound gives**, each the bytes a text may take as
+/// the message renders it. The bound counts the answer as the JSON string it
+/// rides as, so its two quotes are taken from both.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Rooms {
+    /// A result's text, which the harness gives the model as it came.
+    pub(super) result: usize,
+    /// A refusal's, an error's or a kill's text, before which the harness
+    /// sets at most [`TOOL_ANSWER_LEAD`] bytes of its own.
+    pub(super) led: usize,
+}
+
+impl Rooms {
+    /// The rooms of a grant's `answer_bytes`, at least 1,024: the grant's
+    /// parse judged it.
+    pub(super) const fn of(answer_bytes: u64) -> Rooms {
+        let result = answer_bytes as usize - 2;
+        Rooms {
+            result,
+            led: result - TOOL_ANSWER_LEAD,
+        }
+    }
+
+    /// **The rooms of the least bound a declaration may name**, which this
+    /// crate's own words keep to whatever is declared, a refusal made with no
+    /// grant at hand among them.
+    pub(super) const LEAST: Rooms = Rooms::of(TOOL_ANSWER_BYTES.1);
+}
 
 /// The text `serde_json` writes for `c` inside a string, where that is not
 /// `c` itself: a backslash and one character, or `\u00XX`. The suite reads
@@ -68,19 +103,29 @@ pub(super) fn rendered(text: &str) -> usize {
     text.chars().map(cost).sum()
 }
 
-/// **Whether `text` fits the message as its answer's text.** A text longer
+/// **Whether `text` fits `room` as the message renders it.** A text longer
 /// than the room in raw bytes cannot, since no character renders shorter
 /// than itself, so a very long one is refused without a walk.
-pub(super) fn fits(text: &str) -> bool {
-    fits_in(text, ROOM)
-}
-
-/// [`fits`] for a room its caller names.
-pub(super) fn fits_in(text: &str, room: usize) -> bool {
+pub(super) fn fits(text: &str, room: usize) -> bool {
     text.len() <= room && rendered(text) <= room
 }
 
-/// **A text judged to fit the message.** [`Fitted::judged`] is its one
+/// **This crate's own words, held to the least bound's room**: a refusal or
+/// an error of its own, whole where it fits, which is every one but one that
+/// quotes a caller's text of many escaped characters. That one keeps its
+/// start and says what it dropped.
+pub(super) fn prose(text: String) -> String {
+    let room = Rooms::LEAST.led;
+    if fits(&text, room) {
+        return text;
+    }
+    let marker = |dropped: usize| format!("... [cut: {dropped} bytes dropped]");
+    let units = text.chars().map(|c| (cost(c), c.len_utf8()));
+    let kept = keep(units, room - rendered(&marker(text.len())));
+    format!("{}{}", &text[..kept.size], marker(text.len() - kept.size))
+}
+
+/// **A text judged to fit its room.** [`Fitted::judged`] is its one
 /// constructor, so a function that answers this type cannot hand on a text
 /// it did not judge: the runner's rebuilt object, whose cut no room makes
 /// pass, has its judgment held here by the compiler.
@@ -88,9 +133,9 @@ pub(super) fn fits_in(text: &str, room: usize) -> bool {
 pub(super) struct Fitted(String);
 
 impl Fitted {
-    /// `text` where it fits the room, and `None`, nothing copied, where not.
-    pub(super) fn judged(text: impl AsRef<str> + Into<String>) -> Option<Self> {
-        fits(text.as_ref()).then(|| Self(text.into()))
+    /// `text` where it fits `room`, and `None`, nothing copied, where not.
+    pub(super) fn judged(text: impl AsRef<str> + Into<String>, room: usize) -> Option<Self> {
+        fits(text.as_ref(), room).then(|| Self(text.into()))
     }
 
     /// The text, for the answer's content.

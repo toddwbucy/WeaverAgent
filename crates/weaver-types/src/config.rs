@@ -70,6 +70,13 @@ pub struct AgentConfig {
     /// of the field's absence.
     #[serde(default)]
     pub tool_set: Vec<ToolName>,
+    /// **The most bytes of one tool answer the model is given**, per
+    /// `weaver-types-Spec` section 2: one number for every elected tool.
+    /// Absent, it is the default of [`TOOL_ANSWER_BYTES`], which
+    /// [`AgentConfig::resolved_tool_answer_bytes`] answers. Its range is
+    /// judged at the parse, and naming it with no tool elected refuses.
+    #[serde(default)]
+    pub tool_answer_bytes: Option<u64>,
     /// What this load is for, per `weaver-types-Spec` section 2 and
     /// `weaver-agent-PRD` section 6: absence means serving, the ruled
     /// meaning of the field's absence. Admin resolves the absence at
@@ -114,6 +121,14 @@ pub struct AgentConfig {
     /// parse, and a table where `tool-set` elects neither runner tool refuses.
     #[serde(default)]
     pub runner: Option<RunnerBounds>,
+}
+
+impl AgentConfig {
+    /// The answer bound in force: the declared value, or the default of
+    /// [`TOOL_ANSWER_BYTES`]. Admin carries it on each tool's grant.
+    pub fn resolved_tool_answer_bytes(&self) -> u64 {
+        self.tool_answer_bytes.unwrap_or(TOOL_ANSWER_BYTES.0)
+    }
 }
 
 /// **The turn-context election**, per `weaver-types-Spec` section 2 (#423):
@@ -643,6 +658,13 @@ pub const RUNNER_TOOLS: [&str; 2] = [RUN_PYTHON_TOOL, WRITE_FILE_TOOL];
 /// `tool-set` at the parse.
 pub const REGISTERED_TOOLS: [&str; 3] = [SHELL_TOOL, RUN_PYTHON_TOOL, WRITE_FILE_TOOL];
 
+/// **`tool-answer-bytes`**, per `weaver-types-Spec` section 2, on the
+/// operator's approval of 2026-12-25: its default and its range, both ends
+/// inclusive, as (default, low, high), the order [`runner_bound`] answers in.
+/// The one source the declaration's parse, its resolution and both grants'
+/// parses read.
+pub const TOOL_ANSWER_BYTES: (u64, u64, u64) = (16_384, 1_024, 61_440);
+
 /// **The `[runner]` table's keys**, per `weaver-types-Spec` section 2: each
 /// key's name as the operator spells it, its default and its range, both ends
 /// inclusive (`weaver-gate-runner-contract` section 4). The one source the
@@ -776,7 +798,7 @@ impl RunnerBounds {
 /// `write_file`, and carried on the enter's serving binding and the gate's
 /// raise beside the shell's grant (`weaver-gate-runner-contract` section 9,
 /// `weaver-gate-Spec` section 8.2). Its presence is the operator's election,
-/// and admin authors its nine members: the runner tools `tool-set` elects,
+/// and admin authors its ten members: the runner tools `tool-set` elects,
 /// which the gate refuses any other name by (the operator's approval
 /// of 2026-12-21); the runner's socket in the run directory's
 /// `runner/`; the uid of the account `weaver-<agent>-runner`; the pinned
@@ -784,17 +806,20 @@ impl RunnerBounds {
 /// the capture bound the gate derives its answer bound from; the declared
 /// clock maximum, in seconds, which the harness clocks the runner's calls by
 /// (the operator's approval of 2026-12-24, `weaver-harness-Spec` section 6);
-/// and the declared code and file bounds, in bytes, which the harness states
-/// in the schemas it offers (its section 5). The gate uses neither
-/// `interpreter` nor `tree_sha256`, which are the record's, nor the last
-/// three, which are the harness's. Every member is required: a grant that
-/// lacks one does not parse.
+/// the declared code and file bounds, in bytes, which the harness states
+/// in the schemas it assembles (its section 5); and `answer_bytes`, the most of
+/// one answer the model is given, which the gate cuts to and the harness
+/// states. The gate uses neither `interpreter` nor `tree_sha256`, which are
+/// the record's, nor the clock maximum and the code and file bounds, which
+/// are the harness's. Every member is required: a grant that lacks one does
+/// not parse.
 ///
 /// **Every number is judged at the parse, wherever the grant is read** (the
 /// review of 2026-12-24): each bound within its key's range in
 /// [`RUNNER_BOUNDS`], both ends inclusive - `clock_max_seconds` 1 to 3600,
 /// `capture_bytes` 65536 to 16777216, `code_bytes` 1024 to 4194304 and
-/// `file_bytes` 1024 to 12582912 - and `uid` never 0, root's. So the harness
+/// `file_bytes` 1024 to 12582912 - `answer_bytes` within
+/// [`TOOL_ANSWER_BYTES`], and `uid` never 0, root's. So the harness
 /// and the gate each compute from a number a declaration could carry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
@@ -813,6 +838,8 @@ pub struct RunnerGrant {
     pub code_bytes: u64,
     #[serde(deserialize_with = "granted_file_bytes")]
     pub file_bytes: u64,
+    #[serde(deserialize_with = "granted_answer_bytes")]
+    pub answer_bytes: u64,
 }
 
 /// One of the grant's bounds, refused outside `key`'s range of
@@ -846,6 +873,20 @@ fn granted_code_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::
 
 fn granted_file_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
     granted_bound(d, "file-bytes")
+}
+
+/// A grant's answer bound, the shell's or the runner's, refused outside
+/// [`TOOL_ANSWER_BYTES`], the range the declaration's own check reads.
+fn granted_answer_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    let value = u64::deserialize(d)?;
+    let (_, low, high) = TOOL_ANSWER_BYTES;
+    if (low..=high).contains(&value) {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom(format!(
+            "a tool's grant carries answer-bytes {value}, outside {low} to {high}"
+        )))
+    }
 }
 
 /// The runner's uid, refused where it is root's: admin refuses an account of
@@ -883,12 +924,18 @@ impl RunnerGrant {
 /// its two paths are deployment facts admin authors: the static busybox the
 /// gate grants execute on, and the run directory's `commands/`, which the
 /// gate sets `PATH` to. The gate reads no admin root, so the paths reach it
-/// here or nowhere.
+/// here or nowhere. **`answer_bytes` is the declaration's `tool-answer-bytes`
+/// as admin resolves it**, the number the runner's grant carries too: the
+/// gate cuts the shell's answer to it and the harness states it in the
+/// shell's schema. It is required, and judged at the parse as the runner's
+/// numbers are.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct ShellGrant {
     pub binary: PathBuf,
     pub commands: PathBuf,
+    #[serde(deserialize_with = "granted_answer_bytes")]
+    pub answer_bytes: u64,
 }
 
 /// A config field's name, as the operator spells it, kebab-case.
@@ -945,6 +992,7 @@ pub fn parse(source: &str) -> Result<AgentConfig, ConfigError> {
     check_provided_engine(source)?;
     check_lifecycle_bounds(source)?;
     check_runner_bounds(source)?;
+    check_tool_answer_bytes(source)?;
     check_turn_context(source)?;
     check_base_members(source)?;
     schema::check_state_schema(source)?;
@@ -1075,6 +1123,40 @@ fn check_tool_set(config: &AgentConfig) -> Result<(), ConfigError> {
     if config.runner.is_some() && !runner_elected {
         return Err(ConfigError {
             field: Some(FieldName("runner".to_string())),
+            kind: ConfigErrorKind::BadValue,
+        });
+    }
+    // **`tool-answer-bytes` with no tool elected refuses** the same way: it
+    // bounds an answer nothing can give.
+    if config.tool_answer_bytes.is_some() && config.tool_set.is_empty() {
+        return Err(ConfigError {
+            field: Some(FieldName("tool-answer-bytes".to_string())),
+            kind: ConfigErrorKind::BadValue,
+        });
+    }
+    Ok(())
+}
+
+/// **`tool-answer-bytes` within its range** (`weaver-types-Spec` section 2):
+/// a value that is not an integer, or one outside [`TOOL_ANSWER_BYTES`],
+/// refuses `BadValue` naming the key. Read off the raw table, as the
+/// `[runner]` keys are, so a negative value or a string is named by its key.
+#[cfg(feature = "config")]
+fn check_tool_answer_bytes(source: &str) -> Result<(), ConfigError> {
+    let Ok(table) = source.parse::<toml::Table>() else {
+        return Ok(());
+    };
+    let Some(value) = table.get("tool-answer-bytes") else {
+        return Ok(());
+    };
+    let (_, low, high) = TOOL_ANSWER_BYTES;
+    let within = value
+        .as_integer()
+        .and_then(|n| u64::try_from(n).ok())
+        .is_some_and(|n| (low..=high).contains(&n));
+    if !within {
+        return Err(ConfigError {
+            field: Some(FieldName("tool-answer-bytes".to_string())),
             kind: ConfigErrorKind::BadValue,
         });
     }

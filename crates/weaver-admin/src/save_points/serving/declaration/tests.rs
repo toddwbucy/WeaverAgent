@@ -431,6 +431,30 @@ fn the_runner_table_and_its_policies_survive_the_published_declaration() {
     assert!(rendered.contains("runner = {}"), "{rendered}");
 }
 
+/// **A declared `tool-answer-bytes` survives the published declaration, and a
+/// silent one stays silent** (`weaver-types-Spec` section 2), so a load of the
+/// published copy bounds an answer as the declaration did.
+///
+/// Perturbation: drop the key's arm from `Writer::agent`, and the round trip
+/// loses the declared number.
+#[test]
+fn a_declared_answer_bound_survives_the_published_declaration() {
+    let electing = GOLDEN
+        .replace("tool-set = []", "tool-set = [\"write_file\"]")
+        .replace(
+            "state-management.tools = {}",
+            "state-management.tools.write_file.clock-ms = 1000\n\
+             state-management.tools.write_file.measurement-ref = \"fixture-write\"",
+        );
+    let line = "tool-answer-bytes = 61440\n";
+    let (parsed, rendered) = round_trip(&format!("{line}{electing}"));
+    assert_eq!(parsed.agent().tool_answer_bytes, Some(61_440));
+    assert!(rendered.contains(line), "{rendered}");
+    let (parsed, rendered) = round_trip(&electing);
+    assert_eq!(parsed.agent().tool_answer_bytes, None);
+    assert!(!rendered.contains("tool-answer-bytes"), "{rendered}");
+}
+
 /// **A declared turn-context survives the published declaration** (#423):
 /// each value renders by its declaration spelling and the round trip reads it
 /// back, while a silent declaration stays silent (the absence test above).
