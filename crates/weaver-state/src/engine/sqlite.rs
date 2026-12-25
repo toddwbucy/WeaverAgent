@@ -722,21 +722,21 @@ impl Store for Sqlite {
     }
 
     /// Replace the holdings whole with the image's, **as a commit step**, per
-    /// the operator's rulings of 2026-10-05 and 2026-10-06 on #1: the image
-    /// is judged on a scratch copy, every index in the election's generated
-    /// form is dropped from that copy and the active election's are built in
-    /// their place, so the index set after adoption is exactly this load's,
-    /// each search index of the laid schema is rebuilt from its table's rows
-    /// on that copy, and the finished copy is serialized and swapped into the
-    /// live connection whole, so a failure anywhere before the swap leaves the
-    /// live holdings standing and the swap itself takes an image already
-    /// proven to deserialize. The statement cache is dropped after the swap
-    /// because every cached statement was prepared against the holdings that
-    /// left. **The image is the one `judge_image` passed**: the member judges
-    /// a save point before it commits one, so the commit does not run the
-    /// engine's whole-image check a second time over up to a gibibyte (the
-    /// operator's ruling of 2026-10-08 on #99, N1); an image that is no
-    /// database still refuses here, at the index rebuild.
+    /// the operator's rulings of 2026-10-05 and 2026-10-06 on #1: the image is
+    /// judged on a scratch copy, every index in the election's generated form
+    /// is dropped from that copy and the active election's are built in their
+    /// place, so the index set after adoption is exactly this load's, each
+    /// search index of the laid schema is judged to carry no setting and
+    /// rebuilt from its table's rows on that copy, and the finished copy is
+    /// serialized and swapped into the live connection whole, so a failure
+    /// anywhere before the swap leaves the live holdings standing and the swap
+    /// itself takes an image already proven to deserialize. The statement cache
+    /// is dropped after the swap because every cached statement was prepared
+    /// against the holdings that left. **The image is the one `judge_image`
+    /// passed**: the member judges a save point before it commits one, so the
+    /// commit does not run the engine's whole-image check a second time over up
+    /// to a gibibyte (the operator's ruling of 2026-10-08 on #99, N1); an image
+    /// that is no database still refuses here, at the index rebuild.
     fn adopt(&mut self, image: &[u8], election: &Election) -> Result<(), CustodyFault> {
         let fault =
             |what: &str, e: rusqlite::Error| CustodyFault::SavePoint(format!("{what}: {e}"));
@@ -757,6 +757,15 @@ impl Store for Sqlite {
         // **A search index is rebuilt and never carried** (`weaver-state-Spec`
         // section 3): the engine's check does not hold one to its table's
         // rows, so the index a load stands is built from the rows it stands.
+        // The rebuild leaves the module's settings, so an image that carries
+        // one is refused first, and nothing of it reaches the live holdings.
+        if let Some(name) =
+            laid::search::setting(&scratch, &self.search).map_err(|e| fault("a search index", e))?
+        {
+            return Err(CustodyFault::SavePoint(format!(
+                "a search index: {name}_config holds a setting this member never writes"
+            )));
+        }
         laid::search::rebuild(&scratch, &self.search).map_err(|e| fault("a search index", e))?;
         let finished = scratch
             .serialize(rusqlite::MAIN_DB)

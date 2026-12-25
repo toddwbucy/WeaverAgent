@@ -10,6 +10,7 @@ use std::time::Instant;
 use rusqlite::hooks::AuthAction;
 use weaver_types::write_grammar::Strict;
 
+use super::super::search::rebuild;
 use super::*;
 use crate::store::{Election, ProvenQuery, QUERY_ANSWER_BOUND, QUERY_TIME_BOUND, QueryAnswer};
 
@@ -590,6 +591,36 @@ fn the_time_bound_holds_a_search() {
     assert_eq!(rows(&store, "titles", "common AND words").len(), 5000);
 }
 
+/// **A broad expression meets the bound as any search does**, per
+/// `weaver-state-Spec` section 4: over 5,000 rows, the 26 one-letter prefixes
+/// joined by `OR`, that joined to itself by `AND`, asked with a bound shorter
+/// than its run, answers `interrupted` and no row, and the next ask is
+/// answered. Perturbation: register no progress handler, and it answers its
+/// rows.
+#[test]
+fn a_broad_expression_is_interrupted_at_the_bound() {
+    let store = searched();
+    store
+        .connection
+        .execute_batch(
+            "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5000) \
+             INSERT INTO docs (id, title, body) \
+             SELECT i, 't' || i, 'an axe bend each kind of new stone' FROM n;",
+        )
+        .expect("the rows land");
+    let letters: Vec<String> = ('a'..='z').map(|letter| format!("{letter}*")).collect();
+    let broad = vec![format!("({})", letters.join(" OR ")); 16].join(" AND ");
+    let answer = store
+        .query(
+            "titles",
+            &[("q".to_string(), Strict::Str(broad))],
+            Instant::now() + std::time::Duration::from_millis(5),
+        )
+        .expect("the store answers");
+    assert_eq!(answer, QueryAnswer::Refused("interrupted"));
+    assert_eq!(rows(&store, "titles", "title: t7").len(), 1);
+}
+
 /// **A search index is rebuilt at an adoption and never carried**, per
 /// `weaver-state-Spec` sections 3 and 4. A save point of a store holding a
 /// searched table's rows, adopted by a member standing the same schema,
@@ -671,4 +702,129 @@ fn a_search_index_is_rebuilt_at_an_adoption() {
         expected,
         "the adoption rebuilt the index"
     );
+}
+
+/// **An image whose index carries a setting is refused at the adoption**, per
+/// `weaver-state-Spec` section 3. The member's own image holds `version` alone
+/// in the index's `_config` table, after landings, a delete, an update,
+/// searches and an adoption. One given a stored `rank` answers its searches in
+/// the other order, passes the engine's check with the standing catalog, and
+/// would keep the setting through the module's `rebuild`, so the adoption
+/// refuses it and the live holdings answer as before. Any other row beside
+/// `version` refuses too: another setting, and the word `version` in capitals
+/// or as a blob, which the module reads as the version itself. A `version` the
+/// module also reads, its secure-delete format's, is written over by the
+/// rebuild. Perturbation: leave the judgment out of the adoption, and the
+/// first image adopts with its order turned.
+#[test]
+fn an_image_whose_index_carries_a_setting_is_refused() {
+    let config = |connection: &rusqlite::Connection| -> Vec<(String, i64)> {
+        connection
+            .prepare("SELECT k, v FROM docs_search_config")
+            .expect("prepares")
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .expect("queries")
+            .collect::<Result<_, _>>()
+            .expect("the version alone reads as text and a number")
+    };
+    let version = [("version".to_string(), 4)];
+    let taken = library();
+    taken
+        .connection
+        .execute_batch(
+            "DELETE FROM docs WHERE id = 2; UPDATE docs SET title = 'os.path' WHERE id = 1;",
+        )
+        .expect("the triggers write the index");
+    let ordered = answered_titles(&taken.connection);
+    assert_eq!(ordered, ["pathlib", "os.path"]);
+    assert_eq!(config(&taken.connection), version);
+    let image = taken.image().expect("serializes");
+    let crafted = |sql: &str| -> rusqlite::Connection {
+        let mut altered = rusqlite::Connection::open_in_memory().expect("opens");
+        altered
+            .deserialize_read_exact(rusqlite::MAIN_DB, &image[..], image.len(), false)
+            .expect("deserializes");
+        altered.execute_batch(sql).expect("the image is altered");
+        altered
+    };
+    let bytes = |altered: &rusqlite::Connection| -> Vec<u8> {
+        altered
+            .serialize(rusqlite::MAIN_DB)
+            .expect("serializes")
+            .to_vec()
+    };
+
+    let turned =
+        crafted("INSERT INTO docs_search (docs_search, rank) VALUES ('rank', 'bm25(1.0, -1.0)')");
+    assert_eq!(
+        answered_titles(&turned),
+        ["os.path", "pathlib"],
+        "the stored rank turns the order"
+    );
+    rebuild(&turned, &["docs_search".to_string()]).expect("rebuilds");
+    assert_eq!(
+        answered_titles(&turned),
+        ["os.path", "pathlib"],
+        "and the module's rebuild leaves it"
+    );
+    let mut live = library();
+    let before = rows(&live, "find_docs", "path* OR pattern");
+    for (what, altered) in [
+        ("a stored rank", turned),
+        (
+            "a stored page size",
+            crafted("INSERT INTO docs_search (docs_search, rank) VALUES ('pgsz', 64)"),
+        ),
+        (
+            "the word in capitals",
+            crafted("INSERT INTO docs_search_config VALUES ('VERSION', 4)"),
+        ),
+        (
+            "the word as a blob",
+            crafted("INSERT INTO docs_search_config VALUES (CAST('version' AS BLOB), 4)"),
+        ),
+    ] {
+        let image = bytes(&altered);
+        let facts = live
+            .judge_image(&image, "s-1")
+            .expect("the engine's check passes it");
+        assert_eq!(facts.schema, live.schema().expect("reads"), "{what}");
+        match live.adopt(&image, &Election::default()) {
+            Err(CustodyFault::SavePoint(why)) => {
+                assert!(why.contains("docs_search_config"), "{what}: {why}");
+            }
+            other => panic!("{what}: {other:?}"),
+        }
+        assert_eq!(
+            rows(&live, "find_docs", "path* OR pattern"),
+            before,
+            "{what}: the live holdings stand"
+        );
+    }
+
+    let mut restored = searched();
+    restored
+        .adopt(
+            &bytes(&crafted("UPDATE docs_search_config SET v = 5")),
+            &Election::default(),
+        )
+        .expect("a version the module reads adopts");
+    assert_eq!(config(&restored.connection), version);
+    assert_eq!(answered_titles(&restored.connection), ordered);
+    restored
+        .adopt(&image, &Election::default())
+        .expect("the member's own image adopts");
+    assert_eq!(config(&restored.connection), version);
+    assert_eq!(answered_titles(&restored.connection), ordered);
+}
+
+/// The titles a search for `platform` answers, the better match first.
+fn answered_titles(connection: &rusqlite::Connection) -> Vec<String> {
+    connection
+        .prepare("SELECT title FROM docs_search WHERE docs_search MATCH 'platform' ORDER BY rank")
+        .expect("prepares")
+        .query_map([], |row| row.get(0))
+        .expect("queries")
+        .collect::<Result<_, _>>()
+        .expect("reads")
 }
