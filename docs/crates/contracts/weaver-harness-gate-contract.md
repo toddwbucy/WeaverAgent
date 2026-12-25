@@ -130,14 +130,22 @@ two by the gate, the turn and the fault report, which is the two-initiator
 channel carrying both directions as of the token workflow's gate act. **The
 egress ruling of 2026-08-07 gave the gate a second seam toward the world**, the
 agent-opened socket for registered applications, and no exchange of this seam
-reaches it in this pass: the shell executes inside the gate, the one tool it
-holds as of the tool boundary ruling of 2026-08-18, and the egress socket
-waits on a registered application to address.
+reaches it: the shell executes inside the gate, as of the tool boundary ruling of
+2026-08-18, and the runner, the first registered tool, is reached by the gate alone,
+which dials it once for each call of `run_python` or `write_file`
+(`weaver-gate-runner-contract` section 1). The harness opens the execution exchange
+here as for the shell and never meets the runner.
 
 **Raise the hook.** Opened by the harness, last in the enter fan-out, carrying the
 gate instruction admin supplied in the enter directive, and beside it the shell's grant
-where the declaration elects the shell (#29, `weaver-types-Spec` section 2), both
-uninterpreted by the harness, and from the loop seam's version 6 the access rule the
+where the declaration elects the shell (#29, `weaver-types-Spec` section 2), and the
+runner's grant where it elects `run_python` or `write_file`
+(`weaver-gate-runner-contract`
+section 9), each carried unaltered by the harness, which reads only the shell's presence
+and its `answer_bytes`, and the runner's `tools`, `clock_max_seconds`, `code_bytes`,
+`file_bytes` and `answer_bytes` (`weaver-harness-Spec` sections 5 and 6), and
+from the loop seam's version 6 the
+access rule the
 harness derives (below). The gate resolves the instruction, binds the socket it
 names, builds the shell's confinement where the grant is present (`weaver-gate-Spec`
 section 8.1), and answers ready, or it refuses. **Ready is sent only after the bind has returned,** so the harness's own
@@ -261,6 +269,51 @@ outlive the exchange (measured on 2026-09-21, the ruling of 2026-09-26 on
 agent's account can move itself out of the invocation's reach, and is then
 ended at the run's end, not the invocation's.
 
+**The caller's number is each tool's own, by an interim rule** (the operator's approval
+of 2026-12-24, `weaver-harness-Spec` section 6): 30 s for `sh`; the declared maximum for
+`run_python`, 240 s by default (`weaver-gate-runner-contract` section 4), which the
+runner's grant carries to the harness as `clock_max_seconds`; and 30 s for `write_file`,
+or the declared maximum where that is lower. It stands until
+`state-management-spec-05`'s TOOL-CLOCK gives each tool a declared clock. **The number
+is lowered to what is left of the turn's tool time** where that is less (the operator's
+approval of 2026-12-25): the calls of one turn share the declaration's
+`turn-tool-seconds`, 180 by default (`weaver-harness-Spec` section 6). The gate is told
+the one number and is not told which it is.
+
+**A call is one message, so a call past it is refused.** The execution opens with one
+message of this channel, at most 65,536 bytes (`MAX_ENVELOPE_BYTES`,
+`weaver-organ-channel`), holding the tool's name, its arguments and the clock. The
+arguments are JSON text carried as a JSON string, so the message holds the model's code
+or content escaped twice: a tab or a line end costs 3 bytes, a double quote or a
+backslash 4, any other control character up to 7, and any other byte itself. **Code or
+content past about 60 KB is therefore refused**, and less where it holds many of those
+characters, though the runner's own code and file bounds are larger at their defaults
+(`weaver-gate-runner-contract` section 4). A schema states the smaller of the two to the
+model (`weaver-harness-Spec` section 5). The harness judges the message before it sends
+and closes the call `Refused` in its own word, naming the bound (`weaver-harness-Spec`
+section 6). No exchange opens, the channel takes no fault, and the gate does not exit.
+
+**The gate runs one call at a time, and other dialers wait while it runs.** The gate
+executes a call on the thread that serves its dialers, so a dialer of the gate's socket
+is neither accepted nor answered until the call ends: up to the caller's number plus the
+containment bound, which at the defaults is at most 180 s and 30 more. The harness
+serves one turn at a time, so a second dialer's turn waited on the turn in flight before
+this rule: what a long clock adds is the length of the wait, and that the gate accepts
+no dial during it.
+
+**What the consumer states of its own waits, as of 2026-12-24.** Weaver Web states that
+none of its connectors times out under 240 s, and that a person's turn page answers 202
+after 60 s by default while the turn goes on. These are the consumer's stated behaviour
+and no guarantee of this repository's. **The turn's tool time is set under the shortest
+of those connector waits**, which is for the whole turn: 180 s of tools leaves 60 s for
+the model's own generations. **The last call's ending comes out of the 60.** Its kill
+fires by 180 s and its answer may take the containment bound more, so in the worst case
+the tools take 210 s and leave 30. Where the gate cannot contain a call it may take
+twice the bound, and that turn is lost (section 5). Nothing here bounds the generations,
+so a slow model can still outlast a connector that waits 240 s. An operator who raises
+`turn-tool-seconds` weighs it against the consumer's waits, and one who wants a program
+to run past it raises `clock-max-seconds` as well.
+
 **Cancel the execution, on the operator's ruling of 2026-09-22.** Sent by
 the harness inside an open execution exchange, at the continue position the
 channel has carried unused until this act, and carrying nothing beyond its
@@ -310,16 +363,29 @@ being who speaks in the return:
   the shell, a nonzero exit status is a result and not an error: the exit is
   the shell's answer, accounted in content.
 - **Refused.** Nothing ran, and the refuser speaks in its own voice. On this seam that
-  is the gate. The harness speaks a `Refused` of its own, outside this seam, for a call
-  naming a tool the enter did not grant, which opens no exchange (#29,
+  is the gate, and for the runner's two tools the runner as well: the runner's own
+  `refused` words (`weaver-gate-runner-contract` section 3) cross through the gate as
+  it received them, as its `errored` words do. The harness speaks a `Refused` of its
+  own, outside this seam, for a call
+  naming a tool the enter did not grant, one too large for one message, or one asked
+  with the turn's tool time used up, each of which opens no exchange (#29,
   `weaver-harness-Spec` section 6), and the record tells the two apart by the event's
-  subsystem. The gate's: a name it does not hold, or the shell where the raise carried no grant for it (#29) - never
+  subsystem. The gate's: a name it does not hold, or the shell where the raise carried
+  no grant for it (#29), or `run_python` or `write_file` where it carried no runner
+  grant - never
   a nearest match, the registry discipline of the family table applied one organ
   over - malformed arguments, or a clock beyond the declared maximum. No side effect exists and a corrected call is
   safe to re-ask.
 - **Errored.** The invocation machinery failed - the fork, a pipe, the
   supervisor - and the account's speaker is the infrastructure, never the
-  tool.
+  tool. **For the runner's two tools the gate has three words of its own**
+  (`weaver-gate-runner-contract` section 7): `runner_unreachable`, no socket stood or
+  the connect was refused, and nothing ran; `runner_untrusted`, the peer was not the
+  runner's uid, and nothing was sent; and `runner_lost`, the runner was lost and the
+  gate killed everything the call started before it answered. **`runner_lost` is the
+  one `Errored` whose outcome is indeterminate**: the program may have run part way or
+  the write may have landed, so the call is never re-run automatically. The runner's
+  own `errored` words cross as the gate received them.
   **An execution the gate cannot contain gets none of these answers** (#111,
   Codex on #161): where the gate cannot end every process still in the
   invocation's containment, it exits with the execution unanswered, so the
@@ -337,6 +403,46 @@ being who speaks in the return:
   the record holding the answer cannot otherwise tell a tool that ran out of
   time from one the operator stopped or one the unload ended and owes a re-run, the
   three being alike in every other field.
+
+**The model is given at most `tool-answer-bytes` of one answer, and the gate cuts to
+it** (the operator's approval of 2026-12-25). The number is the declaration's, 16,384
+where it is silent and 1,024 to 61,440 where it names one (`weaver-types-Spec` section
+2), and each tool's grant carries it. **It bounds every answer of every tool**, a
+refusal, an error and a kill among them, and this is how it is counted:
+
+- **What is counted is the answer as the JSON string it crosses as**: the text with its
+  escapes, and its two quotes. No character is spelled in fewer bytes than it holds, so
+  the model reads at most the number, and fewer where the text holds many quotes,
+  backslashes or line ends. The same spelling is what bounds a value a loop writes to
+  state.
+- **The harness's own words are inside it.** The harness gives the model a `Result`'s
+  text as it crossed, and sets a phrase of its own before a `Refused`, an `Errored` and
+  a `Killed`'s partial (`weaver-harness-Spec` section 6). The gate leaves 100 bytes for
+  the phrase in those three, `TOOL_ANSWER_LEAD` in the floor, which the harness's suite
+  holds to the words.
+- **What either party says in its own voice fits the least number, 1,024**, whatever is
+  declared. A refusal quotes at most 256 bytes of the call. The gate's own text that
+  would still pass, a quote of many escaped characters, keeps its start and ends
+  `... [cut: N bytes dropped]`. The harness's own refusals and kills never cross this
+  seam and are not cut: each is at most 1,024 bytes as counted here, a refused name
+  quoted in fewer bytes where its spelling is long.
+
+**The gate keeps the start of stdout and the end of stderr and says what it dropped**,
+the shell's answer by a marked line (`weaver-gate-Spec` section 8) and the runner's by
+its `_dropped` counts, with `stderr_dropped_before` beside them where the gate cut
+stderr's start (its section 8.2, `weaver-gate-runner-contract` section 3). An answer
+that fits crosses uncut. **This is the one cut**: the harness shortens nothing, so the
+record and the model hold the same answer. **An answer's size is never a channel
+fault**: the number's top is inside the one envelope of at most 65,536 bytes an answer
+crosses in, so the harness reads every answer the gate sends, and a gate that exits with
+an execution unanswered has met one of section 5's failures, never an output too long.
+
+**The runner's calls keep this section's one clock.** The call's deadline is the
+caller's number plus the containment bound, the sum above: the runner's own kill takes
+at most 15 seconds of the bound, the gate waits for the answer until 20 seconds past the
+clock, and its kill at a loss takes at most 10 more (`weaver-gate-runner-contract`
+section 5). A gate that cannot contain the loss exits by the deadline, and the harness's
+close falls within twice the bound, as for the shell. The completion rule is unchanged.
 
 All four are content rather than channel faults, per the layer split every
 seam of this program runs, because each is a fact the model must learn: a
@@ -411,8 +517,10 @@ exchange payload change is a supplies change by construction, and a Spec writer 
 this list.
 
 **The harness supplies** the gate instruction it was handed in the enter directive and
-the shell's grant beside it where one was handed, the directives to quiesce and to lower, and, per call, the tool execution's name, arguments
-as the family parse recovered them, and the caller's clock, uninterpreted,
+the shell's grant and the runner's beside it where each was handed, the directives to
+quiesce and to lower, and, per call, the tool execution's name, arguments
+as the family parse recovered them, uninterpreted, and the caller's clock, the tool's
+own (section 2),
 opened serially in emission order, and at most one cancel or interrupt per
 execution while its exchange stands open from the harness's side.
 
@@ -425,8 +533,9 @@ with exactly one answer or by that same exit and closure, and that a cancel arri
 the answer changes nothing. **What the turn can rely on is a closed execution either
 way**: the harness's grant construction site fires exactly once per opened call, from
 the gate's answer or from the harness's own `Killed { by: fault }`, and a call never
-dangles. A call the harness opens no exchange for, one asked after the leave or one
-naming a tool the enter did not grant (#29), closes in the harness's own word, never
+dangles. A call the harness opens no exchange for, one asked after the leave, one
+naming a tool the enter did not grant (#29) or one too large for one message (section
+2), closes in the harness's own word, never
 crossing this seam.
 
 **The harness guarantees** that the instruction it sends is the instruction admin
@@ -547,7 +656,9 @@ holds no handle to the record. It dials no interior socket and
 holds no channel to `weaver-admin` or the SPU. **It holds the two seams the
 instruction names and no third**, a count the egress ruling of 2026-08-07 raised from
 one, and which end binds the agent-opened seam is that seam's own contract's to say,
-per `weaver-gate-PRD` section 2. What this prohibition still forbids is a surface the
+per `weaver-gate-PRD` section 2: the runner binds and this crate dials
+(`weaver-gate-runner-contract` section 1). What this prohibition still forbids is a
+surface the
 gate opens on its own judgment. It retains nothing about a turn after the response
 returns.
 
@@ -600,13 +711,13 @@ that owing.
 **Drawn from `weaver-traits`:** nothing, as of the tool boundary ruling of
 2026-08-18. The act of 2026-08-17 drew `tool-trait` here on the reading that
 the trait was the gate's executor surface, and the ruling retires that
-reading: the gate holds one tool, the shell, its own verb dispatched with no
-table, and `weaver-traits-Spec` section 5's constituency sentence already
-confined the trait to the elected outward corner - the registered service the
-egress seam awaits - which no exchange of this seam reaches. The trait stays
-chartered where it is for the corner it constitutes, and this clause draws it
-again on the day that corner's exchange arrives here or on the egress seam's
-own contract.
+reading: the gate holds the shell, its own verb dispatched with no table, and
+dials the runner's two tools by their own contract, `weaver-gate-runner-contract`,
+whose vocabulary is its own JSON lines and draws no trait. `weaver-traits-Spec`
+section 5's constituency sentence confined the trait to the elected outward corner,
+the registered service on the egress seam, which no exchange of this seam reaches. The
+trait stays chartered where it is for the corner it constitutes, and this clause draws
+it again on the day a registered tool's contract draws it.
 
 ```graph
 edge: draws

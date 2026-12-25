@@ -114,7 +114,7 @@ anchors were refreshed after formatting; all thirteen final probes executed.
 
 The durable deposit contains the published source, source/input hashes, logs,
 recipes and review notes, including the original local gate and mutation logs:
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/stopped-release-admission-285ab7fb/.
+store/weaver-testing/state-management-146-olympus-2026-10-22/stopped-release-admission-285ab7fb/.
 These are author checks, not a Planner grade, complete lifecycle circuit or production
 qualification.
 

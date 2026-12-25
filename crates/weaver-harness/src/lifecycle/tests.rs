@@ -323,6 +323,7 @@ fn entered_run_on(
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
             }))),
         )
         .expect("load");
@@ -368,6 +369,7 @@ fn entered_run_on(
             }),
             gate: None,
             tools: None,
+            runner: None,
             leave_anchor: None,
             lower_anchor: None,
             gate_contained: None,
@@ -594,6 +596,8 @@ fn the_declared_election_reaches_the_tee() {
                 },
             },
             shell: None,
+            runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -730,6 +734,8 @@ fn serving_binding() -> weaver_types::EnterBinding {
             },
         },
         shell: None,
+        runner: None,
+        turn_tool_seconds: 180,
     }
 }
 
@@ -1238,7 +1244,7 @@ fn a_line_to_a_run_holding_no_loop_is_refused_before_the_seat() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (mut harness, _dir) = harness_entered(run);
@@ -1378,7 +1384,7 @@ fn gate_reading_the_runner(
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     std::thread::spawn(move || {
@@ -1470,6 +1476,8 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
                 },
             },
             shell: None,
+            runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -1658,6 +1666,8 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
                     },
                 },
                 shell: None,
+                runner: None,
+                turn_tool_seconds: 180,
             },
             state_store: weaver_types::StateStore::default(),
             declaration: String::new(),
@@ -1812,6 +1822,8 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
                 },
             },
             shell: None,
+            runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -2042,6 +2054,8 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
                 },
             },
             shell: None,
+            runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -2327,6 +2341,8 @@ fn enter_against_a_member_filtering(
                     },
                 },
                 shell: None,
+                runner: None,
+                turn_tool_seconds: 180,
             }
         },
         state_store: weaver_types::StateStore::default(),
@@ -2467,7 +2483,7 @@ fn enter_against_a_member_filtering(
                         channel: gate_near,
                         pid: nix::unistd::Pid::from_raw(gate_child.id() as i32),
                         last_word: crate::spawn::LastWord::quiet(),
-                        shell_granted: true,
+                        granted: crate::tools::GrantedTools::of(true, None),
                     });
                     let gate_order = order.clone();
                     let queue_frame = matches!(mode, LeaveMode::QueuedFrame);
@@ -3722,6 +3738,8 @@ fn an_enter_with_no_member_seats_no_prefix() {
                 },
             },
             shell: None,
+            runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -3836,6 +3854,10 @@ fn the_declared_elections_reach_the_load_record() {
                     },
                 },
                 shell: None,
+                // The runner's grant rides the elected half, so the load's
+                // `runner` is watched present and absent.
+                runner: elected.then(runner_grant),
+                turn_tool_seconds: 180,
             },
             state_store: weaver_types::StateStore::default(),
             declaration: String::new(),
@@ -3927,6 +3949,27 @@ fn the_declared_elections_reach_the_load_record() {
             assert!(
                 load["payload"].get("field").is_none(),
                 "and an unelected field is an absence rather than a null"
+            );
+        }
+        // **The runner's interpreter and tree are the grant's**
+        // (`weaver-trace-Spec` section 3, on the operator's approval of
+        // 2026-12-21), and with no grant the member is absent, never null.
+        // Perturbation: author `runner` as `None`, write it without a grant,
+        // or copy another field, and a row fails.
+        if elected {
+            assert_eq!(
+                load["payload"]["runner"],
+                serde_json::json!({
+                    "interpreter": "/nonexistent/python3",
+                    "tree_sha256": "ab".repeat(32),
+                }),
+                "the load names the grant's interpreter and tree"
+            );
+        } else {
+            assert!(
+                load["payload"].get("runner").is_none(),
+                "and with no grant the member is absent: {}",
+                load["payload"]
             );
         }
         let _ = std::fs::remove_dir_all(&dir);
@@ -4169,6 +4212,8 @@ fn the_turn_rehearses_on_the_device() {
                 },
             },
             shell: None,
+            runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -4208,7 +4253,7 @@ fn the_turn_rehearses_on_the_device() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     harness.state = ChannelState::Entered(Box::new(run));
 
@@ -4665,7 +4710,7 @@ fn a_gate_a_leave_lowered_stands_the_run_in_s9() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let stand_in = std::thread::spawn(move || {
@@ -4754,7 +4799,7 @@ fn a_graceful_leave_with_a_dead_spu_or_gate_starts_forced() {
                 channel,
                 pid: nix::unistd::Pid::from_raw(i32::MAX),
                 last_word: crate::spawn::LastWord::quiet(),
-                shell_granted: true,
+                granted: crate::tools::GrantedTools::of(true, None),
             });
             let gate_peer = gate_peer.into_channel();
             std::thread::spawn(move || {
@@ -4829,7 +4874,7 @@ fn the_lower_reads_the_channel_promptly_and_meets_gate_stopped_inside_the_bound(
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let stand_in = std::thread::spawn(move || {
@@ -4895,7 +4940,7 @@ fn a_lower_unanswered_inside_the_bound_closes_and_reaps_the_gate() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (closed_tx, closed_rx) = std::sync::mpsc::channel();
@@ -5189,7 +5234,7 @@ fn a_leave_against_late_stand_ins(
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     std::thread::spawn(move || {
@@ -5658,12 +5703,16 @@ fn unload_is_terminal_under_recorder_pressure() {
 }
 
 /// **An SPU that never answers its `Release` reads `Unconfirmed` at the
-/// shared deadline** (Review Focus 5), and the leave returns by it.
+/// shared deadline** (Review Focus 5), and the leave returns by it. **The
+/// writer is held** (`stalled_writer`), so the spent deadline refuses the
+/// `Left` (I2) whatever the scheduling, as in the test below, and `unload` is
+/// read from the record's structure, which holds it unwritten.
 /// Perturbation: wait on the release unbounded, and the leave never
 /// returns.
 #[test]
 fn a_spu_that_never_answers_release_reads_unconfirmed() {
     let (mut run, _spare, _sink) = entered_run(None);
+    let reader = stalled_writer(&mut run, 32, 8_192);
     let (spu_lifecycle, spu_far) = OrganChannel::pair().expect("pair");
     run.spu.as_mut().expect("the arm").lifecycle = spu_lifecycle;
     // Held open and never answered.
@@ -5687,6 +5736,7 @@ fn a_spu_that_never_answers_release_reads_unconfirmed() {
         unload["payload"]["release"]["spu"], "unconfirmed",
         "{unload}"
     );
+    let _ = record_then_drop(run, reader);
 }
 
 /// **An organ that never exits is killed, then reaped, at the shared
@@ -5982,7 +6032,7 @@ fn dialed_a_join_during_the_drain_turns_the_leave_forced() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     std::thread::spawn(move || {
@@ -6204,7 +6254,7 @@ fn dialed_a_join_while_the_gate_floods_is_heard() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = std::sync::Arc::new(gate_peer.into_channel());
     let reader = gate_peer.clone();
@@ -6422,7 +6472,7 @@ fn a_gate_that_never_exits_is_killed_at_the_lower_bound() {
         channel,
         pid,
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     std::thread::spawn(move || {
@@ -6598,7 +6648,7 @@ fn a_leave_whose_gate_dies(
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     if matches!(death, GateDeath::BeforeTheDrain) {
@@ -6787,7 +6837,7 @@ fn a_turn_whose_gate_dies(
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     gate_peer
@@ -6910,7 +6960,7 @@ fn a_rollback_is_written_forced_whatever_the_wire_says() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     std::thread::spawn(move || {
@@ -7038,7 +7088,7 @@ fn a_turn_refused_with_the_spu_alive_and_a_leave_held_stays_graceful() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     gate_peer
@@ -7127,7 +7177,7 @@ fn a_gate_flooding_frames_cannot_hold_the_drain_past_its_bound() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = std::sync::Arc::new(gate_peer.into_channel());
     let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -7183,7 +7233,7 @@ fn the_lower_reads_past_a_stale_answer_to_its_own_gate_stopped() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     // The drain's quiesce was exchange 1; its answer is still queued.
     run.gate_ordinal = 1;
@@ -7301,7 +7351,7 @@ fn the_gate_dying_at_rest_authors_a_fault_and_serves_on() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let (mut harness, _dir) = harness_entered(run);
     harness.organ_died(OrganDeath::Gate).expect("serves on");
@@ -7363,7 +7413,7 @@ fn the_serve_loop_serves_on_past_an_organs_death_at_rest() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let (decode, decode_far) = DecodeChannel::pair().expect("decode pair");
     if let Some(spu) = run.spu.as_mut() {
@@ -7413,7 +7463,7 @@ fn a_request_after_the_spu_died_is_refused_no_model_is_resident() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (mut harness, _dir) = harness_entered(run);
@@ -7461,7 +7511,7 @@ fn a_request_to_a_run_whose_enter_was_refused_is_refused() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (mut harness, _dir) = harness_entered(run);
@@ -7655,16 +7705,20 @@ fn no_seat_is_granted_while_a_turn_is_in_flight() {
     );
 }
 
-/// **The enter's grant reaches the raise uninterpreted, and the run's flag
-/// is its presence** (#29, `weaver-harness-Spec` sections 1 and 5): a serving
-/// binding with a grant raises carrying it and grants the shell, one without
-/// raises carrying none and grants nothing, and a diagnostic binding raises
-/// no gate.
+/// **The enter's grants reach the raise unaltered, and the run keeps the
+/// tools they elect** (#29, `weaver-harness-Spec` sections 1, 3 and 5): the
+/// raise carries the shell's grant and the runner's exactly as the enter
+/// carried them, and what the run keeps is the shell where its grant is
+/// present and each runner tool the runner's grant names in `tools`, no
+/// other. A diagnostic binding raises no gate, and neither does a `Seeding`
+/// one, so neither elects a tool.
 ///
-/// Perturbation: raise with `shell: None`, or set the flag `true` always, and
-/// one case fails.
+/// Perturbations: raise with `shell: None` or `runner: None`, and the raise's
+/// assertion fails; keep the shell always, or drop the runner's grant from
+/// what the run keeps, or keep both runner tools wherever a runner's grant is
+/// present, and the elected names of one case fail.
 #[test]
-fn the_enters_grant_reaches_the_raise_and_sets_the_flag() {
+fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
     let instruction = weaver_types::GateInstruction {
         access_rule: weaver_types::AccessRule {
             allowed_uids: Default::default(),
@@ -7675,12 +7729,45 @@ fn the_enters_grant_reaches_the_raise_and_sets_the_flag() {
     let grant = weaver_types::ShellGrant {
         binary: "/usr/local/libexec/weaver/busybox".into(),
         commands: "/run/weaver.run/a/commands".into(),
+        answer_bytes: 16_384,
+    };
+    let runner_grant = |tools: &[&str]| weaver_types::RunnerGrant {
+        tools: tools
+            .iter()
+            .map(|name| weaver_types::ToolName((*name).to_string()))
+            .collect(),
+        socket: "/run/weaver.run/a/runner/runner.sock".into(),
+        uid: 61234,
+        interpreter: "/opt/weaver/python/bin/python3".into(),
+        tree_sha256: "a".repeat(64),
+        capture_bytes: 1_048_576,
+        clock_max_seconds: 240,
+        code_bytes: 1_048_576,
+        file_bytes: 8_388_608,
+        answer_bytes: 16_384,
     };
     let socket = PathBuf::from("/run/weaver.run/a/gate.sock");
-    for shell in [Some(grant.clone()), None] {
+    for (shell, runner, elected) in [
+        (Some(grant.clone()), None, &["sh"][..]),
+        (None, None, &[]),
+        (None, Some(runner_grant(&["run_python"])), &["run_python"]),
+        (None, Some(runner_grant(&["write_file"])), &["write_file"]),
+        (
+            Some(grant.clone()),
+            Some(runner_grant(&["run_python"])),
+            &["sh", "run_python"],
+        ),
+        (
+            Some(grant.clone()),
+            Some(runner_grant(&["write_file", "run_python"])),
+            &["sh", "run_python", "write_file"],
+        ),
+    ] {
         let binding = weaver_types::EnterBinding::Serving {
             gate_instruction: instruction.clone(),
             shell: shell.clone(),
+            runner: runner.clone(),
+            turn_tool_seconds: 90,
         };
         let (raise, granted) = gate_raise(&binding, socket.clone()).expect("serving raises");
         assert_eq!(
@@ -7689,31 +7776,92 @@ fn the_enters_grant_reaches_the_raise_and_sets_the_flag() {
                 instruction: instruction.clone(),
                 socket: socket.clone(),
                 shell: shell.clone(),
+                runner: runner.clone(),
             },
-            "the grant crosses as the enter carried it"
+            "the grants cross as the enter carried them"
         );
-        assert_eq!(granted, shell.is_some(), "the flag is the grant's presence");
+        assert_eq!(
+            granted.elected(),
+            elected,
+            "the run keeps the tools the grants elect"
+        );
+        assert_eq!(
+            granted,
+            crate::tools::GrantedTools::granted_by(shell.as_ref(), runner.as_ref(), 90),
+            "and the turn's tool time as the binding carries it"
+        );
     }
-    assert!(gate_raise(&weaver_types::EnterBinding::Diagnostic, socket).is_none());
+    assert!(gate_raise(&weaver_types::EnterBinding::Diagnostic, socket.clone()).is_none());
+    let seeding = weaver_types::EnterBinding::Seeding {
+        prompt: Some("a prompt".into()),
+        entries: None,
+    };
+    assert!(gate_raise(&seeding, socket).is_none());
 }
 
 /// **The seat's prompt offers the elected schemas alone** (#29,
-/// `weaver-harness-Spec` section 5): the shell's schema where the run's gate
-/// carries the grant, and none where the gate carries none or no gate stands.
-/// The schema names `sh`, describes ash, and takes one `command`.
+/// `weaver-harness-Spec` section 5): one schema per tool the run's gate
+/// carries the grant of, in the registered tools' order, and none where the
+/// gate carries none or no gate stands. The shell's names `sh`, describes ash
+/// and takes one `command`; `run_python`'s takes one `code`; and
+/// `write_file`'s takes `path` and `content`: every argument a string, every
+/// one required, none other named.
 ///
-/// Perturbation: let `offered_schemas` ignore the grant and the ungranted
-/// cases carry the schema.
+/// Perturbations: let `offered_schemas` ignore the grant, and the ungranted
+/// cases carry a schema; offer both runner schemas wherever a runner's grant
+/// is present, and the one-tool cases carry two; offer the shell's alone, and
+/// the runner's cases carry none.
 #[test]
-fn the_seat_offers_the_shell_schema_only_where_granted() {
-    for granted in [None, Some(false), Some(true)] {
+fn the_seat_offers_the_elected_schemas_alone() {
+    let runner = |tools: &[&str]| {
+        let mut grant = runner_grant();
+        grant.tools = tools
+            .iter()
+            .map(|name| weaver_types::ToolName((*name).to_string()))
+            .collect();
+        grant
+    };
+    let cases: [(Option<crate::tools::GrantedTools>, &[&str]); 7] = [
+        (None, &[]),
+        (Some(crate::tools::GrantedTools::default()), &[]),
+        (Some(crate::tools::GrantedTools::of(true, None)), &["sh"]),
+        (
+            Some(crate::tools::GrantedTools::of(
+                false,
+                Some(&runner(&["run_python"])),
+            )),
+            &["run_python"],
+        ),
+        (
+            Some(crate::tools::GrantedTools::of(
+                false,
+                Some(&runner(&["write_file"])),
+            )),
+            &["write_file"],
+        ),
+        (
+            Some(crate::tools::GrantedTools::of(
+                false,
+                Some(&runner(&["write_file", "run_python"])),
+            )),
+            &["run_python", "write_file"],
+        ),
+        (
+            Some(crate::tools::GrantedTools::of(
+                true,
+                Some(&runner(&["run_python", "write_file"])),
+            )),
+            &["sh", "run_python", "write_file"],
+        ),
+    ];
+    for (granted, offered) in cases {
         let (mut run, _spare, _path) = entered_run(None);
         let (channel, _gate_peer) = OrganChannel::pair().expect("pair");
-        run.gate = granted.map(|shell_granted| GateChannel {
+        run.gate = granted.map(|granted| GateChannel {
             channel,
             pid: nix::unistd::Pid::from_raw(i32::MAX),
             last_word: crate::spawn::LastWord::quiet(),
-            shell_granted,
+            granted,
         });
         let (coordination, _coordination_dir) = test_listener();
         let mut harness = Harness {
@@ -7729,27 +7877,43 @@ fn the_seat_offers_the_shell_schema_only_where_granted() {
             composer: Some(weaver_trace::LoopIdentity::compiled("test")),
         };
         let seat = harness.grant_seat().expect("an idle run grants the seat");
-        let schemas = &seat.assembled().expect("the seat's prompt").tool_schemas;
-        if granted == Some(true) {
-            assert_eq!(schemas.len(), 1, "the shell's schema alone");
-            let schema: serde_json::Value =
-                serde_json::from_str(&schemas[0]).expect("the schema is JSON");
-            assert_eq!(schema["name"], "sh");
-            assert!(
-                schema["description"]
-                    .as_str()
-                    .unwrap()
-                    .contains("busybox ash")
-            );
+        let schemas: Vec<serde_json::Value> = seat
+            .assembled()
+            .expect("the seat's prompt")
+            .tool_schemas
+            .iter()
+            .map(|schema| serde_json::from_str(schema).expect("the schema is JSON"))
+            .collect();
+        let names: Vec<&str> = schemas
+            .iter()
+            .map(|schema| schema["name"].as_str().expect("a name"))
+            .collect();
+        assert_eq!(names, offered, "{granted:?}: the elected schemas alone");
+        for schema in &schemas {
+            let arguments: &[&str] = match schema["name"].as_str().unwrap() {
+                "sh" => {
+                    assert!(
+                        schema["description"]
+                            .as_str()
+                            .unwrap()
+                            .contains("busybox ash")
+                    );
+                    &["command"]
+                }
+                "run_python" => &["code"],
+                _ => &["path", "content"],
+            };
             assert_eq!(
                 schema["parameters"]["required"],
-                serde_json::json!(["command"])
+                serde_json::json!(arguments)
             );
-        } else {
-            assert!(
-                schemas.is_empty(),
-                "{granted:?}: no tool offered: {schemas:?}"
-            );
+            let properties = schema["parameters"]["properties"]
+                .as_object()
+                .expect("the arguments");
+            assert_eq!(properties.len(), arguments.len(), "{properties:?}");
+            for argument in arguments {
+                assert_eq!(properties[*argument]["type"], "string", "{argument}");
+            }
         }
     }
 }
@@ -7914,7 +8078,7 @@ fn an_idle_gate_report_authors_without_a_turn_or_answer() {
             channel: gate,
             pid: nix::unistd::Pid::from_raw(1),
             last_word: crate::spawn::LastWord::quiet(),
-            shell_granted: true,
+            granted: crate::tools::GrantedTools::of(true, None),
         });
         let gate_peer = gate_peer.into_channel();
         let (coordination, _coordination_dir) = test_listener();
@@ -8060,7 +8224,7 @@ fn a_graceful_leave_heard_mid_turn_is_carried_out_after_the_turn() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let decode_peer = std::thread::spawn(move || {
@@ -8215,7 +8379,7 @@ fn a_turn_that_errors_with_a_leave_held_still_answers_left() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     // The SPU reads the append, lets the leave be heard, then dies.
@@ -8345,7 +8509,7 @@ fn a_gate_dying_during_a_call_with_a_leave_held_forces_the_leave() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     // The SPU asks one tool call and stays standing.
@@ -8476,7 +8640,7 @@ fn the_spu_dying_mid_turn_fails_the_turn_and_the_run_stands() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let decode_peer = std::thread::spawn(move || {
@@ -8562,7 +8726,7 @@ fn a_lost_channel_with_no_hang_up_ends_service_and_tears_nothing_down() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     // The SPU lets the leave be heard, then answers what does not decode,
@@ -8680,7 +8844,7 @@ fn an_organ_death_met_with_the_record_broken_ends_service() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     gate_peer
@@ -8747,7 +8911,7 @@ fn a_gate_dying_at_rest_with_the_record_broken_ends_service() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let (mut harness, _dir) = harness_entered(run);
     let served = harness.serve_gate_wake(&mut None);
@@ -8785,7 +8949,7 @@ fn a_frame_grants_the_seat_and_is_answered() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
 
@@ -8937,7 +9101,7 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (coordination, _coordination_dir) = test_listener();
@@ -9083,7 +9247,7 @@ fn a_system_line_from_every_dialer_refuses_and_the_channel_stands() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (coordination, _coordination_dir) = test_listener();
@@ -9200,7 +9364,7 @@ fn the_turn_key_stands_while_a_turn_runs() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
 
@@ -9472,7 +9636,7 @@ fn a_gate_fault_at_rest_with_the_record_broken_ends_service() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     gate_peer
@@ -9510,7 +9674,7 @@ fn a_dialer_is_not_answered_over_a_latched_record() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     gate_peer
@@ -9690,7 +9854,7 @@ fn a_held_frame_is_not_served_over_a_latched_record() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     run.held_frames.push_back(OrganEnvelope {
         exchange: ExchangeId {
@@ -9764,7 +9928,7 @@ fn a_gate_report_that_will_not_render_ends_service() {
         channel,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let report = weaver_types::FaultReport {
@@ -9813,6 +9977,23 @@ fn no_seat_is_granted_over_a_latched_record() {
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
 fn containment_a_gate_dying_with_a_call_open_leaves_tools_empty() {
+    gate_dies_with_a_call_open("gate-death", false);
+}
+
+/// **With the runner granted, the same death kills `runner/` beside `tools/`
+/// and ends service** (`weaver-harness-Spec` section 2.2; `weaver-admin-Spec`
+/// 6.1, the worker's kill and wait reach the runner): a request standing in
+/// a scratch `runner/` is ended, the account names both outcomes, `tools/`
+/// then `runner/`, and the run does not serve on. Perturbation: hand the
+/// engine no runner, and the request outlives the call and the run serves
+/// on.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_gate_dying_with_a_call_open_kills_the_runner_and_ends_service() {
+    gate_dies_with_a_call_open("gate-death-runner", true);
+}
+
+fn gate_dies_with_a_call_open(tag: &str, granted: bool) {
     use std::os::fd::AsRawFd;
 
     use nix::sys::socket::{
@@ -9820,10 +10001,17 @@ fn containment_a_gate_dying_with_a_call_open_leaves_tools_empty() {
         socketpair,
     };
 
-    let layout = crate::tools_cgroup::tests::ScratchLayout::new("gate-death");
+    let layout = crate::tools_cgroup::tests::ScratchLayout::new(tag);
     let (mut run, _spare, sink_path) = entered_run(None);
     run.tools =
         Some(crate::tools_cgroup::ToolsCgroup::open_beside_run(&layout.run).expect("tools/ opens"));
+    let mut request = granted.then(|| {
+        run.runner = Some(
+            crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run)
+                .expect("runner/ opens"),
+        );
+        crate::tools_cgroup::tests::escaper_in(&layout.leaf("runner"))
+    });
     let (near, far) = socketpair(
         AddressFamily::Unix,
         SockType::SeqPacket,
@@ -9837,7 +10025,7 @@ fn containment_a_gate_dying_with_a_call_open_leaves_tools_empty() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     // The SPU asks one tool call, then answers whatever follows plainly.
@@ -9903,13 +10091,25 @@ fn containment_a_gate_dying_with_a_call_open_leaves_tools_empty() {
     let mut verb_slot = Some(verb_end);
     let served = harness.serve_gate_wake(&mut verb_slot);
     let mut command = gate_stand_in.join().expect("the gate stand-in");
-    assert!(served.is_ok(), "the run serves on: {served:?}");
+    assert_eq!(
+        served.is_ok(),
+        !granted,
+        "the run serves on only with no runner granted: {served:?}"
+    );
     let tools = crate::tools_cgroup::ToolsCgroup::open_beside_run(&layout.run).unwrap();
     assert_eq!(tools.populated(), Some(false), "tools/ is empty");
     assert!(
         command.try_wait().unwrap().is_some(),
         "the command is ended"
     );
+    if let Some(request) = request.as_mut() {
+        let runner = crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run).unwrap();
+        assert_eq!(runner.populated(), Some(false), "runner/ is empty");
+        assert!(
+            request.try_wait().unwrap().is_some(),
+            "the request is ended"
+        );
+    }
     drop(harness);
     drop(decode_peer.join());
     let events: Vec<serde_json::Value> = crate::scratch::read_sink(&sink_path)
@@ -9922,11 +10122,21 @@ fn containment_a_gate_dying_with_a_call_open_leaves_tools_empty() {
         .find(|e| e["kind"] == "fault" && e["payload"]["account"]["organ"] == "gate")
         .unwrap_or_else(|| panic!("the gate's death: {events:?}"));
     assert_eq!(
-        death["payload"]["account"]["containment"], "tools/ killed and emptied",
+        death["payload"]["account"]["containment"],
+        if granted {
+            "tools/ killed and emptied; runner/ killed and emptied"
+        } else {
+            "tools/ killed and emptied"
+        },
         "{death}"
     );
     assert_eq!(
-        death["payload"]["account"]["call"], "closed killed by the fault once tools/ was contained",
+        death["payload"]["account"]["call"],
+        if granted {
+            "closed killed by the fault once tools/ and runner/ were contained"
+        } else {
+            "closed killed by the fault once tools/ was contained"
+        },
         "{death}"
     );
 }
@@ -9939,17 +10149,33 @@ fn containment_a_gate_dying_with_a_call_open_leaves_tools_empty() {
 /// from the gate's fork, and 4 is missing.
 #[test]
 fn the_gate_is_forked_with_its_end_at_3_and_tools_at_4() {
+    gate_walk(false);
+}
+
+/// **Where the runner is granted, the handle on `runner/` follows at 5**
+/// (`weaver-harness-Spec` section 2.2): the same walk lists 0 to 5, 4 the
+/// handle on `tools/` and 5 the one on `runner/`, and with no runner the
+/// walk above stops at 4. Perturbation: drop the runner's handle from the
+/// fork, and 5 is missing; swap the two, and 4 names `runner/`.
+#[test]
+fn the_gate_is_forked_with_runner_at_5_where_granted() {
+    gate_walk(true);
+}
+
+fn gate_walk(granted: bool) {
     use std::os::fd::AsFd;
-    let base = std::env::temp_dir().join(format!("weaver-gate-walk-{}", std::process::id()));
+    let base =
+        std::env::temp_dir().join(format!("weaver-gate-walk-{granted}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(base.join("tools")).unwrap();
+    std::fs::create_dir_all(base.join("runner")).unwrap();
     let report = base.join("report");
     let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
     let stand_in = base.join("gate");
     std::fs::write(
         &stand_in,
         format!(
-            "#!/bin/sh\nls /proc/$$/fd > {tmp}\nreadlink /proc/$$/fd/4 >> {tmp}\nmv {tmp} {report}\n",
+            "#!/bin/sh\nls /proc/$$/fd > {tmp}\nreadlink /proc/$$/fd/4 >> {tmp}\nreadlink /proc/$$/fd/5 >> {tmp}\nmv {tmp} {report}\n",
             tmp = quote(&format!("{}.tmp", report.display())),
             report = quote(&report.display().to_string())
         ),
@@ -9961,10 +10187,20 @@ fn the_gate_is_forked_with_its_end_at_3_and_tools_at_4() {
     )
     .unwrap();
     let tools = std::fs::File::open(base.join("tools")).unwrap();
+    let runner = std::fs::File::open(base.join("runner")).unwrap();
     let (_gate, gate_child) = OrganChannel::pair().expect("gate pair");
     // SAFETY: forked from the test's own thread, which outlives the
     // stand-in's few instructions.
-    let pid = unsafe { fork_gate(&stand_in, &gate_child, tools.as_fd(), None) }.expect("the fork");
+    let pid = unsafe {
+        fork_gate(
+            &stand_in,
+            &gate_child,
+            tools.as_fd(),
+            granted.then(|| runner.as_fd()),
+            None,
+        )
+    }
+    .expect("the fork");
     let _ = nix::sys::wait::waitpid(pid, None);
     let listed = std::fs::read_to_string(&report).unwrap_or_default();
     let _ = std::fs::remove_dir_all(&base);
@@ -9978,11 +10214,26 @@ fn the_gate_is_forked_with_its_end_at_3_and_tools_at_4() {
         .filter(|&number| number != 255)
         .collect();
     numbers.sort_unstable();
-    assert_eq!(numbers, vec![0, 1, 2, 3, 4], "{listed}");
-    assert!(
-        listed.trim_end().ends_with("/tools"),
-        "4 is the handle on tools/: {listed}"
-    );
+    // The `readlink` lines, in descriptor order: `take_while` above has
+    // already dropped the first of them, so they are read afresh.
+    let handed: Vec<&str> = listed
+        .lines()
+        .filter(|line| line.parse::<u32>().is_err())
+        .collect();
+    if granted {
+        assert_eq!(numbers, vec![0, 1, 2, 3, 4, 5], "{listed}");
+        assert!(
+            handed.first().is_some_and(|line| line.ends_with("/tools"))
+                && handed.get(1).is_some_and(|line| line.ends_with("/runner")),
+            "4 is the handle on tools/ and 5 the one on runner/: {listed}"
+        );
+    } else {
+        assert_eq!(numbers, vec![0, 1, 2, 3, 4], "{listed}");
+        assert!(
+            handed.first().is_some_and(|line| line.ends_with("/tools")) && handed.len() == 1,
+            "4 is the handle on tools/ and nothing is at 5: {listed}"
+        );
+    }
 }
 
 /// **A worker that cannot open `tools/` stands no gate** (`weaver-harness-Spec`
@@ -10043,17 +10294,81 @@ fn the_forced_reap_past_its_deadline_kills_and_reaps() {
 /// **Service ends on a serving containment that failed, never inside a
 /// leave** (`weaver-admin-Spec` 6.1, the worker's rows 2680 and 2682, and
 /// the leave's): `PastBound` and `Undelivered` while serving end it; an
-/// emptied `tools/`, and anything inside a leave, do not. Perturbation:
-/// change an arm, and its row fails.
+/// emptied `tools/`, and anything inside a leave, do not. **A serving death
+/// that reached a granted runner ends it whatever either outcome**
+/// (`weaver-harness-Spec` section 2.2), and inside a leave it does not.
+/// Perturbation: change an arm, and its row fails; drop the runner's term,
+/// and the emptied pair serves on.
 #[test]
 fn service_ends_on_a_serving_containment_that_failed() {
-    use crate::tools_cgroup::{Containment::*, Context::*};
+    use crate::tools_cgroup::{Contained, Containment::*, Context::*};
+    let of = |context, tools, runner| {
+        Some(Contained {
+            context,
+            tools,
+            runner,
+        })
+    };
     assert!(!ends_service(None));
-    assert!(!ends_service(Some((Serving, Emptied))));
-    assert!(ends_service(Some((Serving, PastBound))));
-    assert!(ends_service(Some((Serving, Undelivered))));
-    assert!(!ends_service(Some((Leave, Delivered))));
-    assert!(!ends_service(Some((Leave, Undelivered))));
+    assert!(!ends_service(of(Serving, Emptied, None)));
+    assert!(ends_service(of(Serving, PastBound, None)));
+    assert!(ends_service(of(Serving, Undelivered, None)));
+    assert!(!ends_service(of(Leave, Delivered, None)));
+    assert!(!ends_service(of(Leave, Undelivered, None)));
+    for runner in [Emptied, PastBound, Undelivered] {
+        assert!(
+            ends_service(of(Serving, Emptied, Some(runner))),
+            "{runner:?}"
+        );
+    }
+    for runner in [Delivered, Undelivered] {
+        assert!(
+            !ends_service(of(Leave, Delivered, Some(runner))),
+            "{runner:?}"
+        );
+    }
+}
+
+/// **The death's account names each cgroup's outcome, `tools/` then
+/// `runner/`** (`weaver-harness-Spec` section 2.2, on the operator's
+/// approval of 2026-12-21): one `containment` member, joined by `; `, and
+/// with no runner granted the words `tools/`'s alone, as before.
+/// Perturbation: drop the runner's words, reverse the order, or name a
+/// runner outcome by another's words, and a row fails.
+#[test]
+fn the_death_account_names_tools_then_runner() {
+    use crate::tools_cgroup::{Contained, Containment::*, Context::*};
+    let words = |context, tools, runner| {
+        containment_words(Some(Contained {
+            context,
+            tools,
+            runner,
+        }))
+        .expect("words")
+    };
+    assert_eq!(containment_words(None), None);
+    assert_eq!(words(Serving, Emptied, None), "tools/ killed and emptied");
+    assert_eq!(
+        words(Serving, Emptied, Some(Emptied)),
+        "tools/ killed and emptied; runner/ killed and emptied"
+    );
+    assert_eq!(
+        words(Serving, Emptied, Some(PastBound)),
+        "tools/ killed and emptied; runner/ killed and not empty within the bound"
+    );
+    assert_eq!(
+        words(Serving, PastBound, Some(Emptied)),
+        "tools/ killed and not empty within the bound: service ends; runner/ killed and emptied"
+    );
+    assert_eq!(
+        words(Leave, Delivered, Some(Delivered)),
+        "tools/ killed, not waited on inside the leave; runner/ killed, not waited on inside the leave"
+    );
+    assert_eq!(
+        words(Leave, Delivered, Some(Undelivered)),
+        "tools/ killed, not waited on inside the leave; runner/ containment failed: the write of \
+         cgroup.kill failed, the kill not delivered"
+    );
 }
 
 /// **The unwind kills `tools/` at the gate's lower, before `Left`**
@@ -10074,7 +10389,7 @@ fn containment_the_lower_sweeps_tools() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let mut command = crate::tools_cgroup::tests::escaper_in(&layout.leaf("worker/tools"));
     drop(gate_peer);
@@ -10134,7 +10449,7 @@ fn a_forced_leave_closes_a_call_its_gate_never_answers_within_the_lower_bound() 
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     // The SPU asks one tool call and stays standing.
@@ -10284,7 +10599,7 @@ fn containment_a_live_gates_bad_frame_kills_nothing() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let decode_peer = std::thread::spawn(move || {
@@ -10376,16 +10691,17 @@ fn containment_the_lower_sweeps_tools_whatever_an_earlier_kill_said() {
     let (mut run, _spare, _sink) = entered_run(None);
     run.tools =
         Some(crate::tools_cgroup::ToolsCgroup::open_beside_run(&layout.run).expect("tools/ opens"));
-    run.gate_contained = Some((
-        crate::tools_cgroup::Context::Leave,
-        crate::tools_cgroup::Containment::Undelivered,
-    ));
+    run.gate_contained = Some(crate::tools_cgroup::Contained {
+        context: crate::tools_cgroup::Context::Leave,
+        tools: crate::tools_cgroup::Containment::Undelivered,
+        runner: None,
+    });
     let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
     run.gate = Some(GateChannel {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let mut command = crate::tools_cgroup::tests::escaper_in(&layout.leaf("worker/tools"));
     drop(gate_peer);
@@ -10418,7 +10734,7 @@ fn containment_a_gate_dying_at_rest_with_a_leave_held_never_waits() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let (held, _admin) = pending_leave(
         crate::lifecycle_table::Leave::Graceful,
@@ -10465,7 +10781,7 @@ fn containment_an_undelivered_unwind_sweep_is_its_own_fault() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let kill = layout.leaf("worker/tools/cgroup.kill");
     let procs = layout.leaf("worker/tools/cgroup.procs");
@@ -10734,7 +11050,7 @@ fn an_answer_cut_at_capacity_says_so_at_the_close() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
 
@@ -10904,7 +11220,7 @@ fn each_end_a_loop_chooses_reaches_the_dialer() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(1),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let dir = crate::scratch::dir(format!(
@@ -11029,3 +11345,345 @@ fn the_loads_context_follows_load_with_its_scale_and_adapter_alone() {
 
 #[path = "intake_tests.rs"]
 mod intake;
+
+// ------------------------------------------------------- the runner's cgroup
+
+/// A runner's grant for the tests that need one carried.
+fn runner_grant() -> weaver_types::RunnerGrant {
+    weaver_types::RunnerGrant {
+        tools: vec![weaver_types::ToolName("run_python".into())],
+        socket: "/nonexistent/runner.sock".into(),
+        uid: 1234,
+        interpreter: "/nonexistent/python3".into(),
+        tree_sha256: "ab".repeat(32),
+        capture_bytes: 65536,
+        clock_max_seconds: 240,
+        code_bytes: 1_048_576,
+        file_bytes: 8_388_608,
+        answer_bytes: 16_384,
+    }
+}
+
+/// A serving binding, the runner's grant carried or not.
+fn binding_with_runner(granted: bool) -> weaver_types::EnterBinding {
+    weaver_types::EnterBinding::Serving {
+        gate_instruction: weaver_types::GateInstruction {
+            access_rule: weaver_types::AccessRule {
+                allowed_uids: Default::default(),
+                allowed_gids: Default::default(),
+                denied_uids: Default::default(),
+            },
+        },
+        shell: None,
+        runner: granted.then(runner_grant),
+        turn_tool_seconds: 180,
+    }
+}
+
+/// **A worker that cannot open `runner/` stands no gate** (`weaver-harness-Spec`
+/// section 2.2): the suite's own process sits in no `worker/run`, so the
+/// open refuses as `tools/`'s does, and only a serving binding carrying the
+/// grant asks for it. Perturbation: refuse anything else, or read a grant
+/// where none is carried, and a row fails.
+#[test]
+fn a_worker_that_cannot_open_runner_refuses_the_gates_arm() {
+    assert_eq!(
+        open_runner().err(),
+        Some(LifecycleRefusal::OrganRefused {
+            organ: weaver_types::RefusingOrgan::Gate,
+            reason: Box::new(LifecycleRefusal::BoundaryUnverified),
+        })
+    );
+    assert!(runner_granted(&binding_with_runner(true)));
+    assert!(!runner_granted(&binding_with_runner(false)));
+    assert!(!runner_granted(&weaver_types::EnterBinding::Diagnostic));
+}
+
+/// **The enter opens `runner/` only where the grant is carried**
+/// (`weaver-harness-Spec` section 2.2): the suite's binary, re-run as a
+/// stand-in moved into a scratch `worker/run` before its exec, opens the
+/// gate's handles from its own cgroup. With the grant and `runner/`
+/// standing, both open; with the grant and no `runner/`, the gate's arm
+/// refuses; with no grant and no `runner/`, `tools/` alone opens and nothing
+/// is opened for 5. Perturbation: skip the runner's open, or make it with no
+/// grant, and a row fails.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_the_enter_opens_runner_only_with_the_grant() {
+    use std::os::fd::{AsRawFd, BorrowedFd};
+    use std::os::unix::process::CommandExt;
+    for (tag, standing, granted, expected) in [
+        ("handles-granted", true, true, "tools and runner"),
+        ("handles-missing", false, true, "refused"),
+        ("handles-ungranted", false, false, "tools alone"),
+    ] {
+        let layout = if standing {
+            crate::tools_cgroup::tests::ScratchLayout::new(tag)
+        } else {
+            crate::tools_cgroup::tests::ScratchLayout::without_runner(tag)
+        };
+        let report = std::env::temp_dir().join(format!("weaver-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_file(&report);
+        let procs = std::fs::OpenOptions::new()
+            .write(true)
+            .open(layout.leaf("worker/run/cgroup.procs"))
+            .unwrap();
+        let raw = procs.as_raw_fd();
+        let mut command = std::process::Command::new(std::env::current_exe().unwrap());
+        command
+            .args([
+                "--exact",
+                "lifecycle::tests::stand_in_opens_the_gate_handles",
+                "--ignored",
+                "--nocapture",
+            ])
+            .env(HANDLES_STAND_IN, &report)
+            .env(HANDLES_GRANTED, if granted { "1" } else { "0" });
+        // SAFETY: one write on a descriptor opened before the fork.
+        unsafe {
+            command.pre_exec(move || {
+                nix::unistd::write(BorrowedFd::borrow_raw(raw), b"0")
+                    .map(drop)
+                    .map_err(std::io::Error::from)
+            });
+        }
+        let status = command.status().expect("the stand-in runs");
+        drop(procs);
+        assert!(status.success(), "{tag}");
+        let reported = std::fs::read_to_string(&report).unwrap_or_default();
+        let _ = std::fs::remove_file(&report);
+        assert_eq!(reported, expected, "{tag}");
+    }
+}
+
+const HANDLES_STAND_IN: &str = "WEAVER_GATE_HANDLES_STAND_IN";
+const HANDLES_GRANTED: &str = "WEAVER_GATE_HANDLES_GRANTED";
+
+/// The stand-in the test above runs: it does nothing unless the test named
+/// it, and then reports what the enter's open came to.
+#[test]
+#[ignore = "a stand-in, run by containment_the_enter_opens_runner_only_with_the_grant"]
+fn stand_in_opens_the_gate_handles() {
+    let Some(report) = std::env::var_os(HANDLES_STAND_IN) else {
+        return;
+    };
+    let granted = std::env::var(HANDLES_GRANTED).is_ok_and(|value| value == "1");
+    let answer = match open_gate_handles(&binding_with_runner(granted)) {
+        Ok((_, Some(_))) => "tools and runner",
+        Ok((_, None)) => "tools alone",
+        Err(_) => "refused",
+    };
+    std::io::Write::write_all(
+        &mut crate::scratch::exclusive_file(std::path::Path::new(&report)),
+        answer.as_bytes(),
+    )
+    .unwrap();
+}
+
+/// **A gate's death at rest while serving, the runner granted, kills both
+/// and ends service** (`weaver-harness-Spec` section 2.2; `weaver-admin-Spec`
+/// 6.1): S2's `GateFaultServeOn` meets a request in `runner/`, kills it
+/// beside `tools/`, names both outcomes in the account and does not serve
+/// on. Perturbation: contain `tools/` alone at this death, and the request
+/// outlives it and the run serves on.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_gate_dying_at_rest_with_the_runner_granted_ends_service() {
+    let layout = crate::tools_cgroup::tests::ScratchLayout::new("rest-runner");
+    let (mut run, _spare, sink_path) = entered_run(None);
+    run.tools =
+        Some(crate::tools_cgroup::ToolsCgroup::open_beside_run(&layout.run).expect("tools/ opens"));
+    run.runner = Some(
+        crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run).expect("runner/ opens"),
+    );
+    let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
+    run.gate = Some(GateChannel {
+        channel: gate_end,
+        pid: nix::unistd::Pid::from_raw(i32::MAX),
+        last_word: crate::spawn::LastWord::quiet(),
+        granted: crate::tools::GrantedTools::of(true, None),
+    });
+    let mut request = crate::tools_cgroup::tests::escaper_in(&layout.leaf("runner"));
+    drop(gate_peer);
+    let (mut harness, _dir) = harness_entered(run);
+    let died = harness.organ_died(OrganDeath::Gate);
+    drop(harness);
+    let runner = crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run).unwrap();
+    let emptied = runner.populated() == Some(false);
+    let _ = request.kill();
+    let _ = request.wait();
+    assert!(died.is_err(), "service ends: {died:?}");
+    assert!(emptied, "runner/ is empty");
+    let events: Vec<serde_json::Value> = crate::scratch::read_sink(&sink_path)
+        .expect("the sink")
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a record line"))
+        .collect();
+    let death = events
+        .iter()
+        .find(|e| e["kind"] == "fault" && e["payload"]["account"]["organ"] == "gate")
+        .unwrap_or_else(|| panic!("the gate's death: {events:?}"));
+    assert_eq!(
+        death["payload"]["account"]["containment"],
+        "tools/ killed and emptied; runner/ killed and emptied",
+        "{death}"
+    );
+}
+
+/// **The lower reaches `runner/` only for a gate that died there**
+/// (`weaver-harness-Spec` section 2.2): a gate whose channel is closed at
+/// the lower is a death, and its kill ends the request in `runner/`; a gate
+/// that stands at the lower meets the unwind's sweep, which reaches `tools/`
+/// alone, and the request stands for admin's run end. Perturbation: sweep
+/// `runner/` at every lower, and the standing case's request is ended;
+/// never reach it at the lower, and the died case's request stands.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_the_lower_reaches_runner_only_for_a_gate_that_died() {
+    for died in [true, false] {
+        let layout = crate::tools_cgroup::tests::ScratchLayout::new(if died {
+            "lower-runner-died"
+        } else {
+            "lower-runner-stood"
+        });
+        let (mut run, _spare, _sink) = entered_run(None);
+        run.tools = Some(
+            crate::tools_cgroup::ToolsCgroup::open_beside_run(&layout.run).expect("tools/ opens"),
+        );
+        run.runner = Some(
+            crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run)
+                .expect("runner/ opens"),
+        );
+        let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
+        run.gate = Some(GateChannel {
+            channel: gate_end,
+            pid: nix::unistd::Pid::from_raw(i32::MAX),
+            last_word: crate::spawn::LastWord::quiet(),
+            granted: crate::tools::GrantedTools::of(true, None),
+        });
+        let mut request = crate::tools_cgroup::tests::escaper_in(&layout.leaf("runner"));
+        // A gate that stands does not answer the lower; one that died has
+        // closed its channel.
+        let standing = (!died).then_some(gate_peer);
+        let _ = lower_gate_within(&mut run, 100, None);
+        drop(standing);
+        let runner = crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run).unwrap();
+        let emptied = runner.wait_empty_for_test(std::time::Duration::from_secs(2));
+        let _ = request.kill();
+        let _ = request.wait();
+        assert_eq!(emptied, died, "died: {died}");
+    }
+}
+
+/// **A death that takes the interrupt's kill still reaches `runner/`**
+/// (`weaver-harness-Spec` section 2.2; the Planner's review of #879): the
+/// interrupt past the lower's bound reads no death and leaves a kill of
+/// `tools/` alone for the lifecycle. A gate found dead before the lower,
+/// inside the leave (`gate_died_in_leave`) or at a turn's close
+/// (`close_turn_on_death`), takes that kill, and with the run holding a
+/// runner it kills `runner/` too, naming both in the account and, at the
+/// turn's close, in the call's words. Perturbation: take the stored kill as
+/// it stands, and the request in `runner/` outlives the death and the
+/// account names `tools/` alone.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_death_taking_the_interrupts_kill_still_reaches_runner() {
+    for site in ["leave", "turn-close"] {
+        let layout = crate::tools_cgroup::tests::ScratchLayout::new(&format!("taken-{site}"));
+        let (mut run, _spare, sink_path) = entered_run(None);
+        run.tools = Some(
+            crate::tools_cgroup::ToolsCgroup::open_beside_run(&layout.run).expect("tools/ opens"),
+        );
+        run.runner = Some(
+            crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run)
+                .expect("runner/ opens"),
+        );
+        // What the interrupt past the lower's bound leaves: `tools/` alone.
+        run.gate_contained = Some(crate::tools_cgroup::Contained {
+            context: crate::tools_cgroup::Context::Leave,
+            tools: crate::tools_cgroup::Containment::Delivered,
+            runner: None,
+        });
+        let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
+        run.gate = Some(GateChannel {
+            channel: gate_end,
+            pid: nix::unistd::Pid::from_raw(i32::MAX),
+            last_word: crate::spawn::LastWord::quiet(),
+            granted: crate::tools::GrantedTools::of(true, None),
+        });
+        let mut request = crate::tools_cgroup::tests::escaper_in(&layout.leaf("runner"));
+        drop(gate_peer);
+        if site == "leave" {
+            let (mut held, _admin) = pending_leave(
+                crate::lifecycle_table::Leave::Graceful,
+                crate::lifecycle_table::Leave::Graceful,
+                false,
+            );
+            gate_died_in_leave(&mut run, &mut held);
+        } else {
+            let _ = close_turn_on_death(&mut run, crate::tools_cgroup::Context::Leave);
+        }
+        let runner = crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run).unwrap();
+        let emptied = runner.wait_empty_for_test(std::time::Duration::from_secs(2));
+        let _ = request.kill();
+        let _ = request.wait();
+        drop(run);
+        assert!(emptied, "{site}: the request in runner/ is ended");
+        let events: Vec<serde_json::Value> = crate::scratch::read_sink(&sink_path)
+            .expect("the sink")
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("a record line"))
+            .collect();
+        let death = events
+            .iter()
+            .find(|e| e["kind"] == "fault" && e["payload"]["account"]["organ"] == "gate")
+            .unwrap_or_else(|| panic!("{site}: the gate's death: {events:?}"));
+        assert_eq!(
+            death["payload"]["account"]["containment"],
+            "tools/ killed, not waited on inside the leave; runner/ killed, not waited on inside the leave",
+            "{site}: {death}"
+        );
+        if site == "turn-close" {
+            assert_eq!(
+                death["payload"]["account"]["call"],
+                "closed killed by the fault once tools/ and runner/ were contained",
+                "{death}"
+            );
+        }
+    }
+}
+
+/// **The load's interpreter is the grant's path, unchanged** (the Planner's
+/// review of #879): the grant reaches the worker only parsed from the enter's
+/// JSON, so its path is UTF-8 and `display` loses nothing, and a grant whose
+/// interpreter is not UTF-8 cannot be serialized onto the enter at all.
+/// Perturbation: carry the path as raw bytes on the wire, and the
+/// serialization succeeds.
+#[test]
+fn the_runner_identity_is_the_grants_path_unchanged() {
+    use std::os::unix::ffi::OsStrExt;
+    let mut grant = runner_grant();
+    grant.interpreter = std::ffi::OsStr::from_bytes(b"/nonexistent/py\xffthon3").into();
+    assert!(
+        serde_json::to_string(&grant).is_err(),
+        "a path that is not UTF-8 never reaches the enter"
+    );
+    let parsed: weaver_types::RunnerGrant =
+        serde_json::from_str(&serde_json::to_string(&runner_grant()).unwrap()).unwrap();
+    let binding = weaver_types::EnterBinding::Serving {
+        gate_instruction: weaver_types::GateInstruction {
+            access_rule: weaver_types::AccessRule {
+                allowed_uids: Default::default(),
+                allowed_gids: Default::default(),
+                denied_uids: Default::default(),
+            },
+        },
+        shell: None,
+        runner: Some(parsed.clone()),
+        turn_tool_seconds: 180,
+    };
+    assert_eq!(
+        runner_identity(&binding).map(|identity| identity.interpreter),
+        parsed.interpreter.to_str().map(str::to_string),
+    );
+}

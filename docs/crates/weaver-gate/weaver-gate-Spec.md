@@ -95,7 +95,7 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
     src/channel.rs  adoption with the two hygiene sets, the framed send and recv
     src/hook.rs     the instruction's resolution, the bind, the predicate, section 3
     src/relay.rs    the pass-through, section 4
-    src/tools.rs    the shell execution, this crate's one held tool, section 8
+    src/tools.rs    the shell execution, section 8, and the runner's dial, section 8.2
 
 Six files. **`channel.rs` is the seam end and it performs both hygiene
 sets**, `adopt` clearing the dumpable flag and setting close-on-exec and
@@ -162,7 +162,7 @@ to: gate-lib-target-exists
 **Edition and toolchain.** Edition 2024 on the pinned nightly, no nightly
 feature used.
 
-**The dependency set is one internal crate and two external ones.**
+**The dependency set is one internal crate and three external ones.**
 `weaver-types` is taken **without its `config` feature**: this crate reads no
 configuration file, per charter section 3, the gate instruction arriving over
 the seam instead, so no parser enters a process whose whole argument is that
@@ -175,7 +175,10 @@ with no table, so the trait has no consumer here, and
 `weaver-harness-gate-contract` section 7 draws nothing from it.
 `serde_json` encodes and decodes the seam's envelopes and touches no client
 byte, because the client's line is octets this crate must not read, per the
-opacity rule. `nix` is the OS surface for what the standard library does not
+opacity rule. `serde` is taken for one visitor: the runner's answer is read
+member by member, so a member given twice refuses, where a map would keep the
+last. It is already in the resolved tree through `serde_json` and the floor,
+so it adds no crate. `nix` is the OS surface for what the standard library does not
 give, on the grounds `weaver-harness-Spec` section 2.4 argued. The calls are
 `send` and `recv` for the framed exchange over descriptor 3 with `fcntl` for
 its close-on-exec, the two `prctl` sets of section 2, `poll` for the serve
@@ -191,7 +194,13 @@ directory on the `cgroup2` filesystem), the
 write of `tools/cgroup.kill` that ends an execution, and a read of `tools/cgroup.events`
 for the wait on its emptying (`weaver-admin-Spec` section 6.1). **Every one of
 `tools/cgroup.procs`, `tools/cgroup.kill` and `tools/cgroup.events` is opened by
-`openat` beneath the handle at descriptor 4, never by path.** **The shell's
+`openat` beneath the handle at descriptor 4, never by path.** **The runner's dial adds**
+(section 8.2): `socket` and `connect` for an `AF_UNIX` stream to the grant's socket,
+`getsockopt` for `SO_PEERCRED` on the client side of that connection, `send`, `recv` and
+`poll` for its lines and the wait, `fstat` and `fstatfs` at entry on the handle at
+descriptor 5 with `fcntl` for its close-on-exec, and `openat` beneath it, never by
+path, for the runner cgroup's `cgroup.kill`, which a loss writes, and its
+`cgroup.events`, which the wait reads. **The shell's
 confinement of #29 adds** (section 8.1): `getrlimit` at the raise and `setrlimit` in the
 child, `open` with `O_PATH` (and `O_NOFOLLOW` for the two granted paths) and `fstat` on
 those descriptors at the raise, `prctl` for
@@ -248,16 +257,25 @@ to: gate-no-runtime-no-logging-no-yaml
 re-decided.** `weaver-harness-Spec` section 2.2 elects the number and owes it
 to this document, and this document takes it: the exec'd binary finds its
 channel end at 3, the first after the standard streams, and wraps it as an
-owned handle at entry. **Beside it, at 4, is its one further descriptor, the
+owned handle at entry. **Beside it, at 4, is a further descriptor, the
 handle on the agent's `tools/` cgroup** beneath which section 8 opens `tools/`'s files
 (`weaver-admin-Spec` section 6.1, #111), required to be a directory on the
 `cgroup2` filesystem, since a plain directory holding files of the same names would
 let a shell run outside any cgroup while every kill read as contained, and otherwise
 every directive refused `BoundaryUnverified`, wrapped the same way and marked
 close-on-exec at entry as 3 is, so no shell inherits it: it stays open across the shell's fork, for the child's move,
-and closes at its exec. These two are the only
-descriptors this process begins with beyond the standard streams, per the fork
-discipline of
+and closes at its exec. **Where the enter carries the runner's grant, at 5 is a third,
+the handle on the runner's cgroup** (`weaver-harness-Spec` section 2.2,
+`weaver-admin-Spec` section 6.1), beneath which section 8.2 writes the runner cgroup's
+`cgroup.kill` and reads its `cgroup.events` at a loss. It is judged as 4 is, a directory
+on the `cgroup2` filesystem by `fstat` and `fstatfs`, since a plain directory would let
+a lost runner's request run on while the kill read as contained, and otherwise every
+directive refuses `BoundaryUnverified`, wrapped the same way. It is marked
+close-on-exec at entry, so no shell and nothing the gate forks inherits it. A raise
+that carries the runner's grant with nothing at 5 refuses `BoundaryUnverified`, and a
+raise without the grant leaves 5 unused. These are the only descriptors this process
+begins with beyond the standard streams, 3 and 4 always and 5 where the runner is
+granted, per the fork discipline of
 `weaver-harness-gate-contract` section 1, which makes a build in which this
 crate holds a trace, coordination, or residency handle broken whether or not
 it uses one. That property is the harness's to enforce at the fork and this
@@ -282,7 +300,7 @@ The dumpable flag is cleared and the channel end is set close-on-exec, both
 sets and never checks, per charter section 7 and the set-not-check rule of
 `weaver-organ-channel` section 2. **Close-on-exec answers a planned fork and
 not only a compromise's exec.** This crate forks and execs a shell at every
-invocation of the one tool it holds, per section 8, so without the flag
+invocation of the shell, per section 8, so without the flag
 descriptor 3 - the channel to the harness - is inherited by a child process
 running a command the model chose, which is the adversary the whole boundary
 is built against handed the interior's own handle. An earlier form of this
@@ -434,14 +452,15 @@ harness supplies, per `weaver-gate-PRD` section 2. This crate consumes exactly
 three things: that socket path to bind, the access rule the predicate judges
 against, and **the shell's grant** where the declaration elects the shell (#29):
 present or absent, and where present the busybox path and the commands directory admin
-authored, section 8.1 building the shell's ruleset from it. An absent grant is no shell: every execution refuses by name with
-nothing run. Where the grant is present, the raise reads the Landlock ABI and refuses
-`BoundaryUnverified` below 6 (section 8.1, failing closed). **The socket and the rule
-arrive as two fields because they have two authors**, the rule
-being the operator's election and the path being the program's deployment
-fact, and a single field carrying both would put the operator's name on a
-value they do not choose. The field list is the floor's satellite, per
-section 6, and the demand stated here is what that satellite must carry.
+authored, section 8.1 building the shell's ruleset from it, and the answer's bound,
+which section 8 cuts to. An absent grant is no shell: an execution naming `sh` refuses
+by name with nothing run (section 8). Where the grant is present, the raise reads the
+Landlock ABI and refuses `BoundaryUnverified` below 6 (section 8.1, failing closed).
+**The socket and the rule arrive as two fields because they have two authors**, the rule
+being the operator's election and the path being the program's deployment fact, and a
+single field carrying both would put the operator's name on a value they do not choose.
+The field list is the floor's satellite, per section 6, and the demand stated here is
+what that satellite must carry.
 
 ```graph
 node: gate-instruction-two-fields-consumed
@@ -1307,14 +1326,19 @@ that format forbids.
   creating call rather than inherited, confirmed by watching the umask guard
   removed and the socket bind at the runner's own umask, per section 3.
 - The shell execution's seven watches are section 8's and are argued there:
-  the one held tool, the one clock, the kill of `tools/`, the drain riding the
+  the shell held as this crate's own verb, the one clock, the kill of `tools/`, the drain riding the
   run, the cancel bringing the clock forward, the late cancel dropped, and
   the exit heard within a slice, each with the removal that makes it fail
-  named at the clause. They
-  are named here because this sorting reaches every record and not only the
-  records that predate the tool boundary ruling of 2026-08-18, and the
-  argument stays where the instrument is rather than being restated, per
-  gate G5.
+  named at the clause. The answer's cut has its own watches there. They are named here
+  because this sorting reaches every record and not only the records that predate the
+  tool boundary ruling of 2026-08-18, and the argument stays where the instrument is
+  rather than being restated, per gate G5.
+- The runner's execution's watches are section 8.2's and are argued there: the grant
+  naming the tool, the raise judging the grant and descriptor 5, the arguments, the
+  peer's uid, each kind crossing as the runner's own object, one cancel line for
+  `run_python` alone, the inclusive answer bound, and the loss contained before its
+  answer and latched for the load, each with the removal that makes it fail named at
+  the clause.
 - The unparseable-line refusal is the harness's, per its Spec section 6.2 as
   of the turn-half act: no test here parses a client line, and a test that
   did would be the opacity rule breached by the suite, which review checks
@@ -1399,13 +1423,18 @@ Each names what settles it, and none is this Spec's to settle alone.
 
 Landed by the tool boundary ruling of 2026-08-18, against the amended
 `weaver-harness-gate-contract` section 2 and the charter's amended election.
-This crate holds one tool, the shell, and holds it as its own verb rather
-than as a table's member: the execution exchange resolves against that one
-name directly, and a name that is not the shell's refuses by name, never a
-nearest match. **The shell is offered only where the declaration elects it**
+This crate holds the shell as its own verb rather than as a table's member,
+and beside it the runner's two tools, which it dials rather than forks (section
+8.2, `weaver-gate-runner-contract`): the execution exchange resolves against
+those three names directly, and any other name refuses by name, never a
+nearest match. **That refusal says what the declaration elects**, from the two grants
+the raise carried: `sh` where the shell's is present, then each of `run_python` and
+`write_file` that the runner's grant names, or that it elects no tool. It is one text for
+every such name, `sh` with no grant among them, and it names no tool the grants do not
+hold. **The shell is offered only where the declaration elects it**
 (#29, the operator's rulings of 2026-10-15): the raise instruction carries the
 shell's grant where `tool-set` names `sh`, and with no grant this crate holds no
-tool, every execution refusing by name with nothing run (`weaver-types-Spec`
+shell, an execution naming it refusing by name with nothing run (`weaver-types-Spec`
 section 2, section 3 of this document). **The tool's wire name is `sh`** (the
 operator's ruling of 2026-10-16 on #29), renaming the earlier `bash`: the program the
 call reaches is busybox's POSIX `sh` (ash), never bash, so the name says what the
@@ -1461,8 +1490,70 @@ is a ruling of its own.
 **Both pipes drain concurrently with the run, bounded, and the drain
 continues past the bound.** A pipe left unread to the exit fills at the
 kernel's buffer and blocks the child's writes, converting a chatty command
-into a false kill. The capture keeps the bound and discards the rest, and
-what was discarded is marked in the answer.
+into a false kill. The capture keeps the first 32 KiB of each pipe and discards the
+rest, and a stream that lost bytes is marked in the answer (the cut, below).
+
+**The answer is cut to the declaration's `tool-answer-bytes`** (the operator's approvals
+of 2026-12-24 and 2026-12-25), which the shell's grant carries as `answer_bytes`. The
+number counts the answer as the JSON string it crosses as
+(`weaver-harness-gate-contract` section 2), and a JSON string escapes
+what it holds: a quote, a backslash, and each of the five control characters JSON names
+(backspace, tab, line feed, form feed, carriage return) take two bytes there, any other
+control character six, and a byte that is not valid UTF-8 is
+replaced by U+FFFD, which takes three. So this crate measures the text as the message
+renders it, after the replacement, and cuts what does not fit:
+
+1. **The room** is the grant's number less the string's two quotes, and for a killed
+   partial less 100 more, the harness's own words before it (`TOOL_ANSWER_LEAD`,
+   `weaver-harness-gate-contract` section 2). A result's exit account takes its line of
+   the room first, so no command loses its status to its output. **No room passes the
+   message's**, 65,536 bytes less 180, the longest message with an empty text: the
+   exchange with a 20-digit ordinal, the longest position, and the `Killed` outcome with
+   the longest cause's word, `flow_failure`, because an unload's kill may be renamed a
+   flow failure after the cut. The build refuses a range whose top would pass it.
+2. **Text that fits is laid out whole**: stdout, then stderr on a line that begins
+   `stderr: `, the lines joined by one line feed.
+3. **Text that does not fit is cut on whole characters.** The markers below are costed
+   first, each with the longest count the capture bound allows. Of the room that is left
+   each stream is sure of half, and takes what the other does not use.
+4. **Stdout keeps its start and stderr keeps its end**, an error's last line being the
+   one that matters. The end is the end of what the drain captured: the drain keeps a
+   pipe's first 32 KiB, so the end of a longer stderr is gone before the cut. At the
+   least number, 1,024, with both streams full and every marker written, stderr keeps
+   at least its last 370 rendered bytes, which hold a traceback's last line.
+5. **A stream that lost bytes says so on a line of its own.** After stdout's kept start:
+   `[stdout cut: N bytes dropped]`. Before the `stderr: ` line:
+   `[stderr cut: N bytes dropped before this]`. `N` counts the captured bytes the cut
+   dropped, in the command's own bytes, a replaced byte counting as itself. Where the
+   drain discarded past its bound, those bytes were never counted, so stdout's line
+   reads `[stdout cut: more than N bytes dropped]`, or
+   `[stdout cut: more bytes dropped after this]` where the cut dropped nothing more,
+   and stderr is followed by the line `[stderr cut: more bytes dropped after this]`.
+
+**A marker is told from the command's output only by where it stands.** A command may
+itself print a line that reads as a marker, or one that begins `stderr: `, as it could
+before the cut, and this crate writes its output as captured, so the text alone does
+not prove a cut: this crate's own lines are stdout's marker, the line after the last
+of stdout's kept text; stderr's `before this` marker, the line before the `stderr: `
+line this crate writes; and stderr's `after this` line, the last line of the output,
+before a result's exit account.
+
+A killed partial is cut the same way. **The cut text is judged once more before it is
+answered**, against the room of step 1 it was cut to, as the runner's rebuilt object is
+(section 8.2). The costing above holds every capture within the room, so nothing reaches
+this judgment today: it is the wall against a later defect in the cut, which would
+otherwise give the model more than the declared number. A result past its room answers
+`Errored`, saying the command ran and its output was dropped, and a kill keeps its cause,
+with one line that says the same in the partial's place.
+
+**A refusal, an error and that line are this crate's own words, and keep to the least
+number, 1,024, whatever is declared**, the harness's 100 bytes among them: a refusal that
+quotes the call's name quotes at most 256 bytes of it, by the floor's `echoed`
+(`weaver-types-Spec` section 4), and where the quoted characters' escapes would still
+pass it, the text keeps its start and ends `... [cut: N bytes dropped]`. The refusal of a
+name not held opens with the name, so one of many control characters loses the list of
+what the declaration elects to that cut, and no other name does. **No answer is a channel
+fault for its size**, every room being inside the message's.
 
 **The answer is one of the contract's four contents and the account's
 speaker is the tag's meaning**, an execution this crate cannot contain getting no
@@ -1602,6 +1693,68 @@ them cites them, per Working Process section 6. The four-contents claim is
 review's because the enumeration is a shape fact the compiler holds once
 the answer type carries the cases.
 
+**The cut's watches** are plain tests over captures the suite builds, so they run with
+no shell and no delegated scope, and each answer they make is rendered by the channel's
+own encoder in the longest message and sent on a real channel. Those that hold the
+cut's arithmetic run at the message's room, the largest there could be, and those of the
+grant's number at 1,024, 16,384 and 61,440. Each is confirmed by the removal named:
+
+- **The cost is `serde_json`'s**: every character below `0x80` and multibyte samples
+  cost what `serde_json` writes for them, once and inside a second string. It fails
+  where a line feed is costed one byte or a control character two.
+- **The reserve is the longest message with an empty text, to the byte**, over every
+  opener, position, outcome and cause, and a text of exactly the room renders at
+  exactly the bound. It fails where the reserve is lowered by one, or sized with
+  `unload`'s word in place of `flow_failure`'s.
+- **A capture that renders past the message is cut by its cost**: 32 KiB of line feeds,
+  of quotes and of a control byte each keep exactly what the room holds. It fails where
+  the cut counts raw bytes, as it did.
+- **Invalid UTF-8 is measured replaced and counted raw**: lone bytes and cut-short
+  sequences. It fails where the raw capture is measured, or the replaced text counted.
+- **Both streams full keep a start and an end**, each its half, with the drain's own
+  discard marked without a count. It fails where stderr keeps its start, or the joined
+  text is cut at one bound.
+- **A short stream crosses whole beside a long one.** It fails where each stream has
+  half and no more.
+- **Text that fits is the two streams alone**, up to exactly the room, and a stream
+  the drain cut short is marked though the text fits. It fails where every answer is
+  marked, where the markers are costed before the fit is judged, or where the drain's
+  mark is dropped.
+- **The worst captures answer with their exit account, and a partial cut under
+  `unload` sends after the rename.** It fails where the account's room is taken after
+  the cut.
+- **A long name refuses within the echo bound**, with a grant and with none. It fails
+  where the name is quoted whole.
+- **The model is given at most the grant's number**: at the three numbers, for a result
+  with an exit account and a killed partial, of stdout alone, stderr alone and both,
+  over plain text, line feeds, quotes, a control character and multibyte text, the
+  answer with the harness's words before it is within the number, and a cut one leaves
+  under 64 bytes of it unused. It fails where the message's room is used, or where the
+  harness's words are left out.
+- **A traceback's last line is kept at 1,024** beside a full stdout, in a result and in
+  a killed partial. It fails where stderr keeps its start.
+- **A text past its room is never answered**: at the three numbers, the judgment after
+  the cut is handed a text one byte past the room and one of line feeds, as a result and
+  as a killed partial, and what is said in its place keeps to 1,024 whole. It fails
+  where either is answered as it stands, where the raw length is judged, or where the
+  message's room is.
+- **A refusal and an error keep to 1,024**, a name of 256 control characters among them,
+  and the refusal that lists all three tools under the longest name. It fails where the
+  text is answered as built.
+- **A refused name is told what the declaration elects**, for every pair of grants, and
+  at a raised gate that holds the runner and no shell. It fails where the refusal names
+  the shell whatever is granted, or leaves the runner's tools out.
+
+- **The shell's path answers what that judgment says**: a real command run through the
+  call, lent a room of 8 bytes in place of the message's, answers `Errored` with the
+  dropped output's line, and under the clock a kill with that line for its partial. No
+  cut fits so small a room, so the judgment is what answers. Its `tools/` is a plain
+  folder holding the cgroup's three files, so the test needs no delegated scope. It
+  fails where the call's end answers the cut unjudged.
+
+The shell's own instruments, which need a delegated scope, read the drain's markers off
+a real run.
+
 ### 8.1 The shell's confinement
 
 **The agent's shell is secured like any untrusted user on a controlled box** (#29,
@@ -1726,3 +1879,346 @@ the shell is granted, so a command's temporaries land inside the wall rather tha
 busybox file, no entry for the interpreter, rebuilt by admin's start step at every load
 and removed at the run end. It is `PATH` and a listing, and the wall does not depend on
 it.
+
+### 8.2 The runner's execution
+
+**This crate holds the runner's two tools, `run_python` and `write_file`, and executes
+neither itself** (`weaver-gate-runner-contract` sections 1 and 2): it dials the runner,
+a registered service admin's start step stands under the runner's own account, once for
+each call, and carries the answer back on the execution exchange of
+`weaver-harness-gate-contract` section 2. **The two are offered only where the
+declaration elects them**: the raise instruction carries the runner's grant where
+`tool-set` names `run_python` or `write_file` (`weaver-types-Spec` section 2), and a
+call of either with no grant refuses by name with nothing sent, as the shell does with
+no grant. Each is offered where `tool-set` names it, and a name `tool-set` leaves out
+refuses by name though the other is granted: **the grant names which**, its `tools`
+member, which admin authors from `tool-set` (the operator's approval of 2026-12-21,
+`weaver-types-Spec` section 2), so this crate refuses by its own knowledge.
+**The raise judges the grant before the bind**: a `tools` that is not one or two of the
+runner's two names, each once, refuses `ConfigInvalid` naming `tool-set`, and a grant
+with nothing at descriptor 5 refuses `BoundaryUnverified` (section 2), each with nothing
+held.
+
+**The grant names ten facts, each authored by admin** (contract section 9): the runner
+tools `tool-set` elects, above; the runner's socket, `runner.sock` in `runner/` in the
+agent's run directory (contract section 1); the runner's uid, `weaver-<agent>-runner`'s;
+the pinned interpreter's path and its tree's manifest sha256, which this crate does not
+use; the capture bound (contract section 4), from which this crate derives the
+answer bound; the declaration's `tool-answer-bytes`, which the cut below fits an answer
+to; and three the harness reads and this crate does not use, the declared
+clock maximum, which clocks the runner's calls, and the code and file bounds, which the
+schemas state (`weaver-harness-Spec` sections 5 and 6).
+This crate reads no admin root, so the ten reach it here or nowhere, as the shell's
+paths do.
+
+**The call's arguments** (the operator's approval of 2026-12-21). `run_python`
+takes `{"code": "<program>"}` alone. `write_file` takes `{"path": "<relative path>",
+"content": "<UTF-8 text>"}`, and this crate carries the content's bytes as the
+request's `base64`. Arguments that are not one JSON object, a member missing, a member
+not named here, or a member that is not a string refuse in this crate's voice with
+nothing sent, as the shell's missing command does. The path's grammar is the runner's
+to judge (`path_refused`). Binary content waits for a need. **A clock of 0, or one past
+the runner's ceiling of 3600 seconds** (`weaver-types-Spec` section 2), refuses the same
+way, so the wait below is bounded; the declared maximum is the runner's to judge
+(`timeout_refused`).
+
+**The dial, per call** (contract section 1):
+
+1. This crate makes the call's `id`, the execution exchange's ordinal as 16 lowercase
+   hexadecimal characters, unique within the load, and connects to the grant's socket.
+   A runner lost earlier in the load is not dialled (the loss, below). No socket, or a
+   connect refused, answers the call `Errored` `runner_unreachable`, and nothing ran.
+   **The connect is bounded**: non-blocking, retried while the runner's backlog is
+   full, until the call's clock plus the answer's 20 seconds, past which the call
+   answers `runner_unreachable` with nothing sent, so a runner that never accepts is
+   no hung call and no loss. **Each retry reads the channel**: a cancel or an
+   interrupt heard before the connect stands ends the call at once, `Killed` by the
+   harness's own cause with no partial, nothing sent and nothing run, for either
+   tool, through the same drain as any answer.
+2. It reads the peer's credentials by `SO_PEERCRED` before it writes a byte. A peer
+   whose uid is not the grant's answers the call `Errored` `runner_untrusted`, the
+   connection closed with nothing sent. The uid names the runner because the runner
+   listens only after its drop, only root and the runner's uid can make an entry in
+   `runner/`, and a request's code is granted nothing beneath it (contract section 1).
+3. It writes the one request line, `run_python` or `write_file` with the call's
+   `timeout_ms`, and reads one answer line. A cancel or the unload's interrupt
+   (`ToolInterrupt`) inside the call is sent as the one cancel line, `by` `cancel` or
+   `unload`, for a `run_python` alone; a cancel for a `write_file` is not sent
+   (contract section 5). **An interrupt `by` `flow_failure` is sent `unload`**, the
+   line naming only the two, and the call is answered `Killed` with the harness's own
+   cause, `flow_failure` where the harness named it, before the cancel line or after
+   it, the runner's `killed` object riding in `partial` as sent (the operator's approval
+   of 2026-12-21), or cut as any answer is (the cut, below). **The wait
+   and the channel are read on every pass** of the read,
+   a pass that read bytes skipping only the poll, and only the bytes a pass read are
+   searched for the newline, so a runner that streams holds neither the clock nor a
+   cancel off, and the read stays linear toward the bound.
+
+**The answers carried** (contract section 3). The runner's `result`, `refused`,
+`errored` and `killed` cross as the exchange's `Result`, `Refused`, `Errored` and
+`Killed` with the runner's words and members as it sent them wherever the object fits
+the grant's number, this crate then reading the line's shape and never its content.
+The one exception is an object too long for it, which this crate shortens (the cut,
+below). `killed`'s `by` is the clock, the cancel or the
+unload, as the shell's is. **No answer is a `Result` unless the runner said `result`.**
+**Each carries the runner's inner object as its own JSON text** (the operator's approval
+of 2026-12-21): `Result`'s `content`, `Refused`'s `reason`, `Errored`'s
+`detail` and `Killed`'s `partial` are that object's bytes as the line carried them,
+never re-encoded, where they fit. The shape read is one member naming the kind; an
+object repeating the call's `id`, or for a `refused` an `id` of `null`; no key repeated
+in either object; no member named `stderr_dropped_before`, `path_dropped` or
+`detail_dropped`, which are this crate's alone to write (the cut, below); a `word` for
+`refused` and `errored`; and for `killed` a `by` of `clock`, or the word of the cancel
+line this crate sent, so a `killed` by `cancel` or `unload` with no line sent is out of
+shape. **A `refused` may carry `null`** because the runner refuses a line it could not
+read an id from, and its `busy`, `stopping`, `request_too_large` and `request_late`
+carry none (contract section 3); each call holds its own connection, so the refusal is
+this call's, and a healthy runner that refuses is no loss. **A repeated key is out of
+shape** because a map keeping the last would let a second `id` or `by` pass the read.
+Any other shape is a loss. **This crate's own three words take the same shape**,
+`{"id":"<the call's id>", "word":"runner_lost","detail":"<text>"}` and likewise
+`runner_unreachable` and `runner_untrusted`, so the record reads every runner word one
+way. The object always fits the least bound once its `detail` is shortened (the cut,
+below). One that did not would still answer the call by its word, with a `null` `id` and
+a fixed `detail`, and never end this crate. Its refusals before any dial stay prose, as
+the shell's do.
+
+**The answer bound**: four times the capture bound and 64 KiB, one answer line as this
+crate reads it (contract section 4). A line past it, or out of the contract's shape, is
+a loss.
+
+**The cut to the grant's number** (the operator's approvals of 2026-12-24 and
+2026-12-25). The answer line may hold megabytes, and the model is given at most
+`tool-answer-bytes` of it, the grant's `answer_bytes`, counted as the JSON string the
+object rides in, escaped (`weaver-harness-gate-contract` section 2). Its room is section
+8's, measured as the message renders the object's text: the number less the string's two
+quotes, and for every kind but a `result` less the harness's 100 bytes. **An object that
+fits crosses byte for byte and is never rebuilt.** Most that do not are a `result` or a
+`killed` whose captured streams are too long, and this crate rebuilds each: its members
+in the runner's order, each value the runner's own text, but the two streams' members
+and the `_dropped` counts of the streams cut, and with the one member step 7 adds. The
+rebuilt object has no space between its members and its two streams in `serde_json`'s
+own escapes, so an object too long only by the runner's spacing between its members, or
+by escapes in a stream that JSON does not require, fits once rebuilt, with no stream cut
+and no count changed. Every other member's value stays the runner's text, its own
+spacing and escapes with it.
+
+1. The object is costed with each stream empty and each stream's count as the runner
+   sent it. What is left of the room is the streams'.
+2. Each stream is sure of half of it, and takes what the other does not use.
+3. **A stream that is cut pays from its own share for what its cut adds to the
+   object**: the digits its count gains (step 6) and, for stderr, the member of step 7
+   with its digits. A stream keeps the most whole units (step 5) that fit its share so
+   charged, so no room is held for a count beyond the digits it is written with. The
+   rebuilt object therefore never renders past the room, and where a stream is cut the
+   room left unused is less than one more unit of a stream that was cut. A stderr that
+   is cut at all gives up the member's 27 bytes and its digits beside what it loses.
+4. **Stdout keeps its start and stderr keeps its end**, an error's last line being the
+   one that matters. The end is the end of what the runner captured: the runner keeps
+   the first bytes of a stream up to the capture bound (contract section 3), so the end
+   of a longer stderr is gone before the answer is written. At the least number, 1,024,
+   with both streams full, stderr keeps at least its last 300 rendered bytes, which hold
+   a traceback's last line.
+5. A plain stream is cut on a whole character, each charged what it takes escaped
+   inside the object and again inside the message: a quote or a backslash four bytes, a
+   tab, a line feed or a carriage return three, any other character its UTF-8 length.
+   No other control character stands in a plain stream the runner writes (contract
+   section 3), and one that did would be charged its own doubled escape, seven bytes at
+   most.
+   A `_base64` stream is cut on whole groups of four characters, a start of them for
+   stdout and an end of them for stderr, so what is kept is still standard base64. A
+   stream keeps its member's kind.
+6. **The bytes cut are added to the stream's `_dropped`**, counted in the program's own
+   bytes, a `_base64` stream's as decoded, and the sum saturates. Kept and dropped
+   together therefore still count what the program wrote. A stream that is not cut
+   keeps its count as the runner sent it.
+7. **A stderr that is cut carries `stderr_dropped_before`**, which this crate writes
+   right after `stderr_dropped`: the bytes it cut, counted as step 6 counts them, all
+   of which went before the kept text. `stderr_dropped` stays the total, so the
+   difference is what the runner discarded past its capture bound, after the text
+   (contract section 3). A stderr that crosses whole carries no such member, and
+   stdout never does: what stdout loses, by the runner or by this crate, follows its
+   kept start.
+
+**An object with no stream has its one long text shortened** (contract section 3), at a
+number too near its low end to hold it: a `write_file`'s `result` its `path`, of at most
+1,024 bytes, which keeps its end, the file's own name; and a `refused` or an `errored`
+its `detail`, of at most 1,024 bytes, which keeps its start. The text is cut on a whole
+character, costed as step 5 costs a plain stream's, and the member after it,
+`path_dropped` or `detail_dropped`, counts the bytes gone. A text that fits once the
+object is written compactly is not cut and gains no count. **This crate's own three
+words are shortened the same way, and keep to 1,024 whatever is declared**, as its
+prose refusals do (section 8).
+
+**An object past the room that cannot be shortened is out of shape, a loss** whose
+reason names the room: a `result` or a `killed` with neither a stream nor a `path`; a
+`refused` or an `errored` with no `detail`; a `path` or a `detail` that is not a string;
+a stream carried by both its members, or not as a string, or as a `_base64` that is not
+whole groups of standard base64; a stream that must be cut whose `_dropped` is absent or
+is not a non-negative integer; and members other than the streams that pass the room by
+themselves, or that leave a stream's share too small for any cut of it, which costs at
+least what step 3 charges. A stream is sure of its half and no more than the other
+leaves, so the other does not yield its half to make such a share larger. **This crate's
+own refusal or loss that quotes the caller's or the runner's text quotes at most 256
+bytes of it**, by the floor's `echoed` (`weaver-types-Spec` section 4): a member the
+tool does not take, and a key the runner's object repeats.
+
+**The loss** (contract section 7). The runner is lost when it closes the connection
+before its answer, sends a line past the answer bound or out of shape, or sends nothing
+until 20 seconds past the call's clock, or past the cancel where one was sent first
+(contract section 5). The request it held may still run, so this crate answers nothing
+until everything the runner started is gone:
+
+1. It writes `cgroup.kill` of the runner's whole cgroup, beneath the handle on that
+   cgroup at descriptor 5 (section 2), which the worker hands it at its fork
+   (`weaver-harness-Spec` section 2.2,
+   `weaver-admin-Spec` section 6.1). The agent's group, `weaver-<agent>`, holds that
+   one file, and the runner's account does not.
+2. It waits for the cgroup's `cgroup.events` to read `populated 0`, within 10 seconds,
+   so the call completes by its deadline, the clock plus the containment bound.
+3. It answers the call `Errored` `runner_lost`. The outcome is indeterminate, and the
+   call is never re-run automatically.
+4. It answers every later call of the load `Errored` `runner_unreachable`, and writes
+   one line naming the loss to the worker's log. The runner is not stood again within
+   the load.
+
+**Where it cannot contain the loss**, its write of `cgroup.kill` failing or the cgroup
+not empty within the 10 seconds, it exits with the call unanswered, as for a shell it
+cannot contain (section 8). The harness closes the call `Killed { by: fault }`, and the
+worker's kill and wait reach the runner's cgroup as they reach `tools/`
+(`weaver-admin-Spec` section 6.1).
+
+**The deadline holds by construction** (contract section 5): the runner's own ending
+takes at most 15 of the 20 seconds, this crate's kill at a loss at most 10 more, so an
+answered call completes by the clock plus the 30-second containment bound, and a gate
+that cannot contain exits by it.
+
+**The watches** are plain tests against a stand-in runner: a listener the suite binds,
+which answers as each test scripts it, and a plain folder holding `cgroup.kill` and
+`cgroup.events` as the runner's cgroup. The runner's tools spawn nothing in this crate,
+so none needs a delegated scope. Each is confirmed by the removal named:
+
+- **The grant names the tool**: a tool its `tools` leaves out refuses with nothing
+  dialled. It fails where the check is dropped and the stand-in is dialled.
+- **The raise judges the grant**: a `tools` out of shape refuses `ConfigInvalid`
+  naming `tool-set`, and nothing at 5 `BoundaryUnverified`, each with no listener
+  bound. It fails where either check is dropped. Something at 5 that is not a cgroup
+  refuses every directive, and fails where entry stops adopting 5.
+- **The arguments**: each shape out of the two refuses with nothing dialled, and the
+  request lines carry the call, `write_file`'s content as standard base64. It fails
+  where the stray-member check is dropped and the stand-in is dialled.
+- **The peer's uid**: a peer of another uid answers `runner_untrusted`, and the
+  stand-in reads no byte. It fails where the comparison is dropped.
+- **Each kind crosses as the runner's own object**: the four kinds' text arrives
+  byte for byte, their members' order kept. It fails where the object is re-encoded.
+- **An object that fits is never rebuilt**: one with the runner's own spacing and
+  escapes, and one of exactly the room, cross byte for byte, and one byte more costs
+  one byte of its stream. It fails where every object is rebuilt, or the fit is
+  judged with `<`.
+- **An object too long only by its writing loses nothing**: spaced between its
+  members, or with a stream escape JSON does not require, and compact at the room or
+  1 to 40 bytes short of it, it
+  crosses compact with no stream byte cut and no count changed. It fails where room
+  is held back for digits no count has, or a stream that exactly fills its room is
+  cut.
+- **A cut drops no more than it must**: an object 1 to 12,345 bytes past the room
+  loses exactly the fewest characters or groups whose loss covers that and what the
+  cut adds, for a stdout and a stderr of one-byte characters, quotes, and a `_base64`
+  stream, with a count the runner held of one, two and six digits. On every cut the
+  suite makes, the room left unused is less than one unit of a stream that was cut,
+  and a sweep of 40 alignments of mixed text holds it. These fail where a count is
+  held at more digits than the cut writes.
+- **A stream is cut to nothing before the answer is lost**: other members that leave
+  a stream exactly what step 3 charges cross with the stream empty, to the byte, and
+  one byte less is a loss. It fails where the cut is charged nothing for what it adds.
+- **A share too small for any cut of its stream is a loss**: with 50 bytes for the
+  two streams, a stdout that fills its half leaves a 40-byte stderr neither its whole
+  nor a cut, and with 100 the same answer crosses, stderr whole. It fails where stdout
+  is given only what a stderr that fits alone leaves.
+- **A stderr cut at its start counts what went before**: plain and `_base64` of each
+  padding, in a `result` and a `killed`, the member stands right after
+  `stderr_dropped` and holds the bytes cut, the total less it is the runner's own
+  count, and it stays exact where the total saturates. A stderr that crosses whole
+  beside a stdout that is cut, and one in an object rebuilt only for its spacing,
+  carry none. These fail where the member is left out, holds the total, counts a
+  `_base64` stream's characters, or is written for every stderr.
+- **A count of this crate's the runner wrote is a loss**, each of the three, in each
+  kind, fitting the message or not, and through the dial it is contained and latched. It
+  fails where the object is carried as any other member is.
+- **A cut object keeps its invariants**, asserted on every cut the suite makes: it
+  renders within the bound in the longest message and is sent on a real channel;
+  each stream keeps its member's kind; stdout keeps a start and stderr an end; kept
+  and dropped together are unchanged; a plain stream is still UTF-8 and a `_base64`
+  one still decodes strictly; and the object is the runner's own, member for member
+  in its order, but for the streams, their counts and step 7's member. The cases are
+  all quotes, all line feeds and all backslashes, each kept to the exact count step 3
+  allows;
+  multibyte text set off so the cut cannot fall on a boundary by luck; `_base64`
+  streams of each padding; one plain beside one `_base64`; a short stream beside a
+  long one, each way; a count the runner already held, and one that saturates; and
+  16 MiB in each stream. These fail where a character is charged its raw bytes or a
+  single escape, where the cut falls inside a character or a group, where stderr
+  keeps its start, where each stream has half and no more, and where the cut's count
+  replaces the runner's.
+- **The rebuilt object is judged by its type.** No room makes this cut pass the room, so
+  no test can drive the judgment through the call. The cut answers a type whose one
+  constructor is the judgment, so a cut handed on unjudged does not compile.
+- **A killed partial cut under `unload` sends after the flow failure's rename**: one
+  of exactly the room fills the longest message to the byte once renamed. It fails
+  where the reserve is sized with `unload`'s own word.
+- **The model is given at most the grant's number**, and the object stays whole: at
+  1,024, 16,384 and 61,440, for a `result` and a `killed`, of stdout alone, stderr alone
+  and both, over the same texts as section 8's watch and a `_base64` stream, the answer
+  parses, is within the number with the harness's words before it, and its kept and
+  dropped bytes sum to what the program wrote. It fails where the message's room is
+  used, or where the harness's words are left out.
+- **A traceback's last line is kept at 1,024** beside a full stdout, in a `result` and a
+  `killed`. It fails where stderr keeps its start.
+- **An answer with no stream is shortened and is no loss**: a `write_file`'s `result`
+  with a 1,024-byte path, a `refused` and an `errored` with a 1,024-byte `detail`, plain
+  and of quotes, at 1,024, and each crosses byte for byte at 16,384. The counts are
+  exact. It fails where such an object is a loss, where the path keeps its start, or
+  where a count is left out.
+- **An object that cannot be cut is a loss naming the room**, each case above, and
+  through the dial it is contained and latched. A count the cut does not need may
+  be absent. These fail where the object is carried uncut, and where both counts
+  are demanded of every cut.
+- **A quoted name is held to the echo bound**: a long stray member and a long
+  repeated key. It fails where either is quoted whole.
+- **One cancel line, for `run_python` alone**: a cancel and both interrupts each
+  send one line, the interrupt's `unload`, and are answered with the harness's own
+  cause. A cancel for `write_file` sends none. Each fails where the line is dropped
+  or sent for both tools, and the interrupt's where `flow_failure` is answered
+  `unload`. An unload, then a flow failure while the runner answers, names the flow
+  failure, and fails where the loop's raise is dropped. A flow failure heard after
+  the answer is read, before it is sent, names it too, held in that window by a
+  test hook, and fails where the answer ignores the drain's cause. A `killed` by
+  `cancel` or `unload` with no line sent is a loss, and fails where the check reads
+  the harness's cause instead of the line.
+- **The answer bound is inclusive**: a line of exactly the bound is carried, cut to
+  the grant's number, and one past it is a loss. It fails where the comparison reads
+  `>=`.
+- **The loss is contained before its answer, and latched**: each way the runner is
+  lost writes `cgroup.kill` before `runner_lost`, and the load's next call answers
+  `runner_unreachable` with nothing dialled. A cgroup that does not empty leaves the
+  call unanswered. These fail where the answer precedes the kill, where the latch is
+  dropped, or where an uncontained loss is answered.
+- **A `refused` with `id` `null` is carried**, each of the runner's five such words,
+  with nothing killed or latched, while `result`, `errored` and `killed` with `null`
+  are losses. It fails where the `null` arm is dropped.
+- **A repeated key is a loss**: the kind twice, refused as two members, and `id` or
+  `by` twice in either order. It fails where the object's repeat is ignored, on the
+  cases whose acceptable value comes first.
+- **The read is linear and hears the channel**: a 16 MiB answer is carried within the
+  clock and its wait, cut to the grant's number, and fails where each chunk rescans the
+  buffer. A stand-in streaming whitespace is cancelled and answers, and fails where a
+  pass that read bytes skips the channel.
+- **The connect is bounded**: a runner whose backlog is full answers
+  `runner_unreachable` within the wait, with nothing killed or latched, and fails
+  where the connect blocks. A cancel, an unload or a flow failure heard while it
+  retries ends the call `Killed` by that cause with no partial, and fails where the
+  retry does not read the channel.
+- **A raise with the grant and its cgroup at 5 installs the dial**: through the
+  binary, the raise answers `GateReady` and a `run_python` answers
+  `runner_unreachable` in the runner's shape. It fails where the install is
+  dropped.

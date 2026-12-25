@@ -74,6 +74,7 @@ fn elections() -> Payload {
         reset: None,
         stack: Default::default(),
         boundary: None,
+        runner: None,
         cause: weaver_trace::Cause { uid: 0 },
         library_path: None,
         state_store: Default::default(),

@@ -121,7 +121,7 @@ ancestry and bring all of the following together.
 
 | Stage in that act | Required work and evidence |
 | --- | --- |
-| Floor and SPU | Add the typed terminal and codecs, retain the exact prefix/terminator, separate ordinary cancellation from fatal conditions, update the existing loaded test, and test zero/interior-prefix cancellation plus completion races with cuda,gguf on Olympus |
+| Floor and SPU | Add the typed terminal and codecs, retain the exact prefix/terminator, separate ordinary cancellation from fatal conditions, update the existing loaded test, and test zero/interior-prefix cancellation plus completion races with cuda,gguf on the hypervisor |
 | Harness owner and loop | Retain management peer/opener/cause, lend Leave, drain the exact ReFeed and Cancel terminals, record the same turn once, keep earlier author custody, stop further work and run bounded cleanup |
 | Entered wait composition | Hear management during the parked replay ask, between turns and under decode/trace pressure. Retire an at-rest Leave's pending ask through the existing channel-close/member cleanup path without accepting its late answer |
 | Validation and publication | Strict gates on all affected crates, compiled protective controls, real process cases and a source-bound evidence deposit. Report skipped device/model cases explicitly and preserve the production selector |

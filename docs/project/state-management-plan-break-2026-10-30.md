@@ -135,7 +135,7 @@ under root-delegated transient scopes with the independently built admin test
 binary and normal SQLite member. Command arrays and logs are retained.
 
 Evidence deposit:
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/plan-break-20261030
+store/weaver-testing/state-management-146-olympus-2026-10-22/plan-break-20261030
 
 ## Planner FX1 correction
 
@@ -166,7 +166,7 @@ The first test run compared the full stage description with a bare stage name.
 Using the existing stage-prefix convention fixes that fixture error. Both the
 failed attempt and final source snapshots remain in the supplemental deposit:
 
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/plan-break-fx1-20261030
+store/weaver-testing/state-management-146-olympus-2026-10-22/plan-break-fx1-20261030
 
 The correction awaits Planner regrade. B1's separate Broken-status instrument
 remains carried. B2-B4 require operator elections about case/state agreement,

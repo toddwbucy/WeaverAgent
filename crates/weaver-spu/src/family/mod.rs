@@ -87,8 +87,8 @@ pub use rendered::{MarkerTexts, Rendered};
 /// `ContentBlock` are each `non_exhaustive`, so a family's rendering is a match
 /// with a wildcard arm, and what the wildcard means is that this family has no
 /// rendering for what arrived. **That is the contract's own case rather than
-/// one invented here:** the tool shapes are blocked with the tool workflow and
-/// the families render text today.
+/// one invented here:** a family renders the tool shapes its template names,
+/// as [`qwen2`] and [`granite`] do, and refuses the rest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RenderRefusal {
     /// The message carries a role or a block this family has no rendering for.
@@ -438,10 +438,12 @@ pub trait Family {
     /// **What this family must do to a message sequence before rendering it**,
     /// defaulting to nothing.
     ///
-    /// A family whose template names a system turn renders one and overrides
-    /// nothing here. A family whose template names none folds `System` into
+    /// A family whose template names a system turn renders one and folds
+    /// nothing for it. A family whose template names none folds `System` into
     /// the user turn that follows, per Spec section 5, and says so by
-    /// overriding this.
+    /// overriding this. A family whose template writes adjacent tool results
+    /// as one turn joins them here, as [`granite`] does, per Spec section
+    /// 5.1.
     ///
     /// **It hangs off the trait rather than off each `render_identity`
     /// because the prefix is not the only path.** The control loop's opening

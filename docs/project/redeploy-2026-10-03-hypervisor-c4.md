@@ -1,7 +1,7 @@
-# Redeploy log: olympus, 2026-10-03, the start step of #50
+# Redeploy log: the hypervisor, 2026-10-03, the start step of #50
 
 The end-to-end run C4 of #50 owes before #79 leaves draft. It stands the stack built from
-#79's tree (C2, C3 and C4, revision `c225971`) on olympus. A throwaway agent, `cfour`,
+#79's tree (C2, C3 and C4, revision `c225971`) on the hypervisor. A throwaway agent, `cfour`,
 runs through its connector's sudo rule as admin-con will, and is then taken down by hand.
 Times are local (CDT). The box kept the agents of the tuple run (`rusty`, `rustbase`,
 `pyra`), which were not touched: not their accounts, territories, trace group or
@@ -10,7 +10,7 @@ declarations. Their old install was moved aside, reversibly, on the operator's r
 
 ## 0. Box facts, measured 15:40
 
-    host        olympus, Linux 7.2.8-1-cachyos
+    host        the hypervisor, Linux 7.2.8-1-cachyos
     cards       0, 1: NVIDIA RTX A6000 (49140 MiB); 2: NVIDIA RTX 2000 Ada Generation (16380 MiB); driver 615.71.09
     nvcc        cuda_13.4.r13.4 (pacman cuda 13.4.2-1), cccl 3.3.4-1 (inside the 3.1.4-3.3.4 window)
     g++         16.2.1, and /usr/bin/g++-15, which the build used as NVCC_CCBIN (update-stack.sh's default)
@@ -146,7 +146,7 @@ tuple agents' untouched remains, and section 1's undo returns it to the old inst
 Nothing refused that should not have, and no script needed a fix. Two notes for the next
 box:
 
-- `sg` is absent on olympus. A shell that predates create-agent's group joins reaches
+- `sg` is absent on the hypervisor. A shell that predates create-agent's group joins reaches
   the gate with `sudo -u <operator> ...`, which takes the account's groups afresh, or
   with a new login.
 - `devices = [0]` bound CUDA0, an RTX A6000, per `worker.log`, and the whole load of the

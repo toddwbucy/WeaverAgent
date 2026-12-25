@@ -146,15 +146,38 @@ fn absent_classifier_survives_draft_binding_and_wire_round_trip() {
     assert!(serde_json::from_value::<StateManagementConfig>(explicit_null).is_err());
 }
 
+/// **A tool needs no classifier** (the operator's ruling of 2026-12-20): the
+/// shell, or a runner tool, elected with its policy and no
+/// `[state-management.ste100]` validates, and the policy is still judged.
+///
+/// Perturbation: restore "tools require an elected STE100 classifier" in
+/// `StateManagementConfig::validate` and the first case refuses.
 #[test]
-fn tools_require_classifier_even_with_a_complete_tool_policy() {
+fn a_tool_needs_no_classifier() {
     let bound = parse_serving_declaration(&without_classifier()).unwrap();
+    let policy = |clock_ms| {
+        Some(crate::state_flow::ToolPolicy {
+            clock_ms,
+            measurement_ref: "fixture".into(),
+        })
+    };
     let mut state = bound.state_management().clone();
-    state.tools.sh = Some(crate::state_flow::ToolPolicy {
-        clock_ms: 1,
-        measurement_ref: "fixture".into(),
-    });
-    assert!(state.validate(&["sh".into()]).is_err());
+    assert!(state.ste100.is_none());
+    state.tools.sh = policy(1);
+    state.validate(&["sh".into()]).unwrap();
+    let mut state = bound.state_management().clone();
+    state.tools.run_python = policy(240_000);
+    state.tools.write_file = policy(1);
+    state
+        .validate(&["run_python".into(), "write_file".into()])
+        .unwrap();
+    state.tools.write_file = policy(0);
+    assert!(
+        state
+            .validate(&["run_python".into(), "write_file".into()])
+            .is_err(),
+        "the policy is still judged"
+    );
 }
 
 #[test]
@@ -587,9 +610,12 @@ fn tool_policy_presence_matches_the_existing_tool_election() {
         &replace(&full(), "tool-set", "[]"),
         "state-management.tools",
     );
+    // A name elected twice is refused at `tool-set` itself, before the
+    // policies are read (`weaver-types-Spec` section 2); the policies' own
+    // refusal of it stands for validation that reads no declaration.
     assert_bad(
         &replace(&full(), "tool-set", "[\"sh\", \"sh\"]"),
-        "state-management.tools",
+        "tool-set",
     );
     let no_policy = without(
         &without(&full(), "state-management.tools.sh.clock-ms"),
@@ -818,4 +844,125 @@ fn the_serving_draft_holds_the_gate_rule_to_sixteen_gids() {
             "gate-instruction.access-rule.allowed-gids".into()
         ))
     );
+}
+
+/// **The serving draft judges `[runner]` as the declaration parse does**
+/// (`weaver-types-Spec` section 2): a key out of range refuses naming
+/// `runner.<key>`, and a table where `tool-set` elects neither runner tool
+/// refuses naming `runner`, both before the state grammar is read.
+///
+/// Perturbation: drop `check_runner_bounds` from `parse_serving_draft` and the
+/// first case answers `runner` rather than its key.
+#[test]
+fn the_serving_draft_judges_the_runner_table() {
+    assert_bad(
+        &format!("{}runner.code-bytes = 1\n", full()),
+        "runner.code-bytes",
+    );
+    assert_bad(&format!("{}runner.code-bytes = 2048\n", full()), "runner");
+}
+
+/// **The serving draft judges `tool-answer-bytes` and `turn-tool-seconds` as
+/// the declaration parse does** (`weaver-types-Spec` section 2): out of range
+/// refuses naming the key, and so does any value with no tool elected.
+///
+/// Perturbation: drop `check_tool_bounds` from `parse_serving_draft`,
+/// and the first case is judged by another check or none.
+#[test]
+fn the_serving_draft_judges_the_tools_bounds() {
+    let with = |value: &str| format!("tool-answer-bytes = {value}\n{}", full());
+    let draft = parse_serving_draft(&with("61440")).expect("the shell is elected");
+    assert_eq!(draft.agent.tool_answer_bytes, Some(61_440));
+    assert_bad(&with("\"16384\""), "tool-answer-bytes");
+    assert_bad(&with("1023"), "tool-answer-bytes");
+    assert_bad(&with("61441"), "tool-answer-bytes");
+    assert_bad(
+        &replace(&with("16384"), "tool-set", "[]"),
+        "tool-answer-bytes",
+    );
+    let with = |value: &str| format!("turn-tool-seconds = {value}\n{}", full());
+    let draft = parse_serving_draft(&with("3600")).expect("the shell is elected");
+    assert_eq!(draft.agent.turn_tool_seconds, Some(3_600));
+    assert_bad(&with("\"180\""), "turn-tool-seconds");
+    assert_bad(&with("0"), "turn-tool-seconds");
+    assert_bad(&with("3601"), "turn-tool-seconds");
+    assert_bad(
+        &replace(&with("180"), "tool-set", "[]"),
+        "turn-tool-seconds",
+    );
+}
+
+/// **Each runner tool carries its own policy, bounded by `[runner]`** (option 1
+/// of 2026-12-20): `run_python` and `write_file` each take `clock-ms` and
+/// `measurement-ref`, required exactly where elected, the clock from 1 to
+/// `clock-max-seconds` times 1000 (240 s at the default). Past it refuses
+/// naming `state-management.tools.<tool>.clock-ms`. The shell keeps 60000.
+///
+/// Perturbation: bound a runner tool by the shell's 60000 and the 240000 case
+/// refuses; ignore `[runner]` and the declared 3600 s case refuses.
+#[test]
+fn runner_tool_policies_are_bounded_by_the_runner_table() {
+    let elect = |tools: &str, policies: &[(&str, u64)]| {
+        let mut source = replace(&full(), "tool-set", tools);
+        for (tool, clock) in policies {
+            source += &format!(
+                "state-management.tools.{tool}.clock-ms = {clock}\n\
+                 state-management.tools.{tool}.measurement-ref = \"fixture-{tool}\"\n"
+            );
+        }
+        source
+    };
+    let both = "[\"sh\", \"run_python\", \"write_file\"]";
+    let draft = parse_serving_draft(&elect(both, &[("run_python", 240_000), ("write_file", 1)]))
+        .expect("both runner tools at their bounds parse");
+    let tools = &draft.state_management().tools;
+    assert_eq!(tools.run_python.as_ref().unwrap().clock_ms, 240_000);
+    assert_eq!(tools.write_file.as_ref().unwrap().clock_ms, 1);
+    assert_eq!(tools.sh.as_ref().unwrap().clock_ms, 60_000);
+    for tool in ["run_python", "write_file"] {
+        let other = if tool == "run_python" {
+            "write_file"
+        } else {
+            "run_python"
+        };
+        assert_bad(
+            &elect(both, &[(tool, 240_001), (other, 1)]),
+            &format!("state-management.tools.{tool}.clock-ms"),
+        );
+        assert_bad(
+            &elect(both, &[(tool, 0), (other, 1)]),
+            &format!("state-management.tools.{tool}.clock-ms"),
+        );
+        // Elected with no policy, or a policy with no election.
+        assert_bad(&elect(both, &[(other, 1)]), "state-management.tools");
+        assert_bad(&elect("[\"sh\"]", &[(tool, 1)]), "state-management.tools");
+    }
+    let declared = elect(both, &[("run_python", 3_600_000), ("write_file", 1)])
+        + "runner.clock-max-seconds = 3600\n";
+    parse_serving_draft(&declared).expect("the declared clock bounds the policy");
+    let past = elect(both, &[("run_python", 3_600_001), ("write_file", 1)])
+        + "runner.clock-max-seconds = 3600\n";
+    assert_bad(&past, "state-management.tools.run_python.clock-ms");
+    let narrowed = elect(both, &[("run_python", 10_001), ("write_file", 1)])
+        + "runner.clock-max-seconds = 10\n";
+    assert_bad(&narrowed, "state-management.tools.run_python.clock-ms");
+}
+
+/// **A runner tool's ceiling with no declaration is the table's top**
+/// (the Planner's review of #870): `RUNNER_MAX_CLOCK_MS` is derived from
+/// `RUNNER_BOUNDS` at compile time, so it reads the contract's 3600 s and
+/// moves with the table.
+///
+/// Perturbation: write the constant back as a literal of 3_000_000 and the
+/// first assertion fails; look a key up by its prefix alone and the
+/// `clock-max` case answers another row.
+#[test]
+fn the_runner_clock_ceiling_is_derived_from_the_table() {
+    assert_eq!(crate::state_flow::RUNNER_MAX_CLOCK_MS, 3_600_000);
+    let (_, _, high) = crate::runner_bound("clock-max-seconds");
+    assert_eq!(crate::state_flow::RUNNER_MAX_CLOCK_MS, high * 1000);
+    for (key, default, low, high) in crate::RUNNER_BOUNDS {
+        assert_eq!(crate::runner_bound(key), (default, low, high), "{key}");
+    }
+    assert!(std::panic::catch_unwind(|| crate::runner_bound("clock-max")).is_err());
 }

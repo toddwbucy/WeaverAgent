@@ -387,6 +387,78 @@ fn a_declared_adapter_survives_the_published_declaration() {
     }
 }
 
+/// **The runner's table and its tools' policies survive the published
+/// declaration** (`weaver-types-Spec` section 2, option 1 of 2026-12-20): each
+/// declared `[runner]` key renders by its dotted name, a silent key stays
+/// silent, an empty table renders as `runner = {}`, and each runner tool's
+/// policy renders beside the shell's.
+///
+/// Perturbation: drop the `runner` arm from `Writer::agent`, or a runner tool
+/// from the policies, and the round trip loses it.
+#[test]
+fn the_runner_table_and_its_policies_survive_the_published_declaration() {
+    let electing = GOLDEN
+        .replace(
+            "tool-set = []",
+            "tool-set = [\"run_python\", \"write_file\"]",
+        )
+        .replace(
+            "state-management.tools = {}",
+            "state-management.tools.run_python.clock-ms = 240000\n\
+             state-management.tools.run_python.measurement-ref = \"fixture-python\"\n\
+             state-management.tools.write_file.clock-ms = 1000\n\
+             state-management.tools.write_file.measurement-ref = \"fixture-write\"",
+        );
+    let lines = "runner.code-bytes = 2048\nrunner.capture-bytes = 65536\n";
+    let (parsed, rendered) = round_trip(&format!("{electing}{lines}"));
+    let table = parsed.agent().runner.as_ref().expect("the table is kept");
+    assert_eq!(
+        (table.code_bytes, table.capture_bytes),
+        (Some(2048), Some(65536))
+    );
+    assert_eq!(table.processes, None, "a silent key stays silent");
+    for line in [
+        "runner.code-bytes = 2048",
+        "runner.capture-bytes = 65536",
+        "state-management.tools.run_python.clock-ms = 240000",
+        "state-management.tools.write_file.measurement-ref = \"fixture-write\"",
+    ] {
+        assert!(rendered.contains(line), "{line}:\n{rendered}");
+    }
+    assert!(!rendered.contains("runner.processes"), "{rendered}");
+    let (parsed, rendered) = round_trip(&format!("{electing}runner = {{}}\n"));
+    assert_eq!(parsed.agent().runner, Some(Default::default()));
+    assert!(rendered.contains("runner = {}"), "{rendered}");
+}
+
+/// **A declared `tool-answer-bytes` or `turn-tool-seconds` survives the
+/// published declaration, and a silent one stays silent** (`weaver-types-Spec`
+/// section 2), so a load of the published copy bounds an answer and a turn as
+/// the declaration did.
+///
+/// Perturbation: drop either key's arm from `Writer::agent`, and the round
+/// trip loses the declared number.
+#[test]
+fn the_declared_tool_bounds_survive_the_published_declaration() {
+    let electing = GOLDEN
+        .replace("tool-set = []", "tool-set = [\"write_file\"]")
+        .replace(
+            "state-management.tools = {}",
+            "state-management.tools.write_file.clock-ms = 1000\n\
+             state-management.tools.write_file.measurement-ref = \"fixture-write\"",
+        );
+    let line = "tool-answer-bytes = 61440\nturn-tool-seconds = 3600\n";
+    let (parsed, rendered) = round_trip(&format!("{line}{electing}"));
+    assert_eq!(parsed.agent().tool_answer_bytes, Some(61_440));
+    assert_eq!(parsed.agent().turn_tool_seconds, Some(3_600));
+    assert!(rendered.contains(line), "{rendered}");
+    let (parsed, rendered) = round_trip(&electing);
+    assert_eq!(parsed.agent().tool_answer_bytes, None);
+    assert_eq!(parsed.agent().turn_tool_seconds, None);
+    assert!(!rendered.contains("tool-answer-bytes"), "{rendered}");
+    assert!(!rendered.contains("turn-tool-seconds"), "{rendered}");
+}
+
 /// **A declared turn-context survives the published declaration** (#423):
 /// each value renders by its declaration spelling and the round trip reads it
 /// back, while a silent declaration stays silent (the absence test above).

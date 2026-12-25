@@ -461,6 +461,13 @@ struct Run {
     /// #111). Held by the run, not the gate's arm, so it outlives the gate
     /// for the kill at its death and at the unwind.
     tools: Option<crate::tools_cgroup::ToolsCgroup>,
+    /// **The worker's handle on the runner's cgroup `runner/`**, where the
+    /// enter carries the runner's grant: opened and judged beside `tools/`
+    /// and handed the gate at descriptor 5 (`weaver-harness-Spec` section
+    /// 2.2; `weaver-admin-Spec` section 6.1). Held by the run for the kill
+    /// at the gate's death; the unwind's sweep of a gate that lowered never
+    /// reaches it.
+    runner: Option<crate::tools_cgroup::RunnerCgroup>,
     /// **The leave's one anchor** (`weaver-admin-Spec` 6.1; section 3, the
     /// leave's bounds): the instant a held leave's turn interrupted its call
     /// out, from which the lower's window and the shared deadline are both
@@ -471,10 +478,7 @@ struct Run {
     lower_anchor: Option<std::time::Instant>,
     /// The engine's kill of `tools/` when the gate died with a call open,
     /// taken by the close that names the gate's death.
-    gate_contained: Option<(
-        crate::tools_cgroup::Context,
-        crate::tools_cgroup::Containment,
-    )>,
+    gate_contained: Option<crate::tools_cgroup::Contained>,
     /// The state seam's ask end, per `weaver-harness-Spec` section 6: a
     /// clone of the standing state channel, granted to the seat as the
     /// state port. `None` where the leg is not standing, which the port
@@ -674,29 +678,36 @@ enum EnterFailure {
 struct GateChannel {
     channel: OrganChannel,
     pid: nix::unistd::Pid,
-    /// The enter carried the shell's grant and the raise forwarded it (#29):
-    /// the shell's schema is offered and its calls cross to the gate. False,
-    /// no schema is offered and every call closes `Refused` in this crate.
-    shell_granted: bool,
+    /// The tools the enter granted and the raise forwarded (#29,
+    /// `weaver-harness-Spec` sections 5 and 6): each one's schema is offered
+    /// and its calls cross to the gate on its clock. Where it holds none, no
+    /// schema is offered and every call closes `Refused` in this crate.
+    granted: crate::tools::GrantedTools,
     /// Per `weaver-harness-Spec` section 2.2, as the SPU's.
     last_word: crate::spawn::LastWord,
 }
 
-/// **The gate's raise for a binding, and whether it grants the shell** (#29,
+/// **The gate's raise for a binding, and the tools it grants** (#29,
 /// `weaver-harness-Spec` sections 1 and 5): a serving binding raises with
-/// its instruction, this crate's socket, and the shell's grant carried
-/// uninterpreted from the enter, and the flag the run keeps is that grant's
-/// presence. A diagnostic binding raises no gate, and neither does a
-/// `Seeding` one. The one place the enter
-/// builds either, so a test of it is a test of the carry.
+/// its instruction, this crate's socket, and the shell's and the runner's
+/// grants carried unaltered from the enter, and what the run keeps is the
+/// tools the two elect, each with its clock and its bounds: the shell by its
+/// grant's presence, with its `answer_bytes`, and the runner's by its grant's
+/// `tools`, `clock_max_seconds`, `code_bytes`, `file_bytes` and
+/// `answer_bytes`, the members this crate reads. The binding's
+/// `turn_tool_seconds` is kept beside them and does not ride the raise. A
+/// diagnostic binding raises no gate, and neither does a `Seeding` one. The
+/// one place the enter builds either, so a test of it is a test of the carry.
 fn gate_raise(
     binding: &weaver_types::EnterBinding,
     socket: PathBuf,
-) -> Option<(LifecycleDirective, bool)> {
+) -> Option<(LifecycleDirective, crate::tools::GrantedTools)> {
     match binding {
         weaver_types::EnterBinding::Serving {
             gate_instruction,
             shell,
+            runner,
+            turn_tool_seconds,
         } => Some((
             LifecycleDirective::Raise {
                 instruction: gate_instruction.clone(),
@@ -707,11 +718,20 @@ fn gate_raise(
                 socket,
                 // The shell's grant, carried uninterpreted from the enter
                 // (#29, `weaver-harness-Spec` section 5): this crate reads
-                // neither path, and a worker that widened it would reach
+                // neither path but its `answer_bytes`, and a worker that widened it would reach
                 // nothing its uid did not already (`weaver-gate-Spec` 8.1).
                 shell: shell.clone(),
+                // The runner's grant, carried unaltered the same way
+                // (`weaver-types-Spec` section 2): this crate reads its
+                // `tools`, its clock maximum and its code, file and answer
+                // bounds below, and nothing else.
+                runner: runner.clone(),
             },
-            shell.is_some(),
+            crate::tools::GrantedTools::granted_by(
+                shell.as_ref(),
+                runner.as_ref(),
+                *turn_tool_seconds,
+            ),
         )),
         weaver_types::EnterBinding::Diagnostic | weaver_types::EnterBinding::Seeding { .. } => None,
     }
@@ -1021,15 +1041,14 @@ fn seeding_message(prompt: &str) -> weaver_traits::Message {
 }
 
 /// **The tool schemas a run offers are the elected ones** (#29,
-/// `weaver-harness-Spec` section 5): the shell's where its grant was carried
-/// to a gate that answered ready, and none otherwise, a diagnostic run's
+/// `weaver-harness-Spec` section 5): one per tool whose grant was carried to
+/// a gate that answered ready, and none otherwise, a diagnostic run's
 /// included. No binary supplies a schema of its own.
 fn offered_schemas(run: &Run) -> Vec<String> {
-    if run.gate.as_ref().is_some_and(|gate| gate.shell_granted) {
-        vec![crate::tools::shell_schema().to_string()]
-    } else {
-        Vec::new()
-    }
+    run.gate
+        .as_ref()
+        .map(|gate| gate.granted.schemas())
+        .unwrap_or_default()
 }
 
 /// The hub. Adopts the coordination end the unit's declared open delivered,
@@ -1481,8 +1500,10 @@ impl Harness {
                     ordinal: &mut run.gate_ordinal,
                     held: &mut run.held_frames,
                     tools: run.tools.as_ref(),
+                    runner: run.runner.as_ref(),
                     contained: Some(&mut run.gate_contained),
-                    shell_granted: gate.shell_granted,
+                    granted: gate.granted,
+                    now: &std::time::Instant::now,
                 });
                 let mut ports = crate::engine::Ports::grant(
                     &spu.decode,
@@ -1809,7 +1830,7 @@ impl Harness {
                         serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
                 }
                 if let Some(words) = containment_words(contained) {
-                    account["containment"] = serde_json::Value::String(words.to_string());
+                    account["containment"] = serde_json::Value::String(words);
                 }
                 let account = account.to_string();
                 run.author
@@ -1836,7 +1857,7 @@ impl Harness {
             // that will not empty, or a kill not delivered, ends service.
             Response::GateFaultServeOn => {
                 let last_word = run.gate.as_ref().and_then(|gate| gate.last_word.take());
-                let contained = contain_tools(run, death_context(run));
+                let contained = contain_at_gate_death(run, death_context(run));
                 if !author_death(run, "gate", last_word, contained) {
                     return Err(ChannelFault::Closed);
                 }
@@ -1913,8 +1934,10 @@ impl Harness {
             ordinal: &mut run.gate_ordinal,
             held: &mut run.held_frames,
             tools: run.tools.as_ref(),
+            runner: run.runner.as_ref(),
             contained: Some(&mut run.gate_contained),
-            shell_granted: gate.shell_granted,
+            granted: gate.granted,
+            now: &std::time::Instant::now,
         });
         let mut ports = crate::engine::Ports::grant(
             &spu.decode,
@@ -3107,6 +3130,11 @@ impl Harness {
                     version: named.version,
                     origin: named.origin.clone(),
                 }),
+            // **The runner's interpreter and tree are the grant's**
+            // (`weaver-trace-Spec` section 3, on the operator's approval of
+            // 2026-12-21): present only where the enter carries the grant,
+            // copied from what admin authored and read from no deployment.
+            runner: runner_identity(&payload.binding),
         };
         // **Every serving enter where the member stands asks `restored`
         // before it authors `load`**, per `weaver-harness-Spec` section 6.1
@@ -3243,6 +3271,7 @@ impl Harness {
             spu: None,
             gate: None,
             tools: None,
+            runner: None,
             leave_anchor: None,
             lower_anchor: None,
             gate_contained: None,
@@ -3827,19 +3856,19 @@ impl Harness {
         // no binary forked, no raise opened. The run state's gate arm stays
         // empty for the whole residency, so the leave and the unwind lower
         // what stands, reading the same option they always read.
-        let Some((raise, shell_granted)) =
-            gate_raise(&payload.binding, self.coordination.gate_socket())
+        let Some((raise, granted)) = gate_raise(&payload.binding, self.coordination.gate_socket())
         else {
             return Ok(run);
         };
 
-        // **A worker that cannot open or judge `tools/` stands no gate**
-        // (`weaver-harness-Spec` section 2.2; `weaver-admin-Spec` 6.1, the
-        // worker's row): the gate's arm refuses `BoundaryUnverified`, wrapped
-        // `OrganRefused` as any refusal of the gate's arm is, and the load
-        // rolls back. Opened once, here, and never resolved by path again.
-        let tools = match open_tools() {
-            Ok(tools) => tools,
+        // **A worker that cannot open or judge `tools/`, or `runner/` where
+        // the runner is granted, stands no gate** (`weaver-harness-Spec`
+        // section 2.2; `weaver-admin-Spec` 6.1, the worker's row): the gate's
+        // arm refuses `BoundaryUnverified`, wrapped `OrganRefused` as any
+        // refusal of the gate's arm is, and the load rolls back. Opened once,
+        // here, and never resolved by path again.
+        let (tools, runner) = match open_gate_handles(&payload.binding) {
+            Ok(handles) => handles,
             Err(refusal) => after_load!(run, refusal),
         };
         // The gate pair is created only after the SPU's answer confirms
@@ -3859,6 +3888,7 @@ impl Harness {
                 &self.organs.gate,
                 &gate_child,
                 std::os::fd::AsFd::as_fd(&tools),
+                runner.as_ref().map(std::os::fd::AsFd::as_fd),
                 Some(std::os::fd::AsRawFd::as_raw_fd(&gate_stderr)),
             )
         } {
@@ -3868,6 +3898,7 @@ impl Harness {
         drop(gate_child);
         drop(gate_stderr);
         run.tools = Some(tools);
+        run.runner = runner;
         run.gate_ordinal += 1;
         if let Err(refusal) = exchange(
             &gate,
@@ -3891,7 +3922,8 @@ impl Harness {
                 channel: gate,
                 pid: gate_pid,
                 last_word: gate_word,
-                shell_granted: false,
+                // A gate whose raise refused grants no tool.
+                granted: crate::tools::GrantedTools::default(),
             });
             after_load!(run, refusal);
         }
@@ -3899,7 +3931,7 @@ impl Harness {
             channel: gate,
             pid: gate_pid,
             last_word: gate_word,
-            shell_granted,
+            granted,
         });
 
         // **The loop comes last**, per `weaver-harness-Spec` section 2.5: a
@@ -4271,8 +4303,14 @@ fn lower_gate_within(
     // answered execution `tools/` is already empty.
     // Always the unwind's own sweep, never an earlier kill's result (the
     // Planner's grade of #167): an earlier pass's outcome is spent here.
+    // A gate that died at the lower is a death like the others: its kill
+    // reaches `runner/` too (`weaver-harness-Spec` section 2.2).
     run.gate_contained = None;
-    let contained = contain_tools(run, crate::tools_cgroup::Context::Leave);
+    let contained = if died {
+        contain_at_gate_death(run, crate::tools_cgroup::Context::Leave)
+    } else {
+        contain_tools(run, crate::tools_cgroup::Context::Leave)
+    };
     if died {
         author_gate_death(
             run,
@@ -4280,10 +4318,9 @@ fn lower_gate_within(
             "its channel was lost at the lower",
             contained,
         );
-    } else if matches!(
-        contained,
-        Some((_, crate::tools_cgroup::Containment::Undelivered))
-    ) {
+    } else if contained
+        .is_some_and(|contained| contained.tools == crate::tools_cgroup::Containment::Undelivered)
+    {
         // `Left` is answered all the same, the fault naming the failed
         // containment (6.1, the unwind with both failing): its own case, the
         // gate having lowered and not died.
@@ -5010,12 +5047,12 @@ fn close_turn_on_death(
     // open, else the worker's own, in the caller's context, a leave's never
     // waiting.
     let from_call = if gate_dead {
-        run.gate_contained.take()
+        taken_for_death(run)
     } else {
         None
     };
     let contained = if gate_dead {
-        from_call.or_else(|| contain_tools(run, context))
+        from_call.or_else(|| contain_at_gate_death(run, context))
     } else {
         None
     };
@@ -5030,10 +5067,15 @@ fn close_turn_on_death(
         if organ == "gate"
             && let Some(words) = containment_words(contained)
         {
-            account["containment"] = serde_json::Value::String(words.to_string());
-            if from_call.is_some() {
+            account["containment"] = serde_json::Value::String(words);
+            if let Some(from_call) = from_call {
                 account["call"] = serde_json::Value::String(
-                    "closed killed by the fault once tools/ was contained".to_string(),
+                    if from_call.runner.is_some() {
+                        "closed killed by the fault once tools/ and runner/ were contained"
+                    } else {
+                        "closed killed by the fault once tools/ was contained"
+                    }
+                    .to_string(),
                 );
             }
         }
@@ -5112,10 +5154,8 @@ pub(crate) fn deadline_after(bound_s: Option<u64>) -> Option<std::time::Instant>
 fn gate_died_in_leave(run: &mut Run, leave: &mut PendingLeave) {
     if let Some(gate) = run.gate.take() {
         // Inside a leave the worker kills `tools/` and does not wait (6.1).
-        let contained = run
-            .gate_contained
-            .take()
-            .or_else(|| contain_tools(run, crate::tools_cgroup::Context::Leave));
+        let contained = taken_for_death(run)
+            .or_else(|| contain_at_gate_death(run, crate::tools_cgroup::Context::Leave));
         author_gate_death(
             run,
             gate.last_word.take(),
@@ -5134,17 +5174,82 @@ fn gate_died_in_leave(run: &mut Run, leave: &mut PendingLeave) {
 /// `BoundaryUnverified` wrapped `OrganRefused` as any refusal of the gate's
 /// arm is, the reason on standard error.
 fn open_tools() -> Result<crate::tools_cgroup::ToolsCgroup, LifecycleRefusal> {
-    crate::tools_cgroup::ToolsCgroup::open_from_own().map_err(|refused| {
-        eprintln!("weaver-harness: the agent's tools/ cgroup: {refused}");
-        LifecycleRefusal::OrganRefused {
-            organ: weaver_types::RefusingOrgan::Gate,
-            reason: Box::new(LifecycleRefusal::BoundaryUnverified),
-        }
-    })
+    crate::tools_cgroup::ToolsCgroup::open_from_own()
+        .map_err(|refused| gate_unverified("tools/", refused))
 }
 
-/// **The gate's fork**: its end at 3 and the handle on `tools/` at 4, by the
-/// channels' own order (`weaver-harness-Spec` section 2.2), and no argument.
+/// **The gate's handles, or the gate's arm's refusal** (`weaver-harness-Spec`
+/// section 2.2): `tools/` always, and `runner/` only where the enter carries
+/// the runner's grant, so with no grant nothing is opened for 5.
+type GateHandles = (
+    crate::tools_cgroup::ToolsCgroup,
+    Option<crate::tools_cgroup::RunnerCgroup>,
+);
+
+fn open_gate_handles(
+    binding: &weaver_types::EnterBinding,
+) -> Result<GateHandles, LifecycleRefusal> {
+    let tools = open_tools()?;
+    let runner = if runner_granted(binding) {
+        Some(open_runner()?)
+    } else {
+        None
+    };
+    Ok((tools, runner))
+}
+
+/// **The worker's handle on `runner/`, or the gate's arm's refusal**
+/// (`weaver-harness-Spec` section 2.2; `weaver-admin-Spec` 6.1, the gate's
+/// handle): opened only where the enter carries the runner's grant, and
+/// refused as `tools/` is.
+fn open_runner() -> Result<crate::tools_cgroup::RunnerCgroup, LifecycleRefusal> {
+    crate::tools_cgroup::RunnerCgroup::open_from_own()
+        .map_err(|refused| gate_unverified("runner/", refused))
+}
+
+/// **The load's `runner` member**: the grant's interpreter and tree, where
+/// the enter carries the grant.
+fn runner_identity(binding: &weaver_types::EnterBinding) -> Option<weaver_trace::RunnerIdentity> {
+    match binding {
+        weaver_types::EnterBinding::Serving {
+            runner: Some(grant),
+            ..
+        } => Some(weaver_trace::RunnerIdentity {
+            // Lossless: the grant reaches the worker only parsed from the
+            // enter's JSON, whose strings are UTF-8, and a path that is not
+            // cannot be serialized onto the enter at all.
+            interpreter: grant.interpreter.display().to_string(),
+            tree_sha256: grant.tree_sha256.clone(),
+        }),
+        _ => None,
+    }
+}
+
+/// Whether the enter carries the runner's grant, which a serving binding
+/// alone can.
+fn runner_granted(binding: &weaver_types::EnterBinding) -> bool {
+    matches!(
+        binding,
+        weaver_types::EnterBinding::Serving {
+            runner: Some(_),
+            ..
+        }
+    )
+}
+
+/// The gate's arm refused `BoundaryUnverified`, wrapped `OrganRefused`, the
+/// reason on standard error naming the cgroup.
+fn gate_unverified(cgroup: &str, refused: crate::tools_cgroup::OpenRefused) -> LifecycleRefusal {
+    eprintln!("weaver-harness: the agent's {cgroup} cgroup {refused}");
+    LifecycleRefusal::OrganRefused {
+        organ: weaver_types::RefusingOrgan::Gate,
+        reason: Box::new(LifecycleRefusal::BoundaryUnverified),
+    }
+}
+
+/// **The gate's fork**: its end at 3, the handle on `tools/` at 4 and, where
+/// the runner is granted, the handle on `runner/` at 5, by the channels' own
+/// order (`weaver-harness-Spec` section 2.2), and no argument.
 ///
 /// # Safety
 ///
@@ -5153,25 +5258,56 @@ unsafe fn fork_gate(
     binary: &std::path::Path,
     end: &crate::channel::ChildEnd,
     tools: std::os::fd::BorrowedFd<'_>,
+    runner: Option<std::os::fd::BorrowedFd<'_>>,
     stderr: Option<std::os::fd::RawFd>,
 ) -> Result<nix::unistd::Pid, nix::Error> {
+    let mut ends = vec![end.as_fd(), tools];
+    ends.extend(runner);
     // SAFETY: the caller's.
-    unsafe { crate::spawn::fork_organ(binary, &[end.as_fd(), tools], &[], &[], stderr) }
+    unsafe { crate::spawn::fork_organ(binary, &ends, &[], &[], stderr) }
 }
 
-/// The worker's kill of `tools/` and what it came to, in the context it ran.
-type Contained = (
-    crate::tools_cgroup::Context,
-    crate::tools_cgroup::Containment,
-);
+use crate::tools_cgroup::Contained;
 
-/// **The worker's kill of `tools/`** (`weaver-admin-Spec` 6.1, the worker's
-/// rows), `None` where no handle was opened (a run with no gate).
+/// **The unwind's sweep of `tools/` alone** (`weaver-admin-Spec` 6.1, the
+/// worker's rows), `None` where no handle was opened (a run with no gate):
+/// the runner is admin's, and the run end ends it with the agent's cgroup.
 fn contain_tools(run: &Run, context: crate::tools_cgroup::Context) -> Option<Contained> {
+    run.tools.as_ref().map(|tools| Contained {
+        context,
+        tools: crate::tools_cgroup::contain(tools, context, crate::tools_cgroup::CONTAINMENT_BOUND),
+        runner: None,
+    })
+}
+
+/// **An earlier kill, taken by the death that names it**, with `runner/`
+/// killed now where the run holds one and that kill did not reach it
+/// (`weaver-harness-Spec` section 2.2): the interrupt's kill past the
+/// lower's bound reads no death and contains `tools/` alone, and a death met
+/// before the lower takes it here, in the context it was made in.
+fn taken_for_death(run: &mut Run) -> Option<Contained> {
+    let mut contained = run.gate_contained.take()?;
+    if contained.runner.is_none()
+        && let Some(runner) = run.runner.as_ref()
+    {
+        contained.runner = Some(crate::tools_cgroup::contain_runner(
+            runner,
+            contained.context,
+            crate::tools_cgroup::CONTAINMENT_BOUND,
+        ));
+    }
+    Some(contained)
+}
+
+/// **The worker's kill at the gate's death** (`weaver-harness-Spec` section
+/// 2.2): `tools/`, and `runner/` beside it where the runner is granted.
+fn contain_at_gate_death(run: &Run, context: crate::tools_cgroup::Context) -> Option<Contained> {
     run.tools.as_ref().map(|tools| {
-        (
+        crate::tools_cgroup::contain_at_death(
+            tools,
+            run.runner.as_ref(),
             context,
-            crate::tools_cgroup::contain(tools, context, crate::tools_cgroup::CONTAINMENT_BOUND),
+            crate::tools_cgroup::CONTAINMENT_BOUND,
         )
     })
 }
@@ -5190,28 +5326,48 @@ fn death_context(run: &Run) -> crate::tools_cgroup::Context {
 
 /// **Whether a containment ends service** (6.1, the worker's rows): while
 /// serving, a `tools/` that did not empty within the bound, or a kill the
-/// write and the fallback both failed to deliver. Inside a leave nothing
-/// ends service; the leave goes on.
+/// write and the fallback both failed to deliver, and **every gate death
+/// that reached a granted runner**, whatever its containment came to, the
+/// runner not being needed again within the load (`weaver-harness-Spec`
+/// section 2.2). Inside a leave nothing ends service; the leave goes on.
 fn ends_service(contained: Option<Contained>) -> bool {
     use crate::tools_cgroup::{Containment, Context};
-    matches!(
-        contained,
-        Some((
-            Context::Serving,
-            Containment::PastBound | Containment::Undelivered
-        ))
-    )
+    contained.is_some_and(|contained| {
+        contained.context == Context::Serving
+            && (matches!(
+                contained.tools,
+                Containment::PastBound | Containment::Undelivered
+            ) || contained.runner.is_some())
+    })
 }
 
 /// What the gate's death account says of the containment.
-fn containment_words(contained: Option<Contained>) -> Option<&'static str> {
+/// **Each cgroup's outcome, `tools/` then `runner/`** (`weaver-harness-Spec`
+/// section 2.2, on the operator's approval of 2026-12-21), joined by `; ` in
+/// the account's one `containment` member, so an account with no runner
+/// granted reads as before.
+fn containment_words(contained: Option<Contained>) -> Option<String> {
     use crate::tools_cgroup::Containment;
-    contained.map(|(_, containment)| match containment {
-        Containment::Emptied => "tools/ killed and emptied",
-        Containment::Delivered => "tools/ killed, not waited on inside the leave",
-        Containment::PastBound => "tools/ killed and not empty within the bound: service ends",
-        Containment::Undelivered => {
-            "containment failed: the write of cgroup.kill and the pinned fallback both failed, the kill not delivered"
+    contained.map(|contained| {
+        let tools = match contained.tools {
+            Containment::Emptied => "tools/ killed and emptied",
+            Containment::Delivered => "tools/ killed, not waited on inside the leave",
+            Containment::PastBound => "tools/ killed and not empty within the bound: service ends",
+            Containment::Undelivered => {
+                "containment failed: the write of cgroup.kill and the pinned fallback both failed, the kill not delivered"
+            }
+        };
+        let runner = contained.runner.map(|runner| match runner {
+            Containment::Emptied => "runner/ killed and emptied",
+            Containment::Delivered => "runner/ killed, not waited on inside the leave",
+            Containment::PastBound => "runner/ killed and not empty within the bound",
+            Containment::Undelivered => {
+                "runner/ containment failed: the write of cgroup.kill failed, the kill not delivered"
+            }
+        });
+        match runner {
+            Some(runner) => format!("{tools}; {runner}"),
+            None => tools.to_string(),
         }
     })
 }
@@ -5223,7 +5379,7 @@ fn containment_words(contained: Option<Contained>) -> Option<&'static str> {
 fn author_containment_undelivered(run: &mut Run, contained: Option<Contained>) {
     let mut account = serde_json::json!({"organ": "gate"});
     if let Some(words) = containment_words(contained) {
-        account["containment"] = serde_json::Value::String(words.to_string());
+        account["containment"] = serde_json::Value::String(words);
     }
     let _ = run.author.author_fault(
         &mut run.recorder,
@@ -5250,7 +5406,7 @@ fn author_gate_death(
             serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
     }
     if let Some(words) = containment_words(contained) {
-        account["containment"] = serde_json::Value::String(words.to_string());
+        account["containment"] = serde_json::Value::String(words);
     }
     // Latched on a failure (#116), read at the leave's seal, which refuses
     // `DescriptorsUnusable`.
