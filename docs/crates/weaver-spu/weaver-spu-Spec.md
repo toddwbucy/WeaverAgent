@@ -2584,13 +2584,15 @@ output spells ends neither the turn nor the response.
 prompt carries the template's instruction instead.** The template writes offered tools
 into its system turn: a `# Tools` preamble, one line of JSON for each tool between
 `<tools>` and `</tools>`, and the instruction that states the call form. Under
-SPU-RENDER (the placement measurement amendment, section 1) the schemas reach every
-family as one trailing user message, and the system turn is the identity prefix,
-resident before any delta. No family-side wrapping is built, and SPU-RENDER stands. An
-operator who seats a Granite agent that calls tools puts the template's own words in
-the system prompt, after the prompt's own text and a blank line. The words are those
-of the revision and digest this subsection opens with, and they are ASCII, as the
-whole template is:
+SPU-RENDER (the placement measurement amendment, section 1) the schemas an append
+carries are rendered for every family as one trailing user message, and the system turn
+is the identity prefix, resident before any delta. No family-side wrapping is built, and
+SPU-RENDER stands. **The harness's appends carry no schema today**, its engine sending
+canonical messages alone, so the seated prompt is the one place the model reads which
+tools it has. An operator who seats a Granite agent that calls tools puts the template's
+own words in the system prompt, after the prompt's own text and a blank line. The words
+are those of the revision and digest this subsection opens with, and they are ASCII, as
+the whole template is:
 
 ```text
 # Tools
@@ -2632,8 +2634,7 @@ template's rendering. **The seated prompt ends at `</IMPORTANT>`, with no line f
 after it.** The template writes `<|im_end|>` directly after that tag, and the renderer
 writes the prompt as it stands and trims nothing. A text editor ends a file with a line
 feed and `weaver-admin-operator-contract` section 8.12 accepts one, so nothing refuses
-it: whoever writes the prompt leaves it off. The harness's own schema text still follows
-in its user turn, with every generation.
+it: whoever writes the prompt leaves it off.
 **Whether a Granite model calls in this grammar under a prompt-carried instruction is
 not measured**, and neither is how it writes several lines of code in one value. The
 first live run takes both.

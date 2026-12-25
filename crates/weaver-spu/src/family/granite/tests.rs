@@ -1154,8 +1154,9 @@ fn a_seated_prompt_ends_where_the_templates_system_turn_does() {
 /// call**, per Spec section 5.1. The prompt is what this module renders for
 /// a Granite agent that calls tools: the seated system prompt carrying the
 /// template's instruction, the user's turn, and a schema text of the shape
-/// the harness offers for its shell, in the trailing user turn SPU-RENDER
-/// gives it. The round's result then renders as the next delta.
+/// the harness holds for its shell, in the trailing user turn SPU-RENDER
+/// gives one. The harness's appends carry no schema today, so a served turn
+/// is this one without it. The round's result then renders as the next delta.
 ///
 /// **The emissions are constructed from the pinned template's grammar and
 /// are not recorded.** No recorded Granite reply holds a call, so whether a
