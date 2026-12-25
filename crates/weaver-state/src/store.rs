@@ -63,7 +63,7 @@ impl Distillate {
     /// anything and does not hold the path. In such a frame a member the line
     /// never held reads the same, and is judged as left out. The envelope's
     /// members cross in every frame, so none of them is ever left out.
-    pub(crate) fn left_out(&self, path: &str) -> bool {
+    pub fn left_out(&self, path: &str) -> bool {
         self.elided.iter().any(|named| named == path)
             || (self.past_carrying
                 && !path.starts_with("envelope.")
