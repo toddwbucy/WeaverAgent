@@ -3198,6 +3198,14 @@ last want "The agent: a models place create-agent.sh does not take stops the wal
     '^Make this machine again from the appliance file, and choose another place for the models\.$'
 [ ! -e "$S/w/ag34/root/etc/weaver/stack/models-root" ] && [ "$(asked ag34)" = "1 0 0 0" ] \
     && ok "  and no models-root is written, and create-agent.sh is not run" || bad "The agent: a models place that is unfit was recorded: $(asked ag34)"
+# The state disk's place is judged with the script's own list: here it is a typed one, which
+# that list does not hold, and the models' place lies inside it.
+agent_world ag35; printf 'state=/srv/weaver-state\nmodels=/srv/weaver-state/models\n' >"$S/w/ag35/root$V/directories"
+rc=$(rc_of walk_more root ag35 models-place "The models are inside a state place the person typed, by an earlier setup's record." </dev/null)
+last want "The agent: a models place inside a typed state place stops the walk before create-agent.sh runs" models-place 1 "$rc" \
+    '^The models are at /srv/weaver-state/models, which create-agent\.sh does not take: the models root /srv/weaver-state/models is, lies inside or holds /srv/weaver-state, which check-model would read as root\.$'
+[ ! -e "$S/w/ag35/root/etc/weaver/stack/models-root" ] && [ "$(asked ag35)" = "1 0 0 0" ] \
+    && ok "  and no models-root is written, and create-agent.sh is not run" || bad "The agent: a models place inside the state place was recorded: $(asked ag35)"
 # The record making is written before create-agent.sh starts: where it cannot be, nothing runs.
 agent_world ag12; mkdir -p "$S/w/ag12/root$V/making.new"
 rc=$(rc_of walk root ag12 agent-record-refused "The record of the agent's step cannot be written." </dev/null)
