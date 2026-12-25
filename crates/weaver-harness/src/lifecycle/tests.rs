@@ -5591,12 +5591,16 @@ fn unload_is_terminal_under_recorder_pressure() {
 }
 
 /// **An SPU that never answers its `Release` reads `Unconfirmed` at the
-/// shared deadline** (Review Focus 5), and the leave returns by it.
+/// shared deadline** (Review Focus 5), and the leave returns by it. **The
+/// writer is held** (`stalled_writer`), so the spent deadline refuses the
+/// `Left` (I2) whatever the scheduling, as in the test below, and `unload` is
+/// read from the record's structure, which holds it unwritten.
 /// Perturbation: wait on the release unbounded, and the leave never
 /// returns.
 #[test]
 fn a_spu_that_never_answers_release_reads_unconfirmed() {
     let (mut run, _spare, _sink) = entered_run(None);
+    let reader = stalled_writer(&mut run, 32, 8_192);
     let (spu_lifecycle, spu_far) = OrganChannel::pair().expect("pair");
     run.spu.as_mut().expect("the arm").lifecycle = spu_lifecycle;
     // Held open and never answered.
@@ -5620,6 +5624,7 @@ fn a_spu_that_never_answers_release_reads_unconfirmed() {
         unload["payload"]["release"]["spu"], "unconfirmed",
         "{unload}"
     );
+    let _ = record_then_drop(run, reader);
 }
 
 /// **An organ that never exits is killed, then reaped, at the shared
