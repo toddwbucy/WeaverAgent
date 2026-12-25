@@ -433,9 +433,10 @@ the `SQLITE_SELECT` and `SQLITE_RECURSIVE` actions, `SQLITE_FUNCTION` for every 
 but those the live connection refuses (`load_extension`, which the store's connection
 never enables, so a query calling it would prove and then fail on every call), allows
 `SQLITE_READ`
-only of a table the laid schema declares, the eponymous `json_each` and `json_tree`,
-and, on the operator's ruling of 2026-12-16 at 18:43 UTC, the store's `turn`, `event`,
-`message` and `part` across every session the store holds (the standing asks keep the
+only of a table the laid schema declares, a search index it declares (below), the
+eponymous `json_each` and `json_tree`, and, on the operator's ruling of 2026-12-16 at
+18:43 UTC, the store's `turn`, `event`, `message` and `part` across every session the
+store holds (the standing asks keep the
 opener's bound, and a named query alone reads past it), and denies every other action
 and every other read, a read of the store's other tables (`field`, `measurement`,
 `series` and the rest) and of the engine's own (`sqlite_schema`, `sqlite_sequence`,
@@ -563,10 +564,81 @@ this act. A rule's rows are a function of the record's lines and the laid schema
 declared tables' rebuild, when it lands, stands them by running the rules again
 (`state-management-spec-16` TF-RAM).
 
+**A table's search index stands with its table**, on the operator's approval of
+2026-12-24 (`weaver-types-Spec` section 2.1, the `search` member). The member stands it
+in the tables' transaction, after its table, as the engine's FTS5 table over the
+table's rows, an external-content index, which holds the terms and no second copy of
+the text: `CREATE VIRTUAL TABLE "<name>" USING fts5("<c1>", ..., content = "<table>",
+content_rowid = "<key>", tokenize = 'unicode61')`. The engine stands four shadow tables
+beside it, `<name>_data`, `<name>_idx`, `<name>_docsize` and `<name>_config`. FTS5 is
+in the engine by the member's build (`SQLITE_ENABLE_FTS5`, which the bundled engine's
+build turns on and a test reads from the engine's compile options). An index the
+engine will not stand answers `schema-refused: <table>`, its table's name, and as the
+backstop to the parse the member refuses the same way an index whose table's key is not
+one `integer` column. **The index is a function of its table's rows, and the store
+keeps it so**: three triggers on the table, `<name>_ai`, `<name>_ad` and `<name>_au`,
+write the index inside whatever statement writes a row. The first inserts the new
+row's columns under its key. The second takes a deleted row's terms out by the module's
+`delete` command, the one way an external-content index forgets a row, and the third
+does both for an update. So a row and its terms land in one transaction or not at all,
+and a part the table refuses (above) leaves no term. No statement of the store deletes
+or updates a searched table's row yet, and the second and third triggers hold the rule
+for the first that does. **No authorizer admits a write to
+an index.** The triggers are the store's own statements, and they run inside a landing,
+where no authorizer stands (section 4). A named query's authorizer admits no write
+(above), and an append's and a rule's admit the `INSERT` of their one table alone, so
+a searched table's `INSERT`, whose trigger writes the index, does not prove under
+either, which is why neither names a searched table (`weaver-types-Spec` section 2.1).
+So no statement the file supplies reaches the module's special commands, each an
+`INSERT` naming the index's hidden column of its own name: `delete-all`, `rebuild`,
+`optimize`, `integrity-check`, `merge`, `automerge`, `crisismerge`, `usermerge`, `pgsz`,
+`hashsize`, `secure-delete`, `deletemerge`, a stored `rank`, and `delete`. The store
+itself issues two of them, each for one stated purpose: `delete` in the triggers, and
+`rebuild` at an adoption (below). **The proof admits a read of an index by its name,
+and of no shadow table**: `<name> MATCH :q`, `snippet`, `highlight` and an order by
+`rank` prove, the functions as every function does, and a statement naming a shadow
+table is refused as a read the proof denies, so no laid query reads the module's own
+records. The module prepares no statement of its own while a query prepares on the
+connection that stood the index, which the scratch connection is, so the proof's
+authorizer meets the query's actions alone. The index adds no ask, no answer form and
+no refusal reason to any seam.
+
 **A save point carries the schema it was taken under**,
 its stamp naming the schema file's sha256 beside the catalog's digest, and a load whose
 opener carries a different schema is a save point that disagrees, so the load refuses
 `schema-mismatch` by the clause below.
+
+**A search index is rebuilt at every adoption and never carried.** A save point is the
+whole database serialized (below), so the image holds the index's shadow tables, and
+the catalog the stamp digests names the index, its shadow tables and its triggers, so
+a save point taken under another index disagrees as one taken under another table
+does. But the engine's check of an image, `quick_check`, does not hold an
+external-content index to its table's rows: measured on the member's engine, SQLite
+3.50.2, an index made stale passes it. So the adoption does, on the scratch copy
+(below), after the election's indexes: the member issues each index's `rebuild`,
+which empties `<name>_data`, `<name>_idx` and `<name>_docsize`, whatever the image
+carried in them, builds them again from the table's rows, and writes the module's
+format version in `<name>_config`. **`rebuild` leaves every other row of
+`<name>_config` standing**, and the module reads each as a setting when it opens the
+index: a stored `rank` changes what an order by `rank` answers, with no error. The
+member writes no setting, so in an image it wrote `version` is that table's one row,
+measured after landings, deletes, updates, searches and an adoption. **So before the
+rebuild the adoption reads each index's `<name>_config` and refuses an image that holds
+any row but `version` there**, with the same `restored` refusal as an image the
+engine's check fails, the live holdings standing as they were. It refuses and does not
+delete, because the row says that something other than the member wrote the image, and
+nothing then vouches for the image's rows. The value of `version` needs no judgment:
+the module opens no index whose version it cannot read, which refuses the image, and
+the rebuild writes the current one. An external-content index has no `<name>_content`,
+and an image that holds one, another trigger or any other object disagrees by its
+catalog (below). The index a load stands is therefore a function of the rows it stands,
+as the election's indexes are, and it is the index the same rows build as they land,
+since the triggers write it: a restore and a rebuild of a searched table's rows agree on
+every search. The cost is one pass over each searched table's text at a load. **The
+shadow tables' statements are the engine's own text**, so an engine release that spells
+them otherwise makes an earlier save point of an agent with an index disagree,
+`schema-mismatch`, which fails closed, and such an agent's state is then installed
+again.
 
 **Durability is the save point's, and the charter is the license.** The derivative's
 event and field rows are rebuildable from the record, a declared table's rows held by
@@ -1000,6 +1072,51 @@ so a loop's parameter never retires the state seam. The handler's interruption a
 unreadable or busy store, or one out of memory) answers nothing, as any ask's
 failure does. **Every answer is one line**, ended by its line feed, since the harness
 reads the seam by lines.
+
+**A query's run admits what the FTS5 module itself asks, where the laid schema
+declares a search index** (section 3). The module prepares its own statements on the
+query's connection, each the first time it needs it: as the statement steps, or as it
+prepares on a connection that adopted an image. The authorizer judges them as it
+judges the query's. Measured on the member's engine, SQLite 3.50.2, over an index of
+40,000 rows, they are a `SELECT`, reads of the index and of its table, reads of
+`<name>_config`, `<name>_idx` and `<name>_docsize`, and `PRAGMA data_version`, by which
+the module learns whether the store changed under the records it caches. It reads
+`<name>_data` through the engine's blob interface, which no authorizer judges. So for
+the run alone the member widens the proof's authorizer by two things and no more:
+`SQLITE_READ` of each declared index's four shadow tables, and `SQLITE_PRAGMA` of
+`data_version` with no value, its read form. Every other pragma stays denied,
+`data_version` given a value among them. The run prepares only a statement the proof
+passed, which holds no pragma and names no shadow table, so the widening reaches the
+module's statements and never the file's. **The `MATCH` expression is a parameter's
+text**, bound as every parameter is and never part of the statement's text. The module
+reads it as its own query language, terms, phrases, prefixes, column filters, `NEAR`,
+`AND`, `OR` and `NOT`, over that one index, so it reaches no other table. An
+expression the module cannot read is an error the engine raises while the query runs
+and answers `engine` (above), and the member stands. `snippet` and `highlight` answer
+text, a string in the answer, and the answer's bound cuts a search's rows as it cuts
+any (above). `rank` and `bm25` are real numbers, so a query orders by them, and one
+that selects them refuses `value-type`. The time bound holds a search as it holds any
+statement: the handler is called as the module's own statements step too. Measured on
+the member's engine in a test build, over 88 MiB of searched text, the costliest of
+the five expressions tried, a phrase of two common words that are never adjacent, ran
+133 ms whole, and asked with its bound already passed it answered `interrupted` within
+10 ms. A search over the 262,144 bytes one install carries ends within 3 ms, before the
+handler's first call. **An expression can cost more than the bound on an idle machine.**
+A prefix gathers every term under it, and `OR`, `AND` and `NEAR` add the cost of their
+parts. Measured in a release build over 100,000 made rows, 32.5 MB of searched text,
+under a query that ranks its hits and keeps the best 20,000, the 26 one-letter prefixes
+joined by `OR` take 1.7 s of processor time where nothing bounds them, and that
+expression joined to itself sixteen times by `AND` takes 39 s. Eight one-letter prefixes
+joined by `AND` or under `NEAR` take 0.3 to 0.7 s, there and over a documentation table
+of 85,475 rows, so the same search can answer on one machine and not on another. Under
+the bound each expression that passed it was interrupted, after at most 540 ms of
+processor time. So a caller that takes its expression from a model's text, or from any
+text it did not write, must be able to meet `interrupted` on an idle machine: the
+refusal alone, with no row and no part of an answer, after which the next ask is
+answered. A narrower expression is the caller's to send. **The bound is the clock's and
+not the processor's**, so a member the machine starves may answer `interrupted` to a
+search that is cheap. **A searched table's rows are Install state's**
+(`weaver-types-Spec` section 2.1), so a query that reads its index answers no mark.
 
 **A `state.append` distillate runs its named append in the same transaction as its event
 row**, per the contract's `append` ask (`weaver-harness-state-contract` section 2). The
@@ -1449,6 +1566,64 @@ the `preload_door` suite beside the room's own unit tests.
   handed to the run that never proved, reading `field`, answers `engine`. The
   perturbation allows every action in the run's authorizer, and it answers `field`'s
   rows.
+- A table's search index stands with it and finds the rows Install state lands, per
+  section 3: `weaver-types-Spec` section 2.1's example stands, its catalog naming the
+  index, its four shadow tables and its three triggers, and its query answers the
+  passage a word is in. The perturbation leaves the insert trigger out, and the query
+  finds no row. A part the table refuses leaves no term, perturbed by landing the
+  rows outside the landing's transaction. A deleted row is found no longer and an
+  updated row is found under its new text alone, each perturbed by leaving its trigger
+  out. The engine's compile options name `ENABLE_FTS5`, and a schema with an index
+  whose table's key is two columns answers `schema-refused` naming the table, perturbed
+  by dropping the backstop.
+- The proof admits an index by name and no shadow table, per section 3: a laid query
+  reading `<name>_config` refuses the schema, and so does each special command and
+  `PRAGMA data_version` laid as a query. The perturbations admit the shadow tables'
+  reads and the pragma at the proof, and each such schema stands.
+- A run admits the module's own actions and nothing wider, per section 4: after an
+  adoption, where the module prepares its statements anew, the example's query
+  answers. The perturbations leave the shadow tables' reads, and then the pragma, out
+  of the run's authorizer, and it answers `engine`. A statement handed to the run that
+  never proved answers `engine` for `PRAGMA user_version`, for `PRAGMA data_version`
+  given a value, for a read of another index's shadow table and for each special
+  command, the index unchanged after. The perturbation allows every action in the
+  run's authorizer, and they answer rows. The run's judgment is asked directly too:
+  it admits the six reads and the one pragma, and refuses another pragma, the pragma
+  given a value, another table's shadow table, and the pragma where the schema
+  declares no index, each perturbed by admitting it.
+- A `MATCH` expression the module cannot read answers `engine`, per section 4, and the
+  next query answers: an unbalanced quote, a lone `AND`, an empty text and a column
+  the index does not hold. A `MATCH` parameter holding `x' UNION SELECT title FROM docs
+  --` answers `engine`, perturbed by substituting the value into the statement's text,
+  and it answers every title. A search's answer is cut at the bound at the exact
+  byte: rows that bring the answer to 65280 bytes answer `more` false, and one byte
+  more leaves the last row out with `more` true, under the perturbations of the
+  bound's own entries above. A query
+  selecting `rank` answers `value-type`. A search over 5,000 rows asked with its bound
+  passed answers `interrupted`, perturbed by registering no handler.
+- A search index is rebuilt at an adoption, per section 3: a save point of a store
+  holding a searched table's rows, adopted by a member standing the same schema,
+  answers every search as the store it was taken of does and as a store that landed
+  the same rows afresh does, the three catalogs equal. An image whose index was
+  emptied behind its rows passes the engine's check and adopts, and the search finds
+  the rows. The perturbation leaves the rebuild out of the adoption, and it finds none.
+- An image whose index carries a setting refuses at the adoption, per section 3: a
+  store's own image holds `version` alone in `<name>_config`, and one given a stored
+  `rank`, which turns the order its searches answer in, passes the engine's check and
+  its catalog agrees, and the adoption refuses it, the live holdings and their answers
+  standing. Another setting, and a `version` under a key of another case or type,
+  refuse too. The perturbation leaves the judgment out, and the image adopts with the
+  order turned; one that folds the key's case, and one that reads it as text, each
+  admit a row the module reads.
+- A save point taken under another search index refuses `schema-mismatch`, per section
+  3: the same rows, the index over `title` alone, and the same columns under another
+  index name, each judged under its own stamp and under a stamp written to agree. The
+  perturbation leaves the index's objects out of the catalog's text, and each is
+  admitted.
+- A broad `MATCH` expression answers `interrupted`, per section 4: over 5,000 rows the
+  26 one-letter prefixes joined by `OR`, that joined to itself by `AND`, asked with a
+  bound shorter than its run, and the next query answers. The perturbation registers no
+  handler, and it answers its rows.
 - Column names count inside the answer's bound, per section 4: a laid query `SELECT *`
   over thirty-one aliases of a declared table of 32 columns with 63-character names,
   whose 992 names spell 65,508 bytes, past 65280, answers `bound` without stepping the
