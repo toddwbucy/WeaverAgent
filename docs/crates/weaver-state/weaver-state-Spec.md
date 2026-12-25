@@ -616,14 +616,29 @@ does. But the engine's check of an image, `quick_check`, does not hold an
 external-content index to its table's rows: measured on the member's engine, SQLite
 3.50.2, an index made stale passes it. So the adoption does, on the scratch copy
 (below), after the election's indexes: the member issues each index's `rebuild`,
-which discards the index's records and builds them from the table's rows. The index a
-load stands is therefore a function of the rows it stands, as the election's indexes
-are, and it is the index the same rows build as they land, since the triggers write
-it: a restore and a rebuild of a searched table's rows agree on every search. The cost
-is one pass over each searched table's text at a load. **The shadow tables' statements
-are the engine's own text**, so an engine release that spells them otherwise makes an
-earlier save point of an agent with an index disagree, `schema-mismatch`, which fails
-closed, and such an agent's state is then installed again.
+which empties `<name>_data`, `<name>_idx` and `<name>_docsize`, whatever the image
+carried in them, builds them again from the table's rows, and writes the module's
+format version in `<name>_config`. **`rebuild` leaves every other row of
+`<name>_config` standing**, and the module reads each as a setting when it opens the
+index: a stored `rank` changes what an order by `rank` answers, with no error. The
+member writes no setting, so in an image it wrote `version` is that table's one row,
+measured after landings, deletes, updates, searches and an adoption. **So before the
+rebuild the adoption reads each index's `<name>_config` and refuses an image that holds
+any row but `version` there**, with the same `restored` refusal as an image the
+engine's check fails, the live holdings standing as they were. It refuses and does not
+delete, because the row says that something other than the member wrote the image, and
+nothing then vouches for the image's rows. The value of `version` needs no judgment:
+the module opens no index whose version it cannot read, which refuses the image, and
+the rebuild writes the current one. An external-content index has no `<name>_content`,
+and an image that holds one, another trigger or any other object disagrees by its
+catalog (below). The index a load stands is therefore a function of the rows it stands,
+as the election's indexes are, and it is the index the same rows build as they land,
+since the triggers write it: a restore and a rebuild of a searched table's rows agree on
+every search. The cost is one pass over each searched table's text at a load. **The
+shadow tables' statements are the engine's own text**, so an engine release that spells
+them otherwise makes an earlier save point of an agent with an index disagree,
+`schema-mismatch`, which fails closed, and such an agent's state is then installed
+again.
 
 **Durability is the save point's, and the charter is the license.** The derivative's
 event and field rows are rebuildable from the record, a declared table's rows held by
@@ -1067,14 +1082,23 @@ statement: the handler is called as the module's own statements step too. Measur
 the member's engine in a test build, over 88 MiB of searched text, the costliest of
 the five expressions tried, a phrase of two common words that are never adjacent, ran
 133 ms whole, and asked with its bound already passed it answered `interrupted` within
-10 ms. Over a documentation table of 83,537 rows, 28.8 MB of searched text, a query
-that ranks its rows and joins a second table ran at most 187 ms, for the one-letter
-prefix `t*`. **The bound is the clock's and not the processor's**, so a member the
-machine starves may answer `interrupted` to a search that is cheap.
-A search over the 262,144 bytes one install carries ends within 3 ms, before the
-handler's first call. **A searched
-table's rows are Install state's** (`weaver-types-Spec` section 2.1), so a query that
-reads its index answers no mark.
+10 ms. A search over the 262,144 bytes one install carries ends within 3 ms, before the
+handler's first call. **An expression can cost more than the bound on an idle machine.**
+A prefix gathers every term under it, and `OR`, `AND` and `NEAR` add the cost of their
+parts. Measured in a release build over 100,000 made rows, 32.5 MB of searched text,
+under a query that ranks its hits and keeps the best 20,000, the 26 one-letter prefixes
+joined by `OR` take 1.7 s of processor time where nothing bounds them, and that
+expression joined to itself sixteen times by `AND` takes 39 s. Eight one-letter prefixes
+joined by `AND` or under `NEAR` take 0.3 to 0.7 s, there and over a documentation table
+of 85,475 rows, so the same search can answer on one machine and not on another. Under
+the bound each expression that passed it was interrupted, after at most 540 ms of
+processor time. So a caller that takes its expression from a model's text, or from any
+text it did not write, must be able to meet `interrupted` on an idle machine: the
+refusal alone, with no row and no part of an answer, after which the next ask is
+answered. A narrower expression is the caller's to send. **The bound is the clock's and
+not the processor's**, so a member the machine starves may answer `interrupted` to a
+search that is cheap. **A searched table's rows are Install state's**
+(`weaver-types-Spec` section 2.1), so a query that reads its index answers no mark.
 
 **A `state.append` distillate runs its named append in the same transaction as its event
 row**, per the contract's `append` ask (`weaver-harness-state-contract` section 2). The
@@ -1562,6 +1586,23 @@ the `preload_door` suite beside the room's own unit tests.
   the same rows afresh does, the three catalogs equal. An image whose index was
   emptied behind its rows passes the engine's check and adopts, and the search finds
   the rows. The perturbation leaves the rebuild out of the adoption, and it finds none.
+- An image whose index carries a setting refuses at the adoption, per section 3: a
+  store's own image holds `version` alone in `<name>_config`, and one given a stored
+  `rank`, which turns the order its searches answer in, passes the engine's check and
+  its catalog agrees, and the adoption refuses it, the live holdings and their answers
+  standing. Another setting, and a `version` under a key of another case or type,
+  refuse too. The perturbation leaves the judgment out, and the image adopts with the
+  order turned; one that folds the key's case, and one that reads it as text, each
+  admit a row the module reads.
+- A save point taken under another search index refuses `schema-mismatch`, per section
+  3: the same rows, the index over `title` alone, and the same columns under another
+  index name, each judged under its own stamp and under a stamp written to agree. The
+  perturbation leaves the index's objects out of the catalog's text, and each is
+  admitted.
+- A broad `MATCH` expression answers `interrupted`, per section 4: over 5,000 rows the
+  26 one-letter prefixes joined by `OR`, that joined to itself by `AND`, asked with a
+  bound shorter than its run, and the next query answers. The perturbation registers no
+  handler, and it answers its rows.
 - Column names count inside the answer's bound, per section 4: a laid query `SELECT *`
   over thirty-one aliases of a declared table of 32 columns with 63-character names,
   whose 992 names spell 65,508 bytes, past 65280, answers `bound` without stepping the

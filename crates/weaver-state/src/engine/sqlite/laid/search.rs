@@ -2,7 +2,8 @@
 //! `weaver-state-Spec` section 3, on the operator's approval of 2026-12-24:
 //! the engine's FTS5 table over the table's rows, an external-content index
 //! holding the terms and no second copy of the text, kept a function of the
-//! rows by three triggers on the table and rebuilt at every adoption.
+//! rows by three triggers on the table and rebuilt at every adoption, which
+//! first refuses an image whose index carries a setting ([`setting`]).
 
 use std::collections::BTreeSet;
 
@@ -112,10 +113,36 @@ pub(crate) fn module_tables(schema: &SchemaFile) -> BTreeSet<String> {
         .collect()
 }
 
+/// **The first index whose `_config` table holds a row but `version`**, the
+/// adoption's judgment on the scratch copy, before [`rebuild`]: the module
+/// reads each such row as a setting, a stored `rank` among them, and its
+/// `rebuild` leaves them all standing. No statement of the store writes one,
+/// so an image that holds one is not the member's (`weaver-state-Spec`
+/// section 3). The key is compared as the engine compares it, by its type and
+/// its case, where the module folds both: a `VERSION` or a blob spelling the
+/// word is a second row the module reads and is told apart here.
+pub(crate) fn setting<'n>(
+    connection: &Connection,
+    names: &'n [String],
+) -> rusqlite::Result<Option<&'n str>> {
+    for name in names {
+        let held: bool = connection.query_row(
+            &format!("SELECT EXISTS (SELECT 1 FROM \"{name}_config\" WHERE k IS NOT 'version')"),
+            [],
+            |row| row.get(0),
+        )?;
+        if held {
+            return Ok(Some(name));
+        }
+    }
+    Ok(None)
+}
+
 /// **Rebuild each index from its table's rows**, by the module's `rebuild`
-/// command, which discards the index's records and builds them again: the
-/// adoption's, on the scratch copy, so the index a load stands is a function
-/// of the rows it stands and never of the bytes an image carried (section 3).
+/// command, which empties the index's records and its row sizes, builds them
+/// again and writes the format's version: the adoption's, on the scratch copy
+/// [`setting`] judged, so the index a load stands is a function of the rows it
+/// stands and never of the bytes an image carried (section 3).
 pub(crate) fn rebuild(connection: &Connection, names: &[String]) -> rusqlite::Result<()> {
     for name in names {
         connection.execute(
