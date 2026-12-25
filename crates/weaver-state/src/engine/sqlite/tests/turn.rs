@@ -20,6 +20,7 @@ fn distillate(
     Distillate {
         carried: Vec::new(),
         elided: Vec::new(),
+        past_carrying: false,
         session: session.into(),
         run: run.into(),
         turn: turn.map(Into::into),

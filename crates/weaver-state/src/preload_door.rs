@@ -1076,6 +1076,7 @@ fn seed_save_point(directory: &std::path::Path) -> PathBuf {
             .land(&weaver_state::Distillate {
                 carried: Vec::new(),
                 elided: Vec::new(),
+                past_carrying: false,
                 session: session.into(),
                 run: "old-run".into(),
                 turn: None,
@@ -1981,6 +1982,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             .land(&weaver_state::Distillate {
                 carried: Vec::new(),
                 elided: Vec::new(),
+                past_carrying: false,
                 session: SESSION.into(),
                 run: "r-foreign".into(),
                 turn: None,
@@ -2025,6 +2027,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             .land(&weaver_state::Distillate {
                 carried: Vec::new(),
                 elided: Vec::new(),
+                past_carrying: false,
                 session: SESSION.into(),
                 run: "r-lying".into(),
                 turn: None,
@@ -2074,6 +2077,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             .land(&weaver_state::Distillate {
                 carried: Vec::new(),
                 elided: Vec::new(),
+                past_carrying: false,
                 session: SESSION.into(),
                 run: format!("r-{label}"),
                 turn: None,
@@ -2113,6 +2117,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             .land(&weaver_state::Distillate {
                 carried: Vec::new(),
                 elided: Vec::new(),
+                past_carrying: false,
                 session: SESSION.into(),
                 run: "r-stamped".into(),
                 turn: None,
@@ -2159,6 +2164,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             .land(&weaver_state::Distillate {
                 carried: Vec::new(),
                 elided: Vec::new(),
+                past_carrying: false,
                 session: SESSION.into(),
                 run: "r-unelected".into(),
                 turn: None,
@@ -2194,6 +2200,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             .land(&weaver_state::Distillate {
                 carried: Vec::new(),
                 elided: Vec::new(),
+                past_carrying: false,
                 session: SESSION.into(),
                 run: "r-other-file".into(),
                 turn: None,
@@ -2227,6 +2234,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             .land(&weaver_state::Distillate {
                 carried: Vec::new(),
                 elided: Vec::new(),
+                past_carrying: false,
                 session: SESSION.into(),
                 run: "r-elected".into(),
                 turn: None,
@@ -2308,6 +2316,7 @@ fn a_save_point_taken_before_the_turn_table_restores_with_it_empty() {
                 .land(&weaver_state::Distillate {
                     carried: Vec::new(),
                     elided: Vec::new(),
+                    past_carrying: false,
                     session: SESSION.into(),
                     run: "r-older".into(),
                     turn: turn.map(Into::into),

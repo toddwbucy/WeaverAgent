@@ -74,6 +74,7 @@ fn append(sequence: i64, name: &str, table: &str, values: &str) -> Distillate {
     Distillate {
         carried: Vec::new(),
         elided: Vec::new(),
+        past_carrying: false,
         session: "s".into(),
         run: "r".into(),
         turn: Some("t".into()),
@@ -451,6 +452,7 @@ fn clear(sequence: i64, tables: &str) -> Distillate {
     Distillate {
         carried: Vec::new(),
         elided: Vec::new(),
+        past_carrying: false,
         session: "s".into(),
         run: "r".into(),
         turn: None,

@@ -390,3 +390,178 @@ fn the_opener_carries_the_elections_carried() {
         )
     );
 }
+
+/// A `message.user` line whose `big` takes the election's own frame to
+/// `length` bytes with its newline, `rest` standing beside `big`, and the
+/// election that names `big` and carries `paths`.
+fn beside_an_elected(length: usize, rest: &str, paths: &[&str]) -> (String, Election, String) {
+    let keys = vec![ElectedKind {
+        kind: "message.user".into(),
+        paths: vec!["big".into()],
+    }];
+    let bare = frame_of("message.user", Some("t-1"), r#"{"big":""}"#).len();
+    let big = string_of(length - bare + 2);
+    let line = line_of(
+        "message.user",
+        Some("t-1"),
+        &format!(r#"{{"big":{big}{rest}}}"#),
+    );
+    let own = Election {
+        all_kinds: true,
+        keys: keys.clone(),
+        carried: Vec::new(),
+    };
+    let own = distill(&line, &own).expect("distills");
+    assert_eq!(own.len(), length, "the election's own frame");
+    (line, carrying(true, keys, "message.user", paths), own)
+}
+
+/// **A frame the rules add to stays within `CARRYING_FRAME_BOUND`**, 204,800
+/// bytes with its newline (`weaver-trace-Spec` section 11): beside 90,000
+/// bytes of envelope and elected pairs the carried pairs take what is left of
+/// the whole frame's bound and not their own 131,072, a pair that fills it to
+/// the byte crosses, and one a byte longer is left out and named.
+///
+/// Perturbations: bound the carried pairs by `CARRY_FRAME_BOUND` alone and the
+/// longer pair crosses; count no names and it crosses too.
+#[test]
+fn a_frame_the_rules_add_to_stays_within_the_whole_frames_bound() {
+    assert_eq!(CARRYING_FRAME_BOUND, 204_800);
+    let wide = crate::event::STATE_WRITE_VALUE_BOUND;
+    let elected = 90_000;
+    // What the envelope and elected pairs, the two members and both names,
+    // each with its comma, leave of the whole frame's bound.
+    let names = 2 * ("\"a\"".len() + 1);
+    let room = CARRYING_FRAME_BOUND - elected - r#","carried":{},"elided":[]"#.len() - names;
+    assert!(
+        room < CARRY_FRAME_BOUND,
+        "the whole frame's bound is met first"
+    );
+    let fits = room - pair_size("a", wide) - pair_size("b", 0);
+    let distilled = |second: usize| {
+        let rest = format!(r#","a":{},"b":{}"#, string_of(wide), string_of(second));
+        let (line, election, _) = beside_an_elected(elected, &rest, &["a", "b"]);
+        distill(&line, &election).expect("distills")
+    };
+    let at = distilled(fits);
+    assert!(!at.contains("elided"), "both fit to the byte");
+    // The frame holds one comma less than the pairs are counted with, no name
+    // and no `elided`.
+    assert_eq!(
+        at.len(),
+        CARRYING_FRAME_BOUND - names - r#","elided":[]"#.len() - 1
+    );
+    let past = distilled(fits + 1);
+    assert!(past.ends_with("},\"elided\":[\"b\"]}\n"), "`b` is named");
+    assert!(!past.contains(r#""b":"#) && past.contains(r#","carried":{"a":"#));
+    assert!(past.len() <= CARRYING_FRAME_BOUND);
+}
+
+/// **A frame whose envelope and elected pairs pass `CARRYING_ELECTED_BOUND`,
+/// 196,608 bytes with the newline, is the election's own to the byte**: at the
+/// bound a carried pair crosses, and one left out is named, and a byte past it
+/// nothing is added and nothing named, so no rule tips a frame the election
+/// alone would send.
+///
+/// Perturbation: drop the check and the frame a byte past the bound holds
+/// `carried`.
+#[test]
+fn a_frame_past_the_elected_bound_is_the_elections_own() {
+    assert_eq!(CARRYING_ELECTED_BOUND, 196_608);
+    let wide = string_of(crate::event::STATE_WRITE_VALUE_BOUND);
+    let rest = format!(r#","tag":7,"wide":{wide}"#);
+    let added = "\"carried\":{\"tag\":7},\"elided\":[\"wide\"]}\n";
+    let (line, election, own) = beside_an_elected(CARRYING_ELECTED_BOUND, &rest, &["tag", "wide"]);
+    let at = distill(&line, &election).expect("distills");
+    assert_eq!(at, format!("{},{added}", &own[..own.len() - 2]));
+    assert!(at.len() <= CARRYING_FRAME_BOUND);
+    let (line, election, own) =
+        beside_an_elected(CARRYING_ELECTED_BOUND + 1, &rest, &["tag", "wide"]);
+    assert_eq!(distill(&line, &election), Some(own));
+}
+
+/// **No name takes a frame past its bound**: with names that fill the
+/// election's own rendering, 8,192 bytes, every frame the rules add to is
+/// within `CARRYING_FRAME_BOUND` whatever its elected part, whether each pair
+/// crosses or is left out, and each carried path stands in one member.
+///
+/// Perturbation: leave the names out of what is paid for first.
+#[test]
+fn the_names_left_out_never_take_a_frame_past_its_bound() {
+    let names: Vec<String> = (0..31)
+        .map(|n| format!("{n:02}{}", "p".repeat(250)))
+        .collect();
+    let paths: Vec<&str> = names.iter().map(String::as_str).collect();
+    let spelled: usize = names.iter().map(|name| name.len() + 3).sum();
+    assert!(
+        (7_800..=CARRY_NAMES_BOUND - 25).contains(&spelled),
+        "{spelled}"
+    );
+    for elected in [
+        1_000,
+        65_536,
+        65_537,
+        131_072,
+        190_000,
+        CARRYING_ELECTED_BOUND,
+    ] {
+        for value in [3, 2_000, 4_300, 61_441] {
+            let rest: String = names
+                .iter()
+                .map(|name| format!(r#","{name}":{}"#, string_of(value)))
+                .collect();
+            let (line, election, _) = beside_an_elected(elected, &rest, &paths);
+            let frame = distill(&line, &election).expect("distills");
+            assert!(
+                frame.len() <= CARRYING_FRAME_BOUND,
+                "{elected} elected, {value} a value: {}",
+                frame.len()
+            );
+            let read: serde_json::Value = serde_json::from_str(&frame).expect("parses");
+            let carried = read["carried"].as_object().map_or(0, |held| held.len());
+            let elided = read["elided"].as_array().map_or(0, |held| held.len());
+            assert_eq!(carried + elided, names.len(), "{elected}, {value}");
+        }
+    }
+}
+
+/// **A frame the rules filled goes whole into the tee socket's default
+/// buffer in one nonblocking write**, nothing read yet beside the opener: the
+/// real tee feeds a line whose elected part is 100,000 bytes and whose carried
+/// pairs take all they may, stands after it, and the peer reads the frame.
+///
+/// Perturbation: bound the carried pairs by `CARRY_FRAME_BOUND` alone, and the
+/// frame is 222,000 bytes and the tee is lost.
+#[test]
+fn a_frame_the_rules_filled_goes_whole_into_the_default_buffer() {
+    use std::io::{BufRead, BufReader};
+    let wide = string_of(61_000);
+    let rest = format!(r#","a":{wide},"b":{wide},"c":{}"#, string_of(35_000));
+    let (line, election, own) = beside_an_elected(100_000, &rest, &["a", "b", "c"]);
+    let frame = distill(&line, &election).expect("distills");
+    assert!(
+        frame.len() > 190_000 && frame.len() <= CARRYING_FRAME_BOUND,
+        "{}",
+        frame.len()
+    );
+    assert!(
+        frame.contains(r#","elided":["b"]"#),
+        "{}",
+        &frame[frame.len() - 40..]
+    );
+    let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
+    let mut tee = Tee::open(ours, "s-1".into(), election, None).expect("opens");
+    assert!(
+        tee.feed(&line),
+        "{} bytes did not go whole; is net.core.wmem_default under 212,992 here?",
+        frame.len()
+    );
+    drop(tee);
+    let read: Vec<String> = BufReader::new(theirs)
+        .split(b'\n')
+        .map(|line| String::from_utf8(line.expect("reads")).expect("text"))
+        .collect();
+    assert_eq!(read.len(), 2, "the opener and the frame");
+    assert_eq!(format!("{}\n", read[1]), frame);
+    assert!(own.len() < frame.len());
+}

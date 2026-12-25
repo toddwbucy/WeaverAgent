@@ -41,8 +41,8 @@ exists. This Spec specifies one.
 1. The operator writes `[[rule]]` sections in the agent's `schema.toml` (TF-RULE). Admin
    lays them with the file, so a changed rule is a new agent (TF-SCHEMA).
 2. At each load admin resolves `carried` beside the operator's election: every rule's
-   kind and paths, so the tee carries what the rules read, within a bound that keeps a
-   rule from losing the tee (TF-CARRY).
+   kind and paths, so the tee carries what the rules read, within bounds that keep any
+   one frame a rule adds to from losing the tee (TF-CARRY).
 3. The recorder accepts and sequences each line, feeds it to the tee and enqueues it to
    the record's sink, as it does today.
 4. The member lands the line's event row, then runs every rule whose kind and conditions
@@ -144,22 +144,44 @@ what it meant. **The rendering of the election with `carried` stays inside
 
 **The tee bounds what the rules add to a frame** (`weaver-trace-Spec` section 11). For a
 line of a carried kind it adds the carried paths' pairs in a frame member of their own,
-`carried`, beside `pairs`, and adds none whose raw spelling passes 61,440 bytes, or
-whose addition would take the carried pairs past `CARRY_FRAME_BOUND`, 131,072 bytes.
+`carried`, beside `pairs`, and adds none whose raw spelling passes 61,440 bytes, whose
+addition would take the carried pairs past `CARRY_FRAME_BOUND`, 131,072 bytes, or whose
+addition would take the whole frame past `CARRYING_FRAME_BOUND`, 204,800 bytes with its
+newline and every name it may leave out.
 Each path it leaves out for size is named in the frame's `elided`. A path the operator's
-election already names crosses in `pairs` as today, and the rule reads it there. So the
-rules add at most 131,072 bytes to any frame, far under the tee socket's send buffer of
-212,992 bytes, and no rule can be what loses the tee: a frame that passes the buffer
-does so by the operator's election, as before this Spec. This is selection by a size the
-tee measures, never a value it computes.
+election already names crosses in `pairs` as today, and the rule reads it there. **A
+frame whose envelope and elected pairs alone pass `CARRYING_ELECTED_BOUND`, 196,608
+bytes with the newline, is the election's own to the byte**: the tee adds nothing and
+names nothing. So no one frame loses the tee by a rule's addition: a frame the rules add
+to goes whole into the tee socket's default send buffer of 212,992 bytes where nothing
+large is unread there, and one that passes the buffer does so by the operator's
+election, as before this Spec. This is selection by a size the tee measures, never a
+value it computes.
+
+**A burst can still lose the tee, and a rule's copies make that likelier.** The buffer
+holds every frame the member has not yet read, and a frame that does not fit beside them
+detaches the tee, whatever filled them. `weaver-trace-Spec` section 11 gives the sizes
+measured: with 65,536 bytes unread the next frame fits up to 146,176, and with 196,608
+unread up to 36,544. An operator whose rules copy large members of kinds that come close
+together should expect it. The loss is on the record (TF-RECORD's `tee_lost_at`).
 
 **A copy is left out before a condition is**, since the tee spends the frame's bound in
-`carried`'s order. A copy left out refuses its row, `row-too-large`, on the record. A
+`carried`'s order. A copy left out refuses its row, `row-too-large`, on the record.
+**Past 196,608 bytes of envelope and elected pairs the frame names none, so the member
+tells it by its length** and refuses every row with a copy the frame does not hold,
+`row-too-large`. There a member the line never held reads the same as one left out, and
+its row is refused too: a refusal on the record, where a null would claim the line held
+nothing. A
 condition left out makes its rule not match, and nothing records it. Where the member
 alone passes 61,440 bytes that answer is right for every value under 10,240 bytes, since
-none spells that long. **What is left is an event whose conditions' own members pass
-131,072 bytes together:** a later condition's member is left out, and a rule that would
-have matched does not, unseen.
+none spells that long. **What is left is two cases, both unseen:** an event whose
+conditions' own members pass the carried pairs' room together, 131,072 bytes, or less
+where the envelope and the elected pairs pass 65,536, so a later condition's member is
+left out; and an event whose envelope and elected pairs alone pass 196,608 bytes, where
+every condition on a member the operator did not elect is. In each a rule that would
+have matched does not, and nothing on the record says so. An operator who elects large
+members of a kind a rule names elects the rule's condition members too, which then cross
+in `pairs` whatever the size.
 
 **Every line that crosses lands its event row, and carried pairs land as no field
 row.** The event row holds the envelope's members and lands for every line that crosses,
@@ -195,15 +217,15 @@ column's type:
 A copied member absent from the line is `NULL`, and a required column left `NULL` that
 way refuses the row, `missing-member`. A copied member the frame names in `elided`
 refuses the row, `row-too-large`, since its value alone passes the row's bound or the
-frame's.
+frame's, and so does one absent from a frame past `CARRYING_ELECTED_BOUND` (TF-CARRY).
 
 **The trace line is never at a rule's mercy.** The recorder accepts and sequences the
 line, feeds the tee, and enqueues the line to the record's sink whatever the feed did
 (`weaver-trace-Spec` sections 5 and 11). The tee never blocks the turn path
 (`weaver-trace-Spec` section 11), the rules run in another process after the feed, and a
 dead member costs the distillate and never the turn (`weaver-harness-state-contract`
-section 5). So no rule can lose, change or delay a trace line, and no rule can detach
-the tee (TF-CARRY).
+section 5). So no rule can lose, change or delay a trace line. No one frame a rule adds
+to detaches the tee, and a burst of them can (TF-CARRY).
 
 **What waits.** A turn never waits on a rule. The serve loop does: after each turn's
 close, the next frame waits for TF-RECORD's answer, at most two seconds, and the member
@@ -352,6 +374,8 @@ The harness's side of one ask:
 | The election with `carried` | `SCHEMA_ELECTION_BOUND`, 8192 bytes rendered | `weaver-types` | `BadValue` naming `rule` |
 | One carried pair | 61,440 bytes of raw spelling | `weaver-trace` | elided, and a row copying it `row-too-large` |
 | A frame's carried pairs | 131,072 bytes, `CARRY_FRAME_BOUND` | `weaver-trace` | the rest elided |
+| A frame the rules add to, whole | 204,800 bytes with its newline, `CARRYING_FRAME_BOUND` | `weaver-trace` | the rest elided |
+| The envelope and elected pairs of a frame the rules add to | 196,608 bytes with the newline, `CARRYING_ELECTED_BOUND` | `weaver-trace`, and `weaver-types` for the member | nothing carried and nothing named, and a row copying a member the frame does not hold `row-too-large` |
 | One row's copied values | 61,440 bytes, the sum of each value's JSON spelling as carried, `STATE_WRITE_VALUE_BOUND` | `weaver-state` | the row refused, `row-too-large` |
 | Every rule table's copied values together | 268,435,456 bytes, `RULE_TABLES_BOUND` | `weaver-state` | the row refused, `tables-full` |
 | Outcomes held between asks | 1024, `FILTER_OUTCOME_BOUND` | `weaver-state` | a gap, its range named |
@@ -447,11 +471,11 @@ claims it.
 | Clause | Instrument | The perturbation it must catch |
 | --- | --- | --- |
 | TF-RULE | The parse's tests, a harness test pinning `TRACE_KINDS`, and the enter's tests | A rule naming a refused kind or a kind outside `TRACE_KINDS`, a payload path on `turn.path` or `match`, a dotted path on `message.system`, a table of the nine or an append's table, a copy naming the key, `event_run`, `event_sequence` or `origin`, a required column left uncopied, a ninth condition or a thirty-third rule, is parsed; `TRACE_KINDS` differs from the trace's kinds |
-| TF-CARRY | Admin's inventory tests and the tee's distill tests | A rule's path is missing from `carried`, a copy's path goes before a condition's of its kind, `keys` changes by a rule, an election with `carried` past 8192 bytes is laid; a carried pair past 61,440 bytes crosses, the carried pairs of one frame pass 131,072 bytes, an elided path goes unnamed; a carried pair lands as a field row |
+| TF-CARRY | Admin's inventory tests and the tee's distill tests | A rule's path is missing from `carried`, a copy's path goes before a condition's of its kind, `keys` changes by a rule, an election with `carried` past 8192 bytes is laid; a carried pair past 61,440 bytes crosses, the carried pairs of one frame pass 131,072 bytes, a frame the rules add to passes 204,800 or does not go whole into a socket's default buffer, one past 196,608 of envelope and elected pairs gains a byte, an elided path goes unnamed; a carried pair lands as a field row |
 | TF-RUN | The member's landing tests | A rule runs on a line of another kind or one its conditions reject; a refused row takes the event row or another rule's row with it; rows land out of sequence order; a string is taken for an integer column other than as decimal digits; a copy of an elided member lands |
 | TF-ROW | The member's and admin's tests | A row lands without `event_run`, `event_sequence` or the mark `filter`; a query reading a rule's table is answered without the mark `filter` or a less trusted one; an Install state entry for a rule's table is installed |
 | TF-RECORD | The harness's and the member's tests | An outcome is dropped before an ask acknowledges it, or recorded twice; an answer with another ordinal is recorded; an ask is answered before a distillate carried ahead of it; the 1025th outcome is held, or a gap's range is not named; `through` moves past a line not landed; a turn's outcomes are not recorded before the next frame is served; a missed answer authors nothing; a detached tee is not recorded, or an ask follows it |
-| TF-BOUND | The member's tests | A row past 61,440 bytes lands; a row past `RULE_TABLES_BOUND` lands, or the sum is not restored at open; a refusal stops the landing |
+| TF-BOUND | The member's tests, and an instrument over the real tee and the member's binary | A row past 61,440 bytes lands; a copy absent from a frame past 196,608 bytes lands null, or the tee and the member part on which frame that is; a row past `RULE_TABLES_BOUND` lands, or the sum is not restored at open; a refusal stops the landing |
 | TF-RAM | The declared tables' rebuild instrument, in the act that lands it | A rebuild from a record with no loss lands other rule rows than the run did |
 | TF-SCHEMA | The laying's tests | A changed rule lays under the old digest, or a save point of the old file loads |
 | TF-WRITE | The parse's tests | A rule naming `state.write` is parsed |

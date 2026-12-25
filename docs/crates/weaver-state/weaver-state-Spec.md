@@ -1158,7 +1158,10 @@ from the envelope's `run` and `sequence` and the mark `filter`. It inserts each 
 row inside its own nested save point of the landing, so a rule whose row is refused
 rolls back alone: the event row, its field rows and every other rule's row stand, and a
 refusal is no fault. A refusal is `type-mismatch`, `missing-member`, `row-too-large`
-past 61440 bytes of copied values or for a member the frame names in `elided`,
+past 61440 bytes of copied values or for a member the tee left out for size, one the
+frame names in `elided`, or one absent from a frame longer than
+`CARRYING_ELECTED_BOUND`, 196,608 bytes with its newline, in which the tee adds and
+names nothing (`weaver-trace-Spec` section 11),
 `tables-full` past `RULE_TABLES_BOUND` (section 3), or `landing-refused` where the
 table refused the row. **A row refused for more than one reason names the first met**:
 the first copy, in the rule's order, whose member refuses it, then the row's bound, then

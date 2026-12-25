@@ -23,6 +23,7 @@ fn raw_objects_survive_the_engine_and_answers(store: &mut dyn crate::store::Stor
         .land(&Distillate {
             carried: Vec::new(),
             elided: Vec::new(),
+            past_carrying: false,
             session: "raw-session".into(),
             run: "raw-run".into(),
             turn: None,
@@ -187,6 +188,7 @@ fn a_nul_in_a_message_lands_verbatim_and_serves_whole(store: &mut dyn crate::sto
     let sent = Distillate {
         carried: Vec::new(),
         elided: Vec::new(),
+        past_carrying: false,
         session: "nul-session".into(),
         run: "nul-run".into(),
         turn: Some("t-1".into()),

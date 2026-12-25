@@ -63,11 +63,42 @@ impl Default for Election {
 /// **The bound on one frame's carried pairs**, 131,072 bytes
 /// (`weaver-trace-Spec` section 11, `state-management-spec-16` TF-BOUND): a
 /// carried pair whose addition would take the frame's carried pairs past it
-/// is left out and named in the frame's `elided`. So the rules add at most
-/// this to any frame, far under the tee socket's send buffer, and no rule can
-/// be what detaches the tee. A pair is measured as the frame renders it: its
-/// key's JSON spelling, the colon, the value's raw spelling and one comma.
+/// is left out and named in the frame's `elided`. A pair is measured as the
+/// frame renders it: its key's JSON spelling, the colon, the value's raw
+/// spelling and one comma.
 pub const CARRY_FRAME_BOUND: usize = 131_072;
+
+/// **The bound on a frame the rules add to**, 204,800 bytes with its newline
+/// (`weaver-trace-Spec` section 11, `state-management-spec-16` TF-BOUND): a
+/// carried pair also stands only where the whole frame, the envelope, the
+/// elected pairs, the carried ones and every name left out, stays within it.
+/// It is under the 212,992 bytes of the tee socket's default send buffer,
+/// into which one nonblocking write goes whole where nothing large is unread.
+/// It is the sum of three numbers, so none of them moves alone: the carried
+/// pairs' [`CARRY_FRAME_BOUND`], [`CARRY_NAMES_BOUND`], and the envelope and
+/// elected pairs up to 65,536 bytes that cost a rule none of its room.
+pub const CARRYING_FRAME_BOUND: usize = 204_800;
+const _: () = assert!(CARRYING_FRAME_BOUND == CARRY_FRAME_BOUND + CARRY_NAMES_BOUND + 65_536);
+
+/// **The most the names of the carried paths take**, 8,192 bytes with the
+/// members that hold them: a path stands in the election's own rendering,
+/// which `weaver-types`' `SCHEMA_ELECTION_BOUND` bounds. This crate links no
+/// floor crate, so the number is written here and the harness, which links
+/// both, pins the two equal at compile time.
+pub const CARRY_NAMES_BOUND: usize = 8_192;
+
+/// **The most a frame's envelope and elected pairs take where the rules add
+/// anything to it**, 196,608 bytes with the newline, the frame's bound less the
+/// names': past it the frame is the election's own to the byte, so no rule tips
+/// a frame that the election alone would send. The state member tells such a
+/// frame by its length, by `weaver-types`' constant of the same name, which the
+/// harness pins to this one.
+pub const CARRYING_ELECTED_BOUND: usize = 196_608;
+const _: () = assert!(CARRYING_ELECTED_BOUND == CARRYING_FRAME_BOUND - CARRY_NAMES_BOUND);
+
+/// What the members `carried` and `elided` take beside their entries, each
+/// entry counted with a comma: `,"carried":{}` and `,"elided":[]`.
+const CARRYING_MEMBERS: usize = 13 + 12;
 
 /// **The bound on one carried pair**, 61,440 bytes of its value's raw
 /// spelling (`weaver-trace-Spec` section 11): the bound a `state.write`
@@ -167,15 +198,11 @@ struct CanonicalLine<'a> {
 /// section 11): `carried`, the pairs the operator's rules read and the
 /// election did not name, and `elided`, each carried path left out for its
 /// size. Each is absent where it holds nothing, so a frame no rule reads is
-/// the frame it was.
+/// the frame it was. [`carry`] writes both after these two.
 #[derive(Serialize)]
 struct Frame<'a> {
     envelope: FrameEnvelope<'a>,
-    pairs: BTreeMap<std::borrow::Cow<'a, str>, &'a RawValue>,
-    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
-    carried: BTreeMap<std::borrow::Cow<'a, str>, &'a RawValue>,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    elided: Vec<&'a str>,
+    pairs: &'a BTreeMap<std::borrow::Cow<'a, str>, &'a RawValue>,
 }
 
 #[derive(Serialize)]
@@ -279,34 +306,6 @@ pub fn distill(line: &str, election: &Election) -> Option<String> {
             }
         }
     }
-    // **The carried pairs ride in a member of their own, under two bounds**
-    // (section 11): each carried path the pairs do not already hold crosses
-    // in `carried`, in the order `carried` names them, but one whose value
-    // passes the pair's bound, or whose addition would take this frame's
-    // carried pairs past [`CARRY_FRAME_BOUND`], which is named in `elided`
-    // instead. A path the payload does not hold is in neither: a miss costs
-    // nothing. This is selection by a size measured, never a value computed.
-    let mut carried: BTreeMap<std::borrow::Cow<'_, str>, &RawValue> = BTreeMap::new();
-    let mut elided: Vec<&str> = Vec::new();
-    if let (Some(entry), Some(payload), false) = (carried_paths, event.payload, envelope_only) {
-        let mut held = 0usize;
-        for path in &entry.paths {
-            let path = path.as_str();
-            if pairs.contains_key(path) || carried.contains_key(path) || elided.contains(&path) {
-                continue;
-            }
-            let Some(value) = value_at(payload, path) else {
-                continue;
-            };
-            let size = carried_pair_size(path, value);
-            if value.get().len() > CARRY_PAIR_BOUND || held + size > CARRY_FRAME_BOUND {
-                elided.push(path);
-                continue;
-            }
-            held += size;
-            carried.insert(std::borrow::Cow::Borrowed(path), value);
-        }
-    }
     let mut frame = serde_json::to_string(&Frame {
         envelope: FrameEnvelope {
             session: event.session.as_ref(),
@@ -315,20 +314,83 @@ pub fn distill(line: &str, election: &Election) -> Option<String> {
             kind: event.kind,
             sequence: event.sequence,
         },
-        pairs,
-        carried,
-        elided,
+        pairs: &pairs,
     })
     .expect("the distillate renders");
     frame.push('\n');
+    if let (Some(entry), Some(payload), false) = (carried_paths, event.payload, envelope_only) {
+        carry(&mut frame, &entry.paths, payload, &pairs);
+    }
     Some(frame)
 }
 
-/// **What one carried pair adds to a frame**: its key as the frame spells it,
-/// the colon, the value's raw spelling and one separating comma.
-fn carried_pair_size(path: &str, value: &RawValue) -> usize {
-    let key = serde_json::to_string(path).map_or(path.len() + 2, |spelled| spelled.len());
-    key + 1 + value.get().len() + 1
+/// **The carried pairs ride in a member of their own, under three bounds**
+/// (section 11): each carried path that `pairs` does not already hold crosses
+/// in `carried`, in the order `paths` names them, but one whose value passes
+/// the pair's bound, or whose addition would take this frame's carried pairs
+/// past [`CARRY_FRAME_BOUND`] or the whole frame past
+/// [`CARRYING_FRAME_BOUND`], which is named in `elided` instead. A path the
+/// payload does not hold is in neither: a miss costs nothing. This is
+/// selection by a size measured, never a value computed.
+///
+/// **The names are paid for first**, every path that could be left out
+/// counted before any pair crosses, so naming one never takes the frame past
+/// its bound. A frame past [`CARRYING_ELECTED_BOUND`] gains nothing.
+fn carry(
+    frame: &mut String,
+    paths: &[String],
+    payload: &RawValue,
+    pairs: &BTreeMap<std::borrow::Cow<'_, str>, &RawValue>,
+) {
+    if frame.len() > CARRYING_ELECTED_BOUND {
+        return;
+    }
+    let mut read: Vec<(&str, &RawValue)> = Vec::new();
+    for path in paths {
+        let path = path.as_str();
+        if pairs.contains_key(path) || read.iter().any(|(held, _)| *held == path) {
+            continue;
+        }
+        if let Some(value) = value_at(payload, path) {
+            read.push((path, value));
+        }
+    }
+    let names: usize = read.iter().map(|(path, _)| spelled(path) + 1).sum();
+    let room = CARRYING_FRAME_BOUND
+        .saturating_sub(frame.len() + CARRYING_MEMBERS + names)
+        .min(CARRY_FRAME_BOUND);
+
+    let mut carried: BTreeMap<&str, &RawValue> = BTreeMap::new();
+    let mut elided: Vec<&str> = Vec::new();
+    let mut held = 0usize;
+    for (path, value) in read {
+        // What the pair adds: its key as the frame spells it, the colon, the
+        // value's raw spelling and one separating comma.
+        let size = spelled(path) + 1 + value.get().len() + 1;
+        if value.get().len() > CARRY_PAIR_BOUND || held + size > room {
+            elided.push(path);
+            continue;
+        }
+        held += size;
+        carried.insert(path, value);
+    }
+
+    // The two members stand after `pairs`, inside the frame's closing brace.
+    frame.truncate(frame.len() - "}\n".len());
+    if !carried.is_empty() {
+        frame.push_str(",\"carried\":");
+        frame.push_str(&serde_json::to_string(&carried).expect("the carried pairs render"));
+    }
+    if !elided.is_empty() {
+        frame.push_str(",\"elided\":");
+        frame.push_str(&serde_json::to_string(&elided).expect("the names render"));
+    }
+    frame.push_str("}\n");
+}
+
+/// How many bytes a path takes as a JSON string, its quotes included.
+fn spelled(path: &str) -> usize {
+    serde_json::to_string(path).map_or(path.len() + 2, |text| text.len())
 }
 
 /// Walk a dotted key path through raw JSON, returning the raw text at the

@@ -206,10 +206,10 @@ fn bind_row(
     let mut values = Vec::with_capacity(rule.copies.len());
     let (mut row, mut held) = (0usize, 0u64);
     for copy in &rule.copies {
-        if distillate.elided.contains(&copy.path) {
-            return Err(RuleRefusal::RowTooLarge);
-        }
         let Some(raw) = copied(distillate, &copy.path) else {
+            if distillate.left_out(&copy.path) {
+                return Err(RuleRefusal::RowTooLarge);
+            }
             if copy.required {
                 return Err(RuleRefusal::MissingMember);
             }

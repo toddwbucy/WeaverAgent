@@ -41,7 +41,9 @@ impl Default for Election {
 /// `carried` holds the pairs the tee carries for the operator's rules apart
 /// from the election, and `elided` the paths it left out of them for size
 /// (`weaver-trace-Spec` section 11): the rules read them and neither lands
-/// (`weaver-state-Spec` section 4).
+/// (`weaver-state-Spec` section 4). `past_carrying` says the frame's own length
+/// passes the bound the tee adds a rule's pairs under, so it added none and
+/// named none.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Distillate {
     pub session: String,
@@ -52,6 +54,21 @@ pub struct Distillate {
     pub pairs: Vec<(String, String)>,
     pub carried: Vec<(String, String)>,
     pub elided: Vec<String>,
+    pub past_carrying: bool,
+}
+
+impl Distillate {
+    /// **Whether the tee may have left a path out for size**: the frame names
+    /// it in `elided`, or passes the length under which the tee adds and names
+    /// anything and does not hold the path. In such a frame a member the line
+    /// never held reads the same, and is judged as left out. The envelope's
+    /// members cross in every frame, so none of them is ever left out.
+    pub(crate) fn left_out(&self, path: &str) -> bool {
+        self.elided.iter().any(|named| named == path)
+            || (self.past_carrying
+                && !path.starts_with("envelope.")
+                && !self.pairs.iter().any(|(held, _)| held == path))
+    }
 }
 
 /// What custody refuses. The set is small because the charter is: a
@@ -829,6 +846,12 @@ pub fn parse_distillate(frame: &str) -> Option<Distillate> {
         Some(raw) => serde_json::from_str(raw.get()).ok()?,
         None => Vec::new(),
     };
+    // Measured as the tee measures it, the frame with its one newline, whether
+    // or not the reader took that off.
+    let length = frame.strip_suffix('\n').unwrap_or(frame).len() + 1;
+    let past_carrying = length > weaver_types::write_grammar::CARRYING_ELECTED_BOUND
+        && !top.contains_key("carried")
+        && !top.contains_key("elided");
     Some(Distillate {
         session: envelope.get("session")?.as_str()?.to_string(),
         run: envelope.get("run")?.as_str()?.to_string(),
@@ -850,6 +873,7 @@ pub fn parse_distillate(frame: &str) -> Option<Distillate> {
         pairs,
         carried,
         elided,
+        past_carrying,
     })
 }
 

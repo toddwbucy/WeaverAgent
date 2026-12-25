@@ -784,6 +784,7 @@ fn a_save_point_under_another_search_index_is_refused() {
                 ],
                 carried: Vec::new(),
                 elided: Vec::new(),
+                past_carrying: false,
             })
             .expect("the row lands");
         store
@@ -844,6 +845,7 @@ fn a_snapshot_over_a_run_past_the_bound_answers_nothing() {
         .land(&weaver_state::Distillate {
             carried: Vec::new(),
             elided: Vec::new(),
+            past_carrying: false,
             session: "s-1".into(),
             run: "r".repeat(129),
             turn: None,
@@ -1223,6 +1225,7 @@ fn an_appends_outcome_is_held_for_its_ask_and_read_once() {
     let append = |sequence: i64, name: &str, values: &str| weaver_state::Distillate {
         carried: Vec::new(),
         elided: Vec::new(),
+        past_carrying: false,
         session: "s-1".into(),
         run: "r-1".into(),
         turn: Some("t-1".into()),
@@ -1377,6 +1380,7 @@ fn a_query_answer_carries_its_mark_beside_the_value() {
         &weaver_state::Distillate {
             carried: Vec::new(),
             elided: Vec::new(),
+            past_carrying: false,
             session: "s-1".into(),
             run: "r-1".into(),
             turn: Some("t-1".into()),

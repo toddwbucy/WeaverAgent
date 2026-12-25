@@ -32,7 +32,7 @@ pub enum RuleRefusal {
     /// A required column whose member the line does not hold.
     MissingMember,
     /// The row's copied values past [`RULE_ROW_BOUND`], or a copied member
-    /// the frame names in `elided`.
+    /// the tee left out for size (`Distillate::left_out`).
     RowTooLarge,
     /// The row would take the rules' tables past [`RULE_TABLES_BOUND`].
     TablesFull,

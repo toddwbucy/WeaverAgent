@@ -564,3 +564,122 @@ fn the_rules_run_through_the_real_member() {
         "each row names its event"
     );
 }
+
+/// **The tee and the member's own binary part a frame by one byte alike**
+/// (`state-management-spec-16` TF-CARRY and TF-BOUND): over the real tee and
+/// a socket of the default buffer, a line whose envelope and elected pairs are
+/// 196,608 bytes with the newline carries the rule's copy, and its row lands. A
+/// byte longer the tee adds and names nothing, the member refuses the row
+/// `row-too-large`, and the tee stands after both.
+///
+/// **An instrument, not a gate**, run as [`the_rules_run_through_the_real_member`]
+/// is, by `--ignored the_real_member_tells`.
+#[test]
+#[ignore = "an instrument: needs the weaver-state binary built beside it"]
+fn the_real_member_tells_a_frame_past_the_bound_by_its_length() {
+    let tag = format!("weaver-filter-bound-{}", std::process::id());
+    let scratch = crate::scratch::dir(tag);
+    let territory = scratch.0.join("territory");
+    std::fs::create_dir_all(&territory).expect("a territory");
+    let schema = [
+        "[election]\nall-kinds = false\n\
+         keys = [{ kind = \"message.user\", paths = [\"big\"] }]\n",
+        "[[table]]\nname = \"tags\"\nkey = \"id\"\ncolumn = [\n\
+         { name = \"id\", type = \"integer\", required = true },\n\
+         { name = \"event_run\", type = \"text\", required = true },\n\
+         { name = \"event_sequence\", type = \"text\", required = true },\n\
+         { name = \"origin\", type = \"text\", required = true },\n\
+         { name = \"tag\", type = \"text\", required = false },\n]\n",
+        "[[rule]]\nname = \"tags\"\nkind = \"message.user\"\ntable = \"tags\"\nmatch = []\n\
+         copy = [{ column = \"tag\", path = \"tag\" }]\n",
+    ]
+    .concat();
+    let kind = |path: &str| {
+        vec![weaver_trace::ElectedKind {
+            kind: "message.user".into(),
+            paths: vec![path.into()],
+        }]
+    };
+    let own = weaver_trace::Election {
+        all_kinds: false,
+        keys: kind("big"),
+        carried: Vec::new(),
+    };
+    let election = weaver_trace::Election {
+        carried: kind("tag"),
+        ..own.clone()
+    };
+    let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
+    let mut member = start_member(&territory, OwnedFd::from(far));
+    let mut asks = near.try_clone().expect("clone");
+    let mut answers = BufReader::new(near.try_clone().expect("clone"));
+    let mut tee = weaver_trace::Tee::open(
+        near,
+        "s-1".into(),
+        election,
+        Some(weaver_trace::LaidSchema {
+            sha256: {
+                use sha2::Digest;
+                format!("{:x}", sha2::Sha256::digest(schema.as_bytes()))
+            },
+            bytes: schema,
+        }),
+    )
+    .expect("the opener is sent");
+    let bound = weaver_trace::CARRYING_ELECTED_BOUND;
+    for (n, length, told) in [
+        (1, bound, r#"{"n":1,"sequence":1,"rule":"tags","row":1}"#),
+        (
+            2,
+            bound + 1,
+            r#"{"n":2,"sequence":2,"rule":"tags","refused":"row-too-large"}"#,
+        ),
+    ] {
+        let line = |big: usize| {
+            format!(
+                concat!(
+                    r#"{{"session":"s-1","run":"r-1","turn":"t-1","kind":"message.user","#,
+                    r#""sequence":"{}","subsystem":"harness","wall_ms":1,"monotonic_ns":"1","#,
+                    r#""payload":{{"big":"{}","tag":"t"}}}}"#
+                ),
+                n,
+                "x".repeat(big)
+            )
+        };
+        let bare = weaver_trace::distill(&line(0), &own)
+            .expect("crosses")
+            .len();
+        let line = line(length - bare);
+        assert_eq!(
+            weaver_trace::distill(&line, &own).expect("crosses").len(),
+            length
+        );
+        assert!(tee.feed(&line), "the tee stands after {length} bytes");
+        writeln!(
+            asks,
+            "{{\"ask\":\"filtered\",\"run\":\"r-1\",\"ordinal\":{n},\"acknowledged\":{}}}",
+            n - 1
+        )
+        .expect("the ask is sent");
+        // The seam's handles share the nonblocking mode the tee set.
+        let waited = std::time::Instant::now();
+        let mut answer = Vec::new();
+        while let Err(error) = answers.read_until(b'\n', &mut answer) {
+            assert_eq!(error.kind(), std::io::ErrorKind::WouldBlock);
+            assert!(
+                waited.elapsed().as_secs() < 10,
+                "the member does not answer"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let answer = String::from_utf8(answer).expect("text");
+        assert_eq!(
+            answer.trim_end(),
+            format!(
+                r#"{{"answer":{{"filtered":{{"ordinal":{n},"through":{n},"outcomes":[{told}]}}}}}}"#
+            )
+        );
+    }
+    drop((tee, asks, answers));
+    member.wait().expect("the member ends with the seam");
+}

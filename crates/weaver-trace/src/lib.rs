@@ -178,7 +178,8 @@ pub use event::{
 pub use failure::{Failure, FieldName, SubmitRefusal, WriteError};
 pub use structure::{Record, WorkingStructure};
 pub use tee::{
-    CARRY_FRAME_BOUND, ElectedKind, Election, LaidSchema, OPENER_SEND_TIMEOUT, Tee, distill, opener,
+    CARRY_FRAME_BOUND, CARRY_NAMES_BOUND, CARRYING_ELECTED_BOUND, CARRYING_FRAME_BOUND,
+    ElectedKind, Election, LaidSchema, OPENER_SEND_TIMEOUT, Tee, distill, opener,
 };
 pub use writer::{
     Boundary, Drained, HIGH_WATER_MARK, Pressure, QUEUE_DEPTH, Recorder, TurnlessWrites,

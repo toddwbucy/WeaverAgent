@@ -61,6 +61,17 @@ const ADAPTER_BYTES: usize = 255;
 const _: () =
     assert!(weaver_types::write_grammar::WRITTEN_BOUND == weaver_trace::STATE_WRITE_VALUE_BOUND);
 
+/// **The tee and the state member measure a frame by one number, and the names
+/// a rule can cost it by the election's bound** (`weaver-trace-Spec` section
+/// 11): neither the floor nor the trace crate links the other, so this crate
+/// pins both here.
+const _: () = {
+    assert!(
+        weaver_types::write_grammar::CARRYING_ELECTED_BOUND == weaver_trace::CARRYING_ELECTED_BOUND
+    );
+    assert!(weaver_types::SCHEMA_ELECTION_BOUND == weaver_trace::CARRY_NAMES_BOUND);
+};
+
 /// The relay's bounds: the `hello`'s own wait, the pass's summed waits, and
 /// the asks a pass may make (the contract's sections 3 and 5). Deployed, they
 /// are the floor's constants. A test sets shorter waits so a bound expires in

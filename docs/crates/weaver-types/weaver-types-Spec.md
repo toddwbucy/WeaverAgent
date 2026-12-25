@@ -2604,6 +2604,10 @@ binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
   take no digest. The harness's relay judges a loop's `write` with them, admin judges an
   install's entries with them, and the harness reads the install's memfd back with them,
   so every digest over a spelling is taken over one implementation's bytes.
+  Beside the written value's bound it holds the length past which the tee adds nothing
+  to a frame, `CARRYING_ELECTED_BOUND` (`weaver-trace-Spec` section 11), which the state
+  member reads. The trace crate links no floor crate, so the harness, which links both,
+  holds each of the two equal to the trace crate's at compile time.
 
 **The schema act (2026-12-11) adds one answer and one refusal**, for the schema file
 laid in the agent's territory (`weaver-admin-Spec` section 4, the schema, laid, and

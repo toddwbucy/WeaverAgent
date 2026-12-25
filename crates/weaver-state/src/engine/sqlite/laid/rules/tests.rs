@@ -93,6 +93,7 @@ fn line(kind: &str, sequence: i64, carried: &[(&str, &str)]) -> Distillate {
             .map(|(path, value)| (path.to_string(), value.to_string()))
             .collect(),
         elided: Vec::new(),
+        past_carrying: false,
     }
 }
 
@@ -847,6 +848,108 @@ fn a_large_copy_crowds_out_no_later_rules_condition() {
         results(&landings),
         [("wide", Err(RuleRefusal::RowTooLarge)), ("cleans", Ok(1))]
     );
+}
+
+/// **A frame past the length under which the tee adds anything refuses a copy
+/// it does not hold, `row-too-large`** (TF-CARRY): the tee adds and names
+/// nothing past 196,608 bytes of envelope and elected pairs, so the member
+/// tells such a frame by its length, measured as the tee measures it. At the
+/// bound the copy lands, and one the line never held is null, as in any frame.
+/// A byte past it neither can be told from a member left out, so each row is
+/// refused on the record and no null stands for a value the line may hold. A
+/// copy the election's own pairs hold, and one of the envelope's, still land.
+///
+/// Perturbations: drop the length's reading and the rows past the bound land
+/// null; measure without the newline and the row at one past the bound lands
+/// null; let an envelope's member read as left out and `held` is refused.
+#[test]
+fn a_frame_past_the_carrying_bound_refuses_a_copy_it_does_not_hold() {
+    let bound = weaver_trace::CARRYING_ELECTED_BOUND;
+    assert_eq!(
+        bound,
+        weaver_types::write_grammar::CARRYING_ELECTED_BOUND,
+        "one measure on both sides"
+    );
+    let parts = [
+        table("tags", &[("tag", "text", false)]),
+        table("held", &[("t", "text", false), ("role", "text", true)]),
+        rule("tags", "message.user", "tags", "", &[("tag", "tag")]),
+        rule(
+            "held",
+            "message.user",
+            "held",
+            "",
+            &[("t", "envelope.turn"), ("role", "role")],
+        ),
+    ];
+    let election = election(
+        &parsed(&parts),
+        false,
+        &[("message.user", &["big", "role"])],
+    );
+    let own = weaver_trace::Election {
+        carried: Vec::new(),
+        ..election.clone()
+    };
+    let mut store = stood(&parts);
+    // The frame of a turnless line, its elected part `length` bytes.
+    let framed = |sequence: u64, length: usize, tag: &str| {
+        let line = |big: usize| {
+            format!(
+                concat!(
+                    r#"{{"session":"s","run":"r-1","kind":"message.user","sequence":"{}","#,
+                    r#""subsystem":"harness","wall_ms":1,"monotonic_ns":"1","#,
+                    r#""payload":{{"role":"user","big":"{}"{}}}}}"#
+                ),
+                sequence,
+                "x".repeat(big),
+                tag
+            )
+        };
+        let bare = weaver_trace::distill(&line(0), &own)
+            .expect("crosses")
+            .len();
+        let line = line(length - bare);
+        assert_eq!(
+            weaver_trace::distill(&line, &own).expect("crosses").len(),
+            length
+        );
+        weaver_trace::distill(&line, &election).expect("crosses")
+    };
+    let null = |store: &Sqlite, row: i64| -> bool {
+        store
+            .connection
+            .query_row("SELECT tag IS NULL FROM tags WHERE id = ?1", [row], |row| {
+                row.get(0)
+            })
+            .expect("the row stands")
+    };
+    let tag = r#","tag":"t""#;
+    let refused = Err(RuleRefusal::RowTooLarge);
+    for (sequence, length, tag, expected, stands_null) in [
+        (1, bound, tag, Ok(1), Some(false)),
+        (2, bound, "", Ok(2), Some(true)),
+        (3, bound + 1, tag, refused, None),
+        (4, bound + 1, "", refused, None),
+    ] {
+        let frame = framed(sequence, length, tag);
+        // The reader takes the newline off, and the parse measures it either way.
+        let distillate = crate::store::parse_distillate(frame.trim_end()).expect("parses");
+        assert_eq!(
+            crate::store::parse_distillate(&frame),
+            Some(distillate.clone())
+        );
+        assert_eq!(distillate.past_carrying, length > bound);
+        let landings = store.land(&distillate).expect("lands");
+        assert_eq!(
+            results(&landings),
+            [("tags", expected), ("held", Ok(sequence as i64))],
+            "{length} bytes, tag {tag:?}"
+        );
+        if let (Ok(row), Some(stands_null)) = (expected, stands_null) {
+            assert_eq!(null(&store, row), stands_null);
+        }
+    }
 }
 
 /// **The rules' tables are bounded together** (TF-BOUND): with the sum a few

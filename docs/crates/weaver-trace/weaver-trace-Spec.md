@@ -2065,8 +2065,11 @@ it names precedes it in the record. Its spelling is at most 1024 outcomes and on
 far inside the line bound. A rule never names it, so no rule records its own outcomes. A
 reader marks each event of a kind some rule names from these records: an outcome names
 what each rule did, a gap names events whose outcomes were not held, a sequence at or
-below `through` with neither matched no rule, and a sequence above the last `through` or
-at `tee_lost_at` or past it was seen by no rule.
+below `through` with neither matched no rule on what its frame held, and a sequence
+above the last `through` or at `tee_lost_at` or past it was seen by no rule. **A rule
+whose condition's member the tee left out for size reads as one that did not match**
+(section 11), and nothing on the record tells the two apart
+(`state-management-spec-16` TF-CARRY names the frames where that can be).
 
 **`conversation.set` records a channel's current conversation, the thirty-fifth
 kind**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC: only the
@@ -3376,20 +3379,39 @@ operator elected. **A line of a carried kind crosses whatever `all_kinds` and `k
 say**, since a rule runs on every line of its kind the recorder accepted
 (`state-management-spec-16` section 1 and TF-LOSS): where the election names the kind
 its pairs are the election's, and where it does not the frame holds the envelope and no
-pair. The floors below hold: `save_point` and `admin.act` never cross, and `turn.path`
+pair but those this section has cross under every election, the members `distill` adds
+to a `turn.started` line and the kinds it distills whole (below). The floors below hold: `save_point` and `admin.act` never cross, and `turn.path`
 and `match` cross as their envelopes only, a carried path included. A line of a carried
 kind crosses with its carried paths' pairs in the
 frame's own `carried` member, beside `pairs`, under a bound this crate holds: no carried
-pair whose raw spelling passes 61,440 bytes, and none whose addition would take the
-frame's carried pairs past `CARRY_FRAME_BOUND`, 131,072 bytes, each path left out for
-size named in the frame's `elided`. A carried pair is measured as the frame renders
-it: its key's JSON spelling, the colon, the value's raw spelling and one comma. The
+pair whose raw spelling passes 61,440 bytes, none whose addition would take the
+frame's carried pairs past `CARRY_FRAME_BOUND`, 131,072 bytes, and none whose addition
+would take the whole frame, with its newline and every name it may leave out, past
+`CARRYING_FRAME_BOUND`, 204,800 bytes, each path left out for size named in the frame's
+`elided`. A carried pair is measured as the frame renders
+it: its key's JSON spelling, the colon, the value's raw spelling and one comma. **The
+whole frame's bound is three numbers together**: the carried pairs' 131,072, the names'
+`CARRY_NAMES_BOUND`, 8,192, which is the election's own rendering bound
+(`SCHEMA_ELECTION_BOUND`, `weaver-types-Spec` section 2.1), and 65,536 of envelope and
+elected pairs, up to which a rule loses none of its room. **A frame whose envelope and
+elected pairs alone pass `CARRYING_ELECTED_BOUND`, 196,608 bytes with the newline, gains
+nothing and names nothing**: it is the election's own to the byte, and the member tells
+it by its length (`weaver-state-Spec` section 4). A compile-time check holds each sum,
+and the harness, which links both crates, holds the floor's numbers equal to these. The
 paths are judged in the order `carried` names them, and a path left out stops none
 after it. A path the line's payload does not hold is in neither member, and each member
 is absent from a frame where it would be empty, so a frame no rule reads is the frame
 it was. A path `keys` already names crosses in `pairs`
-alone. So the rules add at most 131,072 bytes to any frame, under the socket's send
-buffer, and no rule can be what detaches the tee. The tee measures sizes and selects,
+alone. **So no one frame detaches the tee by a rule's addition**: a frame the rules add
+to is at most 204,800 bytes, which one nonblocking write puts whole into the socket's
+default send buffer of 212,992 where nothing large is unread there. **A burst is not
+bounded, and a rule's copies make it likelier**: the buffer is shared with every frame
+the member has not yet read, and a write that does not fit detaches the tee, as before.
+Measured on 2026-12-25 on Linux 7.3 over a socket pair of the default buffer, one
+nonblocking write takes at most 219,264 bytes with nothing or twenty 600-byte frames
+unread, 182,720 with fifty such, 146,176 with 65,536 bytes unread, 109,632 with 131,072
+and 36,544 with 196,608. So two frames of the largest size sent before the member reads
+the first detach it. The tee measures sizes and selects,
 and the rules run in the member, never here. The authority split of section 3 governs
 these fields, the declared shape being `weaver-types-Spec` section 2's and the term's
 meaning the contract's, and what this section owns is their spelling here, snake_case,

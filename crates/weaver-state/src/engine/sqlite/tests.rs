@@ -29,6 +29,7 @@ fn a_distillate_lands_whole_or_not_at_all() {
         .land(&Distillate {
             carried: Vec::new(),
             elided: Vec::new(),
+            past_carrying: false,
             session: "s".into(),
             run: "r".into(),
             turn: None,
@@ -40,6 +41,7 @@ fn a_distillate_lands_whole_or_not_at_all() {
     let refused = store.land(&Distillate {
         carried: Vec::new(),
         elided: Vec::new(),
+        past_carrying: false,
         session: "s".into(),
         run: "r".into(),
         turn: None,
@@ -152,6 +154,7 @@ fn the_identity_ask_serves_the_seated_prefix_alone() {
             .land(&Distillate {
                 carried: Vec::new(),
                 elided: Vec::new(),
+                past_carrying: false,
                 session: "s".into(),
                 run: "r-1".into(),
                 turn: turn.map(str::to_string),
@@ -188,6 +191,7 @@ fn the_identity_ask_serves_the_seated_prefix_alone() {
         .land(&Distillate {
             carried: Vec::new(),
             elided: Vec::new(),
+            past_carrying: false,
             session: "s".into(),
             run: "r-2".into(),
             turn: None,
@@ -327,6 +331,7 @@ fn a_distillate_lands_whole_and_survives_by_image() {
     let distillate = Distillate {
         carried: Vec::new(),
         elided: Vec::new(),
+        past_carrying: false,
         session: "alpha-1".into(),
         run: "2026-08-18T19:03:31.198Z-alpha-7d53a936e".into(),
         turn: Some("t-1".into()),
@@ -527,6 +532,7 @@ fn landed(session: &str, run: &str, kind: &str, sequence: i64) -> Distillate {
     Distillate {
         carried: Vec::new(),
         elided: Vec::new(),
+        past_carrying: false,
         session: session.into(),
         run: run.into(),
         turn: None,
@@ -895,6 +901,7 @@ fn a_bounded_recall_keeps_colliding_turn_labels_apart() {
     let message = |run: &str, turn: &str, text: &str, sequence: i64| Distillate {
         carried: Vec::new(),
         elided: Vec::new(),
+        past_carrying: false,
         session: "s".into(),
         run: run.into(),
         turn: Some(turn.into()),
@@ -958,6 +965,7 @@ fn land_pairs(
         .land(&Distillate {
             carried: Vec::new(),
             elided: Vec::new(),
+            past_carrying: false,
             session: session.into(),
             run: "r-1".into(),
             turn: Some("t-1".into()),
@@ -1112,6 +1120,7 @@ fn the_read_names_the_write_it_chose() {
             .land(&Distillate {
                 carried: Vec::new(),
                 elided: Vec::new(),
+                past_carrying: false,
                 session: "s".into(),
                 run: run.into(),
                 turn: turn.map(Into::into),
