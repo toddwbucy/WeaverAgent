@@ -2397,17 +2397,17 @@ the grammar, which crosses as `Generation`'s `unrecovered` member, per
 `model.unrecovered_call` event. **And nothing on the operator channel**, the report
 having one home, the record, under the decode contract's dataflow rule.
 
-**The fragment is the span as written**: from the family's opening marker through its
-closing marker, or to the end of the emission where the closing marker never came or
-the family closes nothing, markers included, so the block and the report carry the same
-bytes and rendering the block back is a copy. **The reason is the scan kernel's closed
-set and the family's recovery is a `Result`.** The kernel owns no marker and no grammar,
-as it owns neither now, and it produces one of two cases: `unclosed`, where it met the
-opening marker and the family's closing marker never came, which it judges before the
-family is asked, and `unparsed`, where the family's own recovery refused the fragment,
-carrying the family's `detail`, its parser's error as it rendered it. A family's
-recovery returns the recovered call or that detail, never a bare absence, so an
-`unparsed` case always says what the grammar refused.
+**The fragment is the span as written**: from the family's opening marker through the
+closing marker that matches it, or to the end of the emission where that marker never
+came or the family closes nothing, markers included, so the block and the report carry
+the same bytes and rendering the block back is a copy. **The reason is the scan kernel's
+closed set and the family's recovery is a `Result`.** The kernel owns no marker and no
+grammar, as it owns neither now, and it produces one of two cases: `unclosed`, where it
+met the opening marker and the closing marker that matches it never came, which it
+judges before the family is asked, and `unparsed`, where the family's own recovery
+refused the fragment, carrying the family's `detail`, its parser's error as it rendered
+it. A family's recovery returns the recovered call or that detail, never a bare absence,
+so an `unparsed` case always says what the grammar refused.
 **A closing marker that is the stop that ended the generation is met at the end of the
 emission**, on the Planner's rulings of 2026-10-13 under #31, as narrowed on #141's
 review: a stop token is drawn as the stop and not retained, so its absence from the
@@ -2415,37 +2415,76 @@ emission is the closer having come only where that stop is the one that ended th
 generation, named byte for byte, as in llama, whose closer is a stop, and gpt-oss, whose
 calls close on one. A closer that is merely one of the family's stops, with the
 generation ended by the length limit, a cancel or another stop, never came, and the call
-is `unclosed`. A re-feed, holding no terminator of the source's, infers no closer, and
-its parse may read `unclosed` what the source recovered, until the directive carries the
-source's terminator (#144).
-**A second opening marker met before any closer ends the open call there as
-`unclosed`**, on the same ruling, and scanning resumes at the second marker, so a
-well-formed call that follows a broken one still recovers and the record carries each
-attempt as its own entry. The cost is accepted and stated: an opener written inside a
-call's own JSON string splits that call, the family's grammar being what a reader checks
-the fragment against. **The grammar is the family's
-name and the markers the kernel scanned with**, the closing marker absent for a family
-whose calls run to the end of the emission, read from the family's module and never
-from the artifact, since the module is what judged.
+is `unclosed`. The stop is one closing marker and closes one level, so a call that holds
+another one still open at that stop is `unclosed`. A re-feed, holding no terminator of
+the source's, infers no closer, and its parse may read `unclosed` what the source
+recovered, until the directive carries the source's terminator (#144).
+**The grammar is the family's name and the markers the kernel scanned with**, the
+closing marker absent for a family whose calls run to the end of the emission, read from
+the family's module and never from the artifact, since the module is what judged.
 
-**A call is read wherever its opening marker stands, and a call that is read runs.** The
-scan reads markers and not the text around them, in every family that has a call form.
-Three texts that ask for nothing are therefore calls, on the review of 2026-12-25:
+**Call markers are matched by depth, and no call that starts inside another call's span
+runs**, in every family, on the operator's ruling of 2026-12-25. An opening marker
+outside any call begins a call at depth one. Inside it, each opening marker adds one to
+the depth and each closing marker takes one away. The call's span ends with the closing
+marker that brings the depth to zero, and the scan goes on after it.
 
-- a call that stands inside a call the model left open;
-- a call shown inside another call's value, as a file's content or a command's text;
+| The emission holds | What the parse answers |
+|---|---|
+| A call whose depth comes back to zero | The whole span between its own two markers, every inner marker included, goes once to the family's recovery: one call, or one `unparsed` entry |
+| A call whose depth is above zero where the emission ends | One `unclosed` entry, from the call's opening marker to the end of the emission |
+| A call after a span that ended, recovered or not | It is read on its own |
+| A closing marker outside any call | Text |
+
+**This reverses one part of the ruling of 2026-10-13 on #31, and the rest of that ruling
+stands.** Under that part a second opening marker ended the open call, and the scan
+resumed there, so a whole call after a broken one still recovered. A broken call now
+takes the rest of the emission, and a whole call after it does not run. The cost was
+measured on recorded emissions: 8 of the 1,399 calls recovered before are no longer
+recovered, 7 of 1,306 in served emissions and 1 of 93 in scored ones. In 5 of those 7
+the first call was whole but for a wrong closing marker, so the second one had run
+without it.
+
+**What each family opens and closes, and what comes of a call that holds another:**
+
+| Family | Opens | Closes | A closed call that holds another |
+|---|---|---|---|
+| qwen2 | `<tool_call>` | `</tool_call>` | Recovers where the inner one is the text of a JSON string, which the argument then holds. Any other is no JSON and is `unparsed` |
+| llama | `<\|python_tag\|>` | `<\|eom_id\|>` | As qwen2. The closing marker is a stop, so a live generation ends at the first one drawn, and a call that holds another is then `unclosed` |
+| granite | `<tool_call>` | `</tool_call>` | `unparsed` where the inner one has a parameter, and recovers where it has none, per section 5.1 |
+| gemma4 | `<\|tool_call>` | `<tool_call\|>` | Recovers, the arguments being the text from the first brace as written |
+| gpt-oss | `<\|call\|>` | `<\|end\|>` | Recovers, the arguments being the text after the first message marker as written. The closing marker is a stop, as llama's is. It also ends a message, and inside a call the scan counts it whatever it ended. The channel marker is no call marker |
+| mistral3 | `[TOOL_CALLS]` | Nothing | There is no depth. The first opening marker takes the rest of the emission, and a later one is text inside that call |
+| phi | Nothing | Nothing | It has no call form, and every emission is text |
+
+**A recovery takes nothing of its own call from an inner one.** The name, and the marker
+that begins the arguments, stand before the first inner opening marker, or the recovery
+refuses the span. gemma4 and gpt-oss search for both and so check this. qwen2, llama and
+granite read their span from its start and cannot pass over an inner marker to a name.
+
+**The fragment has no bound of its own, and it is bounded by the emission.** One span
+never overlaps another, so an emission's fragments together are never longer than the
+emission, which the generation's token limit ends. The answer carries the emission once
+and each fragment twice, in the content and in the report. One call left open at the
+start of an emission always cost that much, so the longest answer is what it was, and
+`DECODE_MESSAGE_BOUND` of `weaver-types-Spec` section 4.4 is what holds it. The scan
+passes over the emission once for each marker, whatever the number of openings.
+
+**A call outside any other call is read wherever it stands, and a call that is read
+runs.** The scan reads markers and not the text around them. Two texts that ask for
+nothing are therefore still calls:
+
 - a call quoted in the answer, in prose or in a code block, even where the answer says
-  that it will not make it.
+  that it will not make it;
+- a call shown inside another call's value after a closing marker that stands alone in
+  that value, because that marker ends the outer span.
 
-Each is recovered where the family's own recovery reads the text between the markers,
-and the harness then runs it where the enter grants its tool, per
-`weaver-harness-Spec` section 6. The record holds it as any other call. A call inside
-another one follows an `unclosed` entry, and a quoted one follows none. **What bounds
-such a call is the tools the agent elects and each tool's own containment, never the
-parse.** One shape is refused in two families: where a JSON string holds the inner call,
-its quotes are escaped, and qwen2 and llama report it `unparsed`. A family that closes
-nothing takes the rest of the emission as the call, the text after a quoted call
-included. A test pins the limit over the four families that close a call.
+Each is recovered where the family's own recovery reads it, and the harness then runs it
+where the enter grants its tool, per `weaver-harness-Spec` section 6. **What bounds such
+a call is the tools the agent elects and each tool's own containment, never the parse.**
+A rule that a call followed by text does not run is held for Granite alone until a first
+live run shows what it writes after a call. The scan reads a marker by its spelling, and
+keying it on the marker's token identifier is not built. A test pins both limits.
 
 **The family renders an `UnrecoveredCall` block back as written**, the fragment's bytes
 unchanged and no marker added or dropped, so a context the harness rebuilds from the
@@ -2516,8 +2555,7 @@ here: what follows a malformed call is the loop's, per `weaver-harness-Spec` sec
 
 | The emission holds | Reason | Judged by |
 |---|---|---|
-| `<tool_call>` and no `</tool_call>` after it, the generation having met its token limit or a cancel inside the call | `unclosed` | The kernel, before the family is asked |
-| A second `<tool_call>` before any `</tool_call>` | `unclosed` for the first, and the scan resumes at the second | The kernel |
+| `<tool_call>` and no `</tool_call>` that matches it, the generation having met its token limit or a cancel inside the call, or a second `<tool_call>` having taken the one that came | `unclosed`, the fragment running to the end of the emission | The kernel, before the family is asked |
 | A body that does not open with `<function=`, a JSON body included | `unparsed` | The family's recovery, which names what it met |
 | A function or parameter tag with no `>`, or a name the name rule refuses | `unparsed` | The family's recovery |
 | A parameter with no `</parameter>`, or one holding `<parameter=` before it | `unparsed` | The family's recovery |
@@ -2525,17 +2563,19 @@ here: what follows a malformed call is the loop's, per `weaver-harness-Spec` sec
 | No `</function>`, or text between the parts or after `</function>`, a second function included | `unparsed` | The family's recovery |
 
 **The cost is accepted and stated, as the kernel's is.** A value cannot hold
-`</parameter>` or `<parameter=`, and it cannot hold either call marker, which the
-kernel cuts the call at.
+`</parameter>` or `<parameter=`. It can hold call markers that match each other. One
+that stands alone breaks the call: a `<tool_call>` leaves it `unclosed`, and a
+`</tool_call>` ends it early.
 
-**A call the model only shows is a call, and it runs where its tool is elected**, as
-section 5 states for every family. This form escapes nothing inside a value, so no shape
-of it is refused:
+**A call shown inside another call never runs, and one quoted in the answer does where
+its tool is elected**, as section 5 states for every family. This form escapes nothing
+inside a value, so the parameter rules above decide what comes of the outer call:
 
 | The emission holds | What is recovered |
 |---|---|
-| A whole call inside the value of a call that never closed | The first is `unclosed`. The inner one is a call |
-| A `write_file` whose content shows a call | The part before the shown call is `unclosed`, the shown call is a call, and the rest is text. The file is not written |
+| A whole call inside the value of a call that never closed | Nothing. One `unclosed` entry holds both, to the end of the emission |
+| A `write_file` whose content shows a call with a parameter | Nothing. The value holds `<parameter=`, so one `unparsed` entry holds the whole span. The file is not written |
+| A `write_file` whose content shows a call with no parameter | The `write_file`, its content the shown call as written |
 | An answer that quotes a call, in prose or in a code block, and says it will not make it | The quoted call is a call, and the answer around it is text |
 
 **A recovered call renders back in the same form, and a turn's blocks are joined with
@@ -2565,8 +2605,10 @@ spells them. The parse produces none of them, so only a call from another produc
 the difference.
 **A call the form cannot carry refuses `MalformedForFamily`**: a call in any role but
 the assistant's, arguments that are not one JSON object, a name the name rule refuses,
-a member given twice, and a value holding `</parameter>`, `<parameter=` or a call
-marker. Each would render a call the parse reads back as another call.
+a member given twice, a value holding `</parameter>` or `<parameter=`, and values whose
+call markers leave the rendered call anything but one span of section 5. Each would
+render a call the parse reads back as another call. Every call the parse recovers
+renders.
 
 **A tool result renders as the template's user turn.** The turn is a `user` turn whose
 body holds, for each result, `<tool_response>`, a line feed, the result's content, a
@@ -2655,8 +2697,8 @@ the instrument below reads them apart.
 | No value is typed, and quotes, nested JSON and non-ASCII text arrive whole | `values_are_strings_whatever_they_hold` | Read a value as JSON where it parses, or write it unescaped |
 | The members keep the model's order, recovered and rendered | `parameters_keep_the_models_order` | Render from a sorted map |
 | A call cut by the token limit is `unclosed` | `a_call_cut_short_is_unclosed` | Declare no closing marker |
-| Named limit: a call inside an unclosed call is recovered | `limit_a_call_inside_an_unclosed_call_is_recovered` | Skip a call that begins inside an open one |
-| Named limit: a call shown inside a value is recovered, and the call that holds it is not | `limit_a_call_shown_inside_a_value_is_recovered` | Skip a call that begins inside an open one, or search the closer across the second opener |
+| A call inside an unclosed call does not run, with text after it and without, and one entry holds both | `a_call_inside_an_unclosed_call_does_not_run` | End the open call at the second opening marker |
+| A call shown inside a value does not run. The call that holds it is `unparsed` where the shown one has a parameter, and is recovered and rendered back where it has none | `a_call_shown_inside_a_value_does_not_run` | End the open call at the second opening marker, end the span at the first closing marker, or refuse a value that holds a call marker |
 | Named limit: a call quoted in the answer is recovered | `limit_a_call_quoted_in_the_answer_is_recovered` | Read a call after a code fence as text |
 | Each malformed body is `unparsed` with its detail | `a_malformed_body_is_unparsed_with_its_detail` | Remove the row's refusal |
 | A name no tool carries recovers | `an_unknown_tool_name_recovers_as_a_call` | Refuse a name outside a list |
@@ -4267,15 +4309,30 @@ than a code fact.
   drawn, and a generation the length limit cut records none, confirmed by watching the
   limit record a stop when every path records one, and the condition named is the one
   drawn, confirmed by watching the first condition named whatever was drawn.
-- A re-opened marker ends the open call: a broken call followed by a well-formed one
-  reads the first `unclosed` and recovers the second, confirmed by watching the two read
-  as one `unparsed` fragment, the well-formed call lost, when the kernel searches for
-  the closer across the whole remainder.
-- A call is read wherever it stands (section 5, a named limit): a call inside a call
-  left open, and a call inside a code block of the answer, each recovered over the four
-  families that close a call. Confirmed by watching the inner call go when the scan
-  skips a call that begins inside an open one, and the quoted one go when the scan reads
-  a call after a code fence as text.
+- No call inside another call's span runs (section 5), over the five families that close
+  a call. A call left open that holds a whole one, with text after it and without, is
+  one `unclosed` entry to the end of the emission, and so is a whole call after a broken
+  one, confirmed by watching the inner call recover when a second opening marker ends
+  the open call. Three levels close in one span, and a call after a closed span
+  recovers, confirmed by watching the span end early when the depth stops at two.
+- A closed call that holds another goes whole to its family's recovery (section 5), each
+  family answering as its row states, confirmed by watching the span end at the first
+  closing marker. An outer call with no name of its own refuses where the inner one has
+  one, confirmed by watching gemma4 and gpt-oss answer the inner name when the search
+  runs over the whole span.
+- The stop closes one level (section 5): a llama call and a gpt-oss call that hold
+  another and end at their closing stop are `unclosed`, confirmed by watching the span
+  go to the recovery when the stop closes every level.
+- The scan's work is linear and its fragments are bounded (section 5): over an emission
+  of opening markers alone, and one of whole calls, the bytes searched are at most
+  twice the emission's, and the fragments together are no longer than the emission.
+  Confirmed by watching the count pass that when each opening marker searches for the
+  closing one again. The watch counts bytes and reads no clock.
+- A call outside any other is read wherever it stands (section 5, a named limit): a call
+  inside a code block of the answer, and a call shown in a value after a closing marker
+  alone, each recovered. Confirmed by watching the quoted one go when the scan reads a
+  call after a code fence as text, and the shown one go when a closing marker does not
+  end a span.
 - The registry substitutes nothing: an artifact whose header names an architecture this
   binary does not carry refuses at admit naming that architecture, confirmed by watching
   the admit proceed on a carried architecture's module when the table gains a

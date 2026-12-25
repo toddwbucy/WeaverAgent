@@ -3742,9 +3742,9 @@ generation that attempted none and one that recovered all read alike and a reade
 never filters an empty list. The block is the conversation's view and the report is
 the record's: `fragment` is the same bytes in both, the span as written from the
 family's opening marker through its closing marker, or to the end of the emission
-where none came, per `weaver-spu-Spec` section 5, so the two never disagree about
+where none closed it, per `weaver-spu-Spec` section 5, so the two never disagree about
 what the model wrote. `reason` is the scan kernel's closed set: `unclosed`, the
-opening marker met and the closing one never, and `unparsed`, the family's own
+opening marker met and the one that closes it never, and `unparsed`, the family's own
 recovery refusing the fragment, carrying the family's `detail`, the parser's error
 as it rendered it. **The set is closed because a reader alerting on it keys on it**,
 and the two cases are what tell a parse defect from a model defect: an `unclosed`
