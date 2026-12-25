@@ -1849,14 +1849,15 @@ runner's two names, each once, refuses `ConfigInvalid` naming `tool-set`, and a 
 with nothing at descriptor 5 refuses `BoundaryUnverified` (section 2), each with nothing
 held.
 
-**The grant names seven facts, each authored by admin** (contract section 9): the runner
+**The grant names nine facts, each authored by admin** (contract section 9): the runner
 tools `tool-set` elects, above; the runner's socket, `runner.sock` in `runner/` in the
 agent's run directory (contract section 1); the runner's uid, `weaver-<agent>-runner`'s;
 the pinned interpreter's path and its tree's manifest sha256, which this crate does not
 use; the capture bound (contract section 4), from which this crate derives the
-answer bound; and the declared clock maximum, which the harness clocks the runner's
-calls by (`weaver-harness-Spec` section 6) and this crate does not use.
-This crate reads no admin root, so the seven reach it here or nowhere, as the shell's
+answer bound; and three the harness reads and this crate does not use, the declared
+clock maximum, which clocks the runner's calls, and the code and file bounds, which the
+schemas state (`weaver-harness-Spec` sections 5 and 6).
+This crate reads no admin root, so the nine reach it here or nowhere, as the shell's
 paths do.
 
 **The call's arguments** (the operator's approval of 2026-12-21). `run_python`

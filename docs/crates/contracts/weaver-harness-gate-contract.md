@@ -142,7 +142,8 @@ where the declaration elects the shell (#29, `weaver-types-Spec` section 2), and
 runner's grant where it elects `run_python` or `write_file`
 (`weaver-gate-runner-contract`
 section 9), each carried unaltered by the harness, which reads only the shell's presence
-and the runner's `tools` and `clock_max_seconds` (`weaver-harness-Spec` section 6), and
+and the runner's `tools`, `clock_max_seconds`, `code_bytes` and `file_bytes`
+(`weaver-harness-Spec` sections 5 and 6), and
 from the loop seam's version 6 the
 access rule the
 harness derives (below). The gate resolves the instruction, binds the socket it
@@ -279,13 +280,14 @@ or the declared maximum where that is lower. It stands until
 message of this channel, at most 65,536 bytes (`MAX_ENVELOPE_BYTES`,
 `weaver-organ-channel`), holding the tool's name, its arguments and the clock. The
 arguments are JSON text carried as a JSON string, so the message holds the model's code
-or content escaped twice: a line end costs 3 bytes, a quote or a backslash 4, and any
-other byte itself. **Code or content past about 60 KB is therefore refused**, and less
-where it holds many of those characters, though the runner's own code and file bounds
-are larger (`weaver-gate-runner-contract` section 4). The harness judges the message
-before it sends and closes the call `Refused` in its own word, naming the bound
-(`weaver-harness-Spec` section 6). No exchange opens, the channel takes no fault, and
-the gate does not exit.
+or content escaped twice: a tab or a line end costs 3 bytes, a double quote or a
+backslash 4, any other control character up to 7, and any other byte itself. **Code or
+content past about 60 KB is therefore refused**, and less where it holds many of those
+characters, though the runner's own code and file bounds are larger at their defaults
+(`weaver-gate-runner-contract` section 4). A schema states the smaller of the two to the
+model (`weaver-harness-Spec` section 5). The harness judges the message before it sends
+and closes the call `Refused` in its own word, naming the bound (`weaver-harness-Spec`
+section 6). No exchange opens, the channel takes no fault, and the gate does not exit.
 
 **The gate runs one call at a time, and other dialers wait while it runs.** The gate
 executes a call on the thread that serves its dialers, so a dialer of the gate's socket

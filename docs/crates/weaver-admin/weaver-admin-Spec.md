@@ -1393,12 +1393,13 @@ gate reading no root of this crate's (`weaver-types-Spec` section 2). **Where `t
 elects `run_python` or `write_file`**, the runner's binary, its interpreter, its account
 and its folder are judged by section 9's rule, and the inventory builds the runner's
 grant (`weaver-gate-runner-contract` sections 6 and 9, `weaver-types-Spec` section 2).
-**The grant carries two of the `[runner]` table's bounds as this crate resolves them**,
-a declared value or the key's default: `capture-bytes`, which the gate reads, and
+**The grant carries four of the `[runner]` table's bounds as this crate resolves them**,
+a declared value or the key's default: `capture-bytes`, which the gate reads;
 `clock-max-seconds`, which the harness clocks the runner's calls by (the operator's
-approval of 2026-12-24, `weaver-harness-Spec` section 6). They are the values the start
-step puts on the runner's argument vector (section 6), so the three parties hold one
-number each.
+approval of 2026-12-24, `weaver-harness-Spec` section 6); and `code-bytes` and
+`file-bytes`, which the harness states in the schemas it offers (its section 5). They
+are the values the start step puts on the runner's argument vector (section 6), so the
+three parties hold one number each.
 Any failure refuses with `BoundaryUnverified`, nothing is repaired, and nothing is
 built, per charter section 2. **The model binding's artifact is checked for presence and
 never

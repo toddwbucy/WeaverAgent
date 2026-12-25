@@ -114,8 +114,10 @@ raise's grant carries to the harness as `clock_max_seconds` (`weaver-types-Spec`
 **A call reaches the gate as one message of at most 65,536 bytes, so code or content
 past about 60 KB is refused before the gate sees it**, by the harness, and less where it
 holds many quotes, backslashes or line ends (`weaver-harness-gate-contract` section 2).
-The code and file bounds of section 4 are the runner's own judgment of a request line
-and are larger than a call can carry today.
+The code and file bounds of section 4 are the runner's own judgment of a request line.
+Their defaults are larger than a call can carry today, and a declaration may set either
+lower, to 1 KiB, where the runner's judgment is the one a call meets. The raise's grant
+carries both to the harness, whose schemas state them (`weaver-types-Spec` section 2).
 
 ### 2.1 `run_python`
 
