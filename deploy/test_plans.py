@@ -2417,6 +2417,93 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                     self.assertIn(said, result.stderr)
                     self.assertEqual(self.calls(), [])
 
+    # Each option of create-agent.sh that takes a value and that the head of its
+    # loop judges, with two values that differ, the first its default where it
+    # has one. None is a secret, since the refusal prints both.
+    GIVEN_ONCE = {
+        "--artifact": ("/m/a.gguf", "/m/b.gguf"), "--sha256": ("a" * 64, "b" * 64), "--file-type": ("bf16", "f16"),
+        "--session": ("m1-001", "m1-002"), "--engine": ("sqlite", "none"), "--spu": ("/opt/a/spu", "/opt/b/spu"),
+        "--connector-role": ("operator", "observer"), "--adapter": ("/m/a.lora", "/m/b.lora"),
+        "--adapter-sha256": ("c" * 64, "d" * 64), "--adapter-scale": ("0.7", "1.0"),
+        "--base-blake3": ("e" * 64, "f" * 64), "--devices": ("0", "0,1"), "--context-capacity": ("32768", "65536"),
+        "--turn-context": ("continuous", "independent"), "--home-quota": ("64G", "2T"), "--tools": ("sh", "run_python"),
+    }
+
+    def test_an_option_that_takes_a_value_is_given_once(self):
+        """**A second one refuses, naming both values, in both modes, before any
+        command**: two that differ, the same value twice, a default's own value
+        twice and an empty first one. The table is held equal to the options the
+        script's loop reads a value for, the schema's three aside, which count
+        themselves. An option repeated with no value after it is told it needs
+        one. Perturbations: name an option among those the head of the loop
+        passes over, and its cases run on; read a value for a new option the
+        table does not hold, and the first assertion fails."""
+        script = (DEPLOY / "create-agent.sh").read_text()
+        takes = set(re.findall(r"^    (--[a-z0-9-]+)\) +\[ \$# -ge 2 \]", script, re.M))
+        self.assertEqual(takes - {"--schema", "--schema-version", "--schema-origin"}, set(self.GIVEN_ONCE))
+        self.install_stack()
+        for option, (one, other) in self.GIVEN_ONCE.items():
+            for first, second in ((one, other), (one, one), ("", one)):
+                for mode in ((), ("--apply",)):
+                    with self.subTest(option=option, first=first, second=second, mode=mode):
+                        self.log.unlink(missing_ok=True)
+                        result = self.run_script("create-agent.sh", "m1", *mode, option, first, option, second)
+                        self.assertEqual(result.returncode, 1, result.stderr)
+                        self.assertIn(f"{option} is given twice, '{first}' and then '{second}', and neither is taken",
+                                      result.stderr)
+                        self.assertEqual(self.calls(), [])
+            with self.subTest(option=option, second="no value"):
+                result = self.run_script("create-agent.sh", "m1", option, one, option)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"{option} needs ", result.stderr)
+
+    def test_a_repeated_value_is_printed_escaped(self):
+        """**The refusal of a repeat writes no control character**, in either
+        value and for every option it judges: each is printed as the shell
+        would quote it, so a value cannot add a line to the refusal or move
+        the terminal. Perturbation: print either value bare, and its case
+        fails."""
+        self.install_stack()
+        bad, shown = "a\nREFUSED: \x1b[2J", "$'a\\nREFUSED: \\E[2J'"
+        for option in self.GIVEN_ONCE:
+            for first, second, said in ((bad, "b", f"{shown} and then 'b'"), ("b", bad, f"'b' and then {shown}")):
+                with self.subTest(option=option, first=first):
+                    result = self.run_script("create-agent.sh", "m1", option, first, option, second)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn(f"{option} is given twice, {said}, and neither is taken", result.stderr)
+                    self.assertNotIn("\x1b", result.stderr)
+
+    def test_a_second_connector_role_never_widens_the_rule(self):
+        """**`--connector-role observer --connector-role operator` writes no
+        rule** (weaver-admin-Spec section 2), nor does the other order, in a run
+        whole but for the repeat. Perturbation: name `--connector-role` among
+        the options the head of the loop passes over, and the run writes the
+        operator's rule."""
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        for first, second in (("observer", "operator"), ("operator", "observer")):
+            with self.subTest(first=first, second=second):
+                self.log.unlink(missing_ok=True)
+                result = self.create("--connector-role", first, "--connector-role", second, "--apply")
+                self.assertFalse(self.rule.exists(), "a rule was written")
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"--connector-role is given twice, '{first}' and then '{second}'", result.stderr)
+                self.assertEqual(self.calls(), [])
+
+    def test_a_switch_may_repeat(self):
+        """**A repeated switch says what one says**: `--runner`,
+        `--root-operator` (which refuses this uid either way) and `--apply`
+        (here with no model, so both runs end at that refusal). Perturbation:
+        take a switch out of those the head of the loop passes over, and its
+        repeat refuses."""
+        self.env["FIXTURE_MOUNT"] = self.QUOTA_MOUNT
+        for switch, run in (("--runner", self.create), ("--root-operator", self.create),
+                            ("--apply", lambda *given: self.run_script("create-agent.sh", "m1", *given))):
+            with self.subTest(switch=switch):
+                once, again = run(switch), run(switch, switch, switch)
+                self.assertEqual((again.returncode, again.stdout, again.stderr),
+                                 (once.returncode, once.stdout, once.stderr))
+                self.assertEqual(once.returncode, 0 if switch == "--runner" else 1, once.stderr)
+
     def test_a_tool_the_stack_record_cannot_serve_refuses(self):
         """**A tool whose stack key the record lacks refuses** (weaver-admin-
         Spec section 9): admin requires `shell-binary` where `sh` is elected

@@ -350,6 +350,10 @@ grants `show`, `read-loop`, `read-prompt` and `list-save-points`, and an operato
 `check-model`, `lay-schema`, `release-turn`, `refuse-turn`, `install-tables`,
 `set-conversation` and `remove-loop`, the operator's sudo rule granting the two answers
 of a held turn apart where it chooses (`weaver-admin-operator-contract` section 8.17).
+`deploy/create-agent.sh --connector-role` names the role, `operator` where it is not
+given. The script refuses a second one before it makes anything, as it refuses any
+option with a value that is given twice: the last of two would widen a rule with no
+word.
 **Nothing is read from the caller**: no argument the caller chose, which the rule
 forbids, and nothing on standard input but `install-loop`'s, `gate-adopt`'s,
 `install-state`'s and `lay-schema`'s, which are the loop's text, the console's answer,
