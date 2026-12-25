@@ -728,3 +728,68 @@ fn pair_image_roundtrip_keeps_whole_result_and_rejects_index_divergence() {
         );
     }
 }
+
+/// **An image in UTF-16 refuses, though its rows and its catalog are the
+/// seed's** (`weaver-state-Spec-amendment`, STATE-ADOPT). The same rows
+/// written again in UTF-8 adopt, so the encoding alone refuses. Perturbation:
+/// leave the encoding out of the adoption, and the UTF-16 image adopts.
+#[test]
+fn adoption_refuses_an_image_in_another_encoding() {
+    let request = fixture();
+    let image = seed_image(&request).unwrap();
+    let from = connection(image.as_bytes());
+    let tables: Vec<String> = from
+        .prepare(
+            "SELECT name FROM sqlite_master
+             WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY rowid",
+        )
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    let adopted = |encoding: &str| {
+        let into = Connection::open_in_memory().unwrap();
+        into.pragma_update(None, "encoding", encoding).unwrap();
+        for ddl in super::super::schema::DDL {
+            into.execute(ddl, []).unwrap();
+        }
+        into.execute_batch("PRAGMA foreign_keys = OFF").unwrap();
+        for table in &tables {
+            let mut read = from.prepare(&format!("SELECT * FROM {table}")).unwrap();
+            let columns = read.column_count();
+            let marks = vec!["?"; columns].join(", ");
+            let mut rows = read.query([]).unwrap();
+            while let Some(row) = rows.next().unwrap() {
+                let values: Vec<rusqlite::types::Value> =
+                    (0..columns).map(|at| row.get(at).unwrap()).collect();
+                into.execute(
+                    &format!("INSERT INTO {table} VALUES ({marks})"),
+                    rusqlite::params_from_iter(values),
+                )
+                .unwrap();
+            }
+        }
+        let bytes = into.serialize(rusqlite::MAIN_DB).unwrap().to_vec();
+        let mut start = identity(image.as_bytes());
+        start.dump_sha256 = sha256(&bytes);
+        ServingSqlite::adopt(
+            &bytes,
+            &common(),
+            &request.schema_id,
+            &request.scheme_id,
+            &start,
+            limits(),
+        )
+        .map(|_| ())
+    };
+    adopted("UTF-8").expect("the seed's rows in UTF-8 adopt");
+    for encoding in ["UTF-16le", "UTF-16be"] {
+        let fault = adopted(encoding).expect_err(encoding);
+        assert_eq!(fault.code, StateRefusalCode::OpenFailed, "{encoding}");
+        assert_eq!(
+            fault.detail, "the image's header does not name UTF-8",
+            "{encoding}"
+        );
+    }
+}

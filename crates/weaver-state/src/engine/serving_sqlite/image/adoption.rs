@@ -106,6 +106,9 @@ impl ServingSqlite {
         {
             return Err(invalid("image size or digest mismatch"));
         }
+        if !crate::engine::names_utf8(image) {
+            return Err(invalid("the image's header does not name UTF-8"));
+        }
         let mut connection = Connection::open_in_memory()?;
         let _query = timing.map(timing::QueryTiming::start).transpose()?;
         configure(&connection)?;

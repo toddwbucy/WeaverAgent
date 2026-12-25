@@ -736,7 +736,11 @@ impl Store for Sqlite {
     /// first use, so the scratch copy must pass the engine's own check and
     /// hold the event table, and then its catalog and its last landing are
     /// read exactly as the live store's are, so the facts a stamp claims
-    /// can be held against the bytes before anything is adopted.
+    /// can be held against the bytes before anything is adopted. **What the
+    /// scratch copy would not show is judged first**: an image in another
+    /// encoding reads there and in no live store ([`super::names_utf8`]).
+    /// **The check is the engine's `integrity_check`**, which looks each row up
+    /// in every index of its table, where `quick_check` counts entries alone.
     fn judge_image(&self, image: &[u8], session: &str) -> Result<ImageFacts, CustodyFault> {
         // Test-only hook kept here (#118): counts judgments for the restore test.
         #[cfg(test)]
@@ -747,11 +751,18 @@ impl Store for Sqlite {
         probe
             .deserialize_read_exact(rusqlite::MAIN_DB, image, image.len(), true)
             .map_err(|e| fault("deserialize", e))?;
+        if !super::names_utf8(image) {
+            return Err(CustodyFault::SavePoint(
+                "the image's header does not name UTF-8".into(),
+            ));
+        }
         let verdict: String = probe
-            .query_row("PRAGMA quick_check", [], |row| row.get(0))
-            .map_err(|e| fault("quick_check", e))?;
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .map_err(|e| fault("integrity_check", e))?;
         if verdict != "ok" {
-            return Err(CustodyFault::SavePoint(format!("quick_check: {verdict}")));
+            return Err(CustodyFault::SavePoint(format!(
+                "integrity_check: {verdict}"
+            )));
         }
         probe
             .prepare("SELECT id FROM event LIMIT 0")

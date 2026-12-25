@@ -1290,9 +1290,10 @@ CREATE TABLE governing_current (
 ```
 
 **STATE-ADOPT.** Load the raw fd4 image into a scratch in-memory connection. Require
-exact state-content/1 catalog (state-content/2 at STATE-GOVERNING's cutover),
-quick_check success, no foreign_key_check rows, one store_meta row, one complete
-system_prompt span and valid bindings. Compare that row's scheme_id to open.scheme_id
+the image's header to name the UTF-8 encoding (weaver-state-Spec section 3), exact
+state-content/1 catalog (state-content/2 at STATE-GOVERNING's cutover), quick_check
+success, no foreign_key_check rows, one store_meta row, one complete system_prompt span
+and valid bindings. Compare that row's scheme_id to open.scheme_id
 and its seed_id to open.start.seed_id. Compare the last committed source position to
 open.start.position. Refuse scheme_mismatch on a scheme difference and open_failed on
 any other structural difference. Echo the verified scheme and StartIdentity in opened.
