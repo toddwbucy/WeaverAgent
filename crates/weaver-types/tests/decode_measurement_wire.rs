@@ -327,6 +327,7 @@ fn every_carried_member_is_required_and_no_seventh_is_read() {
     let refeed = TokenDirective::ReFeed {
         turn: TurnKey("replay-1".into()),
         rendered: "r".into(),
+        input_tokens: vec![9],
         path: vec![1],
         sampling: sampling(),
         scale: None,
@@ -511,10 +512,11 @@ fn measurement_refusals_carry_the_exact_requested_keep() {
 }
 
 #[test]
-fn refeed_keeps_its_recorded_rendering_and_path_without_schema_member() {
+fn refeed_keeps_its_recorded_rendering_input_and_path_without_schema_member() {
     let directive = TokenDirective::ReFeed {
         turn: TurnKey("replay-1".into()),
         rendered: "recorded\nbytes".into(),
+        input_tokens: vec![7, u32::MAX],
         path: vec![0, u32::MAX],
         sampling: sampling(),
         scale: None,
@@ -524,7 +526,7 @@ fn refeed_keeps_its_recorded_rendering_and_path_without_schema_member() {
         bytes,
         concat!(
             r#"{"kind":"re_feed","turn":"replay-1","rendered":"recorded\nbytes","#,
-            r#""path":[0,4294967295],"sampling":{"temperature":0.5,"top_k":40,"top_p":0.75,"#,
+            r#""input_tokens":[7,4294967295],"path":[0,4294967295],"sampling":{"temperature":0.5,"top_k":40,"top_p":0.75,"#,
             r#""repetition_penalty":1.25,"repetition_window":64,"seed":18446744073709551615},"#,
             r#""scale":null}"#,
         )
@@ -533,4 +535,30 @@ fn refeed_keeps_its_recorded_rendering_and_path_without_schema_member() {
         serde_json::from_str::<TokenDirective>(&bytes).unwrap(),
         directive
     );
+    // Closed: the recorded input identifiers are always present, a list of
+    // u32 and nothing else, and no other name is read. Perturbation: mark the
+    // member `#[serde(default)]`, or drop the enum's `deny_unknown_fields`.
+    let canonical = serde_json::to_value(&directive).unwrap();
+    let refuses = |edit: &dyn Fn(&mut serde_json::Map<String, Value>)| {
+        let mut altered = canonical.clone();
+        edit(altered.as_object_mut().unwrap());
+        serde_json::from_str::<TokenDirective>(&altered.to_string()).is_err()
+    };
+    assert!(refuses(&|members| {
+        members.remove("input_tokens");
+    }));
+    for wrong in ["null", "7", "[-1]", "[4294967296]", "[\"7\"]"] {
+        let wrong: Value = serde_json::from_str(wrong).unwrap();
+        assert!(refuses(&|members| {
+            members.insert("input_tokens".into(), wrong.clone());
+        }));
+    }
+    assert!(refuses(&|members| {
+        members.insert("outside".into(), serde_json::json!([]));
+    }));
+    // An empty list is a list, and the SPU answers it (section 4.6 of its
+    // Spec): the wire refuses nothing.
+    assert!(!refuses(&|members| {
+        members.insert("input_tokens".into(), serde_json::json!([]));
+    }));
 }

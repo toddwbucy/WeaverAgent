@@ -12,7 +12,9 @@
 
 use weaver_types::ToolName;
 
-use super::{Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal, lookup};
+use super::{
+    Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal, Rendered, lookup,
+};
 
 /// The Harmony markers. Written here and nowhere else in the crate.
 pub const TURN_OPEN: &str = "<|start|>";
@@ -95,13 +97,13 @@ impl GptOss {
 
 impl Family for GptOss {
     fn render_identity(&self, messages: &[Message]) -> Result<String, RenderRefusal> {
-        super::render_each(self, messages)
+        super::render_each(self, messages).map(Rendered::into_text)
     }
 
     /// The wire role is the canonical one here, so the shared name kernel
     /// serves. Harmony's routing header renames a *recipient*, which is the
     /// parse's business and not the render's.
-    fn render_delta(&self, message: &Message) -> Result<String, RenderRefusal> {
+    fn render_delta(&self, message: &Message) -> Result<Rendered, RenderRefusal> {
         Ok(super::render_template(
             TEMPLATE,
             super::common_role_name(&message.role)?,
