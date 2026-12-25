@@ -597,7 +597,9 @@ The member answers each of the nine tables the laid schema declares with its row
 key order, or `{"tables":{}}` where the schema declares none, or `{"tables":
 {"refused":"bound"}}` past `TABLES_ANSWER_BOUND`, 262144 bytes of the value's spelling
 (`weaver-state-Spec` section 4), which no laid set passes, since the answer leaves out
-a null column and is no longer than the frame that laid the rows. Its frame is at most
+a null column and is no longer than the frame that laid the rows, an install in a
+series laying the nine in its first frame alone (`weaver-admin-Spec` section 4.1). Its
+frame is at most
 262,167 octets with its newline,
 inside the mebibyte of section 3. **The harness asks it once per serving run**, after
 `restored` answers a restore or an empty start and before it derives the gate's access

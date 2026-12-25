@@ -53,6 +53,7 @@ pub(crate) trait ReplaySeat {
         &mut self,
         turn: &TurnKey,
         rendered: String,
+        input_tokens: Vec<u32>,
         path: Vec<u32>,
         sampling: weaver_types::Sampling,
     ) -> Result<Option<weaver_types::Generation>, TurnError>;
@@ -91,10 +92,12 @@ impl ReplaySeat for crate::engine::Ports<'_> {
         &mut self,
         turn: &TurnKey,
         rendered: String,
+        input_tokens: Vec<u32>,
         path: Vec<u32>,
         sampling: weaver_types::Sampling,
     ) -> Result<Option<weaver_types::Generation>, TurnError> {
-        self.refeed(turn, rendered, path, sampling).map(Some)
+        self.refeed(turn, rendered, input_tokens, path, sampling)
+            .map(Some)
     }
     fn flush(&mut self, keep: u64) -> Result<Option<(u64, u64)>, TurnError> {
         // The interim replay re-feeds and cuts at the declared scale
@@ -395,10 +398,12 @@ pub(crate) fn drive(
             }
             // **The re-feed carries what its recorded generation ran under**,
             // per `diagnostic-replay-loop` section 2, never the declaration's
-            // defaults.
+            // defaults, and the input identifiers the record holds, by which
+            // the SPU learns which spelled markers were plain text.
             let refed = match seat.refeed(
                 &turn,
                 source.rendered.clone(),
+                source.input_tokens.clone(),
                 source.output_tokens.clone(),
                 source.carried,
             ) {
@@ -883,7 +888,10 @@ fn compare(source: &SourceGeneration, refed: &weaver_types::Generation) -> Compa
     };
     // Tokenization identity: the rendered form re-tokenized must be the
     // recorded appended input, per the loop document's re-feed clause,
-    // exercised rather than assumed.
+    // exercised rather than assumed. The directive carried the recorded
+    // identifiers, and the SPU appends its own tokenizer's all the same
+    // (`weaver-spu-Spec` section 4.6), so a string the tokenizer no longer
+    // cuts into them diverges here.
     for (position, (recorded, recomputed)) in source
         .input_tokens
         .iter()

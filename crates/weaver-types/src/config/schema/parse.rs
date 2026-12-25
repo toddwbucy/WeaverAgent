@@ -13,8 +13,9 @@ use super::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, NamedAppend, NamedQuery,
     ParameterType, QueryParameter, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND,
     SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_RULE_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND,
-    SchemaFile, TableKey, fixed_table, is_identifier, origin_admitted, schema_version_admitted,
-    sha256_admitted, table_name_admitted, vocabulary_tables,
+    SEARCH_RESERVED_NAMES, SEARCH_SHADOW_SUFFIXES, SchemaFile, SearchTokenizer, TableKey,
+    TableSearch, fixed_table, is_identifier, name_reserved, origin_admitted,
+    schema_version_admitted, sha256_admitted, table_name_admitted, vocabulary_tables,
 };
 use crate::config::{ConfigError, ConfigErrorKind, ElectedKindConfig, FieldName, StateElection};
 
@@ -137,6 +138,11 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
     {
         table.push(declared_table(&format!("table.{n}"), entry, &mut names)?);
     }
+    // **The engine holds five names beside each search index**, which no
+    // table and no index takes, judged once every name is read.
+    if let Some(n) = search_shadow_taken(&table) {
+        return Err(bad(format!("table.{n}.search.name")));
+    }
     // **The eight vocabulary tables stand together or not at all.**
     let declared = |name: &str| table.iter().any(|each| each.name == name);
     let vocabulary = vocabulary_tables()
@@ -236,7 +242,7 @@ fn declared_table(
     entry: &Table,
     seen: &mut HashSet<String>,
 ) -> Result<DeclaredTable, ConfigError> {
-    only(entry, at, &["name", "about", "key", "column"])?;
+    only(entry, at, &["name", "about", "key", "column", "search"])?;
     let name = unique_name(entry, at, seen, table_name_admitted)?;
     let about = about(entry, at)?;
     let key = match required(entry, at, "key")? {
@@ -269,14 +275,107 @@ fn declared_table(
     {
         return Err(bad(place(at, "key")));
     }
+    let search = match entry.get("search") {
+        None => None,
+        Some(Value::Table(search)) => Some(table_search(
+            &place(at, "search"),
+            search,
+            seen,
+            &key,
+            &column,
+        )?),
+        Some(_) => return Err(bad(place(at, "search"))),
+    };
     let table = DeclaredTable {
         name,
         about,
         key,
         column,
+        search,
     };
     fixed_shape(at, &table)?;
     Ok(table)
+}
+
+/// **A table's search index**, per `weaver-types-Spec` section 2.1: a name
+/// under a table's own rule, unique among the file's table and index names and
+/// none the engine keeps for itself, 1 to 32 of the table's `text` columns,
+/// each once and none such a name, the one tokenizer, and a table keyed by one
+/// `integer` column, by which the index holds each row.
+fn table_search(
+    at: &str,
+    entry: &Table,
+    seen: &mut HashSet<String>,
+    key: &TableKey,
+    column: &[DeclaredColumn],
+) -> Result<TableSearch, ConfigError> {
+    only(entry, at, &["name", "columns", "tokenizer"])?;
+    let name = unique_name(entry, at, seen, |name| {
+        table_name_admitted(name) && !SEARCH_RESERVED_NAMES.contains(&name)
+    })?;
+    let here = place(at, "columns");
+    let Value::Array(list) = required(entry, at, "columns")? else {
+        return Err(bad(here));
+    };
+    if list.is_empty() || list.len() > SCHEMA_COLUMN_BOUND {
+        return Err(bad(here));
+    }
+    let mut columns: Vec<String> = Vec::with_capacity(list.len());
+    for (m, each) in list.iter().enumerate() {
+        let text_column = |named: &str| {
+            column
+                .iter()
+                .any(|c| c.name == named && c.column_type == ColumnType::Text)
+        };
+        match each.as_str() {
+            Some(named)
+                if text_column(named)
+                    && named != name
+                    && !SEARCH_RESERVED_NAMES.contains(&named)
+                    && !columns.iter().any(|held| held == named) =>
+            {
+                columns.push(named.to_string());
+            }
+            _ => return Err(bad(format!("{here}.{m}"))),
+        }
+    }
+    let tokenizer = match entry.get("tokenizer") {
+        None => SearchTokenizer::Unicode61,
+        Some(Value::String(named)) if named == "unicode61" => SearchTokenizer::Unicode61,
+        Some(_) => return Err(bad(place(at, "tokenizer"))),
+    };
+    // The key is one integer column, the rowid the index holds each row by.
+    let keyed = matches!(key, TableKey::One(key) if column
+        .iter()
+        .any(|c| &c.name == key && c.column_type == ColumnType::Integer));
+    if !keyed {
+        return Err(bad(at));
+    }
+    Ok(TableSearch {
+        name,
+        columns,
+        tokenizer,
+    })
+}
+
+/// **The first table whose search index's shadow name is taken**, by its
+/// place in `tables`: one of `<index><suffix>` ([`SEARCH_SHADOW_SUFFIXES`])
+/// that a table or an index of the file is named, or that the store holds
+/// for itself (`weaver-types-Spec` section 2.1).
+fn search_shadow_taken(tables: &[DeclaredTable]) -> Option<usize> {
+    let taken = |name: &str| {
+        name_reserved(name)
+            || tables.iter().any(|table| {
+                table.name == name || table.search.as_ref().is_some_and(|s| s.name == name)
+            })
+    };
+    tables.iter().position(|table| {
+        table.search.as_ref().is_some_and(|search| {
+            SEARCH_SHADOW_SUFFIXES
+                .iter()
+                .any(|suffix| taken(&format!("{}{suffix}", search.name)))
+        })
+    })
 }
 
 /// **The nine tables' shape, judged again on a parsed file**, per
@@ -316,6 +415,10 @@ fn fixed_shape(at: &str, table: &DeclaredTable) -> Result<(), ConfigError> {
     let Some(fixed) = fixed_table(&table.name) else {
         return Ok(());
     };
+    // None of the nine carries a search index.
+    if table.search.is_some() {
+        return Err(bad(place(at, "search")));
+    }
     for (m, column) in table.column.iter().enumerate() {
         let here = format!("{at}.column.{m}");
         let Some(shape) = fixed.column.iter().find(|shape| shape.name == column.name) else {
@@ -482,8 +585,8 @@ fn named_query(
 }
 
 /// **A named append**, per `weaver-types-Spec` section 2.1: one declared table,
-/// never one of the nine, whose key is one `integer` column the store assigns,
-/// and the inputs its `text` columns bind, `origin` bound to the input
+/// never one of the nine and never a searched one, whose key is one `integer`
+/// column the store assigns, and the inputs its `text` columns bind, `origin` bound to the input
 /// `origin` and every other required column but the key bound.
 fn named_append(
     at: &str,
@@ -495,10 +598,11 @@ fn named_append(
     let name = unique_name(entry, at, seen, is_identifier)?;
     let about = about(entry, at)?;
     let table_name = string(entry, at, "table")?;
-    let Some(table) = declared
-        .iter()
-        .find(|table| table.name == table_name && fixed_table(&table.name).is_none())
-    else {
+    // No append names a searched table: its `INSERT` writes the index too,
+    // which the member's proof of an append does not admit.
+    let Some(table) = declared.iter().find(|table| {
+        table.name == table_name && fixed_table(&table.name).is_none() && table.search.is_none()
+    }) else {
         return Err(bad(place(at, "table")));
     };
     // The key is one integer column, which the store assigns.

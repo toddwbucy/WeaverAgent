@@ -563,6 +563,22 @@ fn a_rule_names_a_declared_table_no_append_names() {
     );
 }
 
+/// **No rule names a searched table** (`weaver-types-Spec` section 2.1): the
+/// same rule parses where the table carries no index.
+///
+/// Perturbation: drop the index's check and the searched table takes the rule.
+#[test]
+fn no_rule_names_a_searched_table() {
+    let searched = chat(
+        "[[rule]]",
+        "[table.search]\nname = \"chat_search\"\ncolumns = [\"request\"]\n\n[[rule]]",
+    );
+    bad(&searched, "rule.0.table");
+    let (tables, _) = searched.split_once("[[rule]]").expect("the rule stands");
+    parse_schema(tables.as_bytes()).expect("the searched table parses with no rule");
+    parse_schema(CHAT.as_bytes()).expect("the rule parses where the table is not searched");
+}
+
 /// **The table's shape is the rule's to meet** (TF-RULE), each failure naming
 /// `rule.<n>.table`: its key is one `integer` column, it carries the three
 /// required `text` columns the member fills, and every other required column

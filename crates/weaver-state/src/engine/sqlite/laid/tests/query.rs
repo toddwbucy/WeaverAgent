@@ -578,11 +578,11 @@ fn the_live_authorizer_holds_a_run_to_what_the_proof_admits() {
         reads_appended: Vec::new(),
         reads_part: false,
     };
-    let declared = store.declared.keys().cloned().collect();
+    let readable = store.readable.clone();
     assert_eq!(
         run_query(
             &store.connection,
-            &declared,
+            &readable,
             &unproven,
             &[],
             Instant::now() + QUERY_TIME_BOUND

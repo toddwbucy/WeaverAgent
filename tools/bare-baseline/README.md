@@ -57,10 +57,24 @@ sudo -n -u weaver-gatecon python3 -I - send <agent> --prompts <prompts.jsonl> \
   configurations, so every line of a done file must be of `--config`, or `send` refuses:
   keep one file per configuration and card, as the names above do. Each line must also
   carry `--budget` and its task's `prompt_sha256` in the prompts file, so a resume at
-  another budget or after the prompts changed refuses before anything is sent.
+  another budget or after the prompts changed refuses before anything is sent. A line's
+  `sent_sha256` is held to its task's text in the same way. A line without that member
+  was written before the driver recorded it: the resume keeps it, does not send its task
+  again, and counts such lines on standard error.
 - `--context N` (default 8192): a task whose `n_prompt` plus `--budget` passes it is
   written unsent with reason `too_long`, as the stock run's client does, whatever its
   length; the gate's line bound refuses the run only for a task that would be sent.
+- **Tasks that send the same text are named, and the run goes on.** Before the first
+  send, `send` writes one warning on standard error for each group of tasks of the
+  configuration with one text: over every share and the tasks already done, leaving out
+  those written unsent. The exit status does not change. "Joining a line to its turn"
+  below says what such tasks cost a reader.
+- A text with no UTF-8 form, a lone surrogate from a JSON escape, refuses with status 2
+  before anything is sent. The texts of every share are compared, so one in another
+  share's task refuses this one too. A `too_long` task's text is never sent and not
+  read for this, so it refuses nothing.
+- A task that two done lines name, in one file or in two, is not sent, and is named in a
+  warning on standard error: `merge` refuses a task named twice.
 - `--bound SECONDS`: a turn that does not answer in time stops the run with status 3,
   and its task has no line. The bound holds the whole turn, from the connect to the
   answer's last byte, so an answer that trickles in cannot outlast it. The default is
@@ -83,13 +97,20 @@ python3 -I tools/bare-baseline/drive.py merge --prompts <prompts.jsonl> --config
 
 `merge` refuses unless the files hold every task of the configuration exactly once,
 each under a string `task_id`, every line carries one budget, a positive integer, and
-each line's `prompt_sha256` is the prompts file's for its task.
+each line's `prompt_sha256` is the prompts file's for its task. It carries `sent_sha256`
+through, and refuses one that is not the sha256 of the task's text in the prompts file.
+A line without the member passes as it is, never filled in, and `merge` counts such
+lines on standard error.
 
 ## A reply line
 
 Sorted keys, one object per line:
 
 - `task_id`, `config`, `card`, `budget`, and the prompts file's `prompt_sha256`.
+- `sent_sha256`: the sha256, in lowercase hex, of the text sent, over its UTF-8 bytes.
+  It is null on a `too_long` line, whose text was not sent, and absent only from a line
+  written before the driver recorded it. It is not `prompt_sha256`, which is copied from
+  the prompts file and is of the rendered prompt.
 - `content`: the gate's `answered` text. `answer` is the same text, since thinking is
   off. `thinking_chars` is 0.
 - `reason`: null for an answer that reached the model's own end; `stop_limit` where the
@@ -101,11 +122,41 @@ Sorted keys, one object per line:
   `truncated` (the gate named a `finish`), and `failed`: true where there is no answer
   to score.
 - `gate`: the gate's close without its text (`kind`, `run`, `turn`, and `finish` or
-  `reason` where present), so a line joins the agent's record by run and turn.
+  `reason` where present); on a `gate_unreadable` line `raw`, with `run` and `turn` each
+  where the answer named it as text; and null on a `too_long` one.
 - `wall_seconds`: from the connect to the answer, as the driver measured it.
 
 The stock run's scorer reads `task_id`, `answer` and `reason`. A cut answer is scored
 from what it holds. An empty answer scores as no reply.
+
+## Joining a line to its turn
+
+**The join is `gate.run` and `gate.turn`**: they are the `run` and `turn` of the turn's
+own events in that agent's record. **The digest is the check**: the harness records the
+text it was sent, unchanged and whole, as `request` on the turn's `turn.started`
+(`weaver-trace-Spec` section 3), and the sha256 of its UTF-8 bytes is the line's
+`sent_sha256`.
+
+| What came of the task | Its line | `gate` |
+|---|---|---|
+| an `answered` or `ended` close | yes | holds `run` and `turn`, and `send` warns where it does not |
+| an answer the driver cannot read | yes, `gate_unreadable` | holds `raw`, and `run` and `turn` where the answer named them |
+| not sent, too long | yes, `too_long` | null: it has no turn |
+| a `stopped` close | none | none; standard error holds the close, with any `run` and `turn` |
+| a `refused` close | none | none; it has no turn |
+| past `--bound`, or the connection closed or failed with no answer | none | none; a turn may have run |
+| the gate was not reached | none | none; it has no turn |
+
+**A close that names no `run` and `turn` as text still gets its line**, since its answer
+is one to score. `send` names each such task on standard error as its line is written,
+and counts them when the run ends, however it ends. The gate names both in every
+`answered` and `ended` close, so the warning means that the agent has changed.
+
+A turn that no line names by `run` and `turn` is joined by its text alone, among the
+turns of one configuration's sends. There, and only there, two tasks with one text cannot
+be told apart, and `send` names such tasks before it sends. One task can also have more
+than one such turn, since a resume sends a task without a line again. The unload's own
+turn matches no task: its text is the harness's.
 
 ## Exit status
 
