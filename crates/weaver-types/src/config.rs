@@ -776,22 +776,88 @@ impl RunnerBounds {
 /// `write_file`, and carried on the enter's serving binding and the gate's
 /// raise beside the shell's grant (`weaver-gate-runner-contract` section 9,
 /// `weaver-gate-Spec` section 8.2). Its presence is the operator's election,
-/// and admin authors its six members: the runner tools `tool-set` elects,
+/// and admin authors its nine members: the runner tools `tool-set` elects,
 /// which the gate refuses any other name by (the operator's approval
 /// of 2026-12-21); the runner's socket in the run directory's
 /// `runner/`; the uid of the account `weaver-<agent>-runner`; the pinned
-/// interpreter's path; the sha256 of the interpreter's tree's manifest; and
-/// the capture bound the gate derives its answer bound from. The gate uses
-/// neither `interpreter` nor `tree_sha256`: they are the record's.
+/// interpreter's path; the sha256 of the interpreter's tree's manifest;
+/// the capture bound the gate derives its answer bound from; the declared
+/// clock maximum, in seconds, which the harness clocks the runner's calls by
+/// (the operator's approval of 2026-12-24, `weaver-harness-Spec` section 6);
+/// and the declared code and file bounds, in bytes, which the harness states
+/// in the schemas it offers (its section 5). The gate uses neither
+/// `interpreter` nor `tree_sha256`, which are the record's, nor the last
+/// three, which are the harness's. Every member is required: a grant that
+/// lacks one does not parse.
+///
+/// **Every number is judged at the parse, wherever the grant is read** (the
+/// review of 2026-12-24): each bound within its key's range in
+/// [`RUNNER_BOUNDS`], both ends inclusive - `clock_max_seconds` 1 to 3600,
+/// `capture_bytes` 65536 to 16777216, `code_bytes` 1024 to 4194304 and
+/// `file_bytes` 1024 to 12582912 - and `uid` never 0, root's. So the harness
+/// and the gate each compute from a number a declaration could carry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct RunnerGrant {
     pub tools: Vec<ToolName>,
     pub socket: PathBuf,
+    #[serde(deserialize_with = "granted_uid")]
     pub uid: u32,
     pub interpreter: PathBuf,
     pub tree_sha256: String,
+    #[serde(deserialize_with = "granted_capture_bytes")]
     pub capture_bytes: u64,
+    #[serde(deserialize_with = "granted_clock_max_seconds")]
+    pub clock_max_seconds: u64,
+    #[serde(deserialize_with = "granted_code_bytes")]
+    pub code_bytes: u64,
+    #[serde(deserialize_with = "granted_file_bytes")]
+    pub file_bytes: u64,
+}
+
+/// One of the grant's bounds, refused outside `key`'s range of
+/// [`RUNNER_BOUNDS`], the table the declaration's own check reads.
+fn granted_bound<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+    key: &str,
+) -> Result<u64, D::Error> {
+    let value = u64::deserialize(deserializer)?;
+    let (_, low, high) = runner_bound(key);
+    if (low..=high).contains(&value) {
+        Ok(value)
+    } else {
+        Err(serde::de::Error::custom(format!(
+            "the runner's grant carries {key} {value}, outside {low} to {high}"
+        )))
+    }
+}
+
+fn granted_capture_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    granted_bound(d, "capture-bytes")
+}
+
+fn granted_clock_max_seconds<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    granted_bound(d, "clock-max-seconds")
+}
+
+fn granted_code_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    granted_bound(d, "code-bytes")
+}
+
+fn granted_file_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    granted_bound(d, "file-bytes")
+}
+
+/// The runner's uid, refused where it is root's: admin refuses an account of
+/// uid 0 (`weaver-admin-Spec` section 9), and the gate trusts the peer whose
+/// uid this is.
+fn granted_uid<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u32, D::Error> {
+    match u32::deserialize(d)? {
+        0 => Err(serde::de::Error::custom(
+            "the runner's grant carries uid 0, which is root's",
+        )),
+        uid => Ok(uid),
+    }
 }
 
 impl RunnerGrant {

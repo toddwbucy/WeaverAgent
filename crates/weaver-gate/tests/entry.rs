@@ -545,6 +545,9 @@ fn a_raise_with_the_grant_and_its_cgroup_at_5_installs_the_dial() {
         interpreter: "/opt/weaver/python/bin/python3".into(),
         tree_sha256: "a".repeat(64),
         capture_bytes: 64 * 1024,
+        clock_max_seconds: 240,
+        code_bytes: 1_048_576,
+        file_bytes: 8_388_608,
     };
     let raised = ask(
         &harness,

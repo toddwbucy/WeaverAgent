@@ -184,6 +184,9 @@ fn serving_leaves_runner_out_when_none_and_round_trips_a_grant() {
         interpreter: "/opt/weaver/python/bin/python3".into(),
         tree_sha256: "a".repeat(64),
         capture_bytes: 1_048_576,
+        clock_max_seconds: 240,
+        code_bytes: 1_048_576,
+        file_bytes: 8_388_608,
     });
     let bytes = envelope.encode().unwrap();
     let mut value: Value = serde_json::from_slice(&bytes).unwrap();
