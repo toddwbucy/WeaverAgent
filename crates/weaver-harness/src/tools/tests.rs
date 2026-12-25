@@ -3,8 +3,19 @@ use super::*;
 impl GrantedTools {
     /// The tools of a run whose shell's grant stands or not, for a test that
     /// reads nothing of the shell's grant but its presence.
+    /// Its turns have the most tool time a declaration may name, so each
+    /// tool's own clock stands.
     pub(crate) fn of(shell: bool, runner: Option<&weaver_types::RunnerGrant>) -> GrantedTools {
-        GrantedTools::granted_by(shell.then(shell_grant).as_ref(), runner)
+        let most = weaver_types::TURN_TOOL_SECONDS.2;
+        GrantedTools::granted_by(shell.then(shell_grant).as_ref(), runner, most)
+    }
+
+    /// The same tools in turns of `seconds` of tool time.
+    pub(crate) fn in_turns_of(self, turn_seconds: u64) -> GrantedTools {
+        GrantedTools {
+            turn_seconds,
+            ..self
+        }
     }
 }
 
@@ -71,7 +82,10 @@ fn a_tool_holds_a_clock_exactly_where_it_is_granted() {
             assert_eq!(granted.clock_ms(stray), None, "{stray:?}");
         }
     }
-    assert_eq!(GrantedTools::default(), GrantedTools::of(false, None));
+    assert_eq!(
+        GrantedTools::default(),
+        GrantedTools::of(false, None).in_turns_of(0)
+    );
 }
 
 /// **Each tool's clock, the interim rule** (`weaver-harness-Spec` section 6,
@@ -140,6 +154,98 @@ fn a_schema_states_the_clock_its_calls_are_sent_with() {
                 "{tool} at a maximum of {seconds}"
             );
         }
+    }
+}
+
+/// **A schema states the turn's tool time beside the call's own clock**
+/// (`weaver-harness-Spec` section 5, the operator's approval of 2026-12-25):
+/// the call's own seconds, or the turn's where they are fewer, which no call
+/// outlasts, and the turn's. The numbers are the Spec's at the defaults, 240
+/// for a program and 180 for a turn.
+///
+/// Perturbations: state the call's own clock whatever the turn's is, and
+/// `run_python`'s first row reads 240; state a constant for the turn's, and
+/// the rows at 600 fail.
+#[test]
+fn a_schema_states_the_turns_tool_time() {
+    for (turn, sh, run_python, write_file) in
+        [(180, 30, 180, 30), (600, 30, 240, 30), (20, 20, 20, 20)]
+    {
+        let grant = runner_grant(&["run_python", "write_file"], 240);
+        let schemas = GrantedTools::of(true, Some(&grant))
+            .in_turns_of(turn)
+            .schemas();
+        for (schema, own) in schemas.iter().zip([sh, run_python, write_file]) {
+            let words = format!(
+                "The call is killed after {own} seconds, or sooner where the {turn} seconds that \
+                 one turn's tool calls may take together run out first."
+            );
+            assert!(schema.contains(&words), "{words}: {schema}");
+        }
+    }
+}
+
+/// **A call is sent on the lesser of its own clock and the turn's remainder**
+/// (`weaver-harness-Spec` section 6), whole milliseconds rounded down, and on
+/// none with less than a second left, at both ends of the range a declaration
+/// has. The refusal names the turn's seconds and is under the least answer
+/// bound.
+///
+/// Perturbations: take the greater, and the first rows fail; round up, and
+/// the row a microsecond into the turn reads 180000; refuse at a second, and
+/// the rows at exactly one fail.
+#[test]
+fn a_call_is_sent_on_the_lesser_clock() {
+    use std::time::Duration;
+    let within = |turn, own, spent| {
+        GrantedTools::default()
+            .in_turns_of(turn)
+            .within_the_turn(own, spent)
+    };
+    for (turn, own, spent, sent) in [
+        (180, 240_000, Duration::ZERO, (180_000, ClockOf::Turn)),
+        (180, 30_000, Duration::ZERO, (30_000, ClockOf::Call)),
+        (180, 180_000, Duration::ZERO, (180_000, ClockOf::Call)),
+        (
+            180,
+            240_000,
+            Duration::from_micros(1),
+            (179_999, ClockOf::Turn),
+        ),
+        (
+            180,
+            30_000,
+            Duration::from_secs(150),
+            (30_000, ClockOf::Call),
+        ),
+        (
+            180,
+            30_000,
+            Duration::from_millis(150_001),
+            (29_999, ClockOf::Turn),
+        ),
+        (
+            180,
+            30_000,
+            Duration::from_secs(179),
+            (1_000, ClockOf::Turn),
+        ),
+        (1, 1_000, Duration::ZERO, (1_000, ClockOf::Call)),
+        (3_600, 3_600_000, Duration::ZERO, (3_600_000, ClockOf::Call)),
+    ] {
+        assert_eq!(within(turn, own, spent), Ok(sent), "{turn} {own} {spent:?}");
+    }
+    for (turn, spent) in [
+        (180, Duration::from_micros(179_000_001)),
+        (180, Duration::from_secs(180)),
+        (180, Duration::from_secs(211)),
+        (1, Duration::from_millis(1)),
+        (3_600, Duration::from_secs(3_600)),
+    ] {
+        let refused = within(turn, 30_000, spent).expect_err("no time is left");
+        assert!(refused.contains(&format!("may take {turn} seconds together")));
+        assert!(refused.contains("nothing ran"), "{refused}");
+        assert!(refused.len() < 512, "{refused}");
     }
 }
 
@@ -302,7 +408,7 @@ fn a_schema_names_no_other_tool() {
 /// **The runner's schemas say what a call must fit** (`weaver-harness-Spec`
 /// section 5): each names the one message's bound, the floor's
 /// `MAX_ENVELOPE_BYTES`, and the shell's text is written out here whole, at
-/// 30 s and the default answer bound.
+/// 30 s and at the turn's and the answer's defaults.
 ///
 /// Perturbation: drop the bound from a runner schema's text, and its row
 /// fails; change a word of the shell's description, and the comparison does.
@@ -310,6 +416,7 @@ fn a_schema_names_no_other_tool() {
 fn the_schemas_say_what_the_tools_take() {
     let grant = runner_grant(&["run_python", "write_file"], 240);
     let schemas: Vec<serde_json::Value> = GrantedTools::of(true, Some(&grant))
+        .in_turns_of(180)
         .schemas()
         .iter()
         .map(|schema| serde_json::from_str(schema).expect("JSON"))
@@ -323,7 +430,8 @@ fn the_schemas_say_what_the_tools_take() {
                 the command's standard output and error, with a nonzero exit status appended, \
                 in at most 16384 bytes: a longer one keeps the start of standard output and the \
                 end of standard error, and says on a line of its own what was cut. The call is \
-                killed after 30 seconds. There is no network.",
+                killed after 30 seconds, or sooner where the 180 seconds that one turn's tool \
+                calls may take together run out first. There is no network.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -366,7 +474,8 @@ fn a_schema_states_the_answer_bound_of_its_own_grant() {
         shell_grant.answer_bytes = shell;
         let mut runner_grant = runner_grant(&["run_python", "write_file"], 240);
         runner_grant.answer_bytes = runner;
-        let schemas = GrantedTools::granted_by(Some(&shell_grant), Some(&runner_grant)).schemas();
+        let schemas =
+            GrantedTools::granted_by(Some(&shell_grant), Some(&runner_grant), 180).schemas();
         assert_eq!(schemas.len(), 3);
         for (schema, words) in schemas.iter().zip([
             format!("in at most {shell} bytes: a longer one keeps the start of standard output"),
@@ -389,11 +498,15 @@ fn a_schema_states_the_answer_bound_of_its_own_grant() {
 #[test]
 fn the_words_before_an_answer_take_what_the_gate_leaves_them() {
     let text = "the gate's text";
-    let lead = |outcome: &ToolOutcome| {
-        let content = outcome_content(outcome);
+    let words = |outcome: &ToolOutcome, clock| {
+        let content = outcome_content(outcome, clock);
         let before = content.strip_suffix(text).expect("the text ends it");
         serde_json::to_string(before).expect("a string").len() - 2
     };
+    // The longer of the two a clock's kill is worded in, every other outcome
+    // reading alike under both.
+    let lead =
+        |outcome: &ToolOutcome| words(outcome, ClockOf::Call).max(words(outcome, ClockOf::Turn));
     let mut leads = vec![
         lead(&ToolOutcome::Refused {
             reason: text.into(),
@@ -414,11 +527,13 @@ fn the_words_before_an_answer_take_what_the_gate_leaves_them() {
             by,
         }));
         // With no partial there is no gate's text: the whole is this crate's.
-        let alone = outcome_content(&ToolOutcome::Killed { partial: None, by });
-        assert!(
-            alone.len() < usize::try_from(weaver_types::TOOL_ANSWER_BYTES.1).unwrap(),
-            "{alone}"
-        );
+        for clock in [ClockOf::Call, ClockOf::Turn] {
+            let alone = outcome_content(&ToolOutcome::Killed { partial: None, by }, clock);
+            assert!(
+                alone.len() < usize::try_from(weaver_types::TOOL_ANSWER_BYTES.1).unwrap(),
+                "{alone}"
+            );
+        }
     }
     assert_eq!(
         leads.iter().max(),

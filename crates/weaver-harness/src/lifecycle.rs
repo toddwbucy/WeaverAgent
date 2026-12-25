@@ -691,9 +691,10 @@ struct GateChannel {
 /// tools the two elect, each with its clock and its bounds: the shell by its
 /// grant's presence, with its `answer_bytes`, and the runner's by its grant's
 /// `tools`, `clock_max_seconds`, `code_bytes`, `file_bytes` and
-/// `answer_bytes`, the members this crate reads. A diagnostic binding raises no gate, and
-/// neither does a `Seeding` one. The one place the enter builds either, so a
-/// test of it is a test of the carry.
+/// `answer_bytes`, the members this crate reads. The binding's
+/// `turn_tool_seconds` is kept beside them and does not ride the raise. A
+/// diagnostic binding raises no gate, and neither does a `Seeding` one. The
+/// one place the enter builds either, so a test of it is a test of the carry.
 fn gate_raise(
     binding: &weaver_types::EnterBinding,
     socket: PathBuf,
@@ -703,6 +704,7 @@ fn gate_raise(
             gate_instruction,
             shell,
             runner,
+            turn_tool_seconds,
         } => Some((
             LifecycleDirective::Raise {
                 instruction: gate_instruction.clone(),
@@ -722,7 +724,11 @@ fn gate_raise(
                 // bounds below, and nothing else.
                 runner: runner.clone(),
             },
-            crate::tools::GrantedTools::granted_by(shell.as_ref(), runner.as_ref()),
+            crate::tools::GrantedTools::granted_by(
+                shell.as_ref(),
+                runner.as_ref(),
+                *turn_tool_seconds,
+            ),
         )),
         weaver_types::EnterBinding::Diagnostic | weaver_types::EnterBinding::Seeding { .. } => None,
     }
@@ -1494,6 +1500,7 @@ impl Harness {
                     runner: run.runner.as_ref(),
                     contained: Some(&mut run.gate_contained),
                     granted: gate.granted,
+                    now: &std::time::Instant::now,
                 });
                 let mut ports = crate::engine::Ports::grant(
                     &spu.decode,
@@ -1899,6 +1906,7 @@ impl Harness {
             runner: run.runner.as_ref(),
             contained: Some(&mut run.gate_contained),
             granted: gate.granted,
+            now: &std::time::Instant::now,
         });
         let mut ports = crate::engine::Ports::grant(
             &spu.decode,

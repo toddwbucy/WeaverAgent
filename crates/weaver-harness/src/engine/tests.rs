@@ -1399,6 +1399,7 @@ fn tool_rounds(scale: Option<f32>) {
                 runner: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(true, None),
+                now: &std::time::Instant::now,
             }),
             None,
             None,
@@ -1534,7 +1535,7 @@ fn a_long_unelected_name_is_quoted_within_the_echo_bound() {
 }
 
 /// A runner's grant naming `tools`, its clock maximum `seconds`.
-fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::RunnerGrant {
+pub(super) fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::RunnerGrant {
     weaver_types::RunnerGrant {
         tools: tools
             .iter()
@@ -1725,7 +1726,7 @@ fn a_call_too_large_for_one_message_is_refused_before_it_is_sent() {
 /// message, and otherwise as the segment series of `weaver-types-Spec`
 /// section 4.4, its preamble first, which is how a generation carrying a
 /// large call reaches this crate.
-fn send_decode_frame(end: std::os::fd::RawFd, bytes: &[u8]) {
+pub(super) fn send_decode_frame(end: std::os::fd::RawFd, bytes: &[u8]) {
     let bound = weaver_types::MAX_ENVELOPE_BYTES;
     if bytes.len() <= bound {
         send(end, bytes, MsgFlags::empty()).expect("send frame");
@@ -1991,6 +1992,7 @@ fn a_judged_call(granted: crate::tools::GrantedTools, name: &str, arguments: &st
                 runner: None,
                 contained: None,
                 granted,
+                now: &std::time::Instant::now,
             }),
             None,
             None,
@@ -3069,6 +3071,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 runner: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(granted, None),
+                now: &std::time::Instant::now,
             }),
             None,
             None,
@@ -4638,6 +4641,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
                 runner: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(true, None),
+                now: &std::time::Instant::now,
             }),
             None,
             None,
@@ -5705,7 +5709,7 @@ fn a_recall_the_member_did_not_answer_records_no_recall() {
     );
 }
 
-fn test_listener() -> (
+pub(super) fn test_listener() -> (
     crate::channel::CoordinationListener,
     crate::scratch::Scratch,
 ) {
@@ -5718,7 +5722,7 @@ fn test_listener() -> (
     (listener, dir)
 }
 
-fn tempfile() -> OwnedFd {
+pub(super) fn tempfile() -> OwnedFd {
     let path = std::env::temp_dir().join(format!(
         "weaver-harness-turn-{}-{:?}",
         std::process::id(),
@@ -6159,6 +6163,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 runner: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(true, None),
+                now: &std::time::Instant::now,
             }),
             None,
             None,

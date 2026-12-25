@@ -103,6 +103,7 @@ impl Writer {
             spu_instruction,
             tool_set,
             tool_answer_bytes,
+            turn_tool_seconds,
             binding_kind,
             gate_instruction,
             state_schema,
@@ -122,6 +123,9 @@ impl Writer {
         // As declared, an absent key staying absent, as `[runner]`'s do.
         if let Some(bytes) = tool_answer_bytes {
             self.integer("tool-answer-bytes", *bytes)?;
+        }
+        if let Some(seconds) = turn_tool_seconds {
+            self.integer("turn-tool-seconds", *seconds)?;
         }
         if let Some(kind) = binding_kind {
             self.string(
