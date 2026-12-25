@@ -221,10 +221,11 @@ deadline. [PAIR-4, CLASS-8, FLOW-4]
 
 **TOOL-CLOCK.** Keep ToolExecution.clock_ms and the gate's existing kill and containment
 completion rules in harness-gate contract section 2. The harness has no independent
-expiry decision. Keep the gate's current maximum of 60000 ms, and check a deployment's
-chosen clock is positive and no greater than that maximum at load. This is an existing
-tool bound, not a newly measured choice in this Spec. Qualify the chosen value and its
-measurement reference under the actual command workload. [PAIR-1, PAIR-2]
+expiry decision. Keep the gate's current maximum of 60000 ms for the shell, a runner
+tool's maximum being the declaration's (below), and check a deployment's chosen clock is
+positive and no greater than its tool's maximum at load. This is an existing tool bound,
+not a newly measured choice in this Spec. Qualify the chosen value and its measurement
+reference under the actual command workload. [PAIR-1, PAIR-2]
 
 Add `[state-management.tools.sh]` with clock-ms:u64 and measurement-ref:String. Both are
 required when tool-set elects sh. Add `[state-management.tools.run_python]` and

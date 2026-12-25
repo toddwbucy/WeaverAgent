@@ -1034,12 +1034,14 @@ account's uid as its project: `sudo lsattr -pd <agent-directory>/<name>` prints 
 folder carries project 0, the script set no cap, and a limit on that number is
 another's. Never take the project from `lsattr` on the home, which the agent can
 change.
-Where the agent was made with `--runner`, remove the runner's limits too, while its
-account stands: admin's start step sets them
-at every load on the project of the runner account's uid, so `id -u
-weaver-<name>-runner` names the project and `sudo setquota -P <uid> 0 0 0 0 <mount
-point>` sets its limits to none, on the drive of the agent's folder. Never take the
-project from `lsattr` on `<territory>/runner`, which the runner's uid owns.
+Where the agent was made with `--runner` and `<territory>/runner` stands, remove the
+runner's limits too, while its account stands. Without that folder leave them: the
+script lays it only after it has found the project free, so a limit on the number is
+then another's. Admin's start step sets the runner's at every load on the project of
+the runner account's uid, so `id -u weaver-<name>-runner` names the project and
+`sudo setquota -P <uid> 0 0 0 0 <mount point>` sets its limits to none, on the drive of
+the agent's folder. Never take the project from `lsattr` on `<territory>/runner`, which
+the runner's uid owns.
 Then `userdel -r` the agent's account, which removes its home in the agent's folder, and
 `userdel` the member's and, where they stand, the runner's, the relay's and the
 per-agent connector's,

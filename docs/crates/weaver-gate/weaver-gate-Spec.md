@@ -162,7 +162,7 @@ to: gate-lib-target-exists
 **Edition and toolchain.** Edition 2024 on the pinned nightly, no nightly
 feature used.
 
-**The dependency set is one internal crate and two external ones.**
+**The dependency set is one internal crate and three external ones.**
 `weaver-types` is taken **without its `config` feature**: this crate reads no
 configuration file, per charter section 3, the gate instruction arriving over
 the seam instead, so no parser enters a process whose whole argument is that
@@ -175,7 +175,10 @@ with no table, so the trait has no consumer here, and
 `weaver-harness-gate-contract` section 7 draws nothing from it.
 `serde_json` encodes and decodes the seam's envelopes and touches no client
 byte, because the client's line is octets this crate must not read, per the
-opacity rule. `nix` is the OS surface for what the standard library does not
+opacity rule. `serde` is taken for one visitor: the runner's answer is read
+member by member, so a member given twice refuses, where a map would keep the
+last. It is already in the resolved tree through `serde_json` and the floor,
+so it adds no crate. `nix` is the OS surface for what the standard library does not
 give, on the grounds `weaver-harness-Spec` section 2.4 argued. The calls are
 `send` and `recv` for the framed exchange over descriptor 3 with `fcntl` for
 its close-on-exec, the two `prctl` sets of section 2, `poll` for the serve

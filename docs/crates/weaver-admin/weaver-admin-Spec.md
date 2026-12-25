@@ -1397,9 +1397,10 @@ binary, its interpreter, its account and its folder are judged by section 9's ru
 the inventory builds the runner's grant (`weaver-gate-runner-contract` sections 6 and 9,
 `weaver-types-Spec` section 2). **The grant carries four of the `[runner]` table's
 bounds as this crate resolves them**, a declared value or the key's default:
-`capture-bytes`, which the gate reads; `clock-max-seconds`, which the harness clocks the
-runner's calls by (the operator's approval of 2026-12-24, `weaver-harness-Spec` section
-6); and `code-bytes` and `file-bytes`, which the harness states in the schemas it
+`capture-bytes`, which the gate reads; `clock-max-seconds`, the ceiling on each of the
+runner's calls, the call's own clock being its tool's and the harness's to state (the
+operator's approval of 2026-12-24, `weaver-harness-Spec` section 6); and `code-bytes`
+and `file-bytes`, which the harness states in the schemas it
 assembles (its section 5). They are the values the start step puts on the runner's
 argument vector (section 6), so the three parties hold one number each. **Each grant
 that lets a tool run carries `tool-answer-bytes` as this crate resolves it**, the
@@ -3768,13 +3769,14 @@ stands none of the four parts below:
 Where any step fails, the runner is not stood, its cgroup is killed, and the load rolls
 back naming the step. **The runner is observed, not reaped**, as the state member is:
 it is not this crate's child once the start step ends, its lifetime is the scope's, and
-pid 1 reaps it. **At an unload** whose leave was directed graceful, once the worker
-has answered `Left`, the run end
-signals the runner `SIGTERM`, so it refuses with `stopping` and exits, waits a grace for
-it to end, and then kills the agent's cgroup, the runner's beneath it, within the
-containment bound (section 6.1, the runner's signal), on the operator's approval of
-2026-12-21. `force-unload`, its forced leave answered `Left` included, a rollback and a
-run end over an ended run (S0d) send no signal and take the kill alone.
+pid 1 reaps it. **At an unload** whose leave ended graceful, once the worker has
+answered `Left` saying so, the run end signals the runner `SIGTERM`, so it refuses with
+`stopping` and exits, waits a grace for it to end, and then kills the agent's cgroup,
+the runner's beneath it, within the containment bound (section 6.1, the runner's
+signal), on the operator's approval of 2026-12-21. `force-unload`, its forced leave
+answered `Left` included, an `unload` whose graceful leave turned forced before its
+`Left`, a rollback and a run end over an ended run (S0d) send no signal and take the
+kill alone.
 
 **The runtime directory is made by the start step, with its owner and mode stated**:
 `<coordination-root>/weaver-<agent>/`, `/run/weaver-<agent>/` by default, owned by the
@@ -4873,10 +4875,11 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   - **Never lock-free:** the escalation's lock-free phase ends the run lock's holders
     and never writes a cgroup.
   - **The runner's signal** (section 6, on the operator's approval of 2026-12-21), at
-    `unload`'s conclusion of a run that answered `Left` to a graceful leave alone,
-    before the kill and where the runner's cgroup stands. The leave's direction decides,
-    not the verb `admin.log` names, since a forced leave's conclusion is logged as
-    `unload`'s:
+    `unload`'s conclusion of a run whose graceful leave answered `Left` with `forced`
+    false, before the kill and where the runner's cgroup stands. The kind the leave
+    ended in decides (I2), not the verb `admin.log` names, since a forced leave's
+    conclusion is logged as `unload`'s, nor the directive alone, since a graceful leave
+    can turn forced:
     - **The target:** the run end reads `runner/serve/cgroup.procs` beneath the agent's
       cgroup, opened as the kill's files are, after the record's judgment. It pins each
       pid it lists by `pidfd_open`, reads `serve/` again, and signals `SIGTERM` by

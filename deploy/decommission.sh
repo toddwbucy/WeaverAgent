@@ -900,12 +900,17 @@ plan_home_quotas() {
 # are root's facts, and nothing is read off the runner's folder**, which the
 # runner's uid owns: a mark it could change would decide which limit goes, so
 # a re-marked folder would leave the runner's limit for a later account of the
-# same uid. A runner account that never had a folder, or a runner never
-# loaded, has no limit, and setting one to none changes nothing. A folder
+# same uid. A runner never loaded has no limit, and setting one to none
+# changes nothing. **That the limit is ours is shown by the folder standing in
+# the root-owned territory**: create-agent.sh lays it only once it has found
+# the project free of any usage and any limit, and none but root can lay or
+# rename an entry there. With no such folder, as where that check refused after
+# the account was made, a limit on the number is another's, and the line is
+# "! <project> <mount point>", which is never set to none. A folder
 # whose mount cannot be read is printed as "? mount <folder>", as
 # home_projects prints one.
 runner_projects() {
-  local f project options mount_point
+  local f project options mount_point territory ours
   for f in "$@"; do
     [ -d "$f" ] && [ ! -L "$f" ] || continue
     project=$(getent passwd "weaver-${f##*/}-runner" | cut -d: -f3) || continue
@@ -914,13 +919,19 @@ runner_projects() {
         && mount_point=$(findmnt -n -o TARGET --target "$f" 2>/dev/null); } \
       || { printf '? mount %s\n' "$f"; continue; }
     [[ ",$options," == *,prjquota,* ]] || continue
-    printf '%s %s\n' "$project" "$mount_point"
+    territory="$f/weaver-${f##*/}" ours="! "
+    if [ -d "$territory" ] && [ ! -L "$territory" ] && [ "$(stat -c %u -- "$territory")" = 0 ] \
+      && [ -d "$territory/runner" ] && [ ! -L "$territory/runner" ]; then
+      ours=""
+    fi
+    printf '%s%s %s\n' "$ours" "$project" "$mount_point"
   done
 }
 # **plan_runner_quotas "<project> <mount point>"...: one plan line each, and
 # HOME_QUOTAS and HOME_QUOTA_UNREAD extended**, after plan_home_quotas fills
 # them, so the runner's limits are archived, purged and rerun as the homes'
-# are, and a folder that cannot be read refuses the archive and the purge.
+# are, and a folder that cannot be read refuses the archive and the purge. A
+# project not shown to be ours ("!") is said and left.
 plan_runner_quotas() {
   local q project mount_point
   for q in "$@"; do
@@ -928,6 +939,10 @@ plan_runner_quotas() {
     if [ "$project" = "?" ]; then
       plan "runner quota of ${mount_point#mount }: its drive's mount cannot be read (findmnt), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads"
       HOME_QUOTA_UNREAD+=("the mount of ${mount_point#mount } (findmnt)")
+      continue
+    fi
+    if [ "$project" = "!" ]; then
+      plan "runner quota of project ${mount_point%% *}, the runner account's uid, on ${mount_point#* }: no runner folder stands in a root-owned territory, so a limit there is not shown to be this agent's, and it is left as it is"
       continue
     fi
     HOME_QUOTAS+=("$project $mount_point")
