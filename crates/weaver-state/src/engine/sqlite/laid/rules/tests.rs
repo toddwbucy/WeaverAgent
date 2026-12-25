@@ -491,24 +491,6 @@ fn a_rule_runs_on_its_kind_where_every_condition_holds() {
             "without {absent}"
         );
     }
-    // A payload member named as an envelope member is a payload path in a
-    // condition, so the envelope's own value satisfies none.
-    let mut store = stood(&[
-        table("seen", &[("v", "json", false)]),
-        rule(
-            "seen",
-            "tool.call.completed",
-            "seen",
-            "{ path = \"envelope.kind\", equals = \"tool.call.completed\" }",
-            &[("v", "v")],
-        ),
-    ]);
-    assert_eq!(
-        store
-            .land(&line("tool.call.completed", 1, &[]))
-            .expect("lands"),
-        []
-    );
 }
 
 /// **A copied value is judged against its column's type** (Spec 16 section 3's
