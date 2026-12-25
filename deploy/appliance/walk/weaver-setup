@@ -2418,8 +2418,17 @@ show_validate() {
 # next. Weaver Web has admin-con say hello again at the operator's press, and by itself
 # while it holds none, and does neither while a transfer runs (WeaverWeb's
 # weaver-web-Spec section 7.2 at 63354bf5). admin-con's account gains no group from
-# create-agent.sh, so its process lacks nothing that a start would give it.
+# create-agent.sh, so its process lacks nothing that a start would give it. A link that
+# does not run by now moves no model. It is said, and not started: a walk started again
+# starts it (link_again).
 link_left() {
+    local unit
+    unit=$(link_unit "$1") || refuse "Setup cannot name the management link's service for the agent $1." "Type $START to try again."
+    if ! timeout 10 systemctl is-active --quiet -- "$unit"; then
+        say "The management link's service, $unit, is not running now, so no model moves and Weaver Web cannot reach the agent."
+        say "Type $START again once this run has ended, and setup starts it."
+        return 0
+    fi
     say "Setup leaves the management link as it is, so the model's move that Confirm started goes on."
     say "The agent's grants show in Weaver Web at the link's next hello, or when you press \"$PAGE_GRANTS\" there."
     say "Weaver Web refuses that press while the model moves, so press it once the move is done."
@@ -2492,7 +2501,7 @@ make_agent() {
         # an earlier one has looked at it already, before this step.
         admin_service
     fi
-    link_left
+    link_left "$agent"
     show_validate "$agent"
     today=$(date -u +%Y-%m-%d)
     rec_put "$STATE/made" "confirmed=$(rec_get "$STATE/making" confirmed)" "exit=$(rec_get "$STATE/making" exit)" "outcome=$outcome" \
@@ -2684,7 +2693,7 @@ finish() {
     say "This machine is paired with Weaver Web at $(rec_get "$STATE/paired" console), as the agent $(rec_get "$STATE/paired" agent)."
     say "Its state disk is at $(rec_get "$STATE/directories" state), and its models disk at $(rec_get "$STATE/directories" models)."
     say "Its survey is in ${SURVEY_FILE#"$R"}."
-    say "The agent's folder is under $(head -n 1 -- "$STACK_DIR/agent-directory" 2>/dev/null), and the management link is up through the weaver-admin service."
+    say "The agent's folder is under $(head -n 1 -- "$STACK_DIR/agent-directory" 2>/dev/null)."
     blank; say "The agent's state and its loop come from Weaver Web's pages. Setup brings neither, and loads nothing."
     exit 0
 }

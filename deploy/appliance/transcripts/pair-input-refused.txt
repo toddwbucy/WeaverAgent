@@ -173,6 +173,6 @@ The agent first is set up.
 This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first.
 Its state disk is at /mnt/weaver/state, and its models disk at /mnt/weaver/models.
 Its survey is in /etc/weaver/survey.json.
-The agent's folder is under /mnt/weaver/state, and the management link is up through the weaver-admin service.
+The agent's folder is under /mnt/weaver/state.
 
 The agent's state and its loop come from Weaver Web's pages. Setup brings neither, and loads nothing.

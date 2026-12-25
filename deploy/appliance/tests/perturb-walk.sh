@@ -571,16 +571,16 @@ finish@@the steps' order"
  "create-agent.sh's control bytes reach the console@@$F@@| LC_ALL=C tr -c '\\n -~' '?' | sed 's/^/  /'; }@@| sed 's/^/  /'; }@@The agent: a long output is shown in its last lines"
  "an agent create-agent.sh left early is not said so@@$F@@        [ \"\$outcome\" = made ] || say \"The agent \$agent stands, and create-agent.sh stopped before its last steps.@@        true || say \"The agent \$agent stands, and create-agent.sh stopped before its last steps.@@The agent: an agent made before create-agent.sh failed stands"
  "the end says set up after create-agent.sh stopped@@$F@@    if [ \"\$outcome\" = made ]; then say \"The agent \$agent is set up.\"@@    if true; then say \"The agent \$agent is set up.\"@@and is not said to be set up"
- "the link is started again once the agent stands@@$F@@    link_left
+ "the link is started again once the agent stands@@$F@@    link_left \"\$agent\"
     show_validate@@    start_link \"\$agent\"
-    link_left
+    link_left \"\$agent\"
     show_validate@@The agent: the step's order"
  "the weaver-admin service is not looked at once create-agent.sh has ended@@$F@@ has looked at it already, before this step.
         admin_service
 @@ has looked at it already, before this step.
 @@The agent: the weaver-admin service is looked at once create-agent.sh has ended"
- "a rerun is not told of the link and the grants@@$F@@    link_left
-    show_validate@@    [ -z \"\${CREATED:-}\" ] || link_left
+ "a rerun is not told of the link and the grants@@$F@@    link_left \"\$agent\"
+    show_validate@@    [ -z \"\${CREATED:-}\" ] || link_left \"\$agent\"
     show_validate@@The agent: a rerun after the agent was made goes on at validate"
  "a rerun asks Weaver Web again though the agent was made@@$F@@    case \$outcome in made | stopped) stands \"\$root\" || outcome= ;; *) outcome= ;; esac@@    outcome=@@The agent: a rerun after the agent was made goes on at validate"
  "a recorded outcome the disk denies is trusted@@$F@@    case \$outcome in made | stopped) stands \"\$root\" || outcome= ;; *) outcome= ;; esac@@    case \$outcome in made | stopped) ;; *) outcome= ;; esac@@The agent: a recorded outcome the disk denies is not trusted"
@@ -610,7 +610,7 @@ finish@@the steps' order"
  "the files create-agent.sh sources are not looked for@@$F@@            for f in \$CREATE_FILES; do [ -f \"\$R\$v/deploy/\$f\" ] || return 1; done ;;@@            ;;@@W1: a deploy copy without a file create-agent.sh sources stops the start"
  "create-agent.sh is not compared with the appliance's record@@$F@@    for k in \$CREATE_FILES; do files+=(\"\$R\$p/deploy/\$k\"); done@@    for k in \${CREATE_FILES#* }; do files+=(\"\$R\$p/deploy/\$k\"); done@@W3: a create-agent.sh that differs from the MANIFEST is refused"
  "the files create-agent.sh sources are not compared@@$F@@    for k in \$CREATE_FILES; do files+=(\"\$R\$p/deploy/\$k\"); done@@    for k in create-agent.sh; do files+=(\"\$R\$p/deploy/\$k\"); done@@W3: a file create-agent.sh sources that differs is refused"
- "the end leaves out where the agent's folder is@@$F@@    say \"The agent's folder is under \$(head -n 1 -- \"\$STACK_DIR/agent-directory\" 2>/dev/null), and the management link is up through the weaver-admin service.\"
+ "the end leaves out where the agent's folder is@@$F@@    say \"The agent's folder is under \$(head -n 1 -- \"\$STACK_DIR/agent-directory\" 2>/dev/null).\"
 @@@@the clean pass runs from start to end"
  "the end leaves out what Weaver Web brings@@$F@@    blank; say \"The agent's state and its loop come from Weaver Web's pages. Setup brings neither, and loads nothing.\"
 @@@@the clean pass runs from start to end"
@@ -653,6 +653,9 @@ finish@@the steps' order"
     agent_files
 @@    local agent=\$1 kind what field
 @@The agent: a weaver-admin that differs stops a run that goes on at validate"
+ "a link that does not run is said to go on@@$F@@    if ! timeout 10 systemctl is-active --quiet -- \"\$unit\"; then
+        say \"The management link's service, \$unit, is not running now@@    if false; then
+        say \"The management link's service, \$unit, is not running now@@The agent: a link that does not run once the agent is made is said"
  "the agent's files are checked as root@@$F@@| checked \"\${reader[@]}\" 2>>@@| /usr/bin/python3 -I \"\$HERE/read-lines.py\" \"\${reader[@]}\" 2>>@@The agent: the readings of the files as nobody"
  "weaver-admin's libraries are listed at the agent's step alone@@$F@@    for p in weaver-admin weaver-state; do stack+=@@    for p in weaver-state; do stack+=@@W3: the agent's programs find their libraries through the folder the stack's record names"
  "a box command of the agent's step runs as root@@$F@@            as weaver-admincon \"\$WEB_BIN/admin-con\" setup describe@@            \"\$WEB_BIN/admin-con\" setup describe@@a box command ran as root"

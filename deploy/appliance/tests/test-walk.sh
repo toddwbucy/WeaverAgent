@@ -963,6 +963,7 @@ cat >"$S/create-agent" <<'CAEOF'
 #   refused    nothing made: REFUSED on standard error, 1
 #   refused0   nothing made, and 0: words on standard output alone
 #   signal     the config root made, then killed by SIGKILL, 137
+#   linkdown   as made, and the management link's service ends while it runs
 #   noisy      the config root made, then 40 lines, a line of 600 bytes and one with control
 #              bytes on standard error, 1
 # What its standard input is goes to the world's create-stdin in every case.
@@ -974,6 +975,7 @@ root=$WALK_WORLD/root/etc/weaver/admin/$1
 readlink /proc/$$/fd/0 >"$WALK_WORLD/create-stdin"
 case $(cat "$WALK_WORLD/create" 2>/dev/null || echo made) in
 made) mkdir -p "$root"; echo "plan   the agent $1"; echo "Made $1." ;;
+linkdown) mkdir -p "$root"; echo "Made $1."; rm -f "$WALK_WORLD/units/weaver-web-admin-con@$1.service.active" ;;
 stopped) mkdir -p "$root"; echo "made the accounts"; rm -f "$WALK_WORLD/units/weaver-admin.service.active"
     echo "FAILED: systemctl exited 1" >&2
     echo "STANDS MADE: $1 was admitted before this run stopped, and needs no take-down. Finish by hand: systemctl restart weaver-admin.service" >&2; exit 1 ;;
@@ -1291,7 +1293,7 @@ want "the clean pass runs from start to end" clean-pass 0 "$rc" \
     '^Weaver Web refuses that press while the model moves, so press it once the move is done\.$' \
     '^Setup asked weaver-admin to validate the agent first\. It answers config_invalid, naming loop: the agent has no loop yet\.$' \
     '^A new agent answers so\. Its state and its loop come from Weaver Web.s pages\.$' '^The agent first is set up\.$' \
-    '^The agent.s folder is under /mnt/weaver/state, and the management link is up through the weaver-admin service\.$' \
+    '^The agent.s folder is under /mnt/weaver/state\.$' \
     '^The agent.s state and its loop come from Weaver Web.s pages\. Setup brings neither, and loads nothing\.$'
 lacks "Done: the walk says nothing of SSH's passwords or keys, since the appliance ships with SSH off" clean-pass 'ssh-copy-id|Password login|sshd'
 lacks "  and no longer says the link only holds its certificate" clean-pass 'holds its certificate'
@@ -2940,6 +2942,16 @@ want "The agent: a record of the files that is damaged stops the step, and says 
     "^This appliance.s record of its files, /etc/weaver-appliance/MANIFEST, is missing or damaged, so setup cannot check the agent.s programs\\.\$"
 [ "$(grep -c '^Make this machine again from the appliance file\.$' "$T/agent-files-differ.txt")" = 1 ] && ! grep -q 'Setup cannot check the agent.s programs against' "$T/agent-files-differ.txt" && [ "$(asked agf)" = "1 0 0 0" ] \
     && ok "  and it does not say to type weaver-setup again, and weaver-admin is not run" || bad "The agent: a damaged record of the files: $(asked agf) $(tail -n 2 "$T/agent-files-differ.txt" | tr '\n' '|')"
+
+# The link's service ends before the agent stands: the walk says so, says nothing of a move
+# that goes on, and starts nothing. A walk started again starts it (link_again).
+agent_world ag-linkdown; echo linkdown >"$S/w/ag-linkdown/create"
+rc=$(rc_of walk root ag-linkdown agent-link-down "The management link's service ends while create-agent.sh runs." </dev/null)
+want "The agent: a link that does not run once the agent is made is said" agent-link-down 0 "$rc" \
+    "^The management link's service, weaver-web-admin-con@first\\.service, is not running now, so no model moves and Weaver Web cannot reach the agent\\.$" \
+    '^Type weaver-setup again once this run has ended, and setup starts it\.$' '^The agent first is set up\.$'
+lacks "  and no move is said to go on" agent-link-down 'Confirm started goes on|grants show'
+[ "$(asked ag-linkdown)" = "1 1 0 1" ] && ok "  and the link is not started" || bad "The agent: a link that does not run: $(asked ag-linkdown)"
 
 # create-agent.sh's endings, as its exit trap and its refusals end it.
 for m in stopped refused refused0 signal noisy; do agent_world "ag-$m"; echo "$m" >"$S/w/ag-$m/create"; done
