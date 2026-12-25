@@ -1561,10 +1561,10 @@ section 1, then fork the gate binary and open the raise exchange carrying the
 gate instruction uninterpreted **and the socket this crate supplies beside
 it**, the gate last so no work arrives before the interior serves, per apex
 section 6 as amended 2026-08-24. The shell's grant and the runner's ride the raise
-unaltered where the enter carries them. This crate reads the shell's by its presence
-alone, and four members of the runner's: `tools` and `clock_max_seconds`, from which it
-keeps the tools the run elects and each one's clock (section 6), and `code_bytes` and
-`file_bytes`, which its schemas state (section 5).
+unaltered where the enter carries them. This crate reads the shell's by its presence and
+its `answer_bytes`, and five members of the runner's: `tools` and `clock_max_seconds`,
+from which it keeps the tools the run elects and each one's clock (section 6), and
+`code_bytes`, `file_bytes` and `answer_bytes`, which its schemas state (section 5).
 
 **On a diagnostic binding the gate step does not exist.** The match on `EnterBinding` is
 where the fan-out learns its extent: the serving case carries the gate instruction and
@@ -2074,11 +2074,18 @@ step 4, and the property that assembly is deterministic over the working
 structure's contents: the same records assemble the same prompt, byte for
 byte, which is what makes a replayed run's prompts comparable at all. **The tool
 schemas are the elected ones, one for each** (#29, and the operator's approval of
-2026-12-24 for the runner's two): a tool's schema is offered where the enter's serving
+2026-12-24 for the runner's two): a tool's schema is assembled where the enter's serving
 binding carries its grant, the shell's for `sh` and the runner's naming it in `tools`
-for `run_python` and `write_file`, and nowhere else, in that order. Each is this crate's
-own text and states the clock its calls are sent with (section 6). **A schema names no
-other tool**, since the other may not be elected:
+for `run_python` and `write_file`, and nowhere else, in that order. **No model is sent
+one today**: the assembled prompt that holds them reaches the loop's seat, no loop reads
+them there, and the engine sends every generation with its `tool_schemas` empty. A model
+knows its tools only by what the seated system prompt says of them, their bounds
+included. Each is this crate's own text and states the clock its calls are sent with
+(section 6) **and the most bytes of an answer the model is given**, the `answer_bytes`
+of the tool's own grant, with the two that carry output saying that a longer answer
+keeps the start of standard output and the end of standard error (the operator's
+approval of 2026-12-25). **A schema names no other tool**, since the other may not be
+elected:
 
 - **`sh`** takes `command`. It describes a POSIX `sh` command line (busybox's ash, no
   bash arrays or `[[ ]]`) over the build's listed commands, run in the agent's home,
@@ -2101,23 +2108,21 @@ message carries beside its envelope and the longest path when the text needs no
 escaping. Escaped text costs more, so both schemas also state that the whole call must
 fit one message of 65,536 bytes (section 6), and what a tab, a line end, a double quote
 and a backslash cost there. A schema is rendered from the run's elected tools, their
-clocks and those bounds alone, so the same grants render the same bytes. Where the enter
-carries no grant, the schemas are empty and the model is offered no tool. **The two
-claims take two instruments and both are bought.** Determinism is section 8's
-perturbation bullet. The order of parts was review's by election, a test
-reading the three parts out of an assembled prompt named as what would reach it
-and declined, and `tests/authorship.rs` holds that test: it assembles a prompt
-from an identity, one message, and one schema, and asserts the three appear in
-that order in the rendered string. **So the election is retired rather than
-argued down.** `review` says an instrument was not bought and never that none
-exists, so a claim whose own named instrument is in the tree takes the
-instrument's tag, and this one is section 8's perturbation bullet beside
-determinism. The two stay two records because the byte-for-byte comparison
-holds whatever order landed and cannot see the order move, which is the reason
-the order was given a claim of its own. **Assembly reads the identity prefix and
-never its source**: where the prefix comes from is decided at one site, section
-6.1's open, and named there. **The serving path assembles with an empty identity**
-since the worker's positional identity argument retired (ADP-4 of
+clocks and their bounds alone, so the same grants render the same bytes. Where the enter
+carries no grant, the schemas are empty. **The two claims take two instruments and both
+are bought.** Determinism is section 8's perturbation bullet. The order of parts was
+review's by election, a test reading the three parts out of an assembled prompt named as
+what would reach it and declined, and `tests/authorship.rs` holds that test: it
+assembles a prompt from an identity, one message, and one schema, and asserts the three
+appear in that order in the rendered string. **So the election is retired rather than
+argued down.** `review` says an instrument was not bought and never that none exists, so
+a claim whose own named instrument is in the tree takes the instrument's tag, and this
+one is section 8's perturbation bullet beside determinism. The two stay two records
+because the byte-for-byte comparison holds whatever order landed and cannot see the
+order move, which is the reason the order was given a claim of its own. **Assembly reads
+the identity prefix and never its source**: where the prefix comes from is decided at
+one site, section 6.1's open, and named there. **The serving path assembles with an
+empty identity** since the worker's positional identity argument retired (ADP-4 of
 `weaver-spu-adapter-binding-Spec-amendment` section 4): the prefix is the open's, seated
 at the SPU from the state member's answer, and is not assembled again, and a loop that
 needs to know whether one stands reads the seat's seated read of section 6.
@@ -2276,6 +2281,20 @@ refusal, the model learns it, and nothing crosses the gate: a trace fact by the 
 that exist, as #31's unrecovered call is by its own, and never a silent drop. The
 gate refuses an unelected name too (`weaver-gate-Spec` section 8), the second wall of
 the same rule.
+
+**The gate cuts an answer to the declaration's `tool-answer-bytes`, and this crate cuts
+nothing** (the operator's approval of 2026-12-25, `weaver-types-Spec` section 2). Each
+grant carries the number, the gate fits every answer to it, and
+`weaver-harness-gate-contract` section 2 states what it counts. The gate cuts because
+its cut knows an answer's streams and counts what it drops, where this crate carries the
+content uninterpreted. **One cut leaves the record and the model the same answer**: the
+tool-result message is minted from the grant and nothing shortens it, so a second cut
+here would leave the trace holding text the model never saw. What this crate adds is a
+phrase of its own before a refusal, an error and a kill's partial, at most 100 bytes as
+a JSON string spells them (`TOOL_ANSWER_LEAD` in the floor), which the gate leaves room
+for. **Its own refusals and kills, which cross no gate, are under 1,024 bytes as the
+model reads them**, the least number a declaration may name, so the model is given at
+most the number of any answer.
 
 **Each call is sent on its own tool's clock, by an interim rule** (the operator's
 approval of 2026-12-24). The caller's clock of `weaver-harness-gate-contract` section 2
@@ -4660,10 +4679,10 @@ for the organs whose side is unwritten.
   judgment is removed, the call of exactly 65,536 refused when the comparison is `>=`,
   and the call read `Killed { by: unload }` when the judgment moves past the leave's
   branch.
-- The elected schemas alone are offered, per section 5: none, the shell's, either
+- The elected schemas alone are assembled, per section 5: none, the shell's, either
   runner tool's, both, and all three, each with its arguments, and each schema's stated
   clock is the clock its calls are sent with. Confirmed by watching a case fail when
-  the offer ignores the grant, when it offers both runner schemas on any runner grant,
+  the assembly ignores the grant, when it holds both runner schemas on any runner grant,
   and when a schema's seconds are a constant.
 - The bounds a schema states, per section 5: the declared code and file bounds, each in
   its own tool's schema, where they are under 60,000 bytes, and 60,000 where they are
@@ -4672,6 +4691,12 @@ for the organs whose side is unwritten.
   constants, read from its source, since no crate links the runner. Confirmed by
   watching a row fail when a bound is a constant, when the two bounds are exchanged, and
   when a limit differs from the runner's.
+- The answer's bound, per sections 5 and 6: each schema states its own grant's
+  `answer_bytes`, at two numbers and with the two grants apart; the words set before an
+  outcome's text take at most the floor's 100 bytes and the longest takes them all; and
+  each of this crate's own refusals and kills, a 256-byte quote and every tool elected
+  among them, is under 1,024 bytes. Confirmed by watching a row fail when a schema's
+  number is a constant or the other grant's, and when a word is made longer.
 - The refusal's quote, per section 6: a long name is cut on a character boundary at 256
   bytes with the cut marked, on the record and in the tool-result turn. Confirmed by
   watching it fail when the name is quoted whole.
@@ -4754,44 +4779,6 @@ Each names what settles it, and none is this Spec's to settle alone.
   descriptor is a connection admin's start step opens to the weaver-admin service's
   intake, and it crosses the coordination socket with `SCM_RIGHTS` (`weaver-admin-Spec`
   section 5).
-- **How much of a tool answer the model is given: a proposal, not ruled.** Proposed on
-  2026-12-24. No code rests on it, and it needs a
-  declaration key, so it is the operator's ruling.
-  - **What stands today.** One answer is at most one message of the gate seam, 65,536
-    bytes with its envelope (`weaver-harness-gate-contract` section 2). This crate gives
-    the model the answer whole: the tool-result message is minted from the grant
-    (section 6) and nothing shortens it. At three to four bytes a token that is 16,000
-    to 20,000 tokens, so a few full answers fill a context of 70,000 tokens, and the
-    append that passes the capacity refuses `Overflow` and ends the turn.
-  - **The key.** `tool-answer-bytes`, a top-level key of the declaration beside
-    `tool-set`, which it bounds as one number for every elected tool: an integer of
-    bytes, optional, default 16384, range 1024 to 61440, parsed and resolved as the
-    `[runner]` table's keys are (`weaver-types-Spec` section 2). A declaration that
-    names it and elects no tool refuses `BadValue` naming the key.
-  - **The number.** 16,384 bytes is 4,000 to 5,000 tokens, about 7 percent of a
-    70,000-token context, so a turn can hold ten full answers beside its prompt. It
-    holds a traceback and a test run's summary whole. The ceiling is 61,440 so an
-    answer at the bound is also a value a loop may write to state whole
-    (`STATE_WRITE_VALUE_BOUND`). The unit is bytes because neither the gate nor this
-    crate holds a tokenizer.
-  - **Who cuts.** The gate, as the room it already cuts an answer to: admin carries the
-    resolved number on each grant, and the gate fits each answer to it in place of the
-    message's room. This crate would cut nothing and would state the bound in each
-    schema, read from the grant as the clock is. The reasons: the gate's cut knows the
-    answer's streams and counts what it drops, and this crate carries the content
-    uninterpreted; one cut leaves the record and the model the same answer, where a
-    second cut here would leave the trace holding text the model never saw; and the
-    rule that a tool result is what crossed the gate exchange stays whole.
-  - **What the model sees past it.** The gate's own cut, tightened, with no second
-    marker: a runner answer's streams shortened and `stdout_dropped` and
-    `stderr_dropped` counting the rest, which `run_python`'s schema already names, and
-    the shell's text cut as the gate cuts it today. Whichever ends the gate keeps, the
-    end of standard error must be among them, since a traceback's last line names the
-    error.
-  - **The other home.** `state-management-spec-05`'s TOOL-CLOCK plans one table for
-    each tool, `[state-management.tools.<tool>]`. A per-tool `answer-bytes` there is the
-    longer-lived form, and the top-level key would retire into it as the interim clocks
-    of section 6 do.
 - **Registered-service dispatch.** Blocked with `tool-trait`, per `weaver-traits-PRD`
   section 3.1. The shell's dispatch is chartered (section 6) and its election and
   confinement are #29's, and the permission-mode enforcement point is retired with the

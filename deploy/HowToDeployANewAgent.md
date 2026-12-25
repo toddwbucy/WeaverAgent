@@ -350,16 +350,17 @@ read either through the access group. The fields are in
 `docs/technical/weaver-agent/agent-declaration.md`, a snapshot of 2026-08-25 that still
 shows an identity table, and `docs/crates/weaver-types/weaver-types-Spec.md` section 2
 is the authority. A required key absent, or any key misspelled, refuses the parse by
-name, and the optional keys (`tool-set`, `binding-kind`, `gate-instruction`,
-`state-schema`, `state-store`, `lifecycle`, `turn-context`) carry the absence their Spec
-rules. `state-schema` is admin's to write, by `lay-schema` alone (section 4), and the
-election the state member applies is the laid schema's `[election]`: a declaration
-carrying the retired `[state-election]` refuses naming it. `turn-context =
-"independent"` (#423), a top-level key that `--turn-context independent` writes, answers
-every turn from the seated prompt and that turn's request alone, the decode context
-returned to the prompt before each turn and the load event naming the election. Absent,
-it is `continuous`, the conversation accumulating as before. The key retires with a
-later code act (`weaver-types-Spec` section 2): a flush is then the loop's alone.
+name, and the optional keys (`tool-set`, `tool-answer-bytes`, `binding-kind`,
+`gate-instruction`, `state-schema`, `state-store`, `lifecycle`, `turn-context`,
+`runner`) carry the absence their Spec rules. `state-schema` is admin's to write, by
+`lay-schema` alone (section 4), and the election the state member applies is the laid
+schema's `[election]`: a declaration carrying the retired `[state-election]` refuses
+naming it. `turn-context = "independent"` (#423), a top-level key that `--turn-context
+independent` writes, answers every turn from the seated prompt and that turn's request
+alone, the decode context returned to the prompt before each turn and the load event
+naming the election. Absent, it is `continuous`, the conversation accumulating as
+before. The key retires with a later code act (`weaver-types-Spec` section 2): a flush
+is then the loop's alone.
 
 **The tools are chosen when the agent is made: `--tools`.** It takes the registered
 tools' names, comma-separated, each once and in any order: `sh`, `run_python` and
@@ -387,6 +388,16 @@ it down by section 7 and make it again with the `--tools` it should have. Do not
 `tool-set` on a standing agent with `sudoedit`. Nothing stops you today: no verb
 compares the tool set with the one the agent was made with, so an edited one loads where
 its tools' own checks pass.
+
+**How much of a tool's answer the model is given: `tool-answer-bytes`** (the operator's
+approval of 2026-12-25, `weaver-types-Spec` section 2). It is a top-level key beside
+`tool-set`, one number for every elected tool: 16384 bytes where the declaration is
+silent, and 1024 to 61440 where it is named. A longer answer keeps the start of standard
+output and the end of standard error and says how much was cut. The script does not
+write the key. To change it, add it to `agent.toml`, as `tool-answer-bytes = 32768`,
+above the first table, then validate and load again. An agent that elects no tool
+refuses it by name. The model learns of the number only where the seated system prompt
+states it.
 
 **The shell** (#29). `--tools sh` offers the agent one tool, a POSIX `sh`
 (busybox's ash) over the stack's listed commands (`<prefix>/bin/busybox.applets`), in

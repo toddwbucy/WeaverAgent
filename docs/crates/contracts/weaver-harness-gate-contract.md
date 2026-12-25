@@ -142,8 +142,8 @@ where the declaration elects the shell (#29, `weaver-types-Spec` section 2), and
 runner's grant where it elects `run_python` or `write_file`
 (`weaver-gate-runner-contract`
 section 9), each carried unaltered by the harness, which reads only the shell's presence
-and the runner's `tools`, `clock_max_seconds`, `code_bytes` and `file_bytes`
-(`weaver-harness-Spec` sections 5 and 6), and
+and its `answer_bytes`, and the runner's `tools`, `clock_max_seconds`, `code_bytes`,
+`file_bytes` and `answer_bytes` (`weaver-harness-Spec` sections 5 and 6), and
 from the loop seam's version 6 the
 access rule the
 harness derives (below). The gate resolves the instruction, binds the socket it
@@ -396,20 +396,37 @@ being who speaks in the return:
   time from one the operator stopped or one the unload ended and owes a re-run, the
   three being alike in every other field.
 
-**An answer is one message, and the gate cuts it to fit** (the operator's approval of
-2026-12-24). The answer crosses in one envelope of at most 65,536 bytes, as every
-message of this channel does (`weaver-types-Spec` section 4), and its text rides there
-as a JSON string, which escapes it. The gate measures the text as the message renders
-it and cuts what does not fit: the shell's output (`weaver-gate-Spec` section 8), and
-the captured streams of the runner's `result` or `killed`
-(`weaver-gate-Spec` section 8.2, `weaver-gate-runner-contract` section 3). **It keeps the
-start of stdout and the end of stderr and says what it dropped**, the shell's answer by
-a marked line and the runner's by its `_dropped` counts, with `stderr_dropped_before`
-beside them where the gate cut stderr's start. An answer that fits crosses
-uncut. A refusal of the gate's own quotes at most 256 bytes of the call. **So an
-answer's size is never a channel fault**: the harness reads every answer the gate
-sends, and a gate that exits with an execution unanswered has met one of section 5's
-failures, never an output too long.
+**The model is given at most `tool-answer-bytes` of one answer, and the gate cuts to
+it** (the operator's approval of 2026-12-25). The number is the declaration's, 16,384
+where it is silent and 1,024 to 61,440 where it names one (`weaver-types-Spec` section
+2), and each tool's grant carries it. **It bounds every answer of every tool**, a
+refusal, an error and a kill among them, and this is how it is counted:
+
+- **What is counted is the answer as the JSON string it crosses as**: the text with its
+  escapes, and its two quotes. No character is spelled in fewer bytes than it holds, so
+  the model reads at most the number, and fewer where the text holds many quotes,
+  backslashes or line ends. The same spelling is what bounds a value a loop writes to
+  state.
+- **The harness's own words are inside it.** The harness gives the model a `Result`'s
+  text as it crossed, and sets a phrase of its own before a `Refused`, an `Errored` and
+  a `Killed`'s partial (`weaver-harness-Spec` section 6). The gate leaves 100 bytes for
+  the phrase in those three, `TOOL_ANSWER_LEAD` in the floor, which the harness's suite
+  holds to the words.
+- **What either party says in its own voice fits the least number, 1,024**, whatever is
+  declared. A refusal quotes at most 256 bytes of the call. The gate's own text that
+  would still pass, a quote of many escaped characters, keeps its start and ends
+  `... [cut: N bytes dropped]`. The harness's own refusals and kills never cross this
+  seam and are not cut: each is under 1,024 bytes as the model reads it.
+
+**The gate keeps the start of stdout and the end of stderr and says what it dropped**,
+the shell's answer by a marked line (`weaver-gate-Spec` section 8) and the runner's by
+its `_dropped` counts, with `stderr_dropped_before` beside them where the gate cut
+stderr's start (its section 8.2, `weaver-gate-runner-contract` section 3). An answer
+that fits crosses uncut. **This is the one cut**: the harness shortens nothing, so the
+record and the model hold the same answer. **An answer's size is never a channel
+fault**: the number's top is inside the one envelope of at most 65,536 bytes an answer
+crosses in, so the harness reads every answer the gate sends, and a gate that exits with
+an execution unanswered has met one of section 5's failures, never an output too long.
 
 **The runner's calls keep this section's one clock.** The call's deadline is the
 caller's number plus the containment bound, the sum above: the runner's own kill takes

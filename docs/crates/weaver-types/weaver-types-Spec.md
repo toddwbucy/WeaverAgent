@@ -895,6 +895,28 @@ with, so an agent whose `tool-set` was edited loads where its tools' own checks 
 **The order of the names carries no meaning**, and `create-agent.sh` writes the elected
 names in the registered order above, so one set has one text.
 
+**`tool-answer-bytes` is the most bytes of one tool answer the model is given**, one
+number for every elected tool, on the operator's approval of 2026-12-25. It is a
+top-level key beside `tool-set`: an integer of bytes, optional, its default 16384 and
+its range 1024 to 61440, both ends inclusive. A value outside the range, or one that is
+not an integer, refuses `BadValue` naming the key. **So does the key where `tool-set`
+elects no tool**, since it would bound an answer nothing can give. One constant,
+`TOOL_ANSWER_BYTES`, holds the default and the range, and the parse, the resolution
+admin reads and both grants' parses read it. The gate cuts to the number
+(`weaver-gate-Spec` section 8), and `weaver-harness-gate-contract` section 2 states what
+it counts.
+
+- **The default** is 4,000 to 5,000 tokens at three to four bytes a token, about 7
+  percent of a context of 70,000 tokens, so a turn can hold ten full answers beside its
+  prompt. It holds a traceback and a test run's summary whole.
+- **The top** keeps an answer at the bound a value a loop may write to state whole
+  (`STATE_WRITE_VALUE_BOUND`, `weaver-trace-Spec` section 3), and inside one message of
+  the gate seam.
+- **The unit is bytes** because neither the gate nor the harness holds a tokenizer.
+- **Its longer-lived home** is the per-tool table `[state-management.tools.<tool>]` of
+  `state-management-spec-05`'s TOOL-CLOCK, into which a per-tool `answer-bytes` would
+  retire this key.
+
 **The shell's grant crosses beside the gate instruction, not inside it.** Admin builds
 it at inventory and the start step, and the enter's serving binding and the gate's raise
 carry it as their own field, `shell: Option<ShellGrant>` (section 4.2), present exactly
@@ -904,6 +926,7 @@ where `tool-set` elects `sh`:
 pub struct ShellGrant {
     pub binary: PathBuf,
     pub commands: PathBuf,
+    pub answer_bytes: u64,
 }
 ```
 
@@ -913,8 +936,12 @@ authors: the root's `shell-binary`, the static
 busybox the gate grants execute on, and the run directory's `commands/` the start step
 builds, which the gate sets `PATH` to (`weaver-admin-Spec` sections 4, 6 and 9,
 `weaver-gate-Spec` section 8.1). The gate reads no admin root, so the paths reach it
-here or nowhere. **A diagnostic binding with `tool-set` electing `sh` refuses at the
-parse**, `BadValue` naming `tool-set`: a diagnostic binding raises no gate, so a shell
+here or nowhere. **`answer_bytes` is `tool-answer-bytes` as admin resolves it**, the
+declared value or the default. The gate cuts the shell's answer to it and the harness
+states it in the shell's schema. It is required, and a value outside the key's range
+does not parse, as the runner's grant's numbers do not (below). **A diagnostic binding
+with `tool-set` electing `sh` refuses at the parse**, `BadValue` naming `tool-set`: a
+diagnostic binding raises no gate, so a shell
 elected there would be a declaration that says nothing true.
 
 **The runner's grant crosses beside the shell's**, `runner: Option<RunnerGrant>` in the
@@ -933,6 +960,7 @@ pub struct RunnerGrant {
     pub clock_max_seconds: u64,
     pub code_bytes: u64,
     pub file_bytes: u64,
+    pub answer_bytes: u64,
 }
 ```
 
@@ -940,34 +968,36 @@ The grant's presence is the operator's election, `tool-set`, and **its `tools` n
 which of the two `tool-set` elects** (the operator's approval of 2026-12-21):
 one or two of `run_python` and `write_file`, each once, so the gate refuses a name the
 grant leaves out by its own knowledge (`weaver-gate-Spec` section 8.2). `grants` and
-`tools_in_shape` are the floor's two readings of it. The other eight members are
+`tools_in_shape` are the floor's two readings of it. The other nine members are
 facts admin authors at inventory and the start step: the runner's socket in
 the run directory's `runner/` (`weaver-gate-runner-contract` section 1), the uid of the
 account `weaver-<agent>-runner`, the pinned interpreter's path, `tree_sha256`, the
 lowercase hex sha256 of the interpreter's tree's manifest (`weaver-runner-Spec` section
-3), the capture bound below, from which the gate derives the answer bound, and three
-more bounds of the table below as the declaration resolves them: `clock_max_seconds`,
-`code_bytes` and `file_bytes`. **The harness clocks the runner's calls by
-`clock_max_seconds` and states `code_bytes` and `file_bytes` in the schemas it offers**
-(the operator's approval and the review of 2026-12-24, `weaver-harness-Spec` sections 5
-and 6): the harness reads no declaration, and the grant is what it is handed. The gate uses none of
-the three. **Every member is required**: the type denies an
-unknown member and defaults none, so a grant without `clock-max-seconds` refuses at the
-parse, and admin, the worker and the gate change together. **Every number of the grant
-is judged at the parse, wherever the grant is read**: each of the four bounds refuses
-outside its key's range in the table below, `clock-max-seconds` outside 1 to 3600, both
-ends inclusive, and `uid` refuses 0, which is root's and never the runner's account's
-(`weaver-admin-Spec` section 9). The declaration's own check and this one read the one
-table of ranges, `RUNNER_BOUNDS`. A grant that refuses leaves its envelope undecodable,
-as a missing member does, so the enter or the raise carrying it is never acted on, and
-no reader of a parsed grant meets a number no declaration could carry. **The
-gate uses neither `interpreter` nor `tree_sha256`**: they are the record's, so a score
-names the interpreter and the tree it ran on. The gate authors no trace event
-(`weaver-harness-gate-contract` section 6), so the harness, which carries the grant to
-the raise, records it with the raise, and the record names the interpreter and the tree
-every runner call of the run ran under. Contract section 9 places them in the grant.
-**A diagnostic binding with `tool-set` electing either refuses at the parse**,
-`BadValue` naming `tool-set`, as `sh` does.
+3), the capture bound below, from which the gate derives the answer line's bound, three
+more bounds of the table below as the declaration resolves them, `clock_max_seconds`,
+`code_bytes` and `file_bytes`, and `answer_bytes`, the shell's grant's number (above),
+which the gate cuts to and the harness states. **The harness clocks the runner's calls
+by `clock_max_seconds` and states `code_bytes` and `file_bytes` in the schemas it
+assembles** (the operator's approval and the review of 2026-12-24, `weaver-harness-Spec`
+sections 5 and 6): the harness reads no declaration, and the grant is what it is handed.
+The gate uses none of `clock_max_seconds`, `code_bytes` and `file_bytes`. **Every member
+is required**: the type denies an unknown member and defaults none, so a grant without
+`clock-max-seconds` refuses at the parse, and admin, the worker and the gate change
+together. **Every number of the grant is judged at the parse, wherever the grant is
+read**: each of the four bounds refuses outside its key's range in the table below,
+`clock-max-seconds` outside 1 to 3600, both ends inclusive, `answer-bytes` outside
+`tool-answer-bytes`'s, and `uid` refuses 0, which is root's and never the runner's
+account's (`weaver-admin-Spec` section 9). The declaration's own check and this one read
+the same ranges, `RUNNER_BOUNDS` and `TOOL_ANSWER_BYTES`. A grant that refuses leaves
+its envelope undecodable, as a missing member does, so the enter or the raise carrying
+it is never acted on, and no reader of a parsed grant meets a number no declaration
+could carry. **The gate uses neither `interpreter` nor `tree_sha256`**: they are the
+record's, so a score names the interpreter and the tree it ran on. The gate authors no
+trace event (`weaver-harness-gate-contract` section 6), so the harness, which carries
+the grant to the raise, records it with the raise, and the record names the interpreter
+and the tree every runner call of the run ran under. Contract section 9 places them in
+the grant. **A diagnostic binding with `tool-set` electing either refuses at the
+parse**, `BadValue` naming `tool-set`, as `sh` does.
 
 **The runner's bounds are the declaration's `[runner]` table**
 (`weaver-gate-runner-contract` section 4). Each key is optional, its default the
@@ -1938,34 +1968,32 @@ carrying client content is quoted whole up to `ECHO_BOUND`, 256 octets, and past
 cut on a character boundary with a marker naming the quoted text's full length
 (serde's whole message here, whose tail of column and expected members a long name
 pushes past the cut), so a refusal's close always fits the envelope it returns in
-(#504). The encoding is RFC 4648 section 4's standard
-alphabet, padded, with no line breaks and no interior whitespace, and the
-decode refuses input the encode would not produce, so one octet sequence has
-exactly one carried form. The encoding's implementation rides with the type,
-a floor obligation the wiring act lands, so one implementation holds the
-canonical form for every party rather than two crates agreeing by luck. The
-deferral offered two honest answers, a
-splice of the line as it stands or an encoding that survives arbitrary
-octets, and held them for a measurement over real client traffic. The
-constraint set decides without one. The gate reads no frame, per its opacity
-rule and the `gate-client-content-unread` assertion, so no party validates a
-line before it crosses: the world contract names UTF-8 NDJSON as the
-client's format and names the harness as the party that refuses a line that
-does not parse, which admits arbitrary octets onto the seam by construction.
-A splice therefore fails exactly when a client misbehaves, and it fails at
-the wrong layer: an unparseable member makes the envelope undecodable, and
-an undecodable envelope is a channel fault that ends service, so a hostile
-line would convert a refused turn into a dead channel. The encoding that
-survives arbitrary octets is the only answer left, and base64 is its boring
-form: ASCII inside the JSON envelope, about a third larger than the line
-rather than the tripling a numeric array costs, on a channel that carries
-one frame per turn rather than the decode seam's per-token stream, so the
-hot-path concern the deferral carried does not reach it. Encoding is
-carriage rather than reading, a byte-blind transform parsing nothing, so the
-gate's opacity holds. The harness decodes the member back to octets before
-the parse question the gate's turn half owns, and what an undecodable member
-means behaviorally is that act's to state, the representation alone being
-this document's.
+(#504). Beside it the floor holds `TOOL_ANSWER_LEAD`, 100 bytes, the most the harness
+sets before a tool's answer, which the gate leaves out of `tool-answer-bytes`
+(`weaver-harness-gate-contract` section 2). The encoding is RFC 4648 section 4's
+standard alphabet, padded, with no line breaks and no interior whitespace, and the
+decode refuses input the encode would not produce, so one octet sequence has exactly one
+carried form. The encoding's implementation rides with the type, a floor obligation the
+wiring act lands, so one implementation holds the canonical form for every party rather
+than two crates agreeing by luck. The deferral offered two honest answers, a splice of
+the line as it stands or an encoding that survives arbitrary octets, and held them for a
+measurement over real client traffic. The constraint set decides without one. The gate
+reads no frame, per its opacity rule and the `gate-client-content-unread` assertion, so
+no party validates a line before it crosses: the world contract names UTF-8 NDJSON as
+the client's format and names the harness as the party that refuses a line that does not
+parse, which admits arbitrary octets onto the seam by construction. A splice therefore
+fails exactly when a client misbehaves, and it fails at the wrong layer: an unparseable
+member makes the envelope undecodable, and an undecodable envelope is a channel fault
+that ends service, so a hostile line would convert a refused turn into a dead channel.
+The encoding that survives arbitrary octets is the only answer left, and base64 is its
+boring form: ASCII inside the JSON envelope, about a third larger than the line rather
+than the tripling a numeric array costs, on a channel that carries one frame per turn
+rather than the decode seam's per-token stream, so the hot-path concern the deferral
+carried does not reach it. Encoding is carriage rather than reading, a byte-blind
+transform parsing nothing, so the gate's opacity holds. The harness decodes the member
+back to octets before the parse question the gate's turn half owns, and what an
+undecodable member means behaviorally is that act's to state, the representation alone
+being this document's.
 
 ```graph
 node: types-frame-survives-arbitrary-octets
@@ -4164,6 +4192,11 @@ already discharged.
   carrying the retired `permission-mode` refuses as an unknown field (#29), each watched to fail when its
   check is dropped. The watch is the
   derive's removal while the surface is one type's, and it moves with the surface.
+- In this crate: `tool-answer-bytes` parses absent, at both ends of its range and
+  between, with `sh` alone and with either runner tool alone, and refuses one past
+  either end, a negative number, a string and any value with no tool elected, each
+  naming the key, at the serving parse as well. Each grant refuses the number out of
+  range and refuses its absence. Each is watched to fail when its check is dropped.
 - In this crate: the declaration `deploy/create-agent.sh` writes parses with every set
   of the registered tools, over a fixture that `deploy/test_plans.py` holds the script's
   written text to.
