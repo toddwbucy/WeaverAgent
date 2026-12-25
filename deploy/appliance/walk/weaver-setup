@@ -1137,7 +1137,7 @@ choose_disk() {
 }
 # lay_disk ROLE WORDS I: keep the disk as it is, or erase and format it. 1 = choose again.
 lay_disk() {
-    local role=$1 words=$2 i=$3 formatted_here
+    local role=$1 words=$2 i=$3 formatted_here kept=()
     formatted_here=$(rec_get "$STATE/formatted" "${D_UUID[$i]}")
     blank; say "Disk ${D_NAME[$i]}: $(describe "$i"), $(what_it_holds "$i")."
     if [ "${D_FS[$i]}" != - ] || [ "${D_DETAIL[$i]}" != - ]; then
@@ -1157,7 +1157,12 @@ lay_disk() {
             fi
             local free=
             [ "$role" = models ] && free=$(free_of "$i")
-            record_disk "$role" "$i" "${D_UUID[$i]}"; say "The $words disk is kept as it is."
+            # A walk that ended between a format and the disk's record left the quota's fact
+            # in the format's own record alone, under this filesystem's UUID and the use it
+            # was formatted for. It is taken up again for that use, so the disk is mounted
+            # with the quotas it was formatted with.
+            [ "$role" != state ] || [ "$formatted_here" != "state quota=project" ] || kept=(quota=project)
+            record_disk "$role" "$i" "${D_UUID[$i]}" "${kept[@]}"; say "The $words disk is kept as it is."
             if [ "$role" = models ]; then
                 if [ -n "$free" ]; then say "It holds $(gib "${D_SIZE[$i]}"), with $(gib "$free") free."
                 else say "It holds $(gib "${D_SIZE[$i]}"). Its free space could not be read."
@@ -1202,12 +1207,14 @@ lay_disk() {
     local u
     u=$(blkid -s UUID -o value -- "${D_PATH[$i]}" 2>/dev/null)
     [ -n "$u" ] || refuse "The disk ${D_NAME[$i]} was formatted but cannot be read back." "Check the disk in the hypervisor, then type $START again."
-    { printf '%s=%s\n' "$u" "$role" >>"$STATE/formatted"; } 2>/dev/null || rec_fail
+    # What was formatted here, by its UUID: its use and, for state, its quotas, in one write.
+    { printf '%s=%s\n' "$u" "$role${quota:+ $quota}" >>"$STATE/formatted"; } 2>/dev/null || rec_fail
     record_disk "$role" "$i" "$u" "${quota[@]}"
     say "The $words disk is formatted."
 }
 # record_disk ROLE I UUID [quota=project]: the use's disk recorded, with its project quotas
-# where the walk formatted it with them. A kept disk's record never holds them.
+# where the walk formatted it with them, in this run or in one that ended before this
+# record. The record of any other disk that is kept never holds them.
 record_disk() { rec_put "$STATE/disk-$1" "name=${D_NAME[$2]}" "uuid=$3" "size=${D_SIZE[$2]}" "${@:4}" || rec_fail; read_disks; }
 do_disks() {
     heading "The disks"
@@ -1326,6 +1333,17 @@ place_problem() {
         findmnt -rn -M "$R$p" >/dev/null 2>&1 && { echo "a disk is already mounted there"; return; }
     fi
 }
+# models_refusal PLACE STATE: why create-agent.sh would not take PLACE as the stack's
+# models-root, with the agents' folder at STATE, or nothing. The judgment is the deploy
+# copy's own (models_root_refusal in its admin-service.sh, which create-agent.sh sources),
+# asked in a shell of its own, so the two cannot part. It fails where it cannot be asked.
+# check_files compared the file with the appliance's record at this run's start, and
+# agent_files compares it again just before the agent's step asks.
+models_refusal() {
+    local prefix
+    prefix=$(head -n 1 -- "$STACK_DIR/prefix" 2>/dev/null) && [ -n "$prefix" ] || return 1
+    ( . "$R$prefix/deploy/admin-service.sh" && models_root_refusal "$1" "$ADMIN_BASE" "$2" ) 2>>"$LOGS/places.log"
+}
 # mount_options ROLE: the options of the role's disk in its mount line. The state disk
 # this walk formatted with project quotas (its record's quota) is mounted with them. Every
 # other disk is mounted as before: a kept disk is never altered, a filesystem without the
@@ -1412,6 +1430,13 @@ place_disk() {
                 of=/srv/weaver-$other_role
                 case $p/ in "$of"/*) why="it is the $other_role folder, or inside it" ;; esac
                 [ -n "$why" ] || case $of/ in "$p"/*) why="the $other_role folder is inside it" ;; esac
+            fi
+            # Nor a place create-agent.sh refuses for the models, which would otherwise be
+            # found once the operator has pressed Confirm.
+            if [ -z "$why" ] && [ "$role" = models ]; then
+                why=$(models_refusal "$p" "$(rec_get "$STATE/directories" state)") \
+                    || refuse "Setup cannot check a place for the models." "Its reason is in /var/lib/weaver-setup/places.log. Type $START to try again."
+                [ -z "$why" ] || why="create-agent.sh does not take it. It says: $why"
             fi
             [ -z "$why" ] && break
             again "That place cannot hold the $kind: $why." "Type another place, or press Enter for $default."
@@ -1548,8 +1573,8 @@ folder() {
 # folder beside it and renames it into place last, so the folder stands whole or not at
 # all. It holds the four keys create-agent.sh requires for the programs, each program it
 # names standing, and the prefix, under which the deploy copy holds create-agent.sh, which
-# makes the agent, and the files it sources (CREATE_FILES). agent-directory is the walk's
-# to write (point_agents).
+# makes the agent, and the files it sources (CREATE_FILES). agent-directory and
+# models-root are the walk's to write (point_agents, point_models).
 agent_programs() {
     local k v f
     [ -d "$STACK_DIR" ] && [ ! -L "$STACK_DIR" ] || return 1
@@ -2289,26 +2314,52 @@ unusable() {
     *) refuse "The confirmed choices hold a value that create-agent.sh does not take, in ${1:-a member setup cannot name}." "Make a new setup in Weaver Web, then type $START." ;;
     esac
 }
+# stack_set KEY PLACE: PLACE written to the stack's list under KEY: beside its name, root's,
+# 0644, as the install writes it, then renamed over it. It fails with no file of its own
+# left. The programs' own words for a write that fails stay off the console.
+stack_set() {
+    local tmp
+    tmp=$(mktemp -- "$STACK_DIR/.$1.XXXXXX" 2>/dev/null) || return 1
+    { printf '%s\n' "$2" >"$tmp" && chown root:root -- "$tmp" && chmod 0644 -- "$tmp" \
+        && mv -T -- "$tmp" "$STACK_DIR/$1"; } 2>/dev/null || { rm -f -- "$tmp"; return 1; }
+}
+# agent_stands: an agent's config root stands, or anything else in the admin base
+agent_stands() { [ -n "$(find "$R$ADMIN_BASE" -mindepth 1 -maxdepth 1 -print 2>/dev/null)" ]; }
 # point_agents PLACE: the stack's list names PLACE as the folder create-agent.sh makes the
 # agent under (the layout the operator picked on 2026-12-12, each agent's folder on the
-# state disk: the list's key agent-directory, which decommission.sh reads too). The key
-# is written beside its name, root's, 0644, as the install writes it, then renamed over
-# it. It is never moved while an agent's config root stands, since that agent lies under
-# the place it names now.
+# state disk: the list's key agent-directory, which decommission.sh reads too). It is
+# never moved while an agent's config root stands, since that agent lies under the place
+# it names now.
 point_agents() {
-    local place=$1 now tmp
+    local place=$1 now
     now=$(head -n 1 -- "$STACK_DIR/agent-directory" 2>/dev/null)
     if [ "$now" = "$place" ]; then say "The agent's folder goes on the state disk, at $place."; return 0; fi
-    if [ -n "$(find "$R$ADMIN_BASE" -mindepth 1 -maxdepth 1 -print 2>/dev/null)" ]; then
+    if agent_stands; then
         refuse "An agent already stands on this machine, under ${now:-another folder}, so setup does not move where agents go." \
             "To set up this agent here, take that agent down first, by WeaverAgent's deploy/HowToDeployANewAgent.md section 7. Then type $START."
     fi
-    # The programs' own words for a write that fails stay off the console.
-    tmp=$(mktemp -- "$STACK_DIR/.agent-directory.XXXXXX" 2>/dev/null) \
-        && { printf '%s\n' "$place" >"$tmp" && chown root:root -- "$tmp" && chmod 0644 -- "$tmp" \
-        && mv -T -- "$tmp" "$STACK_DIR/agent-directory"; } 2>/dev/null \
-        || { [ -z "${tmp:-}" ] || rm -f -- "$tmp"; refuse "Setup cannot record where the agent's folder goes." "Type $START to try again."; }
+    stack_set agent-directory "$place" || refuse "Setup cannot record where the agent's folder goes." "Type $START to try again."
     say "The agent's folder goes on the state disk, at $place."
+}
+# point_models PLACE STATE: the stack's list names PLACE as its models-root, which
+# create-agent.sh writes into the agent's root and check-model reads the model beneath.
+# With no such key create-agent.sh takes DEFAULT_MODELS_DIR, whatever place was typed. It
+# is judged as the question judged it, since a place set by an earlier setup was not, and
+# it is never moved while an agent's config root stands.
+point_models() {
+    local place=$1 now why
+    why=$(models_refusal "$place" "$2") || refuse "Setup cannot check the models' place." "Its reason is in /var/lib/weaver-setup/places.log. Type $START to try again."
+    [ -z "$why" ] || refuse "The models are at $place, which create-agent.sh does not take: $why." \
+        "Make this machine again from the appliance file, and choose another place for the models."
+    now=$(head -n 1 -- "$STACK_DIR/models-root" 2>/dev/null)
+    if [ "$now" != "$place" ]; then
+        if [ "${now:-$DEFAULT_MODELS_DIR}" != "$place" ] && agent_stands; then
+            refuse "An agent already stands on this machine, with its models under ${now:-$DEFAULT_MODELS_DIR}, so setup does not move where models are read." \
+                "To set up this agent here, take that agent down first, by WeaverAgent's deploy/HowToDeployANewAgent.md section 7. Then type $START."
+        fi
+        stack_set models-root "$place" || refuse "Setup cannot record where the models are read." "Type $START to try again."
+    fi
+    say "The agent's model is read from the models' place, $place."
 }
 # agent_files: the files the agent's step runs with privilege, compared with the
 # appliance's record just before each runs: create-agent.sh with the three files it
@@ -2469,6 +2520,7 @@ make_agent() {
         agent_files
         place=$(rec_get "$STATE/directories" state); models=$(rec_get "$STATE/directories" models)
         point_agents "$place"
+        point_models "$models" "$place"
         args=("$agent" --artifact "$models/${CONFIRMED[2]}" --sha256 "${CONFIRMED[3]}" --file-type "${CONFIRMED[4]}"
             --devices "${CONFIRMED[5]}" --context-capacity "${CONFIRMED[6]}" --turn-context "${CONFIRMED[7]}")
         [ "${CONFIRMED[8]}" = - ] || args+=(--adapter "$models/${CONFIRMED[8]}" --adapter-sha256 "${CONFIRMED[9]}"

@@ -160,6 +160,13 @@ ARTIFACT = re.compile(r"models--[A-Za-z0-9._-]{1,96}--[A-Za-z0-9._-]{1,96}/snaps
 # deploy/create-agent.sh).
 FILE_TYPES = ("bf16", "f16", "q8_0")
 TURN_CONTEXTS = ("continuous", "independent")
+# What it judges of the numbers: a scale from 0 to f32's largest finite, a device's ordinal
+# and the context's capacity within 32 bits, and no capacity below the turn's own bound,
+# which it writes beside it (its MAX_TOKENS_PER_TURN). tests/test-walk.sh runs its judgment
+# beside this reader's over the same values.
+SCALE_MOST = 3.4028234663852886e38
+U32_MOST = 2 ** 32 - 1
+CAPACITY_LEAST = 4096
 # weaver-admin's answer and refusal hold the floor's tag in kind, in snake case, and a
 # refusal that names a field of the declaration carries it in field (weaver-types, the
 # wire's lifecycle refusal). Their bounds are this walk's own.
@@ -340,12 +347,14 @@ def artifact(value):
 
 def scale(value):
     """A JSON number as a plain decimal with a point, as create-agent.sh's --adapter-scale
-    takes it: no exponent, no sign but a minus."""
+    takes it: from 0 to f32's largest finite, no exponent, and no sign but -0.0's."""
     import decimal
     import math
     if type(value) is bool or not isinstance(value, (int, float)):
         raise Unusable()
     if isinstance(value, float) and not math.isfinite(value):
+        raise Unusable()
+    if not 0 <= value <= SCALE_MOST:
         raise Unusable()
     text = format(decimal.Decimal(repr(value)), "f")
     return text if "." in text else text + ".0"
@@ -376,11 +385,13 @@ def choice_words(lay):
         if not isinstance(devices, list) or not devices or len(devices) > 64:
             raise Unusable()
         for d in devices:
-            if type(d) is not int or not 0 <= d <= 2 ** 31 - 1:
+            if type(d) is not int or not 0 <= d <= U32_MOST:
                 raise Unusable()
+        if len(set(devices)) != len(devices):
+            raise Unusable()
         what = "context_capacity"
         ctx = lay.get("context_capacity")
-        if type(ctx) is not int or not 1 <= ctx <= 2 ** 32 - 1:
+        if type(ctx) is not int or not CAPACITY_LEAST <= ctx <= U32_MOST:
             raise Unusable()
         what = "turn_context"
         if lay.get("turn_context") not in TURN_CONTEXTS:

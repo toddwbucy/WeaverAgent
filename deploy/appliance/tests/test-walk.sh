@@ -21,6 +21,13 @@
 # compares nothing.
 set -uo pipefail
 ROOT=$(dirname -- "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")")
+# The deploy folder that holds this appliance's, found upward, since a breakage's copy of
+# the walk runs from a scratch folder below it: create-agent.sh, whose judgment of the
+# confirmed values is run beside the walk's reader's, and admin-service.sh, whose judgment
+# of a models place the walk asks.
+DEPLOY=$ROOT
+until { [ -f "$DEPLOY/create-agent.sh" ] && [ -f "$DEPLOY/admin-service.sh" ]; } || [ "$DEPLOY" = / ]; do DEPLOY=$(dirname -- "$DEPLOY"); done
+[ "$DEPLOY" != / ] || { echo "no deploy folder with create-agent.sh and admin-service.sh above $ROOT" >&2; exit 2; }
 TRIP=${TRIPWIRE:?set TRIPWIRE to the folder whose bin holds the tripwire}
 [ -x "$TRIP/bin/sudo" ] || { echo "no tripwire at $TRIP/bin" >&2; exit 2; }
 # Its cases of files nobody can read need an account that cannot read them, so not root.
@@ -970,6 +977,7 @@ cat >"$S/create-agent" <<'CAEOF'
 # The world's file create-stops-walk, where it stands, kills the walk that started it once
 # the config root is made, as a walk killed outright ends, and goes.
 echo "create-agent as=${WALK_AS:-root} $*" >>"$WALK_WORLD/calls"
+echo "stack of create-agent: agent-directory=$(cat "$WALK_WORLD/root/etc/weaver/stack/agent-directory" 2>/dev/null) models-root=$(cat "$WALK_WORLD/root/etc/weaver/stack/models-root" 2>/dev/null)" >>"$WALK_WORLD/calls"
 echo "settings of create-agent: WEAVER_ADMIN_CONFIG=${WEAVER_ADMIN_CONFIG-unset} WEAVER_STACK_RECORD=${WEAVER_STACK_RECORD-unset}" >>"$WALK_WORLD/calls"
 root=$WALK_WORLD/root/etc/weaver/admin/$1
 readlink /proc/$$/fd/0 >"$WALK_WORLD/create-stdin"
@@ -1144,11 +1152,13 @@ world() {
     echo /opt/weaver/bin/worker >"$w/root/etc/weaver/stack/worker-binary"; echo /opt/weaver/bin/weaver-spu >"$w/root/etc/weaver/stack/spu-binary"
     echo /opt/weaver/bin/weaver-gate >"$w/root/etc/weaver/stack/gate-binary"; echo /run >"$w/root/etc/weaver/stack/coordination-root"
     # The deploy copy under the stack's prefix, as install-carry.sh lays it, with a
-    # stand-in create-agent.sh and the three files it sources, and the install's default
+    # stand-in create-agent.sh, the real admin-service.sh, whose judgment of a models place
+    # the walk asks, stand-ins for the other two files it sources, and the install's default
     # agent-directory, which the walk moves to the state disk's place.
     echo /opt/weaver >"$w/root/etc/weaver/stack/prefix"; echo /var/lib/weaver-agent >"$w/root/etc/weaver/stack/agent-directory"
     mkdir -p "$w/root/opt/weaver/deploy"; cp "$S/create-agent" "$w/root/opt/weaver/deploy/create-agent.sh"
-    for f in retired-python.sh admin-service.sh account-drop.sh; do printf '# %s, as the deploy copy carries it\n' "$f" >"$w/root/opt/weaver/deploy/$f"; done
+    cp "$DEPLOY/admin-service.sh" "$w/root/opt/weaver/deploy/admin-service.sh"
+    for f in retired-python.sh account-drop.sh; do printf '# %s, as the deploy copy carries it\n' "$f" >"$w/root/opt/weaver/deploy/$f"; done
     mkdir -p "$w/root/etc/weaver-appliance"; echo "appliance.version = 1.0" >"$w/root/etc/weaver-appliance/stamp"
     mkdir -p "$w/root/usr/lib64"; echo "a library" >"$w/root/usr/lib64/libweaver-model.so.1"
     echo "/opt/weaver/bin/weaver-spu /usr/lib64/libweaver-model.so.1" >"$w/libs"
@@ -1227,6 +1237,13 @@ want() {
 }
 lacks() { # lacks DESC CASE REGEX: the transcript does not hold REGEX
     if grep -qE -- "$3" "$T/$2.txt"; then bad "$1: /$3/ found"; else ok "$1"; fi
+}
+# last CHECK DESC CASE ...: want or lacks, on the last run alone of a case that holds more
+# than one (walk_more), so a sentence of an earlier run never answers for it
+last() {
+    local check=$1; shift; mkdir -p "$S/last"
+    awk '/^## /{ b = "" } { b = b $0 ORS } END { printf "%s", b }' "$T/$2.txt" >"$S/last/$2.txt"
+    T=$S/last "$check" "$@"
 }
 calls() { grep -c "^$2" "$S/w/$1/calls" 2>/dev/null || true; }
 # before_agent WORLD: the world's calls before create-agent.sh ran, all of them where it did not
@@ -2044,6 +2061,38 @@ grep -qx 'UUID=2222cccc-0000-4000-8000-000000000002 /mnt/weaver/state auto defau
     && grep -qx "mount -- UUID=2222cccc-0000-4000-8000-000000000002 $S/w/w4h/root/mnt/weaver/state" "$S/w/w4h/calls" \
     && ! grep -q '^quota=' "$S/w/w4h/root/var/lib/weaver-setup/disk-state" \
     && ok "  and the kept disk's line and mount hold no prjquota" || bad "W4: a kept state disk's line or mount: $(grep 'weaver/state' "$S/w/w4h/root/etc/fstab")"
+# A walk that ended between the state disk's format and that disk's record: the format's
+# own record holds the use and its quotas, so the disk, kept by the next run, is mounted
+# with the quotas it was formatted with.
+cut_format() { # cut_format WORLD WALK: the state disk formatted, its record not written
+    world "$1"; mkdir -p "$S/w/$1/root/var/lib/weaver-setup/disk-state.new"
+    rc=$(rc_of "$2" root "$1" state-cut-after-format "Cut short: the state disk is formatted, and its record cannot be written." < <(printf %s "$NETY"$'2\nsdb\n'))
+    rmdir "$S/w/$1/root/var/lib/weaver-setup/disk-state.new"
+}
+w4_quota() { grep -c '^quota=project$' "$S/w/$1/root/var/lib/weaver-setup/disk-$2"; }
+cut_format w4ca walk
+u=$(cat "$S/w/w4ca/disks/sdb/uuid")
+want "W4: a walk that ends after the state disk's format, before its record, stops" state-cut-after-format 1 "$rc" '^Setup cannot write its record on this machine\.$'
+[ "$(cat "$S/w/w4ca/root/var/lib/weaver-setup/formatted")" = "$u=state quota=project" ] && [ ! -e "$S/w/w4ca/root/var/lib/weaver-setup/disk-state" ] \
+    && ok "  and the format's record holds the disk's use and its quotas" || bad "W4: the format's record: $(cat "$S/w/w4ca/root/var/lib/weaver-setup/formatted" 2>&1)"
+rc=$(rc_of walk_more root w4ca state-cut-after-format "The walk again: the person keeps the state disk that walk formatted." < <(printf %s "$NETY"$'2\nkeep\n3\nerase\nsdc\n\n\n'))
+last want "W4: a state disk the walk formatted and is kept after a cut is kept with its quotas" state-cut-after-format 1 "$rc" \
+    '^The state disk is kept as it is\.$' "Type its address on the management network"
+last lacks "  and the walk does not say that state has no project quotas" state-cut-after-format 'has no project quotas'
+[ "$(w4_quota w4ca state)" = 1 ] && fstab_of w4ca | grep -qxF "UUID=$u /mnt/weaver/state auto defaults,nofail,prjquota 0 2" \
+    && grep -qx "mount -o prjquota -- UUID=$u $S/w/w4ca/root/mnt/weaver/state" "$S/w/w4ca/calls" \
+    && ok "  and its record, its line and its mount hold them" || bad "W4: the quotas after a cut: $(fstab_of w4ca | tr '\n' '|')"
+# The record of a format an earlier setup wrote names the use alone: nothing is taken from it.
+cut_format w4cb walk_more; sed -i 's/ quota=project$//' "$S/w/w4cb/root/var/lib/weaver-setup/formatted"
+rc=$(rc_of walk_more root w4cb state-cut-after-format "The walk again: the state disk's format was recorded by an earlier setup, with no word of quotas." < <(printf %s "$NETY"$'2\nkeep\n3\nerase\nsdc\n\n\n'))
+last want "W4: a state disk whose format's record names no quotas is kept without them" state-cut-after-format 1 "$rc" \
+    '^State here has no project quotas: setup gives them only to a state disk it formats\.$' "Type its address on the management network"
+[ "$(w4_quota w4cb state)" = 0 ] && ! fstab_of w4cb | grep -q prjquota && ok "  and its record and its line hold none" || bad "W4: quotas taken from an earlier setup's record"
+# Kept for the other use, the disk's record holds no quotas: they are the state disk's alone.
+cut_format w4cc walk_more
+rc=$(rc_of walk_more root w4cc state-cut-after-format "The walk again: the disk formatted for state is kept for the models." < <(printf %s "$NETY"$'3\nerase\nsdc\n2\nkeep\n\n\n'))
+last want "W4: a disk formatted for state is kept for the models" state-cut-after-format 1 "$rc" '^The models disk is kept as it is\.$' "Type its address on the management network"
+[ "$(w4_quota w4cc models)" = 0 ] && [ "$(w4_quota w4cc state)" = 1 ] && ok "  and its record holds no quotas" || bad "W4: a disk kept for the models was recorded with quotas"
 world w4o; echo $((320 * GIB)) >"$S/w/w4o/disks/sdc/avail"
 rc=$(rc_of walk root w4o kept-models-disk "The person keeps a filled ext4 disk as the models disk; its free space is shown." < <(printf %s "$NETY"$'2\nsdb\n3\nkeep\n\n\n'))
 want "W4: a kept models disk shows its free space beside its size" kept-models-disk 1 "$rc" "Type its address on the management network" 'The models disk is kept as it is' '^It holds 500 GiB, with 320 GiB free\.$'
@@ -2145,6 +2194,21 @@ want "W5: a place that is not empty is refused" refused-place-not-empty 1 "$rc" 
 world w5d
 rc=$(rc_of walk root w5d refused-place-nested "The models place typed inside the state disk's place, then the default taken." < <(printf %s "${lay}"$'\n/mnt/weaver/state/models\n\n'))
 want "W5: the models place inside the state place is refused, and asked again" refused-place-nested 1 "$rc" "Type its address on the management network" "it is the state disk's place, or inside it"
+# A place create-agent.sh would refuse for the models is asked again at the question. The
+# judgment is the deploy copy's own, on the state disk's place as the agents' folder.
+world w5u
+rc=$(rc_of walk root w5u models-place "The person types places create-agent.sh does not take for the models, then takes the default." < <(printf %s "${lay}/srv/weaver-state"$'\n/root/models\n/var/lib/weaver/models\n/mnt/weaver\n\n'))
+want "W5: a place create-agent.sh does not take for the models is refused at the question, and asked again" models-place 1 "$rc" \
+    '^That place cannot hold the disk: create-agent\.sh does not take it\. It says: the models root /root/models is, lies inside or holds /root, which check-model would read as root\.$' \
+    'the models root /var/lib/weaver/models is, lies inside or holds /var/lib/weaver,' 'the models root /mnt/weaver is, lies inside or holds /mnt/weaver/state,' \
+    '^The models disk is mounted at /mnt/weaver/models\.$' "Type its address on the management network"
+[ ! -e "$S/w/w5u/root/root/models" ] && [ ! -e "$S/w/w5u/root/var/lib/weaver/models" ] && [ "$(fstab_of w5u | grep -c '^UUID=.* auto ')" = 2 ] \
+    && ok "  and nothing is made, mounted or recorded at a refused place" || bad "W5: a refused models place left something: $(fstab_of w5u | tr '\n' '|')"
+world w5v; echo '# no judgment' >"$S/w/w5v/root/opt/weaver/deploy/admin-service.sh"
+rc=$(rc_of walk_more root w5v models-place "The judgment of a models place cannot be asked." < <(printf %s "${lay}"$'\n\n'))
+last want "W5: a models place that cannot be judged stops the walk, never taken unjudged" models-place 1 "$rc" \
+    '^Setup cannot check a place for the models\.$' '^Its reason is in /var/lib/weaver-setup/places\.log\. Type weaver-setup to try again\.$'
+[ -s "$S/w/w5v/root/var/lib/weaver-setup/places.log" ] && ok "  and places.log holds the reason" || bad "W5: places.log is empty"
 world w5e
 rc=$(rc_of walk root w5e refused-place-system "The person types a place inside the system's own." < <(printf %s "${lay}/etc/weaver"$'\n'))
 want "W5: a place inside the system's own is refused" refused-place-system 1 "$rc" "inside one of this system's own places"
@@ -2805,6 +2869,10 @@ grep -qx 'confirmed=dt-0123456789abcdef' "$S/w/ag1/root$V/made" && grep -qx 'out
 [ "$(head -n 1 "$S/w/ag1/root/etc/weaver/stack/agent-directory")" = /mnt/weaver/state ] && [ "$(stat -c %a "$S/w/ag1/root/etc/weaver/stack/agent-directory")" = 644 ] \
     && [ -z "$(find "$S/w/ag1/root/etc/weaver/stack" -name '.agent-directory.*')" ] && grep -q "^chown root:root -- $S/w/ag1/root/etc/weaver/stack/.agent-directory" "$S/w/ag1/calls" \
     && ok "  and the stack's agent-directory names the state disk's place, root's, 0644, with no file of its own left" || bad "The agent: agent-directory: $(cat "$S/w/ag1/root/etc/weaver/stack/agent-directory")"
+[ "$(cat "$S/w/ag1/root/etc/weaver/stack/models-root")" = /mnt/weaver/models ] && [ "$(stat -c %a "$S/w/ag1/root/etc/weaver/stack/models-root")" = 644 ] \
+    && [ -z "$(find "$S/w/ag1/root/etc/weaver/stack" -name '.models-root.*')" ] && grep -q "^chown root:root -- $S/w/ag1/root/etc/weaver/stack/.models-root" "$S/w/ag1/calls" \
+    && grep -qx 'stack of create-agent: agent-directory=/mnt/weaver/state models-root=/mnt/weaver/models' "$S/w/ag1/calls" \
+    && ok "  and its models-root names the models' place, root's, 0644, and both stand before create-agent.sh runs" || bad "The agent: models-root: $(grep '^stack of' "$S/w/ag1/calls")"
 grep -q -- '--- its standard output' "$S/w/ag1/root$V/create-agent.log" && grep -q ' --apply, exit 0$' "$S/w/ag1/root$V/create-agent.log" && grep -qx 'Made first.' "$S/w/ag1/root$V/create-agent.log" \
     && ok "  and create-agent.log keeps the run's arguments, its status and its whole output" || bad "The agent: create-agent.log"
 grep -qx 'weaver-admin: first holds no loop' "$S/w/ag1/root$V/validate.log" && ! grep -q 'holds no loop' "$T/agent-made.txt" \
@@ -2898,6 +2966,77 @@ want "The agent: a value create-agent.sh does not take stops the walk, naming it
     '^The confirmed choices hold a value that create-agent\.sh does not take, in devices\.$'
 [ "$(asked ag8)" = "3 0 0 0" ] && [ ! -e "$S/w/ag8/root$V/making" ] && [ ! -e "$S/w/ag8/root/etc/weaver/admin" ] \
     && ok "  and in none of the three is create-agent.sh run or anything recorded" || bad "The agent: unusable choices reached create-agent.sh: $(asked ag8)"
+
+# The reader and create-agent.sh judge each confirmed value alike: the reader's answer for
+# the value beside the real create-agent.sh's, run without --apply where no stack stands,
+# so it judges its options, makes nothing and stops at the stack's list. Every value here
+# is taken by both or refused by both, the reader naming its member and the script its
+# option. The walk's own narrower bounds (64 digests, 64 devices, an artifact's spelling)
+# are not among them.
+held=$(env -i PATH="$TRIP/bin:/usr/bin:/bin" HOME="$S" USER=weaver LANG=C.UTF-8 WEAVER_STACK_RECORD="$S/no-stack" WEAVER_ADMIN_CONFIG="$S/no-admin" \
+    python3 -I - "$DEPLOY/create-agent.sh" "$ROOT/walk/read-lines.py" "$DESC" 2>&1 <<'HOLDEOF'
+import decimal, json, subprocess, sys
+script, reader, desc = sys.argv[1:]
+five = "5" * 64
+base = {"tuple": "dt-0123456789abcdef", "sha256": five, "file_type": "bf16", "devices": [0], "context_capacity": 8192,
+        "turn_context": "continuous", "artifact": "models--o--n/snapshots/" + "0" * 40 + "/m.gguf"}
+adapter = {"artifact": "models--o--n/snapshots/" + "0" * 40 + "/a", "sha256": five, "base_blake3": five, "scale": 1}
+option = {"sha256": "--sha256", "file_type": "--file-type", "devices": "--devices", "context_capacity": "--context-capacity",
+          "turn_context": "--turn-context", "scale": "--adapter-scale", "adapter sha256": "--adapter-sha256", "base_blake3": "--base-blake3"}
+most = 3.4028234663852886e38
+digests = [five, five[:-1], five + "5", "A" * 64, "g" * 64, "", None]
+values = {
+    "scale": [0, 0.0, -0.0, 1, 0.7, 1e-7, 5e-324, 2 ** 63, most, 3.402823466385289e38, 3.5e38, 1e39, 10 ** 400, -0.7, -1, -5e-324],
+    "devices": [[0], [0, 1], [1, 0], [0, 0], [1, 0, 1], [], [-1], [0.5], [2 ** 31 - 1], [2 ** 31], [2 ** 32 - 1], [2 ** 32]],
+    "context_capacity": [4096, 4095, 4097, 1, 0, -4096, 8192.5, 2 ** 32 - 1, 2 ** 32, None],
+    "turn_context": ["continuous", "independent", "Continuous", "none", ""],
+    "file_type": ["bf16", "f16", "q8_0", "BF16", "f32", "", None],
+    "sha256": digests + [[five], [five, "6" * 64], [five, five], [five, ""], ["", five], []],
+    "adapter sha256": digests, "base_blake3": digests,
+}
+def text(v):
+    if v is None: return ""
+    if isinstance(v, list): return ",".join(text(x) for x in v)
+    if isinstance(v, float):
+        t = format(decimal.Decimal(repr(v)), "f")
+        return t if "." in t else t + ".0"
+    return str(v)
+def flags(lay):
+    out = [script, "first", "--artifact", "/m/" + lay["artifact"], "--no-schema"]
+    for k in ("sha256", "file_type", "devices", "context_capacity", "turn_context"):
+        out += [option[k], text(lay[k])]
+    ad = lay.get("adapter")
+    if ad:
+        # A whole number reaches the script with a point, as the reader writes it.
+        out += ["--adapter", "/m/" + ad["artifact"], "--adapter-sha256", text(ad["sha256"]), "--base-blake3", text(ad["base_blake3"]),
+                "--adapter-scale", text(ad["scale"]) + ("" if isinstance(ad["scale"], float) else ".0")]
+    return out
+for member, tried in values.items():
+    wrong = []
+    for v in tried:
+        lay = dict(base)
+        if member in ("scale", "adapter sha256", "base_blake3"): lay["adapter"] = dict(adapter, **{member.split()[-1]: v})
+        else: lay[member] = v
+        line = desc + ',"laying":' + json.dumps(lay) + "}\nexit 0\n"
+        said = subprocess.run(["python3", "-I", reader, "describe", "first"], input=line, capture_output=True, text=True).stdout.split()
+        ran = subprocess.run(flags(lay), stdin=subprocess.DEVNULL, capture_output=True, text=True)
+        told = (ran.stdout + ran.stderr).strip()
+        named = "adapter" if "adapter" in lay else member
+        r = "taken" if said[:1] == ["confirmed"] else "refused" if said[:1] == ["unusable"] and said[2:] == [named] else "unread: %s" % said
+        if "no stack record at" in told: c = "taken"
+        elif told.startswith("REFUSED:") and (option[member] in told or (text(v) == "" and "missing: " + option[member] in told)): c = "refused"
+        elif member == "scale" and told.startswith("REFUSED:") and "--adapter-scale" in told: c = "refused"
+        else: c = "unread: %s" % told[:200]
+        if r != c or r.startswith("unread"): wrong.append("%s (reader %s, create-agent.sh %s)" % (json.dumps(v)[:60], r, c))
+    if wrong: print("bad the reader and create-agent.sh part on %s: %s" % (member, "; ".join(wrong)))
+    else: print("ok the reader and create-agent.sh judge %s alike, over %d values" % (member, len(tried)))
+print("ok every member was judged by both")
+HOLDEOF
+)
+while read -r how what; do
+    case $how in ok) ok "The agent: $what" ;; *) bad "The agent: $what" ;; esac
+done <<<"$held"
+[ "$(grep -c '^ok ' <<<"$held")" = 9 ] || bad "The agent: the two judgments did not run to their end"
 
 # A name the pairing admits and create-agent.sh does not take: refused before Weaver Web is
 # asked, so it never reaches create-agent.sh's command line.
@@ -3024,6 +3163,41 @@ want "The agent: a place for agents that cannot be recorded stops the walk" agen
     "^Setup cannot record where the agent's folder goes\\.\$" '^Type weaver-setup to try again\.$'
 [ -z "$(find "$S/w/ag23/root/etc/weaver/stack" -name '.agent-directory.*')" ] && [ "$(asked ag23)" = "1 0 0 0" ] \
     && ok "  and leaves no file of its own, and create-agent.sh is not run" || bad "The agent: a place that cannot be recorded: $(asked ag23) $(ls -A "$S/w/ag23/root/etc/weaver/stack" | tr '\n' ' ')"
+# The models at a typed place: the stack's list names it, so the agent's root holds the
+# place its model stands under, and not the default.
+models_at() { sed -i "s|^models=.*|models=$2|" "$S/w/$1/root$V/directories"; }
+agent_world ag30; models_at ag30 /srv/weaver-models
+rc=$(rc_of walk_more root ag30 models-place "The models are at a place the person typed." </dev/null)
+last want "The agent: a typed models place is where the agent's model is read" models-place 0 "$rc" \
+    "^The agent's model is read from the models' place, /srv/weaver-models\\.\$" '^The agent first is set up\.$'
+grep -qx 'stack of create-agent: agent-directory=/mnt/weaver/state models-root=/srv/weaver-models' "$S/w/ag30/calls" && ca_line ag30 | grep -q -- " --artifact /srv/weaver-models/$ARTIFACT " \
+    && ok "  and the stack's models-root names it before create-agent.sh is given the model under it" || bad "The agent: the typed models place: $(grep '^stack of' "$S/w/ag30/calls")"
+# Another agent stands, made with its models at the default place, which no key names.
+agent_world ag31; models_at ag31 /srv/weaver-models; mkdir -p "$S/w/ag31/root/etc/weaver/admin/other"; echo /mnt/weaver/state >"$S/w/ag31/root/etc/weaver/stack/agent-directory"
+rc=$(rc_of walk_more root ag31 models-place "Another agent stands, with its models at another place." </dev/null)
+last want "The agent: where another agent stands, setup does not move where models are read" models-place 1 "$rc" \
+    '^An agent already stands on this machine, with its models under /mnt/weaver/models, so setup does not move where models are read\.$' \
+    '^To set up this agent here, take that agent down first, by WeaverAgent.s deploy/HowToDeployANewAgent\.md section 7\. Then type weaver-setup\.$'
+[ ! -e "$S/w/ag31/root/etc/weaver/stack/models-root" ] && [ "$(asked ag31)" = "1 0 0 0" ] \
+    && ok "  and no models-root is written, and create-agent.sh is not run" || bad "The agent: models-root moved under a standing agent: $(asked ag31)"
+# The same where both agents' models are at one place: nothing moves, and the walk goes on.
+agent_world ag32; mkdir -p "$S/w/ag32/root/etc/weaver/admin/other"; echo /mnt/weaver/state >"$S/w/ag32/root/etc/weaver/stack/agent-directory"
+rc=$(rc_of walk_more root ag32 models-place "Another agent stands, with its models at this place." </dev/null)
+last want "The agent: another agent whose models are at the same place holds nothing up" models-place 0 "$rc" '^The agent first is set up\.$'
+agent_world ag33; mkdir "$S/w/ag33/root/etc/weaver/stack/models-root"
+rc=$(rc_of walk_more root ag33 models-place "The stack's models-root cannot be written." </dev/null)
+last want "The agent: a models place that cannot be recorded stops the walk" models-place 1 "$rc" \
+    '^Setup cannot record where the models are read\.$' '^Type weaver-setup to try again\.$'
+[ -z "$(find "$S/w/ag33/root/etc/weaver/stack" -name '.models-root.*')" ] && [ "$(asked ag33)" = "1 0 0 0" ] \
+    && ok "  and leaves no file of its own, and create-agent.sh is not run" || bad "The agent: a models place that cannot be recorded: $(asked ag33)"
+# A place an earlier setup took, whose question did not judge it.
+agent_world ag34; models_at ag34 /root/models
+rc=$(rc_of walk_more root ag34 models-place "The models are at a place an earlier setup took, which create-agent.sh does not take." </dev/null)
+last want "The agent: a models place create-agent.sh does not take stops the walk before it runs" models-place 1 "$rc" \
+    '^The models are at /root/models, which create-agent\.sh does not take: the models root /root/models is, lies inside or holds /root, which check-model would read as root\.$' \
+    '^Make this machine again from the appliance file, and choose another place for the models\.$'
+[ ! -e "$S/w/ag34/root/etc/weaver/stack/models-root" ] && [ "$(asked ag34)" = "1 0 0 0" ] \
+    && ok "  and no models-root is written, and create-agent.sh is not run" || bad "The agent: a models place that is unfit was recorded: $(asked ag34)"
 # The record making is written before create-agent.sh starts: where it cannot be, nothing runs.
 agent_world ag12; mkdir -p "$S/w/ag12/root$V/making.new"
 rc=$(rc_of walk root ag12 agent-record-refused "The record of the agent's step cannot be written." </dev/null)

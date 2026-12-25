@@ -144,7 +144,7 @@ its own yet. The appliance's list of parts gives each part's source.
   which `deploy/create-agent.sh` is executable and the three files it sources
   (`retired-python.sh`, `admin-service.sh`, `account-drop.sh`) stand. The agent's step
   runs it from there. `create-agent.sh` requires `agent-directory` too, which this check
-  does not read and the agent's step writes (below). The install fills that folder
+  does not read and the agent's step writes, with `models-root` (below). The install fills that folder
   beside its place and renames it in last, so it stands whole or not at all
   (WeaverAgent's `deploy/install-carry.sh`, its stack record, and
   `deploy/create-agent.sh`, its `REQUIRED_KEYS`).
@@ -348,6 +348,12 @@ system's own, holds none. Where fewer stand, it says one or both go in folders.
   says so once in a run that sets the disks up or finds them set up, and goes on:
   "State here has no project quotas: setup gives them only to a state disk it formats."
   "So this machine's agents cannot use the runner's tools. Setup goes on."
+- **A walk that ends between a format and the disk's record loses no quota.** The
+  format's own record, `formatted`, holds the disk's UUID, its use and, for state,
+  `quota=project`, in one write. Where the next run keeps that disk for state, the
+  quotas are taken from it, by the UUID and the use together. A disk formatted for the
+  models, one kept for the models, a foreign disk, and a format an earlier setup
+  recorded with no word of quotas are kept without them.
 - **A rerun matches each line exactly**, by the disk's record. On a machine this walk
   set up, the state disk's line with `prjquota` is found as written: nothing is written
   to fstab, formatted or mounted again. On a machine an earlier setup made, the state
@@ -355,6 +361,14 @@ system's own, holds none. Where fewer stand, it says one or both go in folders.
   walk writes nothing, never adds `prjquota` to it, and says the two lines above. To
   give such a machine project quotas, make it again and let setup format a disk for
   state.
+- **A models place is one `create-agent.sh` takes**, judged at the question and asked
+  again where it is not: "That place cannot hold the disk: create-agent.sh does not take
+  it. It says: `<its reason>`." The judgment is the deploy copy's own
+  (`models_root_refusal` in `deploy/admin-service.sh`), with the state disk's place as the
+  agents' folder: a place is refused that is, lies inside or holds one of the folders
+  `check-model` never reads as root (`/root`, `/var/lib/weaver` and `/mnt/weaver/state`
+  among them), the admin base or the state disk's place. Where the judgment cannot be
+  asked the walk stops: "Setup cannot check a place for the models."
 - **A path is root's alone.** A place's path and a folder's are refused where any part
   is a link, an account's, or open to any account's writing, and each part the walk
   makes is root's, 0755, whatever the umask. The walk adds group and other write to its
@@ -609,7 +623,11 @@ hex digits), the model's path inside its snapshot
 (`models--<owner>--<name>/snapshots/<commit>/<path>`, with no `.` or `..`), one to 64
 SHA-256 digests, a file type of `bf16`, `f16` or `q8_0`, one to 64 device ordinals, a
 context capacity, a turn context of `continuous` or `independent`, and, where an adapter
-is chosen, its path, its SHA-256, the base's BLAKE3 and its scale. A choice outside that
+is chosen, its path, its SHA-256, the base's BLAKE3 and its scale. Each number is held to
+what `create-agent.sh` takes: no ordinal twice, a capacity of at least 4096, the bound it
+writes for one turn, and a scale from 0 to f32's largest finite. The tests run its own
+judgment beside the reader's over the same values, so the two cannot part unseen. The
+bounds of 64 are the walk's own. A choice outside that
 stops the walk before `create-agent.sh` runs, with nothing written:
 - "The confirmed choices name no file type that create-agent.sh takes, so the agent
   cannot be set up from them."
@@ -652,6 +670,21 @@ Each is followed by "Make a new setup in Weaver Web, then type weaver-setup."
   type weaver-setup." Where the key cannot be written, the walk stops and leaves no file
   of its own beside it: "Setup cannot record where the agent's folder goes." "Type
   weaver-setup to try again."
+- **Where its model is read:** the stack's `models-root` is written as the models' place,
+  the same way, before `create-agent.sh` runs, which writes it into the agent's root for
+  `check-model` to read the model beneath. With no such key it takes
+  `/mnt/weaver/models`, whatever place was typed. The walk says "The agent's model is
+  read from the models' place, `<place>`." The place is judged again here, since an
+  earlier setup's question did not judge it: "The models are at `<place>`, which
+  create-agent.sh does not take: `<its reason>`." "Make this machine again from the
+  appliance file, and choose another place for the models." It is never moved while any
+  agent's config root stands: "An agent already stands on this machine, with its models
+  under `<folder>`, so setup does not move where models are read." Where the key cannot
+  be written: "Setup cannot record where the models are read." **Who reads the key:**
+  `create-agent.sh` alone. `bootstrap-stack.sh` and `install-carry.sh` write it, from
+  their `--models-root`. `update-stack.sh`, `decommission.sh`, `verify-load.sh` and
+  `verify-lifecycle.sh` neither read nor write it, and admin reads the agent's root and
+  never the stack's list.
 - **The run:** `<prefix>/deploy/create-agent.sh <agent> --artifact <the models
   place>/<path> --sha256 <digests> --file-type <type> --devices <ordinals>
   --context-capacity <n> --turn-context <word>`, the adapter's four options where one is
@@ -756,12 +789,6 @@ twice:**
   stands. So a machine made again, keeping its state disk, and paired under the same
   name stops at the making with `create-agent.sh`'s own words. What keeping means for
   the agent of the same name is not ruled.
-- **The models place.** `create-agent.sh` writes the stack's `models-root`, or
-  `/mnt/weaver/models` where the stack names none, into the agent's root, and
-  `check-model` reads the artifact beneath it. The walk passes the artifact under the
-  models place on its record and does not write `models-root`, so an operator who typed
-  another models place meets `check-model`'s refusal at the load. That hand-over is not
-  defined yet.
 
 ## The agent's tools, at Confirm: a member not built yet
 
@@ -859,7 +886,8 @@ The walk keeps its own record in `/var/lib/weaver-setup/`:
   folder, `shape=folder` and `on=system` or `on=state`, and for one on the state disk,
   `host=` that disk's UUID. `disk-state` holds `quota=project` where this walk formatted
   the disk with project quotas, and its mount line follows that.
-- `formatted`: each UUID this walk formatted.
+- `formatted`: each UUID this walk formatted, with its use, and `quota=project` for a
+  state disk formatted with project quotas.
 - `directories`: each use's place.
 - `planes`: `management=` and `data=`, each an address with its prefix,
   `management_card=` and `data_card=`, the card that holds each, and `layout=separate` or
@@ -881,7 +909,7 @@ The walk keeps its own record in `/var/lib/weaver-setup/`:
 - `create-agent.out` and `create-agent.err`: the two streams of `create-agent.sh`'s last
   run. `create-agent.log`: its whole output, each run's, with its arguments and status.
 - `network.log`, `keys.log`, `pair.log`, `adopt.log`, `service.log`, `link.log`,
-  `survey.log`, `files.log`, `describe.log`, `validate.log`: each
+  `survey.log`, `files.log`, `describe.log`, `validate.log`, `places.log`: each
   step's commands' standard error. `files.log` also holds what the check of W3 printed. `pair.log` also holds Weaver Web's fingerprint as the
   call saw it.
 
@@ -926,14 +954,14 @@ and the folder one file. It goes on at the first result that is absent.
 - admin-con's instance for the agent, enabled (one link in
   `/etc/systemd/system/multi-user.target.wants/`) and started, after the pairing and on a
   second run where it is not running;
-- the stack's `agent-directory`, written as the state disk's place (the agent's step);
+- the stack's `agent-directory`, written as the state disk's place, and its
+  `models-root`, written as the models' place (the agent's step);
 - the agent itself, made by `create-agent.sh`: its accounts, its config root and its
   folder, with no state schema.
 
 **What it does not change:** nothing else on the machine. Of the installed stack's
-record it writes `agent-directory` alone, and it writes nothing into the agent that
-`create-agent.sh` made: no state schema, no loop and no prompt. The models place is not
-handed on to the stack's record: that hand-over is not defined yet.
+record it writes `agent-directory` and `models-root` alone, and it writes nothing into
+the agent that `create-agent.sh` made: no state schema, no loop and no prompt.
 
 ## Making the appliance by hand: `make/`
 

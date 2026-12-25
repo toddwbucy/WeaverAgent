@@ -18,6 +18,7 @@ Weaver Web did not answer. Setup asks again every 15 seconds, or at once when yo
 Weaver Web is answering another question about this setup. Setup asks again every 15 seconds, or at once when you press Enter.
 Weaver Web confirmed the agent's setup.
 The agent's folder goes on the state disk, at /mnt/weaver/state.
+The agent's model is read from the models' place, /mnt/weaver/models.
 Setup runs create-agent.sh, which makes the agent's accounts and its folder. This takes a minute.
 
 create-agent.sh ended with 0. Its last words:

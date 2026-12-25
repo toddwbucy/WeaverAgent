@@ -152,6 +152,7 @@ If Weaver Web says the move failed or ended, press Confirm there again, and it r
 Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
 Weaver Web confirmed the agent's setup.
 The agent's folder goes on the state disk, at /mnt/weaver/state.
+The agent's model is read from the models' place, /mnt/weaver/models.
 Setup runs create-agent.sh, which makes the agent's accounts and its folder. This takes a minute.
 
 create-agent.sh ended with 0. Its last words:
