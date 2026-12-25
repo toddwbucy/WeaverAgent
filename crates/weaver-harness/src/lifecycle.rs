@@ -676,9 +676,10 @@ struct GateChannel {
     channel: OrganChannel,
     pid: nix::unistd::Pid,
     /// The tools the enter granted and the raise forwarded (#29,
-    /// `weaver-harness-Spec` sections 5 and 6): each one's schema is offered
-    /// and its calls cross to the gate on its clock. Where it holds none, no
-    /// schema is offered and every call closes `Refused` in this crate.
+    /// `weaver-harness-Spec` sections 5 and 6): each one's schema is
+    /// assembled and its calls cross to the gate on its clock. Where it holds
+    /// none, no schema is assembled and every call closes `Refused` in this
+    /// crate.
     granted: crate::tools::GrantedTools,
     /// Per `weaver-harness-Spec` section 2.2, as the SPU's.
     last_word: crate::spawn::LastWord,
