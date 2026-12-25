@@ -1,0 +1,20 @@
+## agent-name
+## The machine is paired under a name create-agent.sh does not take.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent Agent1, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@Agent1.service, is running.
+
+This machine is paired as the agent Agent1, a name create-agent.sh does not take, so setup cannot set the agent up.
+It takes 2 to 16 lowercase letters and digits that begin with a letter, and no reserved word. Make this machine again from the appliance file, and pair it under such a name.
+
+## The walk again: the machine is paired under a reserved word.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent admin1, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@admin1.service, is running.
+
+This machine is paired as the agent admin1, a name create-agent.sh does not take, so setup cannot set the agent up.
+It takes 2 to 16 lowercase letters and digits that begin with a letter, and no reserved word. Make this machine again from the appliance file, and pair it under such a name.

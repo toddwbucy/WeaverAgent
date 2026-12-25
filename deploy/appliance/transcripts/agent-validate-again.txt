@@ -1,0 +1,22 @@
+## agent-validate-again
+## The walk again: validate answers as a new agent owes.
+
+
+This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first, since 2027-01-05.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+The management link's service, weaver-web-admin-con@first.service, is running.
+
+== The model ==
+In Weaver Web, pick the agent's model and press Confirm.
+The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
+If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+
+== The agent ==
+Setup made the agent first before, and stopped before its last step. Setup goes on from there.
+Setup leaves the management link as it is, so the model's move that Confirm started goes on.
+The agent's grants show in Weaver Web at the link's next hello, or when you press "Read the grants again" there.
+Weaver Web refuses that press while the model moves, so press it once the move is done.
+Setup asked weaver-admin to validate the agent first. It answers config_invalid, naming loop: the agent has no loop yet.
+A new agent answers so. Its state and its loop come from Weaver Web's pages.
+The agent first is set up.
+Setup runs once on a paired machine, so it stops here.
