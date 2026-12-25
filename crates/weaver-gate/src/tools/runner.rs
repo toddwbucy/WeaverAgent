@@ -501,8 +501,10 @@ fn refused(reason: String) -> ExecutionAnswer {
 /// **The gate's own three words take the runner's shape** (section 8.2):
 /// `{"id","word","detail"}`, so the record reads every runner word one way.
 /// They are this crate's own words, held to the least bound, `detail`
-/// shortened as the runner's is.
-fn gate_errored(id: &str, word: &str, detail: &str) -> ToolOutcome {
+/// shortened as the runner's is. The other members are short, so the object
+/// always fits; one that did not would still answer the call, `id` `null` and
+/// `detail` a fixed text, and never end the gate.
+fn gate_errored(id: &str, word: &'static str, detail: &str) -> ToolOutcome {
     let own = format!(
         "{{\"id\":{},\"word\":{},\"detail\":{}}}",
         serde_json::Value::from(id),
@@ -512,7 +514,12 @@ fn gate_errored(id: &str, word: &str, detail: &str) -> ToolOutcome {
     let detail = serde_json::from_str(&own)
         .map_err(|error| error.to_string())
         .and_then(|fields| fitted(&fields, &own, Rooms::LEAST.led, false))
-        .expect("this crate's object holds a detail, and its other members are short");
+        .unwrap_or_else(|_| {
+            format!(
+                "{{\"id\":null,\"word\":\"{word}\",\"detail\":\"the gate's own account of this \
+                 did not fit an answer\"}}"
+            )
+        });
     ToolOutcome::Errored { detail }
 }
 
@@ -836,7 +843,13 @@ fn shortened(fields: &Members, text: &Text, room: usize) -> Result<String, Strin
     } else {
         &whole[..fit::keep(whole.chars().map(unit), left).size]
     };
-    Ok(with(part, whole.len() - part.len()))
+    let own = with(part, whole.len() - part.len());
+    // Held by the arithmetic above, and judged all the same, as [`cut`]'s is:
+    // nothing leaves here past its room.
+    if !fit::fits(&own, room) {
+        return Err(format!("its shortened {member} does not fit either"));
+    }
+    Ok(own)
 }
 
 /// One captured stream of a `result` or a `killed`, read only where the

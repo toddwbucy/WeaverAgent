@@ -2634,3 +2634,27 @@ fn a_call_is_answered_within_its_grants_number() {
     );
     assert!(as_counted(&lost) <= 1_024, "{}", as_counted(&lost));
 }
+
+/// **The gate's own word answers even where its object cannot fit** (section
+/// 8.2): an `id` longer than the least bound, which no call has, leaves the
+/// `detail` no room, and the call is answered by the same word with a `null`
+/// `id` and a fixed `detail`, within the bound.
+///
+/// Perturbation: expect the fit instead, and the gate panics.
+#[test]
+fn a_gate_word_that_cannot_fit_is_still_answered() {
+    let lost = gate_errored(&"i".repeat(2_000), "runner_lost", "why");
+    let ToolOutcome::Errored { detail } = &lost else {
+        panic!("an error, not {lost:?}");
+    };
+    let own: serde_json::Value = serde_json::from_str(detail).expect("one object");
+    assert_eq!(
+        own,
+        serde_json::json!({
+            "id": null,
+            "word": "runner_lost",
+            "detail": "the gate's own account of this did not fit an answer"
+        })
+    );
+    assert!(as_counted(&lost) <= 1_024, "{}", as_counted(&lost));
+}

@@ -2259,7 +2259,9 @@ its own word, authoring `tool.call.started` and `tool.call.completed` with
 `Refused { reason }` naming the tool as not elected, and the tools that are, and the
 tool-result turn carries that refusal to the model. The name is the model's own text, so
 the reason quotes at most 256 bytes of it and says where it was cut, by the floor's
-`echoed` (`weaver-types-Spec` section 4). **The elected tools are the two
+`echoed` (`weaver-types-Spec` section 4). It quotes fewer where a JSON string spells
+those in more than 512, so that the refusal keeps to the bound below and still names
+every elected tool. **The elected tools are the two
 grants' reading** (the operator's approval of 2026-12-24): `sh` where the enter carries
 the shell's grant, and `run_python` and `write_file` each where the runner's grant names
 it in `tools`. The run keeps them from the raise that answered ready, and a raise that
@@ -2292,9 +2294,9 @@ tool-result message is minted from the grant and nothing shortens it, so a secon
 here would leave the trace holding text the model never saw. What this crate adds is a
 phrase of its own before a refusal, an error and a kill's partial, at most 100 bytes as
 a JSON string spells them (`TOOL_ANSWER_LEAD` in the floor), which the gate leaves room
-for. **Its own refusals and kills, which cross no gate, are under 1,024 bytes as the
-model reads them**, the least number a declaration may name, so the model is given at
-most the number of any answer.
+for. **Its own refusals and kills, which cross no gate, are at most 1,024 bytes counted
+the same way**, its phrase and the quotes included. That is the least number a
+declaration may name, so the model is given at most the number of any answer.
 
 **Each call is sent on its own tool's clock, by an interim rule** (the operator's
 approval of 2026-12-24). The caller's clock of `weaver-harness-gate-contract` section 2
@@ -4694,9 +4696,10 @@ for the organs whose side is unwritten.
 - The answer's bound, per sections 5 and 6: each schema states its own grant's
   `answer_bytes`, at two numbers and with the two grants apart; the words set before an
   outcome's text take at most the floor's 100 bytes and the longest takes them all; and
-  each of this crate's own refusals and kills, a 256-byte quote and every tool elected
-  among them, is under 1,024 bytes. Confirmed by watching a row fail when a schema's
-  number is a constant or the other grant's, and when a word is made longer.
+  each of this crate's own refusals and kills is at most 1,024 bytes as a JSON string
+  spells it, a name of control characters refused with every tool elected among them.
+  Confirmed by watching a row fail when a schema's number is a constant or the other
+  grant's, when a word is made longer, and when the name is quoted by `echoed` alone.
 - The refusal's quote, per section 6: a long name is cut on a character boundary at 256
   bytes with the cut marked, on the record and in the tool-result turn. Confirmed by
   watching it fail when the name is quoted whole.
