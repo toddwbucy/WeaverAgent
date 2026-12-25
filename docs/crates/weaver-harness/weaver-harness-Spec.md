@@ -1564,7 +1564,8 @@ section 6 as amended 2026-08-24. The shell's grant and the runner's ride the rai
 unaltered where the enter carries them. This crate reads the shell's by its presence and
 its `answer_bytes`, and five members of the runner's: `tools` and `clock_max_seconds`,
 from which it keeps the tools the run elects and each one's clock (section 6), and
-`code_bytes`, `file_bytes` and `answer_bytes`, which its schemas state (section 5).
+`code_bytes`, `file_bytes` and `answer_bytes`, which the floor's schemas state
+(`weaver-types-Spec` section 2.2).
 The enter's `turn_tool_seconds` does not ride the raise: it is this crate's to hold a
 turn to (section 6).
 
@@ -2102,40 +2103,13 @@ binding carries its grant, the shell's for `sh` and the runner's naming it in `t
 for `run_python` and `write_file`, and nowhere else, in that order. **No model is sent
 one today**: the assembled prompt that holds them reaches the loop's seat, no loop reads
 them there, and the engine sends every generation with its `tool_schemas` empty. A model
-knows its tools only by what the seated system prompt says of them, their bounds
-included. Each is this crate's own text and states the clock its calls are sent with
-(section 6) **and the most bytes of an answer the model is given**, the `answer_bytes`
-of the tool's own grant, with the two that carry output saying that a longer answer
-keeps the start of standard output and the end of standard error (the operator's
-approval of 2026-12-25). **The clock's sentence states the turn's tool time too**: the
-call is killed after its own seconds, or sooner where the turn's, all its calls
-together, run out first. Its own are stated as no more than the turn's, which no call
-can outlast. **A schema names no other tool**, since the other may not be
-elected:
-
-- **`sh`** takes `command`. It describes a POSIX `sh` command line (busybox's ash, no
-  bash arrays or `[[ ]]`) over the build's listed commands, run in the agent's home,
-  with no network.
-- **`run_python`** takes `code`. It describes one program run by CPython 3.10 with the
-  agent's pinned libraries; the answer's members, the two `_dropped` counts among them,
-  whoever dropped the bytes; the working folder kept between calls, which is not on
-  `sys.path`; no network and no other program; and the most the code may hold.
-- **`write_file`** takes `path` and `content`. It describes one UTF-8 text file written
-  whole in the working folder, where the agent's Python programs start; the relative
-  path's grammar, with the runner's three limits on it, 1 to 16 names, each of 1 to 255
-  bytes, and 1024 bytes in all (`weaver-gate-runner-contract` section 2.2); and the most
-  the content may hold.
-
-The arguments are `weaver-gate-Spec` section 8.2's: every one a string, every one
-required, no other named. **The most the code or the content may hold is the smaller of
-two numbers** (the review of 2026-12-24): the declared bound the runner's grant carries,
-`code_bytes` or `file_bytes`, past which the runner refuses; and 60,000 bytes, which one
-message carries beside its envelope and the longest path when the text needs no
-escaping. Escaped text costs more, so both schemas also state that the whole call must
-fit one message of 65,536 bytes (section 6), and what a tab, a line end, a double quote
-and a backslash cost there. A schema is rendered from the run's elected tools, their
-clocks, the turn's tool time and their bounds alone, so the same grants and the same
-time render the same bytes. Where the enter
+knows its tools only by what the seated system prompt says of them. **On the operator's
+ruling of 2026-12-25 that prompt carries the elected tools' text, and admin prints it**
+(`weaver-admin-Spec` section 3, `validate`): sending the schemas from this crate is a
+later act. **The schemas are the floor's text and not this crate's**
+(`weaver-types-Spec` section 2.2, which states what each says): this crate assembles
+`GrantedTools::schemas` of the enter's grants, and admin prints the same function's
+answer from the grants it hands, so the two cannot differ. Where the enter
 carries no grant, the schemas are empty. **The two claims take two instruments and both
 are bought.** Determinism is section 8's perturbation bullet. The order of parts was
 review's by election, a test reading the three parts out of an assembled prompt named as
@@ -2352,8 +2326,9 @@ declaration a running agent loads cannot name those tables (`weaver-types-Spec` 
 validated declaration back to text, each `state-management.tools.<tool>.clock-ms` among
 its lines, into the artifact it publishes. That text records what was declared and
 clocks no call. One value holds a run's elected tools, their clocks, the turn's tool
-time and the bounds their schemas state, and the election, the clock sent and the
-schema's text are each read from it.
+time and the bounds their schemas state, the floor's `GrantedTools` (`weaver-types-Spec`
+section 2.2), and the election, the clock sent and the schema's text are each read from
+it.
 
 **A turn's tool calls share one total, the declaration's `turn-tool-seconds`** (the
 operator's approval of 2026-12-25, `weaver-types-Spec` section 2), 180 seconds by
@@ -4777,26 +4752,28 @@ for the organs whose side is unwritten.
   taken, when a call's time is not added, when the sum outlives its turn or is reset by
   a decode, when the least is moved by a millisecond, and when the two kills share their
   words.
-- The elected schemas alone are assembled, per section 5: none, the shell's, either
-  runner tool's, both, and all three, each with its arguments, and each schema's stated
-  clock is the clock a turn's first call is sent with, beside the turn's tool time.
-  Confirmed by watching a case fail when
-  the assembly ignores the grant, when it holds both runner schemas on any runner grant,
-  and when a schema's seconds are a constant.
-- The bounds a schema states, per section 5: the declared code and file bounds, each in
-  its own tool's schema, where they are under 60,000 bytes, and 60,000 where they are
-  not; 60,000 bytes of plain text crosses beside the longest path, and the costs stated
-  for escaped characters are the encoder's; and the path's limits are the runner's own
-  constants, read from its source, since no crate links the runner. Confirmed by
-  watching a row fail when a bound is a constant, when the two bounds are exchanged, and
-  when a limit differs from the runner's.
-- The answer's bound, per sections 5 and 6: each schema states its own grant's
-  `answer_bytes`, at two numbers and with the two grants apart; the words set before an
-  outcome's text take at most the floor's 100 bytes and the longest takes them all; and
-  each of this crate's own refusals and kills is at most 1,024 bytes as a JSON string
-  spells it, a name of control characters refused with every tool elected among them.
-  Confirmed by watching a row fail when a schema's number is a constant or the other
-  grant's, when a word is made longer, and when the name is quoted by `echoed` alone.
+- The elected schemas alone are assembled, per section 5, for every set of the three
+  tools, each with its arguments, and they are the floor's text line for line, which is
+  what admin prints. Confirmed by watching a case fail when the assembly ignores the
+  grant, and when it changes a word of a schema. **The next bullet's tests, and those of
+  a schema's clock, the turn's tool time and answer bound, stand in the floor with the
+  text**
+  (`weaver-types-Spec` section 5).
+- The bounds a schema states, per `weaver-types-Spec` section 2.2: the declared code and
+  file bounds, each in its own tool's schema, where they are under 60,000 bytes, and
+  60,000 where they are not; 60,000 bytes of plain text crosses beside the longest path,
+  and the costs stated for escaped characters are the encoder's; and the path's limits
+  are the runner's own constants, read from its source, since no crate links the runner.
+  Confirmed by watching a row fail when a bound is a constant, when the two bounds are
+  exchanged, and when a limit differs from the runner's.
+- The answer's bound, per section 6 and `weaver-types-Spec` section 2.2: each schema
+  states its own grant's `answer_bytes`, at two numbers and with the two grants apart;
+  the words set before an outcome's text take at most the floor's 100 bytes and the
+  longest takes them all; and each of this crate's own refusals and kills is at most
+  1,024 bytes as a JSON string spells it, a name of control characters refused with
+  every tool elected among them. Confirmed by watching a row fail when a schema's number
+  is a constant or the other grant's, when a word is made longer, and when the name is
+  quoted by `echoed` alone.
 - The refusal's quote, per section 6: a long name is cut on a character boundary at 256
   bytes with the cut marked, on the record and in the tool-result turn. Confirmed by
   watching it fail when the name is quoted whole.

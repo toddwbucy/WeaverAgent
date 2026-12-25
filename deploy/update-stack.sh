@@ -213,6 +213,18 @@ await_unload() {
   rm -rf -- "$dir"
 }
 
+# **answered_validated ANSWER: admin's answer is `validated`**, read as JSON
+# by its `kind` and never matched as text: an agent that elects a tool answers
+# with `tool_text` beside it (weaver-admin-Spec section 3).
+answered_validated() {
+  python3 -c 'import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if isinstance(d, dict) and d.get("kind") == "validated" else 1)' "$1"
+}
+
 # **An exit while an unload runs concludes it first** (Codex on #126, round
 # 3): the exit trap's first act, so the restore and the rules wait on the
 # agent's leave, within what remains of the unload's bound, then the joining
@@ -2143,7 +2155,7 @@ for agent in $AGENTS; do
   fi
   move_retired_loop "$agent"
   verdict=$(validate "$agent")
-  if [ "$verdict" = '{"kind":"validated"}' ]; then
+  if answered_validated "$verdict"; then
     printf '  %-12s validated\n' "$agent"
     continue
   fi

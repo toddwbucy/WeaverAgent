@@ -679,9 +679,10 @@ struct GateChannel {
     channel: OrganChannel,
     pid: nix::unistd::Pid,
     /// The tools the enter granted and the raise forwarded (#29,
-    /// `weaver-harness-Spec` sections 5 and 6): each one's schema is offered
-    /// and its calls cross to the gate on its clock. Where it holds none, no
-    /// schema is offered and every call closes `Refused` in this crate.
+    /// `weaver-harness-Spec` sections 5 and 6): each one's schema is
+    /// assembled and its calls cross to the gate on its clock. Where it holds
+    /// none, no schema is assembled and every call closes `Refused` in this
+    /// crate.
     granted: crate::tools::GrantedTools,
     /// Per `weaver-harness-Spec` section 2.2, as the SPU's.
     last_word: crate::spawn::LastWord,
@@ -707,7 +708,8 @@ fn gate_raise(
             gate_instruction,
             shell,
             runner,
-            turn_tool_seconds,
+            // Kept for the turn, and on no raise.
+            turn_tool_seconds: _,
         } => Some((
             LifecycleDirective::Raise {
                 instruction: gate_instruction.clone(),
@@ -727,11 +729,7 @@ fn gate_raise(
                 // bounds below, and nothing else.
                 runner: runner.clone(),
             },
-            crate::tools::GrantedTools::granted_by(
-                shell.as_ref(),
-                runner.as_ref(),
-                *turn_tool_seconds,
-            ),
+            crate::tools::GrantedTools::of_binding(binding),
         )),
         weaver_types::EnterBinding::Diagnostic | weaver_types::EnterBinding::Seeding { .. } => None,
     }

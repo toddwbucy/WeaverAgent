@@ -2440,6 +2440,29 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.assertEqual(plain.returncode, 0, plain.stderr)
         self.assert_unprivileged()
 
+    def test_the_closing_lines_put_the_tools_text_in_the_prompt(self):
+        """**An agent made with a tool is told where its model learns it**
+        (weaver-admin-Spec section 3, the operator's ruling of 2026-12-25):
+        validate's `tool_text` goes in the draft, after the loop and before
+        the prompt is installed, since validate refuses until a loop is laid.
+        One made with none is told nothing of it. Perturbations: print the
+        install before the validate again, and the order fails; print the line
+        always, and the second case does."""
+        self.name_the_tools_keys()
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        told = self.create("--tools", "sh", "--apply")
+        self.assertEqual(told.returncode, 0, told.stderr)
+        order = [told.stdout.index(words) for words in (
+            "no loop is installed", "validate it with the validate verb", "put the tool_text of its answer in the draft",
+            "install its prompt while it is unloaded", "prove its load with deploy/verify-load.sh")]
+        self.assertEqual(order, sorted(order))
+
+    def test_an_agent_with_no_tool_is_told_of_no_tool_text(self):
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        plain = self.create("--apply")
+        self.assertEqual(plain.returncode, 0, plain.stderr)
+        self.assertNotIn("tool_text", plain.stdout)
+
     def test_a_tool_whose_files_do_not_stand_refuses_before_anything(self):
         """**The record names the interpreter whether or not its tree was
         laid**, so each file the elected tools need is looked at in both
@@ -5170,6 +5193,65 @@ esac
                 else:
                     self.assertIn("adapter     none (declared)", result.stdout)
                 self.assertNotIn("open measurement", result.stdout)
+
+    # A `validate` answer of an agent that elects a tool, as admin prints it
+    # (weaver-admin-Spec section 3), on one line and holding what a reader that
+    # matched text would trip on: a quote, a line feed and another answer's words.
+    TOLD = ('{"kind":"validated","tool_text":"{\\"description\\":\\"Run it. {}\\",\\"name\\":\\"sh\\"}'
+            '\\n{\\"name\\":\\"run_python\\"}"}')
+
+    def answer_validate(self, stub, answer):
+        """STUB's validate answers ANSWER, read from a file as it stands."""
+        said = self.root / "validate-answer"
+        said.write_text(answer + "\n")
+        text = stub.read_text()
+        self.assertEqual(text.count("  validate) echo '{\"kind\":\"validated\"}' ;;\n"), 1)
+        stub.write_text(text.replace("  validate) echo '{\"kind\":\"validated\"}' ;;\n",
+                                     f"  validate) cat '{said}' ;;\n"))
+        stub.chmod(0o755)
+
+    def test_answered_validated_reads_the_kind_alone(self):
+        """**A validated answer is read by its kind** (weaver-admin-Spec
+        section 3, the operator's ruling of 2026-12-25), in both scripts that
+        judge one: an agent with a tool answers with its text beside the kind.
+        A refusal, another answer, an array, an empty answer and one that does
+        not parse are none, a refusal whose words name `validated` included.
+        Perturbations: compare the whole object again, and the second row
+        fails; search the answer for the word, and the refusal passes."""
+        for script in ("verify-load.sh", "update-stack.sh"):
+            judge = shell_function((DEPLOY / script).read_text(), "answered_validated")
+            for answer, taken in (('{"kind":"validated"}', True), (self.TOLD, True),
+                                  ('{"kind":"config_invalid","field":"validated"}', False),
+                                  ('{"kind":"state","state":"idle"}', False), ('["validated"]', False),
+                                  ("validated", False), ("", False)):
+                with self.subTest(script=script, answer=answer):
+                    ran = subprocess.run(["bash", "-c", judge + 'answered_validated "$1"', "_", answer],
+                                         text=True, capture_output=True, timeout=20)
+                    self.assertEqual(ran.returncode, 0 if taken else 1, ran.stderr)
+                    self.assertEqual(ran.stderr, "")
+
+    def test_verify_load_takes_an_agent_with_tools(self):
+        """**verify-load.sh loads an agent whose validate carries its tools'
+        text**, and prints the judgment, not the text; a refusal still stops
+        it before the root is read. Perturbation: compare the whole answer
+        again, and the first case dies saying admin does not validate."""
+        state = self.verify_fixture()
+        stub = self.root / "installed" / "bin" / "weaver-admin"
+        self.answer_validate(stub, self.TOLD)
+        try:
+            result = self.run_script("verify-load.sh", "m1")
+        finally:
+            self.end_stand_in(state)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("\n   validate    validated\n", result.stdout)
+        self.assertNotIn("run_python", result.stdout)
+        # The line verify-lifecycle.sh looks for is the line printed.
+        self.assertIn("grep -qxF '   validate    validated' ", (DEPLOY / "verify-lifecycle.sh").read_text())
+        (self.root / "validate-answer").write_text('{"kind":"config_invalid","field":"loop"}\n')
+        refused = self.run_script("verify-load.sh", "m1")
+        self.assertEqual(refused.returncode, 1, refused.stdout)
+        self.assertIn('admin does not validate m1, so its root is not read: {"kind":"config_invalid","field":"loop"}',
+                      refused.stderr)
 
     def test_verify_load_checks_each_constituent_and_that_none_is_left(self):
         # The operator contract section 2: every constituent `show` names runs
@@ -8114,6 +8196,18 @@ esac
                     self.assertNotEqual(result.returncode, 0, result.stdout)
                     self.assertIn(f"the verify load answered {answer}, not the idle state", result.stderr)
                     self.assertNotIn("the box is at", result.stdout)
+
+    def test_an_agent_with_tools_reconciles_as_validated(self):
+        """**update-stack.sh takes a validate that carries the tools' text**
+        (weaver-admin-Spec section 3): an install over a standing agent with a
+        tool names it validated and rolls nothing back. Perturbation: compare
+        the whole answer again, and the install reads a refusal."""
+        self.window_admin()
+        self.answer_validate(self.root / "fixture-admin", self.TOLD)
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("\n  existing     validated\n", result.stdout)
+        self.assertIn("the box is at", result.stdout)
 
     def test_the_verify_step_judges_the_load_by_show_and_reads_no_record(self):
         """**The verify load is judged by admin's answer alone** (the

@@ -3,6 +3,7 @@
 //! not buy, while the run struct itself is constructible here.
 
 use super::*;
+use crate::tools::tests::GrantedFor as _;
 
 #[test]
 fn diagnostic_open_retains_each_evidence_cause_and_the_original_refusal() {
@@ -7787,8 +7788,13 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
         );
         assert_eq!(
             granted,
-            crate::tools::GrantedTools::granted_by(shell.as_ref(), runner.as_ref(), 90),
+            weaver_types::GrantedTools::granted_by(shell.as_ref(), runner.as_ref(), 90),
             "and the turn's tool time as the binding carries it"
+        );
+        assert_eq!(
+            granted,
+            weaver_types::GrantedTools::of_binding(&binding),
+            "the floor's reading of the binding, which admin prints from"
         );
     }
     assert!(gate_raise(&weaver_types::EnterBinding::Diagnostic, socket.clone()).is_none());
@@ -7810,7 +7816,9 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
 /// Perturbations: let `offered_schemas` ignore the grant, and the ungranted
 /// cases carry a schema; offer both runner schemas wherever a runner's grant
 /// is present, and the one-tool cases carry two; offer the shell's alone, and
-/// the runner's cases carry none.
+/// the runner's cases carry none. **They are the lines admin prints**
+/// (`weaver-types-Spec` section 2.2): add a word to a schema in this crate, or
+/// drop one, and the comparison with the floor's text fails.
 #[test]
 fn the_seat_offers_the_elected_schemas_alone() {
     let runner = |tools: &[&str]| {
@@ -7821,7 +7829,7 @@ fn the_seat_offers_the_elected_schemas_alone() {
             .collect();
         grant
     };
-    let cases: [(Option<crate::tools::GrantedTools>, &[&str]); 7] = [
+    let cases: [(Option<crate::tools::GrantedTools>, &[&str]); 9] = [
         (None, &[]),
         (Some(crate::tools::GrantedTools::default()), &[]),
         (Some(crate::tools::GrantedTools::of(true, None)), &["sh"]),
@@ -7845,6 +7853,20 @@ fn the_seat_offers_the_elected_schemas_alone() {
                 Some(&runner(&["write_file", "run_python"])),
             )),
             &["run_python", "write_file"],
+        ),
+        (
+            Some(crate::tools::GrantedTools::of(
+                true,
+                Some(&runner(&["run_python"])),
+            )),
+            &["sh", "run_python"],
+        ),
+        (
+            Some(crate::tools::GrantedTools::of(
+                true,
+                Some(&runner(&["write_file"])),
+            )),
+            &["sh", "write_file"],
         ),
         (
             Some(crate::tools::GrantedTools::of(
@@ -7877,10 +7899,13 @@ fn the_seat_offers_the_elected_schemas_alone() {
             composer: Some(weaver_trace::LoopIdentity::compiled("test")),
         };
         let seat = harness.grant_seat().expect("an idle run grants the seat");
-        let schemas: Vec<serde_json::Value> = seat
-            .assembled()
-            .expect("the seat's prompt")
-            .tool_schemas
+        let offers = &seat.assembled().expect("the seat's prompt").tool_schemas;
+        assert_eq!(
+            (!offers.is_empty()).then(|| offers.join("\n")),
+            granted.and_then(|granted| granted.text()),
+            "the seat's schemas are the text admin prints, byte for byte"
+        );
+        let schemas: Vec<serde_json::Value> = offers
             .iter()
             .map(|schema| serde_json::from_str(schema).expect("the schema is JSON"))
             .collect();

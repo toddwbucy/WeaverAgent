@@ -244,6 +244,40 @@ back before it answers, within the rollback's bound `weaver-admin-Spec` section 
 invocation finishes even when its caller disappears**, its outcome recorded in the
 agent's `admin.log`, so a caller that gives up reads the outcome from the next `show`.
 
+**`validate`'s answer carries the words that tell the model its tools**, on the
+operator's ruling of 2026-12-25 that the seated system prompt carries them and admin
+prints them. An agent whose declaration elects a tool answers:
+
+```json
+{"kind":"validated","tool_text":"{\"description\":\"...\",\"name\":\"sh\",\"parameters\":{...}}"}
+```
+
+- **`tool_text` is one JSON string, and the text is that string decoded**: a reader
+  parses the object and takes the member's value, never the escaped bytes of the line.
+  The decoded text is what is seated, byte for byte.
+- **It holds one line for each elected tool**, in the order `sh`, `run_python`,
+  `write_file`: one JSON object with `name`, `description` and `parameters`. One line
+  feed stands between two lines, and **none stands after the last**. It is ASCII with no
+  other control character, so a prompt may hold it as it is (section 8.12).
+- **It carries this agent's numbers**, the ones its declaration resolves to: each call's
+  clock, the tool time one turn's calls share, the most text a call may hold and the
+  most of an answer the model is given.
+- **The member is absent where the declaration elects no tool**, so that answer is
+  `{"kind":"validated"}`. A reader takes `kind` and never compares the whole object.
+- **It is admin's answer on every version of section 8**, whose `ran` carries the object
+  untouched (section 8.4): no ask, grant or version is added for it.
+- **Its size** is under 4 KiB for all three tools as the answer spells it, against the
+  64 KiB the object may take. It counts toward the prompt's 32768 as any text does.
+- **It is the tools' schemas and no more**: how a model writes a call, and any marks its
+  family's template puts around its tools, are not in it (`weaver-types-Spec` section
+  2.2).
+- **Whoever writes the prompt puts it in**, and admin puts nothing in and checks
+  nothing: a prompt installed without it is accepted, and the model then is told of no
+  tool. Where the declaration's bounds change, or a new stack is installed, the prompt
+  still says the old words until the text is read and the prompt installed again.
+- `admin.log` names the text by sha256 and byte count and never holds it, its outcome's
+  `kind` `validated` as before.
+
 **The agent's lifetime is its own scope's**, on the operator's ruling of 2026-11-07 on
 #166, which replaced the binding to the containment a load ran in (the rulings of
 2026-10-03 on #72 and of 2026-10-14 on #111): the root-owned delegated scope admin makes
@@ -2156,6 +2190,8 @@ territory and its `save-points/` are root's. The root verb `seed` is renamed
       escaped: the accented letter is its two UTF-8 bytes either way, and the tab
       counts two escaped.
 
+  An agent that elects a tool is told of it by this text alone, so the prompt holds the
+  `tool_text` that `validate` answers (section 3), its escaped length inside the bound.
   A connector checks both before it sends. The service judges neither. The root
   program refuses a control character `PromptRefused` naming `encoding`, and an escaped
   length past 32768 `PromptRefused` naming `frame`.

@@ -221,7 +221,10 @@ states how it serves this path.
 3. The **harness** opens the turn root span, assigns the `turn_key`, and emits
    `turn.started`.
 4. The harness assembles the prompt: system prompt, the session's message
-   sequence read from the working structure, and the tool schemas.
+   sequence read from the working structure, and the tool schemas. **No model is
+   sent the schemas today**: the seated system prompt names the agent's tools
+   (the operator's ruling of 2026-12-25), and sending them from the harness is a
+   later act (`weaver-harness-Spec` section 5).
 5. The harness issues a decode request to the **SPU** over the decode socket.
    The request carries `turn_key` and `session_key`, so the SPU can parent its
    own spans to this turn.

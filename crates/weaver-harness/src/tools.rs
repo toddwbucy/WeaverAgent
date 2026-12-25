@@ -50,43 +50,11 @@
 use weaver_traits::ToolResultBlock;
 use weaver_types::ToolOutcome;
 
-/// **The shell's name**, read from the floor (`weaver_types::SHELL_TOOL`, the
-/// operator's ruling of 2026-10-16 on #29).
-pub(crate) const SHELL_TOOL: &str = weaver_types::SHELL_TOOL;
-
-/// **The runner's two names**, read from the floor beside the shell's
-/// (`weaver-gate-runner-contract` section 2).
-pub(crate) const RUN_PYTHON_TOOL: &str = weaver_types::RUN_PYTHON_TOOL;
-pub(crate) const WRITE_FILE_TOOL: &str = weaver_types::WRITE_FILE_TOOL;
-
-/// **The most code or content a runner's schema asks for, whatever larger
-/// bound is declared**, in bytes (`weaver-harness-Spec` section 5): what one
-/// message of `MAX_ENVELOPE_BYTES` carries of text that needs no escaping,
-/// beside its envelope, the longest path and some spacing in the arguments.
-/// Escaped text costs more, which the schemas say.
-const MESSAGE_TEXT_BYTES: u64 = 60_000;
-
-/// **The limits on `write_file`'s path** (`weaver-gate-runner-contract`
-/// section 2.2): the most names, the most bytes of one, and the most bytes in
-/// all. The runner enforces its own constants and no crate links it, so a test
-/// reads them from its source and holds these to them.
-const PATH_NAMES: usize = 16;
-const PATH_NAME_BYTES: usize = 255;
-const PATH_BYTES: usize = 1_024;
-
-/// What a granted tool's calls are held to, as the harness states it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct Terms {
-    /// The clock its calls are sent with, in milliseconds.
-    clock_ms: u64,
-    /// The most code or content its schema asks for, in bytes: the declared
-    /// bound, or [`MESSAGE_TEXT_BYTES`] where that is lower. The shell
-    /// declares no bound, and its schema states none.
-    text_bytes: u64,
-    /// The most bytes of one answer the model is given, the grant's
-    /// `answer_bytes`: the gate cuts to it and its schema states it.
-    answer_bytes: u64,
-}
+/// **The granted tools, their clocks and their schemas are the floor's**
+/// (`weaver-types-Spec` section 2.2, the operator's ruling of 2026-12-25):
+/// admin prints the same text from the same value, so this crate writes none
+/// of its own.
+pub(crate) use weaver_types::GrantedTools;
 
 /// **The least clock a call is sent with**, in milliseconds
 /// (`weaver-harness-Spec` section 6): a call asked with less than this left of
@@ -108,224 +76,36 @@ pub(crate) enum ClockOf {
     Turn,
 }
 
-/// **The tools a run's enter granted, each with its clock and its bound, and
-/// the tool time each turn has** (`weaver-harness-Spec` sections 5 and 6, the
-/// operator's approvals of 2026-12-24 and 2026-12-25): the one value a call's
-/// election, the clock it is sent with and its schema are all read from, so no
-/// two of them can disagree. A tool the enter did not grant holds no clock,
-/// and a call naming it closes `Refused` in this crate. The default holds no
-/// tool: a diagnostic or `Seeding` run, and a gate whose raise refused.
-///
-/// **The clocks are the interim rule** until `state-management-spec-05`'s
-/// TOOL-CLOCK lands the declaration's per-tool clocks: the shell's is
-/// [`crate::engine::TOOL_CALL_CLOCK_MS`]; `run_python`'s is the declared
-/// maximum the runner's grant carries; and `write_file`'s is the shell's
-/// clock, or the declared maximum where that is lower, a write being short
-/// and its cancel never sent (`weaver-gate-runner-contract` section 5).
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub(crate) struct GrantedTools {
-    shell: Option<Terms>,
-    run_python: Option<Terms>,
-    write_file: Option<Terms>,
-    /// The most seconds one turn's calls may take together, the enter's
-    /// `turn_tool_seconds`.
+/// **The clock a call is sent on, and whose bound it is**, for a tool
+/// whose own clock is `own_ms` in a turn of `turn_seconds` of tool time whose
+/// calls have taken `spent`
+/// (`weaver-harness-Spec` section 6): the lesser of its own and what is
+/// left of the turn's. With less than [`LEAST_CALL_MS`] left there is
+/// none, and the words are the refusal's.
+pub(crate) fn within_the_turn(
     turn_seconds: u64,
-}
-
-impl GrantedTools {
-    /// What the enter's two grants elect: the shell where its grant is
-    /// present, and each runner tool the runner's grant names in `tools`,
-    /// under the turn's `turn_seconds` of tool time.
-    pub(crate) fn granted_by(
-        shell: Option<&weaver_types::ShellGrant>,
-        runner: Option<&weaver_types::RunnerGrant>,
-        turn_seconds: u64,
-    ) -> GrantedTools {
-        let shell_clock = crate::engine::TOOL_CALL_CLOCK_MS;
-        let granted = |tool: &str| runner.filter(|grant| grant.grants(tool));
-        // At most 3600 s, the grant's parse having judged it.
-        let maximum = |grant: &weaver_types::RunnerGrant| grant.clock_max_seconds * 1000;
-        GrantedTools {
-            shell: shell.map(|grant| Terms {
-                clock_ms: shell_clock,
-                text_bytes: MESSAGE_TEXT_BYTES,
-                answer_bytes: grant.answer_bytes,
-            }),
-            run_python: granted(RUN_PYTHON_TOOL).map(|grant| Terms {
-                clock_ms: maximum(grant),
-                text_bytes: grant.code_bytes.min(MESSAGE_TEXT_BYTES),
-                answer_bytes: grant.answer_bytes,
-            }),
-            write_file: granted(WRITE_FILE_TOOL).map(|grant| Terms {
-                clock_ms: maximum(grant).min(shell_clock),
-                text_bytes: grant.file_bytes.min(MESSAGE_TEXT_BYTES),
-                answer_bytes: grant.answer_bytes,
-            }),
+    own_ms: u64,
+    spent: std::time::Duration,
+) -> Result<(u64, ClockOf), String> {
+    let turn = std::time::Duration::from_secs(turn_seconds);
+    // Rounded down, so no call is sent past the turn's time.
+    let left = turn.saturating_sub(spent).as_millis();
+    // At most 3600 s, the enter's parse having judged it.
+    let left = u64::try_from(left).unwrap_or(u64::MAX);
+    if left < LEAST_CALL_MS {
+        return Err(format!(
+            "this turn's tool time is used up: a turn's tool calls may take {} seconds \
+             together, and less than {} second is left - nothing ran. No further tool call \
+             runs in this turn. Answer with what you have",
             turn_seconds,
-        }
+            LEAST_CALL_MS / 1_000
+        ));
     }
-
-    /// The registered tools in their one order, each with its terms where
-    /// the enter granted it.
-    fn each(&self) -> [(&'static str, Option<Terms>); 3] {
-        [
-            (SHELL_TOOL, self.shell),
-            (RUN_PYTHON_TOOL, self.run_python),
-            (WRITE_FILE_TOOL, self.write_file),
-        ]
-    }
-
-    /// The own clock of a call naming `name`, in milliseconds, and `None` for
-    /// a name the enter did not grant: the election and the clock are one
-    /// reading.
-    pub(crate) fn clock_ms(&self, name: &str) -> Option<u64> {
-        self.each()
-            .into_iter()
-            .find(|(tool, _)| *tool == name)
-            .and_then(|(_, terms)| terms)
-            .map(|terms| terms.clock_ms)
-    }
-
-    /// **The clock a call is sent on, and whose bound it is**, for a tool
-    /// whose own clock is `own_ms` in a turn whose calls have taken `spent`
-    /// (`weaver-harness-Spec` section 6): the lesser of its own and what is
-    /// left of the turn's. With less than [`LEAST_CALL_MS`] left there is
-    /// none, and the words are the refusal's.
-    pub(crate) fn within_the_turn(
-        &self,
-        own_ms: u64,
-        spent: std::time::Duration,
-    ) -> Result<(u64, ClockOf), String> {
-        let turn = std::time::Duration::from_secs(self.turn_seconds);
-        // Rounded down, so no call is sent past the turn's time.
-        let left = turn.saturating_sub(spent).as_millis();
-        // At most 3600 s, the enter's parse having judged it.
-        let left = u64::try_from(left).unwrap_or(u64::MAX);
-        if left < LEAST_CALL_MS {
-            return Err(format!(
-                "this turn's tool time is used up: a turn's tool calls may take {} seconds \
-                 together, and less than {} second is left - nothing ran. No further tool call \
-                 runs in this turn. Answer with what you have",
-                self.turn_seconds,
-                LEAST_CALL_MS / 1_000
-            ));
-        }
-        Ok(if left < own_ms {
-            (left, ClockOf::Turn)
-        } else {
-            (own_ms, ClockOf::Call)
-        })
-    }
-
-    /// The granted tools' names, for the refusal that tells the model what it
-    /// may call.
-    pub(crate) fn elected(&self) -> Vec<&'static str> {
-        self.each()
-            .into_iter()
-            .filter_map(|(tool, terms)| terms.map(|_| tool))
-            .collect()
-    }
-
-    /// **One schema per granted tool, this crate's own text**
-    /// (`weaver-harness-Spec` section 5), each stating the clock its calls
-    /// are sent with, the turn's tool time, the most of an answer the model
-    /// is given and, for the runner's two, the most text a call may carry, in
-    /// the registered tools' order. Rendered from the terms and the turn's
-    /// time alone, so the same grants render the same bytes.
-    pub(crate) fn schemas(&self) -> Vec<String> {
-        self.each()
-            .into_iter()
-            .filter_map(|(tool, terms)| terms.map(|terms| schema(tool, terms, self.turn_seconds)))
-            .collect()
-    }
-}
-
-/// The schema of one registered tool on its terms, in a run whose turns have
-/// `turn_seconds` of tool time. It names no other tool, which the run may not
-/// elect.
-fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
-    // The clock's one sentence. No call outlasts the turn's time, so a longer
-    // clock of its own is stated as the turn's.
-    let killed = format!(
-        "The call is killed after {} seconds, or sooner where the {turn_seconds} seconds that \
-         one turn's tool calls may take together run out first.",
-        (terms.clock_ms / 1000).min(turn_seconds)
-    );
-    let text_bytes = terms.text_bytes;
-    let answer_bytes = terms.answer_bytes;
-    let string =
-        |description: &str| serde_json::json!({"type": "string", "description": description});
-    // What one message costs, true of the text as escaped twice
-    // (`weaver-harness-gate-contract` section 2).
-    let message = format!(
-        "must also fit one message of {} bytes, where a tab or a line end counts as 3 bytes and \
-         a double quote or a backslash as 4",
-        weaver_types::MAX_ENVELOPE_BYTES
-    );
-    let (description, properties, required) = match tool {
-        // A POSIX `sh` command line, busybox's ash, over the build's listed
-        // commands, run in the agent's home (#29).
-        SHELL_TOOL => (
-            format!(
-                "Run one POSIX sh command line (busybox ash: no bash arrays, no [[ ]]) in this \
-                 agent's home, over the commands its build lists. The answer is the command's \
-                 standard output and error, with a nonzero exit status appended, in at most \
-                 {answer_bytes} bytes: a longer one keeps the start of standard output and the \
-                 end of standard error, and says on a line of its own what was cut. {killed} \
-                 There is no network."
-            ),
-            serde_json::json!({"command": string("The command line, run as sh -c")}),
-            serde_json::json!(["command"]),
-        ),
-        // The runner's program (`weaver-gate-runner-contract` sections 2.1,
-        // 3, 6 and 9).
-        RUN_PYTHON_TOOL => (
-            format!(
-                "Run one Python program with CPython 3.10 and the libraries pinned for this \
-                 agent. The answer is a JSON object: the exit status, or the signal that \
-                 ended the program, standard output and standard error, and stdout_dropped \
-                 and stderr_dropped, which count the bytes of each left out of a long \
-                 answer. The answer is at most {answer_bytes} bytes: a longer one keeps the \
-                 start of standard output and the end of standard error. The program starts \
-                 in the working folder, which keeps its files between calls. That folder is \
-                 not on sys.path: add it before importing a module from it. There is no network, and no program but the Python \
-                 interpreter can be started. {killed} \
-                 Keep the code to at most {text_bytes} bytes of UTF-8. The whole call \
-                 {message}."
-            ),
-            serde_json::json!({"code": string("The program's source text")}),
-            serde_json::json!(["code"]),
-        ),
-        // The runner's write (`weaver-gate-runner-contract` section 2.2,
-        // `weaver-gate-Spec` section 8.2).
-        _ => (
-            format!(
-                "Write one UTF-8 text file in the working folder, where this agent's Python \
-                 programs start, replacing the whole file. The path is relative to that \
-                 folder and at most {PATH_BYTES} bytes: 1 to {PATH_NAMES} names joined by /, \
-                 each of 1 to {PATH_NAME_BYTES} ASCII letters, digits, '.', '_' and '-', and \
-                 none of them '.' or '..'. The answer is a JSON object naming the path, its \
-                 byte count and its sha256, in at most {answer_bytes} bytes. {killed} Keep \
-                 the content to at most {text_bytes} bytes of UTF-8. The whole call, path \
-                 and content together, {message}."
-            ),
-            serde_json::json!({
-                "path": string("The file's path, relative to the working folder"),
-                "content": string("The file's whole text"),
-            }),
-            serde_json::json!(["path", "content"]),
-        ),
-    };
-    serde_json::json!({
-        "name": tool,
-        "description": description,
-        "parameters": {
-            "type": "object",
-            "properties": properties,
-            "required": required,
-        }
+    Ok(if left < own_ms {
+        (left, ClockOf::Turn)
+    } else {
+        (own_ms, ClockOf::Call)
     })
-    .to_string()
 }
 
 /// How many execution rounds one turn may run before the harness stops
@@ -466,4 +246,4 @@ pub(crate) fn outcome_content(outcome: &ToolOutcome, clock: ClockOf) -> String {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

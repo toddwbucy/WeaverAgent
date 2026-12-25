@@ -67,7 +67,7 @@
 //!         LifecycleAnswer::GateReady => "gate_ready",
 //!         LifecycleAnswer::GateStopped => "gate_stopped",
 //!         LifecycleAnswer::GateQuiesced => "gate_quiesced",
-//!         LifecycleAnswer::Validated => "validated",
+//!         LifecycleAnswer::Validated { .. } => "validated",
 //!         LifecycleAnswer::InTransition { .. } => "in_transition",
 //!         LifecycleAnswer::State { .. } => "state",
 //!         LifecycleAnswer::LoopInstalled { .. } => "loop_installed",
@@ -144,6 +144,7 @@ pub mod conversation;
 mod identity;
 pub mod laid_loop;
 pub mod state_flow;
+mod tool_text;
 mod wire;
 pub mod write_grammar;
 
@@ -180,6 +181,7 @@ pub use config::{
 pub use identity::{
     AccessRule, Cause, GROUP_ROUTES_BOUND, PeerIdentity, authorized, dialer_groups,
 };
+pub use tool_text::{GrantedTools, SHELL_CLOCK_MS};
 pub use wire::absent_or_null;
 pub use wire::{
     AgentName, AgentState, Branch, CallGrammar, Candidate, Composer, ContextOpened, ConversationAt,

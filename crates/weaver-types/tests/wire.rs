@@ -1553,6 +1553,38 @@ fn in_transition_carries_its_constituents_only_where_filled() {
     );
 }
 
+/// **`Validated` carries the tools' text only where a tool is elected**
+/// (`weaver-types-Spec` section 4.2, the operator's ruling of 2026-12-25):
+/// without one it is the unit answer's bytes, which an older reader compares
+/// whole, and the text's line feeds and quotes survive the one-line answer.
+///
+/// Perturbations: drop the member's `skip_serializing_if`, and the first
+/// answer gains a null; drop its `default`, and the unit answer no longer
+/// reads.
+#[test]
+fn validated_carries_the_tools_text_only_where_there_is_one() {
+    let bare = LifecycleAnswer::Validated { tool_text: None };
+    let wire = serde_json::to_string(&bare).expect("renders");
+    assert_eq!(wire, r#"{"kind":"validated"}"#);
+    assert_eq!(
+        serde_json::from_str::<LifecycleAnswer>(&wire).expect("reads"),
+        bare
+    );
+    let text = "{\"name\":\"sh\"}\n{\"name\":\"run_python\"}";
+    let told = LifecycleAnswer::Validated {
+        tool_text: Some(text.into()),
+    };
+    let wire = serde_json::to_string(&told).expect("renders");
+    assert_eq!(
+        wire,
+        r#"{"kind":"validated","tool_text":"{\"name\":\"sh\"}\n{\"name\":\"run_python\"}"}"#
+    );
+    assert_eq!(
+        serde_json::from_str::<LifecycleAnswer>(&wire).expect("reads"),
+        told
+    );
+}
+
 /// **The emission's mark crosses the seam**, per `weaver-types-Spec` section
 /// 4.4 and `weaver-spu-Spec` section 6 (#493): present when the emission was
 /// not UTF-8, absent when it was, and an answer written before the member

@@ -1907,7 +1907,7 @@ use; the capture bound (contract section 4), from which this crate derives the
 answer bound; the declaration's `tool-answer-bytes`, which the cut below fits an answer
 to; and three the harness reads and this crate does not use, the declared
 clock maximum, which clocks the runner's calls, and the code and file bounds, which the
-schemas state (`weaver-harness-Spec` sections 5 and 6).
+schemas state (`weaver-types-Spec` section 2.2).
 This crate reads no admin root, so the ten reach it here or nowhere, as the shell's
 paths do.
 

@@ -236,7 +236,7 @@ request's `timeout_ms` bound); the shell's stays at 60000. The map is closed on 
 three names. Refuse unknown names, a clock for an unelected tool, a missing policy or
 an out-of-range clock as ConfigInvalid naming the key. Retry
 scheduling and attempt limits belong to the caller. Retire
-engine.rs::TOOL_CALL_CLOCK_MS, and with it the interim rule that clocks each tool until
+weaver-types' SHELL_CLOCK_MS, and with it the interim rule that clocks each tool until
 this lands (weaver-harness-Spec section 6: the shell at 30000, run_python at the
 declared maximum, write_file at the lower of the two). The turn's total, the
 declaration's `turn-tool-seconds` (weaver-types-Spec section 2), is no tool's clock and

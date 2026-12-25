@@ -533,6 +533,12 @@ left the residual-readout election, which was never sealed, able to enable reado
 against a session whose recording level licensed no home for the reductions. Both
 interactions close with the scopes that created them.
 
+**The words that tell a model of its tools are the floor's**, on the operator's ruling
+of 2026-12-25 that the seated system prompt carries them and admin prints them. Two
+crates need the same text, admin to print and the harness to assemble, and neither links
+the other. It is vocabulary and not behaviour: a rendering of the grants of this
+section, with no policy and no I/O (`weaver-types-Spec` section 2.2).
+
 ### 2.2 Peer identity, and one bounded policy carve-out
 
 The seams that admit an outside principal and the seams that cross the membrane are

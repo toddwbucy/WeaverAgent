@@ -396,8 +396,8 @@ silent, and 1024 to 61440 where it is named. A longer answer keeps the start of 
 output and the end of standard error and says how much was cut. The script does not
 write the key. To change it, add it to `agent.toml`, as `tool-answer-bytes = 32768`,
 above the first table, then validate and load again. An agent that elects no tool
-refuses it by name. The model learns of the number only where the seated system prompt
-states it.
+refuses it by name. The model learns of the number only from the seated system prompt,
+so print the tools' text and install the prompt again after you change it (section 4).
 
 **How long a turn's tools may run in all: `turn-tool-seconds`** (the operator's approval
 of 2026-12-25, `weaver-types-Spec` section 2). It is a top-level key beside
@@ -414,9 +414,10 @@ The script does not write the key, and an agent that elects no tool refuses it b
 the agent's home, with no network, confined as `weaver-gate-Spec` section 8.1 states.
 The agent's root needs `shell-binary`, which `create-agent.sh` copies from the stack
 record. An agent made before the stack named it carries none and refuses at `validate`
-until it is recreated. The model learns the tool from the system prompt, so describe it
-in `system-prompt.md` before any seeding: its name `sh`, that it is POSIX `sh` and
-not bash, the listed commands, and that it has no network.
+until it is recreated. The model learns the tool from the system prompt alone, so put
+the text admin prints for it in `system-prompt.md` before the prompt is installed
+(section 4). That text does not list the commands: name the ones the agent needs
+yourself.
 
 **An adapted agent** (the weaver-spu adapter binding amendment, ADP-1, ADP-2 and
 ADP-5). A LoRA adapter rides the base binding as its `adapter` table, declared with
@@ -504,6 +505,12 @@ event records the declaration's sha256.
 
 ## 4. Validate and prove the load
 
+**The order for a new agent** is a loop, the state schema, `validate`, the prompt, then
+the load. `create-agent.sh` lays template 1 as the schema unless told otherwise, so a
+loop is what is usually missing. `validate` refuses until the loop and the schema are
+laid, and its answer carries the text that tells the model its tools, so the prompt of
+an agent with tools comes after it.
+
 **First, a loop.** No loop ships with the stack, and `create-agent.sh` lays the agent with
 none (the operator's ruling of 2026-12-08), so `validate` and every serving load refuse
 `ConfigInvalid` naming `loop` until one is laid. Build the first loop in Weaver Web,
@@ -583,26 +590,26 @@ root may be able to move the agent's processes out of its cgroup). A scope still
 an ended run's leftovers refuses `agent_running`, and `unload` ends them. The host needs
 systemd's `busctl` at `/usr/bin/busctl`.
 
-`validate` answers `{"kind":"validated"}` or a refusal naming the field or the boundary
-piece. `verify-load.sh` validates, first unloads the agent (taking its leave save
-point where a run stands), then loads, and prints the binding's base and adapter as
-declared (`none` for a base-only agent). **It judges the load by admin's own answer**:
-the load must answer the idle state, and `show` must name the run's constituents. The
-trace is no file it could read: the record streams to the weaver-admin service, and
-Weaver Web reads it there (`weaver-admin-operator-contract` section 8.5), so no
-verifier takes the feed from Weaver Web's trace connection. It reads `show`'s
-constituents and checks each: it runs as the agent's or the member's account, and it
-sits in the agent's cgroup beneath the agent's scope,
-`weaver.slice/weaver-<name>.scope/weaver-<name>/` (the member in `constituents/`, the
-worker in `worker/run/`). It then unloads, and checks that every constituent is gone,
-the agent's cgroup is gone, and `show` reads unloaded. A load that does not answer
-`idle` is refused, and the worker's own words are in `<territory>/worker.log`, the state
-member's in `<territory>/state/state.log`. In the record Weaver Web holds, a healthy
-first load writes `load`, plus `recall` where the agent has been seeded; a load writes
-no `message.system`, the prompt being on the trace only in the `Seeding` run that
-entered it. The load event's payload names the session, the run, the store, the
-declaration's hash, the composer (`worker`), and the `stack` hashes of the installed
-members.
+`validate` answers `{"kind":"validated"}`, with `tool_text` beside the kind where the
+agent elects a tool (below), or a refusal naming the field or the boundary piece.
+`verify-load.sh` validates, first unloads the agent (taking its leave save point where a
+run stands), then loads, and prints the binding's base and adapter as declared (`none`
+for a base-only agent). **It judges the load by admin's own answer**: the load must
+answer the idle state, and `show` must name the run's constituents. The trace is no file
+it could read: the record streams to the weaver-admin service, and Weaver Web reads it
+there (`weaver-admin-operator-contract` section 8.5), so no verifier takes the feed from
+Weaver Web's trace connection. It reads `show`'s constituents and checks each: it runs
+as the agent's or the member's account, and it sits in the agent's cgroup beneath the
+agent's scope, `weaver.slice/weaver-<name>.scope/weaver-<name>/` (the member in
+`constituents/`, the worker in `worker/run/`). It then unloads, and checks that every
+constituent is gone, the agent's cgroup is gone, and `show` reads unloaded. A load that
+does not answer `idle` is refused, and the worker's own words are in
+`<territory>/worker.log`, the state member's in `<territory>/state/state.log`. In the
+record Weaver Web holds, a healthy first load writes `load`, plus `recall` where the
+agent has been seeded; a load writes no `message.system`, the prompt being on the trace
+only in the `Seeding` run that entered it. The load event's payload names the session,
+the run, the store, the declaration's hash, the composer (`worker`), and the `stack`
+hashes of the installed members.
 
 **Then it prints the agent's deployment tuple**, through `deploy/agent_tuple.py` beside
 it, before the constituents are read. The rows are those of the tuple survey of
@@ -718,6 +725,43 @@ The script is read from standard input, so `weaver-gatecon` needs no passage to 
 checkout. It reads the agent's root under `/etc/weaver/admin`, dials the gate's socket
 `<coordination-root>/weaver.run/<name>/gate/gate.sock` by the gate group, and prints the
 model's answer.
+
+**Tell the model its tools, before the prompt is installed** (`weaver-admin-Spec`
+section 3, the operator's ruling of 2026-12-25). An agent with no tool skips this. The
+seated system prompt is the only place the model reads of its tools, and nothing puts
+them there but you. `validate` prints their exact text, with this agent's own numbers,
+as `tool_text`: one line of JSON for each tool. This adds it to the end of the draft
+after a blank line, byte for byte:
+
+```sh
+N=<name>; ADMIN=$(realpath -e -- <prefix>/bin/weaver-admin)
+T=$(cat /etc/weaver/admin/$N/territory)
+sudo "$ADMIN" validate $N \
+| python3 -c 'import json, sys; sys.stdout.write("\n\n" + json.load(sys.stdin)["tool_text"])' \
+| sudo tee -a -- "$T/system-prompt.md" >/dev/null
+```
+
+Where `validate` refuses, or the agent elects no tool, the middle line stops with a
+Python error and the draft is as it was. Then read the draft whole and edit it with
+`sudoedit`: say above the text that these are the agent's tools. The text says what each
+tool takes and does. It does not say how the model must write a call, and a model whose
+own template puts its tools between marks needs those marks and that instruction around
+the text, in your words.
+
+**Do it again when the text changes**: after an edit to `[runner]`, `tool-answer-bytes`
+or `turn-tool-seconds`, and after a new stack is installed. Remove the old lines from
+the draft, run the three lines again, and install the prompt again, which replaces all
+of state (below). Nothing compares the two for you. This prints `True` where the
+installed prompt holds the text `validate` prints now:
+
+```sh
+python3 -c 'import json, sys; v, p = sys.argv[1:]; print(json.loads(v)["tool_text"] in p)' \
+  "$(sudo "$ADMIN" validate $N)" "$(sudo "$ADMIN" read-prompt $N)"
+```
+
+All three tools take under 3 KB of the prompt's 32768 bytes. Where the install refuses
+`prompt_refused` naming `frame`, the draft is too long as it counts bytes (below):
+shorten your own words and leave the tools' lines whole.
 
 **Install the prompt through admin, with the agent unloaded** (`weaver-admin-Spec` section
 4, the operator's rulings of 2026-12-02 and 2026-12-11). `install-state` reads the prompt on standard input in

@@ -171,18 +171,22 @@ diagnostic one, on the operator's ruling of 2026-10-06 that the system prompt is
 (#1), per `weaver-harness-Spec` section 6.1,
 then the session's
 message sequence read from the working structure, then the tool schemas, in that order,
-always. What moved on the framing ruling of 2026-08-02, ratified with the token
-workflow's act, is the per-model half: the family template's application, the phrasing
-layer that reliably elicits a tool call from one decoder and not another, seats in the
-SPU's family library per `weaver-spu-PRD` sections 13.4 and 14, because family knowledge
-lives in one home and the harness links nothing of any model's. The harness sends
-canonical messages, the family library renders, and the rendered reality returns on the
-report path, template identity, token identifiers, and block partition, so the harness
-authors what the model saw without having rendered it. No model is a build or run
-dependency of this crate, now stronger than a discipline: the per-model knowledge lives
-across a seam entirely. The deterministic assembly floor stands alone, always. Under a
-restoring load the store answers from a save point and the prefix is the identity alone,
-on the operator's rulings of 2026-10-02 on #58, which retire the record restore of issue
+always. **The schemas stop at the assembled prompt today**: no generation carries them,
+and a model learns its tools from the seated system prompt, which holds the text admin
+prints (the operator's ruling of 2026-12-25, `weaver-types-Spec` section 2.2). Sending
+them from the harness is a later act. What moved on the framing ruling of 2026-08-02,
+ratified with the token workflow's act, is the per-model half: the family template's
+application, the phrasing layer that reliably elicits a tool call from one decoder and
+not another, seats in the SPU's family library per `weaver-spu-PRD` sections 13.4 and
+14, because family knowledge lives in one home and the harness links nothing of any
+model's. The harness sends canonical messages, the family library renders, and the
+rendered reality returns on the report path, template identity, token identifiers, and
+block partition, so the harness authors what the model saw without having rendered it.
+No model is a build or run dependency of this crate, now stronger than a discipline: the
+per-model knowledge lives across a seam entirely. The deterministic assembly floor
+stands alone, always. Under a restoring load the store answers from a save point and the
+prefix is the identity alone, on the operator's rulings of 2026-10-02 on #58, which
+retire the record restore of issue
 #432: the restored state reaches the model the way any held state does, through the
 context the loop composes each turn.
 
