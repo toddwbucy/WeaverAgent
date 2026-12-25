@@ -685,10 +685,13 @@ starts the weaver-admin service again, which the management link asks, so the wa
 at the service's two units as after the pairing, in the run that made the agent. It does
 not start admin-con's instance again, and neither stops it nor waits for it: a link
 stopped ends the model's move, which Confirm started minutes before. In every run that
-comes to this part it says: "Setup leaves the management link as it is, so the model's
-move that Confirm started goes on." "The agent's grants show in Weaver Web at the link's
-next hello, or when you press "Read the grants again" there." "Weaver Web refuses that
-press while the model moves, so press it once the move is done."
+comes to this part, where the link's service runs, it says: "Setup leaves the management
+link as it is, so the model's move that Confirm started goes on." "The agent's grants
+show in Weaver Web at the link's next hello, or when you press "Read the grants again"
+there." "Weaver Web refuses that press while the model moves, so press it once the move
+is done." Where the service does not run by then, no model moves, and the walk says so
+instead, with "Type weaver-setup again once this run has ended, and setup starts it." It
+starts nothing itself, and exits as it would have.
 
 What that leaves to wait for, as WeaverWeb's text and source have it at `63354bf5`
 (`weaver-web-Spec` section 7.2, `src/link/admin_con.rs`, `src/link/listener.rs`):
