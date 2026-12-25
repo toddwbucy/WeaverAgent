@@ -1,4 +1,4 @@
-# Redeploy log: thinkpad, 2026-09-30
+# Redeploy log: the development laptop, 2026-09-30
 
 The run log `deploy/REDEPLOY.md` section 5 asks for, kept as the work went. Times are
 local (CDT). The runbook and the scripts `decommission.sh`, `bootstrap-stack.sh` and
@@ -8,13 +8,13 @@ into the script, not around it.
 
 ## 0. Box facts, measured 14:30
 
-    host        thinkpad, Linux 7.2.8-1-cachyos
+    host        the development laptop, Linux 7.2.8-1-cachyos
     card        NVIDIA RTX PRO 5000 Blackwell Generation Laptop GPU, driver 615.71.09, 24463 MiB
     nvcc        cuda_13.4.r13.4 (pacman cuda 13.4.2-1), cccl 3.3.4-1 (inside the 3.1.4-3.3.4 window)
     g++         16.2.1; there is no /usr/bin/g++-15, which update-stack.sh names as NVCC_CCBIN's default
     postgresql  18.6-1.1, active; the operator has no role of its own
     toolchain   nightly-2026-02-13 via rust-toolchain.toml
-    bulk store  192.168.0.203:/bulk-store on /mnt/bulk-store, 9.5T free
+    bulk store  mounted over NFS, 9.5T free
     sudo        password required; nothing privileged runs from the session unattended
 
 ## 0. What stood, discovered 14:30
@@ -59,7 +59,7 @@ Agents:
             the safetensors artifact through the python SPU on the stageb root; 17 K trace.
 
     accounts   weaver-acorn 954, weaver-karl 952, weaver-m1 951, weaver-m1-state 950, weaver-karl2 949
-    operator   todd is in groups weaver-m1 and weaver-karl (create-agent.sh's usermod), video, wheel
+    operator   in groups weaver-m1 and weaver-karl (create-agent.sh's usermod), video, wheel
 
 Record and log:
 
@@ -110,7 +110,7 @@ so the installed 8B is not a copy of it. Models are kept in place through the pu
        `/opt/cuda/bin` when root's PATH lacks it, and a partial run's files cleared before writing.
 
 14:58  `--archive`, second run, completed and verified: 15 files, 3.2 G on the bulk store at
-       `/mnt/bulk-store/dev-archive-20260930-thinkpad`. The per-tarball size the script printed read 512 for
+       `store/dev-archive-20260930-thinkpad`. The per-tarball size the script printed read 512 for
        most of them, NFS reporting unallocated blocks; the script now prints the apparent size. Checked
        after the purge, as the operator: SHA256SUMS verifies, every tarball lists, and inside are
        karl's 3,839,610,101-byte trace, m1's and karl2's traces, acorn's under /var/lib/weaver, the five
@@ -159,7 +159,7 @@ so the installed 8B is not a copy of it. Models are kept in place through the pu
        at `nogit-eda642e70b70` (worker 2ffff352, weaver-admin 25af2f38, weaver-spu 7e06b10f, weaver-state
        f18db5f5, weaver-gate 11af5d12, pyworker baad4c6b), 15 library files and links, weaver.conf written,
        ldconfig run, weaver-spu resolving five engine objects from /opt/weaver/lib. Admin config written with
-       an empty allow-list; /var/log/weaver root 0750; ~/.weaveragents todd 0755.
+       an empty allow-list; /var/log/weaver root 0750; ~/.weaveragents the operator's, 0755.
 
 ## 4. Agents
 
@@ -174,7 +174,7 @@ so the installed 8B is not a copy of it. Models are kept in place through the pu
 15:20  `create-agent.sh m1 ... --engine postgres --apply`: accounts weaver-m1 (952) and weaver-m1-state (951),
        territory, role and database, both auth lines, declaration `m1.toml` (session m1-001), allow-list.
        Both gates verified: the member reaches the database as weaver_m1, the agent's uid is refused.
-15:21  karl by hand: account weaver-karl, home 2750, territory `~/.weaveragents/karl` root:todd 2750,
+15:21  karl by hand: account weaver-karl, home 2750, territory `~/.weaveragents/karl` root:<operator> 2750,
        `karl.toml` installed root 0644, allow-list appended.
 15:09Z `verify-load.sh m1`: validated; load answered idle; 3 events landed (load, recall, message.system).
        Load event: run 2026-09-30T20:09:03.281Z-m1-0ec0dc64d96566ec, state_member true, store postgres
@@ -212,16 +212,16 @@ so the installed 8B is not a copy of it. Models are kept in place through the pu
        **A hazard seen on the way**: the stale session carries the old login's gids 950 and 952, and the
        purge freed those numbers, so the new `weaver-m1-state` and `weaver-m1` groups were issued them.
        A session from before the purge now reads as a member of both without ever joining. Harmless
-       here, the state room being 0700 under the member's uid, but a redeploy on olympus should be
+       here, the state room being 0700 under the member's uid, but a redeploy on the hypervisor should be
        followed by a logout before anything reads group membership as a fact.
 
 ## Where it stands, 15:25
 
-The thinkpad runs the stack built from WeaverAgents at the suite split, `nogit-eda642e70b70`, with
+The development laptop runs the stack built from WeaverAgents at the suite split, `nogit-eda642e70b70`, with
 karl and m1 declared, validated and proven to load. Neither is loaded now. The old stack is whole in
-`/mnt/bulk-store/dev-archive-20260930-thinkpad`.
+`store/dev-archive-20260930-thinkpad`.
 
-Owed, for the operator to rule on before olympus:
+Owed, for the operator to rule on before the hypervisor:
 
 - `create-agent.sh` has no `--engine none` path, so a storeless agent is the one hand-made step of
   the runbook. Its header refuses that engine on stated grounds; extending it is a change to the

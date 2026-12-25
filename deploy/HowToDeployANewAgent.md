@@ -5,7 +5,7 @@ authoritative as it remains functional, never above a Spec or a live run, and it
 moving target until the repository is locked down (the operator's word of 2026-10-15).
 
 One agent, on a box that already runs the stack. First written 2026-09-30 from the
-thinkpad redeploy, and rewritten for the start step of #50, which took the agent out of
+development laptop redeploy, and rewritten for the start step of #50, which took the agent out of
 systemd on the operator's ruling of 2026-10-03: admin stands the agent itself, holds its
 run by a run lock, and stands its state member beside it. The run that proved this
 layout is logged under `docs/project/`. Standing the stack itself up is `REDEPLOY.md`,
@@ -552,8 +552,10 @@ per agent moved. Where `default.py` already stands beside it, the update refuses
 the agent and leaves both: remove the one that should not stay, as root, and run the
 update again. Where `loop/` is a symlink or not a folder, it refuses naming the agent
 too, and a rollback puts back every move the update may have made. The loop library's
-`loop-runner/library/context-keeping.py` is one wire file to start from. Seeding the
-prompt (below) needs no loop.
+`loop-runner/library/context-keeping.py` is one wire file to start from, and
+`loop-runner/library/bare.py`, the bare loop (`Loops/bare-loop.md`), another: every turn
+from the identity prefix, or an empty context where nothing is seated, one decode, for a
+baseline. Seeding the prompt (below) needs no loop.
 
 **Then, the model's check** (`weaver-admin-Spec` section 4, the model's check at
 pairing). With the agent down, `check-model` reads the declared base as root beneath the
@@ -1076,12 +1078,14 @@ account's uid as its project: `sudo lsattr -pd <agent-directory>/<name>` prints 
 folder carries project 0, the script set no cap, and a limit on that number is
 another's. Never take the project from `lsattr` on the home, which the agent can
 change.
-Where the agent was made with `--runner`, remove the runner's limits too, while its
-account stands: admin's start step sets them
-at every load on the project of the runner account's uid, so `id -u
-weaver-<name>-runner` names the project and `sudo setquota -P <uid> 0 0 0 0 <mount
-point>` sets its limits to none, on the drive of the agent's folder. Never take the
-project from `lsattr` on `<territory>/runner`, which the runner's uid owns.
+Where the agent was made with `--runner` and `<territory>/runner` stands, remove the
+runner's limits too, while its account stands. Without that folder leave them: the
+script lays it only after it has found the project free, so a limit on the number is
+then another's. Admin's start step sets the runner's at every load on the project of
+the runner account's uid, so `id -u weaver-<name>-runner` names the project and
+`sudo setquota -P <uid> 0 0 0 0 <mount point>` sets its limits to none, on the drive of
+the agent's folder. Never take the project from `lsattr` on `<territory>/runner`, which
+the runner's uid owns.
 Then `userdel -r` the agent's account, which removes its home in the agent's folder, and
 `userdel` the member's and, where they stand, the runner's, the relay's and the
 per-agent connector's,

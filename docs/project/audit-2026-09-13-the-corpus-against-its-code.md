@@ -126,7 +126,7 @@ firmly as in an interface". **The pin does not only contradict a count. It
 contradicts the reasoning printed in the same file, under the header carrying
 it.** `crates/weaver-trace/src/failure.rs` is the same shape: the header says
 five cases, the enum has four, and the "a sixth case reaches every caller" line
-sits directly above the four. Sharpened by the olympus seat, 2026-09-14.
+sits directly above the four. Sharpened by the hypervisor seat, 2026-09-14.
 
 ### Two graph facts no reading could reach
 
@@ -231,7 +231,7 @@ files exist that the listing never names - `failure.rs`, `record.rs`,
 carrying 118 lines and its own `conforms:` header. So the count is wrong because
 four files were never listed and one placement has been filled without the
 listing moving. **`act-13` is rewritten to that before anyone works it**, per the
-olympus seat's review of 2026-09-14.
+hypervisor seat's review of 2026-09-14.
 
 **That anything compiles or passes.** No `cargo build`, test, clippy or fmt was
 run. No perturbation was verified to fail on removal. The five weaver-spu
@@ -242,7 +242,7 @@ where the queries pointed. `weaver-internal`, most contracts, `weaver-admin`'s
 code, `weaver-gate`'s code and `weaver-diagnostic`'s Spec were barely touched.
 **Silence here is absence of a query, not absence of a defect.**
 
-**Two concrete instances of that, found by the olympus seat and not by this
+**Two concrete instances of that, found by the hypervisor seat and not by this
 audit.** Both are worth naming because each shows a different reason the method
 could not reach them.
 

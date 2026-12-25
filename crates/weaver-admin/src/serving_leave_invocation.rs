@@ -2,6 +2,7 @@
 //! A graceful unload may be joined without taking over its publisher. Workerless
 //! runs end without recovering room images or inventing a Left.
 use super::{Capture, FailureCause, Observed, Progress};
+use crate::channel::ReceivedCapture;
 use crate::save_points::serving::repository::Repository;
 use crate::{ServiceConfig, UnloadBounds, agent_cgroup, conclusion, inventory, save_points, start};
 use std::os::fd::AsFd;
@@ -251,7 +252,7 @@ fn run_mode(
         }
         // No Left: there is no clean conclusion and no marker write. The
         // actual failed run still ends under the same invocation lock.
-        let cleanup = end_run(config, bounds, &leave.observed.facts.run, verb, false)
+        let cleanup = end_run(config, bounds, &leave.observed.facts.run, verb, None)
             .err()
             .map(Box::new);
         return Err(Failure {
@@ -363,29 +364,38 @@ fn conclude_workerless(config: &ServiceConfig, verb: &'static str) -> Result<Con
     })
 }
 
-/// The run's end after its leave, `left` where the run answered `Left`, so
-/// an `unload` signals the runner first (admin Spec 6.1, the runner's
-/// signal) and a run that answered none takes the kill alone.
+/// The run's end after its leave, `left` the kind the leave ended in where
+/// the run answered `Left`, so an `unload` that ended graceful signals the
+/// runner first (admin Spec 6.1, the runner's signal) and a run that answered
+/// none takes the kill alone.
 fn end_run(
     config: &ServiceConfig,
     bounds: UnloadBounds,
     run: &RunId,
     verb: &'static str,
-    left: bool,
+    left: Option<crate::LeaveDirected>,
 ) -> Result<(), LifecycleRefusal> {
     crate::end_after_left(&config.run_directory(), bounds)?;
     let concluding = agent_cgroup::Concluding::Run(&run.0);
-    if left {
-        crate::end_agent_cgroup_after_left(config, verb, directed_of(verb), concluding)
+    if let Some(ended) = left {
+        crate::end_agent_cgroup_after_left(config, verb, ended, concluding)
     } else {
         crate::end_agent_cgroup(config, verb, concluding)
     }
 }
 
-/// The leave this invocation directed, by the verb [`crate::verb_of`] named
-/// from its `forced`: the serving path names each leave by its own verb.
-fn directed_of(verb: &str) -> crate::LeaveDirected {
-    crate::LeaveDirected::of_unload(verb != "unload")
+/// **The kind the leave ended in, as its validated `Left` says it** (I2),
+/// and not the kind it was directed: an initially graceful leave can turn
+/// forced. Read from anything but a graceful `Left`, it is forced, so no
+/// signal goes where no graceful end was answered.
+fn ended_as(received: &[ReceivedCapture]) -> crate::LeaveDirected {
+    crate::LeaveDirected::of_unload(!matches!(
+        received.last().map(|received| &received.envelope.payload),
+        Some(CapturePayload::Answer(CaptureAnswer::Left {
+            forced: false,
+            ..
+        }))
+    ))
 }
 
 fn conclude(
@@ -406,7 +416,7 @@ fn conclude(
         crate::end_agent_cgroup_after_left(
             config,
             leave.verb(),
-            directed_of(leave.verb()),
+            ended_as(&leave.received),
             agent_cgroup::Concluding::Run(&run.0),
         )
         .map_err(Fault::Admission)?;
@@ -425,7 +435,8 @@ fn conclude(
     } else {
         Ok(())
     };
-    let ended = end_run(config, bounds, &run, leave.verb(), true);
+    let left = Some(ended_as(&leave.received));
+    let ended = end_run(config, bounds, &run, leave.verb(), left);
     if let Err(cause) = publication {
         *cleanup = ended.err().map(Box::new);
         return Err(cause);

@@ -64,8 +64,12 @@ fn child_steps(steps: Steps) -> std::io::Result<()> {
     if let Err(error) = crate::cgroup::move_self(steps.request) {
         return fail(CGROUP_BYTE, error);
     }
-    // 3. Its session.
+    // 3. Its session, and no signal blocked: the runner's thread holds
+    //    `SIGTERM` blocked, and a blocked signal crosses the exec.
     if let Err(errno) = nix::unistd::setsid() {
+        return fail(LAYER_BYTE, errno.into());
+    }
+    if let Err(errno) = nix::sys::signal::SigSet::empty().thread_set_mask() {
         return fail(LAYER_BYTE, errno.into());
     }
     // 4. Its standing at a shortage is the runner's, inherited.

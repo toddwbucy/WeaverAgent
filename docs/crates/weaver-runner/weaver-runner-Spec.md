@@ -84,13 +84,13 @@ exits 2 (section 4):
 | `--interpreter` | the pinned interpreter's file | exactly `<prefix>/lib/weaver-runner-python/bin/python3.10` (section 3) |
 | `--agent-uid` | the uid the runner admits | a decimal uid other than 0 and the runner's own |
 
-Each flag appears exactly once, as `--flag value` in two arguments, and its value is
-decimal ASCII with no sign, no leading zero and no space. A missing, repeated or
-unknown flag, a value out of its range, or a stray argument is a fault. The ranges are
-`weaver-types-Spec` section 2's, so a vector admin rendered from a valid declaration
-always parses. The derived bounds are computed here, never passed: the request line,
-six times the code bound or four thirds of the file bound, whichever is larger, and 64
-KiB (contract section 4).
+Each flag appears exactly once, as `--flag value` in two arguments. Every value but
+`--interpreter`'s, which is the one path the table names, is decimal ASCII with no sign,
+no leading zero and no space. A missing, repeated or unknown flag, a value out of its
+range, or a stray argument is a fault. The ranges are `weaver-types-Spec` section 2's,
+so a vector admin rendered from a valid declaration always parses. The derived bounds
+are computed here, never passed: the request line, six times the code bound or four
+thirds of the file bound, whichever is larger, and 64 KiB (contract section 4).
 
 ## 3. The interpreter's tree
 
@@ -443,6 +443,8 @@ runner never exits with an answer owed that it could have given.
    step is `nix`'s or a raw call on a descriptor opened before the fork, and allocates
    nothing. The Landlock ruleset and the seccomp program are built in the parent before
    the fork, so the child only restricts and loads.
+   - **Step 3 leaves no signal blocked**: the child empties its own mask, and the
+     runner's thread keeps `SIGTERM` blocked (section 5).
    - **Step 6 closes nothing**: `close_range(3, ~0, CLOSE_RANGE_CLOEXEC)` marks every
      descriptor above standard error close-on-exec, so the exec closes them. The
      Landlock ruleset step 8 restricts with, the status pipe, and the standard

@@ -1788,6 +1788,42 @@ fn end(mut child: std::process::Child) {
     let _ = child.wait();
 }
 
+/// How long a test waits for the end of a process that the act has signalled.
+const END_BOUND: std::time::Duration = std::time::Duration::from_secs(10);
+
+/// **The end of a process that an act has signalled**, waited for within
+/// `bound` on its pidfd, which reads ready once the process can be reaped, and
+/// `None` where it still runs then. A freed run lock comes earlier: the kernel
+/// closes a dying process's descriptors, the lock's among them, before its
+/// parent can reap it, so a `try_wait` at the lock's freeing can read a killed
+/// process as running.
+fn ended_within(
+    child: &mut std::process::Child,
+    bound: std::time::Duration,
+) -> Option<std::process::ExitStatus> {
+    use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+    use std::os::fd::AsFd;
+    let pidfd = start::pidfd_open(child.id() as i32).expect("a pidfd on an unreaped child");
+    let deadline = std::time::Instant::now() + bound;
+    loop {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        let mut fds = [PollFd::new(pidfd.as_fd(), PollFlags::POLLIN)];
+        match poll(&mut fds, PollTimeout::try_from(left).unwrap()) {
+            Ok(0) => return None,
+            Ok(_) => return Some(child.wait().unwrap()),
+            Err(nix::errno::Errno::EINTR) => {}
+            Err(error) => panic!("the pidfd's poll: {error}"),
+        }
+    }
+}
+
+/// Whether a process ended by a signal, as the escalation ends one, and not
+/// by itself.
+fn signalled(ended: Option<std::process::ExitStatus>) -> bool {
+    use std::os::unix::process::ExitStatusExt;
+    ended.is_some_and(|status| status.signal().is_some())
+}
+
 /// The `Left` a joined leave answers, forced, with no save point named.
 fn left_forced() -> weaver_types::Payload {
     weaver_types::Payload::Answer(LifecycleAnswer::Left {
@@ -2518,12 +2554,12 @@ fn a_leave_refused_past_the_seal_concludes_as_no_answer() {
         );
         let answered = unload_within(&config, TEST_UNLOAD_BOUNDS, true);
         let _ = worker.join();
-        let ended = holder.try_wait().unwrap();
+        let ended = ended_within(&mut holder, END_BOUND);
         end(holder);
         assert_eq!(answered, Err(refusal.clone()));
         assert!(
-            ended.is_some(),
-            "{refusal:?}: the escalation ended the standing run"
+            signalled(ended),
+            "{refusal:?}: the escalation ended the standing run: {ended:?}"
         );
         assert_eq!(
             save_points::read_marker(&config.root),
@@ -2556,11 +2592,14 @@ fn a_join_refused_past_the_seal_ends_the_run() {
         let worker = recording_worker(&config, vec![payload]);
         let answered = unload_within(&config, TEST_UNLOAD_BOUNDS, true);
         let _ = worker.join();
-        let ended = run.try_wait().unwrap();
+        let ended = ended_within(&mut run, END_BOUND);
         end(run);
         end(holder);
         assert_eq!(answered, Err(refusal.clone()));
-        assert!(ended.is_some(), "{refusal:?}: the run was ended");
+        assert!(
+            signalled(ended),
+            "{refusal:?}: the run was ended: {ended:?}"
+        );
         assert_eq!(
             save_points::read_marker(&config.root),
             Some(open),
@@ -4947,7 +4986,8 @@ fn unload_leaves_waits_and_escalates() {
             }),
             "{tag}"
         );
-        assert!(holder.wait().is_ok(), "{tag}: the holder ended");
+        let ended = ended_within(&mut holder, END_BOUND);
+        assert!(signalled(ended), "{tag}: the holder was ended: {ended:?}");
         assert!(
             !start::run_lock_held(&config.run_directory()).unwrap(),
             "{tag}"
@@ -5208,7 +5248,8 @@ fn unload_ends_a_run_that_never_entered() {
             constituents: Vec::new(),
         })
     );
-    assert!(holder.wait().is_ok());
+    let ended = ended_within(&mut holder, END_BOUND);
+    assert!(signalled(ended), "the holder was ended: {ended:?}");
     assert!(!start::run_lock_held(&config.run_directory()).unwrap());
 }
 
@@ -8720,16 +8761,23 @@ fn only_unload_signals_the_runner_before_the_kill() {
 /// unload's graceful `Left` signals it first** (Spec 6, at an unload; 6.1,
 /// the runner's signal, G3): the verb's own leave, answered by a stand-in
 /// worker, concludes the run, and the runner standing in `runner/serve/`
-/// ends by `SIGKILL` under the force and by `SIGTERM` under the unload.
+/// ends by `SIGKILL` under the force and by `SIGTERM` under the unload. **An
+/// unload whose graceful leave turned forced**, which its `Left` says (I2),
+/// kills with no signal too.
 ///
 /// Perturbation: conclude the forced leave as graceful, and the force's
-/// runner ends by `SIGTERM`.
+/// runner ends by `SIGTERM`; go by the directive alone, and the turned
+/// leave's does.
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
 fn containment_a_forced_left_kills_the_runner_with_no_signal() {
-    for (forced, by) in [(true, nix::libc::SIGKILL), (false, nix::libc::SIGTERM)] {
+    for (forced, ended_forced, by) in [
+        (true, true, nix::libc::SIGKILL),
+        (false, false, nix::libc::SIGTERM),
+        (false, true, nix::libc::SIGKILL),
+    ] {
         use std::os::unix::process::ExitStatusExt;
-        let tag = format!("cg-left-{forced}");
+        let tag = format!("cg-left-{forced}-{ended_forced}");
         let (config, _report, base) = territory_with_one_room_file(&tag);
         let (uid, gid) = (
             nix::unistd::getuid().as_raw(),
@@ -8751,13 +8799,13 @@ fn containment_a_forced_left_kills_the_runner_with_no_signal() {
             forced,
             LifecycleAnswer::Left {
                 save_point: None,
-                forced,
+                forced: ended_forced,
                 no_state: true,
             },
         );
         let ended = runner.wait().ok().and_then(|status| status.signal());
-        assert!(answered.is_ok(), "forced {forced}: {answered:?}");
-        assert_eq!(ended, Some(by), "forced {forced}");
+        assert!(answered.is_ok(), "{tag}: {answered:?}");
+        assert_eq!(ended, Some(by), "{tag}");
         let _ = std::fs::remove_dir_all(&base);
     }
 }
@@ -8817,11 +8865,13 @@ fn containment_a_joined_force_kills_the_runner_with_no_signal() {
 /// runner's cgroup, whose absence refuses with the quota already set. The
 /// fork and the readiness wait run as root (the root lane, R3.9).
 ///
-/// Perturbation: skip the quota's set, and the drive records nothing; stand
-/// a runner for a `Seeding` binding, and the first case forks.
+/// Perturbation: skip the quota's set, and the drive records nothing; go on
+/// past a quota that refuses, and the cgroup's reason is logged; stand a
+/// runner for a `Seeding` binding, and the first case forks.
 #[test]
 fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
     let mut fixture = runner_fixture("stand");
+    fixture.config.territory = fixture.prefix.parent().unwrap().join("territory");
     grant_runner(
         &fixture.config,
         &mut fixture.inventory,
@@ -8840,6 +8890,12 @@ fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
     seeding.binding = weaver_types::EnterBinding::Seeding {
         prompt: Some("p".into()),
         entries: None,
+    };
+    // Both refusals are `BoundaryUnverified`, so the operations log's reason
+    // tells the quota's from the absent cgroup's.
+    let last = || {
+        let log = std::fs::read_to_string(fixture.config.admin_log()).unwrap();
+        log.lines().last().unwrap().to_owned()
     };
     let drive = runner::tests::Drive::default();
     assert_eq!(
@@ -8862,6 +8918,7 @@ fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
         ),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
+    assert!(last().contains("reads back"), "{}", last());
     assert_eq!(
         stand_runner(
             &fixture.config,
@@ -8873,6 +8930,7 @@ fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
         ),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
+    assert!(last().contains("its cgroup does not open"), "{}", last());
     let bounds = weaver_types::RunnerBounds::resolve(None);
     assert_eq!(
         drive.set.get(),

@@ -1499,7 +1499,7 @@ step_9() {
   run_line "tar --acls --xattrs -C $F -cpf ${ARCHIVE:-<--archive>}/$AU-territory-<stamp>.tar $AU"
   run_line "tar -C $ADMIN_BASE -cpf ${ARCHIVE:-<--archive>}/$AU-root-<stamp>.tar $A"
   run_line "rm -rf $R $STAGE $RUN_DIR $RUNTIME_DIR"
-  run_line "setquota -P <uid of $AU-runner> 0 0 0 0 <the mount under $F>, where that account stands (the runner's project limits, which admin sets at each load, set to none while its account stands)"
+  run_line "setquota -P <uid of $AU-runner> 0 0 0 0 <the mount under $F>, where that account and $T/runner stand (the runner's project limits, which admin sets at each load, set to none while its account stands)"
   run_line "userdel -r $AU; userdel $AU-state; userdel $AU-runner where it stands   ($GATECON, $ADMINCON and $ADMIN_ACCOUNT are the box's and stay)"
   run_line "groupdel $GROUPS_MADE (each that stands)"
   run_line "rm -rf $T; rm -rf $F (the folder, which userdel -r and the line before have emptied)"
@@ -1546,11 +1546,15 @@ step_9() {
   # runner-contract section 6): admin's load sets them on the runner's uid,
   # and a limit left in the drive's quota file would bind a later account of
   # the same uid. Setting a project with no limit to none changes nothing.
-  if lookup passwd "$AU-runner"; then
+  # Only create-agent.sh lays the folder, once it has found the project free, so
+  # with none standing a limit on that number is another's and stays.
+  if lookup passwd "$AU-runner" && ! root test -d "$T/runner"; then
+    measured "no runner folder at $T/runner, so a limit on the runner's uid is not shown to be this agent's and is left"
+  elif lookup passwd "$AU-runner"; then
     runner_uid=$(id -u "$AU-runner")
     runner_mount=$(findmnt -n -o TARGET --target "$F" 2>/dev/null || true)
     if [ -z "$runner_mount" ]; then
-      measured "the mount under $F cannot be read, so the runner's project limits are not set to none"
+      fail "the drive under $F, whose project limits go before the runner's account" "its mount point" "unread (findmnt)"
     else
       expect_eq "the runner's project $runner_uid limits on $runner_mount are set to none" yes \
         "$(root setquota -P "$runner_uid" 0 0 0 0 "$runner_mount" && echo yes || echo no)"

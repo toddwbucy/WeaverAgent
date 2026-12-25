@@ -2068,6 +2068,12 @@ pub enum TokenDirective {
     ReFeed {
         turn: TurnKey,
         rendered: String,
+        /// The identifiers `model.measurement` recorded for `rendered`, per
+        /// the operator's approval of 2026-12-24. They tell the SPU which
+        /// markers spelled in the string were plain text, and it appends only
+        /// identifiers its own tokenizer gives (`weaver-spu-Spec` section
+        /// 4.6). Always present, and empty where the record's list is.
+        input_tokens: Vec<u32>,
         path: Vec<u32>,
         /// The six members the recorded `model.request`'s `sampling` block
         /// holds, never the declaration's defaults of the day. A re-feed

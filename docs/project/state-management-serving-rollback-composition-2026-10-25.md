@@ -126,7 +126,7 @@ Cargo and Git mutations are serial. Ordinary tests use four threads; delegated
 families use one test thread. No maximum-concurrency stress pass is claimed.
 
 The evidence deposit is
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/state-serving-rollback-composition-local-20261025/`.
+`store/weaver-testing/state-management-146-olympus-2026-10-22/state-serving-rollback-composition-local-20261025/`.
 The source archive, hashes, checkpoint, logs, review notes and mutation patches
 identify the final tested source. Development failures remain included.
 
@@ -217,7 +217,7 @@ not rerun for this test-only update. Evidence and the complete source snapshot
 are under this path.
 
 ```text
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/state-serving-rollback-combination-20261025/
+store/weaver-testing/state-management-146-olympus-2026-10-22/state-serving-rollback-combination-20261025/
 ```
 
 ## Completion boundary

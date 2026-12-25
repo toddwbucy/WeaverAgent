@@ -158,7 +158,7 @@ classifier's cuda gate without adding a new top-level fixture target.
 Author gates pass: types 168 default and 224 config; SPU cuda,gguf 380;
 admin 498 with 37 inherited ignores; harness 1,694 with 18 inherited ignores;
 both changed-crate all-target Clippy gates with warnings denied, formatting,
-lock and diff checks. Gates ran serially on Olympus with a private target,
+lock and diff checks. Gates ran serially on the hypervisor with a private target,
 lock first and --locked. The SPU lane includes the actual native and GGUF
 two-card model regressions. These decoder regressions do not qualify a STE100
 model or grammar. The permission-lane skip was not elected.

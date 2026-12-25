@@ -604,7 +604,9 @@ its first use, so the two lists move together.
    still the runner. A child whose parent has already gone exits.
 2. **Its cgroup.** It writes its own pid to `request/cgroup.procs`. Failing, the request
    is answered `errored` `cgroup_failed`.
-3. **Its session.** `setsid`.
+3. **Its session and its signals.** `setsid`, then an empty signal mask: the runner
+   holds `SIGTERM` blocked, a blocked signal crosses the exec, and a program's own child
+   would not end on `terminate()`.
 4. **Its standing at a shortage**, inherited: the runner's `oom_score_adj` of 1000
    (section 8.2). Nothing is written beneath `/proc`.
 5. **Its resources.** The rlimits of section 4, soft and hard alike.
@@ -855,5 +857,7 @@ Each is a child of this act (R2), after this contract is graded:
 - `create-agent.sh`: the account, the folder and its project with `--runner`, its
   refusal where the drive has none, and `-runner` in its name rule.
 - `decommission.sh`: the account and the folder removed with the agent, where they
-  stand.
+  stand, and the folder's project limits set to none before them. Without the folder in
+  its root-owned territory, a limit on the number is not shown to be this agent's, and
+  it is said and left.
 - `HowToDeployANewAgent.md`, in the code act that lays the account and the folder.

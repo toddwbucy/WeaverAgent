@@ -6432,6 +6432,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
             .refeed(
                 &turn,
                 "rendered".into(),
+                vec![1],
                 vec![9707, 1879],
                 crate::engine::test_carried().sampling,
             )

@@ -1,6 +1,8 @@
 # State management Spec 15 - The vocabulary table and the behaviour tables
 
-**Status:** DRAFT, for review. It authorizes no code until it merges.
+**Status:** MERGED.
+
+**Landing PR:** #838
 
 **Version:** 0.1 **Date filed:** 2026-12-16 **Document ID:** state-management-spec-15
 **Parent:** state-management-primitives-PRD
@@ -980,7 +982,10 @@ eight.
   (`weaver-admin-operator-contract` section 8.16): one frame of at most 262144 bytes
   and 32 entries, the prompt included, and no row whose compact spelling passes 61438
   bytes. So a script whose `tools` row passes that bound can never be laid, and the
-  nine tables share the frame with every other table. The code act measures a laid
+  nine tables share the frame with every other table. An install in a series
+  (`weaver-admin-operator-contract` section 8.20, on the operator's approval of
+  2026-12-24) holds the nine in its first frame, under the same bounds, and carries
+  other tables in its later frames. The code act measures a laid
   vocabulary and the approved scripts against these bounds. A bound that does not hold
   them is a Spec gap that act raises (section 11).
 - **A running agent does not change them.** A loop's write never lands in a declared

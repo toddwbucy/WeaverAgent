@@ -87,7 +87,7 @@ containment, actual gate behavior and device residency remain separate gates.
 Compile pins require HaltGate to have no Clone, Default or conversion from a
 bare ExchangeId. They do not claim absence of every possible Rust trait.
 
-Olympus validation used /tmp/weaver-146-halt-gate-target and the pinned toolchain.
+The hypervisor validation used /tmp/weaver-146-halt-gate-target and the pinned toolchain.
 All fourteen focused tests passed. The joined harness passed 1,429 tests with
 18 inherited ignored cases. Strict all-target harness lint, formatting and the
 lock gate passed. All fifteen protective mutations compiled, failed their

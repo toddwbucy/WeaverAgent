@@ -32,6 +32,7 @@ import termios
 import threading
 import time
 import unittest
+import unittest.mock
 
 
 DEPLOY = Path(__file__).resolve().parent
@@ -11576,6 +11577,8 @@ esac
         step = step[:step.index("\n}\n")]
         limit = step.index('root setquota -P "$runner_uid" 0 0 0 0 "$runner_mount"')
         self.assertLess(step.index('runner_mount=$(findmnt -n -o TARGET --target "$F"'), limit)
+        self.assertLess(step.index('''fail "the drive under $F, whose project limits go before the runner's account"'''), limit)
+        self.assertLess(step.index('if lookup passwd "$AU-runner" && ! root test -d "$T/runner"; then'), limit)
         self.assertLess(limit, step.index('if lookup passwd "$AU-runner"; then root userdel "$AU-runner"; fi'))
         self.assertLess(limit, step.index('if lookup passwd "$AU"; then root userdel -r "$AU"; fi'))
 
@@ -16185,6 +16188,21 @@ class RunnerTreeTests(unittest.TestCase):
                     self.assertEqual(self.standing(), before)
                     self.assertFalse([p for p in lib.iterdir() if ".staging-" in p.name or ".new-" in p.name],
                                      self.lib_listing())
+        # A write that fails part way through a temporary leaves no part of it.
+        # Perturbation: name the temporary only after its write, and it stands.
+        def torn(fd):
+            if self.rt.os.readlink(f"/proc/self/fd/{fd}").rpartition("/")[2].startswith(name + ".new-"):
+                raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+            return synced(fd)
+        synced = os.fsync
+        for name in ("weaver-runner-python.manifest", "weaver-runner-python.closure"):
+            with self.subTest(torn=name):
+                before = self.standing()
+                with unittest.mock.patch.object(self.rt.os, "fsync", torn), self.assertRaises(self.rt.Refused) as caught:
+                    self.install(self.entries(module=b"print('torn')\n"))
+                self.assertIn(os.strerror(errno.ENOSPC), str(caught.exception))
+                self.assertEqual(self.standing(), before)
+                self.assertFalse([p for p in lib.iterdir() if ".staging-" in p.name or ".new-" in p.name], self.lib_listing())
         # A real SIGINT at step 6 is held until the window has closed: it lands
         # once the new install stands whole. Perturbation: hold no signal, and
         # the put-back runs and the old install stands.
@@ -21752,29 +21770,40 @@ class RoundOneOf79Tests(unittest.TestCase):
         is gone or was never laid (an agent made without create-agent.sh's
         --runner, the operator's approval of 2026-12-22), a linked folder or a
         drive without project quotas is passed over, with no failure; a mount that cannot be read refuses as a home's does.
+        **A limit is taken as ours only where the runner's folder stands in
+        a root-owned territory**, which create-agent.sh lays once it has
+        found the project free: with no folder, a linked one or a territory
+        that is not root's, it is said and left.
         Perturbations: follow a link, skip the prjquota check, read the
-        mount off the runner's folder, or drop the plan's call, and a read
-        below fails."""
+        mount off the runner's folder, drop the plan's call, or list a
+        project whose folder is missing, linked or beneath another's
+        territory, and a read below fails."""
         script = (DEPLOY / "decommission.sh").read_text()
         self.assertNotIn('lsattr -pd -- "$f/weaver-', script)
         with tempfile.TemporaryDirectory() as scratch:
             base = Path(scratch).resolve() / "state"
-            names = ("m1", "m2", "m3", "m4", "m5", "m6")
-            for name in ("m1", "m2", "m4", "m5", "m6"):
+            names = ("m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8")
+            for name in ("m1", "m2", "m4", "m5", "m6", "m7", "m8"):
                 (base / name / f"weaver-{name}" / "runner").mkdir(parents=True)
             (base / "m3").symlink_to(base / "m1")
             shutil.rmtree(base / "m6" / "weaver-m6" / "runner")
+            shutil.rmtree(base / "m7" / "weaver-m7" / "runner")
+            (base / "m7" / "weaver-m7" / "runner").symlink_to(base / "m1" / "weaver-m1" / "runner")
             # m1 is laid as create-agent.sh --runner lays it; m2 has no runner
             # account, gone or never laid; m3's folder is a link; m4 is on a drive without project
             # quotas; m5's mount cannot be read; m6's runner never had its
-            # folder, and its limit, if any, still goes. findmnt answers only
+            # folder, as where project_free refused, m7's is a link and m8's
+            # territory is not root's, so their limits stay. findmnt answers only
             # for an agent's folder itself, so a read off the runner's folder
             # fails the case.
             stubs = ('getent() { case "$2" in weaver-m1-runner) echo "weaver-m1-runner:x:22001:22001::/:/usr/sbin/nologin" ;; '
                      'weaver-m3-runner) echo "weaver-m3-runner:x:22003:22003::/:/usr/sbin/nologin" ;; '
                      'weaver-m4-runner) echo "weaver-m4-runner:x:22004:22004::/:/usr/sbin/nologin" ;; '
                      'weaver-m5-runner) echo "weaver-m5-runner:x:22005:22005::/:/usr/sbin/nologin" ;; '
-                     'weaver-m6-runner) echo "weaver-m6-runner:x:22006:22006::/:/usr/sbin/nologin" ;; *) return 2 ;; esac; }\n'
+                     'weaver-m6-runner) echo "weaver-m6-runner:x:22006:22006::/:/usr/sbin/nologin" ;; '
+                     'weaver-m7-runner) echo "weaver-m7-runner:x:22007:22007::/:/usr/sbin/nologin" ;; '
+                     'weaver-m8-runner) echo "weaver-m8-runner:x:22008:22008::/:/usr/sbin/nologin" ;; *) return 2 ;; esac; }\n'
+                     'stat() { case "${@: -1}" in */weaver-m8) echo 22008 ;; *) echo 0 ;; esac; }\n'
                      'lsattr() { echo "lsattr read $*" >&2; return 1; }\n'
                      'findmnt() { case "${@: -1}" in */m5|*/weaver-*) return 1 ;; esac; '
                      'case "$3" in OPTIONS) case "${@: -1}" in */m4) echo "rw,relatime" ;; *) echo "rw,relatime,prjquota" ;; esac ;; '
@@ -21786,7 +21815,8 @@ class RoundOneOf79Tests(unittest.TestCase):
             self.assertNotIn("lsattr read", run.stderr)
             listed = run.stdout.splitlines()
             m5 = base / "m5"
-            self.assertEqual(listed, ["22001 /state drive", f"? mount {m5}", "22006 /state drive"])
+            self.assertEqual(listed, ["22001 /state drive", f"? mount {m5}", "! 22006 /state drive",
+                                      "! 22007 /state drive", "! 22008 /state drive"])
             planned = subprocess.run(["bash", "-c", 'plan() { printf "%s\\n" "$*"; }\n'
                                       + 'HOME_QUOTAS=("12345 /state drive"); HOME_QUOTA_UNREAD=()\n'
                                       + shell_function(script, "plan_runner_quotas")
@@ -21797,8 +21827,9 @@ class RoundOneOf79Tests(unittest.TestCase):
             self.assertEqual(planned.stdout.splitlines(), [
                 "runner quota of project 22001, the runner account's uid, on /state drive: its limits are set to none at the purge, before the folder",
                 f"runner quota of {m5}: its drive's mount cannot be read (findmnt), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads",
-                "runner quota of project 22006, the runner account's uid, on /state drive: its limits are set to none at the purge, before the folder",
-                "quota 12345 /state drive", "quota 22001 /state drive", "quota 22006 /state drive",
+                *(f"runner quota of project {p}, the runner account's uid, on /state drive: no runner folder stands in a root-owned territory, so a limit there is not shown to be this agent's, and it is left as it is"
+                  for p in (22006, 22007, 22008)),
+                "quota 12345 /state drive", "quota 22001 /state drive",
                 f"unread the mount of {m5} (findmnt)"])
         # Planned after the homes, whose plan resets the lists, and before
         # either mode acts or the unread refusal reads them.
@@ -22175,7 +22206,7 @@ class AdminAnswerTests(unittest.TestCase):
 class ShStandInTests(unittest.TestCase):
     """**Every `#!/bin/sh` stand-in this file writes is POSIX sh** (Codex on
     #94): a box whose `/bin/sh` is dash refuses a Bash-only form before the
-    test it serves runs. No dash stands on olympus, so the stand-ins are
+    test it serves runs. No dash stands on the hypervisor, so the stand-ins are
     judged here by their text: every string literal of this file that opens
     with the sh shebang, an f-string's literal parts joined, carries none of
     the Bash forms named. The count keeps the check from passing on nothing.

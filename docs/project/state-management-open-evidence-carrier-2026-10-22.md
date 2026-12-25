@@ -63,7 +63,7 @@ Separate transport instruments size the complete producer encoding to exactly
 large evidence establishes transport behavior, not model admission or production
 memory qualification.
 
-Author validation passed on Olympus with private target
+Author validation passed on the hypervisor with private target
 `/tmp/weaver-146-open-evidence-target`, the pinned toolchain and `--locked`:
 
 - Harness: 1,460 passed, 18 inherited ignored instruments.
@@ -79,7 +79,7 @@ The shared malformed/valid corpus has 68 cases. These totals include doctests an
 are author checks, not a Planner grade or production qualification.
 
 Evidence, artifact fingerprints, mutation recipes, logs and source hashes are in
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/`
+`store/weaver-testing/state-management-146-olympus-2026-10-22/`
 `open-evidence-carrier-45f8483/`. Local originals are `/tmp/state-open-gates/`,
 `/tmp/state-open-mutations/` and `/tmp/state-open-host-suites.log`.
 Independent source review identified object-array aliases and a weak raw-byte
