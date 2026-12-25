@@ -513,6 +513,39 @@ fn a_payload_path_stands_only_where_the_tee_can_carry_it() {
     .expect("message.user names a dotted path");
 }
 
+/// **No payload path begins at `envelope`** (TF-RULE): no kind's payload holds
+/// such a member, so a condition under it, one of the five included, refuses,
+/// and a copy under it that is none of the five does. A member whose name
+/// only begins with the word is a payload's.
+///
+/// Perturbations: let a condition name one, and `envelope.turn` parses; let a
+/// copy, and `envelope.wall_ms` does; judge by the word and not the segment,
+/// and `envelopes` refuses.
+#[test]
+fn no_payload_path_begins_at_the_envelope() {
+    for path in ["envelope", "envelope.turn", "envelope.kind", "envelope.a.b"] {
+        bad(
+            &plain(
+                "message.user",
+                &format!("copy = []\nmatch = [{{ path = \"{path}\", equals = \"x\" }}]"),
+            ),
+            "rule.0.match.0.path",
+        );
+    }
+    for path in ["envelope", "envelope.wall_ms", "envelope.turn.id"] {
+        bad(
+            &plain(
+                "message.user",
+                &format!("copy = [{{ column = \"what\", path = \"{path}\" }}]"),
+            ),
+            "rule.0.copy.0.path",
+        );
+    }
+    let near = "copy = [{ column = \"what\", path = \"envelopes.turn\" }]\n\
+                match = [{ path = \"content.envelope\", equals = \"x\" }]";
+    parse_schema(plain("message.user", near).as_bytes()).expect("a payload's own members");
+}
+
 /// **`table` names a declared table of the file, none of the nine and no
 /// table an append names**, so a table takes rows from rules or from appends,
 /// never both (TF-BESIDE).
