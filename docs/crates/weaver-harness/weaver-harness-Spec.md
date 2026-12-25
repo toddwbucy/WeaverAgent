@@ -182,9 +182,10 @@ the agent config's file, so it links no parser. The SPU instruction and the gate
 instruction are config sections this crate does consume, arriving over the coordination
 seam inside the enter directive, already validated, which is the file read staying
 admin's, and the readout election rides the first uninterpreted to the admit. The
-tool set reaches this crate as the shell's grant beside the gate instruction (#29,
-`weaver-types-Spec` section 2), already validated: where it is present this crate offers
-the shell's schema and opens executions, and where it is absent it offers none. The
+tool set reaches this crate as two grants beside the gate instruction, the shell's (#29)
+and the runner's (`weaver-types-Spec` section 2), already validated: this crate offers
+the schema of each tool the two elect and opens that tool's executions (sections 5 and
+6), and where both are absent it offers none. The
 permission mode is retired. **The featureless link rests on a placement owed to
 `weaver-types-Spec`.** `SpuInstruction` and `GateInstruction` are config fields and wire
 types at once, that Spec defines them in the module its `config` feature gates while
@@ -1559,7 +1560,11 @@ SPU's answer has confirmed residency, per `weaver-harness-gate-contract`
 section 1, then fork the gate binary and open the raise exchange carrying the
 gate instruction uninterpreted **and the socket this crate supplies beside
 it**, the gate last so no work arrives before the interior serves, per apex
-section 6 as amended 2026-08-24.
+section 6 as amended 2026-08-24. The shell's grant and the runner's ride the raise
+unaltered where the enter carries them. This crate reads the shell's by its presence
+alone, and four members of the runner's: `tools` and `clock_max_seconds`, from which it
+keeps the tools the run elects and each one's clock (section 6), and `code_bytes` and
+`file_bytes`, which its schemas state (section 5).
 
 **On a diagnostic binding the gate step does not exist.** The match on `EnterBinding` is
 where the fan-out learns its extent: the serving case carries the gate instruction and
@@ -2068,11 +2073,36 @@ prefix, then the message sequence, then the tool schemas, per apex section 3
 step 4, and the property that assembly is deterministic over the working
 structure's contents: the same records assemble the same prompt, byte for
 byte, which is what makes a replayed run's prompts comparable at all. **The tool
-schemas are the elected ones** (#29): where the enter's serving binding carries the
-shell's grant, the one schema is the `sh` tool's, this crate's own text, describing a
-POSIX `sh` command line (busybox's ash, no bash arrays or `[[ ]]`) over the build's
-listed commands, with the caller's clock. Where it carries none, the schemas are empty
-and the model is offered no tool. **The two
+schemas are the elected ones, one for each** (#29, and the operator's approval of
+2026-12-24 for the runner's two): a tool's schema is offered where the enter's serving
+binding carries its grant, the shell's for `sh` and the runner's naming it in `tools`
+for `run_python` and `write_file`, and nowhere else, in that order. Each is this crate's
+own text and states the clock its calls are sent with (section 6). **A schema names no
+other tool**, since the other may not be elected:
+
+- **`sh`** takes `command`. It describes a POSIX `sh` command line (busybox's ash, no
+  bash arrays or `[[ ]]`) over the build's listed commands, run in the agent's home,
+  with no network.
+- **`run_python`** takes `code`. It describes one program run by CPython 3.10 with the
+  agent's pinned libraries; the answer's members, the two `_dropped` counts among them,
+  whoever dropped the bytes; the working folder kept between calls, which is not on
+  `sys.path`; no network and no other program; and the most the code may hold.
+- **`write_file`** takes `path` and `content`. It describes one UTF-8 text file written
+  whole in the working folder, where the agent's Python programs start; the relative
+  path's grammar, with the runner's three limits on it, 1 to 16 names, each of 1 to 255
+  bytes, and 1024 bytes in all (`weaver-gate-runner-contract` section 2.2); and the most
+  the content may hold.
+
+The arguments are `weaver-gate-Spec` section 8.2's: every one a string, every one
+required, no other named. **The most the code or the content may hold is the smaller of
+two numbers** (the review of 2026-12-24): the declared bound the runner's grant carries,
+`code_bytes` or `file_bytes`, past which the runner refuses; and 60,000 bytes, which one
+message carries beside its envelope and the longest path when the text needs no
+escaping. Escaped text costs more, so both schemas also state that the whole call must
+fit one message of 65,536 bytes (section 6), and what a tab, a line end, a double quote
+and a backslash cost there. A schema is rendered from the run's elected tools, their
+clocks and those bounds alone, so the same grants render the same bytes. Where the enter
+carries no grant, the schemas are empty and the model is offered no tool. **The two
 claims take two instruments and both are bought.** Determinism is section 8's
 perturbation bullet. The order of parts was review's by election, a test
 reading the three parts out of an assembled prompt named as what would reach it
@@ -2197,9 +2227,9 @@ function that closes a call and nowhere else:
   section 5, `weaver-admin-Spec` section 6.1),
 - the harness's own `Killed { by: unload }` for a call asked after the leave was heard,
   never sent (`weaver-admin-Spec` 3.0),
-- the harness's own `Refused` for a call naming a tool the enter did not grant, no
-  exchange opened and its `tool.call.completed` authored with the subsystem `harness`
-  (section 6, #29).
+- the harness's own `Refused` for a call naming a tool the enter did not grant, or one
+  too large for one message of the gate seam, no exchange opened and its
+  `tool.call.completed` authored with the subsystem `harness` (section 6, #29).
 
 The grant carries the tool's result, a refusal, the machinery's error, or a kill, on the caller's clock, the gate's death or the unload,
 per the taxonomy the tool boundary ruling of 2026-08-18 settled on that
@@ -2221,8 +2251,22 @@ block, a call the family parse could not recover, opens none either, per
 `weaver-traits-Spec` section 3: it names no tool and grants nothing. **A call naming a
 tool the enter did not grant opens no exchange either** (#29): this crate closes it in
 its own word, authoring `tool.call.started` and `tool.call.completed` with
-`Refused { reason }` naming the tool as not elected, and the tool-result turn carries
-that refusal to the model. **The harness is a stated speaker of `Refused`**, beside the
+`Refused { reason }` naming the tool as not elected, and the tools that are, and the
+tool-result turn carries that refusal to the model. The name is the model's own text, so
+the reason quotes at most 256 bytes of it and says where it was cut, by the floor's
+`echoed` (`weaver-types-Spec` section 4). **The elected tools are the two
+grants' reading** (the operator's approval of 2026-12-24): `sh` where the enter carries
+the shell's grant, and `run_python` and `write_file` each where the runner's grant names
+it in `tools`. The run keeps them from the raise that answered ready, and a raise that
+refused keeps none. **A call too large for one message of the gate seam opens no
+exchange either.** A call crosses as one message of at most 65,536 bytes
+(`MAX_ENVELOPE_BYTES`, `weaver-harness-gate-contract` section 2). This crate judges the
+execution's opening envelope by the encoder the send uses, before the send, and closes a
+call that does not fit `Refused` the same way, the reason naming the bound and asking
+for a smaller call. The turn goes on, and the oversize call is no channel fault. Both
+refusals are judged before the leave's branch, so a call that could never have run reads
+`Refused` during a wind-down too. **The harness is a stated speaker of `Refused`**,
+beside the
 gate: what a trace reader must infer from `Refused` is that nothing ran, true of both,
 and which party refused is on the record already, the `tool.call.completed` event's
 subsystem reading `harness` here and `gate` for the gate's refusals, as the harness's
@@ -2232,6 +2276,34 @@ refusal, the model learns it, and nothing crosses the gate: a trace fact by the 
 that exist, as #31's unrecovered call is by its own, and never a silent drop. The
 gate refuses an unelected name too (`weaver-gate-Spec` section 8), the second wall of
 the same rule.
+
+**Each call is sent on its own tool's clock, by an interim rule** (the operator's
+approval of 2026-12-24). The caller's clock of `weaver-harness-gate-contract` section 2
+is this crate's to state, and it states one for each tool:
+
+| Tool | Clock |
+| --- | --- |
+| `sh` | 30 s |
+| `run_python` | the declared maximum, `clock_max_seconds` of the runner's grant |
+| `write_file` | 30 s, or the declared maximum where that is lower |
+
+`run_python` takes the maximum because the declaration bounds a program's run and this
+crate holds no narrower number. `write_file` stays at the shell's clock because a write
+is short and its cancel is never sent (`weaver-gate-runner-contract` section 5), so a
+longer clock would only lengthen how long a stop waits on a hung write. A clock is at
+most the tool's declared maximum by construction, and at least one second, since a
+grant whose maximum is outside 1 to 3600 does not parse (`weaver-types-Spec` section 2),
+so the runner's `timeout_refused` is not met. **The rule stands until
+`state-management-spec-05`'s TOOL-CLOCK lands**, which gives each tool a declared clock
+and retires this one. Until that Spec's cutover no declared clock reaches this crate:
+the `clock-ms` its tables carry is read by the foundation's serving parse alone, and the
+declaration a running agent loads cannot name those tables (`weaver-types-Spec` section
+2). Admin's serving publication does write them out again: it renders the foundation's
+validated declaration back to text, each `state-management.tools.<tool>.clock-ms` among
+its lines, into the artifact it publishes. That text records what was declared and
+clocks no call. One value holds a run's elected tools, their clocks and the bounds their
+schemas state, and the election, the clock sent and the schema's text are each read from
+it.
 
 ```graph
 node: harness-tool-result-granted-not-minted
@@ -4573,6 +4645,36 @@ for the organs whose side is unwritten.
   holding one recovered call and one unrecovered opens exactly one exchange,
   confirmed by watching a second opened when the dispatch takes every block that is
   not `Text`.
+- The elected tools alone cross, per section 6: a `run_python` call closes `Refused`
+  in this crate where the runner's grant names `write_file` alone, and crosses where
+  the grant names it and no shell is granted. Confirmed by watching the first open an
+  exchange when every runner tool is elected by the grant's presence, and the second
+  close `Refused` when the send keeps the shell's condition.
+- Each tool's clock as sent, per section 6: `sh` at 30 s beside a runner, `run_python`
+  at the declared maximum, and `write_file` at 30 s or the maximum where lower, on both
+  sides of 30 s. Confirmed by watching a row fail under one clock for every call, under
+  the maximum for every runner call, and under 30 s for every `write_file`.
+- The oversize call, per section 6: a call whose opening envelope is 65,536 bytes
+  crosses whole, and one of 65,537 closes `Refused` with nothing sent and the turn going
+  on, after a leave was heard as well. Confirmed by watching the turn lost when the
+  judgment is removed, the call of exactly 65,536 refused when the comparison is `>=`,
+  and the call read `Killed { by: unload }` when the judgment moves past the leave's
+  branch.
+- The elected schemas alone are offered, per section 5: none, the shell's, either
+  runner tool's, both, and all three, each with its arguments, and each schema's stated
+  clock is the clock its calls are sent with. Confirmed by watching a case fail when
+  the offer ignores the grant, when it offers both runner schemas on any runner grant,
+  and when a schema's seconds are a constant.
+- The bounds a schema states, per section 5: the declared code and file bounds, each in
+  its own tool's schema, where they are under 60,000 bytes, and 60,000 where they are
+  not; 60,000 bytes of plain text crosses beside the longest path, and the costs stated
+  for escaped characters are the encoder's; and the path's limits are the runner's own
+  constants, read from its source, since no crate links the runner. Confirmed by
+  watching a row fail when a bound is a constant, when the two bounds are exchanged, and
+  when a limit differs from the runner's.
+- The refusal's quote, per section 6: a long name is cut on a character boundary at 256
+  bytes with the cut marked, on the record and in the tool-result turn. Confirmed by
+  watching it fail when the name is quoted whole.
 - Deterministic assembly: one working structure assembles one prompt,
   byte-identical across runs, confirmed by watching the comparison fail when
   iteration order stops being sequence order.
@@ -4643,14 +4745,53 @@ Each names what settles it, and none is this Spec's to settle alone.
 - **The config read.** No chartered workflow reads the declaration from this crate, and
   the crate links no parser: admin reads the file at its inventory and what this crate
   receives is the enter, the sink's descriptor, and the loop's path on the worker's
-  vector, per `weaver-admin-Spec` section 4. The tool set returns as the shell's grant
-  on the enter (#29), admin reading the declaration, and the permission mode is retired.
+  vector, per `weaver-admin-Spec` section 4. The tool set returns as the shell's
+  grant and the runner's on the enter (#29, `weaver-types-Spec` section 2), admin
+  reading the declaration, and the permission mode is retired.
   **The sink half of this item closed the same date, per issue #311**, and the
   declaration names no sink since the operator's approval of 2026-12-17
   (`weaver-types-Spec` section 2). The harness never resolves a trace path: the
   descriptor is a connection admin's start step opens to the weaver-admin service's
   intake, and it crosses the coordination socket with `SCM_RIGHTS` (`weaver-admin-Spec`
   section 5).
+- **How much of a tool answer the model is given: a proposal, not ruled.** Proposed on
+  2026-12-24. No code rests on it, and it needs a
+  declaration key, so it is the operator's ruling.
+  - **What stands today.** One answer is at most one message of the gate seam, 65,536
+    bytes with its envelope (`weaver-harness-gate-contract` section 2). This crate gives
+    the model the answer whole: the tool-result message is minted from the grant
+    (section 6) and nothing shortens it. At three to four bytes a token that is 16,000
+    to 20,000 tokens, so a few full answers fill a context of 70,000 tokens, and the
+    append that passes the capacity refuses `Overflow` and ends the turn.
+  - **The key.** `tool-answer-bytes`, a top-level key of the declaration beside
+    `tool-set`, which it bounds as one number for every elected tool: an integer of
+    bytes, optional, default 16384, range 1024 to 61440, parsed and resolved as the
+    `[runner]` table's keys are (`weaver-types-Spec` section 2). A declaration that
+    names it and elects no tool refuses `BadValue` naming the key.
+  - **The number.** 16,384 bytes is 4,000 to 5,000 tokens, about 7 percent of a
+    70,000-token context, so a turn can hold ten full answers beside its prompt. It
+    holds a traceback and a test run's summary whole. The ceiling is 61,440 so an
+    answer at the bound is also a value a loop may write to state whole
+    (`STATE_WRITE_VALUE_BOUND`). The unit is bytes because neither the gate nor this
+    crate holds a tokenizer.
+  - **Who cuts.** The gate, as the room it already cuts an answer to: admin carries the
+    resolved number on each grant, and the gate fits each answer to it in place of the
+    message's room. This crate would cut nothing and would state the bound in each
+    schema, read from the grant as the clock is. The reasons: the gate's cut knows the
+    answer's streams and counts what it drops, and this crate carries the content
+    uninterpreted; one cut leaves the record and the model the same answer, where a
+    second cut here would leave the trace holding text the model never saw; and the
+    rule that a tool result is what crossed the gate exchange stays whole.
+  - **What the model sees past it.** The gate's own cut, tightened, with no second
+    marker: a runner answer's streams shortened and `stdout_dropped` and
+    `stderr_dropped` counting the rest, which `run_python`'s schema already names, and
+    the shell's text cut as the gate cuts it today. Whichever ends the gate keeps, the
+    end of standard error must be among them, since a traceback's last line names the
+    error.
+  - **The other home.** `state-management-spec-05`'s TOOL-CLOCK plans one table for
+    each tool, `[state-management.tools.<tool>]`. A per-tool `answer-bytes` there is the
+    longer-lived form, and the top-level key would retire into it as the interim clocks
+    of section 6 do.
 - **Registered-service dispatch.** Blocked with `tool-trait`, per `weaver-traits-PRD`
   section 3.1. The shell's dispatch is chartered (section 6) and its election and
   confinement are #29's, and the permission-mode enforcement point is retired with the

@@ -235,8 +235,10 @@ request's `timeout_ms` bound); the shell's stays at 60000. The map is closed on 
 three names. Refuse unknown names, a clock for an unelected tool, a missing policy or
 an out-of-range clock as ConfigInvalid naming the key. Retry
 scheduling and attempt limits belong to the caller. Retire
-engine.rs::TOOL_CALL_CLOCK_MS. The offered shell schema is rendered from the loaded
-clock instead of the process-global LazyLock, and its fixed prose is in the
+engine.rs::TOOL_CALL_CLOCK_MS, and with it the interim rule that clocks each tool until
+this lands (weaver-harness-Spec section 6: the shell at 30000, run_python at the
+declared maximum, write_file at the lower of the two). The offered shell schema is
+rendered from the loaded clock in place of that rule's, and its fixed prose is in the
 load-certified template inventory where it can enter state. [PAIR-2, CLASS-2, FLOW-8,
 TAP-2]
 

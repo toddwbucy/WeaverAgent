@@ -105,7 +105,19 @@ runner's answer, and the runner gives it no other meaning.
 
 Each request carries **`timeout_ms`**, the caller's clock, an integer from 1 to the
 declared maximum (section 4). Every call has a clock (`weaver-harness-gate-contract`
-section 2), and it is the one kill clock of the request.
+section 2), and it is the one kill clock of the request. **The caller is the harness,
+and it states each tool's own clock** by the interim rule of that section (the
+operator's approval of 2026-12-24): the declared maximum for `run_python`, which the
+raise's grant carries to the harness as `clock_max_seconds` (`weaver-types-Spec` section
+2), and 30 s for `write_file`, or the declared maximum where that is lower.
+
+**A call reaches the gate as one message of at most 65,536 bytes, so code or content
+past about 60 KB is refused before the gate sees it**, by the harness, and less where it
+holds many quotes, backslashes or line ends (`weaver-harness-gate-contract` section 2).
+The code and file bounds of section 4 are the runner's own judgment of a request line.
+Their defaults are larger than a call can carry today, and a declaration may set either
+lower, to 1 KiB, where the runner's judgment is the one a call meets. The raise's grant
+carries both to the harness, whose schemas state them (`weaver-types-Spec` section 2).
 
 ### 2.1 `run_python`
 
@@ -371,6 +383,12 @@ line from the gate, then the runner's one answer line, then the runner's close.
   7). The runner's own ending takes at most 15 of the 20 (section 3). So an answered
   call completes by its deadline, and a gate that cannot contain exits by it, the
   harness's close then falling within twice the bound, that section's second arm.
+- **The gate runs one call at a time, so the gate's other dialers wait while a request
+  runs**, up to the declared maximum, 240 s by default, and the containment bound past
+  it. Weaver Web states, as of 2026-12-24, that none of its connectors times out under
+  240 s and that a person's turn page answers 202 after 60 s by default: the consumer's
+  stated behaviour, and no guarantee of this repository's
+  (`weaver-harness-gate-contract` section 2).
 
 ## 6. The runner's folder
 
