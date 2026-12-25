@@ -60,6 +60,9 @@ pub const BOS: &str = "<bos>";
 pub const CALL_OPEN: &str = "<|tool_call>";
 pub const CALL_CLOSE: &str = "<tool_call|>";
 
+/// What stands on both sides of a string among a call's arguments.
+const STRING_QUOTE: &str = "<|\"|>";
+
 /// **The markers this family's renderer emits into a prompt**, which is what
 /// the inbound marker-promotion test of Spec section 10 tokenizes.
 ///
@@ -129,8 +132,9 @@ impl Gemma4 {
     /// whose name did not come back, and the caller turns that into a reported
     /// fact rather than into text. The name and the brace are read before any
     /// call inside this one, per Spec section 5: past it they are that call's.
-    /// Arguments that hold an inner call end at a brace, or the inner call
-    /// stands after them and the span is refused.
+    /// Arguments that hold an inner call are whole around it, per
+    /// [`closes_at_its_end`], or the inner call stands after them and the span
+    /// is refused.
     fn recover(fragment: &str) -> Result<(ToolName, String), String> {
         const CALL: &str = "call:";
         let own = super::before_an_inner_call(fragment, CALL_OPEN);
@@ -148,7 +152,7 @@ impl Gemma4 {
             None if own.len() < fragment.len() => return Err(super::INNER_CALL_FIRST.to_string()),
             None => "{}".to_string(),
         };
-        if own.len() < fragment.len() && !arguments.ends_with('}') {
+        if own.len() < fragment.len() && !closes_at_its_end(&arguments) {
             return Err(super::INNER_CALL_OUTSIDE.to_string());
         }
         Ok((ToolName(name), arguments))
@@ -198,6 +202,36 @@ impl Gemma4 {
             _ => return Err(RenderRefusal::MalformedForFamily),
         })
     }
+}
+
+/// Whether the brace that opens the arguments is closed by their last
+/// character. A brace inside a string counts for nothing.
+fn closes_at_its_end(arguments: &str) -> bool {
+    let mut depth = 0usize;
+    let mut closed = false;
+    for (at, piece) in arguments.split(STRING_QUOTE).enumerate() {
+        if closed {
+            return false;
+        }
+        // Every second piece stands between two quotes.
+        if at % 2 == 1 {
+            continue;
+        }
+        for c in piece.chars() {
+            if closed {
+                return false;
+            }
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth = depth.saturating_sub(1);
+                    closed = depth == 0;
+                }
+                _ => {}
+            }
+        }
+    }
+    closed
 }
 
 impl Family for Gemma4 {

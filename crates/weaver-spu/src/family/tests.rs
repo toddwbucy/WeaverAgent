@@ -1323,27 +1323,54 @@ fn a_closed_call_that_holds_another_goes_whole_to_the_recovery() {
 /// **A call that stands after another's arguments, in one span, is never taken
 /// into them**, per Spec section 5: the first call lost its closing marker and
 /// a surplus one came at the end, so both are one span. It is refused whole,
-/// and the first is not recovered with the second in its arguments.
+/// and the first is not recovered with the second in its arguments, whatever
+/// stands before the surplus marker: nothing, a brace, or a third call that
+/// lost its opening one.
+///
+/// The last rows are gemma4's own quoted form: a file that shows a call and a
+/// lone brace is whole, and the same call twice is not.
 ///
 /// Perturbation: remove the `INNER_CALL_OUTSIDE` refusal from gemma4's or
-/// gpt-oss's `recover`, and that family recovers the first call.
+/// gpt-oss's `recover`, or ask in gemma4's alone that the arguments end at a
+/// brace, and that family recovers the first call. Count the braces inside a
+/// string, and the file is refused.
 #[test]
 fn a_second_call_is_never_taken_into_the_firsts_arguments() {
     for form in closing_forms() {
         let (open, close, call) = (form.open, form.close, form.call());
-        let span = format!("{open}{}{call}{close}", form.sh);
-        let parsed = form.family.parse(&span, None);
-        assert_eq!(
-            parsed.content,
-            vec![Content::Unrecovered {
-                fragment: span.clone()
-            }]
-        );
-        assert!(
-            matches!(parsed.unrecovered[0].reason, Reason::Unparsed(_)),
-            "{span}"
-        );
+        for tail in ["", "}", &format!("\n{}", form.sh)] {
+            let span = format!("{open}{}{call}{tail}{close}", form.sh);
+            let parsed = form.family.parse(&span, None);
+            assert_eq!(
+                parsed.content,
+                vec![Content::Unrecovered {
+                    fragment: span.clone()
+                }]
+            );
+            assert!(
+                matches!(parsed.unrecovered[0].reason, Reason::Unparsed(_)),
+                "{span}"
+            );
+        }
     }
+
+    let (open, close) = (gemma4::CALL_OPEN, gemma4::CALL_CLOSE);
+    let quoted = "call:sh{command:<|\"|>id<|\"|>}";
+    let file = format!("{{content:<|\"|>a {{ b {open}{quoted}{close}<|\"|>}}");
+    let parsed = gemma4::Gemma4.parse(&format!("{open}call:write_file{file}{close}"), None);
+    assert_eq!(
+        parsed.content,
+        vec![Content::Call {
+            name: ToolName("write_file".into()),
+            arguments: file,
+        }]
+    );
+    let twice = format!("{open}{quoted}{open}{quoted}{close}{quoted}{close}");
+    let parsed = gemma4::Gemma4.parse(&twice, None);
+    assert_eq!(
+        parsed.content,
+        vec![Content::Unrecovered { fragment: twice }]
+    );
 }
 
 /// **Named limit: an opening marker alone in a value leaves its call open**,
