@@ -78,8 +78,8 @@ use weaver_traits::ToolCall;
 use weaver_types::ToolName;
 
 use super::{
-    ContentBlock, Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal,
-    Rendered, Role, common_role_name, lookup, render_each, render_template, scan,
+    Content, ContentBlock, Declaration, Family, FamilyName, Markers, Message, Parsed,
+    RenderRefusal, Rendered, Role, common_role_name, lookup, render_each, render_template, scan,
 };
 
 /// The Hugging Face revision whose `chat_template.jinja` the goldens render.
@@ -221,8 +221,8 @@ impl Granite {
                 .ok_or_else(|| format!("parameter `{parameter}` has no `{PARAMETER_CLOSE}`"))?;
             let value = &after[..end];
             // A second opener before the closer is the first parameter left
-            // open, as the kernel reads a second call opener: recovering it
-            // would hand the tool one value holding the next parameter.
+            // open: recovering it would hand the tool one value holding the
+            // next parameter.
             if value.contains(PARAMETER_OPEN) {
                 return Err(format!(
                     "parameter `{parameter}` holds `{PARAMETER_OPEN}` before its `{PARAMETER_CLOSE}`"
@@ -261,8 +261,9 @@ impl Granite {
     /// A string value renders as its text and any other JSON value as its
     /// JSON text. **A call the form cannot carry refuses**: arguments that
     /// are not one JSON object, a name [`carries_name`] refuses, a member
-    /// given twice, and a value holding a marker that would end it early.
-    /// Each would render a call the parse reads back as another call.
+    /// given twice, a value holding a parameter marker, and values whose call
+    /// markers leave the rendered call anything but one span of the scan. Each
+    /// would render a call the parse reads back as another call.
     ///
     /// **The name, the parameter names and the values are plain text**, per
     /// Spec section 5.1: the message holds them as characters, and a value may
@@ -296,7 +297,11 @@ impl Granite {
         rendered.push_own(FUNCTION_CLOSE);
         rendered.push_own("\n");
         rendered.push_own(CALL_CLOSE);
-        Ok(rendered)
+        let read = scan(rendered.text(), None, Self::markers(), Self::recover);
+        match read.content[..] {
+            [Content::Call { .. }] => Ok(rendered),
+            _ => Err(RenderRefusal::MalformedForFamily),
+        }
     }
 
     /// A tool-result message as the template's user turn, per Spec section
@@ -345,10 +350,11 @@ fn carries_name(name: &str) -> bool {
     !name.is_empty() && !name.contains(|c: char| c.is_whitespace() || c == '<' || c == '>')
 }
 
-/// Whether a parameter can carry a value: it holds no marker that would end
-/// the parameter or the call before the value's end.
+/// Whether a parameter can carry a value: it holds neither parameter marker.
+/// A call marker is judged over the whole rendered call, because one that
+/// matches another ends nothing.
 fn carries_value(text: &str) -> bool {
-    [PARAMETER_OPEN, PARAMETER_CLOSE, CALL_OPEN, CALL_CLOSE]
+    [PARAMETER_OPEN, PARAMETER_CLOSE]
         .iter()
         .all(|marker| !text.contains(marker))
 }

@@ -306,7 +306,7 @@ Before it, such a fragment crossed as nothing, and an assistant turn whose only 
 was a malformed call reached the record and every reader of the message kinds as a
 turn that said nothing. Its `fragment` is the span as written, from the family's
 opening marker through its closing marker or to the end of the emission where none
-came, per `weaver-spu-Spec` section 5, so the message kinds hold what the model said
+ends it, per `weaver-spu-Spec` section 5, so the message kinds hold what the model said
 whether or not it parsed and agree with the `model.unrecovered_call` event the record
 holds beside them. **It is its own variant and never `Text`**, because a fragment
 arriving as prose is a failed call the turn reads as success, and never a `ToolCall`,

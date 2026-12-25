@@ -327,9 +327,9 @@ pub enum Content {
 /// the operator's ruling of 2026-10-13 (#31), and never on standard error.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Unrecovered {
-    /// The span as written: from the family's opening marker through its
-    /// closing marker, or to the end of the emission where none came or the
-    /// family closes nothing, markers included, so the block and the report
+    /// The span as written: from the family's opening marker through the
+    /// closing marker that matches it, or to the end of the emission where that
+    /// one never came or the family closes nothing, markers included, so the block and the report
     /// carry the same bytes and rendering the block back is a copy.
     pub fragment: String,
     /// Why the parse refused it.
@@ -341,8 +341,8 @@ pub struct Unrecovered {
 /// The scan kernel's closed reason set, per Spec section 5.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reason {
-    /// The opening marker came and the family's closing marker never did,
-    /// judged by the kernel before the family is asked.
+    /// The opening marker came and the closing marker that matches it never
+    /// did, judged by the kernel before the family is asked.
     Unclosed,
     /// The family's recovery refused the fragment, with its parser's detail.
     Unparsed(String),
@@ -496,18 +496,39 @@ pub trait Family {
 /// family's vocabulary lives in the family's module and this function is the
 /// orchestration the families drive rather than inherit.
 ///
+/// **Call markers are matched by depth**, per Spec section 5 on the operator's
+/// ruling of 2026-12-25. An opening marker outside any call begins one at depth
+/// one, each opening marker inside it adds a level and each closing marker
+/// takes one away, and the span ends where the depth is back at zero. So no
+/// call that starts inside another call's span is ever a call of its own.
+///
 /// `recover` is the family's own name extraction, because how a name sits
-/// inside a call fragment is a family fact. Returning the parser's detail is
-/// what produces an [`Unrecovered`] of [`Reason::Unparsed`], and the fragment
-/// does not also become text. **An unclosed call is the kernel's own judgement
-/// and the family is never asked**, per Spec section 5: the opening marker came
-/// and the family's closing marker never did, so the fragment is
-/// [`Reason::Unclosed`] whatever lies inside it.
+/// inside a call fragment is a family fact. It is asked once for each span that
+/// closed, with everything between the span's own two markers. Returning the
+/// parser's detail is what produces an [`Unrecovered`] of [`Reason::Unparsed`],
+/// and the fragment does not also become text. **An unclosed call is the
+/// kernel's own judgement and the family is never asked**, per Spec section 5:
+/// the depth was above zero where the emission ended, so the rest of the
+/// emission is one fragment of [`Reason::Unclosed`] whatever lies inside it.
 pub fn scan(
     emission: &str,
     ended_by: Option<&str>,
     markers: Markers,
     recover: impl Fn(&str) -> Result<(ToolName, String), String>,
+) -> Parsed {
+    scan_with(emission, ended_by, markers, recover, |text, marker| {
+        text.find(marker)
+    })
+}
+
+/// [`scan`], over the search it is handed, so that a test can count the bytes
+/// the scan reads.
+fn scan_with(
+    emission: &str,
+    ended_by: Option<&str>,
+    markers: Markers,
+    recover: impl Fn(&str) -> Result<(ToolName, String), String>,
+    find: impl FnMut(&str, &str) -> Option<usize>,
 ) -> Parsed {
     let grammar = Grammar {
         family: markers.family,
@@ -516,58 +537,26 @@ pub fn scan(
     };
     let mut content = Vec::new();
     let mut unrecovered = Vec::new();
-    let mut rest = emission;
+    let mut walk = Walk::new(emission, markers, find);
+    // Everything before this is already answered.
+    let mut answered = 0;
 
-    while let Some(open) = rest.find(markers.call_open) {
-        let (before, from_open) = rest.split_at(open);
-        if !before.is_empty() {
-            content.push(Content::Text(before.to_string()));
+    while let Some(open) = walk.next() {
+        // A closing marker outside any call is text.
+        if !open.opens {
+            continue;
         }
-        let after_open = &from_open[markers.call_open.len()..];
-
-        // Where the call ends, and whether the kernel already judges it: the
-        // family's closing marker, the rest of the emission where that marker
-        // never came, or the whole remainder where the family closes nothing.
+        if answered < open.start {
+            content.push(Content::Text(emission[answered..open.start].to_string()));
+        }
         // `inner` is what the family reads; `written` is the span as the model
         // wrote it, markers included, which is what an unrecovered call keeps.
-        let (inner, written, remainder, unclosed) = match markers.call_close {
-            Some(close) => {
-                let closed_at = after_open.find(close);
-                // **A second opener before any closer ends the open call
-                // there, unclosed**, per Spec section 5: scanning resumes at
-                // the second opener, so a well-formed call after a broken one
-                // still recovers and each attempt is its own entry.
-                let reopened_at = match (closed_at, after_open.find(markers.call_open)) {
-                    (Some(at), Some(r)) => (r < at).then_some(r),
-                    (None, reopened) => reopened,
-                    (Some(_), None) => None,
-                };
-                if let Some(r) = reopened_at {
-                    let end = markers.call_open.len() + r;
-                    (&after_open[..r], &from_open[..end], &from_open[end..], true)
-                } else if let Some(at) = closed_at {
-                    let end = markers.call_open.len() + at + close.len();
-                    (
-                        &after_open[..at],
-                        &from_open[..end],
-                        &from_open[end..],
-                        false,
-                    )
-                } else {
-                    // The closer never came in the emission. **Where it is the
-                    // stop that ended the generation it came as that stop**,
-                    // drawn and not retained, so the family reads the call;
-                    // otherwise, a length cut, a cancel or another stop, it
-                    // never came and the call is unclosed, per Spec section 5.
-                    (after_open, from_open, "", ended_by != Some(close))
-                }
-            }
-            None => (after_open, from_open, "", false),
-        };
+        let span = walk.span_end(ended_by);
+        let inner = &emission[open.end..span.inner_end];
+        let written = &emission[open.start..span.end];
+        answered = span.end;
 
-        let refused = if unclosed {
-            Some(Reason::Unclosed)
-        } else {
+        let refused = if span.closed {
             match recover(inner) {
                 Ok((name, arguments)) => {
                     content.push(Content::Call { name, arguments });
@@ -575,6 +564,8 @@ pub fn scan(
                 }
                 Err(detail) => Some(Reason::Unparsed(detail)),
             }
+        } else {
+            Some(Reason::Unclosed)
         };
         if let Some(reason) = refused {
             content.push(Content::Unrecovered {
@@ -586,11 +577,10 @@ pub fn scan(
                 grammar,
             });
         }
-        rest = remainder;
     }
 
-    if !rest.is_empty() {
-        content.push(Content::Text(rest.to_string()));
+    if answered < emission.len() {
+        content.push(Content::Text(emission[answered..].to_string()));
     }
 
     Parsed {
@@ -599,6 +589,134 @@ pub fn scan(
         unrecovered,
     }
 }
+
+/// One marker met in an emission: where it stands, and whether it opens a call
+/// or closes one.
+struct Met {
+    start: usize,
+    end: usize,
+    opens: bool,
+}
+
+/// Where a call's span ends: its inner text, the span with its closing marker,
+/// and whether that marker came.
+struct SpanEnd {
+    inner_end: usize,
+    end: usize,
+    closed: bool,
+}
+
+/// A walk over an emission's call markers, in the order they stand.
+///
+/// **Each marker's next place is kept until the walk passes it**, so the
+/// emission is searched once for each marker and no more. Searching for the
+/// closing marker again at every opening one reads the rest of the emission
+/// each time, which is quadratic over an emission of opening markers alone.
+struct Walk<'a, F> {
+    emission: &'a str,
+    markers: Markers,
+    find: F,
+    next_open: Option<usize>,
+    next_close: Option<usize>,
+}
+
+impl<'a, F: FnMut(&str, &str) -> Option<usize>> Walk<'a, F> {
+    fn new(emission: &'a str, markers: Markers, mut find: F) -> Self {
+        let next_open = find(emission, markers.call_open);
+        let next_close = markers.call_close.and_then(|close| find(emission, close));
+        Walk {
+            emission,
+            markers,
+            find,
+            next_open,
+            next_close,
+        }
+    }
+
+    /// The next marker, and the walk moved past it.
+    fn next(&mut self) -> Option<Met> {
+        let open = self
+            .next_open
+            .map(|at| (at, self.markers.call_open.len(), true));
+        let close = self
+            .next_close
+            .zip(self.markers.call_close)
+            .map(|(at, close)| (at, close.len(), false));
+        let (start, length, opens) = match (open, close) {
+            (Some(open), Some(close)) if close.0 < open.0 => close,
+            (Some(open), _) => open,
+            (None, close) => close?,
+        };
+        let end = start + length;
+        let Walk { emission, find, .. } = self;
+        let mut pass = |place: &mut Option<usize>, marker: &str| {
+            if place.is_some_and(|at| at < end) {
+                *place = find(&emission[end..], marker).map(|at| end + at);
+            }
+        };
+        pass(&mut self.next_open, self.markers.call_open);
+        if let Some(marker) = self.markers.call_close {
+            pass(&mut self.next_close, marker);
+        }
+        Some(Met { start, end, opens })
+    }
+
+    /// Where the call whose opening marker the walk has just passed ends, and
+    /// the walk moved to that end.
+    ///
+    /// Where the emission ends inside the call, **a closing marker that is the
+    /// stop that ended the generation came as that stop**, drawn and not
+    /// retained, and it closes one level. After a length cut, a cancel or
+    /// another stop it never came, per Spec section 5. A family that closes
+    /// nothing has no depth, and its call takes the rest of the emission.
+    fn span_end(&mut self, ended_by: Option<&str>) -> SpanEnd {
+        let whole = self.emission.len();
+        let Some(close) = self.markers.call_close else {
+            self.next_open = None;
+            return SpanEnd {
+                inner_end: whole,
+                end: whole,
+                closed: true,
+            };
+        };
+        let mut depth = 1usize;
+        while let Some(met) = self.next() {
+            if met.opens {
+                depth += 1;
+                continue;
+            }
+            depth -= 1;
+            if depth == 0 {
+                return SpanEnd {
+                    inner_end: met.start,
+                    end: met.end,
+                    closed: true,
+                };
+            }
+        }
+        SpanEnd {
+            inner_end: whole,
+            end: whole,
+            closed: depth == 1 && ended_by == Some(close),
+        }
+    }
+}
+
+/// What a call's fragment holds before the first call inside it, for a family
+/// whose recovery searches for its parts: a name or an arguments' opening
+/// found past an inner opening marker is the inner call's, per Spec section 5.
+pub fn before_an_inner_call<'a>(fragment: &'a str, call_open: &str) -> &'a str {
+    fragment
+        .split_once(call_open)
+        .map_or(fragment, |(own, _)| own)
+}
+
+/// The detail of a recovery that met an inner call before the arguments.
+pub const INNER_CALL_FIRST: &str = "another call opens before the arguments";
+
+/// The detail of a recovery whose arguments hold an inner call and are not
+/// whole around it, so that the inner call may stand after them and not in them.
+pub const INNER_CALL_OUTSIDE: &str = "another call stands outside the arguments";
 
 /// A family's name, as the artifact header declares it.
 ///
