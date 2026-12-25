@@ -52,14 +52,18 @@ impl SchemaFile {
     /// **What the tee carries for the rules**, apart from the operator's
     /// election (`weaver-types-Spec` section 2.1, `state-management-spec-16`
     /// TF-CARRY): for each kind a rule names, one entry with every payload
-    /// path its rules' conditions and copies name, in the order the rules
-    /// first name them. A copy of one of the envelope's five members names no
-    /// payload path, so it adds none. Empty where the file lays no rule.
+    /// path its rules' conditions name, then every other its copies name, each
+    /// in the order the rules first name them. **The conditions go first**
+    /// because the tee spends a frame's bound in this order: a path it leaves
+    /// out is then a copy, whose row is refused on the record, before it is a
+    /// condition, whose rule would pass the event by unseen. A copy of one of
+    /// the envelope's five members names no payload path, so it adds none.
+    /// Empty where the file lays no rule.
     /// Admin resolves [`StateElection`]'s `carried` by this one function, and
     /// the parse bounds its rendering.
     pub fn carried(&self) -> Vec<ElectedKindConfig> {
         let mut carried: Vec<ElectedKindConfig> = Vec::new();
-        for rule in &self.rule {
+        let mut name = |rule: &TraceRule, paths: &mut dyn Iterator<Item = &String>| {
             let at = match carried.iter().position(|entry| entry.kind == rule.kind) {
                 Some(at) => at,
                 None => {
@@ -70,17 +74,24 @@ impl SchemaFile {
                     carried.len() - 1
                 }
             };
-            let conditions = rule.conditions.iter().map(|condition| &condition.path);
-            let copies = rule
-                .copy
-                .iter()
-                .map(|copy| &copy.path)
-                .filter(|path| !RULE_ENVELOPE_PATHS.contains(&path.as_str()));
-            for path in conditions.chain(copies) {
+            for path in paths {
                 if !carried[at].paths.contains(path) {
                     carried[at].paths.push(path.clone());
                 }
             }
+        };
+        for rule in &self.rule {
+            name(
+                rule,
+                &mut rule.conditions.iter().map(|condition| &condition.path),
+            );
+        }
+        for rule in &self.rule {
+            let copies = rule.copy.iter().map(|copy| &copy.path);
+            name(
+                rule,
+                &mut copies.filter(|path| !RULE_ENVELOPE_PATHS.contains(&path.as_str())),
+            );
         }
         carried
     }
