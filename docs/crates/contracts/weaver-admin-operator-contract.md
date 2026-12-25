@@ -259,7 +259,8 @@ prints them. An agent whose declaration elects a tool answers:
   feed stands between two lines, and **none stands after the last**. It is ASCII with no
   other control character, so a prompt may hold it as it is (section 8.12).
 - **It carries this agent's numbers**, the ones its declaration resolves to: each call's
-  clock, the most text a call may hold and the most of an answer the model is given.
+  clock, the tool time one turn's calls share, the most text a call may hold and the
+  most of an answer the model is given.
 - **The member is absent where the declaration elects no tool**, so that answer is
   `{"kind":"validated"}`. A reader takes `kind` and never compares the whole object.
 - **It is admin's answer on every version of section 8**, whose `ran` carries the object

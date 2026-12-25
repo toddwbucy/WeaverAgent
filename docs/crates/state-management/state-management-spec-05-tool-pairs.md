@@ -237,10 +237,12 @@ an out-of-range clock as ConfigInvalid naming the key. Retry
 scheduling and attempt limits belong to the caller. Retire
 weaver-types' SHELL_CLOCK_MS, and with it the interim rule that clocks each tool until
 this lands (weaver-harness-Spec section 6: the shell at 30000, run_python at the
-declared maximum, write_file at the lower of the two). The offered shell schema is
-rendered from the loaded clock in place of that rule's, and its fixed prose is in the
-load-certified template inventory where it can enter state. [PAIR-2, CLASS-2, FLOW-8,
-TAP-2]
+declared maximum, write_file at the lower of the two). The turn's total, the
+declaration's `turn-tool-seconds` (weaver-types-Spec section 2), is no tool's clock and
+stays: a call is still sent on the lesser of its clock and the turn's remainder. The
+offered shell schema is rendered from the loaded clock in place of that rule's, and its
+fixed prose is in the load-certified template inventory where it can enter state.
+[PAIR-2, CLASS-2, FLOW-8, TAP-2]
 
 Move the shared shell maximum into the floor's tool vocabulary so admin validation and
 gate refusal consume one constant. The gate retains its refusal for an invalid wire

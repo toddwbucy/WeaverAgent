@@ -1426,10 +1426,13 @@ section 2.2). They are the values the start step puts on the runner's argument v
 that lets a tool run carries `tool-answer-bytes` as this crate resolves it**, the
 shell's and the runner's alike and the same number on both, whether or not the
 declaration elects the other (the operator's approval of 2026-12-25, `weaver-types-Spec`
-section 2): the gate cuts each tool's answer to it and the tools' text states it. Any
-failure refuses with `BoundaryUnverified`, nothing is repaired, and nothing
-is built, per charter section 2. **The model binding's artifact is checked for presence
-and never resolved here.** An empty member refuses `ConfigInvalid` naming
+section 2): the gate cuts each tool's answer to it and the tools' text states it. **The
+serving binding itself carries `turn-tool-seconds` as this crate resolves it** (the
+operator's approval of 2026-12-25, `weaver-types-Spec` section 2), beside the grants and
+on neither: it is one number for a turn, whatever tools are elected, and the harness
+alone reads it. Any failure refuses with `BoundaryUnverified`, nothing is repaired, and
+nothing is built, per charter section 2. **The model binding's artifact is checked for
+presence and never resolved here.** An empty member refuses `ConfigInvalid` naming
 `spu-instruction.decoder.model-binding.artifact`, the omission being the declaration's,
 and whether the named artifact resolves is the SPU's at admission under the agent's
 identity, per `weaver-spu-Spec` section 3: a look from here runs as root and cannot see

@@ -38,6 +38,8 @@ fn replacement_enter_closes_retired_mixed_unknown_and_incomplete_shapes() {
         "missing-state",
         "missing-start",
         "missing-scheme",
+        "missing-turn-tool-seconds",
+        "no-turn-tool-seconds",
         "missing-null",
         "array",
         "wrong-opener",
@@ -67,6 +69,16 @@ fn replacement_enter_closes_retired_mixed_unknown_and_incomplete_shapes() {
                     .as_object_mut()
                     .unwrap()
                     .remove("start");
+            }
+            "missing-turn-tool-seconds" => {
+                payload(&mut value)["binding"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("turn_tool_seconds")
+                    .unwrap();
+            }
+            "no-turn-tool-seconds" => {
+                payload(&mut value)["binding"]["turn_tool_seconds"] = json!(0);
             }
             "missing-scheme" => {
                 payload(&mut value)["binding"]

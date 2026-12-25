@@ -1392,8 +1392,9 @@ fn a_created_agents_declaration_parses_with_every_tool_set() {
         assert!(matches!(config.binding_kind, Some(BindingKind::Serving)));
         assert!(config.runner.is_none(), "the script writes no [runner]");
         assert_eq!(
-            config.tool_answer_bytes, None,
-            "the script leaves tool-answer-bytes to its default"
+            (config.tool_answer_bytes, config.turn_tool_seconds),
+            (None, None),
+            "the script leaves tool-answer-bytes and turn-tool-seconds to their defaults"
         );
     }
 }
@@ -1632,6 +1633,76 @@ fn an_answer_bound_out_of_range_or_with_no_tool_refuses() {
     for value in ["1024", "16384", "61440"] {
         refused(&answering("[]", value), &format!("no tool at {value}"));
         let unset = answering("[]", value).replace("tool-set = []\n", "");
+        refused(&unset, &format!("no tool-set at {value}"));
+    }
+}
+
+/// A declaration electing `tools`, with `turn-tool-seconds` as given.
+fn timing(tools: &str, value: &str) -> String {
+    full_config().replace(
+        "tool-set = []",
+        &format!("tool-set = {tools}\nturn-tool-seconds = {value}"),
+    )
+}
+
+/// **`turn-tool-seconds` is one number for a turn, whatever is elected**
+/// (`weaver-types-Spec` section 2, the operator's approval of 2026-12-25):
+/// absent it resolves to 180, and it parses at both ends of its range and
+/// between. It may be under the runner's `clock-max-seconds`, declared or
+/// silent, and nothing refuses. The numbers here are the Spec's, written out,
+/// so a slip in `TURN_TOOL_SECONDS` is caught.
+///
+/// Perturbations: change the default, and the absent case fails; exclude
+/// either end of the range, and that end's case refuses.
+#[test]
+fn the_turns_tool_time_parses_across_its_range_for_any_tool() {
+    for tools in [
+        "[\"sh\"]",
+        "[\"run_python\"]",
+        "[\"write_file\"]",
+        "[\"sh\", \"run_python\", \"write_file\"]",
+    ] {
+        let absent = parse(&full_config().replace("tool-set = []", &format!("tool-set = {tools}")))
+            .expect("parses");
+        assert_eq!(absent.turn_tool_seconds, None, "{tools}");
+        assert_eq!(absent.resolved_turn_tool_seconds(), 180, "{tools}");
+        for value in [1, 2, 180, 240, 3_599, 3_600] {
+            let config = parse(&timing(tools, &value.to_string()))
+                .unwrap_or_else(|err| panic!("{tools} at {value}: {err:?}"));
+            assert_eq!(config.turn_tool_seconds, Some(value), "{tools}");
+            assert_eq!(config.resolved_turn_tool_seconds(), value, "{tools}");
+        }
+    }
+    let under = timing("[\"run_python\"]", "10") + "\n[runner]\nclock-max-seconds = 3600\n";
+    let config = parse(&under).expect("a turn's time may be under a call's clock");
+    assert_eq!(config.resolved_turn_tool_seconds(), 10);
+}
+
+/// **A value outside the range, or not an integer, refuses `BadValue` naming
+/// the key, and so does any value where no tool is elected**
+/// (`weaver-types-Spec` section 2).
+///
+/// Perturbations: drop the key from `check_tool_bounds`, and the numbers out
+/// of range parse; drop it from `check_tool_set`, and the last cases parse.
+#[test]
+fn a_turns_tool_time_out_of_range_or_with_no_tool_refuses() {
+    let refused = |source: &str, case: &str| {
+        let err = parse(source).expect_err(case);
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{case}");
+        assert_eq!(
+            err.field,
+            Some(FieldName("turn-tool-seconds".into())),
+            "{case}"
+        );
+    };
+    for tools in ["[\"sh\"]", "[\"run_python\"]"] {
+        for value in ["0", "3601", "-1", "180.0", "\"180\"", "true"] {
+            refused(&timing(tools, value), &format!("{tools} at {value}"));
+        }
+    }
+    for value in ["1", "180", "3600"] {
+        refused(&timing("[]", value), &format!("no tool at {value}"));
+        let unset = timing("[]", value).replace("tool-set = []\n", "");
         refused(&unset, &format!("no tool-set at {value}"));
     }
 }

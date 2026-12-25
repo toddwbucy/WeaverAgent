@@ -1566,6 +1566,8 @@ its `answer_bytes`, and five members of the runner's: `tools` and `clock_max_sec
 from which it keeps the tools the run elects and each one's clock (section 6), and
 `code_bytes`, `file_bytes` and `answer_bytes`, which the floor's schemas state
 (`weaver-types-Spec` section 2.2).
+The enter's `turn_tool_seconds` does not ride the raise: it is this crate's to hold a
+turn to (section 6).
 
 **On a diagnostic binding the gate step does not exist.** The match on `EnterBinding` is
 where the fan-out learns its extent: the serving case carries the gate instruction and
@@ -2210,9 +2212,10 @@ function that closes a call and nowhere else:
   section 5, `weaver-admin-Spec` section 6.1),
 - the harness's own `Killed { by: unload }` for a call asked after the leave was heard,
   never sent (`weaver-admin-Spec` 3.0),
-- the harness's own `Refused` for a call naming a tool the enter did not grant, or one
-  too large for one message of the gate seam, no exchange opened and its
-  `tool.call.completed` authored with the subsystem `harness` (section 6, #29).
+- the harness's own `Refused` for a call naming a tool the enter did not grant, one too
+  large for one message of the gate seam, or one asked with the turn's tool time used
+  up, no exchange opened and its `tool.call.completed` authored with the subsystem
+  `harness` (section 6, #29).
 
 The grant carries the tool's result, a refusal, the machinery's error, or a kill, on the caller's clock, the gate's death or the unload,
 per the taxonomy the tool boundary ruling of 2026-08-18 settled on that
@@ -2258,7 +2261,8 @@ to carry no fact the record lacks. So the record holds the call and its
 refusal, the model learns it, and nothing crosses the gate: a trace fact by the kinds
 that exist, as #31's unrecovered call is by its own, and never a silent drop. The
 gate refuses an unelected name too (`weaver-gate-Spec` section 8), the second wall of
-the same rule.
+the same rule. **A call asked with too little of the turn's tool time left is refused
+the same way** (below, the turn's tool time).
 
 **The gate cuts an answer to the declaration's `tool-answer-bytes`, and this crate cuts
 nothing** (the operator's approval of 2026-12-25, `weaver-types-Spec` section 2). Each
@@ -2298,9 +2302,10 @@ declaration a running agent loads cannot name those tables (`weaver-types-Spec` 
 2). Admin's serving publication does write them out again: it renders the foundation's
 validated declaration back to text, each `state-management.tools.<tool>.clock-ms` among
 its lines, into the artifact it publishes. That text records what was declared and
-clocks no call. One value holds a run's elected tools, their clocks and the bounds their
-schemas state, the floor's `GrantedTools` (`weaver-types-Spec` section 2.2), and the
-election, the clock sent and the schema's text are each read from it.
+clocks no call. One value holds a run's elected tools, their clocks, the turn's tool
+time and the bounds their schemas state, the floor's `GrantedTools` (`weaver-types-Spec`
+section 2.2), and the election, the clock sent and the schema's text are each read from
+it.
 
 ```graph
 node: harness-tool-result-granted-not-minted
@@ -4657,11 +4662,23 @@ for the organs whose side is unwritten.
   judgment is removed, the call of exactly 65,536 refused when the comparison is `>=`,
   and the call read `Killed { by: unload }` when the judgment moves past the leave's
   branch.
+- The turn's tool time, per section 6, on a clock the test drives: each call is sent on
+  its own clock while the turn holds more, and on the remainder where it holds less; two
+  calls of one round and of two rounds and two decodes spend one sum, containment time
+  and the gate's refusals included; a call with 1 second left is sent and one with a
+  millisecond less is refused with nothing sent, the turn going on to its answer; a
+  refusal of this crate's own spends nothing; a new turn starts whole; after a leave the
+  call reads `Killed { by: unload }`; and a kill at the remainder is worded apart from a
+  kill at the call's own clock. Confirmed by watching a row fail when the greater is
+  taken, when a call's time is not added, when the sum outlives its turn or is reset by
+  a decode, when the least is moved by a millisecond, and when the two kills share their
+  words.
 - The elected schemas alone are assembled, per section 5, for every set of the three
   tools, each with its arguments, and they are the floor's text line for line, which is
   what admin prints. Confirmed by watching a case fail when the assembly ignores the
   grant, and when it changes a word of a schema. **The next bullet's tests, and those of
-  a schema's clock and answer bound, stand in the floor with the text**
+  a schema's clock, the turn's tool time and answer bound, stand in the floor with the
+  text**
   (`weaver-types-Spec` section 5).
 - The bounds a schema states, per `weaver-types-Spec` section 2.2: the declared code and
   file bounds, each in its own tool's schema, where they are under 60,000 bytes, and

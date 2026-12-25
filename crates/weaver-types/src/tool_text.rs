@@ -43,8 +43,9 @@ struct Terms {
     answer_bytes: u64,
 }
 
-/// **The tools a run's enter grants, each with its clock and its bound**
-/// (`weaver-types-Spec` section 2.2, the operator's approval of 2026-12-24):
+/// **The tools a run's enter grants, each with its clock and its bound, and
+/// the tool time each turn has** (`weaver-types-Spec` section 2.2, the
+/// operator's approvals of 2026-12-24 and 2026-12-25):
 /// the one value a call's election, the clock it is sent with and its schema
 /// are all read from, so no two of them can disagree. A tool the enter does
 /// not grant holds no clock, and the harness closes a call naming it
@@ -62,12 +63,20 @@ pub struct GrantedTools {
     shell: Option<Terms>,
     run_python: Option<Terms>,
     write_file: Option<Terms>,
+    /// The most seconds one turn's calls may take together, the enter's
+    /// `turn_tool_seconds`.
+    turn_seconds: u64,
 }
 
 impl GrantedTools {
     /// What the enter's two grants elect: the shell where its grant is
-    /// present, and each runner tool the runner's grant names in `tools`.
-    pub fn granted_by(shell: Option<&ShellGrant>, runner: Option<&RunnerGrant>) -> GrantedTools {
+    /// present, and each runner tool the runner's grant names in `tools`,
+    /// under the turn's `turn_seconds` of tool time.
+    pub fn granted_by(
+        shell: Option<&ShellGrant>,
+        runner: Option<&RunnerGrant>,
+        turn_seconds: u64,
+    ) -> GrantedTools {
         let granted = |tool: &str| runner.filter(|grant| grant.grants(tool));
         // At most 3600 s, the grant's parse having judged it.
         let maximum = |grant: &RunnerGrant| grant.clock_max_seconds * 1000;
@@ -87,16 +96,21 @@ impl GrantedTools {
                 text_bytes: grant.file_bytes.min(MESSAGE_TEXT_BYTES),
                 answer_bytes: grant.answer_bytes,
             }),
+            turn_seconds,
         }
     }
 
-    /// **What a binding grants**: a serving one's two grants, and no tool under
+    /// **What a binding grants**: a serving one's two grants in turns of its
+    /// tool time, and no tool under
     /// a diagnostic or a `Seeding` one, which stand no gate.
     pub fn of_binding(binding: &EnterBinding) -> GrantedTools {
         match binding {
-            EnterBinding::Serving { shell, runner, .. } => {
-                GrantedTools::granted_by(shell.as_ref(), runner.as_ref())
-            }
+            EnterBinding::Serving {
+                shell,
+                runner,
+                turn_tool_seconds,
+                ..
+            } => GrantedTools::granted_by(shell.as_ref(), runner.as_ref(), *turn_tool_seconds),
             EnterBinding::Diagnostic | EnterBinding::Seeding { .. } => GrantedTools::default(),
         }
     }
@@ -111,7 +125,7 @@ impl GrantedTools {
         ]
     }
 
-    /// The caller's clock for a call naming `name`, in milliseconds, and
+    /// The own clock of a call naming `name`, in milliseconds, and
     /// `None` for a name the enter did not grant: the election and the clock
     /// are one reading.
     pub fn clock_ms(&self, name: &str) -> Option<u64> {
@@ -120,6 +134,12 @@ impl GrantedTools {
             .find(|(tool, _)| *tool == name)
             .and_then(|(_, terms)| terms)
             .map(|terms| terms.clock_ms)
+    }
+
+    /// The most seconds one turn's tool calls may take together, which the
+    /// harness holds a turn to (`weaver-harness-Spec` section 6).
+    pub fn turn_seconds(&self) -> u64 {
+        self.turn_seconds
     }
 
     /// The granted tools' names, for the refusal that tells the model what it
@@ -133,14 +153,14 @@ impl GrantedTools {
 
     /// **One schema per granted tool** (`weaver-types-Spec` section 2.2), in
     /// the registered tools' order, each one JSON object on one line stating
-    /// the clock its calls are sent with, the most of an answer the model is
-    /// given and, for the runner's two, the most text a call may carry.
-    /// Rendered from the terms alone, so the same grants render the same
-    /// bytes.
+    /// the clock its calls are sent with, the turn's tool time, the most of an
+    /// answer the model is given and, for the runner's two, the most text a call may carry.
+    /// Rendered from the terms and the turn's time alone, so the same grants
+    /// render the same bytes.
     pub fn schemas(&self) -> Vec<String> {
         self.each()
             .into_iter()
-            .filter_map(|(tool, terms)| terms.map(|terms| schema(tool, terms)))
+            .filter_map(|(tool, terms)| terms.map(|terms| schema(tool, terms, self.turn_seconds)))
             .collect()
     }
 
@@ -153,10 +173,17 @@ impl GrantedTools {
     }
 }
 
-/// The schema of one registered tool on its terms. It names no other tool,
-/// which the run may not elect.
-fn schema(tool: &'static str, terms: Terms) -> String {
-    let seconds = terms.clock_ms / 1000;
+/// The schema of one registered tool on its terms, in a run whose turns have
+/// `turn_seconds` of tool time. It names no other tool, which the run may not
+/// elect.
+fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
+    // The clock's one sentence. No call outlasts the turn's time, so a longer
+    // clock of its own is stated as the turn's.
+    let killed = format!(
+        "The call is killed after {} seconds, or sooner where the {turn_seconds} seconds that \
+         one turn's tool calls may take together run out first.",
+        (terms.clock_ms / 1000).min(turn_seconds)
+    );
     let text_bytes = terms.text_bytes;
     let answer_bytes = terms.answer_bytes;
     let string =
@@ -177,8 +204,7 @@ fn schema(tool: &'static str, terms: Terms) -> String {
                  agent's home, over the commands its build lists. The answer is the command's \
                  standard output and error, with a nonzero exit status appended, in at most \
                  {answer_bytes} bytes: a longer one keeps the start of standard output and the \
-                 end of standard error, and says on a line of its own what was cut. The call is \
-                 killed after {seconds} seconds. There is no network."
+                 end of standard error, and says on a line of its own what was cut. {killed} There is no network."
             ),
             serde_json::json!({"command": string("The command line, run as sh -c")}),
             serde_json::json!(["command"]),
@@ -196,7 +222,7 @@ fn schema(tool: &'static str, terms: Terms) -> String {
                  error. The program starts in the working folder, which keeps its files \
                  between calls. That folder is not on sys.path: add it before importing a \
                  module from it. There is no network, and no program but the Python \
-                 interpreter can be started. The call is killed after {seconds} seconds. \
+                 interpreter can be started. {killed} \
                  Keep the code to at most {text_bytes} bytes of UTF-8. The whole call \
                  {message}."
             ),
@@ -213,7 +239,7 @@ fn schema(tool: &'static str, terms: Terms) -> String {
                  joined by /, each of 1 to {PATH_NAME_BYTES} ASCII letters, digits, '.', \
                  '_' and '-', and none of them '.' or '..'. The answer is a JSON object \
                  naming the path, its byte count and its sha256, in at most \
-                 {answer_bytes} bytes. The call is killed after {seconds} seconds. Keep \
+                 {answer_bytes} bytes. {killed} Keep \
                  the content to at most {text_bytes} bytes of UTF-8. The whole call, path \
                  and content together, {message}."
             ),

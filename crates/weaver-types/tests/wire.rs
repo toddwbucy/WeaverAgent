@@ -934,6 +934,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
             },
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -1108,6 +1109,50 @@ fn a_shell_grant_carries_an_answer_bound_in_its_range() {
     let refused = parse(None).expect_err("a grant without the number refuses");
     assert!(
         refused.to_string().contains("missing field `answer-bytes`"),
+        "{refused}"
+    );
+}
+
+/// **The serving binding carries the turn's tool time, required and in range**
+/// (`weaver-types-Spec` sections 2 and 4.2, the operator's approval of
+/// 2026-12-25): it parses at both ends of the range the declaration's key has,
+/// with no tool's grant beside it, and refuses one past either end,
+/// `u64::MAX` and its absence.
+///
+/// Perturbations: drop `deserialize_with` from the member, and the numbers
+/// out of range parse; give it a `#[serde(default)]`, and the binding without
+/// it parses with a time of 0.
+#[test]
+fn the_serving_binding_carries_a_turns_tool_time_in_its_range() {
+    let parse = |seconds: Option<u64>| {
+        let mut binding = serde_json::to_value(sample_enter_payload().binding).expect("serializes");
+        let members = binding.as_object_mut().expect("an object");
+        members.remove("turn_tool_seconds").expect("it is carried");
+        if let Some(seconds) = seconds {
+            members.insert("turn_tool_seconds".into(), seconds.into());
+        }
+        serde_json::from_value::<weaver_types::EnterBinding>(binding)
+    };
+    for within in [1, 180, 3_600] {
+        let binding = parse(Some(within)).expect("a number in range parses");
+        let weaver_types::EnterBinding::Serving {
+            turn_tool_seconds, ..
+        } = binding
+        else {
+            panic!("the sample is serving");
+        };
+        assert_eq!(turn_tool_seconds, within);
+    }
+    for outside in [0, 3_601, u64::MAX] {
+        let refused = parse(Some(outside)).expect_err("a number out of range refuses");
+        let named = format!("turn_tool_seconds {outside}, outside 1 to 3600");
+        assert!(refused.to_string().contains(&named), "{refused}");
+    }
+    let refused = parse(None).expect_err("a binding without the number refuses");
+    assert!(
+        refused
+            .to_string()
+            .contains("missing field `turn_tool_seconds`"),
         "{refused}"
     );
 }

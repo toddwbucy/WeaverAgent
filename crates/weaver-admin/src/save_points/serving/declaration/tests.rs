@@ -431,14 +431,15 @@ fn the_runner_table_and_its_policies_survive_the_published_declaration() {
     assert!(rendered.contains("runner = {}"), "{rendered}");
 }
 
-/// **A declared `tool-answer-bytes` survives the published declaration, and a
-/// silent one stays silent** (`weaver-types-Spec` section 2), so a load of the
-/// published copy bounds an answer as the declaration did.
+/// **A declared `tool-answer-bytes` or `turn-tool-seconds` survives the
+/// published declaration, and a silent one stays silent** (`weaver-types-Spec`
+/// section 2), so a load of the published copy bounds an answer and a turn as
+/// the declaration did.
 ///
-/// Perturbation: drop the key's arm from `Writer::agent`, and the round trip
-/// loses the declared number.
+/// Perturbation: drop either key's arm from `Writer::agent`, and the round
+/// trip loses the declared number.
 #[test]
-fn a_declared_answer_bound_survives_the_published_declaration() {
+fn the_declared_tool_bounds_survive_the_published_declaration() {
     let electing = GOLDEN
         .replace("tool-set = []", "tool-set = [\"write_file\"]")
         .replace(
@@ -446,13 +447,16 @@ fn a_declared_answer_bound_survives_the_published_declaration() {
             "state-management.tools.write_file.clock-ms = 1000\n\
              state-management.tools.write_file.measurement-ref = \"fixture-write\"",
         );
-    let line = "tool-answer-bytes = 61440\n";
+    let line = "tool-answer-bytes = 61440\nturn-tool-seconds = 3600\n";
     let (parsed, rendered) = round_trip(&format!("{line}{electing}"));
     assert_eq!(parsed.agent().tool_answer_bytes, Some(61_440));
+    assert_eq!(parsed.agent().turn_tool_seconds, Some(3_600));
     assert!(rendered.contains(line), "{rendered}");
     let (parsed, rendered) = round_trip(&electing);
     assert_eq!(parsed.agent().tool_answer_bytes, None);
+    assert_eq!(parsed.agent().turn_tool_seconds, None);
     assert!(!rendered.contains("tool-answer-bytes"), "{rendered}");
+    assert!(!rendered.contains("turn-tool-seconds"), "{rendered}");
 }
 
 /// **A declared turn-context survives the published declaration** (#423):

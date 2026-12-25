@@ -918,6 +918,31 @@ it counts.
   `state-management-spec-05`'s TOOL-CLOCK, into which a per-tool `answer-bytes` would
   retire this key.
 
+**`turn-tool-seconds` is the most time one turn's tool calls may take together**, on the
+operator's approval of 2026-12-25. It is a top-level key beside `tool-answer-bytes`: an
+integer of seconds, optional, its default 180 and its range 1 to 3600, both ends
+inclusive. A value outside the range, or one that is not an integer, refuses `BadValue`
+naming the key, and so does the key where `tool-set` elects no tool. One constant,
+`TURN_TOOL_SECONDS`, holds the default and the range, and the parse, the resolution
+admin reads and the enter's parse read it. The harness holds each turn to the number
+(`weaver-harness-Spec` section 6, which states what it counts).
+
+- **The name** says whose time it is, the turn's, then what is counted, and carries its
+  unit as `clock-max-seconds` does. A name that began with `tool` would read as one
+  call's clock.
+- **The default** is under the shortest wait the consumer states for a whole turn, 240
+  seconds (`weaver-harness-gate-contract` section 2), and leaves 60 of them for the
+  model's own generations.
+- **The top** is `clock-max-seconds`'s, so a turn can always hold the longest single
+  call a declaration may allow. **The bottom** is the least clock the harness sends a
+  call with, so every number a declaration may name lets a call run.
+- **It may be below a call's own clock, and nothing warns.** A call is sent on the
+  lesser of its own clock and what is left of the turn's time. At the defaults it is
+  below: `run_python`'s clock is 240 seconds, so no call reaches it. **An operator who
+  wants long calls raises both** `turn-tool-seconds` and the `[runner]` table's
+  `clock-max-seconds`. A warning would be given for every declaration that names
+  neither.
+
 **The shell's grant crosses beside the gate instruction, not inside it.** Admin builds
 it at inventory and the start step, and the enter's serving binding and the gate's raise
 carry it as their own field, `shell: Option<ShellGrant>` (section 4.2), present exactly
@@ -1660,7 +1685,8 @@ origin = "<the template's identity>"
 tell a model of them are made from it.** It is built from the enter's two grants
 (section 2): the shell where its grant is present, and each runner tool the runner's
 grant names. For each it holds the clock its calls are sent with, the most text a call
-may carry and the most of an answer the model is given.
+may carry and the most of an answer the model is given. Beside them it holds the
+binding's `turn_tool_seconds`, which the harness holds a turn to.
 
 **It is in the floor because two parties draw it and neither links the other** (charter
 section 2's demand rule, the operator's ruling of 2026-12-25). The harness reads each
@@ -1675,7 +1701,11 @@ JSON object on one line, holding `name`, `description` and `parameters`. Each st
 clock its calls are sent with and the most bytes of an answer the model is given, its
 own grant's `answer_bytes`, the two that carry output saying that a longer answer keeps
 the start of standard output and the end of standard error (the operator's approval of
-2026-12-25). **A schema names no other tool**, since the other may not be elected:
+2026-12-25). **The clock's sentence states the turn's tool time too**: the call is
+killed after its own seconds, or sooner where the turn's, all its calls together, run
+out first (`weaver-harness-Spec` section 6). Its own are stated as no more than the
+turn's, which no call can outlast. **A schema names no other tool**, since the other may
+not be elected:
 
 - **`sh`** takes `command`. It describes a POSIX `sh` command line (busybox's ash, no
   bash arrays or `[[ ]]`) over the build's listed commands, run in the agent's home,
@@ -1698,8 +1728,8 @@ message carries beside its envelope and the longest path when the text needs no
 escaping. Escaped text costs more, so both schemas also state that the whole call must
 fit one message of 65,536 bytes (`weaver-harness-Spec` section 6), and what a tab, a
 line end, a double quote and a backslash cost there. **A schema is rendered from the
-grants alone**, so the same grants render the same bytes, in every crate that links this
-one, admin built alone included.
+grants and the turn's tool time alone**, so the same ones render the same bytes, in
+every crate that links this one, admin built alone included.
 
 **`text()` answers the bytes to seat**: the schemas joined by one line feed, with no
 line feed after the last, and none where no tool is granted. So it holds one line for
@@ -1709,12 +1739,12 @@ control character is the line feed, which a prompt may hold
 
 | Granted, at the default bounds | Bytes | As a prompt counts them |
 |---|---|---|
-| `sh` | 597 | 627 |
-| `run_python` and `write_file` | 1957 | 2030 |
-| All three | 2555 | 2659 |
+| `sh` | 689 | 719 |
+| `run_python` and `write_file` | 2141 | 2214 |
+| All three | 2831 | 2935 |
 
-A prompt may hold 32768 as it counts them, so all three take about a twelfth of it, and
-a test holds the widest numbers a declaration may name under 4096.
+A prompt may hold 32768 as it counts them, so all three take about an eleventh of it,
+and a test holds the widest numbers a declaration may name under 4096.
 
 **It is the schemas alone.** It holds no family's frame and no words on how a call is
 written. The renderer seats a system prompt as the text it is, so a family whose
@@ -2869,6 +2899,7 @@ pub enum EnterBinding {
         gate_instruction: GateInstruction,
         shell: Option<ShellGrant>,
         runner: Option<RunnerGrant>,
+        turn_tool_seconds: u64,
     },
     Diagnostic,
     Seeding { prompt: Option<String>, entries: Option<SeedEntries> },
@@ -4178,10 +4209,11 @@ set of the three tools it is the granted schemas, one line each, in the register
 order, with no line feed after the last, and none is answered where no tool is granted.
 The shell's is held byte for byte. At the widest numbers a declaration may name it is
 ASCII with no control character but the line feed, and under 4096 bytes as a prompt
-counts them. Each schema states its tool's own clock, bounds and answer bound, and names
-no other tool. `Validated` without a text is `{"kind":"validated"}`. Watched to fail
-when the text ends in a line feed, when no tool answers an empty text, when a number is
-a constant or another grant's, and when the member is written as null.
+counts them. Each schema states its tool's own clock beside the turn's tool time, its
+bounds and its answer bound, and names no other tool. `Validated` without a text is
+`{"kind":"validated"}`. Watched to fail when the text ends in a line feed, when no tool
+answers an empty text, when a number is a constant or another grant's, and when the
+member is written as null.
 
 **The turn-context election's tests at the parse, on the wire and at the published
 declaration** (#423) go with the key in the code act that retires it (section 2), which
@@ -4278,6 +4310,9 @@ already discharged.
   between, with `sh` alone and with either runner tool alone, and refuses one past
   either end, a negative number, a string and any value with no tool elected, each
   naming the key, at the serving parse as well. Each grant refuses the number out of
+  range and refuses its absence. Each is watched to fail when its check is dropped.
+- In this crate: `turn-tool-seconds` parses and refuses as `tool-answer-bytes` does, at
+  its own range, at both parses. The enter's serving binding refuses the number out of
   range and refuses its absence. Each is watched to fail when its check is dropped.
 - In this crate: the declaration `deploy/create-agent.sh` writes parses with every set
   of the registered tools, over a fixture that `deploy/test_plans.py` holds the script's

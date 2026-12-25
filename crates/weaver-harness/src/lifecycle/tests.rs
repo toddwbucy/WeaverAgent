@@ -597,6 +597,7 @@ fn the_declared_election_reaches_the_tee() {
             },
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -732,6 +733,7 @@ fn serving_binding() -> weaver_types::EnterBinding {
         },
         shell: None,
         runner: None,
+        turn_tool_seconds: 180,
     }
 }
 
@@ -1473,6 +1475,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
             },
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -1661,6 +1664,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
                 },
                 shell: None,
                 runner: None,
+                turn_tool_seconds: 180,
             },
             state_store: weaver_types::StateStore::default(),
             declaration: String::new(),
@@ -1815,6 +1819,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
             },
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -2045,6 +2050,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
             },
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -2289,6 +2295,7 @@ fn enter_against_a_member_seating(
                 },
                 shell: None,
                 runner: None,
+                turn_tool_seconds: 180,
             }
         },
         state_store: weaver_types::StateStore::default(),
@@ -3672,6 +3679,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
             },
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -3788,6 +3796,7 @@ fn the_declared_elections_reach_the_load_record() {
                 // The runner's grant rides the elected half, so the load's
                 // `runner` is watched present and absent.
                 runner: elected.then(runner_grant),
+                turn_tool_seconds: 180,
             },
             state_store: weaver_types::StateStore::default(),
             declaration: String::new(),
@@ -4138,6 +4147,7 @@ fn the_turn_rehearses_on_the_device() {
             },
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -7686,6 +7696,7 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
             gate_instruction: instruction.clone(),
             shell: shell.clone(),
             runner: runner.clone(),
+            turn_tool_seconds: 90,
         };
         let (raise, granted) = gate_raise(&binding, socket.clone()).expect("serving raises");
         assert_eq!(
@@ -7702,6 +7713,11 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
             granted.elected(),
             elected,
             "the run keeps the tools the grants elect"
+        );
+        assert_eq!(
+            granted,
+            weaver_types::GrantedTools::granted_by(shell.as_ref(), runner.as_ref(), 90),
+            "and the turn's tool time as the binding carries it"
         );
         assert_eq!(
             granted,
@@ -11310,6 +11326,7 @@ fn binding_with_runner(granted: bool) -> weaver_types::EnterBinding {
         },
         shell: None,
         runner: granted.then(runner_grant),
+        turn_tool_seconds: 180,
     }
 }
 
@@ -11613,6 +11630,7 @@ fn the_runner_identity_is_the_grants_path_unchanged() {
         },
         shell: None,
         runner: Some(parsed.clone()),
+        turn_tool_seconds: 180,
     };
     assert_eq!(
         runner_identity(&binding).map(|identity| identity.interpreter),

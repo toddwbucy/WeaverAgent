@@ -3,8 +3,19 @@ use super::*;
 impl GrantedTools {
     /// The tools of a run whose shell's grant stands or not, for a test that
     /// reads nothing of the shell's grant but its presence.
+    /// Its turns have the most tool time a declaration may name, so each
+    /// tool's own clock stands.
     fn of(shell: bool, runner: Option<&crate::RunnerGrant>) -> GrantedTools {
-        GrantedTools::granted_by(shell.then(shell_grant).as_ref(), runner)
+        let most = crate::TURN_TOOL_SECONDS.2;
+        GrantedTools::granted_by(shell.then(shell_grant).as_ref(), runner, most)
+    }
+
+    /// The same tools in turns of `seconds` of tool time.
+    fn in_turns_of(self, turn_seconds: u64) -> GrantedTools {
+        GrantedTools {
+            turn_seconds,
+            ..self
+        }
     }
 }
 
@@ -71,7 +82,10 @@ fn a_tool_holds_a_clock_exactly_where_it_is_granted() {
             assert_eq!(granted.clock_ms(stray), None, "{stray:?}");
         }
     }
-    assert_eq!(GrantedTools::default(), GrantedTools::of(false, None));
+    assert_eq!(
+        GrantedTools::default(),
+        GrantedTools::of(false, None).in_turns_of(0)
+    );
 }
 
 /// **Each tool's clock, the interim rule** (`weaver-harness-Spec` section 6,
@@ -139,6 +153,34 @@ fn a_schema_states_the_clock_its_calls_are_sent_with() {
                 granted.clock_ms(tool),
                 "{tool} at a maximum of {seconds}"
             );
+        }
+    }
+}
+
+/// **A schema states the turn's tool time beside the call's own clock**
+/// (`weaver-types-Spec` section 2.2, the operator's approval of 2026-12-25):
+/// the call's own seconds, or the turn's where they are fewer, which no call
+/// outlasts, and the turn's. The numbers are the Spec's at the defaults, 240
+/// for a program and 180 for a turn.
+///
+/// Perturbations: state the call's own clock whatever the turn's is, and
+/// `run_python`'s first row reads 240; state a constant for the turn's, and
+/// the rows at 600 fail.
+#[test]
+fn a_schema_states_the_turns_tool_time() {
+    for (turn, sh, run_python, write_file) in
+        [(180, 30, 180, 30), (600, 30, 240, 30), (20, 20, 20, 20)]
+    {
+        let grant = runner_grant(&["run_python", "write_file"], 240);
+        let schemas = GrantedTools::of(true, Some(&grant))
+            .in_turns_of(turn)
+            .schemas();
+        for (schema, own) in schemas.iter().zip([sh, run_python, write_file]) {
+            let words = format!(
+                "The call is killed after {own} seconds, or sooner where the {turn} seconds that \
+                 one turn's tool calls may take together run out first."
+            );
+            assert!(schema.contains(&words), "{words}: {schema}");
         }
     }
 }
@@ -302,7 +344,7 @@ fn a_schema_names_no_other_tool() {
 /// **The runner's schemas say what a call must fit** (`weaver-types-Spec`
 /// section 2.2): each names the one message's bound, the floor's
 /// `MAX_ENVELOPE_BYTES`, and the shell's text is written out here whole, at
-/// 30 s and the default answer bound.
+/// 30 s and at the turn's and the answer's defaults.
 ///
 /// Perturbation: drop the bound from a runner schema's text, and its row
 /// fails; change a word of the shell's description, and the comparison does.
@@ -310,6 +352,7 @@ fn a_schema_names_no_other_tool() {
 fn the_schemas_say_what_the_tools_take() {
     let grant = runner_grant(&["run_python", "write_file"], 240);
     let schemas: Vec<serde_json::Value> = GrantedTools::of(true, Some(&grant))
+        .in_turns_of(180)
         .schemas()
         .iter()
         .map(|schema| serde_json::from_str(schema).expect("JSON"))
@@ -323,7 +366,8 @@ fn the_schemas_say_what_the_tools_take() {
                 the command's standard output and error, with a nonzero exit status appended, \
                 in at most 16384 bytes: a longer one keeps the start of standard output and the \
                 end of standard error, and says on a line of its own what was cut. The call is \
-                killed after 30 seconds. There is no network.",
+                killed after 30 seconds, or sooner where the 180 seconds that one turn's tool \
+                calls may take together run out first. There is no network.",
             "parameters": {
                 "type": "object",
                 "properties": {
@@ -366,7 +410,8 @@ fn a_schema_states_the_answer_bound_of_its_own_grant() {
         shell_grant.answer_bytes = shell;
         let mut runner_grant = runner_grant(&["run_python", "write_file"], 240);
         runner_grant.answer_bytes = runner;
-        let schemas = GrantedTools::granted_by(Some(&shell_grant), Some(&runner_grant)).schemas();
+        let schemas =
+            GrantedTools::granted_by(Some(&shell_grant), Some(&runner_grant), 180).schemas();
         assert_eq!(schemas.len(), 3);
         for (schema, words) in schemas.iter().zip([
             format!("in at most {shell} bytes: a longer one keeps the start of standard output"),
@@ -394,7 +439,9 @@ fn every_set() -> Vec<(GrantedTools, Vec<&'static str>)> {
                 .into_iter()
                 .filter(|tool| runner.contains(tool) || (shell && *tool == "sh"))
                 .collect();
-            sets.push((GrantedTools::of(shell, grant.as_ref()), elected));
+            // At the default turn's time, so the sizes printed are the Spec's.
+            let granted = GrantedTools::of(shell, grant.as_ref());
+            sets.push((granted.in_turns_of(crate::TURN_TOOL_SECONDS.0), elected));
         }
     }
     sets
@@ -450,7 +497,7 @@ fn a_prompt_may_hold_the_text() {
     shell.answer_bytes = crate::TOOL_ANSWER_BYTES.2;
     let mut runner = runner_grant(&["run_python", "write_file"], 3_600);
     runner.answer_bytes = crate::TOOL_ANSWER_BYTES.2;
-    let text = GrantedTools::granted_by(Some(&shell), Some(&runner))
+    let text = GrantedTools::granted_by(Some(&shell), Some(&runner), crate::TURN_TOOL_SECONDS.2)
         .text()
         .expect("three tools");
     assert!(
@@ -473,14 +520,19 @@ fn a_prompt_may_hold_the_text() {
 #[test]
 fn the_shells_text_is_these_bytes() {
     assert_eq!(
-        GrantedTools::of(true, None).text().as_deref(),
+        GrantedTools::of(true, None)
+            .in_turns_of(180)
+            .text()
+            .as_deref(),
         Some(concat!(
             r#"{"description":"Run one POSIX sh command line (busybox ash: no bash arrays, "#,
             r#"no [[ ]]) in this agent's home, over the commands its build lists. The answer "#,
             r#"is the command's standard output and error, with a nonzero exit status "#,
             r#"appended, in at most 16384 bytes: a longer one keeps the start of standard "#,
             r#"output and the end of standard error, and says on a line of its own what was "#,
-            r#"cut. The call is killed after 30 seconds. There is no network.","name":"sh","#,
+            r#"cut. The call is killed after 30 seconds, or sooner where the 180 seconds that "#,
+            r#"one turn's tool calls may take together run out first. There is no network.","#,
+            r#""name":"sh","#,
             r#""parameters":{"properties":{"command":{"description":"The command line, run "#,
             r#"as sh -c","type":"string"}},"required":["command"],"type":"object"}}"#
         ))
@@ -491,7 +543,8 @@ fn the_shells_text_is_these_bytes() {
 /// none** (`weaver-types-Spec` section 2.2): what admin prints and what the
 /// harness keeps are this one reading.
 ///
-/// Perturbation: read one grant alone, and the serving row fails.
+/// Perturbations: read one grant alone, or another turn's time, and the
+/// serving row fails.
 #[test]
 fn a_bindings_tools_are_its_grants() {
     let runner = runner_grant(&["run_python"], 240);
@@ -505,10 +558,11 @@ fn a_bindings_tools_are_its_grants() {
         },
         shell: Some(shell_grant()),
         runner: Some(runner.clone()),
+        turn_tool_seconds: 90,
     };
     assert_eq!(
         GrantedTools::of_binding(&serving),
-        GrantedTools::of(true, Some(&runner))
+        GrantedTools::of(true, Some(&runner)).in_turns_of(90)
     );
     let seeding = EnterBinding::Seeding {
         prompt: Some("a prompt".into()),

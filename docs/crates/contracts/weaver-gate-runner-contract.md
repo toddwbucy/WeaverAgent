@@ -298,7 +298,9 @@ agent's declaration within the range given. The declaration's table and its keys
 `weaver-types-Spec` section 2's, in R2. The defaults run HumanEval+ as the baseline
 runs it: a 4 GiB address-space cap, 1024 processes and 240 seconds a task. For
 BigCodeBench, which the baseline runs under 30 GiB, the agent's declaration raises the
-address-space bound (section 9).
+address-space bound (section 9). **The 240 seconds are reached only where the
+declaration also raises `turn-tool-seconds`**, the bound on all of a turn's calls
+together, 180 by default (`weaver-types-Spec` section 2).
 
 | Bound | Default | Range | Holds | Instrument |
 | --- | --- | --- | --- | --- |
@@ -393,11 +395,12 @@ line from the gate, then the runner's one answer line, then the runner's close.
   call completes by its deadline, and a gate that cannot contain exits by it, the
   harness's close then falling within twice the bound, that section's second arm.
 - **The gate runs one call at a time, so the gate's other dialers wait while a request
-  runs**, up to the declared maximum, 240 s by default, and the containment bound past
-  it. Weaver Web states, as of 2026-12-24, that none of its connectors times out under
-  240 s and that a person's turn page answers 202 after 60 s by default: the consumer's
-  stated behaviour, and no guarantee of this repository's
-  (`weaver-harness-gate-contract` section 2).
+  runs**, up to the request's clock and the containment bound past it. The clock is at
+  most the declared maximum, 240 s by default, and at most what is left of the turn's
+  tool time, 180 s by default (`weaver-harness-Spec` section 6). Weaver Web states, as
+  of 2026-12-24, that none of its connectors times out under 240 s and that a person's
+  turn page answers 202 after 60 s by default: the consumer's stated behaviour, and no
+  guarantee of this repository's (`weaver-harness-gate-contract` section 2).
 
 ## 6. The runner's folder
 
@@ -703,7 +706,8 @@ The grant's shape is `weaver-types-Spec`'s, in R2.
 
 **The bounds the benchmark runs under.** The address-space default stays 4 GiB, which
 is HumanEval+'s cap in the baseline. The declaration of the benchmark run (s122) sets
-30 GiB for BigCodeBench, with the default 1024 processes and a 240 s clock.
+30 GiB for BigCodeBench, with the default 1024 processes and a 240 s clock, which needs
+`turn-tool-seconds` at 240 or more, since its default ends a call at 180 s.
 
 **What the comparison must name, where the runner differs from BigCodeBench's own
 image:** that image takes a floating `python:3.10-slim`, installs numpy 1.24.3 and

@@ -350,17 +350,17 @@ read either through the access group. The fields are in
 `docs/technical/weaver-agent/agent-declaration.md`, a snapshot of 2026-08-25 that still
 shows an identity table, and `docs/crates/weaver-types/weaver-types-Spec.md` section 2
 is the authority. A required key absent, or any key misspelled, refuses the parse by
-name, and the optional keys (`tool-set`, `tool-answer-bytes`, `binding-kind`,
-`gate-instruction`, `state-schema`, `state-store`, `lifecycle`, `turn-context`,
-`runner`) carry the absence their Spec rules. `state-schema` is admin's to write, by
-`lay-schema` alone (section 4), and the election the state member applies is the laid
-schema's `[election]`: a declaration carrying the retired `[state-election]` refuses
-naming it. `turn-context = "independent"` (#423), a top-level key that `--turn-context
-independent` writes, answers every turn from the seated prompt and that turn's request
-alone, the decode context returned to the prompt before each turn and the load event
-naming the election. Absent, it is `continuous`, the conversation accumulating as
-before. The key retires with a later code act (`weaver-types-Spec` section 2): a flush
-is then the loop's alone.
+name, and the optional keys (`tool-set`, `tool-answer-bytes`, `turn-tool-seconds`,
+`binding-kind`, `gate-instruction`, `state-schema`, `state-store`, `lifecycle`,
+`turn-context`, `runner`) carry the absence their Spec rules.
+`state-schema` is admin's to write, by `lay-schema` alone (section 4), and the election
+the state member applies is the laid schema's `[election]`: a declaration carrying the
+retired `[state-election]` refuses naming it. `turn-context = "independent"` (#423), a
+top-level key that `--turn-context independent` writes, answers every turn from the
+seated prompt and that turn's request alone, the decode context returned to the prompt
+before each turn and the load event naming the election. Absent, it is `continuous`, the
+conversation accumulating as before. The key retires with a later code act
+(`weaver-types-Spec` section 2): a flush is then the loop's alone.
 
 **The tools are chosen when the agent is made: `--tools`.** It takes the registered
 tools' names, comma-separated, each once and in any order: `sh`, `run_python` and
@@ -398,6 +398,16 @@ write the key. To change it, add it to `agent.toml`, as `tool-answer-bytes = 327
 above the first table, then validate and load again. An agent that elects no tool
 refuses it by name. The model learns of the number only from the seated system prompt,
 so print the tools' text and install the prompt again after you change it (section 4).
+
+**How long a turn's tools may run in all: `turn-tool-seconds`** (the operator's approval
+of 2026-12-25, `weaver-types-Spec` section 2). It is a top-level key beside
+`tool-answer-bytes`: 180 seconds where the declaration is silent, and 1 to 3600 where it
+is named. Every call of a turn spends from it. A call is killed when it runs out, and
+later calls of that turn are refused, so the model answers with what it has. **For a
+program that needs longer than 180 seconds, raise this and the `[runner]` table's
+`clock-max-seconds` both**: a call ends at whichever comes first. Weaver Web states that
+its connectors wait at least 240 seconds for a turn, so a larger number can outlast one.
+The script does not write the key, and an agent that elects no tool refuses it by name.
 
 **The shell** (#29). `--tools sh` offers the agent one tool, a POSIX `sh`
 (busybox's ash) over the stack's listed commands (`<prefix>/bin/busybox.applets`), in
@@ -734,11 +744,11 @@ tool takes and does. It does not say how the model must write a call, and a mode
 own template puts its tools between marks needs those marks and that instruction around
 the text, in your words.
 
-**Do it again when the text changes**: after an edit to `[runner]` or
-`tool-answer-bytes`, and after a new stack is installed. Remove the old lines from the
-draft, run the three lines again, and install the prompt again, which replaces all of
-state (below). Nothing compares the two for you. This prints `True` where the installed
-prompt holds the text `validate` prints now:
+**Do it again when the text changes**: after an edit to `[runner]`, `tool-answer-bytes`
+or `turn-tool-seconds`, and after a new stack is installed. Remove the old lines from
+the draft, run the three lines again, and install the prompt again, which replaces all
+of state (below). Nothing compares the two for you. This prints `True` where the
+installed prompt holds the text `validate` prints now:
 
 ```sh
 python3 -c 'import json, sys; v, p = sys.argv[1:]; print(json.loads(v)["tool_text"] in p)' \

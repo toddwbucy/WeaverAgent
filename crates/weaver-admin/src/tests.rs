@@ -219,6 +219,7 @@ fn the_vector_follows_the_kind_in_both_directions() {
         },
         shell: None,
         runner: None,
+        turn_tool_seconds: 180,
     };
     let serving = member_vector(territory, &serving_binding);
     assert_eq!(
@@ -5450,6 +5451,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
             gate_instruction,
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         lineage: None,
         member_account: member,
@@ -6287,6 +6289,7 @@ fn runner_fixture(tag: &str) -> RunnerFixture {
             gate_instruction,
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
@@ -6711,6 +6714,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
         gate_instruction,
         shell: None,
         runner: None,
+        turn_tool_seconds: 180,
     });
     assert_eq!(
         judge_loop(&config, &AgentName("alpha".into()), &mut serving),
@@ -6785,6 +6789,7 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
             gate_instruction,
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
@@ -6877,6 +6882,7 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
             gate_instruction: gate_instruction.clone(),
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
@@ -7070,6 +7076,7 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
             gate_instruction: gate_instruction.clone(),
             shell: None,
             runner: None,
+            turn_tool_seconds: 180,
         },
         lineage: None,
         member_account: inventory::MemberAccount {
@@ -7209,6 +7216,7 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
             .expect("a serving declaration"),
         shell: None,
         runner: None,
+        turn_tool_seconds: 180,
     };
     let seeding = || weaver_types::EnterBinding::Seeding {
         prompt: Some("You are Ada.".into()),
@@ -7899,6 +7907,7 @@ fn serving_with(
         },
         shell,
         runner,
+        turn_tool_seconds: 55,
     };
     inventory
 }
@@ -7935,8 +7944,8 @@ fn both_grants() -> (weaver_types::ShellGrant, weaver_types::RunnerGrant) {
 /// agent's own numbers, and no member for an agent that elects no tool or is
 /// diagnostic.
 ///
-/// Perturbations: answer the text of default grants, and the numbers are not
-/// this agent's; answer an empty text for no tool, and the last rows carry
+/// Perturbations: answer the text of default grants, or of the default turn's
+/// time, and the numbers are not this agent's; answer an empty text for no tool, and the last rows carry
 /// the member.
 #[test]
 fn validate_answers_the_text_of_the_tools_it_grants() {
@@ -7956,13 +7965,20 @@ fn validate_answers_the_text_of_the_tools_it_grants() {
     };
     assert_eq!(
         Some(&text),
-        weaver_types::GrantedTools::granted_by(Some(&shell), Some(&runner))
+        weaver_types::GrantedTools::granted_by(Some(&shell), Some(&runner), 55)
             .text()
             .as_ref()
     );
     assert_eq!(text.lines().count(), 3);
-    for number in ["2048 bytes", "77 seconds", "5000 bytes", "6000 bytes"] {
+    for number in ["2048 bytes", "5000 bytes", "6000 bytes"] {
         assert!(text.contains(number), "{number}: {text}");
+    }
+    // The call's clock and the turn's total beside it, this agent's own: the
+    // program's 77 s is stated as the turn's 55, which no call outlasts.
+    for (line, own) in text.lines().zip([30, 55, 30]) {
+        let clocks =
+            format!("killed after {own} seconds, or sooner where the 55 seconds that one turn's");
+        assert!(line.contains(&clocks), "{clocks}: {line}");
     }
     let alone = answered(serving_with(Some(shell), None));
     assert!(surface::render_answer(&alone).contains(r#"\"name\":\"sh\""#));
@@ -7985,7 +8001,7 @@ fn validate_answers_the_text_of_the_tools_it_grants() {
 #[test]
 fn admin_log_names_a_tool_text_and_copies_none() {
     let (shell, runner) = both_grants();
-    let text = weaver_types::GrantedTools::granted_by(Some(&shell), Some(&runner))
+    let text = weaver_types::GrantedTools::granted_by(Some(&shell), Some(&runner), 55)
         .text()
         .expect("three tools");
     let logged = logged_answer(&LifecycleAnswer::Validated {
