@@ -680,6 +680,13 @@ compares with the baseline's (the planning seat's answer of 2026-12-19):
   3.10 wheel built locally;
 - 2.8 GB installed, 42,865 files (from the baseline's record).
 
+**The machine must hold every library the tree needs from outside itself**, the `read`
+rows of the closure file (`weaver-runner-Spec` section 3). The tree built on 2026-12-24
+needs the C library's own, `libgcc_s`, `libstdc++`, `libz`, `libexpat` and `libgomp`,
+GCC's OpenMP runtime, which a clean machine may lack. The tree's install refuses, naming
+the library, where one is missing, and installs none. The appliance's making refuses an
+image without `libgomp` (`deploy/appliance/README.md`, `make/check-parts`).
+
 The raise's grant names the interpreter's path, the sha256 of its tree's manifest and
 the runner's uid, and the gate judges the runner's peer against that uid (section 1).
 The tree's path, its manifest and its install are `weaver-runner-Spec` section 3's.

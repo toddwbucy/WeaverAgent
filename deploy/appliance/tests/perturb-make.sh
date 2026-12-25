@@ -16,6 +16,8 @@ P=(
  "A4's refusal reads as ok@@$C_@@    else line A4 missing \"the program check refuses@@    else line A4 ok \"the program check refuses@@check-parts A4:"
  "a check marked # runs when not root@@$C_@@    [ \"\$AS_ROOT\" = 1 ] && return 1@@    return 1@@check-parts, not as root: exit"
  "mokutil is not a part@@$C_@@    progs \$walk_progs mokutil realpath dirname@@    progs \$walk_progs realpath dirname@@mokutil, which the walk leaves to W3"
+ "the runner's library is no part@@$C_@@    || M+=(\"the 64-bit library \$lib,@@    || true || M+=(\"the 64-bit library \$lib,@@check-parts A5: no libgomp"
+ "the runner's library is taken by its name@@$C_@@    && [ \"\$(od -An -tx1 -N6 -- \"\$R\$real\" 2>/dev/null | tr -d ' \\n')\" = 7f454c460201 ] \\@@    && true \\@@check-parts A5: a 32-bit libgomp"
  "the version's grammar is not read@@$C_@@ || ! grep -qE '^appliance\\.version = [0-9]+\\.[0-9]+\$' -- \"\$st\"; then@@; then@@check-parts F3: a stamp whose version"
  "an account at uid 0 passes@@$C_@@    if ! { [ \"\$uid\" -gt 0 ] && [ \"\$uid\" -lt \"\$min\" ]; }; then@@    if ! { [ \"\$uid\" -lt \"\$min\" ]; }; then@@check-parts D2: the pair account with uid 0"
  "an account at UID_MIN passes@@$C_@@    if ! { [ \"\$uid\" -gt 0 ] && [ \"\$uid\" -lt \"\$min\" ]; }; then@@    if ! { [ \"\$uid\" -gt 0 ]; }; then@@check-parts D2 D5: the pair account at UID_MIN"

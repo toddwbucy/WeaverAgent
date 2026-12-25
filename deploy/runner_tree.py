@@ -172,7 +172,7 @@ def parse_manifest(data):
     for path, (kind, _, _) in rows.items():
         parent = path.rpartition("/")[0]
         if parent and rows.get(parent, ("",))[0] != "dir":
-            raise Refused(f"the manifest's {path} stands in {parent}, which is no dir row")
+            raise Refused(f"the manifest's {quoted(path)} stands in {quoted(parent)}, which is no dir row")
         if kind == "link":
             resolve_link(rows, path)
     if rows.get("bin", ("",))[0] != "dir" or rows.get(INTERPRETER, ("",))[0] != "file":
@@ -191,22 +191,22 @@ def resolve_link(rows, path):
             continue
         if part == "..":
             if not done:
-                raise Refused(f"the manifest's link {path} leaves the tree")
+                raise Refused(f"the manifest's link {quoted(path)} leaves the tree")
             done.pop()
             continue
         at = "/".join(done + [part])
         row = rows.get(at)
         if row is None:
-            raise Refused(f"the manifest's link {path} resolves to {at}, which it names no row for")
+            raise Refused(f"the manifest's link {quoted(path)} resolves to {quoted(at)}, which it names no row for")
         if row[0] == "link":
             hops += 1
             if hops > 40:
-                raise Refused(f"the manifest's link {path} does not resolve in 40 links")
+                raise Refused(f"the manifest's link {quoted(path)} does not resolve in 40 links")
             parts = row[1].split("/") + parts
             continue
         done.append(part)
     if not done:
-        raise Refused(f"the manifest's link {path} resolves to the tree's root, which has no row")
+        raise Refused(f"the manifest's link {quoted(path)} resolves to the tree's root, which has no row")
     return "/".join(done)
 
 
@@ -215,9 +215,9 @@ def judge_root_dir(path, owner):
     try:
         st = os.lstat(path)
     except OSError as error:
-        raise Refused(f"{path} cannot be read: {error.strerror}")
+        raise Refused(f"{quoted(path)} cannot be read: {error.strerror}")
     if not stat.S_ISDIR(st.st_mode) or st.st_uid != owner or st.st_mode & 0o022:
-        raise Refused(f"{path} is not a directory of uid {owner} written by no group and no other")
+        raise Refused(f"{quoted(path)} is not a directory of uid {owner} written by no group and no other")
 
 
 def copy_hashed(source, target):
@@ -226,7 +226,7 @@ def copy_hashed(source, target):
     try:
         src = open(source, "rb")
     except OSError as error:
-        raise Refused(f"the tar file {source} cannot be read: {error.strerror}")
+        raise Refused(f"the tar file {quoted(source)} cannot be read: {error.strerror}")
     with src, open(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600), "wb") as dst:
         while chunk := src.read(1 << 20):
             digest.update(chunk)
@@ -243,9 +243,9 @@ def judge_members(members, rows):
         name = member.name
         row = rows.get(name)
         if row is None or not manifest_path(name):
-            raise Refused(f"the tar file holds {name!r}, which the manifest names no row for")
+            raise Refused(f"the tar file holds {quoted(name)}, which the manifest names no row for")
         if name in seen:
-            raise Refused(f"the tar file holds {name} twice")
+            raise Refused(f"the tar file holds {quoted(name)} twice")
         seen.add(name)
         kind, value, mode = row
         if member.isdir():
@@ -256,16 +256,16 @@ def judge_members(members, rows):
             ok = kind == "link" and member.linkname == value
             links.append(name)
         else:
-            raise Refused(f"the tar file's {name} is a hard link, device, FIFO or other type, which no tree holds")
+            raise Refused(f"the tar file's {quoted(name)} is a hard link, device, FIFO or other type, which no tree holds")
         if not ok:
-            raise Refused(f"the tar file's {name} is not its manifest row's type, mode or target")
+            raise Refused(f"the tar file's {quoted(name)} is not its manifest row's type, mode or target")
     missing = sorted(set(rows) - seen)
     if missing:
-        raise Refused(f"the tar file holds no {missing[0]}, which the manifest names")
+        raise Refused(f"the tar file holds no {quoted(missing[0])}, which the manifest names")
     names = sorted(seen)
     for link in links:
         if any(n.startswith(link + "/") for n in names):
-            raise Refused(f"the tar file holds an entry beneath its link {link}")
+            raise Refused(f"the tar file holds an entry beneath its link {quoted(link)}")
 
 
 def read_tree(root, owner):
@@ -277,18 +277,18 @@ def read_tree(root, owner):
             path = os.path.relpath(full, root).replace(os.sep, "/")
             st = os.lstat(full)
             if st.st_uid != owner:
-                raise Refused(f"the staged tree's {path} is owned by uid {st.st_uid}, not {owner}")
+                raise Refused(f"the staged tree's {quoted(path)} is owned by uid {st.st_uid}, not {owner}")
             if stat.S_ISDIR(st.st_mode):
                 found[path] = ("dir", None, st.st_mode & 0o7777)
             elif stat.S_ISREG(st.st_mode):
                 if st.st_nlink != 1:
-                    raise Refused(f"the staged tree's {path} is a hard link")
+                    raise Refused(f"the staged tree's {quoted(path)} is a hard link")
                 with open(full, "rb") as f:
                     found[path] = ("file", sha256_of(f.read()), st.st_mode & 0o7777)
             elif stat.S_ISLNK(st.st_mode):
                 found[path] = ("link", os.readlink(full), None)
             else:
-                raise Refused(f"the staged tree's {path} is neither a directory, a file nor a link")
+                raise Refused(f"the staged tree's {quoted(path)} is neither a directory, a file nor a link")
     return found
 
 
@@ -302,11 +302,11 @@ class Elf:
         with open(path, "rb") as f:
             data = f.read()
         if data[:4] != b"\x7fELF" or data[4:6] != b"\x02\x01":
-            raise Refused(f"{path} is not a 64-bit little-endian ELF file")
+            raise Refused(f"{quoted(path)} is not a 64-bit little-endian ELF file")
         try:
             self._read(data)
         except (struct.error, IndexError, ValueError, OverflowError, UnicodeDecodeError):
-            raise Refused(f"{path} is an ELF file the closure cannot read: its headers or strings run past the file")
+            raise Refused(f"{quoted(path)} is an ELF file the closure cannot read: its headers or strings run past the file")
 
     def _read(self, data):
         self.machine = struct.unpack_from("<H", data, 18)[0]
@@ -379,7 +379,7 @@ def loader_cache(machine, cache=CACHE):
         return {}
     magic = b"glibc-ld.so.cache1.1"
     if not data.startswith(magic):
-        raise Refused(f"{cache} is not in glibc's cache format {magic.decode()}")
+        raise Refused(f"{quoted(cache)} is not in glibc's cache format {magic.decode()}")
     names, arch = {}, CACHE_ARCH.get(machine)
     try:
         count, = struct.unpack_from("<I", data, len(magic))
@@ -393,7 +393,7 @@ def loader_cache(machine, cache=CACHE):
             if path not in names[name]:
                 names[name].append(path)
     except (struct.error, ValueError, OverflowError, UnicodeDecodeError):
-        raise Refused(f"{cache} runs past its own end or holds a name that is not ASCII")
+        raise Refused(f"{quoted(cache)} runs past its own end or holds a name that is not ASCII")
     return names
 
 
@@ -486,7 +486,7 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
         if path not in parsed:
             parsed[path] = Elf(path)
             if parsed[path].machine != machine:
-                raise Refused(f"{shown(path)} is for ELF machine {parsed[path].machine}, not the interpreter's {machine}")
+                raise Refused(f"{quoted(shown(path))} is for ELF machine {parsed[path].machine}, not the interpreter's {machine}")
             for tag, texts in (("DT_NEEDED", parsed[path].needed), ("DT_RPATH", parsed[path].rpath),
                                ("DT_RUNPATH", parsed[path].runpath or ())):
                 for text in texts:
@@ -615,7 +615,7 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
     rows = sorted([("exec", loader)] + [("read", p) for p in outside], key=lambda r: r[1].encode())
     for _, path in rows:
         if not manifest_path(path[1:]):
-            raise Refused(f"the closure's {path} is out of the path grammar")
+            raise Refused(f"the closure's {quoted(path)} is out of the path grammar")
     return CLOSURE_HEAD + "\n" + "".join(f"{kind}\t{path}\n" for kind, path in rows)
 
 
@@ -662,7 +662,7 @@ def os_error_text(error):
     """One line for an OSError: the file and the reason where it names a file, the
     reason alone, or the error's kind where it carries neither."""
     reason = error.strerror or type(error).__name__
-    return f"{error.filename}: {reason}" if error.filename else reason
+    return f"{quoted(str(error.filename))}: {reason}" if error.filename else reason
 
 
 def same_entry(a, b):
@@ -676,7 +676,7 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
     let go at the end of the clean-up, or, with `release` false, left held for the
     caller to let go once it has said the outcome."""
     if not os.path.isabs(prefix):
-        raise Refused(f"the prefix is an absolute path: {prefix!r}")
+        raise Refused(f"the prefix is an absolute path: {quoted(prefix)}")
     if not (lower_hex(tar_sha256, 64) and lower_hex(manifest_sha256, 64)):
         raise Refused("TAR_SHA256 and MANIFEST_SHA256 are each 64 lowercase hex")
     if not hasattr(tarfile, "data_filter"):
@@ -698,19 +698,19 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
-            raise Refused(f"another install holds the lock on {lib}")
+            raise Refused(f"another install holds the lock on {quoted(lib)}")
         # **What a killed run left refuses, named**: a staging folder may hold the
         # only copy of the tree that stood, so the operator reads it, not the install.
         left = sorted(n for n in os.listdir(lib)
                       if n.startswith(f".{TREE}.staging-") or n.startswith(f"{MANIFEST}.new-")
                       or n.startswith(f"{CLOSURE}.new-"))
         if left:
-            raise Refused(f"{lib} holds what an earlier run left: {', '.join(left)}; a staging folder may hold the only copy of the tree that stood, so the install refuses until the operator has read and removed them")
+            raise Refused(f"{quoted(lib)} holds what an earlier run left: {', '.join(map(quoted, left))}; a staging folder may hold the only copy of the tree that stood, so the install refuses until the operator has read and removed them")
         try:
             with open(manifest_file, "rb") as f:
                 manifest = f.read()
         except OSError as error:
-            raise Refused(f"the manifest {manifest_file} cannot be read: {error.strerror}")
+            raise Refused(f"the manifest {quoted(manifest_file)} cannot be read: {error.strerror}")
         if sha256_of(manifest) != manifest_sha256:
             raise Refused(f"the manifest's sha256 is {sha256_of(manifest)}, not {manifest_sha256}")
         rows = parse_manifest(manifest)
@@ -719,7 +719,7 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
                 st = os.lstat(at)
                 wanted = stat.S_ISDIR if at == tree else stat.S_ISREG
                 if not wanted(st.st_mode) or st.st_uid != owner:
-                    raise Refused(f"{at} stands and is not the {'directory' if at == tree else 'file'} of uid {owner} an install lays")
+                    raise Refused(f"{quoted(at)} stands and is not the {'directory' if at == tree else 'file'} of uid {owner} an install lays")
         # A name of its own, made new: nothing another run made is taken for it.
         staging = tempfile.mkdtemp(prefix=f".{TREE}.staging-", dir=lib)
         copy = os.path.join(staging, "carried.tar")
@@ -752,7 +752,7 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
         found = read_tree(staged, owner)
         if found != rows:
             differ = sorted(set(found) ^ set(rows)) or sorted(p for p in rows if found[p] != rows[p])
-            raise Refused(f"the staged tree is not its manifest: first at {differ[0]}")
+            raise Refused(f"the staged tree is not its manifest: first at {quoted(differ[0])}")
         say(f"   step 4: the staged tree read again: its {len(found)} entries are the manifest's")
         closure = compute_closure(staged, tree, cache).encode()
         suffix = os.path.basename(staging).rpartition("-")[2]
@@ -785,7 +785,7 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
                 renameat2_exchange(staged, tree)
             else:
                 rename(staged, tree)
-            say(f"   step 6: the tree placed at {tree}" + (", the old one swapped into the staging folder" if stood else ""))
+            say(f"   step 6: the tree placed at {quoted(tree)}" + (", the old one swapped into the staging folder" if stood else ""))
             for new, at in pairs:
                 rename(new, at)
         except BaseException as error:
@@ -814,14 +814,14 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
                         restored.append(at)
             except BaseException as second:
                 if tree_back:
-                    where = f"the tree that stood is back at {tree}" if stood else f"the new tree is moved back to {staged}"
+                    where = f"the tree that stood is back at {quoted(tree)}" if stood else f"the new tree is moved back to {quoted(staged)}"
                 else:
-                    where = f"the new tree stands at {tree}" + (f" and the tree that stood is in {staged}" if stood else "")
+                    where = f"the new tree stands at {quoted(tree)}" + (f" and the tree that stood is in {quoted(staged)}" if stood else "")
                 for new, at in pairs:
                     if not os.path.lexists(new) and at not in restored:
-                        where += f"; {at} is the new one" + (f", the one that stood kept as {kept[at]}" if at in kept else "")
+                        where += f"; {quoted(at)} is the new one" + (f", the one that stood kept as {quoted(kept[at])}" if at in kept else "")
                 second_why = second.strerror if isinstance(second, OSError) else type(second).__name__
-                raise Refused(f"the tree, the manifest or the closure could not be put in place ({why}), and putting back what stood failed too ({second_why}): {where}; {staging} is kept, and nothing there is removed") from second
+                raise Refused(f"the tree, the manifest or the closure could not be put in place ({why}), and putting back what stood failed too ({second_why}): {where}; {quoted(staging)} is kept, and nothing there is removed") from second
             keep_staging = False
             if isinstance(error, Exception):
                 raise Refused(f"the tree, the manifest or the closure could not be put in place ({why}), so the tree, the manifest and the closure are put back as they stood") from error
@@ -831,9 +831,9 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
         try:
             sync_folder(lib)
         except OSError as error:
-            problems.append(f"{lib} could not be synced after the renames ({error.strerror})")
+            problems.append(f"{quoted(lib)} could not be synced after the renames ({error.strerror})")
         try:
-            say(f"   step 7: {manifest_at} and {closure_at} in place")
+            say(f"   step 7: {quoted(manifest_at)} and {quoted(closure_at)} in place")
         except OSError:
             # The tree, the manifest and the closure stand together: an output that
             # closed early changes nothing laid.
@@ -855,12 +855,12 @@ def install(prefix, tar, tar_sha256, manifest_file, manifest_sha256, owner, cach
                     if os.path.lexists(t):
                         os.unlink(t)
                 except OSError as error:
-                    problems.append(f"the temporary {t} could not be removed ({error.strerror})")
+                    problems.append(f"the temporary {quoted(t)} could not be removed ({error.strerror})")
             if staging is not None and not keep_staging and os.path.lexists(staging):
                 try:
                     remove_tree(staging)
                 except OSError as error:
-                    problems.append(f"the staging folder {staging} could not be removed ({error.strerror}), so the next install refuses until it is")
+                    problems.append(f"the staging folder {quoted(staging)} could not be removed ({error.strerror}), so the next install refuses until it is")
             os.close(lock)
             # What the clean-up could not do is said after the outcome, never in its place.
             if problems:
@@ -922,7 +922,7 @@ def main(argv):
             # install the same way, after the same clean-up.
             print(f"REFUSED: {os_error_text(error)}", file=sys.stderr)
             return 1
-        print(f"installed the runner's interpreter tree {sha} under {prefix}")
+        print(f"installed the runner's interpreter tree {sha} under {quoted(prefix)}")
         return 0
     finally:
         signal.pthread_sigmask(signal.SIG_SETMASK, before)
