@@ -134,6 +134,22 @@ fn an_index_shadow_name_is_taken_by_nothing() {
     );
 }
 
+/// **An index is not named `rank` or `rowid`**, which the engine keeps for
+/// itself in every index: it refuses to stand the one, and no row goes into a
+/// table whose index is the other. A table of either name stands.
+///
+/// Perturbation: judge an index's name by the table's rule alone, and both
+/// parse.
+#[test]
+fn an_index_is_named_by_no_name_the_engine_keeps() {
+    for kept in ["rank", "rowid"] {
+        bad(&with_second("notes", Some(kept)), "table.1.search.name");
+        let table = with_second(kept, Some("notes_search"));
+        let file = parse_schema(table.as_bytes()).expect("a table of that name parses");
+        assert_eq!(file.table[1].name, kept);
+    }
+}
+
 /// **`columns` lists 1 to 32 of the table's `text` columns, each once**, and
 /// none a name the engine keeps for itself in every index.
 #[test]

@@ -12,7 +12,7 @@ use super::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, NamedAppend, NamedQuery,
     ParameterType, QueryParameter, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND,
     SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND,
-    SEARCH_RESERVED_COLUMNS, SEARCH_SHADOW_SUFFIXES, SchemaFile, SearchTokenizer, TableKey,
+    SEARCH_RESERVED_NAMES, SEARCH_SHADOW_SUFFIXES, SchemaFile, SearchTokenizer, TableKey,
     TableSearch, fixed_table, is_identifier, name_reserved, origin_admitted,
     schema_version_admitted, sha256_admitted, table_name_admitted, vocabulary_tables,
 };
@@ -257,9 +257,9 @@ fn declared_table(
 }
 
 /// **A table's search index**, per `weaver-types-Spec` section 2.1: a name
-/// under a table's own rule, unique among the file's table and index names,
-/// 1 to 32 of the table's `text` columns, each once and none a name the
-/// engine keeps for itself, the one tokenizer, and a table keyed by one
+/// under a table's own rule, unique among the file's table and index names and
+/// none the engine keeps for itself, 1 to 32 of the table's `text` columns,
+/// each once and none such a name, the one tokenizer, and a table keyed by one
 /// `integer` column, by which the index holds each row.
 fn table_search(
     at: &str,
@@ -269,7 +269,9 @@ fn table_search(
     column: &[DeclaredColumn],
 ) -> Result<TableSearch, ConfigError> {
     only(entry, at, &["name", "columns", "tokenizer"])?;
-    let name = unique_name(entry, at, seen, table_name_admitted)?;
+    let name = unique_name(entry, at, seen, |name| {
+        table_name_admitted(name) && !SEARCH_RESERVED_NAMES.contains(&name)
+    })?;
     let here = place(at, "columns");
     let Value::Array(list) = required(entry, at, "columns")? else {
         return Err(bad(here));
@@ -288,7 +290,7 @@ fn table_search(
             Some(named)
                 if text_column(named)
                     && named != name
-                    && !SEARCH_RESERVED_COLUMNS.contains(&named)
+                    && !SEARCH_RESERVED_NAMES.contains(&named)
                     && !columns.iter().any(|held| held == named) =>
             {
                 columns.push(named.to_string());
