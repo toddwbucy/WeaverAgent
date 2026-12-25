@@ -263,6 +263,14 @@ goes through `runuser`, and root joins no group. Root without the flag refuses, 
 workstation run as root by accident still refuses, and the flag under any other uid
 refuses.
 
+**An option that takes a value is given once.** `create-agent.sh` refuses a second one
+before it reads or makes anything, the same value included. It names both values and
+takes neither. This matters most for `--connector-role`: with `observer` and then
+`operator`, a script that kept the last would write the wider sudo rule. `--schema`,
+`--schema-version`, `--schema-origin` and `--no-schema` are each given once too, and a
+repeat refuses with their own words. `--apply`, `--runner` and `--root-operator` take no
+value, so a repeat changes nothing.
+
 The store is the embedded sqlite engine, `--engine sqlite` and the default, the one
 engine this build provides (#1, #86), and any other engine refuses as one this build
 does not provide, `none` among them (section 3). `--session` names the session the declaration opens, default `<name>-001`. `--spu
