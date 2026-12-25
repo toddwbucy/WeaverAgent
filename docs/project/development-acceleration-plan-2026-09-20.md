@@ -138,7 +138,7 @@ Rust loop, SQLite state member, and an operator-owned file sink. The native fixt
 is the directory `WEAVER_ARTIFACT_QWEN25_SAFETENSORS` names. Pin the actual artifact,
 tokenizer, configuration, binary and dependency digests before the first acceptance run.
 
-Olympus is the proposed deployment/device lane, subject to an available slot and
+The hypervisor is the proposed deployment/device lane, subject to an available slot and
 preflight. This plan does not assert that it is provisioned or idle. Host development
 also uses the existing CPU GGUF fixture
 `/opt/weaver/models/qwen2.5-0.5b-instruct-q6_k.gguf`. CPU results do not certify the

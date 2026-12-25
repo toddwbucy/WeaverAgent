@@ -63,7 +63,7 @@ Separate transport instruments size the complete producer encoding to exactly
 large evidence establishes transport behavior, not model admission or production
 memory qualification.
 
-Author validation passed on Olympus with private target
+Author validation passed on the hypervisor with private target
 `/tmp/weaver-146-open-evidence-target`, the pinned toolchain and `--locked`:
 
 - Harness: 1,460 passed, 18 inherited ignored instruments.

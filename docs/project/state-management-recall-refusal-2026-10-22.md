@@ -120,7 +120,7 @@ Saved-image fixtures forge consistent recall pair metadata around legitimate hel
 bindings and rebind the image digest. Adoption must still reject the invalid shape.
 Both suites retain a valid single-unconditional-noun control case.
 
-Author gates on Olympus used the pinned toolchain, --locked and private target
+Author gates on the hypervisor used the pinned toolchain, --locked and private target
 /tmp/weaver-146-malformed-recall-target. The nine focused harness tests, two state
 tests, strict codec test and shared trace corpus passed. Full suites passed:
 harness 1,472 with 18 inherited ignores; state 218 with eight inherited ignores;

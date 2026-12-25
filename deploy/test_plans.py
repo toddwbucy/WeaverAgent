@@ -19793,7 +19793,7 @@ class AdminAnswerTests(unittest.TestCase):
 class ShStandInTests(unittest.TestCase):
     """**Every `#!/bin/sh` stand-in this file writes is POSIX sh** (Codex on
     #94): a box whose `/bin/sh` is dash refuses a Bash-only form before the
-    test it serves runs. No dash stands on olympus, so the stand-ins are
+    test it serves runs. No dash stands on the hypervisor, so the stand-ins are
     judged here by their text: every string literal of this file that opens
     with the sh shebang, an f-string's literal parts joined, carries none of
     the Bash forms named. The count keeps the check from passing on nothing.

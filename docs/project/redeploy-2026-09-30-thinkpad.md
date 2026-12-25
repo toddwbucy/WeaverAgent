@@ -1,4 +1,4 @@
-# Redeploy log: thinkpad, 2026-09-30
+# Redeploy log: the development laptop, 2026-09-30
 
 The run log `deploy/REDEPLOY.md` section 5 asks for, kept as the work went. Times are
 local (CDT). The runbook and the scripts `decommission.sh`, `bootstrap-stack.sh` and
@@ -8,7 +8,7 @@ into the script, not around it.
 
 ## 0. Box facts, measured 14:30
 
-    host        thinkpad, Linux 7.2.8-1-cachyos
+    host        the development laptop, Linux 7.2.8-1-cachyos
     card        NVIDIA RTX PRO 5000 Blackwell Generation Laptop GPU, driver 615.71.09, 24463 MiB
     nvcc        cuda_13.4.r13.4 (pacman cuda 13.4.2-1), cccl 3.3.4-1 (inside the 3.1.4-3.3.4 window)
     g++         16.2.1; there is no /usr/bin/g++-15, which update-stack.sh names as NVCC_CCBIN's default
@@ -212,16 +212,16 @@ so the installed 8B is not a copy of it. Models are kept in place through the pu
        **A hazard seen on the way**: the stale session carries the old login's gids 950 and 952, and the
        purge freed those numbers, so the new `weaver-m1-state` and `weaver-m1` groups were issued them.
        A session from before the purge now reads as a member of both without ever joining. Harmless
-       here, the state room being 0700 under the member's uid, but a redeploy on olympus should be
+       here, the state room being 0700 under the member's uid, but a redeploy on the hypervisor should be
        followed by a logout before anything reads group membership as a fact.
 
 ## Where it stands, 15:25
 
-The thinkpad runs the stack built from WeaverAgents at the suite split, `nogit-eda642e70b70`, with
+The development laptop runs the stack built from WeaverAgents at the suite split, `nogit-eda642e70b70`, with
 karl and m1 declared, validated and proven to load. Neither is loaded now. The old stack is whole in
 `store/dev-archive-20260930-thinkpad`.
 
-Owed, for the operator to rule on before olympus:
+Owed, for the operator to rule on before the hypervisor:
 
 - `create-agent.sh` has no `--engine none` path, so a storeless agent is the one hand-made step of
   the runbook. Its header refuses that engine on stated grounds; extending it is a change to the

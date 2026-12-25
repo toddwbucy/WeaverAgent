@@ -110,7 +110,7 @@ restored checks and final gates.
 
 Private target: /tmp/weaver-state-plan-operation-ports-target. Toolchain:
 nightly-2026-02-13, CARGO_INCREMENTAL=0, Cargo dependency operations --locked.
-Process cases run in an isolated delegated host scope on Olympus. The final
+Process cases run in an isolated delegated host scope on the hypervisor. The final
 source archive, scripts, manifests, logs and failed attempts are deposited at:
 
 `store/weaver-testing/state-management-146-olympus-2026-10-22/plan-operation-ports-20261029`

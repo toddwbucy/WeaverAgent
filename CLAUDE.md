@@ -200,7 +200,7 @@ cargo fmt --all -- --check
 python3 deploy/test_plans.py                             # the deploy scripts' gate, no sudo
 ```
 
-**Gates run with a private target directory.** On olympus `CARGO_TARGET_DIR` points every
+**Gates run with a private target directory.** On the hypervisor `CARGO_TARGET_DIR` points every
 checkout at one shared directory, and cargo leaves a crate's path out of its artifact
 hash, so two checkouts of the same source share one test binary with the first
 checkout's compile-time paths baked in: a worktree's tests can run another checkout's
@@ -232,9 +232,9 @@ agent at load.
 
 **`weaver-spu`'s gate carries `--features cuda,gguf`.** A bare run leaves
 `decoder/native.rs`, `decoder/native_pair.rs` and every test reaching them uncompiled,
-and they are where the device is touched. The device is the olympus lane: a seat that
+and they are where the device is touched. The device is the hypervisor lane: a seat that
 cannot compile the feature does not gate the crate and does not land acts in it. The
-thinkpad has compiled it (nvcc present, CUDA 13.4, Blackwell card, 2026-09-25) and that
+development laptop has compiled it (nvcc present, CUDA 13.4, Blackwell card, 2026-09-25) and that
 fact does not move the lane.
 
 **The clippy gate is the crate touched, not the workspace.** A crate that fails under
@@ -329,8 +329,8 @@ it back.
 ## Seats and the pull request path
 
 Two Claude Code sessions and the operator (Todd), who closes every loop. The
-**Planner** (thinkpad seat) plans, grades drafts and handles third-party review; the
-**Executor** (olympus seat, or a `-executor` session) writes code on a branch from
+**Planner** (development laptop seat) plans, grades drafts and handles third-party review; the
+**Executor** (hypervisor seat, or a `-executor` session) writes code on a branch from
 `main`, from a worktree, and opens a **draft** pull request. Nobody pushes to `main`
 directly: it is branch-protected (a direct push was refused on 2026-09-30), so edits to
 this file and `AGENTS.md`, which are the Planner's, also go through a pull request.
@@ -407,8 +407,8 @@ same pass.
 
 `experiments/` left this tree for the suite repository on 2026-09-30, and the process
 documents, `.hadesignore` and several project documents still say it is here. A run's
-evidence lives in its deposit under `weaver-testing/` on the shared bulk store (olympus
-exports it over NFS, the thinkpad mounts it), and a repository carries only the result
+evidence lives in its deposit under `weaver-testing/` on the shared bulk store (the hypervisor
+exports it over NFS, the development laptop mounts it), and a repository carries only the result
 note and the scripts that produced its figures, on the operator's word of 2026-09-28.
 
 ## Conventions

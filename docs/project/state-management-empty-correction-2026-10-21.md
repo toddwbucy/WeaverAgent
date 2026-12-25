@@ -1,6 +1,6 @@
 # Empty correction implementation
 
-Date: 2026-10-21. Author verification on Olympus. Advances issue #146, section A's
+Date: 2026-10-21. Author verification on the hypervisor. Advances issue #146, section A's
 implementation of merged PR #213. Branch: `code/state-empty-correction-implementation`.
 Base: main `c2646e293c8c1bb4376c4b9ea1d41cbebcc080b2`.
 

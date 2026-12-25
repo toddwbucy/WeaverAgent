@@ -63,7 +63,7 @@ The focused instruments exercise:
   recall ticket, and malformed responses retained without Release or recall.
 - Identical recall source traversal when only the digest or turn changes.
 
-Author gates on Olympus used the pinned toolchain, --locked and private target
+Author gates on the hypervisor used the pinned toolchain, --locked and private target
 /tmp/weaver-146-plan-summary-carrier-target. Focused instruments passed. Full
 suites passed: harness 1,463 with 18 inherited ignores, state 216 with eight
 inherited ignores, types 134 default and 189 with config, and trace 160.
