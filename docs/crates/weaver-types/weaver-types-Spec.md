@@ -917,6 +917,31 @@ it counts.
   `state-management-spec-05`'s TOOL-CLOCK, into which a per-tool `answer-bytes` would
   retire this key.
 
+**`turn-tool-seconds` is the most time one turn's tool calls may take together**, on the
+operator's approval of 2026-12-25. It is a top-level key beside `tool-answer-bytes`: an
+integer of seconds, optional, its default 180 and its range 1 to 3600, both ends
+inclusive. A value outside the range, or one that is not an integer, refuses `BadValue`
+naming the key, and so does the key where `tool-set` elects no tool. One constant,
+`TURN_TOOL_SECONDS`, holds the default and the range, and the parse, the resolution
+admin reads and the enter's parse read it. The harness holds each turn to the number
+(`weaver-harness-Spec` section 6, which states what it counts).
+
+- **The name** says whose time it is, the turn's, then what is counted, and carries its
+  unit as `clock-max-seconds` does. A name that began with `tool` would read as one
+  call's clock.
+- **The default** is under the shortest wait the consumer states for a whole turn, 240
+  seconds (`weaver-harness-gate-contract` section 2), and leaves 60 of them for the
+  model's own generations.
+- **The top** is `clock-max-seconds`'s, so a turn can always hold the longest single
+  call a declaration may allow. **The bottom** is the least clock the harness sends a
+  call with, so every number a declaration may name lets a call run.
+- **It may be below a call's own clock, and nothing warns.** A call is sent on the
+  lesser of its own clock and what is left of the turn's time. At the defaults it is
+  below: `run_python`'s clock is 240 seconds, so no call reaches it. **An operator who
+  wants long calls raises both** `turn-tool-seconds` and the `[runner]` table's
+  `clock-max-seconds`. A warning would be given for every declaration that names
+  neither.
+
 **The shell's grant crosses beside the gate instruction, not inside it.** Admin builds
 it at inventory and the start step, and the enter's serving binding and the gate's raise
 carry it as their own field, `shell: Option<ShellGrant>` (section 4.2), present exactly
@@ -2799,6 +2824,7 @@ pub enum EnterBinding {
         gate_instruction: GateInstruction,
         shell: Option<ShellGrant>,
         runner: Option<RunnerGrant>,
+        turn_tool_seconds: u64,
     },
     Diagnostic,
     Seeding { prompt: Option<String>, entries: Option<SeedEntries> },
@@ -4196,6 +4222,9 @@ already discharged.
   between, with `sh` alone and with either runner tool alone, and refuses one past
   either end, a negative number, a string and any value with no tool elected, each
   naming the key, at the serving parse as well. Each grant refuses the number out of
+  range and refuses its absence. Each is watched to fail when its check is dropped.
+- In this crate: `turn-tool-seconds` parses and refuses as `tool-answer-bytes` does, at
+  its own range, at both parses. The enter's serving binding refuses the number out of
   range and refuses its absence. Each is watched to fail when its check is dropped.
 - In this crate: the declaration `deploy/create-agent.sh` writes parses with every set
   of the registered tools, over a fixture that `deploy/test_plans.py` holds the script's
