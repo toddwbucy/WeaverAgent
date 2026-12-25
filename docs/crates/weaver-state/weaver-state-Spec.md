@@ -612,7 +612,7 @@ opener carries a different schema is a save point that disagrees, so the load re
 whole database serialized (below), so the image holds the index's shadow tables, and
 the catalog the stamp digests names the index, its shadow tables and its triggers, so
 a save point taken under another index disagrees as one taken under another table
-does. But the engine's check of an image, `quick_check`, does not hold an
+does. But the engine's check of an image, `integrity_check` (below), does not hold an
 external-content index to its table's rows: measured on the member's engine, SQLite
 3.50.2, an index made stale passes it. So the adoption does, on the scratch copy
 (below), after the election's indexes: the member issues each index's `rebuild`,
@@ -728,14 +728,40 @@ it, the schema, the position and the index set, is computed on a scratch copy; t
 connection is touched exactly once, last; and a failure anywhere leaves the holdings as
 they stood and the `restored` ask answering the refusal. So the engine,
 which adopts lazily and faults on first use, deserializes the image on a scratch
-connection, requires its own check to pass and the event table to stand, reads the
-image's own catalog and last landing and refuses a stamp that disagrees
-with either fact, **stands an empty `turn` table in an image taken before it**, on the
-planning seat's note of 2026-12-16 (an image whose catalog is this crate's earlier one,
-lacking only `turn`, judged against its stamp as taken, before the table is added),
-refuses an image whose catalog, the election's indexes included, is
-not the schema this load stands, so the index set after adoption is exactly this load's,
-and only then swaps the finished image in whole. **A value the stamp cannot represent
+connection, refuses an image in another text encoding than UTF-8, requires the engine's
+`integrity_check` to pass and the event table to stand, reads the image's own catalog
+and last landing and refuses a stamp that disagrees with either fact, **stands an empty
+`turn` table in an image taken before it**, on the planning seat's note of 2026-12-16
+(an image whose catalog is this crate's earlier one, lacking only `turn`, judged against
+its stamp as taken, before the table is added), refuses an image whose catalog, the
+election's indexes included, is not the schema this load stands, so the index set after
+adoption is exactly this load's, and only then swaps the finished image in whole. **The
+encoding is judged because the scratch copy cannot show it.** The live connection holds
+a table, so its encoding is fixed, and it reads no image in UTF-16. A new scratch
+connection takes the encoding of the image: measured, such an image passed every other
+judgment, and the store it was swapped into answered nothing after. The judgment reads
+the image's header, bytes 56 to 59, and admits UTF-8's 1 alone, which every image the
+member writes holds. A load's handed save point, one an operator's `restore` named among
+them, is the one way an image enters this store, and the preload door lands a record's
+lines and takes no image. **The check is `integrity_check` and not `quick_check`**,
+because the first looks up each row in every index of its table, those the engine makes
+for a key (`sqlite_autoindex_<table>_<n>`) among them, and the second counts a whole
+index's entries. So `quick_check` passes an image with one altered entry, or with an
+entry that names another row, and a lookup by that key then misses its row in silence.
+**An index that disagrees refuses the image and is not repaired**: to build every index
+again costs less on a store of many small rows, but it seats an image that the member
+did not write, or that was damaged, and says nothing, and nothing tells whether the
+entry or the row was altered. One disagreement passes the check: an entry too many in a
+partial index, which the engine does not count. The election's indexes are this store's
+only partial ones, and the adoption drops and builds them, so no such entry is seated.
+The check runs once, at the judgment, and the commit runs none (the operator's ruling of
+2026-10-08 on #99). **Measured** in a release build, in processor time: the check takes
+0.16 seconds on an image of 102 MB, the documentation corpus, where `quick_check` takes
+the same, 1.6 seconds on one of 1.07 GB of the same text, and 8.7 seconds on one of 1.05
+GB that holds 4.7 million small events, where `quick_check` takes 1.4 and a build of
+every index 5.3. The judgment and the adoption of that last image take 13 seconds
+together, inside the 120 the harness waits for the `restored` answer
+(`weaver-harness-Spec` section 6.1). **A value the stamp cannot represent
 refuses the image and never defaults**: a sequence below zero, which the ingest refuses
 at the landing as the canonical form never spells one, or a turn key that is not
 `t-<n>`, is holdings this member never landed, and a stamp reading zero over them would
@@ -1586,6 +1612,18 @@ the `preload_door` suite beside the room's own unit tests.
   the same rows afresh does, the three catalogs equal. An image whose index was
   emptied behind its rows passes the engine's check and adopts, and the search finds
   the rows. The perturbation leaves the rebuild out of the adoption, and it finds none.
+- An image in another encoding refuses at the judgment, per section 3: a UTF-16 image,
+  its catalog and its rows the store's own, and an image whose header names no encoding,
+  each refuse, and the live store then answers its replay, a named query and its
+  identity as before and lands the next event. The perturbation leaves the judgment out,
+  and the UTF-16 image is swapped in, and every ask fails.
+- An index that disagrees with its table refuses the image, per section 3: an altered
+  entry, one that names another row, a missing one and one too many, in an index of the
+  store's, in the election's, and in those the engine makes for a key of one column and
+  for a key of two, the live store standing after as in the entry above. One entry too
+  many in the election's index passes the check, and the adopted index holds the rows'
+  entries alone. The perturbations judge by `quick_check`, and the altered entry adopts,
+  and leave the election's indexes as the image holds them, and the entry stands.
 - An image whose index carries a setting refuses at the adoption, per section 3: a
   store's own image holds `version` alone in `<name>_config`, and one given a stored
   `rank`, which turns the order its searches answer in, passes the engine's check and
