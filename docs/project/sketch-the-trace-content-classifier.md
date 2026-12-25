@@ -128,7 +128,7 @@ the harness's lifecycle module holds one optional classify arm and its engine on
 classify port today, per `weaver-harness-Spec` section 6.
 
 **ModernBERT is the first classify family the SPU carries**, per
-`weaver-spu-Spec` section 11, and `ModernBERT-base-zeroshot-v2.0` is on olympus
+`weaver-spu-Spec` section 11, and `ModernBERT-base-zeroshot-v2.0` is on the hypervisor
 under the models store, so the encoder default is one admission away.
 
 **Kev is a decision model rather than a label head.** One state document and a

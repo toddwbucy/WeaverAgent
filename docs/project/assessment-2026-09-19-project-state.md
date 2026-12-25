@@ -57,7 +57,7 @@ reconfigured. The later instruction to publish this report and the previously re
 
 CUDA and multi-GPU experiments were not independently repeated. The absence of such a
 run is not evidence of absent hardware or a failed device implementation. The current
-machine guidance names Olympus as the device-validation lane. Repository statements
+machine guidance names the hypervisor as the device-validation lane. Repository statements
 about prior device measurements are attributed as recorded evidence, not presented as
 measurements performed by this review.
 
@@ -365,7 +365,7 @@ report was written onto main. Their changes were fast-forwarded rather than over
 | `7c7497f`, PR #634 | Clarifies charter/domain context. Original graph freshness figures remain historical measurements |
 | `7a7b688`, PR #638 | Fixes the PostgreSQL index-name collision mechanism and adds nine tests. F5 retains only the live-server evidence gap as open |
 | `f234449`, PR #636 | Expands the census to supported units. Original census counts and fixture totals are not described as current totals |
-| `f03142a` | Corrects local CUDA-toolchain guidance and preserves the Olympus device lane. This report makes no absent-compiler claim |
+| `f03142a` | Corrects local CUDA-toolchain guidance and preserves the hypervisor device lane. This report makes no absent-compiler claim |
 
 The three principal open findings concern files unchanged by those commits: web startup
 composition, shell execution, and Python provenance. Their source-level mechanisms

@@ -28,6 +28,8 @@ fn every_marker() -> Vec<&'static str> {
     markers.extend([
         granite::CALL_OPEN,
         granite::CALL_CLOSE,
+        granite::RESPONSE_OPEN,
+        granite::RESPONSE_CLOSE,
         "<|system|>",
         "<|tool_response>",
         "<tool_response|>",
@@ -139,15 +141,15 @@ fn a_marker_spelled_in_outside_text_is_plain_in_every_family() {
             }
         }
     }
-    // The renderers that build a tool result today are the ones citing qwen2,
-    // and every other one refuses the block. A family that learns it is
-    // judged above from the day it does, and is named here.
-    let citing: Vec<&str> = REGISTRY
+    // The renderers that build a tool result today are granite's and the ones
+    // citing qwen2, and every other one refuses the block. A family that
+    // learns it is judged above from the day it does, and is named here.
+    let building: Vec<&str> = REGISTRY
         .iter()
-        .filter(|entry| entry.template == qwen2::TEMPLATE && entry.family != "granite")
+        .filter(|entry| entry.family == "granite" || entry.template == qwen2::TEMPLATE)
         .map(|entry| entry.family)
         .collect();
-    assert_eq!(results_rendered, citing);
+    assert_eq!(results_rendered, building);
 }
 
 /// **A schema is outside text too**, the message SPU-RENDER makes of them
@@ -200,11 +202,86 @@ fn the_models_own_text_is_never_outside_text_in_any_family() {
                 .map(|span| &rendered.text()[span.clone()])
                 .collect();
             held.sort_unstable();
-            assert_eq!(held, ["a", "b", "n", "sh", "x"], "{}", entry.template);
+            // Granite's form writes a value's whole text as one span.
+            let plain: &[&str] = if entry.family == "granite" {
+                &["1", "[\"x\",null]", "a", "b", "n", "sh", "{}"]
+            } else {
+                &["a", "b", "n", "sh", "x"]
+            };
+            assert_eq!(held, plain, "{}", entry.template);
             calls += 1;
         }
     }
     assert!(calls > 0, "some family renders a recovered call back");
+}
+
+/// **A marker spelled in a rebuilt granite call is plain text, and the call's
+/// own tags are markers**, per `weaver-spu-Spec` section 5.1, against the
+/// synthetic vocabulary that holds every family's markers. Each part spells
+/// every marker the form carries there: a value all but the two call markers,
+/// which it refuses, and a name those with no angle bracket and no white
+/// space.
+///
+/// Perturbation: push the name, a parameter's name or a value as the
+/// renderer's own and the case that spells the markers there fails.
+#[test]
+fn a_marker_spelled_in_a_rebuilt_granite_call_is_plain_text() {
+    let markers = every_marker();
+    let (mut in_value, mut in_name) = (markers.clone(), markers.clone());
+    in_value.retain(|marker| ![granite::CALL_OPEN, granite::CALL_CLOSE].contains(marker));
+    in_name.retain(|marker| !marker.contains(|c: char| c.is_whitespace() || "<>".contains(c)));
+    assert!(in_value.contains(&"<|end_of_text|>") && in_value.contains(&"<think>"));
+    assert!(!in_name.is_empty(), "a name can spell some marker");
+    let (value, name) = (in_value.join("\n"), in_name.concat());
+    let render = |name: &str, arguments: serde_json::Value| {
+        let mut turn = text(Role::Assistant, "b");
+        turn.content.push(ContentBlock::ToolCall(ToolCall {
+            name: name.into(),
+            arguments: arguments.to_string(),
+        }));
+        render_each(granite::renderer(), &[turn]).expect("the form carries the call")
+    };
+    let structure = [
+        granite::TURN_OPEN,
+        granite::THINK_OPEN,
+        granite::THINK_CLOSE,
+        granite::CALL_OPEN,
+        granite::CALL_CLOSE,
+        granite::TURN_CLOSE,
+    ];
+    for (place, spelled, rendered) in [
+        ("none", 0, render("sh", serde_json::json!({"a": "x"}))),
+        (
+            "the name",
+            in_name.len(),
+            render(&name, serde_json::json!({"a": "x"})),
+        ),
+        (
+            "a parameter's name",
+            in_name.len(),
+            render("sh", serde_json::json!({ name.as_str(): "x" })),
+        ),
+        (
+            "a value",
+            in_value.len(),
+            render("sh", serde_json::json!({"a": value.as_str()})),
+        ),
+        (
+            "a nested value",
+            in_value.len(),
+            render("sh", serde_json::json!({"a": {"b": [1, value.as_str()]}})),
+        ),
+        (
+            "a nested member's name",
+            in_value.len(),
+            render("sh", serde_json::json!({"a": { value.as_str(): 1 }})),
+        ),
+    ] {
+        assert_eq!(specials(&rendered, &markers), structure, "{place}");
+        // Not vacuous: read whole, the same text holds each one spelled.
+        let whole = specials(&Rendered::own(rendered.text()), &markers);
+        assert!(whole.len() >= structure.len() + spelled, "{place}");
+    }
 }
 
 fn call(name: &str, arguments: &str) -> ContentBlock {
@@ -262,6 +339,14 @@ fn a_marker_spelled_in_a_rebuilt_call_is_plain_in_every_family_that_renders_one(
             continue;
         };
         rendering.push(entry.family);
+        // Granite's form refuses some of these spellings, and its own test
+        // above spells what the form carries.
+        if entry.family == "granite" {
+            for (place, turn) in &hostile {
+                assert!(render(turn).is_err(), "{place}: granite refuses it");
+            }
+            continue;
+        }
         let structure = specials(&benign, &markers);
         for marker in [qwen2::CALL_OPEN, qwen2::CALL_CLOSE, "<think>", "</think>"] {
             let held = structure.iter().filter(|held| **held == marker).count();
@@ -292,7 +377,7 @@ fn a_marker_spelled_in_a_rebuilt_call_is_plain_in_every_family_that_renders_one(
     // from the day it does, and is named here.
     let citing: Vec<&str> = REGISTRY
         .iter()
-        .filter(|entry| entry.template == qwen2::TEMPLATE && entry.family != "granite")
+        .filter(|entry| entry.template == qwen2::TEMPLATE || entry.family == "granite")
         .map(|entry| entry.family)
         .collect();
     assert_eq!(rendering, citing);

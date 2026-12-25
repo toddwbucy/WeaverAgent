@@ -118,6 +118,7 @@ fn only_full_cgroup_and_record_removal_counts_as_cleanup() {
     strict_end(Ok(Ended::Removed {
         standing: vec![42],
         record_removed: true,
+        runner: agent_cgroup::RunnerSignal::NotSent,
     }))
     .unwrap();
     for result in [
@@ -129,6 +130,7 @@ fn only_full_cgroup_and_record_removal_counts_as_cleanup() {
         Ok(Ended::Removed {
             standing: vec![],
             record_removed: false,
+            runner: agent_cgroup::RunnerSignal::NotSent,
         }),
         Err(agent_cgroup::EndRefused::WouldNotExit(vec![42])),
         Err(agent_cgroup::EndRefused::Unverified("record".into())),

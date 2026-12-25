@@ -135,7 +135,7 @@ and independently built admin test binary. The complete command arrays and
 logs are retained with the evidence.
 
 Evidence deposit:
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/plan-activation-20261029
+store/weaver-testing/state-management-146-olympus-2026-10-22/plan-activation-20261029
 
 The deposit contains the final source, source hashes, gates, all control
 attempts and their scripts. Its verified manifest is linked from the PR body.
@@ -189,7 +189,7 @@ family failures remain disclosed in review 5706321297 and are not claimed
 fixed by these tests. The code-review skills remain unavailable.
 
 Supplemental evidence deposit:
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/plan-activation-fx1-20261029
+store/weaver-testing/state-management-146-olympus-2026-10-22/plan-activation-fx1-20261029
 
 This deposit preserves its own source and logs. The earlier deposit is not
 overwritten. The PR body names the verified manifest and source reconciliation.

@@ -126,6 +126,10 @@ pub struct Inventory {
     /// declaration elects `sh` (#29): filled by the caller that reads the
     /// root's `shell-binary`, read by the start step to build `commands/`.
     pub shell: Option<crate::shell::Judged>,
+    /// **The runner as judged**, where `tool-set` elects `run_python` or
+    /// `write_file` (Spec sections 4 and 9): filled beside `shell`, read by
+    /// the start step to lay the runner's layout and stand it.
+    pub runner: Option<crate::runner::Judged>,
     /// The loop admin found standing in the agent's own folder, per
     /// `weaver-admin-Spec` section 4: filled by `validate`'s and `load`'s
     /// inventory under a serving binding, carried on the enter.
@@ -266,6 +270,9 @@ pub(crate) fn take_serving_inventory(
 }
 
 // ADMIN-STE100, Q6 and Q7. Judge before the common inventory walks host paths.
+// A tool needs no classifier (the operator's ruling of 2026-12-20,
+// `weaver-admin-Spec-amendment` ADMIN-STE100): only the gate's admission of a
+// dialer other than the operator is judged here.
 fn judge_classifier_election(
     config: &AgentConfig,
     elected: bool,
@@ -273,11 +280,6 @@ fn judge_classifier_election(
 ) -> Result<(), LifecycleRefusal> {
     if elected {
         return Ok(());
-    }
-    if !config.tool_set.is_empty() {
-        return Err(LifecycleRefusal::ConfigInvalid {
-            field: Some(FieldName("state-management.ste100".into())),
-        });
     }
     if let Some(gate) = &config.gate_instruction
         && (!gate.access_rule.allowed_gids.is_empty()
@@ -316,6 +318,8 @@ fn judge_config(
         (BindingKind::Serving, Some(gate_instruction)) => EnterBinding::Serving {
             gate_instruction,
             shell: None,
+            runner: None,
+            turn_tool_seconds: config.resolved_turn_tool_seconds(),
         },
         (BindingKind::Diagnostic, None) => EnterBinding::Diagnostic,
         _ => {
@@ -557,6 +561,7 @@ fn judge_config(
         lineage,
         member_account,
         shell: None,
+        runner: None,
         wires: None,
         loops: Vec::new(),
         schema_bytes: None,

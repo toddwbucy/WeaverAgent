@@ -82,13 +82,13 @@ Rulings A to G are the operator's of 2026-11-01. H to T are the operator's of
   does not file. #434.
 - **D.** Two objectives: training data, and the first real job through WeaverAgent.
 - **E.** The destination is `docs/crates/weaver-harness/Loops/`. H governs when.
-- **F.** The thinkpad builds the loop against a stand-in model while olympus trains the
+- **F.** The development laptop builds the loop against a stand-in model while the hypervisor trains the
   adapter. Both halves meet by the end of the week of 2026-11-02.
-- **G.** The thinkpad also runs `nvidia/NVIDIA-Nemotron-3-Nano-4B-GGUF` at Q4_K_M to
+- **G.** The development laptop also runs `nvidia/NVIDIA-Nemotron-3-Nano-4B-GGUF` at Q4_K_M to
   exercise the hybrid path, as the first target of #382.
 - **H.** The sketch stays in `docs/project/` until the amendments PR merges.
-- **I.** A `weaver-spu` family entry for the 4B may land from the thinkpad. The rest of
-  the olympus lane is unchanged. #436.
+- **I.** A `weaver-spu` family entry for the 4B may land from the development laptop. The rest of
+  the hypervisor lane is unchanged. #436.
 - **J.** The bootstrap plan of section 6.
 - **K.** The first adapter trains on both converted batches, 387 trajectories.
 - **L.** Restate-then-solve is not in the first adapter's training data. R sets when it
@@ -355,21 +355,21 @@ and its locator. Every change is an offer today, since nothing splices.
 
 ## 9. The hardware split and the two cards
 
-From 2026-11-02, for about one to three days, olympus trains the adapter. The loop is
-built on the thinkpad in that time (ruling F), against a stand-in model (Qwen 8B, any
+From 2026-11-02, for about one to three days, the hypervisor trains the adapter. The loop is
+built on the development laptop in that time (ruling F), against a stand-in model (Qwen 8B, any
 quant) and the Nemotron-3-Nano-4B at Q4_K_M for the hybrid path (ruling G). The 4B is
 reported as dense, so its GGUF may declare `nemotron_h` rather than `nemotron_h_moe`
-and need its own family entry, which may land from the thinkpad (ruling I, #436). Its
+and need its own family entry, which may land from the development laptop (ruling I, #436). Its
 `general.architecture` key is read, not assumed. If it is `nemotron_h`, MoE routing is
-tested on olympus only.
+tested on the hypervisor only.
 
-The thinkpad is a verification target, not only a stand-in. Part of the goal is to
+The development laptop is a verification target, not only a stand-in. Part of the goal is to
 verify the code on more than one NVIDIA card, and the split is part of code review.
-When work leaves the thinkpad, the loop runs end to end there, through the gate, the
-state member, the trace and the SPU. Olympus is then the second card, not the first
+When work leaves the development laptop, the loop runs end to end there, through the gate, the
+state member, the trace and the SPU. The hypervisor is then the second card, not the first
 real run. The two machines are rows `crates/weaver-spu/kernels/PROVENANCE.md` already
-names: the thinkpad's RTX PRO Blackwell laptop (sm_120, CUDA 13.4) and olympus's A6000
-pair (Ampere, sm_86). When training ends, the code moves to olympus and the model is
+names: the development laptop's RTX PRO Blackwell card (sm_120, CUDA 13.4) and the hypervisor's A6000
+pair (Ampere, sm_86). When training ends, the code moves to the hypervisor and the model is
 swapped through the declaration's model binding, with no change to the loop. Each run's
 evidence goes to a deposit under `weaver-testing/`, and the repository carries only the
 result note.
@@ -393,8 +393,8 @@ same question (#435).
 
 ## 11. Open cells
 
-**One cell per card.** The loop end to end on the thinkpad's Blackwell laptop. Then
-the same loop on olympus's A6000 pair, with the swapped model. Settled by one run on
+**One cell per card.** The loop end to end on the development laptop's Blackwell card. Then
+the same loop on the hypervisor's A6000 pair, with the swapped model. Settled by one run on
 each, with its deposit.
 
 **The literal check's place, and the three-strike retry's.** Section 3.

@@ -54,7 +54,7 @@ recall ownership tests continue to prohibit generic reduction or a competing aut
 
 ## Validation and protective changes
 
-Olympus used private target /tmp/weaver-146-read-channel-target and --locked. The full
+The hypervisor used private target /tmp/weaver-146-read-channel-target and --locked. The full
 joined harness suite passed 1308 tests with 18 inherited ignored cases, including all
 seven new cases. Strict all-target harness clippy, formatting and lock checks passed.
 The tested join includes begin-task through da2b445 and the journal followup c29caca.

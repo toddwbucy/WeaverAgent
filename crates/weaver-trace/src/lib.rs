@@ -169,7 +169,7 @@ pub use event::{
     LOOP_ASK_LINE_BOUND, LaidLoopIdentity, Line, Lineage, LoopAsk, LoopIdentity, Match, MatchEnd,
     MemberRelease, ModelContext, ModelField, ModelOutput, Origin, Pair, Payload, RecallAccount,
     RecallAsk, RecallVerb, RecalledIdentity, RefusedCause, Release, ReleaseOutcome, Reply, Reset,
-    RiskyHit, RowRef, RuleGap, RuleOutcome, RuleRefusal, RuleResult, RunRef,
+    RiskyHit, RowRef, RuleGap, RuleOutcome, RuleRefusal, RuleResult, RunRef, RunnerIdentity,
     STATE_WRITE_VALUE_BOUND, SavePointTaken, SchemaIdentity, ScoreRatio, SessionRef, Side,
     SourceRef, StateAppend, StateClear, StateFiltered, StateWrite, StopReason, StoreIdentity,
     Subsystem, TaskScore, Translation, TurnClose, TurnContext, TurnPath, TurnRef, TurnSource,

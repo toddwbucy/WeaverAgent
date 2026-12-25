@@ -114,7 +114,7 @@ session. This is a manual author check, not those skill passes or a Planner grad
 ## Evidence and review scope
 
 The evidence destination is
-`/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/plan-admission-proof-20261029T043220Z`.
+`store/weaver-testing/state-management-146-olympus-2026-10-22/plan-admission-proof-20261029T043220Z`.
 
 The deposit retains the source archive, source hashes, gate logs, mutation scripts and
 logs, and development failures. Only the operator merges or deploys. This draft does

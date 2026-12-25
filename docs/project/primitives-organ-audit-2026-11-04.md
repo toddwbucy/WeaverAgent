@@ -291,7 +291,7 @@ Tests must fail when the election or refusal property is removed.
 
 The SPU fixture work must prove that the adapter is applied, rather than merely
 read. The operator has not chosen that fixture or accepted a drift value.
-The 30B family entry and R1 emitter adapter test remain the olympus lane.
+The 30B family entry and R1 emitter adapter test remain the hypervisor lane.
 The review seat's WeaverTrain #21 checks remain read-only and separate.
 
 ## 8. Source index

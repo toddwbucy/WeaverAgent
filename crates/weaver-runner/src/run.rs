@@ -1,0 +1,202 @@
+//! **`run_python`'s spawn** (`weaver-runner-Spec` section 6, steps 1 to 3):
+//! the code written beneath `/tmp`, three close-on-exec pipes, and the child's
+//! `pre_exec` taking contract section 8.3's steps 1 to 9 in order.
+
+use std::os::fd::{AsRawFd, OwnedFd, RawFd};
+use std::os::unix::process::CommandExt;
+use std::process::{Child, Command, Stdio};
+use std::time::Instant;
+
+use nix::fcntl::{FcntlArg, OFlag, fcntl, openat};
+use nix::libc;
+use nix::sys::resource::{Resource, setrlimit};
+use nix::sys::stat::Mode;
+
+use crate::lines::Fault;
+use crate::start::Standing;
+
+/// The code's name beneath `/tmp` (contract section 2.1).
+pub const CODE: &str = ".weaver-request.py";
+
+/// The status pipe's two bytes: the cgroup step's, and every other step's.
+const CGROUP_BYTE: u8 = b'c';
+const LAYER_BYTE: u8 = b'l';
+
+/// A request's leader, running.
+pub struct Running {
+    pub child: Child,
+    pub stdout: OwnedFd,
+    pub stderr: OwnedFd,
+    pub started: Instant,
+}
+
+/// The values the child's steps read, all taken before the fork.
+#[derive(Clone, Copy)]
+struct Steps {
+    runner: libc::pid_t,
+    request: RawFd,
+    status: RawFd,
+    limits: [(Resource, u64); 5],
+    ruleset: RawFd,
+    filter: usize,
+}
+
+/// **The child's steps 1 to 9** (contract section 8.3), in `pre_exec`.
+/// Every call is `nix`'s or a raw call on a value taken before the fork, and
+/// allocates nothing. A failed step writes its byte to the status pipe and
+/// fails the spawn; a parent that is no longer the runner has no reader, so
+/// the child exits 1 with nothing written.
+fn child_steps(steps: Steps) -> std::io::Result<()> {
+    let fail = |byte: u8, error: std::io::Error| {
+        // SAFETY: one byte to a descriptor held open across the fork.
+        unsafe { libc::write(steps.status, [byte].as_ptr().cast(), 1) };
+        Err(error)
+    };
+    // 1. Its parent.
+    if let Err(errno) = nix::sys::prctl::set_pdeathsig(Some(nix::sys::signal::Signal::SIGKILL)) {
+        return fail(LAYER_BYTE, errno.into());
+    }
+    if nix::unistd::getppid().as_raw() != steps.runner {
+        // SAFETY: the child ends here, before its exec, writing nothing.
+        unsafe { libc::_exit(1) };
+    }
+    // 2. Its cgroup.
+    if let Err(error) = crate::cgroup::move_self(steps.request) {
+        return fail(CGROUP_BYTE, error);
+    }
+    // 3. Its session, and no signal blocked: the runner's thread holds
+    //    `SIGTERM` blocked, and a blocked signal crosses the exec.
+    if let Err(errno) = nix::unistd::setsid() {
+        return fail(LAYER_BYTE, errno.into());
+    }
+    if let Err(errno) = nix::sys::signal::SigSet::empty().thread_set_mask() {
+        return fail(LAYER_BYTE, errno.into());
+    }
+    // 4. Its standing at a shortage is the runner's, inherited.
+    // 5. Its resources, soft and hard alike.
+    for (resource, value) in steps.limits {
+        if let Err(errno) = setrlimit(resource, value, value) {
+            return fail(LAYER_BYTE, errno.into());
+        }
+    }
+    // 6. Its descriptors: every one above standard error marked
+    //    close-on-exec, none closed.
+    // SAFETY: close_range by number, flags marking and closing nothing.
+    if unsafe {
+        libc::syscall(
+            libc::SYS_close_range,
+            3u32,
+            u32::MAX,
+            libc::CLOSE_RANGE_CLOEXEC,
+        )
+    } != 0
+    {
+        return fail(LAYER_BYTE, std::io::Error::last_os_error());
+    }
+    // 7. Its privilege.
+    // SAFETY: a prctl on the calling thread.
+    if unsafe { libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } != 0 {
+        return fail(LAYER_BYTE, std::io::Error::last_os_error());
+    }
+    // 8. The wall.
+    // SAFETY: a raw call on a ruleset held open across the fork.
+    if unsafe { libc::syscall(libc::SYS_landlock_restrict_self, steps.ruleset, 0u32) } != 0 {
+        return fail(LAYER_BYTE, std::io::Error::last_os_error());
+    }
+    // 9. The sockets and the rest, last.
+    // SAFETY: the filter's static address; no-new-privs is set.
+    if let Err(error) = unsafe { crate::confine::load_filter(steps.filter) } {
+        return fail(LAYER_BYTE, error);
+    }
+    Ok(())
+}
+
+/// **Spawn one request** (section 6, steps 1 to 3). Answers the leader, or
+/// the `errored` word and detail where nothing ran: `start_failed` where the
+/// code could not be written or the exec failed, `cgroup_failed` or
+/// `layer_failed` for the child's steps.
+pub fn spawn(standing: &Standing, code: &str) -> Result<Running, (Fault, String)> {
+    let start_failed = |what: &str, why: String| (Fault::StartFailed, format!("{what}: {why}"));
+    let code_file = openat(
+        &standing.folders.tmp,
+        CODE,
+        OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
+        Mode::S_IRUSR | Mode::S_IWUSR,
+    )
+    .map_err(|errno| start_failed("the code's file", errno.to_string()))?;
+    std::io::Write::write_all(&mut std::fs::File::from(code_file), code.as_bytes())
+        .map_err(|error| start_failed("the code's file", error.to_string()))?;
+    let pipe = || {
+        nix::unistd::pipe2(OFlag::O_CLOEXEC)
+            .map_err(|errno| start_failed("pipe2", errno.to_string()))
+    };
+    let (stdout, stdout_w) = pipe()?;
+    let (stderr, stderr_w) = pipe()?;
+    let (status, status_w) = pipe()?;
+    let vector = &standing.vector;
+    let layout = &standing.layout;
+    let steps = Steps {
+        runner: std::process::id() as libc::pid_t,
+        request: standing.cgroup.request_raw(),
+        status: status_w.as_raw_fd(),
+        limits: [
+            (Resource::RLIMIT_AS, vector.address_space_bytes),
+            (Resource::RLIMIT_NPROC, vector.processes),
+            (Resource::RLIMIT_NOFILE, vector.open_files),
+            (Resource::RLIMIT_FSIZE, vector.file_size_bytes),
+            (Resource::RLIMIT_CORE, 0),
+        ],
+        ruleset: standing.request_ruleset.as_raw_fd(),
+        filter: crate::confine::request_filter(),
+    };
+    let bin = vector
+        .interpreter
+        .parent()
+        .expect("the interpreter is under bin/");
+    let mut command = Command::new(&vector.interpreter);
+    command
+        .arg("-I")
+        .arg(layout.tmp.join(CODE))
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(stdout_w))
+        .stderr(Stdio::from(stderr_w))
+        .current_dir(&layout.work)
+        .env_clear()
+        .env("HOME", &layout.work)
+        .env("TMPDIR", &layout.tmp)
+        .env("PATH", bin)
+        .env("LANG", "C.UTF-8");
+    // SAFETY: `child_steps` makes only async-signal-safe calls on values read
+    // before the fork, allocating nothing.
+    unsafe {
+        command.pre_exec(move || child_steps(steps));
+    }
+    let spawned = command.spawn();
+    // The parent's ends of the child's pipes close here, so a read meets the
+    // end once every process of the request has gone.
+    drop(command);
+    drop(status_w);
+    let started = Instant::now();
+    match spawned {
+        Ok(child) => {
+            for fd in [&stdout, &stderr] {
+                fcntl(fd, FcntlArg::F_SETFL(OFlag::O_NONBLOCK))
+                    .map_err(|errno| start_failed("the pipes", errno.to_string()))?;
+            }
+            Ok(Running {
+                child,
+                stdout,
+                stderr,
+                started,
+            })
+        }
+        Err(error) => {
+            let mut byte = [0u8; 1];
+            match nix::unistd::read(&status, &mut byte) {
+                Ok(1) if byte[0] == CGROUP_BYTE => Err((Fault::CgroupFailed, error.to_string())),
+                Ok(1) => Err((Fault::LayerFailed, error.to_string())),
+                _ => Err(start_failed("the exec", error.to_string())),
+            }
+        }
+    }
+}

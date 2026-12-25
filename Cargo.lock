@@ -1888,6 +1888,7 @@ name = "weaver-gate"
 version = "0.1.0"
 dependencies = [
  "nix",
+ "serde",
  "serde_json",
  "weaver-types",
 ]
@@ -1910,6 +1911,15 @@ dependencies = [
 [[package]]
 name = "weaver-internal"
 version = "0.1.0"
+
+[[package]]
+name = "weaver-runner"
+version = "0.1.0"
+dependencies = [
+ "nix",
+ "serde_json",
+ "sha2",
+]
 
 [[package]]
 name = "weaver-spu"

@@ -981,6 +981,8 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
                 },
             },
             shell: None,
+            runner: None,
+            turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
         declaration: String::new(),
@@ -1089,6 +1091,7 @@ fn the_shell_grant_round_trips_and_is_absent_when_not_elected() {
     let grant = weaver_types::ShellGrant {
         binary: "/usr/local/libexec/weaver/busybox".into(),
         commands: "/run/weaver.run/a/commands".into(),
+        answer_bytes: 16_384,
     };
     let mut payload = sample_enter_payload();
     let json = serde_json::to_string(&payload).expect("serializes");
@@ -1110,6 +1113,7 @@ fn the_shell_grant_round_trips_and_is_absent_when_not_elected() {
         },
         socket: "/run/gate.sock".into(),
         shell,
+        runner: None,
     };
     let bare = serde_json::to_string(&raise(None)).expect("serializes");
     assert!(!bare.contains("\"shell\""), "{bare}");
@@ -1117,6 +1121,329 @@ fn the_shell_grant_round_trips_and_is_absent_when_not_elected() {
     let json = serde_json::to_string(&granted).expect("serializes");
     let back: weaver_types::LifecycleDirective = serde_json::from_str(&json).expect("parses");
     assert_eq!(back, granted);
+}
+
+/// **The shell's grant carries the answer bound, required and in range**
+/// (`weaver-types-Spec` section 2, the operator's approval of 2026-12-25): it
+/// parses at both ends of the range the declaration's key has, and refuses
+/// one past either end, `0`, `u64::MAX` and its absence. The grant stays
+/// closed to a member it does not name.
+///
+/// Perturbations: drop `deserialize_with` from the member, and the numbers
+/// out of range parse; give it a `#[serde(default)]`, and the grant without
+/// it parses with a bound of 0.
+#[test]
+fn a_shell_grant_carries_an_answer_bound_in_its_range() {
+    let parse = |answer: Option<u64>| {
+        let mut grant = serde_json::json!({
+            "binary": "/usr/local/libexec/weaver/busybox",
+            "commands": "/run/weaver.run/a/commands",
+        });
+        if let Some(answer) = answer {
+            grant["answer-bytes"] = answer.into();
+        }
+        serde_json::from_value::<weaver_types::ShellGrant>(grant)
+    };
+    for within in [1_024, 16_384, 61_440] {
+        let grant = parse(Some(within)).expect("a number in range parses");
+        assert_eq!(grant.answer_bytes, within);
+        let back = serde_json::to_value(&grant).expect("serializes");
+        assert_eq!(back["answer-bytes"], within);
+    }
+    for outside in [0, 1_023, 61_441, u64::MAX] {
+        let refused = parse(Some(outside)).expect_err("a number out of range refuses");
+        let named = format!("answer-bytes {outside}, outside 1024 to 61440");
+        assert!(refused.to_string().contains(&named), "{refused}");
+    }
+    let refused = parse(None).expect_err("a grant without the number refuses");
+    assert!(
+        refused.to_string().contains("missing field `answer-bytes`"),
+        "{refused}"
+    );
+}
+
+/// **The serving binding carries the turn's tool time, required and in range**
+/// (`weaver-types-Spec` sections 2 and 4.2, the operator's approval of
+/// 2026-12-25): it parses at both ends of the range the declaration's key has,
+/// with no tool's grant beside it, and refuses one past either end,
+/// `u64::MAX` and its absence.
+///
+/// Perturbations: drop `deserialize_with` from the member, and the numbers
+/// out of range parse; give it a `#[serde(default)]`, and the binding without
+/// it parses with a time of 0.
+#[test]
+fn the_serving_binding_carries_a_turns_tool_time_in_its_range() {
+    let parse = |seconds: Option<u64>| {
+        let mut binding = serde_json::to_value(sample_enter_payload().binding).expect("serializes");
+        let members = binding.as_object_mut().expect("an object");
+        members.remove("turn_tool_seconds").expect("it is carried");
+        if let Some(seconds) = seconds {
+            members.insert("turn_tool_seconds".into(), seconds.into());
+        }
+        serde_json::from_value::<weaver_types::EnterBinding>(binding)
+    };
+    for within in [1, 180, 3_600] {
+        let binding = parse(Some(within)).expect("a number in range parses");
+        let weaver_types::EnterBinding::Serving {
+            turn_tool_seconds, ..
+        } = binding
+        else {
+            panic!("the sample is serving");
+        };
+        assert_eq!(turn_tool_seconds, within);
+    }
+    for outside in [0, 3_601, u64::MAX] {
+        let refused = parse(Some(outside)).expect_err("a number out of range refuses");
+        let named = format!("turn_tool_seconds {outside}, outside 1 to 3600");
+        assert!(refused.to_string().contains(&named), "{refused}");
+    }
+    let refused = parse(None).expect_err("a binding without the number refuses");
+    assert!(
+        refused
+            .to_string()
+            .contains("missing field `turn_tool_seconds`"),
+        "{refused}"
+    );
+}
+
+/// **The runner's grant crosses on the enter and the raise where elected, and
+/// is absent rather than null where not** (`weaver-types-Spec` sections 2 and
+/// 4.2), in kebab-case beside the shell's.
+///
+/// Perturbation: drop `skip_serializing_if` from either `runner` field and the
+/// absent case carries `"runner":null`; drop `rename_all` from `RunnerGrant`
+/// and the `tree-sha256` assertion fails.
+#[test]
+fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
+    let grant = weaver_types::RunnerGrant {
+        tools: vec![
+            weaver_types::ToolName(weaver_types::RUN_PYTHON_TOOL.into()),
+            weaver_types::ToolName(weaver_types::WRITE_FILE_TOOL.into()),
+        ],
+        socket: "/run/weaver.run/a/runner/runner.sock".into(),
+        uid: 61234,
+        interpreter: "/opt/weaver/python/bin/python3".into(),
+        tree_sha256: "a".repeat(64),
+        capture_bytes: 1_048_576,
+        clock_max_seconds: 240,
+        code_bytes: 1_048_576,
+        file_bytes: 8_388_608,
+        answer_bytes: 16_384,
+    };
+    let mut payload = sample_enter_payload();
+    let json = serde_json::to_string(&payload).expect("serializes");
+    assert!(!json.contains("\"runner\""), "{json}");
+    let weaver_types::EnterBinding::Serving { runner, .. } = &mut payload.binding else {
+        panic!("the sample is serving");
+    };
+    *runner = Some(grant.clone());
+    let json = serde_json::to_string(&payload).expect("serializes");
+    assert!(json.contains("\"tree-sha256\""), "{json}");
+    assert!(json.contains("\"capture-bytes\""), "{json}");
+    assert!(json.contains("\"clock-max-seconds\":240"), "{json}");
+    assert!(json.contains("\"code-bytes\":1048576"), "{json}");
+    assert!(json.contains("\"file-bytes\":8388608"), "{json}");
+    assert!(
+        json.contains("\"tools\":[\"run_python\",\"write_file\"]"),
+        "{json}"
+    );
+    let back: weaver_types::EnterPayload = serde_json::from_str(&json).expect("parses");
+    assert_eq!(back, payload);
+    let raise = |runner| weaver_types::LifecycleDirective::Raise {
+        instruction: weaver_types::GateInstruction {
+            access_rule: weaver_types::AccessRule {
+                allowed_uids: Default::default(),
+                allowed_gids: Default::default(),
+                denied_uids: Default::default(),
+            },
+        },
+        socket: "/run/gate.sock".into(),
+        shell: None,
+        runner,
+    };
+    let bare = serde_json::to_string(&raise(None)).expect("serializes");
+    assert!(!bare.contains("\"runner\""), "{bare}");
+    let granted = raise(Some(grant));
+    let json = serde_json::to_string(&granted).expect("serializes");
+    let back: weaver_types::LifecycleDirective = serde_json::from_str(&json).expect("parses");
+    assert_eq!(back, granted);
+}
+
+/// **A runner grant with a member it does not name refuses** (`weaver-types-Spec`
+/// section 2): the grant is closed as the shell's is.
+///
+/// Perturbation: drop `deny_unknown_fields` from `RunnerGrant` and it parses.
+#[test]
+fn a_runner_grant_with_an_unknown_member_refuses() {
+    let grant = |extra: bool| {
+        let mut grant = whole_runner_grant();
+        if extra {
+            grant["extra"] = serde_json::Value::Bool(true);
+        }
+        grant
+    };
+    // The same grant without the stray member parses, so the refusal is the
+    // stray member's alone.
+    assert!(serde_json::from_value::<weaver_types::RunnerGrant>(grant(false)).is_ok());
+    assert!(serde_json::from_value::<weaver_types::RunnerGrant>(grant(true)).is_err());
+}
+
+/// The runner's grant as it crosses, every member present.
+fn whole_runner_grant() -> serde_json::Value {
+    serde_json::json!({
+        "tools": ["run_python"],
+        "socket": "/run/r.sock",
+        "uid": 1,
+        "interpreter": "/opt/p",
+        "tree-sha256": "a",
+        "capture-bytes": 65536,
+        "clock-max-seconds": 240,
+        "code-bytes": 1_048_576,
+        "file-bytes": 8_388_608,
+        "answer-bytes": 16_384,
+    })
+}
+
+/// **A runner grant that lacks a member refuses, the clock maximum among
+/// them** (`weaver-types-Spec` section 2, the operator's approval of
+/// 2026-12-24): the harness clocks the runner's calls by `clock-max-seconds`,
+/// so a grant from an admin that does not author it never reaches a raise, and
+/// admin, the worker and the gate change together.
+///
+/// Perturbation: give `clock_max_seconds` a `#[serde(default)]`, and the grant
+/// without it parses with a clock of 0.
+#[test]
+fn a_runner_grant_without_a_member_refuses() {
+    let whole = whole_runner_grant();
+    assert!(serde_json::from_value::<weaver_types::RunnerGrant>(whole.clone()).is_ok());
+    for member in whole.as_object().expect("an object").keys() {
+        let mut grant = whole.clone();
+        grant.as_object_mut().expect("an object").remove(member);
+        let refused = serde_json::from_value::<weaver_types::RunnerGrant>(grant)
+            .expect_err("a grant without a member refuses");
+        assert!(
+            refused
+                .to_string()
+                .contains(&format!("missing field `{member}`")),
+            "{member}: {refused}"
+        );
+    }
+}
+
+/// **Every number of the grant is judged at the parse** (`weaver-types-Spec`
+/// section 2, the review of 2026-12-24): each bound parses at both ends of
+/// its declared range and refuses one past either end and at `u64::MAX`,
+/// naming its key, and `uid` refuses 0. The ranges here are the Spec's,
+/// written out, so a slip in the floor's table is caught. The enter and the
+/// raise refuse with the grant they carry, so the harness and the gate alike
+/// never read one.
+///
+/// Perturbations: drop `deserialize_with` from a member, and its refused
+/// rows parse; judge one member by another's key, and its rows disagree;
+/// exclude either end of the range, and that end's row refuses.
+#[test]
+fn a_runner_grant_with_a_number_outside_its_range_refuses() {
+    let parse = |member: &str, value: u64| {
+        let mut grant = whole_runner_grant();
+        grant[member] = value.into();
+        serde_json::from_value::<weaver_types::RunnerGrant>(grant)
+    };
+    for (member, low, high) in [
+        ("clock-max-seconds", 1, 3_600),
+        ("capture-bytes", 65_536, 16_777_216),
+        ("code-bytes", 1_024, 4_194_304),
+        ("file-bytes", 1_024, 12_582_912),
+        ("answer-bytes", 1_024, 61_440),
+    ] {
+        for within in [low, high] {
+            let grant = parse(member, within).expect("an end of the range parses");
+            let back = serde_json::to_value(&grant).expect("serializes");
+            assert_eq!(back[member], within, "{member}");
+        }
+        for outside in [0, low - 1, high + 1, u64::MAX] {
+            let refused = parse(member, outside).expect_err("a number out of range refuses");
+            let named = format!("{member} {outside}, outside {low} to {high}");
+            assert!(refused.to_string().contains(&named), "{refused}");
+        }
+    }
+    let refused = parse("uid", 0).expect_err("root's uid refuses");
+    assert!(refused.to_string().contains("uid 0"), "{refused}");
+    assert!(parse("uid", 1).is_ok());
+
+    // The two frames that carry a grant refuse with it.
+    let mut grant: weaver_types::RunnerGrant =
+        serde_json::from_value(whole_runner_grant()).expect("the whole grant parses");
+    let frames = |grant: &weaver_types::RunnerGrant| {
+        let mut payload = sample_enter_payload();
+        let weaver_types::EnterBinding::Serving { runner, .. } = &mut payload.binding else {
+            panic!("the sample is serving");
+        };
+        *runner = Some(grant.clone());
+        let raise = weaver_types::LifecycleDirective::Raise {
+            instruction: weaver_types::GateInstruction {
+                access_rule: weaver_types::AccessRule {
+                    allowed_uids: Default::default(),
+                    allowed_gids: Default::default(),
+                    denied_uids: Default::default(),
+                },
+            },
+            socket: "/run/gate.sock".into(),
+            shell: None,
+            runner: Some(grant.clone()),
+        };
+        [
+            serde_json::from_str::<weaver_types::EnterPayload>(
+                &serde_json::to_string(&payload).expect("serializes"),
+            )
+            .is_ok(),
+            serde_json::from_str::<weaver_types::LifecycleDirective>(
+                &serde_json::to_string(&raise).expect("serializes"),
+            )
+            .is_ok(),
+        ]
+    };
+    assert_eq!(frames(&grant), [true, true]);
+    grant.clock_max_seconds = 3_601;
+    assert_eq!(frames(&grant), [false, false]);
+}
+
+/// **The grant's `tools` is one or two of the runner's tools, each once**
+/// (the operator's approval of 2026-12-21), and `grants` names what
+/// it holds. Perturbation: drop the duplicate check, and `[run_python,
+/// run_python]` reads in shape; drop the membership check, and `sh` does.
+#[test]
+fn the_runner_grant_names_its_tools_in_shape() {
+    let grant = |names: &[&str]| weaver_types::RunnerGrant {
+        tools: names
+            .iter()
+            .map(|name| weaver_types::ToolName((*name).to_string()))
+            .collect(),
+        socket: "/run/weaver.run/a/runner/runner.sock".into(),
+        uid: 61234,
+        interpreter: "/opt/weaver/python/bin/python3".into(),
+        tree_sha256: "a".repeat(64),
+        capture_bytes: 1_048_576,
+        clock_max_seconds: 240,
+        code_bytes: 1_048_576,
+        file_bytes: 8_388_608,
+        answer_bytes: 16_384,
+    };
+    let (run, write) = (weaver_types::RUN_PYTHON_TOOL, weaver_types::WRITE_FILE_TOOL);
+    for names in [&[run][..], &[write], &[run, write], &[write, run]] {
+        assert!(grant(names).tools_in_shape(), "{names:?}");
+    }
+    for names in [
+        &[][..],
+        &[run, run],
+        &[weaver_types::SHELL_TOOL],
+        &[run, "python"],
+        &[run, write, run],
+    ] {
+        assert!(!grant(names).tools_in_shape(), "{names:?}");
+    }
+    let only = grant(&[run]);
+    assert!(only.grants(run));
+    assert!(!only.grants(write));
 }
 
 /// **Each lone bound crosses with the other absent, and round-trips**.
