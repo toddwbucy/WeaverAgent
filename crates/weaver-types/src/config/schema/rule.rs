@@ -41,8 +41,13 @@ fn path_admitted(path: &str) -> bool {
 /// **A payload path only where the tee can carry it** (TF-RULE): no election
 /// carries a member of a `turn.path` or a `match` payload, so a rule on either
 /// names none, and a turnless `message.system` crosses as its top-level
-/// members, so a rule on it names no dotted one.
+/// members, so a rule on it names no dotted one. **No kind's payload holds a
+/// member `envelope`**, so a path under it that is none of the five a copy
+/// takes would match nothing, ever, with nothing on the record.
 fn carriable(kind: &str, path: &str) -> bool {
+    if path.split('.').next() == Some("envelope") {
+        return false;
+    }
     match kind {
         "turn.path" | "match" => false,
         "message.system" => !path.contains('.'),

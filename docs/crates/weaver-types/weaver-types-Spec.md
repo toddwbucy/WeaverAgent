@@ -1573,7 +1573,9 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `turn.path` or `match` names no payload path, in a condition or a copy, since no
   election carries their payloads (`weaver-trace-Spec` section 3), and a rule on
   `message.system` names no dotted payload path, since a turnless `message.system`
-  crosses as top-level pairs (`weaver-trace-Spec` section 11).
+  crosses as top-level pairs (`weaver-trace-Spec` section 11). No kind's payload holds a
+  member `envelope`, so on any kind a condition's path that begins there refuses, and a
+  copy's that is none of the envelope's five.
 - `table` names a declared table of the file, none of the nine tables below, and no
   table an append names, naming `rule.<n>.table`. So a table takes rows from rules or
   from appends, never both. The table's key is one `integer` column. It carries three

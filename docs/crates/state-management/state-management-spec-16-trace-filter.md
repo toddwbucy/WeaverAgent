@@ -99,7 +99,9 @@ copy = [
   `turn.path` or `match` names no payload path, since no election carries their payloads
   (`weaver-trace-Spec` section 3), and copies only the envelope's members; a rule on
   `message.system` names top-level members alone, since a turnless `message.system`
-  crosses as top-level pairs (`weaver-trace-Spec` section 11). - `equals` is a TOML
+  crosses as top-level pairs (`weaver-trace-Spec` section 11). No kind's payload holds a
+  member `envelope`, so a condition's path never begins there, and a copy's only as one
+  of the five below. - `equals` is a TOML
   string, integer or boolean. It holds where the member is a JSON value of the same type
   and equal value. A string never equals a number, and a member that is an object or an
   array equals nothing. - An empty `match` matches every event of the kind.
