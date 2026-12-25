@@ -511,7 +511,9 @@ Process section 6 names the two invocations that reach them.
 
 **A device machine names its artifacts: these variables have no default.** Where one is
 unset its tests skip with a line that names it, which the harness counts as a pass, so a
-device run that means to watch these sets every row. A path of one machine's store is
+device run that means to watch these sets every row. **The line shows only with
+`--nocapture`** (`cargo test ... -- --nocapture`), because cargo hides the output of a
+test that passes, so a run on a card machine uses it. A path of one machine's store is
 not written in the source.
 
 | variable | the tests that skip without it | the artifact |

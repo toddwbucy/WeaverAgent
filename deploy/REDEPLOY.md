@@ -874,8 +874,8 @@ thing the next box will hit first.
   the members are built from this tree and not compared against another project's
   output. Every engine the shared target held on 2026-11-11 was configured with its
   OpenSSL lookup on, which the build step refuses (section 3, step 4).
-- The bulk store is local, and exported to the thinkpad. Name the archive path on the
-  olympus side.
+- The bulk store is local, and exported to the development laptop. Name the archive path on the
+  hypervisor side.
 - `~/.cargo/config.toml` may carry a `CUDARC_CUDA_VERSION` override. Remove it
   (handoff of 2026-09-29, step 2).
 - Its recorded runs used the `e69916a` stack and its CUDA user-space libraries. The
