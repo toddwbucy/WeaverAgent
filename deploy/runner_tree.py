@@ -302,11 +302,11 @@ class Elf:
         with open(path, "rb") as f:
             data = f.read()
         if data[:4] != b"\x7fELF" or data[4:6] != b"\x02\x01":
-            raise Refused(f"{path} is not a 64-bit little-endian ELF file")
+            raise Refused(f"{quoted(path)} is not a 64-bit little-endian ELF file")
         try:
             self._read(data)
         except (struct.error, IndexError, ValueError, OverflowError, UnicodeDecodeError):
-            raise Refused(f"{path} is an ELF file the closure cannot read: its headers or strings run past the file")
+            raise Refused(f"{quoted(path)} is an ELF file the closure cannot read: its headers or strings run past the file")
 
     def _read(self, data):
         self.machine = struct.unpack_from("<H", data, 18)[0]
@@ -486,7 +486,7 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
         if path not in parsed:
             parsed[path] = Elf(path)
             if parsed[path].machine != machine:
-                raise Refused(f"{shown(path)} is for ELF machine {parsed[path].machine}, not the interpreter's {machine}")
+                raise Refused(f"{quoted(shown(path))} is for ELF machine {parsed[path].machine}, not the interpreter's {machine}")
             for tag, texts in (("DT_NEEDED", parsed[path].needed), ("DT_RPATH", parsed[path].rpath),
                                ("DT_RUNPATH", parsed[path].runpath or ())):
                 for text in texts:
@@ -615,7 +615,7 @@ def compute_closure(staged, home, cache=CACHE, defaults=None):
     rows = sorted([("exec", loader)] + [("read", p) for p in outside], key=lambda r: r[1].encode())
     for _, path in rows:
         if not manifest_path(path[1:]):
-            raise Refused(f"the closure's {path} is out of the path grammar")
+            raise Refused(f"the closure's {quoted(path)} is out of the path grammar")
     return CLOSURE_HEAD + "\n" + "".join(f"{kind}\t{path}\n" for kind, path in rows)
 
 

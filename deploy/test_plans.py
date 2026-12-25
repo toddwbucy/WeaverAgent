@@ -15446,8 +15446,10 @@ class RunnerTreeTests(unittest.TestCase):
         """**The refusal quotes a file's path as it quotes a needed name**: a
         library in a folder of this box whose name holds a line break, or a
         file of the tree whose path holds a space, is written quoted and
-        escaped, beside a miss and beside a token. Perturbation: write the
-        path as it stands, and a case fails."""
+        escaped, beside a miss and beside a token, and where the file cannot be
+        read, is another machine's or has a path no closure row can hold.
+        Perturbation: write the path as it stands in one of them, and its case
+        fails."""
         place, home, host, cache = self.placed()
         odd = host / "a\nREFUSED b"
         odd.mkdir()
@@ -15459,6 +15461,20 @@ class RunnerTreeTests(unittest.TestCase):
         (odd / "libodd.so").write_bytes(self.elf(needed=["$LIB/x.so"]))
         self.assertEqual(self.closure_refusal(staged, cache, defaults=(), home=home),
                          f"{name} holds the token $LIB in its DT_NEEDED $LIB/x.so, and the walk expands $ORIGIN alone")
+        (odd / "libodd.so").write_bytes(self.elf(needed=["libc.so.6"])[:-40])
+        self.assertEqual(self.closure_refusal(staged, cache, defaults=(), home=home),
+                         f"{name} is an ELF file the closure cannot read: its headers or strings run past the file")
+        (odd / "libodd.so").write_bytes(b"\x7fELF\x01\x01")
+        with self.assertRaises(self.rt.Refused) as caught:
+            self.rt.Elf(str(odd / "libodd.so"))
+        self.assertEqual(str(caught.exception), f"{name} is not a 64-bit little-endian ELF file")
+        (odd / "libodd.so").write_bytes(self.elf())
+        staged = self.lay({}, needed=["libodd.so"], runpath=str(odd))
+        self.assertEqual(self.closure_refusal(staged, cache, defaults=(), home=home),
+                         f"the closure's {name} is out of the path grammar")
+        staged = self.lay({"lib/my pkg/mod.so": self.elf(machine=40)}, needed=())
+        self.assertRegex(self.closure_refusal(staged, cache, defaults=(), home=home),
+                         "^'lib/my pkg/mod.so' is for ELF machine 40, not the interpreter's [0-9]+$")
 
     def test_the_loader_is_followed_as_any_path_is(self):
         """**The loader the interpreter names is read where the placed tree
