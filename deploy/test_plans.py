@@ -2522,9 +2522,18 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         """**A path of the stack record is escaped where the refusal prints
         it**: a prefix beneath a folder whose name holds a line break, with the
         manifest absent, with an interpreter beneath another prefix, and with
-        each of the record's two files absent. Each refusal is one line.
-        Perturbation: print the path as it stands in one of them, and its case
-        fails."""
+        each of the record's two files absent. Each refusal is one line. The
+        refusals no fixture reaches, a file that stands and does not resolve
+        or that the stand-ins hold closed, are read in the script. Perturbation:
+        print the path as it stands in one of them, and this fails."""
+        script = (DEPLOY / "create-agent.sh").read_text()
+        start = script.index("tool_file() {")
+        refusals = [line for line in script[start:script.index("\ndone\n", start)].splitlines() if 'die "' in line]
+        self.assertEqual(len(refusals), 6, refusals)
+        for line in refusals:
+            said = re.sub(r'\$\(shown "\$\w+"\)', "", line[line.index('die "'):])
+            self.assertEqual(set(re.findall(r"\$\w+|\$\{[^}]*\}", said)) - {"$1", "$key", "$STACK", "${TOOL_SET[*]}"},
+                             set(), line)
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
         given = ("--tools", "run_python", "--runner")
         self.name_the_tools_keys()
@@ -2533,7 +2542,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         binary = odd / "bin" / "weaver-runner"
         interpreter = odd / "lib" / "weaver-runner-python" / "bin" / "python3.10"
         manifest = odd / "lib" / "weaver-runner-python.manifest"
-        elsewhere = self.root / "elsewhere" / "python3.10"
+        elsewhere = self.root / "c\nREFUSED: d" / "python3.10"
         for file in (binary, interpreter, elsewhere):
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text("fixture\n")
@@ -2550,7 +2559,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                       refused(binary, interpreter))
         manifest.write_text("fixture\n")
         said = refused(binary, elsewhere)
-        self.assertIn(f"runner-interpreter {elsewhere} is not lib/", said)
+        self.assertIn(f"runner-interpreter $'{self.root}/c\\nREFUSED: d/python3.10' is not lib/", said)
         self.assertIn(f"runner-binary {shown}/bin/weaver-runner' as bin/weaver-runner", said)
         for runner, python, named in ((odd / "bin" / "none", interpreter, "runner-binary"),
                                       (binary, odd / "none", "runner-interpreter")):
