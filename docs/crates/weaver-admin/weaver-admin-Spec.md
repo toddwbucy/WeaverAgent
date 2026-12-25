@@ -3475,6 +3475,15 @@ is removed (`weaver-agent-PRD` section 11):
   table of a million rows inside 60 seconds, and the restored comparison fails it.
 - The judgment holds the parsed rows of the nine tables and of the tables an append
   names, which its later checks read, and of no other table.
+- A part over a table that carries a search index is found by a search after the run,
+  and a refused part is not
+  (`a_series_part_is_found_by_a_search_and_a_refused_part_is_not`): the refused part's
+  words are found neither in the run's store nor after the next load, which answers from
+  the state before the install. The perturbations land the rows with the insert trigger
+  left out, and land them outside the part's transaction.
+- The cost of replacing a library of about 83,000 rows with the triggers in place is
+  measured in a whole run, over an agent whose latest save point already holds it,
+  against the enter's bound, the leave's and the save point's.
 - The widest series is measured in both its shapes, 8192 entries and 67108864 bytes, and
   the most rows those bytes can hold, against the load's bound, the leave's bounds and
   the memory figures above, on the machine's hardware. **The second is the worst case**:

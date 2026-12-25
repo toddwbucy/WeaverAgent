@@ -883,7 +883,17 @@ in as many parts as the series holds. The member tells no frame from another and
 holds no bound on the count. **A part is then held twice**, as written in its write's
 `field` row, which the run's `read` answers, and as its rows in the table, so a
 library's table costs the store about twice its text before any index, and a save
-point's image holds both (`weaver-admin-Spec` section 4.1, the planning figures). **A
+point's image holds both (`weaver-admin-Spec` section 4.1, the planning figures).
+**A part reaches a search index through its table's rows alone.** Over a table that
+carries a search index kept by triggers, a part lands by the same plain `INSERT` of each
+row, so the insert trigger writes the row's terms inside the part's own transaction, and
+a refused part rolls back its rows and their terms whole. A series deletes and updates
+no row: its run restores no save point, so a table installed again lands whole in an
+empty store, its index with it, and a key an earlier part landed refuses the part. A
+later act that removes or replaces a row in place does it by the plain `DELETE` or
+`UPDATE`, which the triggers follow in the same transaction. An install that ever stages
+its rows otherwise, past the triggers, names the index's rebuild before its save point
+is taken. **A
 row of a declared table is not found by
 `read`**, which answers from `event` and `field` by the write's key: a `read` of the
 table's name or of a part's key answers that entry's value as written, its rows whole,
