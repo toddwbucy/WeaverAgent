@@ -96,6 +96,17 @@ pub fn install(prepared: Prepared) {
     });
 }
 
+/// **The runner's tools this gate holds**, in the floor's order: those the
+/// grant names, and none where no runner is granted.
+pub(super) fn granted() -> Vec<&'static str> {
+    GRANTED.get().map_or_else(Vec::new, |held| {
+        RUNNER_TOOLS
+            .into_iter()
+            .filter(|tool| held.grant.grants(tool))
+            .collect()
+    })
+}
+
 /// **One call of `run_python` or `write_file`**, answered with one of the
 /// exchange's four contents, or unanswered where a loss cannot be contained.
 pub(super) fn execute(

@@ -460,6 +460,17 @@ refuses where it can. The stack record's `runner-binary` and `runner-interpreter
 copied into the root where it names them; admin requires them only where the tool-set
 elects the runner, and the interpreter's tree is laid apart from these scripts.
 
+**The box must hold every library the interpreter's tree needs from outside itself**
+(`weaver-gate-runner-contract` section 9), and no script installs one. The tree built on
+2026-12-24 needs `libgomp`, GCC's OpenMP runtime, which a clean box may lack: on Fedora,
+`sudo dnf install libgomp`. Look before the install: `ls -L /usr/lib64/libgomp.so.1`
+names the file where it stands. The installer has no run that only checks, but
+`deploy/runner_tree.py install` works out what the tree needs before it moves anything
+that stands: where a library is missing it refuses with one `REFUSED:` line that names
+the file and the library it needs, and leaves the box as it was. Install the package that
+holds the library, then run the install again. Once the tree stands,
+`<prefix>/lib/weaver-runner-python.closure` lists every file it reads from the box.
+
 ## 3. No agent without a store
 
 **Every agent stands on its state member** (`weaver-types-Spec` section 2, the operator's

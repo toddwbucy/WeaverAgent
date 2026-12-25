@@ -51,7 +51,7 @@ use weaver_types::{
 pub const SHELL_NAME: &str = weaver_types::SHELL_TOOL;
 
 /// The shell the raise granted, built once there and read by every
-/// execution. Unset, this gate holds no tool (`weaver-gate-Spec` section 3).
+/// execution. Unset, this gate holds no shell (`weaver-gate-Spec` section 3).
 static GRANTED: std::sync::OnceLock<Shell> = std::sync::OnceLock::new();
 
 /// **Holds the granted shell for the gate's life**, from the raise that built
@@ -117,17 +117,11 @@ pub fn execute(
         return runner::execute(execution, channel, exchange, answered_tools);
     }
     // **An absent grant is no shell** (`weaver-gate-Spec` section 3, #29):
-    // every execution refuses by name with nothing run. The refusal says
-    // the shell is not elected and no more, since the declaration may still
-    // elect the runner's tools. The name is the model's own text, quoted
-    // within the echo bound.
+    // the shell's own name refuses as any name not held does, nothing run.
     let Some(shell) = GRANTED.get() else {
         return Ok(ExecutionAnswer {
             outcome: ToolOutcome::Refused {
-                reason: fit::prose(format!(
-                    "no tool named {} is held - this agent's declaration does not elect the shell",
-                    echoed(&execution.name.0)
-                )),
+                reason: fit::prose(not_held(&execution.name.0, false, &runner::granted())),
             },
             containment_deadline: None,
         });
@@ -150,6 +144,27 @@ pub fn execute(
             containment_deadline: None,
         }),
     }
+}
+
+/// **The refusal of a name this gate does not hold** (`weaver-gate-Spec`
+/// section 8): it says what the declaration elects, read from the grants the
+/// raise carried, in the words the harness refuses such a call in. `shell` is
+/// whether the shell's grant is held, and `runner` the runner's tools its
+/// grant names. The name is the model's own text, quoted within the echo
+/// bound, and the callers hold the whole to the least answer bound
+/// ([`fit::prose`]).
+fn not_held(name: &str, shell: bool, runner: &[&str]) -> String {
+    let mut elected: Vec<&str> = shell.then_some(SHELL_NAME).into_iter().collect();
+    elected.extend(runner);
+    let elected = if elected.is_empty() {
+        "no tool".to_string()
+    } else {
+        elected.join(", ")
+    };
+    format!(
+        "{} is not a tool this agent's declaration elects (it elects {elected}) - nothing ran",
+        echoed(name)
+    )
 }
 
 /// [`execute`] in a named `tools/`: the one adopted, or the suite's
@@ -191,7 +206,8 @@ fn execute_answer_in(
         other => Ok(other.into_outcome()),
     })?;
     // **A refusal and an error are this crate's own words**, held to the
-    // least bound; a result and a kill's partial were cut to the grant's.
+    // least bound; a result and a kill's partial were cut to the grant's and
+    // judged against it ([`result_answer`], [`killed_answer`]).
     let outcome = match outcome {
         ToolOutcome::Refused { reason } => ToolOutcome::Refused {
             reason: fit::prose(reason),
@@ -215,14 +231,10 @@ fn execute_inner(
     containment_deadline: &mut Option<std::time::Instant>,
 ) -> Result<ToolOutcome, ShellEnd> {
     // The runner's two names never reach here ([`execute`]), so a name
-    // that is not the shell's is none of the three. It is the model's own
-    // text, quoted within the echo bound.
+    // that is not the shell's is none of the three.
     if execution.name.0 != SHELL_NAME {
         return Ok(ToolOutcome::Refused {
-            reason: format!(
-                "no tool named {} is held - the shell is named {SHELL_NAME}",
-                echoed(&execution.name.0)
-            ),
+            reason: not_held(&execution.name.0, true, &runner::granted()),
         });
     }
     if execution.clock_ms == 0 || execution.clock_ms > SHELL_MAX_CLOCK_MS {
@@ -438,18 +450,53 @@ fn run_in_home(
     })?;
     let (out, err) = drained?;
     if let Some(by) = killed_by {
-        let output = joined(&out, &err, shell_program.rooms.led);
-        return Err(ShellEnd::Killed {
-            partial: (!output.is_empty()).then_some(output),
+        return Err(killed_answer(
+            joined(&out, &err, shell_program.rooms.led),
             by,
+            shell_program.rooms.led,
+        ));
+    }
+    result_answer(
+        accounted(&out, &err, exit_account(status), shell_program.rooms.result),
+        shell_program.rooms.result,
+    )
+}
+
+/// Why a cut text is not answered: it is past its room all the same. Whole in
+/// the least bound's room, as an error's detail and as a partial's one line.
+const CUT_PAST_ROOM: &str =
+    "the command ran and its output was dropped: its cut is past the answer's bound";
+
+/// **A result's text, judged once more before it is answered**
+/// (`weaver-gate-Spec` section 8), against the `room` it was cut to. Held by
+/// [`joined`]'s arithmetic, and judged all the same, as the runner's rebuilt
+/// object is: nothing leaves here past its room, which is inside the
+/// message's, so a defect in the cut costs an output, and never gives the
+/// model more than the grant's number or the channel a fault.
+fn result_answer(content: String, room: usize) -> Result<String, ShellEnd> {
+    if !fit::fits(&content, room) {
+        return Err(ShellEnd::Errored {
+            detail: CUT_PAST_ROOM.to_string(),
         });
     }
-    Ok(accounted(
-        &out,
-        &err,
-        exit_account(status),
-        shell_program.rooms.result,
-    ))
+    Ok(content)
+}
+
+/// **A kill's answer, its partial judged as a result's text is**
+/// ([`result_answer`]), against a kill's `room`. The kill keeps its cause,
+/// which no other member of the record carries, and one line in the partial's
+/// place says the output was dropped, since an absent partial says there was
+/// none.
+fn killed_answer(partial: String, by: KillCause, room: usize) -> ShellEnd {
+    let partial = if fit::fits(&partial, room) {
+        partial
+    } else {
+        format!("[{CUT_PAST_ROOM}]")
+    };
+    ShellEnd::Killed {
+        partial: (!partial.is_empty()).then_some(partial),
+        by,
+    }
 }
 
 /// The exit account of a command that did not succeed: its status, or that

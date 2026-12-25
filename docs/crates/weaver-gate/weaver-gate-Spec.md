@@ -450,14 +450,14 @@ three things: that socket path to bind, the access rule the predicate judges
 against, and **the shell's grant** where the declaration elects the shell (#29):
 present or absent, and where present the busybox path and the commands directory admin
 authored, section 8.1 building the shell's ruleset from it, and the answer's bound,
-which section 8 cuts to. An absent grant is no shell: every execution refuses by name
-with nothing run. Where the grant is present, the raise reads the Landlock ABI and
-refuses `BoundaryUnverified` below 6 (section 8.1, failing closed). **The socket and the
-rule arrive as two fields because they have two authors**, the rule being the operator's
-election and the path being the program's deployment fact, and a single field carrying
-both would put the operator's name on a value they do not choose. The field list is the
-floor's satellite, per section 6, and the demand stated here is what that satellite must
-carry.
+which section 8 cuts to. An absent grant is no shell: an execution naming `sh` refuses
+by name with nothing run (section 8). Where the grant is present, the raise reads the
+Landlock ABI and refuses `BoundaryUnverified` below 6 (section 8.1, failing closed).
+**The socket and the rule arrive as two fields because they have two authors**, the rule
+being the operator's election and the path being the program's deployment fact, and a
+single field carrying both would put the operator's name on a value they do not choose.
+The field list is the floor's satellite, per section 6, and the demand stated here is
+what that satellite must carry.
 
 ```graph
 node: gate-instruction-two-fields-consumed
@@ -1424,10 +1424,14 @@ This crate holds the shell as its own verb rather than as a table's member,
 and beside it the runner's two tools, which it dials rather than forks (section
 8.2, `weaver-gate-runner-contract`): the execution exchange resolves against
 those three names directly, and any other name refuses by name, never a
-nearest match. **The shell is offered only where the declaration elects it**
+nearest match. **That refusal says what the declaration elects**, from the two grants
+the raise carried: `sh` where the shell's is present, then each of `run_python` and
+`write_file` that the runner's grant names, or that it elects no tool. It is one text for
+every such name, `sh` with no grant among them, and it names no tool the grants do not
+hold. **The shell is offered only where the declaration elects it**
 (#29, the operator's rulings of 2026-10-15): the raise instruction carries the
 shell's grant where `tool-set` names `sh`, and with no grant this crate holds no
-tool, every execution refusing by name with nothing run (`weaver-types-Spec`
+shell, an execution naming it refusing by name with nothing run (`weaver-types-Spec`
 section 2, section 3 of this document). **The tool's wire name is `sh`** (the
 operator's ruling of 2026-10-16 on #29), renaming the earlier `bash`: the program the
 call reaches is busybox's POSIX `sh` (ash), never bash, so the name says what the
@@ -1531,13 +1535,22 @@ of stdout's kept text; stderr's `before this` marker, the line before the `stder
 line this crate writes; and stderr's `after this` line, the last line of the output,
 before a result's exit account.
 
-A killed partial is cut the same way. **A refusal and an error are this crate's own
-words, and keep to the least number, 1,024, whatever is declared**, the harness's 100
-bytes among them: a refusal that quotes the call's name quotes at most 256 bytes of it,
-by the floor's `echoed` (`weaver-types-Spec` section 4), and where the quoted
-characters' escapes would still pass it, the text keeps its start and ends
-`... [cut: N bytes dropped]`. **No answer is a channel fault for its size**, every room
-being inside the message's.
+A killed partial is cut the same way. **The cut text is judged once more before it is
+answered**, against the room of step 1 it was cut to, as the runner's rebuilt object is
+(section 8.2). The costing above holds every capture within the room, so nothing reaches
+this judgment today: it is the wall against a later defect in the cut, which would
+otherwise give the model more than the declared number. A result past its room answers
+`Errored`, saying the command ran and its output was dropped, and a kill keeps its cause,
+with one line that says the same in the partial's place.
+
+**A refusal, an error and that line are this crate's own words, and keep to the least
+number, 1,024, whatever is declared**, the harness's 100 bytes among them: a refusal that
+quotes the call's name quotes at most 256 bytes of it, by the floor's `echoed`
+(`weaver-types-Spec` section 4), and where the quoted characters' escapes would still
+pass it, the text keeps its start and ends `... [cut: N bytes dropped]`. The refusal of a
+name not held opens with the name, so one of many control characters loses the list of
+what the declaration elects to that cut, and no other name does. **No answer is a channel
+fault for its size**, every room being inside the message's.
 
 **The answer is one of the contract's four contents and the account's
 speaker is the tag's meaning**, an execution this crate cannot contain getting no
@@ -1717,8 +1730,17 @@ grant's number at 1,024, 16,384 and 61,440. Each is confirmed by the removal nam
   harness's words are left out.
 - **A traceback's last line is kept at 1,024** beside a full stdout, in a result and in
   a killed partial. It fails where stderr keeps its start.
-- **A refusal and an error keep to 1,024**, a name of 256 control characters among them.
-  It fails where the text is answered as built.
+- **A text past its room is never answered**: at the three numbers, the judgment after
+  the cut is handed a text one byte past the room and one of line feeds, as a result and
+  as a killed partial, and what is said in its place keeps to 1,024 whole. It fails
+  where either is answered as it stands, where the raw length is judged, or where the
+  message's room is.
+- **A refusal and an error keep to 1,024**, a name of 256 control characters among them,
+  and the refusal that lists all three tools under the longest name. It fails where the
+  text is answered as built.
+- **A refused name is told what the declaration elects**, for every pair of grants, and
+  at a raised gate that holds the runner and no shell. It fails where the refusal names
+  the shell whatever is granted, or leaves the runner's tools out.
 
 The shell's own instruments, which need a delegated scope, read the drain's markers off
 a real run.

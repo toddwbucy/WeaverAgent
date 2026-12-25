@@ -2389,7 +2389,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_a_malformed_tool_list_refuses_before_anything(self):
         """**Each refusal names its fault, in both modes, before any command**:
         no value, an empty list or item, a name the floor does not register, a
-        name given twice, and a runner tool without `--runner`, whose account
+        name given twice, a second `--tools`, the same list or an empty first
+        one included, and a runner tool without `--runner`, whose account
         and folder every load of it requires (weaver-admin-Spec section 9).
         Perturbations: drop any one check, and its cases run on."""
         cases = [(("--tools",), "--tools needs tool names")]
@@ -2403,6 +2404,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         for bad, named in (("run_python", "run_python"), ("sh,write_file", "write_file"),
                            ("write_file,run_python", "run_python write_file")):
             cases.append((("--tools", bad), f"--tools names {named}, which the runner answers, so give --runner too"))
+        for first, second in (("sh", "run_python"), ("sh", "sh"), ("", "sh")):
+            cases.append((("--tools", first, "--runner", "--tools", second),
+                          f"--tools is given twice, '{first}' and then '{second}'"))
         for given, said in cases:
             for mode in ((), ("--apply",)):
                 with self.subTest(given=given, mode=mode):
@@ -2464,6 +2468,55 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                         self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
                 plain = self.create()
                 self.assertEqual(plain.returncode, 0, plain.stderr)
+
+    def test_the_runners_manifest_is_the_one_admin_judges(self):
+        """**The manifest is read beneath runner-binary's canonical prefix**
+        (weaver-admin-Spec section 9), as admin reads it, so a record whose
+        path passes a linked folder is judged by admin's own file, in both
+        modes: with the manifest beside the link alone it refuses naming the
+        canonical one, and with the canonical one alone it goes on. An
+        interpreter beneath another prefix than the binary's canonical one,
+        and a binary of another name, refuse, as admin refuses them.
+        Perturbations: take the prefix from the path as written, or drop the
+        interpreter's check, and a case fails."""
+        self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
+        given = ("--tools", "run_python", "--runner")
+        manifest = self.name_the_tools_keys()[4]
+        real = self.root / "real-prefix"
+        interpreter = real / "lib" / "weaver-runner-python" / "bin" / "python3.10"
+        for file in (real / "bin" / "weaver-runner", real / "bin" / "other-runner", interpreter):
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("fixture\n")
+        linked = Path(self.stack_keys["prefix"]) / "linked-bin"
+        linked.symlink_to(real / "bin")
+        beside = (self.stack / "runner-interpreter").read_text()
+        (self.stack / "runner-binary").write_text(f"{linked}/weaver-runner\n")
+        (self.stack / "runner-interpreter").write_text(f"{interpreter}\n")
+        judged = real / "lib" / manifest.name
+        for mode in ((), ("--apply",)):
+            with self.subTest(mode=mode, manifest="beside the link"):
+                self.log.unlink(missing_ok=True)
+                result = self.create(*mode, *given)
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertIn(f"{judged} is not a regular file on this box", result.stderr)
+                self.assert_no_provisioning()
+        manifest.unlink()
+        judged.write_text("fixture\n")
+        for mode in ((), ("--apply",)):
+            with self.subTest(mode=mode, manifest="at the canonical prefix"):
+                self.reset_made()
+                result = self.create(*mode, *given)
+                self.assertEqual(result.returncode, 0, result.stderr)
+        for binary, python in (("weaver-runner", beside), ("other-runner", f"{interpreter}\n")):
+            (self.stack / "runner-binary").write_text(f"{linked}/{binary}\n")
+            (self.stack / "runner-interpreter").write_text(python)
+            for mode in ((), ("--apply",)):
+                with self.subTest(mode=mode, binary=binary, interpreter=python):
+                    self.reset_made()
+                    result = self.create(*mode, *given)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("beneath the prefix that holds its runner-binary", result.stderr)
+                    self.assert_no_provisioning()
 
     def test_a_malformed_decoder_value_refuses_before_anything(self):
         # **#580**: each value refuses in both modes before any command, as a
