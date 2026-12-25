@@ -59,7 +59,7 @@ Agents:
             the safetensors artifact through the python SPU on the stageb root; 17 K trace.
 
     accounts   weaver-acorn 954, weaver-karl 952, weaver-m1 951, weaver-m1-state 950, weaver-karl2 949
-    operator   todd is in groups weaver-m1 and weaver-karl (create-agent.sh's usermod), video, wheel
+    operator   in groups weaver-m1 and weaver-karl (create-agent.sh's usermod), video, wheel
 
 Record and log:
 
@@ -159,7 +159,7 @@ so the installed 8B is not a copy of it. Models are kept in place through the pu
        at `nogit-eda642e70b70` (worker 2ffff352, weaver-admin 25af2f38, weaver-spu 7e06b10f, weaver-state
        f18db5f5, weaver-gate 11af5d12, pyworker baad4c6b), 15 library files and links, weaver.conf written,
        ldconfig run, weaver-spu resolving five engine objects from /opt/weaver/lib. Admin config written with
-       an empty allow-list; /var/log/weaver root 0750; ~/.weaveragents todd 0755.
+       an empty allow-list; /var/log/weaver root 0750; ~/.weaveragents the operator's, 0755.
 
 ## 4. Agents
 
@@ -174,7 +174,7 @@ so the installed 8B is not a copy of it. Models are kept in place through the pu
 15:20  `create-agent.sh m1 ... --engine postgres --apply`: accounts weaver-m1 (952) and weaver-m1-state (951),
        territory, role and database, both auth lines, declaration `m1.toml` (session m1-001), allow-list.
        Both gates verified: the member reaches the database as weaver_m1, the agent's uid is refused.
-15:21  karl by hand: account weaver-karl, home 2750, territory `~/.weaveragents/karl` root:todd 2750,
+15:21  karl by hand: account weaver-karl, home 2750, territory `~/.weaveragents/karl` root:<operator> 2750,
        `karl.toml` installed root 0644, allow-list appended.
 15:09Z `verify-load.sh m1`: validated; load answered idle; 3 events landed (load, recall, message.system).
        Load event: run 2026-09-30T20:09:03.281Z-m1-0ec0dc64d96566ec, state_member true, store postgres
