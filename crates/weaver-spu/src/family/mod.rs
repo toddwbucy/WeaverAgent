@@ -68,8 +68,12 @@ pub mod mistral3;
 pub mod modernbert;
 pub mod phi;
 pub mod qwen2;
+mod recorded;
 mod rendered;
 
+pub use recorded::recover;
+#[cfg(feature = "gguf")]
+pub(crate) use recorded::stretches;
 pub use rendered::{MarkerTexts, Rendered};
 
 /// Why a family could not render a message.

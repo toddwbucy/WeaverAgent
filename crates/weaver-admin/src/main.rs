@@ -1681,7 +1681,8 @@ fn judge_loop(
 /// **The shell's grant, built at the inventory where the declaration elects
 /// `sh`** (#29, Spec section 4): the root's `shell-binary` required, then
 /// judged by `shell::judge`, and the grant names the judged binary and the
-/// run directory's `commands/`, the gate reading no root of this crate's. A
+/// run directory's `commands/`, the gate reading no root of this crate's, and
+/// carries the declaration's `tool-answer-bytes` as resolved. A
 /// missing key refuses `ConfigInvalid` with no field, as every root value
 /// that fails to read does (section 9). A judgment that fails refuses
 /// `BoundaryUnverified`, said on standard error, nothing repaired.
@@ -1699,6 +1700,7 @@ fn grant_shell(
         config.shell_binary.as_deref(),
         &config.run_directory(),
         nix::unistd::geteuid().as_raw(),
+        inventory.config.resolved_tool_answer_bytes(),
     )?
     else {
         return Ok(());
@@ -1788,6 +1790,7 @@ fn grant_runner(
             &config.run_directory(),
             &judged,
             &bounds,
+            inventory.config.resolved_tool_answer_bytes(),
         ));
     }
     inventory.runner = Some(judged);
@@ -1919,6 +1922,7 @@ fn shell_grant(
     shell_binary: Option<&std::path::Path>,
     run_directory: &std::path::Path,
     owner: u32,
+    answer_bytes: u64,
 ) -> Result<Option<(shell::Judged, weaver_types::ShellGrant)>, LifecycleRefusal> {
     if !elected {
         return Ok(None);
@@ -1936,6 +1940,7 @@ fn shell_grant(
     let grant = weaver_types::ShellGrant {
         binary: judged.binary.clone(),
         commands: run_directory.join(shell::COMMANDS),
+        answer_bytes,
     };
     Ok(Some((judged, grant)))
 }
@@ -3705,9 +3710,9 @@ fn end_agent_cgroup(
 
 /// **The run end of a run that answered `Left`** (6.1, the runner's signal,
 /// on the operator's approval of 2026-12-21): at the conclusion of an
-/// `unload` whose leave was directed graceful the runner is signalled
-/// `SIGTERM` and given [`agent_cgroup::RUNNER_GRACE`] before the kill; a
-/// forced leave, a joined force and any other verb take the kill alone.
+/// `unload` whose leave ended graceful the runner is signalled `SIGTERM` and
+/// given [`agent_cgroup::RUNNER_GRACE`] before the kill; a leave directed or
+/// turned forced, a joined force and any other verb take the kill alone.
 fn end_agent_cgroup_after_left(
     config: &ServiceConfig,
     verb: &'static str,
@@ -3718,7 +3723,7 @@ fn end_agent_cgroup_after_left(
 }
 
 /// The grace the runner's signal waits: an `unload`'s graceful leave's
-/// alone (6.1). The leave's direction, not the verb `admin.log` names,
+/// alone (6.1). The kind the leave ended in, not the verb `admin.log` names,
 /// decides, since a forced leave's conclusion is logged as `unload`'s.
 fn runner_grace(verb: &str, directed: LeaveDirected) -> Option<std::time::Duration> {
     (verb == "unload" && matches!(directed, LeaveDirected::Graceful))
@@ -4625,7 +4630,8 @@ fn end_after_left(
 /// by the table's keys, the reported save point published where its row
 /// orders it, and the marker written as its row gives. The rollback's row
 /// is the load's (`roll_back`). `directed` is the leave's kind as the
-/// caller directed it, which decides the runner's signal (6.1).
+/// caller directed it, which with the kind its `Left` ended in decides the
+/// runner's signal (6.1).
 fn conclude_answered(
     config: &ServiceConfig,
     directed: LeaveDirected,
@@ -4644,6 +4650,7 @@ fn conclude_answered_as(
     run: Option<&str>,
     left: &Left,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    let directed = directed.as_ended(left);
     // **A run no marker names concludes the record's** (6.1, ownership),
     // as the escalation's conclusion does, so this path too passes the run
     // end before it prints.
@@ -5039,6 +5046,15 @@ impl LeaveDirected {
     /// The verb's leave: forced where the operator forced it.
     fn of_unload(forced: bool) -> Self {
         if forced { Self::Forced } else { Self::Graceful }
+    }
+
+    /// **The leave as it ended**: a leave directed graceful can turn forced
+    /// while it stands (a joined force), and its `Left` says so (I2).
+    fn as_ended(self, left: &Left) -> Self {
+        match self {
+            Self::Graceful => Self::of_unload(left.forced),
+            directed => directed,
+        }
     }
 }
 

@@ -910,7 +910,7 @@ fn identity_command_lands_the_whole_identity_as_root() {
 /// the instrument above to report exactly one test passed, so a filter
 /// that matched nothing cannot read as green.
 ///
-/// **Where it runs.** On thinkpad, measured 2026-09-24: `newuidmap` and
+/// **Where it runs.** On the development laptop, measured 2026-09-24: `newuidmap` and
 /// `newgidmap` present, the operator's user holding `100000:65536` in
 /// `/etc/subuid` and `/etc/subgid`. A box where the namespace cannot be
 /// entered prints a SKIP naming why and passes. That box has no watch, and
@@ -1416,4 +1416,39 @@ fn a_declaration_electing_the_shell_passes_the_inventory() {
         inventory.binding
     );
     assert!(inventory.shell.is_none());
+}
+
+/// **The serving binding carries the declaration's `turn-tool-seconds` as
+/// resolved** (`weaver-admin-Spec` section 4, the operator's approval of
+/// 2026-12-25): 180 where the declaration is silent, whether or not it elects
+/// a tool, and the declared number where it is not.
+///
+/// Perturbation: put the default on the binding whatever is declared, and the
+/// last case fails.
+#[test]
+fn the_serving_binding_carries_the_turns_tool_time() {
+    let root = scratch("turn-tool-time");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o750)).expect("mode");
+    let home = root.join("home");
+    std::fs::create_dir_all(&home).expect("home");
+    let name = AgentName("alpha".to_string());
+    let bound = boundary(&home, 65533);
+    for (tools, carried) in [
+        ("tool-set = []", 180),
+        ("tool-set = [\"sh\"]", 180),
+        ("tool-set = [\"sh\"]\nturn-tool-seconds = 3600", 3_600),
+    ] {
+        let source = config_source().replace("tool-set = []", tools);
+        let inventory = take_inventory(&name, &source, &bound).expect("the declaration passes");
+        assert!(
+            matches!(
+                &inventory.binding,
+                EnterBinding::Serving { turn_tool_seconds, .. } if *turn_tool_seconds == carried
+            ),
+            "{tools}: {:?}",
+            inventory.binding
+        );
+    }
 }

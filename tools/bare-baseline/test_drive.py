@@ -7,6 +7,7 @@ touched.
 
     python3 -I -B tools/bare-baseline/test_drive.py
 """
+import hashlib
 import json
 import os
 import socket
@@ -23,7 +24,7 @@ DRIVE = os.path.join(HERE, "drive.py")
 # The stock run's reply-line fields the scorer and the comparison read, and the
 # driver's own (config, gate).
 FIELDS = {"answer", "budget", "card", "config", "content", "failed", "gate", "prompt_sha256",
-          "reason", "stop_type", "task_id", "thinking_chars", "truncated", "wall_seconds"}
+          "reason", "sent_sha256", "stop_type", "task_id", "thinking_chars", "truncated", "wall_seconds"}
 
 
 def task(config, index, content=None, n_prompt=100):
@@ -38,6 +39,10 @@ def card_line(index, **over):
             "prompt_sha256": "%064x" % index}
     line.update(over)
     return line
+
+
+def digest(text):
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def without(line, key):
@@ -288,6 +293,154 @@ class Driver(unittest.TestCase):
             self.assertNotIn("Traceback", said)
         self.assertEqual(self.gate.seen, [])
 
+    def test_each_line_carries_the_sha256_of_the_text_the_gate_received(self):
+        # Non-ASCII text, an escaped pair of surrogates, a control character and a
+        # carriage return: the hash is of the text as decoded, never of its JSON.
+        tasks = [task(1, 0, content="na\u00efve \u2603 \U0001f600\u0001 \"q\" \\ \r\n\t"),
+                 task(1, 1), task(1, 2)]
+        self.assertIn("\\ud83d\\ude00", json.dumps(tasks[0]))
+        prompts = self.prompts(tasks)
+        self.stub(lambda text: b"no close\n" if text.startswith("request 2") else answered(text))
+        status, lines, said = self.send(prompts)
+        self.assertEqual(status, 1, said)
+        self.assertEqual(self.gate.seen, [t["messages"][0]["content"] for t in tasks])
+        self.assertEqual([line["reason"] for line in lines], [None, None, "gate_unreadable"])
+        self.assertEqual([line["sent_sha256"] for line in lines],
+                         [digest(text) for text in self.gate.seen])
+
+    def same_text_warnings(self, said):
+        return [line.split(" send the same text")[0] for line in said.splitlines()
+                if " send the same text" in line]
+
+    def test_tasks_of_one_text_are_named_and_every_task_is_sent_and_answered(self):
+        texts = ["one", "same", "two", "same", "same", "pair", "pair"]
+        prompts = self.prompts([task(1, i, content=text) for i, text in enumerate(texts)]
+                               + [task(3, 9, content="one")])
+        self.stub(lambda text: answered(text, turn="t-%d" % len(self.gate.seen)))
+        status, lines, said = self.send(prompts)
+        self.assertEqual(status, 0, said)
+        self.assertEqual(self.gate.seen, texts)
+        self.assertEqual([line["task_id"] for line in lines], ["T/%d" % i for i in range(7)])
+        self.assertEqual([line["sent_sha256"] for line in lines], [digest(text) for text in texts])
+        self.assertEqual([(line["gate"]["run"], line["gate"]["turn"]) for line in lines],
+                         [("r-1", "t-%d" % n) for n in range(1, 8)])
+        # One line for each group, naming every task of it, and T/0 and T/2 in none.
+        self.assertEqual(self.same_text_warnings(said), ["send: warning: T/1 and T/3 and T/4",
+                                                         "send: warning: T/5 and T/6"])
+
+    def test_the_same_text_warning_comes_before_the_first_send(self):
+        prompts = self.prompts([task(1, 0, content="same"), task(1, 1, content="same")])
+        self.stub(lambda text: None)
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, lines, self.gate.seen), (1, [], ["same"]), said)
+        self.assertEqual(self.same_text_warnings(said), ["send: warning: T/0 and T/1"])
+
+    def test_the_same_text_warning_covers_every_share_and_the_done_tasks(self):
+        prompts = self.prompts([task(1, 0), task(1, 1, content="same"), task(1, 2),
+                                task(1, 3, content="same")])
+        done = os.path.join(self.dir, "replies.c1.card0.jsonl")
+        with open(done, "w", encoding="utf-8") as f:
+            f.write(json.dumps(card_line(1)) + "\n")
+        self.stub()
+        for more, sent in ((("--share", "0/2"), ["T/0", "T/2"]), (("--share", "3/4"), ["T/3"]),
+                           (("--done", done), ["T/0", "T/2", "T/3"])):
+            status, lines, said = self.send(prompts, *more)
+            self.assertEqual((status, [line["task_id"] for line in lines]), (0, sent), said)
+            self.assertEqual(self.same_text_warnings(said), ["send: warning: T/1 and T/3"], more)
+
+    def test_distinct_texts_warn_nothing(self):
+        # Another configuration's task of the same text is another run's.
+        prompts = self.prompts([task(1, 0), task(1, 1), task(3, 0)])
+        self.stub()
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, len(lines)), (0, 2), said)
+        self.assertNotIn("warning", said)
+
+    def test_a_task_written_unsent_has_a_null_digest_and_is_in_no_same_text_warning(self):
+        prompts = self.prompts([task(1, 0, content="same"), task(1, 1, content="same", n_prompt=9000)])
+        self.stub()
+        status, lines, said = self.send(prompts)
+        self.assertEqual(status, 0, said)
+        self.assertEqual([(l["reason"], l["sent_sha256"]) for l in lines],
+                         [(None, digest("same")), ("too_long", None)])
+        self.assertIsNone(lines[1]["gate"])
+        self.assertEqual(self.gate.seen, ["same"])
+        self.assertNotIn("warning", said)
+        # What the done lines say was sent holds, whatever this run's --context says.
+        done = os.path.join(self.dir, "replies.c1.card0.jsonl")
+        with open(done, "w", encoding="utf-8") as f:
+            f.write("".join(json.dumps(line) + "\n" for line in lines))
+        status, lines, said = self.send(prompts, "--done", done, "--context", "20000")
+        self.assertEqual((status, lines), (0, []), said)
+        self.assertNotIn("warning", said)
+        with open(done, "w", encoding="utf-8") as f:
+            f.write(json.dumps(card_line(1, reason=None)) + "\n")
+        status, lines, said = self.send(prompts, "--done", done)
+        self.assertEqual((status, len(lines)), (0, 1), said)
+        self.assertEqual(self.same_text_warnings(said), ["send: warning: T/0 and T/1"])
+
+    def test_a_task_that_any_done_line_says_was_sent_is_in_the_same_text_warning(self):
+        # One line says T/1 was sent and one that it was not, in either order of the files.
+        prompts = self.prompts([task(1, 0, content="same"), task(1, 1, content="same", n_prompt=9000)])
+        files = []
+        for name, line in (("sent", card_line(1)), ("unsent", card_line(1, reason="too_long"))):
+            files.append(os.path.join(self.dir, "done.%s.jsonl" % name))
+            with open(files[-1], "w", encoding="utf-8") as f:
+                f.write(json.dumps(line) + "\n")
+        self.stub()
+        for order in (files, files[::-1], files[1:] * 2):
+            status, lines, said = self.send(prompts, "--done", order[0], "--done", order[1])
+            self.assertEqual((status, [line["task_id"] for line in lines]), (0, ["T/0"]), said)
+            self.assertEqual(self.same_text_warnings(said),
+                             ["send: warning: T/0 and T/1"] if files[0] in order else [], order)
+
+    def test_a_too_long_task_with_no_utf8_form_refuses_nothing(self):
+        prompts = self.prompts([task(1, 0), task(1, 1, content="ab\ud83d", n_prompt=9000)])
+        self.stub()
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, [(l["task_id"], l["reason"]) for l in lines]),
+                         (0, [("T/0", None), ("T/1", "too_long")]), said)
+
+    def test_a_text_with_no_utf8_form_refuses_before_any_send(self):
+        prompts = self.prompts([task(1, 0), task(1, 1, content="ab\ud83d")])
+        self.stub()
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, lines, self.gate.seen), (2, [], []))
+        self.assertIn("T/1: its text has no UTF-8 form: a lone surrogate at character 2", said)
+        self.assertNotIn("Traceback", said)
+
+    def test_a_resume_keeps_lines_from_before_the_digest_and_says_so(self):
+        prompts = self.prompts([task(1, i) for i in range(3)])
+        done = os.path.join(self.dir, "replies.c1.card0.jsonl")
+        text = "request 1\n```\nx\n```\n"
+        with open(done, "w", encoding="utf-8") as f:
+            f.write(json.dumps(card_line(0)) + "\n"
+                    + json.dumps(card_line(1, sent_sha256=digest(text))) + "\n")
+        self.stub()
+        status, lines, said = self.send(prompts, "--done", done)
+        self.assertEqual(status, 0, said)
+        self.assertEqual([line["task_id"] for line in lines], ["T/2"])
+        self.assertIn("send: 1 lines carry no sent_sha256", said)
+        with open(done, "w", encoding="utf-8") as f:
+            f.write(json.dumps(card_line(1, sent_sha256=digest(text))) + "\n")
+        status, lines, said = self.send(prompts, "--done", done)
+        self.assertEqual(status, 0, said)
+        self.assertNotIn("carry no sent_sha256", said)
+
+    def test_a_done_line_whose_digest_is_not_its_text_s_refuses_before_any_send(self):
+        prompts = self.prompts([task(1, i) for i in range(2)])
+        done = os.path.join(self.dir, "replies.c1.card0.jsonl")
+        right = digest("request 0\n```\nx\n```\n")
+        self.stub()
+        for line in (card_line(0, sent_sha256=digest("another")), card_line(0, sent_sha256=None),
+                     card_line(0, sent_sha256=right.upper()),
+                     card_line(0, sent_sha256=right, reason="too_long")):
+            with open(done, "w", encoding="utf-8") as f:
+                f.write(json.dumps(line) + "\n")
+            status, lines, said = self.send(prompts, "--done", done)
+            self.assertEqual((status, lines, self.gate.seen), (2, [], []), line)
+            self.assertIn("T/0 carries sent_sha256", said)
+
     def test_a_file_that_is_not_utf8_refuses_with_status_2(self):
         good = self.prompts([task(1, 0)])
         bad = os.path.join(self.dir, "bad.jsonl")
@@ -379,6 +532,90 @@ class Driver(unittest.TestCase):
             os.unlink(self.gate.path)
             self.gate = None
 
+    def test_an_unreadable_answer_keeps_the_run_and_turn_it_names(self):
+        for close, kept in (
+                ({"kind": "answered", "run": "r", "turn": "t-4"}, {"run": "r", "turn": "t-4"}),
+                ({"kind": "answered", "text": "x", "finish": "stop", "run": "r", "turn": "t"},
+                 {"run": "r", "turn": "t"}),
+                ({"kind": "spoken", "run": "r", "turn": 4}, {"run": "r"}),
+                ({"run": None, "turn": ["t"]}, {}),
+                (["run", "turn"], {})):
+            prompts = self.prompts([task(1, 0)])
+            raw = json.dumps(close) + "\n"
+            self.stub(lambda text, raw=raw: raw.encode())
+            status, lines, said = self.send(prompts)
+            self.assertEqual(status, 1, said)
+            self.assertEqual([(l["reason"], l["gate"]) for l in lines],
+                             [("gate_unreadable", dict(kept, raw=raw))])
+            self.assertNotIn("Traceback", said)
+            self.gate.close()
+            os.unlink(self.gate.path)
+            self.gate = None
+
+    def unjoined(self, said):
+        return [line for line in said.splitlines() if "names no run and turn" in line
+                or "carry no gate.run and gate.turn" in line]
+
+    def test_a_close_without_its_run_and_turn_is_warned_of_and_counted(self):
+        closes = [{"run": "r", "turn": "t-1"}, {}, {"run": "r"}, {"turn": "t-4"},
+                  {"run": 7, "turn": "t-5"}, {"run": "r", "turn": None}]
+        prompts = self.prompts([task(1, i) for i in range(len(closes) + 1)])
+
+        def answer(text):
+            index = int(text.split()[1])
+            if index == len(closes):
+                return {"kind": "ended"}
+            return dict({"kind": "answered", "text": "x"}, **closes[index])
+
+        self.stub(answer)
+        status, lines, said = self.send(prompts)
+        self.assertEqual(status, 0, said)
+        # Every line stands, its answer kept and the close as the gate wrote it.
+        self.assertEqual([line["gate"] for line in lines],
+                         [dict(close, kind="answered") for close in closes] + [{"kind": "ended"}])
+        self.assertEqual([line["reason"] for line in lines], [None] * 6 + ["gate_ended"])
+        warned = self.unjoined(said)
+        self.assertEqual([line.split(":")[2].strip() for line in warned[:-1]],
+                         ["T/%d" % i for i in range(1, 7)], said)
+        self.assertEqual(warned[-1], "send: warning: 6 lines of this run carry no gate.run and gate.turn")
+
+    def test_the_count_of_unjoined_lines_is_said_when_the_run_stops_early(self):
+        prompts = self.prompts([task(1, i) for i in range(3)])
+        self.stub(lambda text: {"kind": "stopped", "reason": "x"} if text.startswith("request 1")
+                  else {"kind": "answered", "text": "x"})
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, len(lines)), (4, 1), said)
+        self.assertEqual(self.unjoined(said)[-1],
+                         "send: warning: 1 lines of this run carry no gate.run and gate.turn")
+
+    def test_a_whole_run_whose_closes_name_their_turns_warns_nothing(self):
+        prompts = self.prompts([task(1, 0), task(1, 1, n_prompt=8000)])
+        self.stub()
+        status, lines, said = self.send(prompts)
+        self.assertEqual((status, [line["reason"] for line in lines]), (0, [None, "too_long"]), said)
+        self.assertNotIn("warning", said)
+
+    def test_a_task_two_done_lines_name_is_warned_of_and_not_sent(self):
+        prompts = self.prompts([task(1, i) for i in range(3)])
+        files = []
+        for number, indexes in enumerate(((0, 1), (1,))):
+            files.append(os.path.join(self.dir, "done.%d.jsonl" % number))
+            with open(files[-1], "w", encoding="utf-8") as f:
+                f.write("".join(json.dumps(card_line(i)) + "\n" for i in indexes))
+        self.stub()
+        status, lines, said = self.send(prompts, "--done", files[0], "--done", files[1])
+        self.assertEqual((status, [line["task_id"] for line in lines]), (0, ["T/2"]), said)
+        self.assertEqual([line for line in said.splitlines() if "named before" in line],
+                         ["send: warning: %s names T/1, which a done line named before: merge "
+                          "refuses a task named twice" % files[1]])
+
+    def test_a_lone_surrogate_in_another_share_refuses_this_one(self):
+        prompts = self.prompts([task(1, 0), task(1, 1, content="\ud800")])
+        self.stub()
+        status, lines, said = self.send(prompts, "--share", "0/2")
+        self.assertEqual((status, lines, self.gate.seen), (2, [], []), said)
+        self.assertIn("T/1: its text has no UTF-8 form", said)
+
     def test_no_gate_exits_1(self):
         prompts = self.prompts([task(1, 0)])
         self.stub()
@@ -461,6 +698,16 @@ class Driver(unittest.TestCase):
         self.assertEqual(status, 0, said)
         self.assertEqual([line["task_id"] for line in lines], ["T/1", "T/10", "T/2", "T/3"])
 
+    def test_merge_carries_the_digest_and_leaves_a_line_without_one_as_it_is(self):
+        prompts = self.prompts([task(1, 0, content="caf\u00e9"), task(1, 1), task(1, 2, content="x")])
+        group = [card_line(0, sent_sha256=digest("caf\u00e9")), card_line(1),
+                 card_line(2, sent_sha256=None, reason="too_long")]
+        status, lines, said = self.run_drive("merge", "--prompts", prompts, "--config", "1",
+                                             *self.card_files([group]))
+        self.assertEqual(status, 0, said)
+        self.assertEqual(lines, group)
+        self.assertIn("merge: 1 lines carry no sent_sha256", said)
+
     def test_merge_refuses_a_task_twice_missing_foreign_of_another_configuration_or_unlike(self):
         prompts = self.prompts([task(1, i) for i in range(2)])
         cases = {
@@ -469,6 +716,7 @@ class Driver(unittest.TestCase):
             "no task of configuration": [[card_line(0), card_line(1), card_line(9)]],
             "a line of configuration": [[card_line(0), card_line(1, config=3)]],
             "carries prompt_sha256": [[card_line(0)], [card_line(1, prompt_sha256="%064x" % 7)]],
+            "carries sent_sha256": [[card_line(0)], [card_line(1, sent_sha256=digest("another"))]],
             "was sent with budget 1280": [[card_line(0)], [card_line(1, budget=1280)]],
             "carries budget None": [[card_line(0, budget=None)], [card_line(1)]],
             "carries budget 0": [[card_line(0)], [card_line(1, budget=0)]],

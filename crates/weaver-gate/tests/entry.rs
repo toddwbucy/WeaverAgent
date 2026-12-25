@@ -527,6 +527,11 @@ fn something_at_5_that_is_not_a_cgroup_refuses_every_directive() {
 /// `runner_unreachable` in the runner's shape, not the no-grant refusal.
 /// Perturbation: drop the install after the bind, and the call refuses that
 /// no runner is granted.
+///
+/// **A name this gate does not hold is told what the grants hold** (section
+/// 8): the shell, not granted here, and a name no tool bears are both told of
+/// `run_python` alone. Perturbation: leave the runner's tools out of the
+/// refusal, and both are told the declaration elects no tool.
 #[test]
 fn a_raise_with_the_grant_and_its_cgroup_at_5_installs_the_dial() {
     use nix::sys::socket::{MsgFlags, recv, send};
@@ -548,6 +553,7 @@ fn a_raise_with_the_grant_and_its_cgroup_at_5_installs_the_dial() {
         clock_max_seconds: 240,
         code_bytes: 1_048_576,
         file_bytes: 8_388_608,
+        answer_bytes: 16_384,
     };
     let raised = ask(
         &harness,
@@ -560,32 +566,48 @@ fn a_raise_with_the_grant_and_its_cgroup_at_5_installs_the_dial() {
         },
     );
     assert_eq!(raised.payload, Payload::Answer(LifecycleAnswer::GateReady));
-    let execution = weaver_types::OrganEnvelope {
-        exchange: weaver_types::ExchangeId {
-            opener: weaver_types::Opener::Harness,
-            ordinal: 2,
-        },
-        position: weaver_types::Position::Open,
-        payload: Payload::Tool(weaver_types::ToolExecution {
-            name: weaver_types::ToolName("run_python".into()),
-            arguments: r#"{"code":"1"}"#.into(),
-            clock_ms: 1000,
-        }),
-    };
-    let body = serde_json::to_vec(&execution).expect("the execution encodes");
-    send(harness.as_raw_fd(), &body, MsgFlags::empty()).expect("the execution is sent");
     bound_receives(&harness, 10);
-    let mut buffer = vec![0u8; weaver_types::MAX_ENVELOPE_BYTES];
-    let read = recv(harness.as_raw_fd(), &mut buffer, MsgFlags::empty()).expect("an answer");
-    let answer: weaver_types::OrganEnvelope =
-        serde_json::from_slice(&buffer[..read]).expect("the answer is an envelope");
+    let call = |ordinal: u64, name: &str| {
+        let execution = weaver_types::OrganEnvelope {
+            exchange: weaver_types::ExchangeId {
+                opener: weaver_types::Opener::Harness,
+                ordinal,
+            },
+            position: weaver_types::Position::Open,
+            payload: Payload::Tool(weaver_types::ToolExecution {
+                name: weaver_types::ToolName(name.into()),
+                arguments: r#"{"code":"1"}"#.into(),
+                clock_ms: 1000,
+            }),
+        };
+        let body = serde_json::to_vec(&execution).expect("the execution encodes");
+        send(harness.as_raw_fd(), &body, MsgFlags::empty()).expect("the execution is sent");
+        let mut buffer = vec![0u8; weaver_types::MAX_ENVELOPE_BYTES];
+        let read = recv(harness.as_raw_fd(), &mut buffer, MsgFlags::empty()).expect("an answer");
+        serde_json::from_slice::<weaver_types::OrganEnvelope>(&buffer[..read])
+            .expect("the answer is an envelope")
+            .payload
+    };
+    let dialled = call(2, "run_python");
+    let unheld = [(3, "sh"), (4, "calculator")].map(|(ordinal, name)| (name, call(ordinal, name)));
     drop(harness);
     wait_bounded(&mut child, 30, "a_raise_with_the_grant");
     std::fs::remove_file(&log_path).ok();
-    let Payload::ToolAnswer(weaver_types::ToolOutcome::Errored { detail }) = answer.payload else {
-        panic!("the dial's own error expected, got {:?}", answer.payload);
+    let Payload::ToolAnswer(weaver_types::ToolOutcome::Errored { detail }) = dialled else {
+        panic!("the dial's own error expected, got {dialled:?}");
     };
     let detail: serde_json::Value = serde_json::from_str(&detail).expect("the detail is JSON");
     assert_eq!(detail["word"], "runner_unreachable", "{detail}");
     assert_eq!(detail["id"], "0000000000000002", "{detail}");
+    for (name, answer) in unheld {
+        assert_eq!(
+            answer,
+            Payload::ToolAnswer(weaver_types::ToolOutcome::Refused {
+                reason: format!(
+                    "{name} is not a tool this agent's declaration elects (it elects \
+                     run_python) - nothing ran"
+                ),
+            })
+        );
+    }
 }

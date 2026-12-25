@@ -156,20 +156,38 @@ pub(crate) struct GatePort<'a> {
     pub(crate) contained: Option<&'a mut Option<crate::tools_cgroup::Contained>>,
     /// The tools the enter granted, each with its clock (#29,
     /// `weaver-harness-Spec` section 6): only a call naming one of them
-    /// crosses to the gate, on that tool's clock.
+    /// crosses to the gate, on that tool's clock or what is left of the
+    /// turn's tool time.
     pub(crate) granted: crate::tools::GrantedTools,
+    /// The monotonic clock a turn's tool time is read from, lent so a test
+    /// drives it.
+    pub(crate) now: &'a dyn Fn() -> std::time::Instant,
+}
+
+/// A call judged fit to send: its opening envelope, and whose bound the clock
+/// on it is.
+struct Judged {
+    opening: weaver_types::OrganEnvelope,
+    clock: crate::tools::ClockOf,
 }
 
 impl GatePort<'_> {
     /// **A call judged before anything is sent** (`weaver-harness-Spec`
     /// section 6): the execution's opening envelope, at the ordinal the
-    /// exchange would take and on the named tool's clock, or the words this
-    /// crate refuses the call in. Two refusals: a name the enter did not
-    /// grant, and a call that does not fit one message of this seam, judged
-    /// by the encoder the send itself uses, on the envelope the send would
-    /// carry, so the judgment and the send cannot disagree.
-    fn judge(&self, call: &weaver_traits::ToolCall) -> Result<weaver_types::OrganEnvelope, String> {
-        let Some(clock_ms) = self.granted.clock_ms(&call.name) else {
+    /// exchange would take and on the lesser of the named tool's clock and
+    /// what is left of the turn's tool time, or the words this crate refuses
+    /// the call in. Three refusals: a name the enter did not grant; a turn
+    /// whose calls have `spent` its tool time; and a call that does not fit
+    /// one message of this seam, judged by the encoder the send itself uses,
+    /// on the envelope the send would carry, so the judgment and the send
+    /// cannot disagree. `spent` is `None` where a leave is held, which sends
+    /// no call and so judges no time.
+    fn judge(
+        &self,
+        call: &weaver_traits::ToolCall,
+        spent: Option<std::time::Duration>,
+    ) -> Result<Judged, String> {
+        let Some(own_ms) = self.granted.clock_ms(&call.name) else {
             let elected = self.granted.elected();
             let elected = if elected.is_empty() {
                 "no tool".to_string()
@@ -179,9 +197,14 @@ impl GatePort<'_> {
             return Err(format!(
                 "{} is not a tool this agent's declaration elects (it elects {elected}) - \
                  nothing ran",
-                // The model's own text, quoted within the echo bound.
-                weaver_types::echoed(&call.name)
+                // The model's own text, quoted so that the whole refusal is
+                // under the least answer bound.
+                crate::tools::quoted(&call.name)
             ));
+        };
+        let (clock_ms, clock) = match spent {
+            Some(spent) => self.granted.within_the_turn(own_ms, spent)?,
+            None => (own_ms, crate::tools::ClockOf::Call),
         };
         let opening = weaver_types::OrganEnvelope {
             exchange: weaver_types::ExchangeId {
@@ -202,7 +225,7 @@ impl GatePort<'_> {
                  line end in them counted as escaped - nothing ran. Send a smaller call"
             )),
             // Any other fault is the send's to meet, as it was.
-            _ => Ok(opening),
+            _ => Ok(Judged { opening, clock }),
         }
     }
 }
@@ -391,6 +414,10 @@ struct Pass {
     spu_finishes: Vec<Option<weaver_types::Finish>>,
     /// Every call the pass's generations could not recover, in order.
     unrecovered: Vec<weaver_types::UnrecoveredCall>,
+    /// **What the turn's tool calls have taken** (`weaver-harness-Spec`
+    /// section 6): each from its send to its answer, over every round of
+    /// every decode. Held here so a new turn starts whole.
+    tool_time: std::time::Duration,
 }
 
 impl Pass {
@@ -404,6 +431,7 @@ impl Pass {
             generations: Vec::new(),
             spu_finishes: Vec::new(),
             unrecovered: Vec::new(),
+            tool_time: std::time::Duration::ZERO,
         }
     }
 }
@@ -2376,8 +2404,8 @@ impl<'a> Ports<'a> {
     /// from the completion whichever arrived. This function holds every site
     /// that constructs a grant: that completion, and the three this crate
     /// closes in its own word (a gate's death, the leave, and its refusal of
-    /// an ungranted tool or of a call too large for one message).
-    /// The tool bracket's events ride the exchange: started as the harness's
+    /// an ungranted tool, of a call too large for one message or of one past
+    /// the turn's tool time). The tool bracket's events ride the exchange: started as the harness's
     /// dispatch, completed as the gate's answer, the deferred payloads
     /// carrying the call and the outcome as this crate renders them.
     fn execute_call(
@@ -2403,17 +2431,21 @@ impl<'a> Ports<'a> {
             .map_err(|_| TurnError::ChannelLost)?;
 
         // **A call naming a tool the enter did not grant opens no exchange,
-        // and neither does one too large for one message** (#29,
-        // `weaver-harness-Spec` section 6): this crate closes it `Refused` in
-        // its own word, naming the tool as not elected beside what is, or the
-        // message's bound, and the tool-result turn carries the refusal to
-        // the model. Nothing crosses the gate, which refuses an unelected
-        // name too, the second wall, and an oversize call is no channel
-        // fault. Judged before the leave's branch wherever a gate stands, so
-        // a call that could never have run reads `Refused` during a
-        // wind-down too, never killed by the unload. A wind-down with no
-        // gate left keeps the leave's word below.
-        let opening = match self.gate.as_ref().map(|gate| gate.judge(call)) {
+        // and neither does one too large for one message, or one asked with
+        // the turn's tool time used up** (#29, `weaver-harness-Spec` section
+        // 6): this crate closes it `Refused` in its own word, naming the tool
+        // as not elected beside what is, the message's bound or the turn's,
+        // and the tool-result turn carries the refusal to the model. Nothing
+        // crosses the gate, which refuses an unelected name too, the second
+        // wall, and an oversize call is no channel fault. Judged before the
+        // leave's branch wherever a gate stands, so a call that could never
+        // have run reads `Refused` during a wind-down too, never killed by
+        // the unload. The time is not judged with a leave held, since the
+        // call could run in a later turn. A wind-down with no gate left keeps
+        // the leave's word below.
+        let spent = self.pass.as_ref().map(|pass| pass.tool_time);
+        let spent = spent.filter(|_| !self.leave_held());
+        let judged = match self.gate.as_ref().map(|gate| gate.judge(call, spent)) {
             Some(Err(reason)) => {
                 let outcome = weaver_types::ToolOutcome::Refused { reason };
                 let completed =
@@ -2429,9 +2461,12 @@ impl<'a> Ports<'a> {
                         Some(Payload::Deferred(completed)),
                     )
                     .map_err(|_| TurnError::ChannelLost)?;
-                return Ok(crate::tools::ToolResult::granted(&outcome));
+                return Ok(crate::tools::ToolResult::granted(
+                    &outcome,
+                    crate::tools::ClockOf::Call,
+                ));
             }
-            Some(Ok(opening)) => Some(opening),
+            Some(Ok(judged)) => Some(judged),
             None => None,
         };
 
@@ -2456,7 +2491,10 @@ impl<'a> Ports<'a> {
                 .map_err(|_| TurnError::ChannelLost)?;
             self.unload_interrupted = true;
             self.decode_interrupted = true;
-            return Ok(crate::tools::ToolResult::granted(&outcome));
+            return Ok(crate::tools::ToolResult::granted(
+                &outcome,
+                crate::tools::ClockOf::Call,
+            ));
         }
         self.interrupted_at.set(None);
         let gate = self
@@ -2465,9 +2503,10 @@ impl<'a> Ports<'a> {
             .expect("execute_call runs only with a gate");
         // The envelope judged above is the one sent, at the ordinal it was
         // judged with.
-        let opening = opening.expect("a gate that stands judged the call");
+        let Judged { opening, clock } = judged.expect("a gate that stands judged the call");
         *gate.ordinal = opening.exchange.ordinal;
         let exchange = opening.exchange.clone();
+        let sent = (gate.now)();
         gate.channel
             .send(&opening)
             .map_err(|_| TurnError::ChannelLost)?;
@@ -2529,7 +2568,10 @@ impl<'a> Ports<'a> {
                         Some(Payload::Deferred(completed)),
                     )
                     .map_err(|_| TurnError::ChannelLost)?;
-                return Ok(crate::tools::ToolResult::granted(&outcome));
+                return Ok(crate::tools::ToolResult::granted(
+                    &outcome,
+                    crate::tools::ClockOf::Call,
+                ));
             }
             if !matches!(wake, ExchangeWake::Work) {
                 self.handle_turn_control(wake, turn, stop, Some(&exchange))?;
@@ -2639,6 +2681,14 @@ impl<'a> Ports<'a> {
                 gate.held.push_back(envelope);
             }
         };
+        // **The turn's tool time is spent at the answer**, the gate's own
+        // waits and the containment past a kill included. The arms above that
+        // close a call without the gate's answer spend nothing: no call of
+        // the turn is sent after either.
+        if let (Some(gate), Some(pass)) = (self.gate.as_ref(), self.pass.as_mut()) {
+            let took = (gate.now)().saturating_duration_since(sent);
+            pass.tool_time = pass.tool_time.saturating_add(took);
+        }
 
         let completed = serde_json::to_string(&outcome).map_err(|_| TurnError::ChannelLost)?;
         let completed = weaver_trace::raw_payload(&completed).ok_or(TurnError::ChannelLost)?;
@@ -2652,7 +2702,7 @@ impl<'a> Ports<'a> {
             )
             .map_err(|_| TurnError::ChannelLost)?;
 
-        Ok(crate::tools::ToolResult::granted(&outcome))
+        Ok(crate::tools::ToolResult::granted(&outcome, clock))
     }
 
     /// Coordination during either kind of live exchange shares the same
@@ -3234,6 +3284,7 @@ impl<'a> Ports<'a> {
         &mut self,
         turn: &TurnKey,
         rendered: String,
+        input_tokens: Vec<u32>,
         path: Vec<u32>,
         sampling: weaver_types::Sampling,
     ) -> Result<weaver_types::Generation, TurnError> {
@@ -3241,6 +3292,7 @@ impl<'a> Ports<'a> {
             .send_directive(&TokenDirective::ReFeed {
                 turn: turn.clone(),
                 rendered,
+                input_tokens,
                 path,
                 sampling,
                 scale: None,
@@ -3833,3 +3885,5 @@ pub(crate) fn test_load_facts() -> weaver_types::LoadFacts {
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tool_time_tests;

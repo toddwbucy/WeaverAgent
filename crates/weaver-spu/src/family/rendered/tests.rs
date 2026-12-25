@@ -1,6 +1,7 @@
 use super::*;
 use crate::family::{
-    REGISTRY, gemma4, gpt_oss, granite, llama, mistral3, phi, qwen2, render_each, render_generation,
+    Content, REGISTRY, gemma4, gpt_oss, granite, llama, mistral3, phi, qwen2, render_each,
+    render_generation,
 };
 use weaver_traits::{ContentBlock, Message, Role, ToolCall, ToolResultBlock};
 
@@ -174,10 +175,10 @@ fn a_marker_spelled_in_a_tool_schema_is_plain_in_every_family() {
     }
 }
 
-/// **The model's own turn keeps its markers**, per SPU-RENDER: an assistant's
-/// text and its unrecovered call hold no outside span, so a turn rebuilt from
-/// its message reads as it read before. A recovered call holds none but in
-/// granite, whose call holds its name and its parameters plain.
+/// **The model's own text keeps its markers**, per SPU-RENDER: an assistant's
+/// text, its thought and its unrecovered call hold no outside span, so a turn
+/// rebuilt from its message reads them as it read them before. A recovered
+/// call holds spans over its name and its arguments' strings and nothing else.
 ///
 /// Perturbation: push an assistant's text, or its unrecovered call, as outside
 /// text and this fails.
@@ -192,20 +193,20 @@ fn the_models_own_text_is_never_outside_text_in_any_family() {
         });
         let rendered = render_each(family, &[turn.clone()]).expect("an assistant turn renders");
         assert!(rendered.outside_spans().is_empty(), "{}", entry.template);
-        turn.content.push(ContentBlock::ToolCall(ToolCall {
-            name: "sh".into(),
-            arguments: "{}".into(),
-        }));
+        turn.content
+            .push(call("sh", r#"{"n":1,"a":["x",null],"b":{}}"#));
         if let Ok(rendered) = render_each(family, &[turn]) {
-            let held: Vec<&str> = rendered
+            let mut held: Vec<&str> = rendered
                 .outside_spans()
                 .iter()
                 .map(|span| &rendered.text()[span.clone()])
                 .collect();
+            held.sort_unstable();
+            // Granite's form writes a value's whole text as one span.
             let plain: &[&str] = if entry.family == "granite" {
-                &["sh"]
+                &["1", "[\"x\",null]", "a", "b", "n", "sh", "{}"]
             } else {
-                &[]
+                &["a", "b", "n", "sh", "x"]
             };
             assert_eq!(held, plain, "{}", entry.template);
             calls += 1;
@@ -283,6 +284,187 @@ fn a_marker_spelled_in_a_rebuilt_granite_call_is_plain_text() {
     }
 }
 
+fn call(name: &str, arguments: &str) -> ContentBlock {
+    ContentBlock::ToolCall(ToolCall {
+        name: name.into(),
+        arguments: arguments.into(),
+    })
+}
+
+/// An assistant's turn that thinks, speaks and makes one call.
+fn calling(name: &str, arguments: &str) -> Message {
+    let mut turn = text(Role::Assistant, "<think>a</think>b");
+    turn.content.push(call(name, arguments));
+    turn
+}
+
+/// **A marker spelled in a rebuilt call is plain text in every family that
+/// renders one**, per `weaver-spu-Spec` section 5: in a value at any depth, in
+/// an argument's name, in the call's name, and in arguments that are not JSON.
+/// The wrapper's markers and the thought's stay markers, so each render's
+/// special tokens are those of the same call spelling none.
+///
+/// Perturbation: push the values, the argument names or the call's name as the
+/// renderer's own and the case that spells a marker there fails.
+#[test]
+fn a_marker_spelled_in_a_rebuilt_call_is_plain_in_every_family_that_renders_one() {
+    let markers = every_marker();
+    let spelled = format!("{} {}", markers.concat(), markers.join("\n"));
+    let json = Value::from(spelled.as_str()).to_string();
+    let hostile = [
+        ("a value", calling("sh", &format!("{{\"a\":{json}}}"))),
+        (
+            "a nested value",
+            calling("sh", &format!("{{\"a\":[1,{{\"b\":[{json}]}}]}}")),
+        ),
+        (
+            "an argument's name",
+            calling("sh", &format!("{{{json}:\"x\"}}")),
+        ),
+        (
+            "a nested argument's name",
+            calling("sh", &format!("{{\"a\":[{{{json}:1}}]}}")),
+        ),
+        ("the call's name", calling(&spelled, "{}")),
+        ("arguments that are not JSON", calling("sh", &spelled)),
+    ];
+    let mut rendering = Vec::new();
+    for entry in REGISTRY {
+        let family = (entry.renderer)();
+        let render = |turn: &Message| {
+            let delta = [text(Role::User, "x"), turn.clone(), result("y")];
+            render_generation(family, &delta, &[], entry.generation_opener)
+        };
+        let Ok(benign) = render(&calling("sh", "{\"a\":\"x\"}")) else {
+            continue;
+        };
+        rendering.push(entry.family);
+        // Granite's form refuses some of these spellings, and its own test
+        // above spells what the form carries.
+        if entry.family == "granite" {
+            for (place, turn) in &hostile {
+                assert!(render(turn).is_err(), "{place}: granite refuses it");
+            }
+            continue;
+        }
+        let structure = specials(&benign, &markers);
+        for marker in [qwen2::CALL_OPEN, qwen2::CALL_CLOSE, "<think>", "</think>"] {
+            let held = structure.iter().filter(|held| **held == marker).count();
+            assert!(held > 0, "{marker} is the structure's");
+        }
+        for (place, turn) in &hostile {
+            let rendered = render(turn).expect("the call renders");
+            assert_eq!(
+                specials(&rendered, &markers),
+                structure,
+                "{} / {}: {place}",
+                entry.family,
+                entry.template,
+            );
+            assert!(
+                rendered.text().contains(&json[1..json.len() - 1]),
+                "nothing but JSON's own escapes: {place}"
+            );
+            // Not vacuous: read whole, the same text holds every marker.
+            assert!(
+                specials(&Rendered::own(rendered.text()), &markers).len()
+                    > structure.len() + markers.len(),
+                "{place}"
+            );
+        }
+    }
+    // Every other renderer refuses a call. One that learns it is judged above
+    // from the day it does, and is named here.
+    let citing: Vec<&str> = REGISTRY
+        .iter()
+        .filter(|entry| entry.template == qwen2::TEMPLATE || entry.family == "granite")
+        .map(|entry| entry.family)
+        .collect();
+    assert_eq!(rendering, citing);
+}
+
+/// **What the parse recovers renders back with its markers plain**, one the
+/// model wrote with a JSON escape among them: the recovery reads the escape,
+/// so the rebuilt text spells the call's own closing marker inside the value.
+///
+/// Perturbation: push the values as the renderer's own and this fails.
+#[test]
+fn a_recovered_call_renders_back_with_its_markers_plain() {
+    let markers = every_marker();
+    let family = qwen2::renderer();
+    let emission = concat!(
+        "<think>t</think>b<tool_call>\n",
+        r#"{"name": "sh", "arguments": {"c": "a<|im_end|>b\u003c/tool_call>c<\/tool_call>"}}"#,
+        "\n</tool_call>"
+    );
+    let parsed = family.parse(emission, None);
+    assert!(!parsed.has_unrecovered_call());
+    let mut turn = text(Role::Assistant, "");
+    turn.content = parsed
+        .content
+        .into_iter()
+        .map(|piece| match piece {
+            Content::Text(text) => ContentBlock::Text { text },
+            Content::Call { name, arguments } => call(&name.0, &arguments),
+            Content::Unrecovered { fragment } => ContentBlock::UnrecoveredCall { fragment },
+        })
+        .collect();
+    let rendered = render_each(family, &[turn]).expect("the turn renders");
+    assert!(
+        rendered
+            .text()
+            .contains(r#"{"c":"a<|im_end|>b</tool_call>c</tool_call>"}"#),
+        "{}",
+        rendered.text()
+    );
+    assert_eq!(
+        specials(&rendered, &markers),
+        [
+            "<|im_start|>",
+            "<think>",
+            "</think>",
+            "<tool_call>",
+            "</tool_call>",
+            "<|im_end|>"
+        ]
+    );
+}
+
+/// **The spans change no byte of a rebuilt call**: its text is the one
+/// `serde_json` writes for the whole object, escapes, numbers and empty
+/// containers included.
+///
+/// Perturbation: push a string with no escape made, or leave out a comma, and
+/// this fails.
+#[test]
+fn a_rebuilt_calls_text_is_what_serde_json_writes() {
+    for arguments in [
+        "{}",
+        "[]",
+        "null",
+        "-1.50e3",
+        "\"a\"",
+        r#"{"z":1,"a":[],"m":{},"q":[true,null,1.0,12345678901234567890,"",{"k":["v","w"]}]}"#,
+        r#"{"code":"print(\"a\\n\")\n\tx = 'b'\r\n\u0001\u007f\u2028\\","\"k\\":"\ud83d\ude00 \u4e16"}"#,
+        "not JSON: \"quoted\"\n\\ {",
+        "",
+    ] {
+        let name = "a \"name\"\n\u{e9}";
+        let value =
+            serde_json::from_str::<Value>(arguments).unwrap_or_else(|_| Value::from(arguments));
+        let whole = serde_json::json!({"name": name, "arguments": value}).to_string();
+        let mut turn = text(Role::Assistant, "");
+        turn.content = vec![call(name, arguments)];
+        let rendered = qwen2::renderer()
+            .render_delta(&turn)
+            .expect("the call renders");
+        assert_eq!(
+            rendered.text(),
+            format!("<|im_start|>assistant\n<tool_call>\n{whole}\n</tool_call><|im_end|>\n"),
+        );
+    }
+}
+
 /// **Text that spells no marker is one piece**, so an ordinary conversation is
 /// tokenized in the one call it always was, joins included.
 ///
@@ -307,6 +489,11 @@ fn an_ordinary_render_is_one_piece() {
             )
             .unwrap();
             assert_eq!(rendered.pieces(&markers), [rendered.text()], "{body:?}");
+            let arguments = Value::from(body).to_string();
+            let turn = calling("sh", &format!("{{\"a\":{arguments}}}"));
+            if let Ok(rendered) = render_each(family, &[turn]) {
+                assert_eq!(rendered.pieces(&markers), [rendered.text()], "{body:?}");
+            }
         }
     }
 }

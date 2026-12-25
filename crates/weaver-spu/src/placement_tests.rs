@@ -116,14 +116,10 @@ mod device {
         let (variable, fallback, directory) = match kind {
             "gguf" => (
                 "WEAVER_TEST_GGUF",
-                "/opt/weaver/models/qwen2.5-0.5b-instruct-q6_k.gguf",
+                Some("/opt/weaver/models/qwen2.5-0.5b-instruct-q6_k.gguf"),
                 false,
             ),
-            "native" => (
-                "WEAVER_ARTIFACT_QWEN25_SAFETENSORS",
-                "/bulk-store/models/Qwen--Qwen2.5-0.5B-Instruct",
-                true,
-            ),
+            "native" => ("WEAVER_ARTIFACT_QWEN25_SAFETENSORS", None, true),
             _ => panic!("unknown placement fixture backend"),
         };
         let present = |path: &Path| {
@@ -143,7 +139,7 @@ mod device {
                 );
                 Some(path)
             }
-            None => present(Path::new(fallback)).then(|| PathBuf::from(fallback)),
+            None => fallback.map(PathBuf::from).filter(|path| present(path)),
         }
     }
 
@@ -162,16 +158,16 @@ mod device {
             &["native"][..]
         };
         for kind in kinds {
+            let variable = if *kind == "gguf" {
+                "WEAVER_TEST_GGUF"
+            } else {
+                "WEAVER_ARTIFACT_QWEN25_SAFETENSORS"
+            };
             if artifact(kind).is_none() {
-                eprintln!("SKIP placement {kind}: no implicit fixture artifact");
+                eprintln!("SKIP placement {kind}: no artifact, and {variable} names none");
                 continue;
             }
             if let Err(why) = super::common::lease(&[0]) {
-                let variable = if *kind == "gguf" {
-                    "WEAVER_TEST_GGUF"
-                } else {
-                    "WEAVER_ARTIFACT_QWEN25_SAFETENSORS"
-                };
                 assert!(
                     std::env::var_os(variable).is_none(),
                     "{variable} explicitly elected an artifact but no CUDA device is available: {why}"
@@ -808,6 +804,7 @@ mod device {
             TokenDirective::ReFeed {
                 turn: TurnKey("active measure".into()),
                 rendered: prepared.rendered,
+                input_tokens: prepared.tokens.iter().map(|token| token.0).collect(),
                 path: vec![resident.tokenize("one").unwrap()[0].0; 8],
                 sampling: carried(),
                 scale: None,

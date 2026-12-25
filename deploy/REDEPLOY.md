@@ -1,7 +1,7 @@
 # Redeploying the agent stack on a box
 
 How a box that ran an earlier stack is taken down, archived, wiped and stood up again
-from this tree, in an order a script can follow. Written 2026-09-30 for the thinkpad,
+from this tree, in an order a script can follow. Written 2026-09-30 for the development laptop,
 and rewritten for the start step of #50, which took the agent out of systemd on the
 operator's ruling of 2026-10-03. Every box-specific value is a parameter or a measured
 fact, and the log of each run sits at `docs/project/redeploy-<date>-<box>.md`.
@@ -154,7 +154,7 @@ sudo deploy/decommission.sh --archive <dir>
 ```
 
 The archive directory is required: no default is assumed, since no directory stands on
-every box, and `--archive` without one refuses. The bulk store may squash root to nobody, as the thinkpad's mount of olympus's export does,
+every box, and `--archive` without one refuses. The bulk store may squash root to nobody, as the development laptop's mount of the hypervisor's export does,
 so the script reads as root and writes every byte under the archive directory as the
 operator, through `sudo -u`. Pass a directory the operator can create or already owns.
 
@@ -863,22 +863,27 @@ took, and the deployment tuple `verify-load.sh` printed: its live rows (the driv
 hold and nothing else records. Anything the scripts refused and what was done about it, since a refusal is the
 thing the next box will hit first.
 
-## 6. Olympus, where it differs
+## 6. The hypervisor, where it differs
 
 - Three cards. A declaration's `devices` names cards in the box's PCI bus order, which
   the harness sets as CUDA's order for the SPU, and `create-agent.sh --devices` chooses
   them (default `0`). Record `serving_device` from the first load and check it is the
-  card intended. The two-card tests only olympus can run are the SPU gate's
+  card intended. The two-card tests only the hypervisor can run are the SPU gate's
   business, not this runbook's.
 - `CARGO_TARGET_DIR` is set there and shared. Export a fresh one for the install so
   the members are built from this tree and not compared against another project's
   output. Every engine the shared target held on 2026-11-11 was configured with its
   OpenSSL lookup on, which the build step refuses (section 3, step 4).
-- The bulk store is local (`/bulk-store`, exported to the thinkpad as
-  `/mnt/bulk-store`). Name the archive path on the olympus side.
+- The bulk store is local, and exported to the development laptop. Name the archive path on the
+  hypervisor side.
+- **`store/` in the records of `docs/project/` is the root of the bulk store on the
+  machine at hand, not a relative path.** So `store/weaver-testing/x` is
+  `weaver-testing/x` under the folder where that machine mounts the store. To find the
+  folder, list the mounts with `findmnt` and take the one whose root holds
+  `weaver-testing/`. It differs from machine to machine, so the records do not name it.
 - `~/.cargo/config.toml` may carry a `CUDARC_CUDA_VERSION` override. Remove it
   (handoff of 2026-09-29, step 2).
 - Its recorded runs used the `e69916a` stack and its CUDA user-space libraries. The
-  purge removes `<prefix>/lib` and the `backup-*` directories, so if olympus still
+  purge removes `<prefix>/lib` and the `backup-*` directories, so if the hypervisor still
   needs that library set for the probe's B1 re-staging, the archive is where it will
   be, and `box-facts.txt` names each library's sha256.

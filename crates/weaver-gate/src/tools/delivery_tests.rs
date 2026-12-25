@@ -423,7 +423,7 @@ fn answers(out: &Drained, err: &Drained) -> String {
         "exit status: -2147483648",
         "exit status: killed by signal",
     ] {
-        let content = accounted(out, err, Some(account.to_string()));
+        let content = accounted(out, err, Some(account.to_string()), fit::ROOM);
         assert!(in_the_message(&content) <= fit::ROOM);
         assert!(
             content == account || content.ends_with(&format!("\n{account}")),
@@ -442,7 +442,7 @@ fn answers(out: &Drained, err: &Drained) -> String {
     assert_sends(&outcome);
     assert_delivers(outcome);
 
-    let content = accounted(out, err, None);
+    let content = accounted(out, err, None, fit::ROOM);
     assert!(in_the_message(&content) <= fit::ROOM);
     let outcome = ToolOutcome::Result {
         content: content.clone(),
@@ -491,11 +491,11 @@ fn an_answer_that_fits_is_the_two_streams_alone() {
     assert_eq!(answers(&out, &err), "done\n\nstderr: warned\n");
     assert_eq!(answers(&none, &none), "(no output)");
     assert_eq!(
-        accounted(&out, &err, Some("exit status: 7".to_string())),
+        accounted(&out, &err, Some("exit status: 7".to_string()), fit::ROOM),
         "done\n\nstderr: warned\n\nexit status: 7"
     );
     assert_eq!(
-        accounted(&none, &none, Some("exit status: 7".to_string())),
+        accounted(&none, &none, Some("exit status: 7".to_string()), fit::ROOM),
         "exit status: 7"
     );
     assert_eq!(joined(&none, &none, fit::ROOM), "");
@@ -729,7 +729,7 @@ fn the_worst_captures_answer_with_their_account_and_after_the_upgrade() {
     // The room is used: the frame's reserve is the only slack.
     assert!(in_the_message(&content) + 64 > fit::ROOM);
     let account = "exit status: killed by signal".to_string();
-    let content = accounted(&worst, &worst, Some(account));
+    let content = accounted(&worst, &worst, Some(account), fit::ROOM);
     assert!(in_the_message(&content) + 64 > fit::ROOM);
     assert!(in_the_message(&content) <= fit::ROOM);
 
@@ -758,5 +758,260 @@ fn the_worst_captures_answer_with_their_account_and_after_the_upgrade() {
             partial: Some(partial),
             by: KillCause::FlowFailure,
         })
+    );
+}
+
+// --- The answer held to the grant's number (the operator's approval of 2026-12-25) ---
+
+/// The numbers the grant's bound is watched at: both ends and the default.
+const NUMBERS: [u64; 3] = [1_024, 16_384, 61_440];
+
+/// The bytes the answer takes as the JSON string the number counts, with the
+/// longest words the harness may set before it where `led`.
+fn as_counted(text: &str, led: bool) -> usize {
+    in_the_message(text)
+        + 2
+        + if led {
+            weaver_types::TOOL_ANSWER_LEAD
+        } else {
+            0
+        }
+}
+
+/// **The model is given at most the grant's number of the shell's answer**
+/// (`weaver-gate-Spec` section 8): at both ends of the range and the default,
+/// for a result with no account and with the longest, and for a killed
+/// partial under the harness's own words, of stdout alone, stderr alone and
+/// both, over plain, escaped and multibyte text, the drain's cut said or not.
+/// A cut answer wastes under 64 bytes of it. Multibyte text is cut on a
+/// character, so no replacement stands in what was whole.
+///
+/// Perturbations: fit the answer to the message's room, and every number
+/// under it fails; leave the harness's words out of a partial's room, and the
+/// partials fail; cost a character its raw bytes, and the escaped rows fail.
+#[test]
+fn the_shells_answer_is_held_to_the_grants_number() {
+    let none = captured(b"", false);
+    for number in NUMBERS {
+        let rooms = fit::Rooms::of(number);
+        let number = usize::try_from(number).unwrap();
+        for unit in ["x", "\n", "\"", "\\", "\u{1}", "\u{e9}", "\u{1f600}"] {
+            let whole = unit.repeat(SHELL_OUTPUT_BOUND / unit.len());
+            for truncated in [false, true] {
+                let full = captured(whole.as_bytes(), truncated);
+                for (out, err) in [(&full, &none), (&none, &full), (&full, &full)] {
+                    let account = Some("exit status: killed by signal".to_string());
+                    let mut answered = vec![
+                        (accounted(out, err, None, rooms.result), false),
+                        (accounted(out, err, account, rooms.result), false),
+                        (joined(out, err, rooms.led), true),
+                    ];
+                    for (text, led) in answered.drain(..) {
+                        let counted = as_counted(&text, led);
+                        assert!(
+                            counted <= number,
+                            "{counted} of {number}: {unit:?} {truncated} {led}"
+                        );
+                        assert!(!text.contains('\u{fffd}'), "{unit:?} was split");
+                        if !text.contains(&whole) {
+                            assert!(
+                                counted + 64 > number,
+                                "{counted} of {number}: {unit:?} {truncated} {led}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A traceback's last line is kept at the least number**, beside a stdout
+/// that fills its half (`weaver-gate-Spec` section 8): in a result with its
+/// exit account and in a killed partial, stderr keeps at least its last 370
+/// rendered bytes whether or not the drain cut it too.
+///
+/// Perturbations: keep stderr's start, and the line is gone; give stdout the
+/// whole room, and it is too.
+#[test]
+fn a_tracebacks_last_line_is_kept_at_the_least_number() {
+    let last = "ValueError: could not convert string to float: 'seven'";
+    let frame = "  File \"/home/agent/solution.py\", line 7, in <module>\n";
+    let mut trace = frame.repeat(600);
+    trace.truncate(SHELL_OUTPUT_BOUND - last.len());
+    trace.push_str(last);
+    let rooms = fit::Rooms::LEAST;
+    for truncated in [false, true] {
+        let out = captured(&[b'o'; SHELL_OUTPUT_BOUND], truncated);
+        let err = captured(trace.as_bytes(), truncated);
+        for text in [
+            accounted(&out, &err, Some("exit status: 1".into()), rooms.result),
+            joined(&out, &err, rooms.led),
+        ] {
+            let (_, kept) = text.split_once("\nstderr: ").expect("stderr is shown");
+            let (kept, _) = kept
+                .split_once(last)
+                .unwrap_or_else(|| panic!("the last line is kept: {text}"));
+            assert!(
+                in_the_message(kept) + in_the_message(last) >= 370,
+                "{}: {text}",
+                in_the_message(kept) + last.len()
+            );
+        }
+    }
+}
+
+/// **A text past its room is never answered** (`weaver-gate-Spec` section
+/// 8), at both ends of the range and the default, a result against its room
+/// and a partial against the smaller one. [`joined`] holds every capture
+/// within the room, so no command reaches this judgment and it is driven here
+/// with texts no cut makes: one byte past the room, and one whose raw length
+/// is inside it and whose rendering is not. A text of exactly the room is
+/// answered as it stands. What is said in its place is within the least
+/// number, and the cut of this crate's own words leaves it whole.
+///
+/// Perturbations: answer the result, or the partial, unjudged, judge the raw
+/// length, or judge against the message's room, and this fails; lengthen the
+/// words past the least room, and it fails at every number.
+#[test]
+fn a_text_past_the_room_is_never_answered() {
+    let least = usize::try_from(weaver_types::TOOL_ANSWER_BYTES.1).unwrap();
+    let past = |room: usize| ["x".repeat(room + 1), "\n".repeat(room / 2 + 1)];
+    let killed = |partial: String, by, room| match killed_answer(partial, by, room) {
+        ShellEnd::Killed { partial, by } => (partial, by),
+        end => panic!("a kill keeps its case: {end:?}"),
+    };
+    for number in NUMBERS {
+        let rooms = fit::Rooms::of(number);
+        let exact = "x".repeat(rooms.result);
+        assert_eq!(
+            result_answer(exact.clone(), rooms.result).expect("the room itself fits"),
+            exact
+        );
+        for text in past(rooms.result) {
+            let end = result_answer(text, rooms.result).expect_err("past the room is no result");
+            let ShellEnd::Errored { detail } = &end else {
+                panic!("the machinery's word: {end:?}");
+            };
+            assert_eq!(detail, CUT_PAST_ROOM);
+            assert_eq!(fit::prose(detail.clone()), CUT_PAST_ROOM, "answered whole");
+            assert!(as_counted(detail, true) <= least);
+            assert_sends(&end.into_outcome());
+        }
+
+        let exact = "x".repeat(rooms.led);
+        assert_eq!(
+            killed(exact.clone(), KillCause::Clock, rooms.led),
+            (Some(exact), KillCause::Clock)
+        );
+        for text in past(rooms.led) {
+            let (partial, by) = killed(text, KillCause::Unload, rooms.led);
+            assert_eq!(by, KillCause::Unload, "and its cause");
+            let said = partial.clone().expect("the drop is said");
+            assert_eq!(said, format!("[{CUT_PAST_ROOM}]"));
+            assert!(as_counted(&said, true) <= least);
+            assert_sends(&ToolOutcome::Killed { partial, by });
+        }
+        assert_eq!(
+            killed(String::new(), KillCause::Clock, rooms.led),
+            (None, KillCause::Clock),
+            "no output is no partial"
+        );
+    }
+}
+
+/// A folder holding the three files the gate reaches its `tools/` cgroup by,
+/// reading unpopulated. It takes the shell's move and the kill, and neither
+/// does anything, so a command here must end by itself or by the leader's own
+/// kill.
+struct PlainTools {
+    path: std::path::PathBuf,
+    tools: Tools,
+}
+
+impl PlainTools {
+    fn new(name: &str) -> Self {
+        let path =
+            std::env::temp_dir().join(format!("weaver-gate-plain-{}-{name}", std::process::id()));
+        std::fs::create_dir(&path).expect("the plain folder is made");
+        for (file, text) in [
+            ("cgroup.procs", ""),
+            ("cgroup.kill", ""),
+            ("cgroup.events", "populated 0\n"),
+        ] {
+            std::fs::write(path.join(file), text).expect("its file is made");
+        }
+        let dir = std::fs::File::open(&path).expect("the plain folder opens");
+        Self {
+            path,
+            tools: Tools::from_owned(dir.into()),
+        }
+    }
+}
+
+impl Drop for PlainTools {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.path);
+    }
+}
+
+/// **The shell's path answers what the judgment says** (`weaver-gate-Spec`
+/// section 8): a real command through the call, lent a room of 8 bytes. The
+/// cut's own markers do not fit it, so what the cut answers is past the room
+/// and the judgment is what stands between it and the answer. A result is
+/// `Errored` and a kill by the clock keeps its cause. In the message's own
+/// room the same command answers its output, so the room alone turned it.
+///
+/// Perturbations: answer the call's result as `Ok(accounted(..))`, or its
+/// kill with the partial as it was cut, and a case fails.
+#[test]
+fn the_shells_path_answers_nothing_past_its_room() {
+    let stand_in = PlainTools::new("past-the-room");
+    let run = |command: &str, clock_ms: u64, room: usize| {
+        let (gate, _peer) = pair();
+        let mut shell = super::tests::bare();
+        shell.rooms = fit::Rooms {
+            result: room,
+            led: room,
+        };
+        execute_inner(
+            &ToolExecution {
+                name: weaver_types::ToolName(SHELL_NAME.into()),
+                arguments: serde_json::json!({ "command": command }).to_string(),
+                clock_ms,
+            },
+            Supervision::new(&gate, &exchange()),
+            &stand_in.tools,
+            &shell,
+            &mut None,
+        )
+        .unwrap_or_else(ShellEnd::into_outcome)
+    };
+    let printed = "printf 'more than eight bytes'";
+    assert_eq!(
+        run(printed, 20_000, fit::ROOM),
+        ToolOutcome::Result {
+            content: "more than eight bytes".into()
+        }
+    );
+    for (command, what) in [
+        (printed.to_string(), "a success"),
+        (format!("{printed}; exit 7"), "a failure, its account held"),
+        (format!("{printed} >&2"), "stderr alone"),
+    ] {
+        assert_eq!(
+            run(&command, 20_000, 8),
+            ToolOutcome::Errored {
+                detail: CUT_PAST_ROOM.into()
+            },
+            "{what}"
+        );
+    }
+    assert_eq!(
+        run(&format!("{printed}; exec sleep 60"), 3_000, 8),
+        ToolOutcome::Killed {
+            partial: Some(format!("[{CUT_PAST_ROOM}]")),
+            by: KillCause::Clock
+        }
     );
 }

@@ -82,7 +82,7 @@ the handle fails at the EOF assertion. Removing the cancellation guard fails the
 bounded exit wait. Both probes restore their source before the final device suite.
 
 The pull request records the exact final validation commands and their results.
-Host mechanics tests do not replace the crate's required Olympus cuda,gguf lane.
+Host mechanics tests do not replace the crate's required hypervisor cuda,gguf lane.
 Neither a green fixture run nor this implementation note clears production cutover.
 
 The transport review on 2026-10-21 found that recv returning zero also represents an

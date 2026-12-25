@@ -1399,6 +1399,7 @@ fn tool_rounds(scale: Option<f32>) {
                 runner: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(true, None),
+                now: &std::time::Instant::now,
             }),
             None,
             None,
@@ -1534,7 +1535,7 @@ fn a_long_unelected_name_is_quoted_within_the_echo_bound() {
 }
 
 /// A runner's grant naming `tools`, its clock maximum `seconds`.
-fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::RunnerGrant {
+pub(super) fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::RunnerGrant {
     weaver_types::RunnerGrant {
         tools: tools
             .iter()
@@ -1548,6 +1549,7 @@ fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::RunnerGrant {
         clock_max_seconds: seconds,
         code_bytes: 1_048_576,
         file_bytes: 8_388_608,
+        answer_bytes: 16_384,
     }
 }
 
@@ -1596,6 +1598,47 @@ fn an_elected_runner_tool_crosses_with_no_shell_granted() {
         "{}",
         judged.completed
     );
+}
+
+/// The least number a declaration may give `tool-answer-bytes`.
+const LEAST_ANSWER: usize = weaver_types::TOOL_ANSWER_BYTES.1 as usize;
+
+/// The bytes a tool-result's content takes as the answer bound counts it: the
+/// JSON string it crosses as, the harness's lead words and the two quotes
+/// among them.
+fn as_counted(content: &str) -> usize {
+    serde_json::to_string(content).expect("a string").len()
+}
+
+/// **This crate's own refusal keeps to the least answer bound**
+/// (`weaver-harness-Spec` section 6, the operator's approval of 2026-12-25),
+/// counted as a JSON string spells it: a name past the echo bound, of plain
+/// characters and of those spelled in two and in six bytes, and one within
+/// the echo bound that its spelling takes past the number, refused with every
+/// tool elected, which is the longest text the crate refuses a call in. The
+/// name is what is cut, and the refusal says so and still names every tool.
+///
+/// Perturbations: quote the name whole, or by the floor's `echoed` alone, and
+/// the control characters pass the number.
+#[test]
+fn a_refusal_of_the_harnesss_own_is_under_the_least_answer_bound() {
+    let grant = runner_grant(&["run_python", "write_file"], 240);
+    for (unit, times, cut) in [
+        ("n", 2_000, "[cut at 256 of 2000 octets]"),
+        ("\"", 2_000, "[cut at 256 of 2000 octets]"),
+        ("\u{4e2d}", 2_000, "[cut at 255 of 6000 octets]"),
+        ("\u{1}", 2_000, "[cut at 85 of 2000 octets]"),
+        ("\u{1}", 256, "[cut at 85 of 256 octets]"),
+    ] {
+        let judged = a_judged_call(
+            crate::tools::GrantedTools::of(true, Some(&grant)),
+            &unit.repeat(times),
+            "{}",
+        );
+        judged.refused_in_the_harness(&[cut, "sh, run_python, write_file", "nothing ran"]);
+        let counted = as_counted(&judged.result);
+        assert!(counted <= LEAST_ANSWER, "{counted}: {}", judged.result);
+    }
 }
 
 /// **Each call is sent on its own tool's clock** (`weaver-harness-Spec`
@@ -1693,13 +1736,18 @@ fn a_call_too_large_for_one_message_is_refused_before_it_is_sent() {
     let over = code_filling(bound + 1);
     let judged = a_judged_call(granted, "run_python", &over);
     judged.refused_in_the_harness(&["too large to send", "65536 bytes", "Send a smaller call"]);
+    assert!(
+        as_counted(&judged.result) <= LEAST_ANSWER,
+        "{}",
+        judged.result
+    );
 }
 
 /// One decode-seam frame as the SPU sends it: whole where it fits one
 /// message, and otherwise as the segment series of `weaver-types-Spec`
 /// section 4.4, its preamble first, which is how a generation carrying a
 /// large call reaches this crate.
-fn send_decode_frame(end: std::os::fd::RawFd, bytes: &[u8]) {
+pub(super) fn send_decode_frame(end: std::os::fd::RawFd, bytes: &[u8]) {
     let bound = weaver_types::MAX_ENVELOPE_BYTES;
     if bytes.len() <= bound {
         send(end, bytes, MsgFlags::empty()).expect("send frame");
@@ -1965,6 +2013,7 @@ fn a_judged_call(granted: crate::tools::GrantedTools, name: &str, arguments: &st
                 runner: None,
                 contained: None,
                 granted,
+                now: &std::time::Instant::now,
             }),
             None,
             None,
@@ -3043,6 +3092,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 runner: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(granted, None),
+                now: &std::time::Instant::now,
             }),
             None,
             None,
@@ -4612,6 +4662,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
                 runner: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(true, None),
+                now: &std::time::Instant::now,
             }),
             None,
             None,
@@ -5679,7 +5730,7 @@ fn a_recall_the_member_did_not_answer_records_no_recall() {
     );
 }
 
-fn test_listener() -> (
+pub(super) fn test_listener() -> (
     crate::channel::CoordinationListener,
     crate::scratch::Scratch,
 ) {
@@ -5692,7 +5743,7 @@ fn test_listener() -> (
     (listener, dir)
 }
 
-fn tempfile() -> OwnedFd {
+pub(super) fn tempfile() -> OwnedFd {
     let path = std::env::temp_dir().join(format!(
         "weaver-harness-turn-{}-{:?}",
         std::process::id(),
@@ -6133,6 +6184,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 runner: None,
                 contained: None,
                 granted: crate::tools::GrantedTools::of(true, None),
+                now: &std::time::Instant::now,
             }),
             None,
             None,
@@ -6379,6 +6431,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
             .refeed(
                 &turn,
                 "rendered".into(),
+                vec![1],
                 vec![9707, 1879],
                 crate::engine::test_carried().sampling,
             )

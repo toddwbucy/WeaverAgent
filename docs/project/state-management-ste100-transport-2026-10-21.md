@@ -103,7 +103,7 @@ qualification evidence.
 The cross-end read also found that PR #191's SPU fragment helper reports a live empty
 datagram as EOF. This near side distinguishes malformed empty traffic from peer close.
 The corresponding C1a correction is published in PR #191 at 19e6afb9, with fresh
-host and Olympus gates. It remains part of the dependency chain before cutover.
+host and hypervisor gates. It remains part of the dependency chain before cutover.
 
 [pr]: https://github.com/toddwbucy/WeaverAgent/pull/200
 [locator-ruling]: https://github.com/toddwbucy/WeaverAgent/pull/235#issuecomment-6333209095

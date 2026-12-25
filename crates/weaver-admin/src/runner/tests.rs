@@ -699,7 +699,7 @@ fn the_kernel_structures_are_laid_as_the_headers() {
 /// section 2): the tools, the socket in the run directory's `runner/`, the
 /// account's uid, the interpreter, the digest, and the capture bound, the
 /// clock maximum, the code bound and the file bound of the resolved bounds,
-/// each from its own key, and it stands in the shape the gate's raise
+/// each from its own key, the answer bound beside them, and it stands in the shape the gate's raise
 /// requires.
 ///
 /// Perturbations: name the socket beside the folder, and the socket
@@ -725,6 +725,7 @@ fn the_grant_carries_what_was_judged() {
         Path::new("/nonexistent/run/weaver.run/a"),
         &judged,
         &bounds,
+        1_024,
     );
     assert_eq!(grant.tools, names(&["run_python"]));
     assert_eq!(
@@ -737,6 +738,7 @@ fn the_grant_carries_what_was_judged() {
     assert_eq!(grant.capture_bytes, 1 << 20);
     assert_eq!(grant.clock_max_seconds, 77);
     assert_eq!(grant.code_bytes, 2_048);
+    assert_eq!(grant.answer_bytes, 1_024);
     assert_eq!(grant.file_bytes, 4_096);
     assert!(grant.tools_in_shape() && grant.grants("run_python") && !grant.grants("write_file"));
 }

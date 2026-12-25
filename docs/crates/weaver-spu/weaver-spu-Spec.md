@@ -120,6 +120,8 @@ takes the walk rather than trusting them.
     src/family/mod.rs           the family surface and its registry, section 5
     src/family/rendered.rs      a render, its spans of outside text and the pieces the
                                 tokenizer takes, section 5
+    src/family/recorded.rs      a recorded render's markers, read by the recorded
+                                identifiers, section 4.6
     src/family/<name>.rs        one module per family, seven of them, template
                                 and parsing
     src/decoder/mod.rs          the decode submodule, section 4
@@ -481,8 +483,8 @@ to: spu-gguf-is-the-default-gate
 **A skip is a pass to the harness.** `tests/loaded.rs` states the rule this section
 generalises: an explicit request that cannot be met is a failure rather than a skip,
 because a green run on a machine without the fixture reports that the engine was
-watched decoding when nothing was decoded. The implicit skip survives only for the
-machine that simply does not hold the artifact.
+watched decoding when nothing was decoded. The implicit skip survives only where no
+variable names the artifact and none stands at a default.
 
 **What was missing is the account.** A green result carried no record of which subset
 produced it, and no document enumerated what a machine would need to run everything.
@@ -501,7 +503,7 @@ Process section 6 names the two invocations that reach them.
 | `granite_heldout.rs` | `gguf` | `WEAVER_GRANITE_R1_HELDOUT`, `WEAVER_VOCAB_GRANITE` |
 | `granite_codebench.rs` | `gguf` | `WEAVER_CODEBENCH_PROMPTS`, `WEAVER_VOCAB_GRANITE` |
 | `selection.rs` | `gguf` | `WEAVER_ARTIFACT_GEMMA4`, `WEAVER_ARTIFACT_MISTRAL_SMALL`, `WEAVER_ARTIFACT_PHI4`, `WEAVER_ARTIFACT_PHI4_MINI`, `WEAVER_ARTIFACT_SMOLLM2` |
-| `native_loaded.rs` | `cuda` | `WEAVER_ARTIFACT_QWEN25_SAFETENSORS`, `WEAVER_ARTIFACT_QWEN25_32B`, `WEAVER_MEASURE_PACE` |
+| `native_loaded.rs` | `cuda` | `WEAVER_ARTIFACT_QWEN25_SAFETENSORS`, `WEAVER_ARTIFACT_QWEN25_32B`, `WEAVER_TEST_GGUF`, `WEAVER_ARTIFACT_COLUMN_LAYERS`, `WEAVER_MEASURE_PACE` |
 | `loaded.rs` | `cuda` and `gguf` | `WEAVER_TEST_GGUF`, `WEAVER_ARTIFACT_QWEN25_SAFETENSORS`, `WEAVER_ARTIFACT_COLUMN_LAYERS`, `WEAVER_ARTIFACT_COLUMN_WIDTH` |
 | `two_card.rs` | `cuda` and `gguf` | `WEAVER_ARTIFACT_TWO_CARD`, `WEAVER_ARTIFACT_SPLIT` |
 | `readout_neutral.rs` | `cuda` and `gguf` | `WEAVER_ARTIFACT_READOUT`, `WEAVER_ARTIFACT_READOUT_LAYERS` |
@@ -511,6 +513,27 @@ Process section 6 names the two invocations that reach them.
 | `lora_proof.rs` | `cuda` and `gguf` | `WEAVER_LORA_BASE`, `WEAVER_LORA_BASE_BLAKE3`, `WEAVER_LORA_ADAPTER`, `WEAVER_LORA_ADAPTER_SHA256`, `WEAVER_LORA_SCALE`, `WEAVER_LORA_DEVICES`, `WEAVER_LORA_ENTRIES`, `WEAVER_LORA_REPORT`, `WEAVER_LORA_PINNED_ID` |
 | `lora_heldout.rs` | `cuda` and `gguf` | `WEAVER_LORA_BASE`, `WEAVER_LORA_BASE_BLAKE3`, `WEAVER_LORA_ADAPTER`, `WEAVER_LORA_ADAPTER_SHA256`, `WEAVER_LORA_SCALE`, `WEAVER_LORA_DEVICES`, `WEAVER_LORA_ENTRIES`, `WEAVER_LORA_REPORT` |
 | `scale_proof.rs` | `cuda` and `gguf` | `WEAVER_LORA_BASE`, `WEAVER_LORA_BASE_BLAKE3`, `WEAVER_LORA_ADAPTER`, `WEAVER_LORA_ADAPTER_SHA256`, `WEAVER_LORA_SCALE`, `WEAVER_LORA_DEVICES`, `WEAVER_LORA_ENTRIES`, `WEAVER_LORA_REPORT`, `WEAVER_SCALE_PROMPT_IDS`, `WEAVER_SCALE_DELTA_IDS` |
+
+**A device machine names its artifacts: these variables have no default.** Where one is
+unset its tests skip with a line that names it, which the harness counts as a pass, so a
+device run that means to watch these sets every row. **The line shows only with
+`--nocapture`** (`cargo test ... -- --nocapture`), because cargo hides the output of a
+test that passes, so a run on a card machine uses it. A path of one machine's store is
+not written in the source.
+
+| variable | the tests that skip without it | the artifact |
+|---|---|---|
+| `WEAVER_ARTIFACT_QWEN25_SAFETENSORS` | six of `native_loaded.rs` (`the_header_reads_the_sidecars` needs no card), and `the_pair_reports_its_pace` under `WEAVER_MEASURE_PACE`; `loaded.rs`, `native_cancelled_refeed_retains_zero_prefix_and_answers_before_at_rest`; the unit suite's `the_halves_recompose_the_whole` and the native half of `real_residencies_measure_cut_and_generate_without_observable_mutation` | the Qwen2.5-0.5B-Instruct safetensors directory |
+| `WEAVER_TEST_GGUF` | `native_loaded.rs`, `an_elected_readout_is_admitted_by_a_gguf_family_that_declares_a_tap` | a Qwen2.5-0.5B-Instruct GGUF, or another tapped ChatML family's with `WEAVER_ARTIFACT_COLUMN_LAYERS` |
+| `WEAVER_ARTIFACT_QWEN25_32B` | `native_loaded.rs`, `a_large_sharded_safetensors_serves_across_the_pair` | the Qwen2.5-32B-Instruct safetensors directory; the emission's content is judged only where the directory's name ends in `Qwen2.5-32B-Instruct` |
+| `WEAVER_ARTIFACT_TWO_CARD` | `two_card.rs`, `a_pair_binding_admits_split_by_layer_and_serves` | `Qwen-AgentWorld-35B-A3B-Q8_0.gguf` |
+| `WEAVER_ARTIFACT_SPLIT` | `two_card.rs`, `a_split_artifact_larger_than_any_card_admits_across_the_pair` | `Qwen3.6-35B-A3B-BF16-00001-of-00002.gguf`, its second shard beside it |
+| `WEAVER_ARTIFACT_READOUT` | `readout_neutral.rs`, `an_elected_readout_changes_no_token_on_the_device` | `Qwen-AgentWorld-35B-A3B-Q8_0.gguf` |
+| `WEAVER_VOCAB_LLAMA`, `WEAVER_VOCAB_QWEN35`, `WEAVER_VOCAB_QWEN35MOE` | the family's row of the two `markers.rs` probes, where `/opt/weaver/models` does not hold the default | a GGUF of the family, its vocabulary enough |
+
+**Set them only for a run that holds the cards.** With the cards hidden, a named
+artifact fails `real_residencies_measure_cut_and_generate_without_observable_mutation`,
+an explicit request that cannot be met. The other tests skip on the lease.
 
 **A device target holds the device mask of each binding it admits.** The SPU refuses
 a binding whose ordinals its process mask does not name in binding order (device pair
@@ -543,8 +566,8 @@ points at owes per forward and per column. They exist because a demonstration is
 architecture, so a run against another architecture must carry that architecture's
 counts, and the counts are named rather than derived on the rule those instruments
 already followed - a count taken from the thing under test agrees with itself whatever
-the tap did. Each defaults to the fixture its target documents, so a run that names no
-artifact needs none of them.
+the tap did. Each defaults to the shape of the fixture its target documents, so a run on
+that fixture needs none of them.
 
 **The vocabulary set is per entry rather than fixed.** `markers.rs` asks each registry
 entry for its own artifact under `WEAVER_VOCAB_<FAMILY>`, so the set grows with the
@@ -1830,12 +1853,12 @@ ask.
 the decode contract's sixth exchange, added 2026-08-31. The drive is the append's
 machinery with the draw's destination changed and the renderer bypassed: the rendered
 contribution tokenizes and appends verbatim, no renderer on the way per the ruling of
-2026-08-12 and with the limit stated below, the per-position loop
-runs the derived seed of section 8.5 and the sampling
-values the re-feed carries (section 8) through the sampler exactly as a generation runs
-them, and where a generation emits the drawn token and streams its piece, the drive
-records the draw's identifier into the measurement's output slots and appends the
-recorded token instead, streaming nothing. The penalty window follows the appended
+2026-08-12 and its markers read as stated below, the per-position loop runs the derived
+seed of section 8.5 and the sampling values the re-feed carries (section 8) through the
+sampler exactly as a generation runs them, and where a generation emits the drawn token
+and streams its piece, the drive records the draw's identifier into the measurement's
+output slots and appends the recorded token instead, streaming nothing. The penalty
+window follows the appended
 tokens, so it holds the recorded path and not the draws (section 8.5). The field and the
 column intermediates cross where their elections stand, on the same sites the generation
 crosses them. The completed answer wraps the generation shape under the floor's own
@@ -1874,14 +1897,49 @@ and require the two terminal answers in order. Separate cases cover a completed 
 crossing Cancel, a foreign turn, a failed terminator and a failed intermediate send.
 Removing any count, framing, correlation, order or failure check must fail its case.
 
-**A re-feed reads every marker in the recorded string as a marker.** The directive
-carries the string and not the spans section 5 tokenizes by. A record whose outside text
-spells no marker re-feeds on the tokens it recorded, and so does a record made by a
-build from before section 5's rule. A later record whose outside text spells one
-re-feeds on other input tokens, and the harness's comparison of the input tokens reports
-the divergence. **The directive is to carry the recorded input tokens**, approved on
-2026-12-24 as an act of its own, which ends this limit. Until that act lands, the limit
-stands.
+**The recorded input identifiers say which spelled markers were plain text**, on the
+operator's approval of 2026-12-24. The record holds a render's string and not the spans
+section 5 tokenizes by, so the string alone does not say how a marker spelled in it was
+read. The re-feed therefore carries the `input_tokens` the generation's
+`model.measurement` recorded, beside the string.
+
+**The SPU appends its own tokenizer's answer and never the carried list.** It takes
+these steps:
+
+1. It tokenizes the string whole. Where that equals the carried identifiers, it appends
+   it. A record whose outside text spells no marker takes this step, and so does a
+   record made by a build from before section 5's rule. A record from between that rule
+   and its reach over a rebuilt call's text holds both readings, and step 2 finds them.
+2. Otherwise it walks the string from marker to marker. At each one it tries the marker
+   as the marker, then as plain text cut where section 5 cuts it, and keeps the reading
+   whose tokens the list holds next.
+3. It tokenizes the pieces those cuts leave. Where their tokens equal the carried
+   identifiers in full, it appends them.
+4. Where no reading is found, it appends the whole string's tokens. The harness's
+   comparison of the input tokens then reports the divergence at the first position that
+   differs. An empty list ends here, and so does a list the string cannot give.
+
+So a certified input is one this tokenizer produced from the recorded string, and a
+changed tokenizer still diverges. A carried identifier is compared and never looked up,
+so one outside the vocabulary reaches no engine call. The list adds no refusal.
+
+**A replay that passes does not show that the run followed section 5's rule.** It passes
+where any reading of the string's markers gives the recorded identifiers, so a run whose
+renderer wrote outside text as its own is certified as well: the model was fed those
+tokens, and that is what a replay certifies. Section 5's own watches hold the rule.
+
+**The walk's work is bounded.** It hands the tokenizer at most eight bytes for each byte
+of the string and makes at most four calls for each carried identifier, over a floor of
+65,536 bytes and 1,024 calls. One call for each distinct marker stands beside that.
+Past either bound it stops, and step 4 answers. The GGUF engine's time in one call grows
+with the square of the markers in it, so on this path a text is handed to it in
+stretches of 1,024 markers, each opening at a marker that no other spelling overlaps,
+which changes no token. The runs of white space that some vocabularies declare as
+special tokens are not counted, and cost on this path what they cost the generation.
+
+**One reading can be missed.** Where a vocabulary declares a marker that overlaps itself,
+as `::` does in `:::`, a long run of it has more readings than the bound allows. Such a
+record diverges though a reading exists. It is never certified wrongly.
 
 **A known limit: some structure can still be forged from outside text.** A tag that the
 vocabulary declares no token for is ordinary text wherever it stands, so no tokenizer can
@@ -2352,17 +2410,35 @@ and a tool result that could write a marker could end its own turn and open anot
 | A `User` turn's text: the gate's input, and what a loop puts in one | Outside | Is plain text |
 | A `System` message's text in a delta: a loop's framing, and the state rows it carries | Outside | Is plain text |
 | The granted tool schemas | Outside | Is plain text |
-| Granite's recovered call, rebuilt: its name, its parameter names and its values (section 5.1) | The model's, written as characters | Is plain text |
-| The rest of an `Assistant` turn: its text, its `UnrecoveredCall` fragment, and another family's recovered call | The model's | Is a marker, as before |
+| A recovered call rebuilt in an `Assistant` turn: its argument values' text, its argument names and its name | The model's, written as characters | Is plain text |
+| The rest of an `Assistant` turn: its text, its thought markers and its `UnrecoveredCall` fragment | The model's | Is a marker, as before |
 | The seated identity prefix | The operator's | Is a marker, as before |
 
 - **The renderer says which bytes are outside text, and the text does not change.** A
   render is one string and the spans of it that are outside text. `model.request`
   records the string. Nothing in it is escaped, dropped or added.
+- **A rebuilt call's text is held to the same rule**, on the planning seat's answer of
+  2026-12-24, and counts as outside text in this Spec. The parse recovered those
+  characters from inside the call, so a rebuild keeps them characters: a value copied
+  from a tool's output must not become a marker when its call is written back. The names
+  are held to it as well as the values, because the parse takes any string there. The
+  spans are the strings of the call's JSON at every depth, as escaped in the render. The
+  wrapper around the call and the JSON's punctuation, numbers and literals are the
+  renderer's. Granite's form is no JSON, and there a value's whole text is one span, per
+  section 5.1. The message does not say whether the model drew a special token inside a
+  string, so a rebuild writes that one as characters too.
 - **The markers are the vocabulary's.** They are the text of every token the loaded
   artifact declares as a control, a user-defined or an unknown token, and on the Native
   container every added token. No list is held in code. A text of one character, or of
   white space alone, is not one: ordinary prose holds both.
+- **A vocabulary that can make a marker by normalizing is refused at load.** The cut
+  below finds a marker's declared spelling. The Native container's tokenizer may carry a
+  normalizer, which runs after the cut and can turn another spelling, in other case or in
+  wide characters, into the declared one. So that path refuses with `LoadFailed`, naming
+  the marker, a `tokenizer.json` that has a normalizer and a marker its file calls
+  `normalized`, or one its model also holds as a word. Qwen's has a normalizer and
+  neither, and loads. The GGUF engine looks for its special tokens in the text as it
+  stands, before it changes any of it, so that path has no such case.
 - **A marker that an outside byte is part of is broken for the tokenizer.** The string
   is tokenized in two pieces that meet inside the spelling, so its tokens are ordinary
   ones that spell the same characters. The tokenizer's own switch for special tokens
@@ -2374,16 +2450,17 @@ and a tool result that could write a marker could end its own turn and open anot
   before each text it is given, and a piece whose added space does not come away ends
   the exchange as a decode fault. No altered text reaches the model.
 - **The system prompt keeps its markers** because it is the operator's own text and it
-  is where a call's form is taught. The model's own turn keeps them because a call it
-  wrote is rendered back as it was written. Granite's recovered call follows section
-  5.1's rule instead.
+  is where a call's form is taught. The prefix is tokenized whole, whatever the role of
+  a message in it, and the harness seats nothing there but the prompt the state member
+  holds. The text of the model's own turn keeps them because the message does not say
+  which of them the model drew as markers, and its thought markers are among them.
 
 **Two limits stand.** A family's textual structure that its vocabulary does not declare
 is ordinary text on both sides, so no tokenizer can tell the framing's from the
 content's: granite's `<function=` and `<parameter=`, a role name, and `<tool_response>`
-under a vocabulary that declares no such token. And an `Assistant` turn that quotes a
-marker in ordinary tokens reads as the marker when it is rebuilt from its message, but
-for the name, the parameter names and the values of Granite's recovered call.
+under a vocabulary that declares no such token. And an `Assistant` turn whose text, or
+whose `UnrecoveredCall` fragment, quotes a marker in ordinary tokens reads as the marker
+when it is rebuilt from its message. A recovered call's names and values do not.
 
 **The unrecovered call crosses the decode seam as data, with its reason and the grammar
 that judged it**, on the operator's ruling of 2026-10-13 on #31, which retires the
@@ -4304,9 +4381,25 @@ than a code fact.
   Confirmed by watching the special tokens multiply when the render is tokenized whole,
   and when the outside spans are tokenized with the engine's special-token switch off
   instead of being broken.
+- A rebuilt call's text is plain, per renderer that renders a call (section 5): a call
+  whose name, argument names and values at every depth spell every marker holds the
+  special tokens of the same call spelling none, the wrapper's among them. Read against
+  the same vocabularies. Confirmed by watching the special tokens multiply when the
+  values, or the names, are pushed as the renderer's own.
 - Ordinary text tokenizes as the whole render does (section 5): over a corpus with line
-  feeds, spaces and punctuation at both ends of the content. Confirmed by watching the
+  feeds, spaces and punctuation at both ends of the content, and over calls holding
+  code, quotes, line feeds and characters outside ASCII. Confirmed by watching the
   tokens differ when the render is cut at every span's bounds.
+- A recorded render gives its recorded tokens again (section 4.6): over renders whose
+  outside text spells every marker, against each vocabulary a run can reach, and over
+  mixtures of both kinds of text against a synthetic one. A call whose value spells them
+  is read back both ways, as a record made before section 5 covered it and as one made
+  after. Confirmed by watching the whole string's tokens answer where the walk is taken
+  out.
+- Identifiers no reading gives are never appended (section 4.6): a list with a foreign
+  identifier, a short one and an empty one each answer the whole string's tokens, and
+  the walk stays inside its bounds. Confirmed by watching the carried list answer where
+  the comparison of the pieces is taken out.
 - The parse reports an unrecovered call: an emission opening a renderer's call marker
   and naming nothing the parser can recover answers with that fact rather than with a
   clean turn's content, an `UnrecoveredCall` block in its content and a report naming

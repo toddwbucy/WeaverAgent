@@ -92,7 +92,7 @@ Floor tests independently cover locator syntax/field attribution, legacy
 bindings, and closed named manifest/encoder/ArtifactFile shapes.
 
 The root ran the pinned toolchain, lock gate first, --locked dependency commands
-and serialized Cargo in /tmp/weaver-146-ste100-artifact-target on Olympus:
+and serialized Cargo in /tmp/weaver-146-ste100-artifact-target on the hypervisor:
 
 | Gate | Result |
 | --- | --- |
@@ -102,7 +102,7 @@ and serialized Cargo in /tmp/weaver-146-ste100-artifact-target on Olympus:
 | Full weaver-spu, cuda,gguf | 336 passed, none ignored, including real GPU/model instruments and compile-fail doctests. |
 | Full weaver-admin | 498 passed, 37 inherited ignored instruments. |
 | Full weaver-harness | 1,500 passed, 18 inherited ignored instruments. |
-| Changed host crates and SPU all-targets clippy | Passed with warnings denied; SPU used cuda,gguf on the Olympus lane. |
+| Changed host crates and SPU all-targets clippy | Passed with warnings denied; SPU used cuda,gguf on the hypervisor lane. |
 | Formatting, lock and diff checks | Passed. |
 | Protective mutations | All 24 compiled and failed their named assertions; every exact restored source passed. |
 
@@ -125,7 +125,7 @@ and final lint used the corrected source.
 Local evidence is /tmp/state-ste100-artifact-gates/ and
 /tmp/state-ste100-artifact-mutation-evidence/. The published source archive,
 file hashes, exact tree/commit mapping and copied evidence belong under
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/
+store/weaver-testing/state-management-146-olympus-2026-10-22/
 ste100-artifact-owner-066d51a3/. The PR carries the final publication identity.
 Internal source review closed backend-owner extraction and supplied-byte proof
 bypass before these gates. It is an author-team review, not a Planner grade,

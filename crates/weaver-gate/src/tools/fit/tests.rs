@@ -187,7 +187,7 @@ fn the_reserve_is_the_longest_message_with_an_empty_text() {
 #[test]
 fn a_text_of_exactly_the_room_is_the_most_that_sends() {
     let exact = "x".repeat(ROOM);
-    assert!(fits(&exact));
+    assert!(fits(&exact, ROOM));
     let longest = outcomes(&exact)
         .iter()
         .map(|outcome| longest_message(outcome).expect("the exact text renders"))
@@ -195,7 +195,7 @@ fn a_text_of_exactly_the_room_is_the_most_that_sends() {
         .expect("some outcome");
     assert_eq!(longest, MAX_ENVELOPE_BYTES);
     let past = "x".repeat(ROOM + 1);
-    assert!(!fits(&past));
+    assert!(!fits(&past, ROOM));
     assert!(outcomes(&past).iter().any(|outcome| {
         longest_message(outcome)
             == Err(ChannelFault::Truncated {
@@ -205,12 +205,12 @@ fn a_text_of_exactly_the_room_is_the_most_that_sends() {
 
     // Each quote renders as two bytes, so half the room of them is the most.
     let quotes = "\"".repeat(ROOM / 2);
-    assert!(fits(&quotes));
+    assert!(fits(&quotes, ROOM));
     for outcome in outcomes(&quotes) {
         assert_sends(&outcome);
     }
     let quotes = "\"".repeat(ROOM / 2 + 1);
-    assert!(quotes.len() < ROOM && !fits(&quotes));
+    assert!(quotes.len() < ROOM && !fits(&quotes, ROOM));
     assert!(
         outcomes(&quotes)
             .iter()
@@ -271,4 +271,44 @@ fn each_stream_is_sure_of_half_the_room() {
     assert_eq!(head_room(101, &tail(51, true)), 50);
     assert_eq!(head_room(101, &tail(52, true)), 50);
     assert_eq!(head_room(101, &tail(101, false)), 50);
+}
+
+/// **The rooms are the bound less what is not the answer's own text**: the
+/// string's two quotes, and before a refusal, an error or a partial the
+/// harness's own words. At the top of the range the room is still inside the
+/// message's, which the build holds.
+///
+/// Perturbation: leave either out, and its row fails.
+#[test]
+fn a_bounds_rooms_leave_out_the_quotes_and_the_harnesss_words() {
+    for (bound, result, led) in [
+        (1_024, 1_022, 922),
+        (16_384, 16_382, 16_282),
+        (61_440, 61_438, 61_338),
+    ] {
+        assert_eq!(Rooms::of(bound), Rooms { result, led }, "{bound}");
+    }
+    assert_eq!(Rooms::LEAST, Rooms::of(1_024));
+}
+
+/// **This crate's own words fit the least bound**: whole up to exactly its
+/// room, and one byte past it cut on a whole character, the bytes dropped
+/// counted to the byte.
+///
+/// Perturbations: judge the fit with `<`, and the exact text is cut; count
+/// the characters dropped and not the bytes, and the multibyte row fails.
+#[test]
+fn this_crates_own_words_fit_the_least_bound() {
+    let room = Rooms::LEAST.led;
+    let exact = "w".repeat(room);
+    assert_eq!(prose(exact.clone()), exact);
+    for unit in ["w", "\"", "\u{1}", "\u{e9}", "\u{1f600}"] {
+        let whole = unit.repeat(room / cost(unit.chars().next().unwrap()) + 1);
+        let said = prose(whole.clone());
+        assert!(fits(&said, room), "{unit:?}");
+        let (kept, marker) = said.split_once("... [cut: ").expect("the cut is said");
+        assert!(whole.starts_with(kept) && kept.len() > 100, "{unit:?}");
+        let dropped = marker.strip_suffix(" bytes dropped]").expect("a count");
+        assert_eq!(dropped, (whole.len() - kept.len()).to_string(), "{unit:?}");
+    }
 }

@@ -269,7 +269,9 @@ while [ $# -gt 0 ]; do
     --context-capacity) [ $# -ge 2 ] || die "--context-capacity needs a count of tokens"; CONTEXT_CAPACITY=$2; shift ;;
     --turn-context)     [ $# -ge 2 ] || die "--turn-context needs continuous or independent"; TURN_CONTEXT=$2; shift ;;
     --home-quota)       [ $# -ge 2 ] || die "--home-quota needs a size, such as 64G"; HOME_QUOTA=$2; shift ;;
-    --tools)            [ $# -ge 2 ] || die "--tools needs tool names, such as sh or sh,run_python"; TOOLS=$2; shift ;;
+    --tools)            [ $# -ge 2 ] || die "--tools needs tool names, such as sh or sh,run_python"
+                        [ -z "${TOOLS+given}" ] || die "--tools is given twice, ${TOOLS@Q} and then ${2@Q}, and neither is taken: name every tool in one list, such as sh,run_python"
+                        TOOLS=$2; shift ;;
     --runner)           RUNNER=1 ;;
     --schema)           [ $# -ge 2 ] || die "--schema needs a path"; SCHEMA_FILE=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
     --schema-version)   [ $# -ge 2 ] || die "--schema-version needs a count"; SCHEMA_VERSION=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
@@ -762,12 +764,15 @@ refuse_python_install "$PREFIX" "$(dirname -- "$WORKER_BINARY")"
 # whether or not its tree was laid, since the tree is laid apart, and a file
 # missing here would otherwise be met by the closing validate, after the agent
 # was admitted. What the files hold is admin's to judge there.
+# A path is printed as it stands, or escaped where a line break or a space in
+# a folder's name could break the refusal's line.
+shown() { printf '%q' "$1"; }
 tool_file() { # tool_file WHAT PATH: refuses where PATH is not such a file
   local bad
   [ -f "$2" ] && [ ! -L "$2" ] \
-    || die "--tools names ${TOOL_SET[*]}, and $1 $2 is not a regular file on this box, so admin would refuse the agent at validate: install it, then rerun"
+    || die "--tools names ${TOOL_SET[*]}, and $1 $(shown "$2") is not a regular file on this box, so admin would refuse the agent at validate: install it, then rerun"
   bad=$(held_closed "$2") \
-    || die "--tools names ${TOOL_SET[*]}, and $1 $2 is not held closed by root at $bad, so admin would refuse the agent at validate"
+    || die "--tools names ${TOOL_SET[*]}, and $1 $(shown "$2") is not held closed by root at $(shown "$bad"), so admin would refuse the agent at validate"
 }
 TOOL_KEYS=()
 ! named_in sh "${TOOL_SET[@]}" || TOOL_KEYS+=(shell-binary)
@@ -778,7 +783,18 @@ for key in "${TOOL_KEYS[@]}"; do
   tool_file "the stack record's $key" "$value"
   case $key in
     shell-binary) tool_file "the shell's applet list" "$value.applets" ;;
-    runner-binary) tool_file "the runner's interpreter tree's manifest" "$(dirname -- "$(dirname -- "$value")")/lib/weaver-runner-python.manifest" ;;
+    # **Beneath the binary's canonical prefix, as admin reads it**
+    # (weaver-admin-Spec section 9): a folder on the record's path may be a
+    # link, and the manifest beside the link is not the one admin judges. The
+    # interpreter is the one beneath that same prefix, or admin refuses it.
+    runner-binary)
+      runner_at=$(realpath -e -- "$value") || die "the stack record's runner-binary $(shown "$value") does not resolve"
+      runner_prefix=$(dirname -- "$(dirname -- "$runner_at")")
+      tool_file "the runner's interpreter tree's manifest" "$runner_prefix/lib/weaver-runner-python.manifest" ;;
+    runner-interpreter)
+      interpreter_at=$(realpath -e -- "$value") || die "the stack record's runner-interpreter $(shown "$value") does not resolve"
+      [ "$runner_at" = "$runner_prefix/bin/weaver-runner" ] && [ "$interpreter_at" = "$runner_prefix/lib/weaver-runner-python/bin/python3.10" ] \
+        || die "--tools names ${TOOL_SET[*]}, and the stack record's runner-interpreter $(shown "$interpreter_at") is not lib/weaver-runner-python/bin/python3.10 beneath the prefix that holds its runner-binary $(shown "$runner_at") as bin/weaver-runner, so admin would refuse the agent at validate" ;;
   esac
 done
 # **The rule names the program sudo runs as root, so it is judged first**: the

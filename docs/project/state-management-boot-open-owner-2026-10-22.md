@@ -100,7 +100,7 @@ Compile-time checks pin the continuation's nonfabricable type properties. The fl
 suite independently enumerates the lifecycle stage/case matrix and checks nested,
 malformed and legacy wire carriers.
 
-Olympus author gates used the pinned toolchain, --locked and the private target
+The hypervisor author gates used the pinned toolchain, --locked and the private target
 /tmp/weaver-146-boot-open-owner-target. Lock ran before Cargo. The final harness
 suite passed 1,500 tests with 18 inherited ignored cases, using eight test threads.
 Types passed 140 tests by default and 195 with config; state passed 218 with eight
@@ -130,7 +130,7 @@ targets restored space, and the unchanged source passed the resumed lint gate.
 No source checkout or evidence was removed by that cleanup.
 
 Evidence deposit:
-/bulk-store/weaver-testing/state-management-146-olympus-2026-10-22/boot-open-owner-ee7488e6/.
+store/weaver-testing/state-management-146-olympus-2026-10-22/boot-open-owner-ee7488e6/.
 It holds the gate logs, initial failures, mutation recipes/results, independent
 review notes, source hashes and exact published source archive. The 19 original
 successful mutations and the two stronger reruns have a combined final summary;

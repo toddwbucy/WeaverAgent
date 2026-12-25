@@ -11,6 +11,13 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc;
 use weaver_types::{OrganEnvelope, Payload, Position, ToolName};
 
+/// **The message's own room, the largest there could be**, for the tests
+/// that hold the cut's arithmetic whatever the grant's number.
+const MESSAGE: Rooms = Rooms {
+    result: fit::ROOM,
+    led: fit::ROOM,
+};
+
 /// A scratch folder, removed when dropped.
 struct Scratch(PathBuf);
 
@@ -90,6 +97,7 @@ fn grant(socket: &Path, tools: &[&str]) -> RunnerGrant {
             .iter()
             .map(|name| ToolName((*name).to_string()))
             .collect(),
+        answer_bytes: 16_384,
     }
 }
 
@@ -1341,11 +1349,14 @@ fn judged_cut(
     stderr: &Captured,
 ) -> (ToolOutcome, (Captured, Captured)) {
     let sent = ran(lead, stdout, stderr);
-    assert!(!fit::fits(&sent), "the case is past the message");
+    assert!(!fit::fits(&sent, fit::ROOM), "the case is past the message");
     let line = format!("{{\"{kind}\":{sent}}}");
-    let outcome = carried(line.as_bytes(), ID, None).expect("the answer is carried");
+    let outcome = carried(line.as_bytes(), ID, None, MESSAGE).expect("the answer is carried");
     let text = own(&outcome);
-    assert!(fit::fits(text), "the cut object is within the room");
+    assert!(
+        fit::fits(text, fit::ROOM),
+        "the cut object is within the room"
+    );
     let object: serde_json::Value = serde_json::from_str(text).expect("one JSON object");
     let kept = (
         Captured::of(&object, "stdout"),
@@ -1409,7 +1420,12 @@ fn an_answer_that_fits_is_never_rebuilt() {
     let spaced = format!(
         "{{ \"id\" : \"{ID}\", \"exit\":0,\"stdout\":\"\\u0041\\/\\n\" ,\"stderr\":\"\", \"wall_ms\":41 }}"
     );
-    let outcome = carried(format!("{{\"result\":{spaced}}}").as_bytes(), ID, None);
+    let outcome = carried(
+        format!("{{\"result\":{spaced}}}").as_bytes(),
+        ID,
+        None,
+        MESSAGE,
+    );
     assert_eq!(
         outcome,
         Ok(ToolOutcome::Result {
@@ -1421,8 +1437,13 @@ fn an_answer_that_fits_is_never_rebuilt() {
     let fill = fit::ROOM - fit::rendered(&ran("\"exit\":0", &nothing, &nothing));
     let exact = ran("\"exit\":0", &Captured::plain(&"x".repeat(fill)), &nothing);
     assert_eq!(fit::rendered(&exact), fit::ROOM);
-    let outcome = carried(format!("{{\"result\":{exact}}}").as_bytes(), ID, None)
-        .expect("the answer is carried");
+    let outcome = carried(
+        format!("{{\"result\":{exact}}}").as_bytes(),
+        ID,
+        None,
+        MESSAGE,
+    )
+    .expect("the answer is carried");
     assert_eq!(own(&outcome), exact);
     assert_sends(&outcome);
     assert_delivers(outcome);
@@ -1638,8 +1659,13 @@ fn what_is_cut_is_added_to_the_runners_count() {
         &long.clone().dropping(u64::MAX - 1),
         &Captured::plain(""),
     );
-    let outcome = carried(format!("{{\"result\":{sent}}}").as_bytes(), ID, None)
-        .expect("the answer is carried");
+    let outcome = carried(
+        format!("{{\"result\":{sent}}}").as_bytes(),
+        ID,
+        None,
+        MESSAGE,
+    )
+    .expect("the answer is carried");
     let object: serde_json::Value = serde_json::from_str(own(&outcome)).expect("JSON");
     assert_eq!(object["stdout_dropped"].as_u64(), Some(u64::MAX));
     assert_sends(&outcome);
@@ -1665,7 +1691,7 @@ fn a_killed_partial_is_cut_and_sends_after_the_upgrade() {
     ] {
         let sent = ran(lead, &stdout, &stderr);
         let line = format!("{{\"killed\":{sent}}}");
-        let outcome = carried(line.as_bytes(), ID, Some("unload")).expect("carried");
+        let outcome = carried(line.as_bytes(), ID, Some("unload"), MESSAGE).expect("carried");
         let ToolOutcome::Killed {
             partial: Some(partial),
             by: KillCause::Unload,
@@ -1686,7 +1712,10 @@ fn a_killed_partial_is_cut_and_sends_after_the_upgrade() {
         if !cut {
             // The exact fit fills the longest message to the byte.
             assert_eq!(fit::rendered(partial), fit::ROOM);
-            assert_eq!(longest_message(&upgraded), Ok(MAX_ENVELOPE_BYTES));
+            assert_eq!(
+                longest_message(&upgraded),
+                Ok(weaver_types::MAX_ENVELOPE_BYTES)
+            );
         }
 
         // On the channel: the flow failure is heard after the cut, before
@@ -1712,9 +1741,10 @@ fn a_killed_partial_is_cut_and_sends_after_the_upgrade() {
     cut_of("killed", "\"by\":\"clock\"", &long, &long);
 }
 
-/// **An answer past the message that cannot be cut is out of the contract's
-/// shape, a loss naming the bound**: a kind that carries no stream, a
-/// `result` with none, a stream carried twice or not as a string or not as
+/// **An answer past its room that cannot be cut is out of the contract's
+/// shape, a loss naming the room**: a `refused` or an `errored` with no
+/// `detail` that is a string, a `result` with neither a stream nor a path
+/// that is one, a stream carried twice or not as a string or not as
 /// base64, a count that is absent or no count where its stream is cut, and
 /// other members that leave no room.
 ///
@@ -1726,18 +1756,30 @@ fn an_answer_that_cannot_be_cut_is_a_loss() {
     let id = format!("\"id\":\"{ID}\"");
     for (case, answer, why) in [
         (
-            "a refused past the message",
-            format!("{{\"refused\":{{{id},\"word\":\"busy\",\"detail\":\"{long}\"}}}}"),
-            "its kind carries no stream to cut",
+            "a refused past its room with no detail",
+            format!("{{\"refused\":{{{id},\"word\":\"busy\",\"note\":\"{long}\"}}}}"),
+            "it carries no detail to shorten",
         ),
         (
-            "an errored past the message",
-            format!("{{\"errored\":{{{id},\"word\":\"start_failed\",\"detail\":\"{long}\"}}}}"),
-            "its kind carries no stream to cut",
+            "an errored whose detail is no string",
+            format!("{{\"errored\":{{{id},\"word\":\"start_failed\",\"detail\":[\"{long}\"]}}}}"),
+            "it carries no detail to shorten",
         ),
         (
-            "a write's result past the message",
-            format!("{{\"result\":{{{id},\"path\":\"{long}\",\"bytes\":1}}}}"),
+            "an errored whose other members leave no room",
+            format!(
+                "{{\"errored\":{{{id},\"word\":\"start_failed\",\"detail\":\"d\",\"note\":\"{long}\"}}}}"
+            ),
+            "its other members leave its detail no room",
+        ),
+        (
+            "a write's result whose path is no string",
+            format!("{{\"result\":{{{id},\"path\":[\"{long}\"],\"bytes\":1}}}}"),
+            "it carries no path to shorten",
+        ),
+        (
+            "a result with no stream and no path",
+            format!("{{\"result\":{{{id},\"note\":\"{long}\"}}}}"),
             "it carries no stream to cut",
         ),
         (
@@ -1811,9 +1853,9 @@ fn an_answer_that_cannot_be_cut_is_a_loss() {
             "its other members leave its streams no room",
         ),
     ] {
-        let reason = carried(answer.as_bytes(), ID, None).expect_err(case);
+        let reason = carried(answer.as_bytes(), ID, None, MESSAGE).expect_err(case);
         assert!(
-            reason.starts_with("the runner's answer is out of the contract's shape: it is past the message's bound of 65536 bytes, and "),
+            reason.starts_with("the runner's answer is out of the contract's shape: it is past the answer's room of 65356 bytes, and "),
             "{case}: {reason}"
         );
         assert!(reason.ends_with(why), "{case}: {reason}");
@@ -1841,7 +1883,7 @@ fn a_count_the_cut_does_not_need_may_be_absent() {
     let answer = format!(
         "{{\"result\":{{\"id\":\"{ID}\",\"stdout\":\"{long}\",\"stderr\":\"oops\\n\",\"stdout_dropped\":0}}}}"
     );
-    let outcome = carried(answer.as_bytes(), ID, None).expect("the answer is carried");
+    let outcome = carried(answer.as_bytes(), ID, None, MESSAGE).expect("the answer is carried");
     let object: serde_json::Value = serde_json::from_str(own(&outcome)).expect("JSON");
     assert_eq!(object["stderr"], "oops\n");
     assert!(object.get("stderr_dropped").is_none());
@@ -1885,7 +1927,7 @@ fn a_quoted_name_is_held_to_the_echo_bound() {
 
     let key = serde_json::Value::from(name.as_str()).to_string();
     let answer = format!("{{\"result\":{{\"id\":\"{ID}\",{key}:1,{key}:2}}}}");
-    let reason = carried(answer.as_bytes(), ID, None).expect_err("a repeated key");
+    let reason = carried(answer.as_bytes(), ID, None, MESSAGE).expect_err("a repeated key");
     assert!(reason.contains("[cut at 256 of 40000 octets] repeats"));
     assert_sends(&gate_errored(ID, "runner_lost", &reason));
 }
@@ -1943,9 +1985,13 @@ fn an_object_too_long_only_by_its_writing_loses_nothing() {
                 if written == compact {
                     continue;
                 }
-                assert!(!fit::fits(&written), "{case}: past the room as written");
+                assert!(
+                    !fit::fits(&written, fit::ROOM),
+                    "{case}: past the room as written"
+                );
                 let line = format!("{{\"result\":{written}}}");
-                let outcome = carried(line.as_bytes(), ID, None).expect("the answer is carried");
+                let outcome =
+                    carried(line.as_bytes(), ID, None, MESSAGE).expect("the answer is carried");
                 assert_eq!(
                     own(&outcome),
                     compact,
@@ -2051,7 +2097,7 @@ fn a_stream_is_cut_to_nothing_before_the_answer_is_lost() {
         let needs = added(&sent, 500, stderr);
 
         let line = format!("{{\"result\":{}}}", object(fill - needs));
-        let outcome = carried(line.as_bytes(), ID, None).expect("the answer is carried");
+        let outcome = carried(line.as_bytes(), ID, None, MESSAGE).expect("the answer is carried");
         let cut: serde_json::Value = serde_json::from_str(own(&outcome)).expect("JSON");
         assert_eq!(cut[name], "", "{name} is cut to nothing");
         assert_eq!(cut[format!("{name}_dropped")], 500);
@@ -2064,7 +2110,7 @@ fn a_stream_is_cut_to_nothing_before_the_answer_is_lost() {
         assert_sends(&outcome);
 
         let line = format!("{{\"result\":{}}}", object(fill - needs + 1));
-        let reason = carried(line.as_bytes(), ID, None).expect_err("no cut fits");
+        let reason = carried(line.as_bytes(), ID, None, MESSAGE).expect_err("no cut fits");
         assert!(
             reason.ends_with("its other members leave its streams no room"),
             "{name}: {reason}"
@@ -2095,14 +2141,16 @@ fn a_share_too_small_for_any_cut_of_its_stream_is_a_loss() {
     let frame = fit::rendered(&object(0)) - 1_040;
     let sharing = |room: usize| format!("{{\"result\":{}}}", object(fit::ROOM - frame - room));
 
-    let reason = carried(sharing(50).as_bytes(), ID, None).expect_err("no cut of stderr fits");
+    let reason =
+        carried(sharing(50).as_bytes(), ID, None, MESSAGE).expect_err("no cut of stderr fits");
     assert!(
         reason.ends_with("its other members leave its streams no room"),
         "{reason}"
     );
     assert_sends(&gate_errored(ID, "runner_lost", &reason));
 
-    let outcome = carried(sharing(100).as_bytes(), ID, None).expect("the answer is carried");
+    let outcome =
+        carried(sharing(100).as_bytes(), ID, None, MESSAGE).expect("the answer is carried");
     let cut: serde_json::Value = serde_json::from_str(own(&outcome)).expect("JSON");
     assert_eq!(cut["stderr"], "e".repeat(40), "stderr crosses whole");
     assert!(cut.get("stderr_dropped_before").is_none());
@@ -2153,8 +2201,13 @@ fn a_stderr_cut_at_its_start_counts_what_went_before() {
     // holds, and it stands right after `stderr_dropped`.
     let long = Captured::plain(&"x".repeat(150_000));
     let sent = ran("\"exit\":1", &long, &long);
-    let outcome = carried(format!("{{\"result\":{sent}}}").as_bytes(), ID, None)
-        .expect("the answer is carried");
+    let outcome = carried(
+        format!("{{\"result\":{sent}}}").as_bytes(),
+        ID,
+        None,
+        MESSAGE,
+    )
+    .expect("the answer is carried");
     let text = own(&outcome);
     let object: serde_json::Value = serde_json::from_str(text).expect("JSON");
     let total = object["stderr_dropped"].as_u64().expect("a count");
@@ -2166,8 +2219,13 @@ fn a_stderr_cut_at_its_start_counts_what_went_before() {
     // The total saturates, and the start count is still what was cut.
     let held = Captured::plain(&"e".repeat(150_000)).dropping(u64::MAX - 1);
     let sent = ran("\"exit\":1", &nothing, &held);
-    let outcome = carried(format!("{{\"result\":{sent}}}").as_bytes(), ID, None)
-        .expect("the answer is carried");
+    let outcome = carried(
+        format!("{{\"result\":{sent}}}").as_bytes(),
+        ID,
+        None,
+        MESSAGE,
+    )
+    .expect("the answer is carried");
     let object: serde_json::Value = serde_json::from_str(own(&outcome)).expect("JSON");
     let kept = object["stderr"].as_str().expect("a string").len() as u64;
     assert_eq!(object["stderr_dropped"].as_u64(), Some(u64::MAX));
@@ -2195,8 +2253,13 @@ fn a_stderr_that_keeps_its_start_carries_no_start_count() {
     let small = ran(lead, &Captured::plain("out\n"), &stderr);
     assert!(!small.contains("dropped_before"));
     let spaced = format!("{{{}{}", " ".repeat(fit::ROOM), &small[1..]);
-    let outcome = carried(format!("{{\"result\":{spaced}}}").as_bytes(), ID, None)
-        .expect("the answer is carried");
+    let outcome = carried(
+        format!("{{\"result\":{spaced}}}").as_bytes(),
+        ID,
+        None,
+        MESSAGE,
+    )
+    .expect("the answer is carried");
     assert_eq!(own(&outcome), small);
 
     let stdout = Captured::plain(&"x".repeat(150_000));
@@ -2205,15 +2268,15 @@ fn a_stderr_that_keeps_its_start_carries_no_start_count() {
     assert_eq!(tail, stderr, "stderr crosses whole, its count the runner's");
 }
 
-/// **The start count is this crate's alone to write** (contract section 3):
-/// an answer of any kind whose object carries `stderr_dropped_before` is
-/// out of shape, a loss, whether it fits the message or not. A value the
+/// **The three counts are this crate's alone to write** (contract section 3):
+/// an answer of any kind whose object carries `stderr_dropped_before`,
+/// `path_dropped` or `detail_dropped` is out of shape, a loss, whether it fits the message or not. A value the
 /// runner wrote would otherwise reach the reader as this crate's.
 ///
 /// Perturbation: carry the object as any other member is carried, and the
 /// runner's value crosses.
 #[test]
-fn a_start_count_the_runner_wrote_is_out_of_shape() {
+fn a_count_of_the_gates_the_runner_wrote_is_out_of_shape() {
     let id = format!("\"id\":\"{ID}\"");
     let long = "e".repeat(70_000);
     let streams = |stderr: &str| {
@@ -2251,7 +2314,7 @@ fn a_start_count_the_runner_wrote_is_out_of_shape() {
         ),
     ];
     for (case, answer) in &cases {
-        let reason = carried(answer.as_bytes(), ID, None).expect_err(case);
+        let reason = carried(answer.as_bytes(), ID, None, MESSAGE).expect_err(case);
         assert_eq!(
             reason,
             "the runner's answer is out of the contract's shape: its object carries \
@@ -2259,6 +2322,20 @@ fn a_start_count_the_runner_wrote_is_out_of_shape() {
             "{case}"
         );
         assert_sends(&gate_errored(ID, "runner_lost", &reason));
+    }
+
+    for (kind, own) in [
+        ("result", "path_dropped"),
+        ("refused", "detail_dropped"),
+        ("errored", "detail_dropped"),
+        ("errored", "path_dropped"),
+    ] {
+        let answer = format!("{{\"{kind}\":{{{id},\"word\":\"busy\",\"{own}\":0}}}}");
+        let reason = carried(answer.as_bytes(), ID, None, MESSAGE).expect_err(own);
+        assert!(
+            reason.ends_with(&format!("carries {own}, which is the gate's to write")),
+            "{kind}: {reason}"
+        );
     }
 
     // Through the dial: the loss is contained and latched as any is.
@@ -2327,4 +2404,257 @@ fn a_counts_digits_are_what_json_writes() {
     // at two bytes each.
     assert_eq!(start_count(), 1 + 1 + DROPPED_BEFORE.len() + 2 * 2);
     assert_eq!(start_count(), 27);
+}
+
+// --- The answer held to the grant's number (the operator's approval of 2026-12-25) ---
+
+/// The bytes an outcome's text takes as the JSON string the number counts,
+/// with the longest words the harness may set before any but a result.
+fn as_counted(outcome: &ToolOutcome) -> usize {
+    let lead = match outcome {
+        ToolOutcome::Result { .. } => 0,
+        _ => weaver_types::TOOL_ANSWER_LEAD,
+    };
+    serde_json::to_string(own(outcome)).expect("a string").len() + lead
+}
+
+/// **The model is given at most the grant's number of the runner's answer,
+/// and the object stays whole** (section 8.2): at both ends of the range and
+/// the default, for a `result` and a `killed`, of stdout alone, stderr alone
+/// and both, over plain, escaped, multibyte and `_base64` streams. The object
+/// parses, each stream's kept and dropped bytes sum to what the program
+/// wrote, stdout keeps a start and stderr an end, and a cut wastes under one
+/// unit.
+///
+/// Perturbations: fit the object to the message's room, and every number
+/// under it fails; leave the harness's words out of a `killed`'s room, and
+/// its rows fail; add nothing to a count, and the sums fail.
+#[test]
+fn the_runners_answer_is_held_to_the_grants_number() {
+    let nothing = Captured::plain("");
+    let plain = ["x", "\n", "\"", "\\", "\u{1}", "\u{e9}", "\u{1f600}"]
+        .map(|unit| Captured::plain(&unit.repeat(70_000)).dropping(12));
+    let encoded = Captured::encoded(&vec![0xffu8; 70_001]);
+    for number in [1_024u64, 16_384, 61_440] {
+        let limit = usize::try_from(number).unwrap();
+        for full in plain.iter().chain([&encoded]) {
+            for (stdout, stderr) in [(full, &nothing), (&nothing, full), (full, full)] {
+                for (kind, lead) in [("result", "\"exit\":1"), ("killed", "\"by\":\"clock\"")] {
+                    let line = format!("{{\"{kind}\":{}}}", ran(lead, stdout, stderr));
+                    let outcome = carried(line.as_bytes(), ID, None, Rooms::of(number))
+                        .expect("the answer is carried");
+                    let counted = as_counted(&outcome);
+                    let case = format!("{counted} of {number}: {kind} {}", own(&outcome).len());
+                    assert!(counted <= limit, "{case}");
+                    assert!(counted + 8 > limit, "{case}");
+                    let object: serde_json::Value =
+                        serde_json::from_str(own(&outcome)).expect("one JSON object");
+                    for (name, sent) in [("stdout", stdout), ("stderr", stderr)] {
+                        let kept = Captured::of(&object, name);
+                        assert_eq!(
+                            kept.bytes.len() as u64 + kept.dropped,
+                            sent.bytes.len() as u64 + sent.dropped,
+                            "{name}: {case}"
+                        );
+                        if name == "stdout" {
+                            assert!(sent.bytes.starts_with(&kept.bytes), "{case}");
+                        } else {
+                            assert!(sent.bytes.ends_with(&kept.bytes), "{case}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// **A traceback's last line is kept at the least number**, beside a stdout
+/// that fills its half (section 8.2): in a `result` and in a `killed`, with
+/// every count long, stderr keeps at least its last 300 rendered bytes.
+///
+/// Perturbations: keep stderr's start, and the line is gone; give stdout the
+/// whole room, and it is too.
+#[test]
+fn a_tracebacks_last_line_is_kept_at_the_least_number() {
+    let last = "ValueError: could not convert string to float: 'seven'\n";
+    let frame = "  File \"/run/work/solution.py\", line 7, in <module>\n";
+    let stderr = Captured::plain(&format!("{}{last}", frame.repeat(2_000))).dropping(1 << 40);
+    let stdout = Captured::plain(&"o".repeat(200_000)).dropping(1 << 40);
+    for (kind, lead) in [("result", "\"exit\":1"), ("killed", "\"by\":\"clock\"")] {
+        let line = format!("{{\"{kind}\":{}}}", ran(lead, &stdout, &stderr));
+        let outcome =
+            carried(line.as_bytes(), ID, None, Rooms::LEAST).expect("the answer is carried");
+        let object: serde_json::Value = serde_json::from_str(own(&outcome)).expect("JSON");
+        let kept = object["stderr"].as_str().expect("a string");
+        assert!(kept.ends_with(last), "{kind}: {kept}");
+        let rendered: usize = kept.chars().map(fit::cost_twice).sum();
+        assert!(rendered >= 300, "{kind}: {rendered}");
+    }
+}
+
+/// **An answer with no stream has its one long text shortened, and is no
+/// loss** (contract section 3, section 8.2): at 1,024 a `write_file`'s
+/// `result` keeps the end of a 1,024-byte path, and a `refused` and an
+/// `errored` the start of a 1,024-byte `detail`, plain, of quotes and of a
+/// multibyte character, the count right after the text exact and every other
+/// member the runner's own. At the default each crosses byte for byte.
+///
+/// Perturbations: judge such an object as one that cannot be cut, and each is
+/// a loss; keep the path's start, and its name is gone; leave the count out,
+/// and the sums fail.
+#[test]
+fn an_answer_with_no_stream_is_shortened_and_no_loss() {
+    let id = format!("\"id\":\"{ID}\"");
+    let sha = "ab".repeat(32);
+    let path = format!("{}/solution.py", ["d".repeat(201).as_str(); 5].join("/"));
+    assert!(path.len() > 1_000 && path.len() <= 1_024);
+    let mut cases = vec![(
+        "result",
+        "path",
+        path,
+        format!("\"bytes\":12582912,\"sha256\":\"{sha}\""),
+    )];
+    for unit in ["d", "\"", "\u{e9}"] {
+        let detail = unit.repeat(1_024 / unit.len());
+        cases.push(("refused", "detail", detail.clone(), String::new()));
+        cases.push(("errored", "detail", detail, String::new()));
+    }
+    for (kind, member, text, rest) in cases {
+        let value = serde_json::Value::from(text.as_str());
+        let word = if rest.is_empty() {
+            ",\"word\":\"busy\""
+        } else {
+            ""
+        };
+        let tail = if rest.is_empty() {
+            String::new()
+        } else {
+            format!(",{rest}")
+        };
+        let sent = format!("{{{id}{word},\"{member}\":{value}{tail}}}");
+        let line = format!("{{\"{kind}\":{sent}}}");
+        let outcome = carried(line.as_bytes(), ID, None, Rooms::LEAST)
+            .unwrap_or_else(|reason| panic!("{kind} is no loss: {reason}"));
+        let counted = as_counted(&outcome);
+        assert!(counted <= 1_024 && counted + 8 > 1_024, "{kind}: {counted}");
+        let object: serde_json::Value = serde_json::from_str(own(&outcome)).expect("JSON");
+        let kept = object[member].as_str().expect("a string");
+        let dropped = object[format!("{member}_dropped")]
+            .as_u64()
+            .expect("a count");
+        assert_eq!(kept.len() as u64 + dropped, text.len() as u64, "{kind}");
+        if member == "path" {
+            assert!(
+                text.ends_with(kept) && kept.ends_with("/solution.py"),
+                "{kept}"
+            );
+        } else {
+            assert!(text.starts_with(kept) && kept.len() > 100, "{kept}");
+        }
+        let kept = serde_json::Value::from(kept);
+        assert_eq!(
+            own(&outcome),
+            format!("{{{id}{word},\"{member}\":{kept},\"{member}_dropped\":{dropped}{tail}}}"),
+            "the rest is the runner's own"
+        );
+        assert_sends(&outcome);
+
+        let outcome = carried(line.as_bytes(), ID, None, Rooms::of(16_384)).expect("carried");
+        assert_eq!(own(&outcome), sent, "at the default it crosses as it came");
+    }
+}
+
+/// **A text too long only by the runner's writing is not shortened**: escapes
+/// JSON does not require are gone once the object is written compactly, so it
+/// gains no count.
+///
+/// Perturbation: shorten before the compact form is judged, and the object
+/// carries a count of 0 or loses bytes.
+#[test]
+fn a_text_too_long_only_by_its_writing_is_whole() {
+    let escaped = "\\u0064".repeat(700);
+    let line = format!(
+        "{{\"errored\":{{\"id\":\"{ID}\",\"word\":\"start_failed\",\"detail\":\"{escaped}\"}}}}"
+    );
+    let outcome = carried(line.as_bytes(), ID, None, Rooms::LEAST).expect("carried");
+    let object: serde_json::Value = serde_json::from_str(own(&outcome)).expect("JSON");
+    assert_eq!(object["detail"], "d".repeat(700));
+    assert!(object.get("detail_dropped").is_none());
+}
+
+/// **The grant's number is the one the call is fitted to, and this crate's
+/// own words keep to 1,024 whatever it is** (section 8.2), through the dial:
+/// at 1,024 a long run and a long path are each within it and the runner is
+/// kept, the same run at 61,440 is given more, and a refusal of a member of
+/// 256 control characters is within 1,024 under either.
+///
+/// Perturbations: fit to a constant, and one of the runs is out of its
+/// bounds; answer this crate's refusal as built, and it passes the number.
+#[test]
+fn a_call_is_answered_within_its_grants_number() {
+    let long = Captured::plain(&"x".repeat(200_000));
+    let run = format!("{{\"result\":{}}}", ran("\"exit\":0", &long, &long));
+    let path = "p".repeat(1_024);
+    let write = format!("{{\"result\":{{\"id\":\"{ID}\",\"path\":\"{path}\",\"bytes\":1}}}}");
+    for (number, tool, arguments, answer) in [
+        (1_024, RUN_PYTHON_TOOL, code("1"), &run),
+        (61_440, RUN_PYTHON_TOOL, code("1"), &run),
+        (
+            1_024,
+            WRITE_FILE_TOOL,
+            serde_json::json!({"path": "p", "content": "c"}),
+            &write,
+        ),
+    ] {
+        let mut bench = Bench::both();
+        bench.grant.answer_bytes = number;
+        bench.grant.capture_bytes = 1_048_576;
+        let _seen = stand_in(bench.listen(), false, Some(answer.clone()));
+        let outcome = bench.call(&execution(tool, arguments, 5_000));
+        assert!(matches!(outcome, ToolOutcome::Result { .. }), "{outcome:?}");
+        let counted = as_counted(&outcome);
+        let limit = usize::try_from(number).unwrap();
+        assert!(counted <= limit && counted + 8 > limit, "{tool}: {counted}");
+        assert!(!bench.killed(), "{tool}: the runner is kept");
+
+        let stray = "\u{1}".repeat(2_000);
+        let refused = bench.call(&execution(
+            RUN_PYTHON_TOOL,
+            serde_json::json!({"code": "1", stray.as_str(): 1}),
+            5_000,
+        ));
+        assert_refused(&refused, "bytes dropped]");
+        assert!(as_counted(&refused) <= 1_024, "{}", as_counted(&refused));
+    }
+    let reason = "\u{1}".repeat(400);
+    let lost = gate_errored(ID, "runner_lost", &reason);
+    assert_eq!(
+        gate_word(&lost),
+        (ID.to_string(), "runner_lost".to_string())
+    );
+    assert!(as_counted(&lost) <= 1_024, "{}", as_counted(&lost));
+}
+
+/// **The gate's own word answers even where its object cannot fit** (section
+/// 8.2): an `id` longer than the least bound, which no call has, leaves the
+/// `detail` no room, and the call is answered by the same word with a `null`
+/// `id` and a fixed `detail`, within the bound.
+///
+/// Perturbation: expect the fit instead, and the gate panics.
+#[test]
+fn a_gate_word_that_cannot_fit_is_still_answered() {
+    let lost = gate_errored(&"i".repeat(2_000), "runner_lost", "why");
+    let ToolOutcome::Errored { detail } = &lost else {
+        panic!("an error, not {lost:?}");
+    };
+    let own: serde_json::Value = serde_json::from_str(detail).expect("one object");
+    assert_eq!(
+        own,
+        serde_json::json!({
+            "id": null,
+            "word": "runner_lost",
+            "detail": "the gate's own account of this did not fit an answer"
+        })
+    );
+    assert!(as_counted(&lost) <= 1_024, "{}", as_counted(&lost));
 }

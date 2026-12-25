@@ -637,11 +637,14 @@ pub fn judge_folder(
 /// the canonical interpreter, the manifest's digest, and the declaration's
 /// capture bound, clock maximum, code bound and file bound as resolved, the
 /// four bounds another party reads: the gate the first, the harness the rest.
+/// `answer_bytes` is `tool-answer-bytes` as resolved, which both read and the
+/// shell's grant carries too.
 pub fn grant(
     tools: Vec<ToolName>,
     run_directory: &Path,
     judged: &Judged,
     bounds: &weaver_types::ResolvedRunnerBounds,
+    answer_bytes: u64,
 ) -> RunnerGrant {
     RunnerGrant {
         tools,
@@ -653,6 +656,7 @@ pub fn grant(
         clock_max_seconds: bounds.clock_max_seconds,
         code_bytes: bounds.code_bytes,
         file_bytes: bounds.file_bytes,
+        answer_bytes,
     }
 }
 

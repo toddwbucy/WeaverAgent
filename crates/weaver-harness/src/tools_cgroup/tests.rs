@@ -519,8 +519,9 @@ fn containment_a_serving_death_empties_tools_and_runner() {
 /// kill): with both `cgroup.events` closed to the worker after the open,
 /// each wait runs to its bound and answers `PastBound`, and the two end
 /// together, one bound after the kills rather than two. With no runner
-/// granted, the containment names none. Perturbation: start `runner/`'s
-/// bound after `tools/`'s wait, and the containment takes two bounds.
+/// granted, the containment names none. Perturbations: start `runner/`'s
+/// bound after `tools/`'s wait, and the containment takes two bounds; give up
+/// on an unreadable `cgroup.events` at once, and it takes less than one.
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
 fn containment_the_two_waits_run_their_bounds_together() {
@@ -546,8 +547,8 @@ fn containment_the_two_waits_run_their_bounds_together() {
     assert_eq!(contained.tools, Containment::PastBound);
     assert_eq!(contained.runner, Some(Containment::PastBound));
     assert!(
-        took < Duration::from_millis(1800),
-        "one bound, not two: {took:?}"
+        (bound..Duration::from_millis(1800)).contains(&took),
+        "one bound, neither less nor two: {took:?}"
     );
     assert_eq!(
         contain_at_death(&tools, None, Context::Serving, bound).runner,
@@ -584,7 +585,12 @@ fn containment_a_leave_kills_runner_without_waiting() {
     assert_eq!(contained.runner, Some(Containment::Delivered));
     assert!(took < Duration::from_secs(1), "no wait: {took:?}");
     let _ = request.wait();
-    assert_eq!(runner.populated(), Some(false), "the kill alone empties it");
+    // The kill ends every process of `runner/`, and the leader's end says
+    // nothing of the others', so the test waits for them.
+    assert!(
+        runner.wait_empty_for_test(Duration::from_secs(10)),
+        "the kill alone empties it"
+    );
 }
 
 /// **A `runner/` kill that cannot be written is not delivered, with no

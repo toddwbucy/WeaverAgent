@@ -70,8 +70,10 @@ fn the_normal_dependencies_are_exactly_three() {
 
 /// **No `weaver-*` crate is in the resolved tree at any depth**: the runner
 /// speaks its contract's lines and links nothing interior, the floor included
-/// (`weaver-runner-PRD` section 3). Perturbation: a `weaver-types` line fails
-/// here as well as above, since the floor brings `weaver-traits` with it.
+/// (`weaver-runner-PRD` section 3), and a build script's dependencies count.
+/// Perturbation: a `weaver-types` line fails here as well as above, since the
+/// floor brings `weaver-traits` with it, and one under `[build-dependencies]`
+/// fails here alone.
 #[test]
 fn no_weaver_crate_is_in_the_resolved_tree() {
     let tree = cargo_output(&[
@@ -79,7 +81,7 @@ fn no_weaver_crate_is_in_the_resolved_tree() {
         "-p",
         "weaver-runner",
         "--edges",
-        "normal",
+        "normal,build",
         "--prefix",
         "none",
     ]);

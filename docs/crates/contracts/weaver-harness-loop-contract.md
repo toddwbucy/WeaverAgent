@@ -544,8 +544,10 @@ break:
 - The stop directive, which the harness hears and which halts the pass.
 - The tool rounds, which run inside each decode and are never shown to the loop: each
   round generates, recovers the calls, executes them through the gate and feeds the
-  results back, bounded per decode. Showing a round to the loop is the tool-round debt
-  of 2026-11-11, still later.
+  results back, bounded per decode. The time their calls take is bounded per turn, so a
+  later decode of a pass has what the earlier ones left, and with none left its calls
+  are refused to the model (`weaver-harness-Spec` section 6). Showing a round to the
+  loop is the tool-round debt of 2026-11-11, still later.
 - The wind-down turn of a graceful unload, which is the harness's own and never reaches
   the loop.
 

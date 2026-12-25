@@ -81,6 +81,10 @@ pub enum EnterBinding {
         shell: Option<crate::ShellGrant>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         runner: Option<crate::RunnerGrant>,
+        /// The turn's tool time, as the enter in force carries it
+        /// (`weaver-types-Spec` section 2).
+        #[serde(deserialize_with = "crate::config::bound_turn_tool_seconds")]
+        turn_tool_seconds: u64,
         state_management: StateManagementConfig,
         start: StartIdentity,
         ste100_scheme: String,
