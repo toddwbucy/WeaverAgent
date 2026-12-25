@@ -175,13 +175,14 @@ fn a_marker_spelled_in_a_tool_schema_is_plain_in_every_family() {
 }
 
 /// **The model's own turn keeps its markers**, per SPU-RENDER: an assistant's
-/// text, its recovered call and its unrecovered one hold no outside span, so
-/// a turn rebuilt from its message reads as it read before.
+/// text and its unrecovered call hold no outside span, so a turn rebuilt from
+/// its message reads as it read before. A recovered call holds none but in
+/// granite, whose call holds its name and its parameters plain.
 ///
 /// Perturbation: push an assistant's text, or its unrecovered call, as outside
 /// text and this fails.
 #[test]
-fn an_assistant_turn_holds_no_outside_text_in_any_family() {
+fn the_models_own_text_is_never_outside_text_in_any_family() {
     let mut calls = 0;
     for entry in REGISTRY {
         let family = (entry.renderer)();
@@ -196,11 +197,90 @@ fn an_assistant_turn_holds_no_outside_text_in_any_family() {
             arguments: "{}".into(),
         }));
         if let Ok(rendered) = render_each(family, &[turn]) {
-            assert!(rendered.outside_spans().is_empty(), "{}", entry.template);
+            let held: Vec<&str> = rendered
+                .outside_spans()
+                .iter()
+                .map(|span| &rendered.text()[span.clone()])
+                .collect();
+            let plain: &[&str] = if entry.family == "granite" {
+                &["sh"]
+            } else {
+                &[]
+            };
+            assert_eq!(held, plain, "{}", entry.template);
             calls += 1;
         }
     }
     assert!(calls > 0, "some family renders a recovered call back");
+}
+
+/// **A marker spelled in a rebuilt granite call is plain text, and the call's
+/// own tags are markers**, per `weaver-spu-Spec` section 5.1, against the
+/// synthetic vocabulary that holds every family's markers. Each part spells
+/// every marker the form carries there: a value all but the two call markers,
+/// which it refuses, and a name those with no angle bracket and no white
+/// space.
+///
+/// Perturbation: push the name, a parameter's name or a value as the
+/// renderer's own and the case that spells the markers there fails.
+#[test]
+fn a_marker_spelled_in_a_rebuilt_granite_call_is_plain_text() {
+    let markers = every_marker();
+    let (mut in_value, mut in_name) = (markers.clone(), markers.clone());
+    in_value.retain(|marker| ![granite::CALL_OPEN, granite::CALL_CLOSE].contains(marker));
+    in_name.retain(|marker| !marker.contains(|c: char| c.is_whitespace() || "<>".contains(c)));
+    assert!(in_value.contains(&"<|end_of_text|>") && in_value.contains(&"<think>"));
+    assert!(!in_name.is_empty(), "a name can spell some marker");
+    let (value, name) = (in_value.join("\n"), in_name.concat());
+    let render = |name: &str, arguments: serde_json::Value| {
+        let mut turn = text(Role::Assistant, "b");
+        turn.content.push(ContentBlock::ToolCall(ToolCall {
+            name: name.into(),
+            arguments: arguments.to_string(),
+        }));
+        render_each(granite::renderer(), &[turn]).expect("the form carries the call")
+    };
+    let structure = [
+        granite::TURN_OPEN,
+        granite::THINK_OPEN,
+        granite::THINK_CLOSE,
+        granite::CALL_OPEN,
+        granite::CALL_CLOSE,
+        granite::TURN_CLOSE,
+    ];
+    for (place, spelled, rendered) in [
+        ("none", 0, render("sh", serde_json::json!({"a": "x"}))),
+        (
+            "the name",
+            in_name.len(),
+            render(&name, serde_json::json!({"a": "x"})),
+        ),
+        (
+            "a parameter's name",
+            in_name.len(),
+            render("sh", serde_json::json!({ name.as_str(): "x" })),
+        ),
+        (
+            "a value",
+            in_value.len(),
+            render("sh", serde_json::json!({"a": value.as_str()})),
+        ),
+        (
+            "a nested value",
+            in_value.len(),
+            render("sh", serde_json::json!({"a": {"b": [1, value.as_str()]}})),
+        ),
+        (
+            "a nested member's name",
+            in_value.len(),
+            render("sh", serde_json::json!({"a": { value.as_str(): 1 }})),
+        ),
+    ] {
+        assert_eq!(specials(&rendered, &markers), structure, "{place}");
+        // Not vacuous: read whole, the same text holds each one spelled.
+        let whole = specials(&Rendered::own(rendered.text()), &markers);
+        assert!(whole.len() >= structure.len() + spelled, "{place}");
+    }
 }
 
 /// **Text that spells no marker is one piece**, so an ordinary conversation is
