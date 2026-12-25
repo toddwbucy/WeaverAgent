@@ -811,6 +811,60 @@ fn a_save_point_under_another_search_index_is_refused() {
     assert_eq!(judged(&stood(EXAMPLE), &catalog, &schema_file), Ok(()));
 }
 
+/// **A save point whose image holds an altered index entry is refused**
+/// (`weaver-state-Spec` section 3), its stamp true and its catalog the
+/// standing one, with the word every image the engine's check refuses
+/// answers. The same image unaltered is judged and passes. Perturbation:
+/// judge by `quick_check`, which counts the entries alone, and it passes.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_save_point_whose_index_disagrees_is_refused() {
+    use weaver_state::Store;
+    let schema_file = "a".repeat(64);
+    let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+    store
+        .land(&weaver_state::Distillate {
+            session: "s-1".into(),
+            run: "r-1".into(),
+            turn: None,
+            kind: "state.write".into(),
+            sequence: 1,
+            pairs: vec![("key".into(), r#""docs""#.into())],
+        })
+        .expect("lands");
+    let image = store.image().expect("serializes");
+    let mut altered = rusqlite::Connection::open_in_memory().expect("opens");
+    altered
+        .deserialize_read_exact(rusqlite::MAIN_DB, &image[..], image.len(), false)
+        .expect("deserializes");
+    altered
+        .execute_batch(
+            "PRAGMA writable_schema = ON;
+             INSERT INTO sqlite_master (type, name, tbl_name, rootpage, sql)
+                 SELECT 'table', 'entries', 'entries', rootpage,
+                     'CREATE TABLE entries (a, b, r, PRIMARY KEY (a, b, r)) WITHOUT ROWID'
+                 FROM sqlite_master WHERE name = 'event_kind_sequence';
+             PRAGMA writable_schema = RESET;
+             UPDATE entries SET a = 'state.wrote';
+             PRAGMA writable_schema = ON;
+             DELETE FROM sqlite_master WHERE name = 'entries';
+             PRAGMA writable_schema = RESET;",
+        )
+        .expect("the index's one entry is altered");
+    let altered = altered
+        .serialize(rusqlite::MAIN_DB)
+        .expect("serializes")
+        .to_vec();
+    let judged = |image: Vec<u8>| {
+        let position = store.position().expect("reads").expect("a landing");
+        let catalog = store.schema().expect("reads");
+        let save_point = SavePoint::take(position, &catalog, &schema_file, image);
+        judge_save_point(&store, "s-1", &schema_file, &save_point).map(|_| ())
+    };
+    assert_eq!(judged(altered), Err("image refused by the engine"));
+    assert_eq!(judged(image), Ok(()));
+}
+
 /// **A snapshot over a stamp the readers would refuse answers nothing
 /// and leaves no part** (#99, K7): holdings whose last landing names a
 /// run of 129 bytes stamp a save point no reader admits, so the

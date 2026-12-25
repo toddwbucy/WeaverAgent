@@ -738,6 +738,8 @@ fn a_query_reading_part_is_marked_external() {
     assert_eq!(store.mark("turns"), None);
 }
 
+mod image;
+
 mod query;
 
 mod search;

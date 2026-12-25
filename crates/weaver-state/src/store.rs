@@ -288,8 +288,10 @@ pub trait Store {
     /// schema is, what position its holdings cover, and the prefix they
     /// carry for the session, all read from a scratch copy, so a stamp is
     /// never trusted over the bytes it claims to stamp and an answer can be
-    /// built before anything moves. An image that is no database, fails the
-    /// engine's check or holds no event table is refused here.
+    /// built before anything moves. An image that is no database, is in
+    /// another encoding than UTF-8, fails the engine's check, an index that
+    /// disagrees with its table included, or holds no event table is refused
+    /// here.
     fn judge_image(&self, image: &[u8], session: &str) -> Result<ImageFacts, CustodyFault>;
     /// Replace the holdings whole with an image's, the load's restore,
     /// **as a commit step**, per the
