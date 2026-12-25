@@ -62,19 +62,19 @@ worker handed a declared loop file refuses loudly at its own argument parse.
 
 **Prompt assembly's deterministic floor.** The canonical conversation: the
 identity prefix, then the session's message sequence, then the tool schemas,
-in that order, always. The per-family half - the template application that
-reliably elicits a tool call from one decoder and not another - lives across
-the decode seam in the family library, and the rendered reality returns on the
-report path, so the harness authors what the model saw without having rendered
-it. No model is a build or run dependency of this crate.
+in that order, always. No generation carries the schemas yet: the engine sends the
+messages alone, and the model learns its tools from the seated system prompt. The
+per-family half - the template application that reliably elicits a tool call from one
+decoder and not another - lives across the decode seam in the family library, and the
+rendered reality returns on the report path, so the harness authors what the model saw
+without having rendered it. No model is a build or run dependency of this crate.
 
-**The model's view of the record.** What reaches the model is the assembly
-floor above, whole: the identity prefix, the message sequence, the tool
-schemas. What is scoped is the record's part - the harness reasons over the
-whole working structure and renders from it only the message sequence.
-Measurement events, lifecycle events, and custody records never enter a
-prompt, so trace content reaches the model as ordinary conversation and in no
-other form.
+**The model's view of the record.** What reaches the model is the identity
+prefix and the message sequence of the assembly floor above. What is scoped is the
+record's part - the harness reasons over the whole working structure and renders from it
+only the message sequence. Measurement events, lifecycle events, and custody records
+never enter a prompt, so trace content reaches the model as ordinary conversation and in
+no other form.
 
 **The flush and the elision.** It decides when the decode context returns to
 its prefix and names the span an elision removes - which part of a context is

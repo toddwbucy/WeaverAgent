@@ -285,7 +285,7 @@ backslash 4, any other control character up to 7, and any other byte itself. **C
 content past about 60 KB is therefore refused**, and less where it holds many of those
 characters, though the runner's own code and file bounds are larger at their defaults
 (`weaver-gate-runner-contract` section 4). A schema states the smaller of the two to the
-model (`weaver-harness-Spec` section 5). The harness judges the message before it sends
+model (`weaver-types-Spec` section 2.2). The harness judges the message before it sends
 and closes the call `Refused` in its own word, naming the bound (`weaver-harness-Spec`
 section 6). No exchange opens, the channel takes no fault, and the gate does not exit.
 

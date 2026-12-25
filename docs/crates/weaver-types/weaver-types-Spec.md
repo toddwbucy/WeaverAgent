@@ -57,6 +57,7 @@ document needs no node of its own.
 
     src/lib.rs        re-exports, and nothing else
     src/config.rs     the agent config and the schema file, section 2
+    src/tool_text.rs  the granted tools' terms and their text, section 2.2
     src/identity.rs   peer identity and the authorization predicate, section 3
     src/wire.rs       the organ wire vocabulary and the envelope, section 4
 
@@ -976,10 +977,11 @@ lowercase hex sha256 of the interpreter's tree's manifest (`weaver-runner-Spec` 
 3), the capture bound below, from which the gate derives the answer line's bound, three
 more bounds of the table below as the declaration resolves them, `clock_max_seconds`,
 `code_bytes` and `file_bytes`, and `answer_bytes`, the shell's grant's number (above),
-which the gate cuts to and the harness states. **The harness clocks the runner's calls
-by `clock_max_seconds` and states `code_bytes` and `file_bytes` in the schemas it
-assembles** (the operator's approval and the review of 2026-12-24, `weaver-harness-Spec`
-sections 5 and 6): the harness reads no declaration, and the grant is what it is handed.
+which the gate cuts to and the tools' text states. **The harness clocks the runner's
+calls by `clock_max_seconds`, and the tools' text states `code_bytes` and
+`file_bytes`** (section 2.2, the operator's approval and the review of 2026-12-24,
+`weaver-harness-Spec` sections 5 and 6): the harness reads no declaration, and the grant
+is what it is handed.
 The gate uses none of `clock_max_seconds`, `code_bytes` and `file_bytes`. **Every member
 is required**: the type denies an unknown member and defaults none, so a grant without
 `clock-max-seconds` refuses at the parse, and admin, the worker and the gate change
@@ -1652,6 +1654,74 @@ version = 1
 origin = "<the template's identity>"
 ```
 
+### 2.2 The granted tools' terms and their text
+
+**One value, `GrantedTools`, holds what a run's tools are held to, and the words that
+tell a model of them are made from it.** It is built from the enter's two grants
+(section 2): the shell where its grant is present, and each runner tool the runner's
+grant names. For each it holds the clock its calls are sent with, the most text a call
+may carry and the most of an answer the model is given.
+
+**It is in the floor because two parties draw it and neither links the other** (charter
+section 2's demand rule, the operator's ruling of 2026-12-25). The harness reads each
+call's election and clock from it, and assembles its schemas. Admin prints its text,
+which an operator or Weaver Web seats in the system prompt. Text made in either crate
+would drift from the other's. The rule that sets each clock is `weaver-harness-Spec`
+section 6's, and the shell's number is the floor's `SHELL_CLOCK_MS`.
+
+**`schemas()` answers one schema for each granted tool**, in the registered order `sh`,
+`run_python`, `write_file`, whatever order the declaration names them in. Each is one
+JSON object on one line, holding `name`, `description` and `parameters`. Each states the
+clock its calls are sent with and the most bytes of an answer the model is given, its
+own grant's `answer_bytes`, the two that carry output saying that a longer answer keeps
+the start of standard output and the end of standard error (the operator's approval of
+2026-12-25). **A schema names no other tool**, since the other may not be elected:
+
+- **`sh`** takes `command`. It describes a POSIX `sh` command line (busybox's ash, no
+  bash arrays or `[[ ]]`) over the build's listed commands, run in the agent's home,
+  with no network.
+- **`run_python`** takes `code`. It describes one program run by CPython 3.10 with the
+  agent's pinned libraries; the answer's members, the two `_dropped` counts among them,
+  whoever dropped the bytes; the working folder kept between calls, which is not on
+  `sys.path`; no network and no other program; and the most the code may hold.
+- **`write_file`** takes `path` and `content`. It describes one UTF-8 text file written
+  whole in the working folder, where the agent's Python programs start; the relative
+  path's grammar, with the runner's three limits on it, 1 to 16 names, each of 1 to 255
+  bytes, and 1024 bytes in all (`weaver-gate-runner-contract` section 2.2); and the most
+  the content may hold.
+
+The arguments are `weaver-gate-Spec` section 8.2's: every one a string, every one
+required, no other named. **The most the code or the content may hold is the smaller of
+two numbers** (the review of 2026-12-24): the declared bound the runner's grant carries,
+`code_bytes` or `file_bytes`, past which the runner refuses; and 60,000 bytes, which one
+message carries beside its envelope and the longest path when the text needs no
+escaping. Escaped text costs more, so both schemas also state that the whole call must
+fit one message of 65,536 bytes (`weaver-harness-Spec` section 6), and what a tab, a
+line end, a double quote and a backslash cost there. **A schema is rendered from the
+grants alone**, so the same grants render the same bytes, in every crate that links this
+one, admin built alone included.
+
+**`text()` answers the bytes to seat**: the schemas joined by one line feed, with no
+line feed after the last, and none where no tool is granted. So it holds one line for
+each tool, and a reader that wants one schema takes one line. It is ASCII, and its only
+control character is the line feed, which a prompt may hold
+(`weaver-admin-operator-contract` section 8.12).
+
+| Granted, at the default bounds | Bytes | As a prompt counts them |
+|---|---|---|
+| `sh` | 597 | 627 |
+| `run_python` and `write_file` | 1957 | 2030 |
+| All three | 2555 | 2659 |
+
+A prompt may hold 32768 as it counts them, so all three take about a twelfth of it, and
+a test holds the widest numbers a declaration may name under 4096.
+
+**It is the schemas alone.** It holds no family's frame and no words on how a call is
+written. The renderer seats a system prompt as the text it is, so a family whose
+template puts its tools between marks of its own, or states a call form beside them,
+does so here only where the prompt's writer writes those words around this text
+(section 6).
+
 ## 3. Peer identity and the authorization predicate
 
 The identity type, the rule it is judged against, and the one policy function, per
@@ -2146,7 +2216,7 @@ pub enum LifecycleAnswer {
     GateReady,
     GateQuiesced,
     GateStopped,
-    Validated,
+    Validated { tool_text: Option<String> },
     State { state: AgentState, load: Option<Box<LoadFacts>>, constituents: Vec<u32> },
     InTransition,
     LoopInstalled { sha256: String, bytes: u64, name: String, max_decodes: u8 },
@@ -3118,7 +3188,9 @@ retaining no run keeps `State` with `Unloaded`. Any directive may answer a
 `LifecycleRefusal` instead, which is the second half of what one answer per request
 means. `Validated` exists because validation reports an outcome without transitioning
 anything, per `weaver-admin-PRD` section 4.3, and answering it with a state would report
-a transition that did not happen.
+a transition that did not happen. **It carries `tool_text`**, section 2.2's text of the
+tools the declaration elects, on the operator's ruling of 2026-12-25. The member is
+absent from the wire where no tool is granted, so that answer is `{"kind":"validated"}`.
 
 **A receiving party matches its own cases and refuses the rest as `OutOfOrder`,
 which is a real obligation rather than a formality.** The gate receiving an
@@ -4101,6 +4173,16 @@ to fail when the parse drops the table, so the enter carries no bound where one 
 declared; when a zero bound is admitted; and, for each lone bound, when the parse or the
 payload copies it into the other field or drops it, each field held independently.
 
+**The tools' text is enforced by perturbation-verified tests** (section 2.2). For every
+set of the three tools it is the granted schemas, one line each, in the registered
+order, with no line feed after the last, and none is answered where no tool is granted.
+The shell's is held byte for byte. At the widest numbers a declaration may name it is
+ASCII with no control character but the line feed, and under 4096 bytes as a prompt
+counts them. Each schema states its tool's own clock, bounds and answer bound, and names
+no other tool. `Validated` without a text is `{"kind":"validated"}`. Watched to fail
+when the text ends in a line feed, when no tool answers an empty text, when a number is
+a constant or another grant's, and when the member is written as null.
+
 **The turn-context election's tests at the parse, on the wire and at the published
 declaration** (#423) go with the key in the code act that retires it (section 2), which
 holds its `UnknownField` refusal by a perturbation-verified test as `[restore]`'s is.
@@ -4299,6 +4381,13 @@ the claim divides are both open and section 6 carries them together.
   `Generation`'s shape, carrying the bullet above. This bullet reads as the
   encoding alone, which is the separation section 4.4 argues and which an
   unnarrowed wording here contradicted.
+- **A family's own frame for the tools' text.** Section 2.2's text is the schemas alone.
+  A family's template may put its tools between marks, spell their JSON with other
+  spacing and state how a call is written, and those words are the prompt writer's
+  today. Whether admin prints them too is open: the family's words are the SPU's
+  (`weaver-spu-Spec` section 5), which admin does not link, and a load whose harness
+  sends the schemas would retire the question. What settles it is a live run's calls
+  under a prompt with the frame written by hand.
 - **`DeviceOrdinal` and `ArtifactRef`.** Satellites of section 2 with no
   cross-crate consequence beyond being well-formed: the first is an unsigned
   device number, so a negative one is a parse error rather than a check, and
