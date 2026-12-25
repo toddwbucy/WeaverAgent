@@ -570,7 +570,11 @@ fn the_rules_run_through_the_real_member() {
 /// a socket of the default buffer, a line whose envelope and elected pairs are
 /// 196,608 bytes with the newline carries the rule's copy, and its row lands. A
 /// byte longer the tee adds and names nothing, the member refuses the row
-/// `row-too-large`, and the tee stands after both.
+/// `row-too-large`, and the tee stands after both. The copy's column is
+/// required, so a row lands only where the copy crossed.
+///
+/// Perturbation: let the tee add nothing at the bound itself, and the first row
+/// is refused `missing-member`.
 ///
 /// **An instrument, not a gate**, run as [`the_rules_run_through_the_real_member`]
 /// is, by `--ignored the_real_member_tells`.
@@ -589,7 +593,7 @@ fn the_real_member_tells_a_frame_past_the_bound_by_its_length() {
          { name = \"event_run\", type = \"text\", required = true },\n\
          { name = \"event_sequence\", type = \"text\", required = true },\n\
          { name = \"origin\", type = \"text\", required = true },\n\
-         { name = \"tag\", type = \"text\", required = false },\n]\n",
+         { name = \"tag\", type = \"text\", required = true },\n]\n",
         "[[rule]]\nname = \"tags\"\nkind = \"message.user\"\ntable = \"tags\"\nmatch = []\n\
          copy = [{ column = \"tag\", path = \"tag\" }]\n",
     ]

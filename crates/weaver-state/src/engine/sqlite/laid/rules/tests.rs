@@ -731,6 +731,16 @@ fn a_row_past_its_bound_or_copying_an_elided_member_is_refused() {
             .expect("lands");
         assert_eq!(results(&landings), [("seen", expected)]);
     }
+    let (a, b): (String, String) = store
+        .connection
+        .query_row("SELECT a, b FROM seen WHERE id = 1", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .expect("the row at the bound holds both copies");
+    assert_eq!(
+        (format!("\"{a}\""), format!("\"{b}\"")),
+        (half.clone(), half)
+    );
     let mut elided = line("tool.call.completed", 3, &[("a", "\"kept\"")]);
     elided.elided = vec!["b".into()];
     let landings = store.land(&elided).expect("lands");
@@ -916,19 +926,21 @@ fn a_frame_past_the_carrying_bound_refuses_a_copy_it_does_not_hold() {
         );
         weaver_trace::distill(&line, &election).expect("crosses")
     };
-    let null = |store: &Sqlite, row: i64| -> bool {
+    let held = |store: &Sqlite, table: &str, column: &str, row: i64| -> Option<String> {
         store
             .connection
-            .query_row("SELECT tag IS NULL FROM tags WHERE id = ?1", [row], |row| {
-                row.get(0)
-            })
+            .query_row(
+                &format!("SELECT {column} FROM {table} WHERE id = ?1"),
+                [row],
+                |row| row.get(0),
+            )
             .expect("the row stands")
     };
     let tag = r#","tag":"t""#;
     let refused = Err(RuleRefusal::RowTooLarge);
-    for (sequence, length, tag, expected, stands_null) in [
-        (1, bound, tag, Ok(1), Some(false)),
-        (2, bound, "", Ok(2), Some(true)),
+    for (sequence, length, tag, expected, copied) in [
+        (1, bound, tag, Ok(1), Some("t")),
+        (2, bound, "", Ok(2), None),
         (3, bound + 1, tag, refused, None),
         (4, bound + 1, "", refused, None),
     ] {
@@ -946,10 +958,15 @@ fn a_frame_past_the_carrying_bound_refuses_a_copy_it_does_not_hold() {
             [("tags", expected), ("held", Ok(sequence as i64))],
             "{length} bytes, tag {tag:?}"
         );
-        if let (Ok(row), Some(stands_null)) = (expected, stands_null) {
-            assert_eq!(null(&store, row), stands_null);
+        if let Ok(row) = expected {
+            assert_eq!(held(&store, "tags", "tag", row).as_deref(), copied);
         }
+        assert_eq!(
+            held(&store, "held", "role", sequence as i64).as_deref(),
+            Some("user")
+        );
     }
+    assert_eq!(count(&store, "tags"), 2, "no row past the bound");
 }
 
 /// **The rules' tables are bounded together** (TF-BOUND): with the sum a few

@@ -231,6 +231,11 @@ fn a_frames_carried_pairs_stay_within_the_frame_bound() {
         CARRY_FRAME_BOUND,
         "the four pairs, each with its comma, measure the bound exactly"
     );
+    let (w, c) = (string_of(wide), string_of(fits));
+    assert!(
+        carried == format!(r#"{{"a":{w},"b":{w},"c":{c},"d":"y"}}"#),
+        "each of the four values crosses whole"
+    );
     let past = distilled(fits + 1, &["a", "b", "d", "c"]);
     assert!(
         past.ends_with(&named),
@@ -440,20 +445,28 @@ fn a_frame_the_rules_add_to_stays_within_the_whole_frames_bound() {
     let fits = room - pair_size("a", wide) - pair_size("b", 0);
     let distilled = |second: usize| {
         let rest = format!(r#","a":{},"b":{}"#, string_of(wide), string_of(second));
-        let (line, election, _) = beside_an_elected(elected, &rest, &["a", "b"]);
-        distill(&line, &election).expect("distills")
+        let (line, election, own) = beside_an_elected(elected, &rest, &["a", "b"]);
+        (distill(&line, &election).expect("distills"), own)
     };
-    let at = distilled(fits);
-    assert!(!at.contains("elided"), "both fit to the byte");
+    let (at, own) = distilled(fits);
+    let (a, b) = (string_of(wide), string_of(fits));
+    let both = format!(
+        "{},\"carried\":{{\"a\":{a},\"b\":{b}}}}}\n",
+        &own[..own.len() - 2]
+    );
+    assert!(at == both, "both values cross whole, to the byte");
     // The frame holds one comma less than the pairs are counted with, no name
     // and no `elided`.
     assert_eq!(
         at.len(),
         CARRYING_FRAME_BOUND - names - r#","elided":[]"#.len() - 1
     );
-    let past = distilled(fits + 1);
-    assert!(past.ends_with("},\"elided\":[\"b\"]}\n"), "`b` is named");
-    assert!(!past.contains(r#""b":"#) && past.contains(r#","carried":{"a":"#));
+    let (past, own) = distilled(fits + 1);
+    let first = format!(
+        "{},\"carried\":{{\"a\":{a}}},\"elided\":[\"b\"]}}\n",
+        &own[..own.len() - 2]
+    );
+    assert!(past == first, "`a` crosses whole and `b` is named");
     assert!(past.len() <= CARRYING_FRAME_BOUND);
 }
 
