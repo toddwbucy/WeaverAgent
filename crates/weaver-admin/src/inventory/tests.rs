@@ -3,8 +3,14 @@
 
 use super::*;
 
+/// **No classifier limits gate access, and no tool** (the operator's ruling of
+/// 2026-12-20 that a tool needs no classifier). A declaration electing `sh`, or
+/// a runner tool, with no `[state-management.ste100]` passes the judgment.
+///
+/// Perturbation: restore the `tool_set` refusal in `judge_classifier_election`
+/// and the two tool cases refuse naming `state-management.ste100`.
 #[test]
-fn no_classifier_limits_tools_and_gate_access_before_host_checks() {
+fn no_classifier_limits_gate_access_before_host_checks_and_no_tool() {
     let fixture = crate::seed::preparation::tests::fixture();
     let original = std::fs::read_to_string(fixture.config.territory.join("agent.toml")).unwrap();
     let source = original
@@ -14,6 +20,19 @@ fn no_classifier_limits_tools_and_gate_access_before_host_checks() {
         .join("\n");
     let operator = 1000;
     let name = AgentName(fixture.config.agent.clone());
+    let shell = source.replace("tool-set = []", "tool-set = [\"sh\"]").replace(
+        "state-management.tools = {}",
+        "state-management.tools.sh.clock-ms = 1\nstate-management.tools.sh.measurement-ref = \"fixture\"",
+    );
+    let runner = source
+        .replace("tool-set = []", "tool-set = [\"run_python\"]")
+        .replace(
+            "state-management.tools = {}",
+            "state-management.tools.run_python.clock-ms = 240000\n\
+             state-management.tools.run_python.measurement-ref = \"fixture\"",
+        );
+    assert_ne!(shell, source, "the fixture's tool lines moved");
+    assert_ne!(runner, source, "the fixture's tool lines moved");
     for source in [
         source.clone(),
         source
@@ -22,6 +41,8 @@ fn no_classifier_limits_tools_and_gate_access_before_host_checks() {
         source
             .replace("allowed-uids = [0]", "allowed-uids = [1000]")
             .replace("denied-uids = []", "denied-uids = [1000]"),
+        shell.clone(),
+        runner,
     ] {
         let accepted = weaver_types::parse_serving_draft(&source).unwrap();
         for result in [
@@ -34,7 +55,11 @@ fn no_classifier_limits_tools_and_gate_access_before_host_checks() {
     let mut broken_host = fixture.boundary.clone();
     broken_host.home = fixture.config.territory.join("missing-home");
     for (case, source, field) in [
-        ("foreign uid", source.clone(), "gate-instruction.access-rule"),
+        (
+            "foreign uid",
+            source.clone(),
+            "gate-instruction.access-rule",
+        ),
         (
             "operator plus foreign uid",
             source.replace("allowed-uids = [0]", "allowed-uids = [1000, 0]"),
@@ -42,21 +67,22 @@ fn no_classifier_limits_tools_and_gate_access_before_host_checks() {
         ),
         (
             "one foreign uid denied and another admitted",
-            source.replace("allowed-uids = [0]", "allowed-uids = [1000, 0, 2000]")
+            source
+                .replace("allowed-uids = [0]", "allowed-uids = [1000, 0, 2000]")
                 .replace("denied-uids = []", "denied-uids = [0]"),
             "gate-instruction.access-rule",
         ),
         (
             "group admission",
-            source.replace("allowed-uids = [0]", "allowed-uids = [1000]")
+            source
+                .replace("allowed-uids = [0]", "allowed-uids = [1000]")
                 .replace("allowed-gids = []", "allowed-gids = [1000]"),
             "gate-instruction.access-rule",
         ),
         (
-            "tool election",
-            source.replace("tool-set = []", "tool-set = [\"sh\"]")
-                .replace("state-management.tools = {}", "state-management.tools.sh.clock-ms = 1\nstate-management.tools.sh.measurement-ref = \"fixture\""),
-            "state-management.ste100",
+            "a tool elected and a foreign uid",
+            shell.replace("allowed-uids = [0]", "allowed-uids = [1000, 0]"),
+            "gate-instruction.access-rule",
         ),
     ] {
         let draft = weaver_types::parse_serving_draft(&source).unwrap();
@@ -64,9 +90,13 @@ fn no_classifier_limits_tools_and_gate_access_before_host_checks() {
             take_serving_inventory(&name, &source, &draft, &broken_host, operator),
             take_seed_inventory(&name, &source, &draft, &broken_host, operator),
         ] {
-            assert_eq!(result.unwrap_err(), LifecycleRefusal::ConfigInvalid {
-                field: Some(FieldName(field.into())),
-            }, "{case}");
+            assert_eq!(
+                result.unwrap_err(),
+                LifecycleRefusal::ConfigInvalid {
+                    field: Some(FieldName(field.into())),
+                },
+                "{case}"
+            );
         }
     }
     let mut agent = weaver_types::parse_serving_draft(&source)
@@ -1386,4 +1416,39 @@ fn a_declaration_electing_the_shell_passes_the_inventory() {
         inventory.binding
     );
     assert!(inventory.shell.is_none());
+}
+
+/// **The serving binding carries the declaration's `turn-tool-seconds` as
+/// resolved** (`weaver-admin-Spec` section 4, the operator's approval of
+/// 2026-12-25): 180 where the declaration is silent, whether or not it elects
+/// a tool, and the declared number where it is not.
+///
+/// Perturbation: put the default on the binding whatever is declared, and the
+/// last case fails.
+#[test]
+fn the_serving_binding_carries_the_turns_tool_time() {
+    let root = scratch("turn-tool-time");
+    let territory = root.join("territory");
+    std::fs::create_dir_all(&territory).expect("territory");
+    std::fs::set_permissions(&territory, std::fs::Permissions::from_mode(0o750)).expect("mode");
+    let home = root.join("home");
+    std::fs::create_dir_all(&home).expect("home");
+    let name = AgentName("alpha".to_string());
+    let bound = boundary(&home, 65533);
+    for (tools, carried) in [
+        ("tool-set = []", 180),
+        ("tool-set = [\"sh\"]", 180),
+        ("tool-set = [\"sh\"]\nturn-tool-seconds = 3600", 3_600),
+    ] {
+        let source = config_source().replace("tool-set = []", tools);
+        let inventory = take_inventory(&name, &source, &bound).expect("the declaration passes");
+        assert!(
+            matches!(
+                &inventory.binding,
+                EnterBinding::Serving { turn_tool_seconds, .. } if *turn_tool_seconds == carried
+            ),
+            "{tools}: {:?}",
+            inventory.binding
+        );
+    }
 }

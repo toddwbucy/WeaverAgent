@@ -64,6 +64,7 @@ impl Layout {
         ShellGrant {
             binary: self.base.join("libexec/busybox"),
             commands: self.base.join("commands"),
+            answer_bytes: 16_384,
         }
     }
 
@@ -98,6 +99,7 @@ impl ScratchHome {
             &ShellGrant {
                 binary: std::env::current_exe().unwrap(),
                 commands: self.0.clone(),
+                answer_bytes: 16_384,
             },
             self.0.clone(),
             own(),
@@ -841,7 +843,8 @@ fn the_home_must_be_the_gates_own_directory() {
 /// grade of #176, F1): a directory, or a symlink, in the binary's place
 /// refuses `Binary` (a directory would grant execute beneath it), and a
 /// `commands/` that is a file, a symlink, or owned by another uid refuses
-/// `Commands`. The control: the layout's own grant builds.
+/// `Commands`. The control: the layout's own grant builds, its answers held
+/// to the grant's number.
 ///
 /// Perturbation: open without `O_NOFOLLOW`, or drop the file-type check, and
 /// the matching case builds.
@@ -857,6 +860,7 @@ fn the_granted_paths_are_judged_on_their_descriptors() {
         let grant = ShellGrant {
             binary: binary.clone(),
             commands: good.commands.clone(),
+            answer_bytes: 16_384,
         };
         let built = Shell::confined_in(&grant, home.clone(), own());
         assert!(
@@ -876,6 +880,7 @@ fn the_granted_paths_are_judged_on_their_descriptors() {
         let grant = ShellGrant {
             binary: good.binary.clone(),
             commands: commands.clone(),
+            answer_bytes: 16_384,
         };
         let built = Shell::confined_in(&grant, home.clone(), own());
         assert!(
@@ -885,8 +890,12 @@ fn the_granted_paths_are_judged_on_their_descriptors() {
             built.err()
         );
     }
-    assert!(
-        Shell::confined_in(&good, home, own()).is_ok(),
-        "the control builds"
-    );
+    for answer_bytes in [1_024, 61_440] {
+        let good = ShellGrant {
+            answer_bytes,
+            ..good.clone()
+        };
+        let built = Shell::confined_in(&good, home.clone(), own()).expect("the control builds");
+        assert_eq!(built.rooms, Rooms::of(answer_bytes));
+    }
 }

@@ -26,6 +26,8 @@ use std::process::Command;
 use nix::libc;
 use weaver_types::ShellGrant;
 
+use super::fit::Rooms;
+
 // **The seccomp filter names x86-64's architecture word and refuses every
 // other** (section 8.1's sockets row), and reads an argument's low word at
 // its little-endian offset, so a build for another architecture would offer a
@@ -303,6 +305,9 @@ pub struct Shell {
     path: Option<PathBuf>,
     tmpdir: Option<PathBuf>,
     layers: Option<Layers>,
+    /// What one answer of this shell's may take, from the grant's
+    /// `answer_bytes`.
+    pub(super) rooms: Rooms,
 }
 
 /// The values the child's `pre_exec` reads: built before the fork, held for
@@ -367,6 +372,7 @@ impl Shell {
             path: Some(grant.commands.clone()),
             tmpdir: Some(tmpdir),
             layers: Some(Layers { ruleset }),
+            rooms: Rooms::of(grant.answer_bytes),
         })
     }
 
@@ -389,6 +395,7 @@ impl Shell {
             path: None,
             tmpdir: None,
             layers: None,
+            rooms: Rooms::of(weaver_types::TOOL_ANSWER_BYTES.0),
         }
     }
 

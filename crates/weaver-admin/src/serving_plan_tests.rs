@@ -410,6 +410,8 @@ fn root_plan_actual_admin_process() {
         headroom_bytes: None,
         library_path: None,
         shell_binary: None,
+        runner_binary: None,
+        runner_interpreter: None,
         load_bound: Duration::from_secs(10),
         models_root: Ok(None),
         territory: root.clone(),

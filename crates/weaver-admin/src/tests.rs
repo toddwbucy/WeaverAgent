@@ -218,6 +218,8 @@ fn the_vector_follows_the_kind_in_both_directions() {
             },
         },
         shell: None,
+        runner: None,
+        turn_tool_seconds: 180,
     };
     let serving = member_vector(territory, &serving_binding);
     assert_eq!(
@@ -1431,6 +1433,8 @@ fn unread_config() -> ServiceConfig {
         headroom_bytes: None,
         library_path: None,
         shell_binary: None,
+        runner_binary: None,
+        runner_interpreter: None,
         load_bound: DEFAULT_LOAD_BOUND,
         models_root: Ok(None),
         territory: PathBuf::from("/nonexistent/territory"),
@@ -2621,6 +2625,7 @@ fn a_closed_marker_is_never_rewritten() {
         for (forced, no_state) in [(true, false), (false, true)] {
             let answered = conclude_answered(
                 &config,
+                LeaveDirected::of_unload(forced),
                 Some("r-1"),
                 &Left {
                     save_point: None,
@@ -2650,6 +2655,7 @@ fn another_runs_open_marker_is_left_alone() {
     save_points::write_marker(&config.root, Some(&theirs)).unwrap();
     let answered = conclude_answered(
         &config,
+        LeaveDirected::Forced,
         Some("r-1"),
         &Left {
             save_point: None,
@@ -5103,6 +5109,7 @@ fn a_reserved_suffix_refuses() {
         "x-admin",
         "x-admincon",
         "x-gate",
+        "x-runner",
     ] {
         assert!(!well_formed(reserved), "{reserved}");
         assert_eq!(
@@ -5113,6 +5120,10 @@ fn a_reserved_suffix_refuses() {
     }
     assert!(well_formed("x-relays"), "a suffix is matched whole");
     assert!(well_formed("x-gates"), "the gate's suffix is matched whole");
+    assert!(
+        well_formed("x-runners"),
+        "the runner's suffix is matched whole"
+    );
 }
 
 /// **The names `gatecon` and `admincon` refuse as a reserved suffix does**,
@@ -5480,10 +5491,13 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction,
             shell: None,
+            runner: None,
+            turn_tool_seconds: 180,
         },
         lineage: None,
         member_account: member,
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,
@@ -5890,6 +5904,25 @@ fn agent_cgroup_for(
     tag: &str,
     run: &str,
 ) -> (containment::tests::ScratchCgroup, containment::Cgroup) {
+    agent_cgroup_owned_for(
+        config,
+        tag,
+        run,
+        (
+            nix::unistd::getuid().as_raw(),
+            nix::unistd::getgid().as_raw(),
+        ),
+    )
+}
+
+/// [`agent_cgroup_for`], its files given to `owners`, the runner's among
+/// them where it names one.
+fn agent_cgroup_owned_for(
+    config: &ServiceConfig,
+    tag: &str,
+    run: &str,
+    owners: impl Into<containment::Owners>,
+) -> (containment::tests::ScratchCgroup, containment::Cgroup) {
     use std::os::fd::AsFd;
     let scratch = containment::tests::ScratchCgroup::new(tag);
     containment::tests::mark_delegated(&scratch.cgroup);
@@ -5899,10 +5932,7 @@ fn agent_cgroup_for(
         run_directory.as_fd(),
         &config.agent,
         run,
-        (
-            nix::unistd::getuid().as_raw(),
-            nix::unistd::getgid().as_raw(),
-        ),
+        owners,
         nix::unistd::getuid().as_raw(),
     )
     .expect("the agent's cgroup is made");
@@ -5968,7 +5998,7 @@ fn containment_a_conclusion_never_ends_another_loads_cgroup() {
         forced: true,
         no_state: false,
     };
-    match conclude_answered(&config, Some("r-1"), &left) {
+    match conclude_answered(&config, LeaveDirected::Forced, Some("r-1"), &left) {
         Ok(LifecycleAnswer::InTransition { constituents }) => {
             assert!(constituents.contains(&stray.id()), "{constituents:?}");
         }
@@ -6108,7 +6138,10 @@ fn containment_a_left_no_marker_names_still_passes_the_run_end() {
         forced: true,
         no_state: false,
     };
-    assert_eq!(conclude_answered(&config, None, &left), unloaded());
+    assert_eq!(
+        conclude_answered(&config, LeaveDirected::Forced, None, &left),
+        unloaded()
+    );
     assert!(stray.wait().is_ok(), "the stray is ended");
     assert!(
         scratch
@@ -6168,18 +6201,378 @@ fn containment_a_rollback_whose_run_end_refuses_answers_it() {
 fn the_shells_grant_refuses_without_its_binary() {
     let run = PathBuf::from("/run/weaver.run/alpha");
     assert_eq!(
-        shell_grant(false, None, &run, 0).map(|g| g.is_none()),
+        shell_grant(false, None, &run, 0, 16_384).map(|g| g.is_none()),
         Ok(true)
     );
     assert_eq!(
-        shell_grant(true, None, &run, 0).err(),
+        shell_grant(true, None, &run, 0, 16_384).err(),
         Some(LifecycleRefusal::ConfigInvalid { field: None })
     );
     let missing = std::path::Path::new("/nonexistent/busybox");
     assert_eq!(
-        shell_grant(true, Some(missing), &run, 0).err(),
+        shell_grant(true, Some(missing), &run, 0, 16_384).err(),
         Some(LifecycleRefusal::BoundaryUnverified)
     );
+}
+
+/// **The runner's grant is built at the inventory where `tool-set` elects
+/// a runner tool, and refuses where it cannot be** (Spec sections 4 and 9):
+/// not elected is no grant and no look at the root. Elected with no
+/// `runner-binary` or `runner-interpreter` refuses `ConfigInvalid` with no
+/// field; elected over keys that do not judge refuses `BoundaryUnverified`.
+/// Neither leaves a judged runner on the inventory.
+///
+/// Perturbation: let `grant_runner` answer `Ok` where the keys are absent,
+/// and the second case passes.
+#[test]
+fn the_runners_grant_refuses_without_its_keys() {
+    let over = |tools: &str| inventory::Inventory {
+        config: weaver_types::parse(&format!(
+            "session = \"s-1\"\ntool-set = {tools}\n{}",
+            concat!(
+                "[spu-instruction.decoder]\nresidual-readout-election = false\n",
+                "tunable-values = {}\n",
+                "[spu-instruction.decoder.model-binding]\nartifact = \"a\"\ndevices = [0]\n",
+                "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+                "file-type = \"bf16\"\n",
+                "[gate-instruction.access-rule]\nallowed-uids = [0]\nallowed-gids = []\n",
+                "denied-uids = []\n",
+            )
+        ))
+        .expect("the declaration parses"),
+        identity: "weaver-alpha".into(),
+        declaration: String::new(),
+        binding: weaver_types::EnterBinding::Diagnostic,
+        lineage: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
+        shell: None,
+        runner: None,
+        loops: Vec::new(),
+        wires: None,
+        schema_bytes: None,
+        schema: None,
+        conversations: Vec::new(),
+    };
+    let mut config = unread_config();
+    let mut inventory = over("[\"sh\"]");
+    assert_eq!(
+        grant_runner(&config, &mut inventory, &runner::Kernel, runner::look_up),
+        Ok(())
+    );
+    assert!(inventory.runner.is_none(), "not elected, nothing judged");
+    let mut inventory = over("[\"run_python\"]");
+    assert_eq!(
+        grant_runner(&config, &mut inventory, &runner::Kernel, runner::look_up),
+        Err(LifecycleRefusal::ConfigInvalid { field: None })
+    );
+    assert!(inventory.runner.is_none());
+    config.runner_binary = Some(PathBuf::from("/nonexistent/bin/weaver-runner"));
+    config.runner_interpreter = Some(PathBuf::from(
+        "/nonexistent/lib/weaver-runner-python/bin/python3.10",
+    ));
+    assert_eq!(
+        grant_runner(&config, &mut inventory, &runner::Kernel, runner::look_up),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert!(inventory.runner.is_none());
+}
+
+/// A serving inventory electing `run_python`, its runner judged against a
+/// scratch prefix, territory and run directory, with the account database
+/// and the drive stood in: the agent `weaver-alpha` at uid and gid 980, the
+/// member at 1, and the runner the suite's own uid and gid.
+struct RunnerFixture {
+    _root: crate::scratch::Scratch,
+    config: ServiceConfig,
+    inventory: inventory::Inventory,
+    prefix: PathBuf,
+}
+
+fn runner_fixture(tag: &str) -> RunnerFixture {
+    use std::os::unix::fs::PermissionsExt;
+    let root = runner::tests::scratch(&format!("main-{tag}"));
+    let prefix = runner::tests::laid_prefix(&root);
+    let territory = root.join("territory");
+    std::fs::create_dir_all(territory.join(runner::FOLDER)).unwrap();
+    std::fs::set_permissions(
+        territory.join(runner::FOLDER),
+        std::fs::Permissions::from_mode(0o700),
+    )
+    .unwrap();
+    let mut config = unread_config();
+    config.coordination_root = root.join("coordination");
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    config.runner_binary = Some(prefix.join("bin/weaver-runner"));
+    config.runner_interpreter = Some(prefix.join("lib/weaver-runner-python/bin/python3.10"));
+    config.territory_fd = Some(
+        nix::fcntl::open(
+            &territory,
+            nix::fcntl::OFlag::O_RDONLY | nix::fcntl::OFlag::O_DIRECTORY,
+            nix::sys::stat::Mode::empty(),
+        )
+        .unwrap(),
+    );
+    let declaration = weaver_types::parse(concat!(
+        "session = \"s-1\"\ntool-set = [\"run_python\"]\n",
+        "[spu-instruction.decoder]\nresidual-readout-election = false\ntunable-values = {}\n",
+        "[spu-instruction.decoder.model-binding]\nartifact = \"a\"\ndevices = [0]\n",
+        "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+        "file-type = \"bf16\"\n",
+        "[gate-instruction.access-rule]\nallowed-uids = [0]\nallowed-gids = []\ndenied-uids = []\n",
+    ))
+    .expect("the declaration parses");
+    let gate_instruction = declaration.gate_instruction.clone().expect("serving");
+    let inventory = inventory::Inventory {
+        config: declaration,
+        identity: "weaver-alpha".into(),
+        declaration: String::new(),
+        binding: weaver_types::EnterBinding::Serving {
+            gate_instruction,
+            shell: None,
+            runner: None,
+            turn_tool_seconds: 180,
+        },
+        lineage: None,
+        member_account: inventory::MemberAccount { uid: 1, gid: 1 },
+        shell: None,
+        runner: None,
+        loops: Vec::new(),
+        wires: None,
+        schema_bytes: None,
+        schema: None,
+        conversations: Vec::new(),
+    };
+    RunnerFixture {
+        _root: root,
+        config,
+        inventory,
+        prefix,
+    }
+}
+
+/// The account database the fixture stands in.
+fn fixture_accounts(name: &str) -> (Option<runner::Found>, Option<u32>) {
+    let own = (
+        nix::unistd::geteuid().as_raw(),
+        nix::unistd::getegid().as_raw(),
+    );
+    let (uid, gid) = match name {
+        "weaver-alpha" => (980, 980),
+        "weaver-alpha-runner" => own,
+        _ => return (None, None),
+    };
+    (
+        Some(runner::Found {
+            uid,
+            gid,
+            shell: PathBuf::from("/usr/sbin/nologin"),
+        }),
+        Some(gid),
+    )
+}
+
+/// **A serving inventory electing the runner carries its grant on the
+/// binding** (Spec sections 4 and 9, `weaver-types-Spec` section 2): the
+/// tools, the socket in the run directory's `runner/`, the runner's uid, the
+/// canonical interpreter, the manifest's digest, and the capture bound and
+/// the clock maximum as the declaration's `[runner]` table resolves them, a
+/// declared value and never the default beside it, and the inventory keeps
+/// the runner as judged.
+///
+/// Perturbations: leave the grant off the serving binding, and the binding's
+/// assertion fails; fill any of the four bounds from
+/// `RunnerBounds::resolve(None)`, and the grant carries that key's default
+/// where another value is declared; carry the default answer bound, and the
+/// declared 2048 is lost.
+#[test]
+fn a_serving_inventory_carries_the_runners_grant() {
+    use sha2::Digest;
+    let mut fixture = runner_fixture("grant");
+    fixture.inventory.config.tool_answer_bytes = Some(2_048);
+    fixture.inventory.config.runner = Some(weaver_types::RunnerBounds {
+        clock_max_seconds: Some(77),
+        capture_bytes: Some(131_072),
+        code_bytes: Some(2_048),
+        file_bytes: Some(4_096),
+        ..Default::default()
+    });
+    grant_runner(
+        &fixture.config,
+        &mut fixture.inventory,
+        &runner::tests::QUOTA,
+        fixture_accounts,
+    )
+    .expect("the runner judges");
+    let manifest = std::fs::read(fixture.prefix.join("lib/weaver-runner-python.manifest")).unwrap();
+    let expected = weaver_types::RunnerGrant {
+        tools: vec![weaver_types::ToolName("run_python".into())],
+        socket: fixture.config.run_directory().join("runner/runner.sock"),
+        uid: nix::unistd::geteuid().as_raw(),
+        interpreter: std::fs::canonicalize(
+            fixture
+                .prefix
+                .join("lib/weaver-runner-python/bin/python3.10"),
+        )
+        .unwrap(),
+        tree_sha256: sha2::Sha256::digest(&manifest)
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect(),
+        capture_bytes: 131_072,
+        clock_max_seconds: 77,
+        code_bytes: 2_048,
+        file_bytes: 4_096,
+        answer_bytes: 2_048,
+    };
+    match &fixture.inventory.binding {
+        weaver_types::EnterBinding::Serving { runner, .. } => {
+            assert_eq!(runner.as_ref(), Some(&expected));
+        }
+        other => panic!("the binding stays serving, not {other:?}"),
+    }
+    let judged = fixture
+        .inventory
+        .runner
+        .as_ref()
+        .expect("the runner is kept");
+    assert_eq!(judged.project, nix::unistd::geteuid().as_raw());
+    assert_eq!(judged.account.uid, nix::unistd::geteuid().as_raw());
+}
+
+/// **A runner sharing the agent's id refuses at the inventory** (Spec
+/// section 9): the account database answering the runner with the agent's
+/// own group, its uid still the suite's own, which owns the folder, leaves
+/// no grant and no runner. Only the ids' rule refuses here: the folder, the
+/// keys and the account's shape all pass, as the serving fixture shows.
+///
+/// Perturbation: pass no accounts to `judge_account`, and the grant is built.
+#[test]
+fn a_runner_with_the_agents_group_refuses_at_the_inventory() {
+    let mut fixture = runner_fixture("shared-gid");
+    let shared = |name: &str| match name {
+        "weaver-alpha-runner" => (
+            Some(runner::Found {
+                uid: nix::unistd::geteuid().as_raw(),
+                gid: 980,
+                shell: PathBuf::from("/usr/sbin/nologin"),
+            }),
+            Some(980),
+        ),
+        other => fixture_accounts(other),
+    };
+    assert_eq!(
+        grant_runner(
+            &fixture.config,
+            &mut fixture.inventory,
+            &runner::tests::QUOTA,
+            shared
+        ),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert!(fixture.inventory.runner.is_none());
+}
+
+/// **The runner's owners reach the layout, and its socket folder is laid,
+/// at a serving load alone** (Spec sections 6 and 6.1): with the grant on
+/// the serving binding, `layout_owners` names the runner's account and the
+/// load lays the run directory's `runner/` at `2750`; the same judged runner
+/// under a `Seeding` binding, which raises no gate, names none and lays none.
+///
+/// Perturbation: give `layout_owners` no runner, and the serving owners'
+/// assertion fails; let a `Seeding` run stand the runner, and the seeding
+/// assertions fail.
+#[test]
+fn a_serving_load_alone_lays_the_runners_parts() {
+    let mut fixture = runner_fixture("laid");
+    grant_runner(
+        &fixture.config,
+        &mut fixture.inventory,
+        &runner::tests::QUOTA,
+        fixture_accounts,
+    )
+    .expect("the runner judges");
+    let own = (
+        nix::unistd::geteuid().as_raw(),
+        nix::unistd::getegid().as_raw(),
+    );
+    let account = AgentAccount {
+        uid: 980,
+        gid: own.1,
+        gate_gid: 982,
+        home: PathBuf::from("/nonexistent/home"),
+    };
+    assert_eq!(
+        layout_owners(&account, &fixture.inventory).runner,
+        Some(containment::RunnerOwner {
+            uid: own.0,
+            gid: own.1
+        })
+    );
+    lay_runner_socket_folder(&fixture.config, &fixture.inventory, own.1).expect("laid");
+    assert_eq!(
+        runner::socket_folder_shape(&fixture.config.run_directory()).unwrap(),
+        (own.0, own.1, runner::SOCKET_FOLDER_MODE)
+    );
+    runner::remove_socket_folder(&fixture.config.run_directory()).unwrap();
+    fixture.inventory.binding = weaver_types::EnterBinding::Seeding {
+        prompt: Some("p".into()),
+        entries: None,
+    };
+    assert!(fixture.inventory.runner.is_some(), "still judged");
+    assert_eq!(layout_owners(&account, &fixture.inventory).runner, None);
+    lay_runner_socket_folder(&fixture.config, &fixture.inventory, own.1).expect("nothing to lay");
+    assert!(
+        std::fs::symlink_metadata(fixture.config.run_directory().join(runner::SOCKET_FOLDER))
+            .is_err(),
+        "a seeding run lays no socket folder"
+    );
+}
+
+/// **The run end removes the runner's socket folder beside `commands/`**
+/// (Spec section 6, step 1): the helper every run end calls after the
+/// agent's cgroup takes the run directory's `runner/` with what the runner
+/// bound in it, and a run directory holding neither is left as it was.
+///
+/// Perturbation: drop the socket folder's removal from the helper, and the
+/// folder stands after it.
+#[test]
+fn the_run_end_removes_the_runners_socket_folder() {
+    let base = crate::scratch::Scratch(std::env::temp_dir().join(format!(
+        "weaver-admin-run-end-runner-{}",
+        std::process::id()
+    )));
+    let _ = std::fs::remove_dir_all(&base);
+    let mut config = unread_config();
+    config.coordination_root = base.0.clone();
+    let folder = config.run_directory().join(runner::SOCKET_FOLDER);
+    std::fs::create_dir_all(&folder).unwrap();
+    std::fs::write(folder.join(runner::SOCKET), b"bound").unwrap();
+    remove_commands(&config, "unload");
+    assert!(
+        std::fs::symlink_metadata(&folder).is_err(),
+        "the socket folder is removed"
+    );
+    assert!(config.run_directory().is_dir(), "the run directory stays");
+    remove_commands(&config, "unload");
+}
+
+/// The pinned busybox copied into `base` with its applet list beside it.
+fn laid_busybox(base: &std::path::Path) -> PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let binary = base.join("busybox");
+    crate::test_isolation::copy_executable(
+        std::env::var_os("WEAVER_BUSYBOX").expect("WEAVER_BUSYBOX names the pinned build"),
+        &binary,
+        0o755,
+    );
+    let applets = "ls\ncat\nhead\ntail\nwc\ngrep\nsort\nuniq\ncut\ntr\ndate\necho\npwd\nmktemp\n";
+    std::fs::write(shell::applets_path(&binary), applets).unwrap();
+    std::fs::set_permissions(
+        shell::applets_path(&binary),
+        std::fs::Permissions::from_mode(0o644),
+    )
+    .unwrap();
+    binary
 }
 
 /// **The grant names the judged busybox and the run directory's
@@ -6194,28 +6587,48 @@ fn the_shells_grant_names_the_judged_binary_and_commands() {
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(&base).unwrap();
     std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
-    let binary = base.join("busybox");
-    crate::test_isolation::copy_executable(
-        std::env::var_os("WEAVER_BUSYBOX").expect("WEAVER_BUSYBOX names the pinned build"),
-        &binary,
-        0o755,
-    );
-    let applets = "ls\ncat\nhead\ntail\nwc\ngrep\nsort\nuniq\ncut\ntr\ndate\necho\npwd\nmktemp\n";
-    std::fs::write(shell::applets_path(&binary), applets).unwrap();
-    std::fs::set_permissions(
-        shell::applets_path(&binary),
-        std::fs::Permissions::from_mode(0o644),
-    )
-    .unwrap();
+    let binary = laid_busybox(&base);
     let run = PathBuf::from("/run/weaver.run/alpha");
     let owner = nix::unistd::geteuid().as_raw();
-    let (judged, grant) = shell_grant(true, Some(&binary), &run, owner)
+    let (judged, grant) = shell_grant(true, Some(&binary), &run, owner, 16_384)
         .expect("the build judges")
         .expect("elected");
     assert_eq!(grant.binary, std::fs::canonicalize(&binary).unwrap());
     assert_eq!(grant.commands, run.join("commands"));
+    assert_eq!(grant.answer_bytes, 16_384);
     assert_eq!(judged.applets.len(), 14);
     let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **The shell's grant carries the declaration's `tool-answer-bytes`, with no
+/// runner elected** (Spec section 4, the operator's approval of 2026-12-25):
+/// the inventory electing `sh` alone puts the resolved number on the serving
+/// binding, 16384 where the declaration is silent and the declared one where
+/// it is not.
+///
+/// Perturbation: pass `grant_shell` the default whatever is declared, and the
+/// second case fails.
+#[test]
+#[ignore = "judges a built busybox: needs WEAVER_BUSYBOX"]
+fn an_inventory_electing_the_shell_alone_carries_the_answer_bound() {
+    let mut fixture = runner_fixture("shell-answer");
+    let base = fixture.config.run_directory();
+    fixture.config.shell_binary = Some(laid_busybox(&base));
+    fixture.inventory.config.tool_set = vec![weaver_types::ToolName("sh".into())];
+    for (declared, carried) in [(None, 16_384), (Some(61_440), 61_440)] {
+        fixture.inventory.config.tool_answer_bytes = declared;
+        grant_shell(&fixture.config, &mut fixture.inventory).expect("the build judges");
+        match &fixture.inventory.binding {
+            weaver_types::EnterBinding::Serving { shell, runner, .. } => {
+                assert_eq!(
+                    shell.as_ref().map(|grant| grant.answer_bytes),
+                    Some(carried)
+                );
+                assert_eq!(*runner, None);
+            }
+            other => panic!("the binding stays serving, not {other:?}"),
+        }
+    }
 }
 
 /// A run directory of the test's own for the start step's making. The
@@ -6247,7 +6660,7 @@ fn the_instruments_seam_makes_beneath_the_tests_own_cgroup() {
     let (_scratch, directory) = seam_run_directory("set");
     let own = containment::own_cgroup().unwrap();
     TEST_BENEATH_OWN_CGROUP.with(|seam| seam.set(true));
-    let made = start_agent_cgroup(directory.as_fd(), "seam-fixture", "seam-run", (0, 0));
+    let made = start_agent_cgroup(directory.as_fd(), "seam-fixture", "seam-run", (0, 0).into());
     TEST_BENEATH_OWN_CGROUP.with(|seam| seam.set(false));
     match made {
         Err(agent_cgroup::StartRefused::Unverified(why)) => {
@@ -6274,7 +6687,7 @@ fn without_the_seam_productions_request_is_refused_in_the_suite() {
     use std::os::fd::AsFd;
     let (_scratch, directory) = seam_run_directory("unset");
     let agent = format!("seam-fixture-{}", std::process::id());
-    match start_agent_cgroup(directory.as_fd(), &agent, "seam-run", (0, 0)) {
+    match start_agent_cgroup(directory.as_fd(), &agent, "seam-run", (0, 0).into()) {
         Err(agent_cgroup::StartRefused::Unverified(why)) => assert!(
             why.contains("never asks the system's PID1"),
             "production's request is refused in the suite: {why}"
@@ -6325,6 +6738,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,
@@ -6340,6 +6754,8 @@ fn only_a_serving_binding_looks_for_the_loop() {
     let mut serving = inventory_with(weaver_types::EnterBinding::Serving {
         gate_instruction,
         shell: None,
+        runner: None,
+        turn_tool_seconds: 180,
     });
     assert_eq!(
         judge_loop(&config, &AgentName("alpha".into()), &mut serving),
@@ -6413,10 +6829,13 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction,
             shell: None,
+            runner: None,
+            turn_tool_seconds: 180,
         },
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,
@@ -6503,10 +6922,13 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: gate_instruction.clone(),
             shell: None,
+            runner: None,
+            turn_tool_seconds: 180,
         },
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,
@@ -6694,6 +7116,8 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: gate_instruction.clone(),
             shell: None,
+            runner: None,
+            turn_tool_seconds: 180,
         },
         lineage: None,
         member_account: inventory::MemberAccount {
@@ -6701,6 +7125,7 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
             gid: 4242,
         },
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,
@@ -6819,6 +7244,7 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,
@@ -6830,6 +7256,8 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
             .gate_instruction
             .expect("a serving declaration"),
         shell: None,
+        runner: None,
+        turn_tool_seconds: 180,
     };
     let seeding = || weaver_types::EnterBinding::Seeding {
         prompt: Some("You are Ada.".into()),
@@ -7537,6 +7965,7 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
         lineage: None,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
+        runner: None,
         loops: Vec::new(),
         wires: None,
         schema_bytes: None,
@@ -8170,5 +8599,215 @@ fn check_model_parses_as_its_line_alone() {
             surface::Request::CheckModel(AgentName("bravo".into()))
         ),
         Err(LifecycleRefusal::NoSuchAgent)
+    );
+}
+
+/// **Only an `unload`'s graceful leave signals the runner** (Spec 6.1, the
+/// runner's signal, on the operator's approval of 2026-12-21): its grace is
+/// the runner's own 15 s bound; a forced leave, though its conclusion is
+/// logged as `unload`'s, and `force-unload` and `seed` take the kill alone.
+///
+/// Perturbation: grant a grace to every verb, and `force-unload`'s
+/// assertion fails; key it on the verb alone, and the forced leave's does.
+#[test]
+fn only_unload_signals_the_runner_before_the_kill() {
+    assert_eq!(
+        runner_grace("unload", LeaveDirected::Graceful),
+        Some(std::time::Duration::from_secs(15))
+    );
+    assert_eq!(
+        agent_cgroup::RUNNER_GRACE,
+        std::time::Duration::from_secs(15)
+    );
+    assert_eq!(runner_grace("unload", LeaveDirected::Forced), None);
+    for verb in ["force-unload", "seed", "load"] {
+        for directed in [LeaveDirected::Graceful, LeaveDirected::Forced] {
+            assert_eq!(runner_grace(verb, directed), None, "{verb} {directed:?}");
+        }
+    }
+}
+
+/// **A force-unload answered `Left` kills the runner with no signal, and an
+/// unload's graceful `Left` signals it first** (Spec 6, at an unload; 6.1,
+/// the runner's signal, G3): the verb's own leave, answered by a stand-in
+/// worker, concludes the run, and the runner standing in `runner/serve/`
+/// ends by `SIGKILL` under the force and by `SIGTERM` under the unload. **An
+/// unload whose graceful leave turned forced**, which its `Left` says (I2),
+/// kills with no signal too.
+///
+/// Perturbation: conclude the forced leave as graceful, and the force's
+/// runner ends by `SIGTERM`; go by the directive alone, and the turned
+/// leave's does.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_forced_left_kills_the_runner_with_no_signal() {
+    for (forced, ended_forced, by) in [
+        (true, true, nix::libc::SIGKILL),
+        (false, false, nix::libc::SIGTERM),
+        (false, true, nix::libc::SIGKILL),
+    ] {
+        use std::os::unix::process::ExitStatusExt;
+        let tag = format!("cg-left-{forced}-{ended_forced}");
+        let (config, _report, base) = territory_with_one_room_file(&tag);
+        let (uid, gid) = (
+            nix::unistd::getuid().as_raw(),
+            nix::unistd::getgid().as_raw(),
+        );
+        let (_scratch, agent) = agent_cgroup_owned_for(
+            &config,
+            &tag,
+            "r-1",
+            containment::Owners {
+                uid,
+                gid,
+                runner: Some(containment::RunnerOwner { uid, gid }),
+            },
+        );
+        let mut runner = containment::tests::escaper_in(&agent.child("runner/serve").unwrap());
+        let answered = concluded_by(
+            &config,
+            forced,
+            LifecycleAnswer::Left {
+                save_point: None,
+                forced: ended_forced,
+                no_state: true,
+            },
+        );
+        let ended = runner.wait().ok().and_then(|status| status.signal());
+        assert!(answered.is_ok(), "{tag}: {answered:?}");
+        assert_eq!(ended, Some(by), "{tag}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+/// **A joined force's conclusion kills the runner with no signal** (Spec 6.1,
+/// the other ends; G3): the force joins an `unload` that ended after `Left`
+/// without concluding, concludes by its own forced `Left`, and the runner
+/// standing in `runner/serve/` ends by `SIGKILL`.
+///
+/// Perturbation: conclude the joined force as graceful, and the runner ends
+/// by `SIGTERM`.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_joined_force_kills_the_runner_with_no_signal() {
+    use std::os::unix::process::ExitStatusExt;
+    let (config, _report, base) = territory_with_one_room_file("cg-join-runner");
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open { run: "r-1".into() }),
+    )
+    .unwrap();
+    let (uid, gid) = (
+        nix::unistd::getuid().as_raw(),
+        nix::unistd::getgid().as_raw(),
+    );
+    let (_scratch, agent) = agent_cgroup_owned_for(
+        &config,
+        "cg-join-runner",
+        "r-1",
+        containment::Owners {
+            uid,
+            gid,
+            runner: Some(containment::RunnerOwner { uid, gid }),
+        },
+    );
+    let mut runner = containment::tests::escaper_in(&agent.child("runner/serve").unwrap());
+    let run = stand_in_holder(&config);
+    let holder = holding_as(&config, "unload");
+    let worker = recording_worker(&config, vec![left_forced()]);
+    let ender = std::thread::spawn(move || {
+        let _ = worker.join();
+        end(run);
+        end(holder);
+    });
+    let answered = unload_within(&config, TEST_UNLOAD_BOUNDS, true);
+    ender.join().unwrap();
+    let ended = runner.wait().ok().and_then(|status| status.signal());
+    assert_eq!(answered, unloaded());
+    assert_eq!(ended, Some(nix::libc::SIGKILL));
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **The runner's stand, up to its fork** (Spec sections 6 and 9): a run
+/// that stands no runner forks nothing; a serving one sets the folder's
+/// quota first, a quota that does not read back refusing
+/// `BoundaryUnverified` before anything is opened, and then opens the
+/// runner's cgroup, whose absence refuses with the quota already set. The
+/// fork and the readiness wait run as root (the root lane, R3.9).
+///
+/// Perturbation: skip the quota's set, and the drive records nothing; go on
+/// past a quota that refuses, and the cgroup's reason is logged; stand a
+/// runner for a `Seeding` binding, and the first case forks.
+#[test]
+fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
+    let mut fixture = runner_fixture("stand");
+    fixture.config.territory = fixture.prefix.parent().unwrap().join("territory");
+    grant_runner(
+        &fixture.config,
+        &mut fixture.inventory,
+        &runner::tests::QUOTA,
+        fixture_accounts,
+    )
+    .expect("the runner judges");
+    let account = AgentAccount {
+        uid: 980,
+        gid: nix::unistd::getegid().as_raw(),
+        gate_gid: 982,
+        home: PathBuf::from("/nonexistent/home"),
+    };
+    let absent = "/nonexistent-cgroup/weaver-alpha";
+    let mut seeding = fixture.inventory.clone();
+    seeding.binding = weaver_types::EnterBinding::Seeding {
+        prompt: Some("p".into()),
+        entries: None,
+    };
+    // Both refusals are `BoundaryUnverified`, so the operations log's reason
+    // tells the quota's from the absent cgroup's.
+    let last = || {
+        let log = std::fs::read_to_string(fixture.config.admin_log()).unwrap();
+        log.lines().last().unwrap().to_owned()
+    };
+    let drive = runner::tests::Drive::default();
+    assert_eq!(
+        stand_runner(&fixture.config, "load", &seeding, absent, &account, &drive),
+        Ok(false)
+    );
+    assert_eq!(drive.set.get(), None, "a seeding run sets no quota");
+    let refused = runner::tests::Drive {
+        skew: 1,
+        ..runner::tests::Drive::default()
+    };
+    assert_eq!(
+        stand_runner(
+            &fixture.config,
+            "load",
+            &fixture.inventory,
+            absent,
+            &account,
+            &refused
+        ),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert!(last().contains("reads back"), "{}", last());
+    assert_eq!(
+        stand_runner(
+            &fixture.config,
+            "load",
+            &fixture.inventory,
+            absent,
+            &account,
+            &drive
+        ),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert!(last().contains("its cgroup does not open"), "{}", last());
+    let bounds = weaver_types::RunnerBounds::resolve(None);
+    assert_eq!(
+        drive.set.get(),
+        Some((
+            nix::unistd::geteuid().as_raw(),
+            runner::stand::limits(&bounds, 4096)
+        )),
+        "the quota is set before the cgroup is opened"
     );
 }

@@ -116,7 +116,7 @@ fn the_services_hold_is_read_at_a_turns_start() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (echo, _echo_dir) = echo_arm();
@@ -243,7 +243,7 @@ fn go_alone_serves_the_held_frame() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (echo, _echo_dir) = echo_arm();
@@ -317,7 +317,7 @@ fn a_held_run_whose_sink_ends_ends_service() {
         channel: gate_end,
         pid: nix::unistd::Pid::from_raw(i32::MAX),
         last_word: crate::spawn::LastWord::quiet(),
-        shell_granted: true,
+        granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate_peer = gate_peer.into_channel();
     let (echo, _echo_dir) = echo_arm();

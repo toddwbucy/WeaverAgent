@@ -29,7 +29,7 @@ fn compile_cuda_kernels() {
         .cudart("shared")
         .opt_level(2)
         .debug(false)
-        // Native SASS for Todd's GPUs
+        // Native SASS for the development cards
         .flag("-gencode")
         .flag("arch=compute_86,code=sm_86") // A6000 (Ampere)
         .flag("-gencode")
