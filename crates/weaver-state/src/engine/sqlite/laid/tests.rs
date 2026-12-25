@@ -686,6 +686,8 @@ required = true
 
 mod appends;
 
+mod docs_lookup;
+
 /// **A named query reads the store's history, and no other store table**, on
 /// the operator's ruling of 2026-12-16 at 18:43 UTC (`weaver-state-Spec`
 /// section 3): a read of `turn`, `event`, `message` or `part` proves, a read

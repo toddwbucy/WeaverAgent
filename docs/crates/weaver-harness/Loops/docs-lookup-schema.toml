@@ -1,0 +1,153 @@
+# The tables, the election and the two named queries the docs lookup loop reads
+# (docs-lookup-loop.md section 4). An example: an agent's own schema file holds these
+# beside its other tables, its `routes` among them.
+#
+# `docs` holds one row for one documented name: its dotted name, its kind, its package,
+# its signature, its text, and its alias names joined by one space, absent where there
+# are none. `docs_package` holds each package's version once.
+
+[[table]]
+name = "docs_package"
+key = "name"
+
+[[table.column]]
+name = "name"
+type = "text"
+required = true
+
+[[table.column]]
+name = "version"
+type = "text"
+required = true
+
+[[table.column]]
+name = "summary"
+type = "text"
+required = false
+
+[[table.column]]
+name = "license"
+type = "json"
+required = false
+
+[[table.column]]
+name = "source_sha256"
+type = "text"
+required = false
+
+[[table]]
+name = "docs"
+key = "id"
+
+[[table.column]]
+name = "id"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "name"
+type = "text"
+required = true
+
+[[table.column]]
+name = "kind"
+type = "text"
+required = true
+
+[[table.column]]
+name = "package"
+type = "text"
+required = true
+
+[[table.column]]
+name = "signature"
+type = "text"
+required = true
+
+[[table.column]]
+name = "aliases"
+type = "text"
+required = false
+
+[[table.column]]
+name = "body"
+type = "text"
+required = true
+
+[table.search]
+name = "docs_search"
+columns = ["name", "aliases", "body"]
+
+# The one lookup. `q` is the index module's own expression, which can name its
+# columns: `{name aliases} : "sklearn.linear_model.LinearRegression"` for a name,
+# plain words for words, joined by AND or OR.
+# Inside: the index ranks and keeps the best 20000, more than the names of any one
+# package, so an exact name is always among them. Then a row whose whole name
+# stands between double quotes in `q` comes first, then one with such an alias,
+# then one whose own last part, or an alias's, stands so, the shortest name first,
+# then the rest by rank.
+# The index splits a name at its underscores, so `"drop"` matches `drop_duplicates`
+# too, and the third place is what puts `Index.drop` before it. An exact row answers
+# more of its body than another.
+[[query]]
+name = "find_docs"
+sql = """
+WITH hit AS MATERIALIZED (
+  SELECT rowid AS id, rank AS score FROM docs_search
+  WHERE docs_search MATCH :q ORDER BY rank LIMIT 20000),
+placed AS (
+  SELECT d.id AS id, hit.score AS score,
+    CASE WHEN instr(:q, '"' || d.name || '"') > 0 THEN 0
+         WHEN d.aliases IS NOT NULL AND EXISTS (
+           SELECT 1 FROM json_each('["' || replace(d.aliases, ' ', '","') || '"]') AS a
+           WHERE instr(:q, '"' || a.value || '"') > 0) THEN 1
+         WHEN instr(:q, '"' || substr(d.name,
+           length(rtrim(d.name, replace(d.name, '.', ''))) + 1) || '"') > 0 THEN 2
+         WHEN d.aliases IS NOT NULL AND EXISTS (
+           SELECT 1 FROM json_each('["' || replace(d.aliases, ' ', '","') || '"]') AS a
+           WHERE instr(:q, '"' || substr(a.value,
+             length(rtrim(a.value, replace(a.value, '.', ''))) + 1) || '"') > 0) THEN 2
+         ELSE 3 END AS place
+  FROM hit JOIN docs d ON d.id = hit.id
+  ORDER BY place, CASE place WHEN 2 THEN length(d.name) END, score, d.id LIMIT 5)
+SELECT d.name, d.kind, d.package, p.version, d.signature, d.aliases,
+       substr(d.body, 1, CASE WHEN placed.place < 2 THEN 1200 ELSE 300 END) AS body,
+       placed.place < 2 AS exact
+FROM placed JOIN docs d ON d.id = placed.id
+JOIN docs_package p ON p.name = d.package
+ORDER BY placed.place, CASE placed.place WHEN 2 THEN length(d.name) END, placed.score,
+  placed.id"""
+parameters = [{ name = "q", type = "text" }]
+
+# The newest tool result of the open turn, and no older turn's: the turn is the newest
+# `turn.started`'s, which lands before the loop hears its pass. No row means the turn
+# called no tool. A null `content` means the election carried no text.
+# `content` is the text the model saw, whole up to 8192 characters. A longer one would
+# pass a query's answer bound, so a program's object, alone or after a kill's sentence,
+# answers without its standard output and with the end of its standard error, and any
+# other text answers its start.
+[[query]]
+name = "last_tool_result"
+sql = """
+WITH newest AS (
+  SELECT p.content AS content,
+    CASE WHEN p.content LIKE 'the command %' THEN instr(p.content, '{') ELSE 1 END AS at
+  FROM event r LEFT JOIN part p ON p.event_id = r.id AND p.block = 'tool_result'
+  WHERE r.kind = 'message.tool_result'
+  AND (r.run, r.turn) = (
+    SELECT s.run, s.turn FROM event s WHERE s.kind = 'turn.started'
+    ORDER BY s.id DESC LIMIT 1)
+  ORDER BY r.id DESC, p.ordinal DESC LIMIT 1)
+SELECT CASE WHEN content IS NULL OR length(content) <= 8192 THEN content
+  WHEN json_valid(substr(content, at)) AND json_type(substr(content, at)) = 'object'
+  THEN substr(content, 1, at - 1) || json_set(
+    json_remove(substr(content, at), '$.stdout', '$.stdout_base64', '$.stderr_base64'),
+    '$.stderr', substr(json_extract(substr(content, at), '$.stderr'), -8192))
+  ELSE substr(content, 1, 8192) END AS content
+FROM newest"""
+
+# A tool result's text reaches the store's `part` table only where the election carries
+# it. Every kind crosses with its envelope alone otherwise.
+[election]
+all-kinds = true
+keys = [{ kind = "message.tool_result", paths = ["content"] }]
