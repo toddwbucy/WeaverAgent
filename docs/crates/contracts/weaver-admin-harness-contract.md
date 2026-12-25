@@ -249,7 +249,7 @@ save point alone.
 serving and diagnostic, which admin's `install-state` verb stands, and its tables form
 `install-tables` (below), `seed` renamed
 on the operator's ruling of 2026-12-11 and kept as its alias while the service speaks
-version 8, 9 or 10 (`weaver-admin-Spec` sections 4 and 6).
+version 8 to 12 (`weaver-admin-Spec` sections 4 and 6).
 The binding keeps its name. **A prompt-form or state-form enter**
 carries the prompt's text, the bytes `install-state` judged, the laid schema as every
 serving enter carries it (below), and no gate instruction, no SPU
@@ -274,7 +274,11 @@ section 6.1). An entry whose key names a table of the laid schema is written the
 way, one turnless `state.write` carrying that table's rows, which admin judged against
 the schema before the enter, and the member lands the rows in that table in the same
 transaction (`weaver-state-Spec` section 4). Its `Left` then carries `entries` with the
-same two values. A prompt-form install's enter names no `entries` and is handed no
+same two values. **An install in a series enters as a state form does**, on the
+operator's approval of 2026-12-24 (`weaver-admin-Spec` section 4.1): one enter, one
+memfd holding the canonical form of all the series' entries, at most 67108864 bytes,
+and a `count` of at most 8192, where one frame's memfd holds at most 262144 bytes and
+32 entries. A prompt-form install's enter names no `entries` and is handed no
 entries memfd. A refusal at any step is the load's or the leave's, and admin publishes
 nothing of the `Seeding` run's at the `install-state` (`weaver-harness-Spec` section
 6.1), though a save point the run took before it ended stays in the member's room and
@@ -904,7 +908,8 @@ ask, because admin answers nothing. The cases:
 - the sink handle is absent, unusable, or not a connected stream socket,
   the state channel's end being no refusal ground: its absence is the leg not
   standing, per section 3
-- a `Seeding` enter naming `entries` whose memfd is absent, lacks one of its four
+- a `Seeding` enter naming `entries` whose `count` is above 8192, or whose memfd is
+  absent, is past 67108864 bytes, lacks one of its four
   seals, or holds bytes that do not digest to the enter's `sha256` or parse as the
   canonical form with its `count`, refused before `load`; and one whose entry did not
   read back, refused after `load` and before `Ready` (`weaver-harness-Spec` section 6.1)

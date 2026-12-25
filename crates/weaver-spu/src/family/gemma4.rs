@@ -31,7 +31,9 @@
 use weaver_traits::Role;
 use weaver_types::ToolName;
 
-use super::{Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal, lookup};
+use super::{
+    Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal, Rendered, lookup,
+};
 
 /// The turn markers. Written here and nowhere else in the crate.
 pub const TURN_OPEN: &str = "<|turn>";
@@ -205,7 +207,7 @@ impl Family for Gemma4 {
         //
         // conforms: spu-system-folds-where-the-template-has-no-system-turn
         let mut rendered = String::from(BOS);
-        rendered.push_str(&super::render_each(self, messages)?);
+        rendered.push_str(super::render_each(self, messages)?.text());
         Ok(rendered)
     }
 
@@ -217,7 +219,7 @@ impl Family for Gemma4 {
         super::fold_system_into_first_user(messages)
     }
 
-    fn render_delta(&self, message: &Message) -> Result<String, RenderRefusal> {
+    fn render_delta(&self, message: &Message) -> Result<Rendered, RenderRefusal> {
         Ok(super::render_template(
             TEMPLATE,
             Self::role_name(&message.role)?,

@@ -1,6 +1,22 @@
 use super::*;
 use crate::decoder::backend::FlushMechanism;
-use crate::family::{ContentBlock, Role, render_generation, render_template, select};
+use crate::family::{ContentBlock, Role, select};
+
+/// These tests compare the text the record carries, so a render is read as its
+/// text here.
+fn render_generation(
+    family: &dyn Family,
+    delta: &[Message],
+    tool_schemas: &[String],
+    generation_opener: &str,
+) -> Result<String, RenderRefusal> {
+    crate::family::render_generation(family, delta, tool_schemas, generation_opener)
+        .map(Rendered::into_text)
+}
+
+fn render_template(template: &str, role: &str, message: &str) -> String {
+    crate::family::render_template(template, role, &Rendered::own(message)).into_text()
+}
 
 fn message(role: Role, content: &str) -> Message {
     Message {
@@ -125,11 +141,13 @@ fn an_assistant_turn_carries_the_openers_empty_thought() {
     let live = format!("{GENERATION_OPENER}Answer.{}", TURN_CLOSE);
     let rebuilt = renderer()
         .render_delta(&message(Role::Assistant, "Answer."))
+        .map(Rendered::into_text)
         .unwrap();
     assert!(rebuilt.starts_with(&live), "{rebuilt:?} against {live:?}");
 
     let spaced = renderer()
         .render_delta(&message(Role::Assistant, " Answer.\n"))
+        .map(Rendered::into_text)
         .unwrap();
     assert_eq!(
         spaced,
@@ -144,6 +162,7 @@ fn an_assistant_turn_carries_the_openers_empty_thought() {
         assert_eq!(
             renderer()
                 .render_delta(&message(Role::Assistant, already))
+                .map(Rendered::into_text)
                 .unwrap(),
             render_template(
                 TEMPLATE,
@@ -169,6 +188,7 @@ fn a_quoted_marker_keeps_the_turns_prefix() {
     let live = format!("{GENERATION_OPENER}{quoted}{}", TURN_CLOSE);
     let rebuilt = renderer()
         .render_delta(&message(Role::Assistant, quoted))
+        .map(Rendered::into_text)
         .unwrap();
     assert!(rebuilt.starts_with(&live), "{rebuilt:?} against {live:?}");
 }
@@ -243,12 +263,14 @@ fn refusal_a_tool_result() {
     assert!(expected.contains("<|im_start|>user\n<tool_response>\nResult."));
     assert!(expected.contains("\n</tool_response>\n<|im_end|>"));
     assert_eq!(
-        renderer().render_delta(result),
+        renderer().render_delta(result).map(Rendered::into_text),
         Err(RenderRefusal::MalformedForFamily)
     );
     assert_eq!(rendered(&messages), Err(RenderRefusal::MalformedForFamily));
     assert_eq!(
-        renderer().render_delta(&message(Role::ToolResult, "Result.")),
+        renderer()
+            .render_delta(&message(Role::ToolResult, "Result."))
+            .map(Rendered::into_text),
         Err(RenderRefusal::MalformedForFamily)
     );
     let empty = Message {
@@ -256,7 +278,7 @@ fn refusal_a_tool_result() {
         content: Vec::new(),
     };
     assert_eq!(
-        renderer().render_delta(&empty),
+        renderer().render_delta(&empty).map(Rendered::into_text),
         Err(RenderRefusal::MalformedForFamily)
     );
 }
@@ -292,7 +314,7 @@ fn xml_tool_calls_are_unrecovered_and_a_recovered_call_refuses() {
         })],
     };
     assert_eq!(
-        renderer().render_delta(&recovered),
+        renderer().render_delta(&recovered).map(Rendered::into_text),
         Err(RenderRefusal::MalformedForFamily)
     );
 
@@ -303,7 +325,10 @@ fn xml_tool_calls_are_unrecovered_and_a_recovered_call_refuses() {
         }],
     };
     assert_eq!(
-        renderer().render_delta(&unrecovered).unwrap(),
+        renderer()
+            .render_delta(&unrecovered)
+            .map(Rendered::into_text)
+            .unwrap(),
         render_template(
             TEMPLATE,
             "assistant",

@@ -1,10 +1,11 @@
 //! **The agent's laid schema in the embedded engine**, per `weaver-state-Spec`
 //! section 3: each declared table stood beside `event` and `field` as a
 //! `STRICT` table, each named query proved on a scratch connection under an
-//! authorizer that allows reading alone, and a `Seeding` run's rows landed in
-//! their table. The operator's trace filter rules are the [`rules`] module's.
-//! The schema is Weaver Web's and laid by admin, so nothing here writes,
-//! repairs or extends one: a schema this engine cannot stand refuses whole.
+//! authorizer that allows reading alone, a table's search index stood with it
+//! ([`search`]), and a `Seeding` run's rows landed in their table. The
+//! operator's trace filter rules are the [`rules`] module's. The schema is
+//! Weaver Web's and laid by admin, so nothing here writes, repairs or extends
+//! one: a schema this engine cannot stand refuses whole.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -126,28 +127,34 @@ pub(crate) fn store_failed(e: &rusqlite::Error) -> bool {
     )
 }
 
-/// Stand every declared table on the connection, in the file's order. A
-/// table the engine refuses is the schema's refusal, and a store that fails
-/// under it is the store's fault.
+/// Stand every declared table on the connection, in the file's order, each
+/// with the search index it carries, after it ([`search::statements`]). A
+/// table or an index the engine refuses is the schema's refusal, naming the
+/// table, and a store that fails under it is the store's fault.
 pub(crate) fn stand_tables(
     connection: &Connection,
     schema: &SchemaFile,
 ) -> Result<(), SchemaRefusal> {
     for table in &schema.table {
-        connection
-            .execute_batch(&table_statement(table))
-            .map_err(|e| {
+        let refused = |fault: String| SchemaRefusal::Table {
+            name: table.name.clone(),
+            fault,
+        };
+        let mut statements = vec![table_statement(table)];
+        if let Some(index) = &table.search {
+            statements.extend(search::statements(table, index).map_err(refused)?);
+        }
+        for statement in statements {
+            connection.execute_batch(&statement).map_err(|e| {
                 if store_failed(&e) {
                     SchemaRefusal::Store {
                         fault: format!("the store failed under table {}: {e}", table.name),
                     }
                 } else {
-                    SchemaRefusal::Table {
-                        name: table.name.clone(),
-                        fault: e.to_string(),
-                    }
+                    refused(e.to_string())
                 }
             })?;
+        }
     }
     Ok(())
 }
@@ -164,12 +171,14 @@ pub(crate) const HISTORY_TABLES: [&str; 4] = ["turn", "event", "message", "part"
 /// on every call.
 const REFUSED_FUNCTIONS: [&str; 1] = ["load_extension"];
 
-/// **The query authorizer's judgment of one action**, the one judgment the
-/// proof and the `query` ask's run prepare under (`weaver-state-Spec`
-/// sections 3 and 4): a `SELECT`, a function but those the live connection
-/// refuses ([`REFUSED_FUNCTIONS`]), a recursive common table expression, and
-/// a read of a declared table, of the history ([`HISTORY_TABLES`]), or of
-/// `json_each` and `json_tree`. Every other action is denied.
+/// **The query authorizer's judgment of one action**, the proof's, which the
+/// `query` ask's run prepares under too (`weaver-state-Spec` sections 3 and
+/// 4): a `SELECT`, a function but those the live connection refuses
+/// ([`REFUSED_FUNCTIONS`]), a recursive common table expression, and a read
+/// of a declared table or a search index by its name ([`search::readable`]),
+/// of the history ([`HISTORY_TABLES`]), or of `json_each` and `json_tree`.
+/// Every other action is denied, a read of an index's shadow table among
+/// them.
 fn query_admits(declared: &BTreeSet<String>, action: &AuthAction<'_>) -> bool {
     match action {
         AuthAction::Function { function_name } => !REFUSED_FUNCTIONS.contains(function_name),
@@ -182,6 +191,29 @@ fn query_admits(declared: &BTreeSet<String>, action: &AuthAction<'_>) -> bool {
         }
         _ => false,
     }
+}
+
+/// **A run's judgment of one action**: the proof's ([`query_admits`]), widened
+/// for the run alone by what the engine's FTS5 module itself asks where the
+/// laid schema declares a search index (`weaver-state-Spec` section 4): a
+/// read of an index's own shadow tables (`module`, [`search::module_tables`])
+/// and `PRAGMA data_version` with no value, its read form. The run prepares
+/// only a statement the proof passed, which holds no pragma and names no
+/// shadow table, so the widening reaches the module's statements alone.
+fn run_admits(
+    declared: &BTreeSet<String>,
+    module: &BTreeSet<String>,
+    action: &AuthAction<'_>,
+) -> bool {
+    query_admits(declared, action)
+        || match action {
+            AuthAction::Read { table_name, .. } => module.contains(*table_name),
+            AuthAction::Pragma {
+                pragma_name,
+                pragma_value: None,
+            } => !module.is_empty() && *pragma_name == search::MODULE_PRAGMA,
+            _ => false,
+        }
 }
 
 /// **Prove every named query**, per `weaver-state-Spec` section 3, on a
@@ -197,7 +229,7 @@ pub(crate) fn prove_queries(
     schema: &SchemaFile,
 ) -> Result<Vec<ProvenQuery>, SchemaRefusal> {
     stand_tables(scratch, schema)?;
-    let declared: BTreeSet<String> = schema.table.iter().map(|t| t.name.clone()).collect();
+    let declared = search::readable(schema);
     // What the authorizer denied while a statement prepared, cleared before
     // each query: the hook outlives no proof, and only this function reads it.
     let denied: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
@@ -871,15 +903,35 @@ fn bound(
     })
 }
 
+pub(crate) mod search;
+
 #[cfg(test)]
 mod tests;
+
+/// **What a run's authorizer reads by name**: the declared tables and search
+/// indexes a named query may read ([`search::readable`]), and the module's
+/// own tables, which the run alone admits ([`search::module_tables`]).
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Readable {
+    pub(crate) declared: BTreeSet<String>,
+    pub(crate) module: BTreeSet<String>,
+}
+
+impl Readable {
+    pub(crate) fn of(schema: &SchemaFile) -> Self {
+        Readable {
+            declared: search::readable(schema),
+            module: search::module_tables(schema),
+        }
+    }
+}
 
 /// **The `query` ask's run on the live store**, per `weaver-state-Spec`
 /// section 4. The parameters are judged against the declared ones first: the
 /// same names, each once, a `text` one a string, an `integer` one an integer
 /// from -2^63 to 2^63 - 1, a `boolean` one `true` or `false`, else
 /// `parameters`. The statement the proof stood is prepared again from its
-/// text under [`query_admits`], with the progress handler registered for this
+/// text under [`run_admits`], with the progress handler registered for this
 /// run alone, and both are removed when the run ends, however it ends. Each
 /// parameter is bound by its `:name`. The answer adds a row only where the
 /// value spelled with `"more":false` stays inside [`QUERY_ANSWER_BOUND`].
@@ -892,12 +944,12 @@ mod tests;
 /// for a store that failed ([`store_failed`]).
 pub(crate) fn run_query(
     connection: &Connection,
-    declared: &BTreeSet<String>,
+    readable: &Readable,
     query: &ProvenQuery,
     params: &[(String, Strict)],
     deadline: std::time::Instant,
 ) -> Result<QueryAnswer, rusqlite::Error> {
-    match run_query_steps(connection, declared, query, params, deadline) {
+    match run_query_steps(connection, readable, query, params, deadline) {
         Err(e) if interrupted(&e) => Ok(QueryAnswer::Refused("interrupted")),
         Err(e) if store_failed(&e) => Err(e),
         Err(_) => Ok(QueryAnswer::Refused("engine")),
@@ -909,7 +961,7 @@ pub(crate) fn run_query(
 /// [`run_query`] sorts.
 fn run_query_steps(
     connection: &Connection,
-    declared: &BTreeSet<String>,
+    readable: &Readable,
     query: &ProvenQuery,
     params: &[(String, Strict)],
     deadline: std::time::Instant,
@@ -917,7 +969,7 @@ fn run_query_steps(
     let Some(bindings) = judge_parameters(query, params) else {
         return Ok(QueryAnswer::Refused("parameters"));
     };
-    let hooks = QueryHooks::register(connection, declared.clone(), deadline);
+    let hooks = QueryHooks::register(connection, readable.clone(), deadline);
     let mut statement = hooks.0.prepare(&query.sql)?;
     let columns: Vec<String> = statement
         .column_names()
@@ -1068,11 +1120,11 @@ struct QueryHooks<'c>(&'c Connection, Option<i32>);
 impl<'c> QueryHooks<'c> {
     fn register(
         connection: &'c Connection,
-        declared: BTreeSet<String>,
+        readable: Readable,
         deadline: std::time::Instant,
     ) -> Self {
         connection.authorizer(Some(move |context: AuthContext<'_>| {
-            if query_admits(&declared, &context.action) {
+            if run_admits(&readable.declared, &readable.module, &context.action) {
                 Authorization::Allow
             } else {
                 Authorization::Deny

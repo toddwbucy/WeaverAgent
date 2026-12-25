@@ -73,13 +73,15 @@ pub(super) fn trace_rule(
         return Err(bad(place(at, "kind")));
     }
 
-    // The table: declared, not one of the nine, no append's, keyed by one
-    // integer column the store assigns, and carrying the three required text
-    // columns the member fills.
+    // The table: declared, not one of the nine, no append's, with no search
+    // index, whose writes the member's proof of a rule does not admit, keyed by
+    // one integer column the store assigns, and carrying the three required
+    // text columns the member fills.
     let table_name = string(entry, at, "table")?;
     let Some(table) = declared.iter().find(|table| {
         table.name == table_name
             && fixed_table(&table.name).is_none()
+            && table.search.is_none()
             && !appends.iter().any(|append| append.table == table.name)
     }) else {
         return Err(bad(place(at, "table")));

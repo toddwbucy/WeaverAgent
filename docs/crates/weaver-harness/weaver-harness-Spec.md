@@ -1754,12 +1754,15 @@ than receiving it in place of a sequence.** The obligation below is
 unchanged: pressure reaches the operator as a `fault` naming
 `RecorderCommitPressure`, and it is this crate that authors it.
 
-**The reading is per authored event and the fault is not.** A fault for
-every submission above the mark would answer a full queue by filling it,
-which is the one direction that cannot help, so the report is authored when
-the mark is first crossed and not again until the depth has fallen back
-under it. **A pressure report is a report about a condition rather than
-about an event**, and a condition that persists is one condition.
+**The reading is per authored event and the fault is not.** A fault for every submission
+above the mark would answer a full queue by filling it, which is the one direction that
+cannot help, so the report is authored when the mark is first crossed and not again
+until the depth has fallen back under it. **A `Seeding` run is read once, at its
+leave**, after its last entry and before `unload`, so it authors at most one, on the
+review of 2026-12-24: its enter writes its entries with no reading between them, and an
+install's room is counted by that (`weaver-admin-operator-contract` section 8.20). **A
+pressure report is a report about a condition rather than about an event**, and a
+condition that persists is one condition.
 
 **A fault the worker survives is authored, not signalled.** The pressure and
 failure reports the recorder surfaces, and the organ deaths observed through
@@ -3437,13 +3440,16 @@ generations of one decode differ only in the `generation_seed` the SPU derives a
 re-feed carries the values its recorded generation ran under**: the six members of the
 recorded `model.request`'s `sampling` block, which input identity has already required
 whole (`Loops/diagnostic-replay-loop.md` section 3), and `draw`, that block's `tag` and
-`round`, where it names `seed_rule` 2. The reader requires none of the six there
-and uses none that it finds. Where the field is elected, input identity judges each
-recorded `top_k` against its depth and refuses the source naming both, before any
+`round`, where it names `seed_rule` 2. It carries that generation's recorded
+`input_tokens` as recorded and never recomputed, by which the SPU reads the markers in
+the recorded string (`weaver-spu-Spec` section 4.6). The reader requires none of the six
+there and uses none that it finds. Where the field is elected, input identity judges
+each recorded `top_k` against its depth and refuses the source naming both, before any
 re-feed. **The instruments are perturbation**, each watched to fail under its change: a
 tool round sent with a set that differs from the turn's first generation, a re-feed sent
-with the declaration's defaults in place of the recorded block, an admit that forwards a
-sampling name, and an input identity that passes a recorded `top_k` above the field's
+with the declaration's defaults in place of the recorded block, one sent with an empty
+input list in place of the recorded one, an admit that forwards a sampling name, and an
+input identity that passes a recorded `top_k` above the field's
 depth.
 
 ```graph
@@ -3583,7 +3589,10 @@ enter names entries, it carries a sealed memfd holding their canonical form as i
 `SCM_RIGHTS` descriptor, after the sink and the state channel's end, the laid schema's
 memfd and the act records' following it, and names its digest and count
 (`weaver-admin-harness-contract` section 3).
-**Before `load`**, this crate reads the memfd whole, judges that its seals stand, that its
+**Before `load`**, this crate refuses a `count` above 8192 and a memfd past 67108864
+bytes by its `fstat` before reading it, the bounds of an install in a series
+(`weaver-admin-Spec` section 4.1), which hold every one-frame install's with room. It
+then reads the memfd whole, judges that its seals stand, that its
 bytes digest to the enter's `sha256`, and that they parse as the canonical form with the
 enter's count of entries, each within the write's grammar and bounds
 (`weaver-harness-loop-contract` section 2.2). Under the `Seeding` binding this crate
@@ -3608,7 +3617,10 @@ on the operator's rulings of 2026-12-11 that Install state sends each table as o
 entry: one turnless `state.write` whose value is that table's rows, then its read,
 unchanged in shape. A table that crosses as parts, on the operator's ruling of
 2026-12-14, is one such write and read per part, in the entries' order, and the
-harness tells no part from any other entry. The member lands the rows in that table in the write's own
+harness tells no part from any other entry. An install in a series is the same
+writes and reads, one of each per entry and at most 8192 of them, inside the one
+enter and its bound, and the harness tells no frame from another: it reads one
+canonical form. The member lands the rows in that table in the write's own
 transaction (`weaver-state-Spec` section 4), so a row the table refuses leaves the read
 without the write, which refuses the enter after `load` as any read that answers
 otherwise does.

@@ -1629,6 +1629,11 @@ recorder admits it turnless in that run alone: the harness receives the run's re
 with `TurnlessWrites::Admitted` under the `Seeding` binding's prompt and state forms,
 `TurnlessWrites::Tables` under its tables form, and `TurnlessWrites::Refused` under
 every other (section 5), and the turn rule reads that and nothing in the event. **An
+install in a series authors the same event**, on the operator's approval of
+2026-12-24 (`weaver-admin-Spec` section 4.1): one turnless `state.write` for each of
+at most 8192 entries, each carrying its value whole, with no kind, no member and no
+digest form added for it. What an install of that size asks of the queue and of the
+feed is stated there. **An
 install's writes are marked by where they stand**, with no kind or member of their own:
 a turnless `state.write` stands only in a `Seeding` run, and a loop's always stands in a
 turn beside its `loop.ask`. **A prompt-form or state-form `Seeding` run's `load` carries
@@ -1776,11 +1781,14 @@ admin saw it:
   section 8.4).
 - `inputs`, what the act read that decided it, each by `name`, `sha256` and `bytes` and
   never by value: `stdin` for a frame the verb read on standard input (an
-  `install-loop`'s wire file, an `install-state`'s prompt or state form, a `lay-schema`'s
-  schema file, a `gate-adopt`'s config, a `restore`'s name), `declaration` for
-  `agent.toml` as the inventory read it. Absent where the act read neither. A record
-  older than the operator's approval of 2026-12-17 may name `boundary`, the retired
-  boundary file `roles.toml`. A further name is an amendment of this clause.
+  `install-loop`'s wire file, an `install-state`'s prompt or state form, a
+  `lay-schema`'s schema file, a `gate-adopt`'s config, a `restore`'s name), or for an
+  `install-state`'s series the sha256 of its frames' bytes in their order and their sum,
+  named only where every frame agreed with its line and the frames with the series'
+  first line (`weaver-admin-Spec` section 4.1), `declaration` for `agent.toml` as the
+  inventory read it. Absent where the act read neither. A record older than the
+  operator's approval of 2026-12-17 may name `boundary`, the retired boundary file
+  `roles.toml`. A further name is an amendment of this clause.
 - `answer`, the lifecycle answer's `kind` where the act answered (`loaded`,
   `state_seeded`, ...), or `refused`, the lifecycle refusal's word where it refused,
   exactly one of the two.

@@ -741,3 +741,5 @@ fn a_query_reading_part_is_marked_external() {
 }
 
 mod query;
+
+mod search;
