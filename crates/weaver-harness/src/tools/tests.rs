@@ -13,6 +13,8 @@ fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::RunnerGrant {
         tree_sha256: "ab".repeat(32),
         capture_bytes: 65536,
         clock_max_seconds: seconds,
+        code_bytes: 1_048_576,
+        file_bytes: 8_388_608,
     }
 }
 
@@ -57,13 +59,13 @@ fn a_tool_holds_a_clock_exactly_where_it_is_granted() {
 /// **Each tool's clock, the interim rule** (`weaver-harness-Spec` section 6,
 /// the operator's approval of 2026-12-24): the shell's is 30 s whatever the
 /// runner declares; `run_python`'s is the declared maximum; `write_file`'s is
-/// 30 s, or the declared maximum where that is lower. A maximum no declaration
-/// could carry saturates and never wraps.
+/// 30 s, or the declared maximum where that is lower. The rows span the range
+/// a grant parses with, 1 to 3600 (`weaver-types-Spec` section 2), so no
+/// clock is 0 and none overflows.
 ///
 /// Perturbations: give `run_python` the shell's clock, and its rows fail;
 /// give `write_file` the declared maximum, and its rows past 30 s fail; give
-/// it 30 s always, and its rows under 30 s fail; multiply without saturating,
-/// and the last row panics in a debug build.
+/// it 30 s always, and its rows under 30 s fail.
 #[test]
 fn each_tool_has_its_own_clock() {
     for (seconds, run_python, write_file) in [
@@ -74,7 +76,6 @@ fn each_tool_has_its_own_clock() {
         (31, 31_000, 30_000),
         (240, 240_000, 30_000),
         (3_600, 3_600_000, 30_000),
-        (u64::MAX, u64::MAX, 30_000),
     ] {
         let grant = runner_grant(&["run_python", "write_file"], seconds);
         let granted = GrantedTools::of(true, Some(&grant));
@@ -124,6 +125,162 @@ fn a_schema_states_the_clock_its_calls_are_sent_with() {
     }
 }
 
+/// **A schema states the smaller of the declared bound and what a message
+/// carries** (`weaver-harness-Spec` section 5, the review of 2026-12-24):
+/// `run_python`'s from the grant's code bound and `write_file`'s from its file
+/// bound, each its own and not the other's, on both sides of 60,000 bytes and
+/// at the ends of the declared ranges. The shell's states none.
+///
+/// Perturbations: state 60,000 always, and the rows under it fail; state the
+/// declared bound always, and the rows past it fail; exchange the two bounds,
+/// and the rows that differ fail.
+#[test]
+fn a_schema_states_the_declared_bound_or_the_messages() {
+    for (code, file, stated_code, stated_file) in [
+        (1_024, 4_194_304, 1_024, 60_000),
+        (4_194_304, 1_024, 60_000, 1_024),
+        (2_048, 4_096, 2_048, 4_096),
+        (59_999, 60_001, 59_999, 60_000),
+        (60_001, 60_000, 60_000, 60_000),
+        (1_048_576, 8_388_608, 60_000, 60_000),
+    ] {
+        let mut grant = runner_grant(&["run_python", "write_file"], 240);
+        grant.code_bytes = code;
+        grant.file_bytes = file;
+        let schemas = GrantedTools::of(true, Some(&grant)).schemas();
+        assert!(!schemas[0].contains("at most"), "{}", schemas[0]);
+        let run_python = format!("Keep the code to at most {stated_code} bytes of UTF-8.");
+        assert!(schemas[1].contains(&run_python), "{}", schemas[1]);
+        let write_file = format!("Keep the content to at most {stated_file} bytes of UTF-8.");
+        assert!(schemas[2].contains(&write_file), "{}", schemas[2]);
+    }
+}
+
+/// A call's opening envelope at its longest: the last ordinal and the longest
+/// clock.
+fn opening_bytes(tool: &str, arguments: serde_json::Value) -> usize {
+    serde_json::to_vec(&weaver_types::OrganEnvelope {
+        exchange: weaver_types::ExchangeId {
+            opener: weaver_types::Opener::Harness,
+            ordinal: u64::MAX,
+        },
+        position: weaver_types::Position::Open,
+        payload: weaver_types::Payload::Tool(weaver_types::ToolExecution {
+            name: weaver_types::ToolName(tool.into()),
+            arguments: arguments.to_string(),
+            clock_ms: 3_600_000,
+        }),
+    })
+    .expect("the envelope renders")
+    .len()
+}
+
+/// **What the schemas say of the message is the encoder's** (`weaver-harness-Spec`
+/// section 5, the review of 2026-12-24): 60,000 bytes of text that needs no
+/// escaping crosses in one message beside the longest path, and a tab or a
+/// line end costs 3 bytes there, a double quote or a backslash 4, and any
+/// other printable character its UTF-8 length.
+///
+/// Perturbations: raise `MESSAGE_TEXT_BYTES` to 65,000, and the first
+/// assertion fails; state another cost in the schemas, and the last does.
+#[test]
+fn a_message_carries_what_the_schemas_say() {
+    let bound = weaver_types::MAX_ENVELOPE_BYTES;
+    let text = "x".repeat(usize::try_from(MESSAGE_TEXT_BYTES).unwrap());
+    let path = "p".repeat(PATH_BYTES);
+    let write = serde_json::json!({"path": path, "content": text});
+    assert!(opening_bytes("write_file", write) <= bound);
+    assert!(opening_bytes("run_python", serde_json::json!({"code": text})) <= bound);
+
+    let cost = |text: &str| {
+        opening_bytes("run_python", serde_json::json!({"code": text}))
+            - opening_bytes("run_python", serde_json::json!({"code": ""}))
+    };
+    for (text, bytes) in [
+        ("\t", 3),
+        ("\n", 3),
+        ("\r", 3),
+        ("\"", 4),
+        ("\\", 4),
+        ("'", 1),
+        ("x", 1),
+        ("\u{e9}", 2),
+        ("\u{4e2d}", 3),
+    ] {
+        assert_eq!(cost(text), bytes, "{text:?}");
+    }
+    let grant = runner_grant(&["run_python", "write_file"], 240);
+    for schema in GrantedTools::of(false, Some(&grant)).schemas() {
+        assert!(
+            schema.contains(
+                "a tab or a line end counts as 3 bytes and a double quote or a backslash as 4"
+            ),
+            "{schema}"
+        );
+    }
+}
+
+/// **`write_file`'s schema names the runner's own limits on a path**
+/// (`weaver-harness-Spec` section 5, the review of 2026-12-24): no crate links
+/// the runner, so its three constants are read from its source, and the
+/// schema's sentence carries each.
+///
+/// Perturbations: change any of this crate's three numbers, or any of the
+/// runner's, and the sentence or the comparison fails.
+#[test]
+fn the_write_schema_names_the_runners_path_limits() {
+    const RUNNER: &str = include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../weaver-runner/src/lines.rs"
+    ));
+    let runners = |name: &str| -> usize {
+        let declared = format!("pub const {name}: usize = ");
+        let mut values = RUNNER
+            .lines()
+            .filter_map(|line| line.strip_prefix(declared.as_str()));
+        let value = values
+            .next()
+            .unwrap_or_else(|| panic!("the runner declares {name}"));
+        assert!(values.next().is_none(), "{name} is declared once");
+        value
+            .trim_end_matches(';')
+            .replace('_', "")
+            .parse()
+            .unwrap()
+    };
+    let (bytes, names, name_bytes) = (
+        runners("PATH_MAX_BYTES"),
+        runners("PATH_MAX_COMPONENTS"),
+        runners("COMPONENT_MAX_BYTES"),
+    );
+    let grant = runner_grant(&["write_file"], 240);
+    let schema = &GrantedTools::of(false, Some(&grant)).schemas()[0];
+    let sentence = format!(
+        "at most {bytes} bytes: 1 to {names} names joined by /, each of 1 to {name_bytes} ASCII \
+         letters, digits, '.', '_' and '-', and none of them '.' or '..'."
+    );
+    assert!(schema.contains(&sentence), "{schema}");
+}
+
+/// **A schema names no tool but its own** (`weaver-harness-Spec` section 5,
+/// the review of 2026-12-24): the other runner tool may not be elected, and a
+/// model told of it would call it and be refused.
+///
+/// Perturbation: name `write_file` in `run_python`'s text, or the reverse, and
+/// its row fails.
+#[test]
+fn a_schema_names_no_other_tool() {
+    let grant = runner_grant(&["run_python", "write_file"], 240);
+    for schema in GrantedTools::of(true, Some(&grant)).schemas() {
+        let value: serde_json::Value = serde_json::from_str(&schema).expect("JSON");
+        for other in ["run_python", "write_file"] {
+            if value["name"] != other {
+                assert!(!schema.contains(other), "{other}: {schema}");
+            }
+        }
+    }
+}
+
 /// **The runner's schemas say what a call must fit** (`weaver-harness-Spec`
 /// section 5): each names the one message's bound, the floor's
 /// `MAX_ENVELOPE_BYTES`, and the shell's text, which predates the rule, is
@@ -163,7 +320,6 @@ fn the_schemas_say_what_the_tools_take() {
     for schema in &schemas[1..] {
         let description = schema["description"].as_str().expect("a description");
         assert!(description.contains(&bound), "{description}");
-        assert!(description.contains("about 60 KB"), "{description}");
     }
     let run_python = schemas[1]["description"].as_str().unwrap();
     for fact in ["CPython 3.10", "sys.path", "no network", "stdout_dropped"] {

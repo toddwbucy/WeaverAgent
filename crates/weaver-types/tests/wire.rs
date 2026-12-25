@@ -1092,6 +1092,8 @@ fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
         tree_sha256: "a".repeat(64),
         capture_bytes: 1_048_576,
         clock_max_seconds: 240,
+        code_bytes: 1_048_576,
+        file_bytes: 8_388_608,
     };
     let mut payload = sample_enter_payload();
     let json = serde_json::to_string(&payload).expect("serializes");
@@ -1104,6 +1106,8 @@ fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
     assert!(json.contains("\"tree-sha256\""), "{json}");
     assert!(json.contains("\"capture-bytes\""), "{json}");
     assert!(json.contains("\"clock-max-seconds\":240"), "{json}");
+    assert!(json.contains("\"code-bytes\":1048576"), "{json}");
+    assert!(json.contains("\"file-bytes\":8388608"), "{json}");
     assert!(
         json.contains("\"tools\":[\"run_python\",\"write_file\"]"),
         "{json}"
@@ -1159,6 +1163,8 @@ fn whole_runner_grant() -> serde_json::Value {
         "tree-sha256": "a",
         "capture-bytes": 65536,
         "clock-max-seconds": 240,
+        "code-bytes": 1_048_576,
+        "file-bytes": 8_388_608,
     })
 }
 
@@ -1188,6 +1194,82 @@ fn a_runner_grant_without_a_member_refuses() {
     }
 }
 
+/// **Every number of the grant is judged at the parse** (`weaver-types-Spec`
+/// section 2, the review of 2026-12-24): each bound parses at both ends of
+/// its declared range and refuses one past either end and at `u64::MAX`,
+/// naming its key, and `uid` refuses 0. The ranges here are the Spec's,
+/// written out, so a slip in the floor's table is caught. The enter and the
+/// raise refuse with the grant they carry, so the harness and the gate alike
+/// never read one.
+///
+/// Perturbations: drop `deserialize_with` from a member, and its refused
+/// rows parse; judge one member by another's key, and its rows disagree;
+/// exclude either end of the range, and that end's row refuses.
+#[test]
+fn a_runner_grant_with_a_number_outside_its_range_refuses() {
+    let parse = |member: &str, value: u64| {
+        let mut grant = whole_runner_grant();
+        grant[member] = value.into();
+        serde_json::from_value::<weaver_types::RunnerGrant>(grant)
+    };
+    for (member, low, high) in [
+        ("clock-max-seconds", 1, 3_600),
+        ("capture-bytes", 65_536, 16_777_216),
+        ("code-bytes", 1_024, 4_194_304),
+        ("file-bytes", 1_024, 12_582_912),
+    ] {
+        for within in [low, high] {
+            let grant = parse(member, within).expect("an end of the range parses");
+            let back = serde_json::to_value(&grant).expect("serializes");
+            assert_eq!(back[member], within, "{member}");
+        }
+        for outside in [0, low - 1, high + 1, u64::MAX] {
+            let refused = parse(member, outside).expect_err("a number out of range refuses");
+            let named = format!("{member} {outside}, outside {low} to {high}");
+            assert!(refused.to_string().contains(&named), "{refused}");
+        }
+    }
+    let refused = parse("uid", 0).expect_err("root's uid refuses");
+    assert!(refused.to_string().contains("uid 0"), "{refused}");
+    assert!(parse("uid", 1).is_ok());
+
+    // The two frames that carry a grant refuse with it.
+    let mut grant: weaver_types::RunnerGrant =
+        serde_json::from_value(whole_runner_grant()).expect("the whole grant parses");
+    let frames = |grant: &weaver_types::RunnerGrant| {
+        let mut payload = sample_enter_payload();
+        let weaver_types::EnterBinding::Serving { runner, .. } = &mut payload.binding else {
+            panic!("the sample is serving");
+        };
+        *runner = Some(grant.clone());
+        let raise = weaver_types::LifecycleDirective::Raise {
+            instruction: weaver_types::GateInstruction {
+                access_rule: weaver_types::AccessRule {
+                    allowed_uids: Default::default(),
+                    allowed_gids: Default::default(),
+                    denied_uids: Default::default(),
+                },
+            },
+            socket: "/run/gate.sock".into(),
+            shell: None,
+            runner: Some(grant.clone()),
+        };
+        [
+            serde_json::from_str::<weaver_types::EnterPayload>(
+                &serde_json::to_string(&payload).expect("serializes"),
+            )
+            .is_ok(),
+            serde_json::from_str::<weaver_types::LifecycleDirective>(
+                &serde_json::to_string(&raise).expect("serializes"),
+            )
+            .is_ok(),
+        ]
+    };
+    assert_eq!(frames(&grant), [true, true]);
+    grant.clock_max_seconds = 3_601;
+    assert_eq!(frames(&grant), [false, false]);
+}
+
 /// **The grant's `tools` is one or two of the runner's tools, each once**
 /// (the operator's approval of 2026-12-21), and `grants` names what
 /// it holds. Perturbation: drop the duplicate check, and `[run_python,
@@ -1205,6 +1287,8 @@ fn the_runner_grant_names_its_tools_in_shape() {
         tree_sha256: "a".repeat(64),
         capture_bytes: 1_048_576,
         clock_max_seconds: 240,
+        code_bytes: 1_048_576,
+        file_bytes: 8_388_608,
     };
     let (run, write) = (weaver_types::RUN_PYTHON_TOOL, weaver_types::WRITE_FILE_TOOL);
     for names in [&[run][..], &[write], &[run, write], &[write, run]] {

@@ -697,13 +697,13 @@ fn the_kernel_structures_are_laid_as_the_headers() {
 
 /// **The grant carries what the inventory judged** (`weaver-types-Spec`
 /// section 2): the tools, the socket in the run directory's `runner/`, the
-/// account's uid, the interpreter, the digest, and the capture bound and the
-/// clock maximum of the resolved bounds, each from its own key, and it stands
-/// in the shape the gate's raise requires.
+/// account's uid, the interpreter, the digest, and the capture bound, the
+/// clock maximum, the code bound and the file bound of the resolved bounds,
+/// each from its own key, and it stands in the shape the gate's raise
+/// requires.
 ///
 /// Perturbations: name the socket beside the folder, and the socket
-/// assertion fails; fill the clock maximum from the capture bound, or the
-/// reverse, and its assertion fails.
+/// assertion fails; fill any bound from another's, and its assertion fails.
 #[test]
 fn the_grant_carries_what_was_judged() {
     let root = scratch("grant");
@@ -718,6 +718,8 @@ fn the_grant_carries_what_was_judged() {
     let mut bounds = weaver_types::RunnerBounds::resolve(None);
     bounds.capture_bytes = 1 << 20;
     bounds.clock_max_seconds = 77;
+    bounds.code_bytes = 2_048;
+    bounds.file_bytes = 4_096;
     let grant = grant(
         names(&["run_python"]),
         Path::new("/nonexistent/run/weaver.run/a"),
@@ -734,6 +736,8 @@ fn the_grant_carries_what_was_judged() {
     assert_eq!(grant.tree_sha256, "ab".repeat(32));
     assert_eq!(grant.capture_bytes, 1 << 20);
     assert_eq!(grant.clock_max_seconds, 77);
+    assert_eq!(grant.code_bytes, 2_048);
+    assert_eq!(grant.file_bytes, 4_096);
     assert!(grant.tools_in_shape() && grant.grants("run_python") && !grant.grants("write_file"));
 }
 

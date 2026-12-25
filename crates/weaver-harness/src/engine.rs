@@ -179,7 +179,8 @@ impl GatePort<'_> {
             return Err(format!(
                 "{} is not a tool this agent's declaration elects (it elects {elected}) - \
                  nothing ran",
-                call.name
+                // The model's own text, quoted within the echo bound.
+                weaver_types::echoed(&call.name)
             ));
         };
         let opening = weaver_types::OrganEnvelope {

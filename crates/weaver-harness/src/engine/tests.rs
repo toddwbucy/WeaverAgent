@@ -1515,6 +1515,24 @@ fn an_unelected_name_closes_refused_in_the_harness() {
     judged.refused_in_the_harness(&["bash is not a tool", "(it elects sh)"]);
 }
 
+/// **A long name is quoted within the echo bound** (`weaver-harness-Spec`
+/// section 6, the review of 2026-12-24): the name is the model's own text, so
+/// the refusal quotes its first 256 octets, cut on a character boundary and
+/// marked as cut, on the record and in the tool-result turn, and still names
+/// what is elected.
+///
+/// Perturbation: quote the name whole, and neither the marker nor the length
+/// reads.
+#[test]
+fn a_long_unelected_name_is_quoted_within_the_echo_bound() {
+    // One letter, then two-byte characters, so octet 256 falls inside one.
+    let name = format!("x{}", "\u{e9}".repeat(10_000));
+    let judged = a_judged_call(crate::tools::GrantedTools::of(true, None), &name, "{}");
+    judged.refused_in_the_harness(&["[cut at 255 of 20001 octets]", "(it elects sh)"]);
+    assert!(judged.result.len() < 512, "{}", judged.result.len());
+    assert!(!judged.completed.contains(&name));
+}
+
 /// A runner's grant naming `tools`, its clock maximum `seconds`.
 fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::RunnerGrant {
     weaver_types::RunnerGrant {
@@ -1528,6 +1546,8 @@ fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::RunnerGrant {
         tree_sha256: "ab".repeat(32),
         capture_bytes: 65536,
         clock_max_seconds: seconds,
+        code_bytes: 1_048_576,
+        file_bytes: 8_388_608,
     }
 }
 

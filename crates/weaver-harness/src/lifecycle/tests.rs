@@ -7659,6 +7659,8 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
         tree_sha256: "a".repeat(64),
         capture_bytes: 1_048_576,
         clock_max_seconds: 240,
+        code_bytes: 1_048_576,
+        file_bytes: 8_388_608,
     };
     let socket = PathBuf::from("/run/weaver.run/a/gate.sock");
     for (shell, runner, elected) in [
@@ -11263,6 +11265,8 @@ fn runner_grant() -> weaver_types::RunnerGrant {
         tree_sha256: "ab".repeat(32),
         capture_bytes: 65536,
         clock_max_seconds: 240,
+        code_bytes: 1_048_576,
+        file_bytes: 8_388_608,
     }
 }
 

@@ -688,9 +688,10 @@ struct GateChannel {
 /// `weaver-harness-Spec` sections 1 and 5): a serving binding raises with
 /// its instruction, this crate's socket, and the shell's and the runner's
 /// grants carried unaltered from the enter, and what the run keeps is the
-/// tools the two elect, each with its clock: the shell by its grant's
-/// presence, and the runner's by its grant's `tools` and `clock_max_seconds`,
-/// the two members this crate reads. A diagnostic binding raises no gate, and
+/// tools the two elect, each with its clock and its bound: the shell by its
+/// grant's presence, and the runner's by its grant's `tools`,
+/// `clock_max_seconds`, `code_bytes` and `file_bytes`, the four members this
+/// crate reads. A diagnostic binding raises no gate, and
 /// neither does a `Seeding` one. The one place the enter builds either, so a
 /// test of it is a test of the carry.
 fn gate_raise(
@@ -717,7 +718,8 @@ fn gate_raise(
                 shell: shell.clone(),
                 // The runner's grant, carried unaltered the same way
                 // (`weaver-types-Spec` section 2): this crate reads its
-                // `tools` and its clock maximum below, and nothing else.
+                // `tools`, its clock maximum and its code and file bounds
+                // below, and nothing else.
                 runner: runner.clone(),
             },
             crate::tools::GrantedTools::of(shell.is_some(), runner.as_ref()),

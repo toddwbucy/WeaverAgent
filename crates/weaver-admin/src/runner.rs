@@ -635,8 +635,8 @@ pub fn judge_folder(
 /// **The grant** (`weaver-types-Spec` section 2): the tools `tool-set`
 /// elects, the socket in the run directory's `runner/`, the account's uid,
 /// the canonical interpreter, the manifest's digest, and the declaration's
-/// capture bound and clock maximum as resolved, the two bounds another party
-/// reads: the gate the first, the harness the second.
+/// capture bound, clock maximum, code bound and file bound as resolved, the
+/// four bounds another party reads: the gate the first, the harness the rest.
 pub fn grant(
     tools: Vec<ToolName>,
     run_directory: &Path,
@@ -651,6 +651,8 @@ pub fn grant(
         tree_sha256: judged.tree_sha256.clone(),
         capture_bytes: bounds.capture_bytes,
         clock_max_seconds: bounds.clock_max_seconds,
+        code_bytes: bounds.code_bytes,
+        file_bytes: bounds.file_bytes,
     }
 }
 

@@ -6336,9 +6336,9 @@ fn fixture_accounts(name: &str) -> (Option<runner::Found>, Option<u32>) {
 /// the runner as judged.
 ///
 /// Perturbations: leave the grant off the serving binding, and the binding's
-/// assertion fails; fill either bound from `RunnerBounds::resolve(None)`, and
-/// the grant carries the default, 240 or 1048576, where 77 or 131072 is
-/// declared.
+/// assertion fails; fill any of the four bounds from
+/// `RunnerBounds::resolve(None)`, and the grant carries that key's default
+/// where another value is declared.
 #[test]
 fn a_serving_inventory_carries_the_runners_grant() {
     use sha2::Digest;
@@ -6346,6 +6346,8 @@ fn a_serving_inventory_carries_the_runners_grant() {
     fixture.inventory.config.runner = Some(weaver_types::RunnerBounds {
         clock_max_seconds: Some(77),
         capture_bytes: Some(131_072),
+        code_bytes: Some(2_048),
+        file_bytes: Some(4_096),
         ..Default::default()
     });
     grant_runner(
@@ -6372,6 +6374,8 @@ fn a_serving_inventory_carries_the_runners_grant() {
             .collect(),
         capture_bytes: 131_072,
         clock_max_seconds: 77,
+        code_bytes: 2_048,
+        file_bytes: 4_096,
     };
     match &fixture.inventory.binding {
         weaver_types::EnterBinding::Serving { runner, .. } => {

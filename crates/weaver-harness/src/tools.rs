@@ -58,7 +58,33 @@ pub(crate) const SHELL_TOOL: &str = weaver_types::SHELL_TOOL;
 pub(crate) const RUN_PYTHON_TOOL: &str = weaver_types::RUN_PYTHON_TOOL;
 pub(crate) const WRITE_FILE_TOOL: &str = weaver_types::WRITE_FILE_TOOL;
 
-/// **The tools a run's enter granted, each with its clock**
+/// **The most code or content a runner's schema asks for, whatever larger
+/// bound is declared**, in bytes (`weaver-harness-Spec` section 5): what one
+/// message of `MAX_ENVELOPE_BYTES` carries of text that needs no escaping,
+/// beside its envelope, the longest path and some spacing in the arguments.
+/// Escaped text costs more, which the schemas say.
+const MESSAGE_TEXT_BYTES: u64 = 60_000;
+
+/// **The limits on `write_file`'s path** (`weaver-gate-runner-contract`
+/// section 2.2): the most names, the most bytes of one, and the most bytes in
+/// all. The runner enforces its own constants and no crate links it, so a test
+/// reads them from its source and holds these to them.
+const PATH_NAMES: usize = 16;
+const PATH_NAME_BYTES: usize = 255;
+const PATH_BYTES: usize = 1_024;
+
+/// What a granted tool's calls are held to, as the harness states it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Terms {
+    /// The clock its calls are sent with, in milliseconds.
+    clock_ms: u64,
+    /// The most code or content its schema asks for, in bytes: the declared
+    /// bound, or [`MESSAGE_TEXT_BYTES`] where that is lower. The shell
+    /// declares no bound, and its schema states none.
+    text_bytes: u64,
+}
+
+/// **The tools a run's enter granted, each with its clock and its bound**
 /// (`weaver-harness-Spec` sections 5 and 6, the operator's approval of
 /// 2026-12-24): the one value a call's election, the clock it is sent with
 /// and the schema the model is offered are all read from, so no two of them
@@ -74,9 +100,9 @@ pub(crate) const WRITE_FILE_TOOL: &str = weaver_types::WRITE_FILE_TOOL;
 /// and its cancel never sent (`weaver-gate-runner-contract` section 5).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct GrantedTools {
-    shell: Option<u64>,
-    run_python: Option<u64>,
-    write_file: Option<u64>,
+    shell: Option<Terms>,
+    run_python: Option<Terms>,
+    write_file: Option<Terms>,
 }
 
 impl GrantedTools {
@@ -84,21 +110,28 @@ impl GrantedTools {
     /// present, and each runner tool the runner's grant names in `tools`.
     pub(crate) fn of(shell: bool, runner: Option<&weaver_types::RunnerGrant>) -> GrantedTools {
         let shell_clock = crate::engine::TOOL_CALL_CLOCK_MS;
-        let maximum = |tool: &str| {
-            runner
-                .filter(|grant| grant.grants(tool))
-                .map(|grant| grant.clock_max_seconds.saturating_mul(1000))
-        };
+        let granted = |tool: &str| runner.filter(|grant| grant.grants(tool));
+        // At most 3600 s, the grant's parse having judged it.
+        let maximum = |grant: &weaver_types::RunnerGrant| grant.clock_max_seconds * 1000;
         GrantedTools {
-            shell: shell.then_some(shell_clock),
-            run_python: maximum(RUN_PYTHON_TOOL),
-            write_file: maximum(WRITE_FILE_TOOL).map(|maximum| maximum.min(shell_clock)),
+            shell: shell.then_some(Terms {
+                clock_ms: shell_clock,
+                text_bytes: MESSAGE_TEXT_BYTES,
+            }),
+            run_python: granted(RUN_PYTHON_TOOL).map(|grant| Terms {
+                clock_ms: maximum(grant),
+                text_bytes: grant.code_bytes.min(MESSAGE_TEXT_BYTES),
+            }),
+            write_file: granted(WRITE_FILE_TOOL).map(|grant| Terms {
+                clock_ms: maximum(grant).min(shell_clock),
+                text_bytes: grant.file_bytes.min(MESSAGE_TEXT_BYTES),
+            }),
         }
     }
 
-    /// The registered tools in their one order, each with its clock where
+    /// The registered tools in their one order, each with its terms where
     /// the enter granted it.
-    fn each(&self) -> [(&'static str, Option<u64>); 3] {
+    fn each(&self) -> [(&'static str, Option<Terms>); 3] {
         [
             (SHELL_TOOL, self.shell),
             (RUN_PYTHON_TOOL, self.run_python),
@@ -113,7 +146,8 @@ impl GrantedTools {
         self.each()
             .into_iter()
             .find(|(tool, _)| *tool == name)
-            .and_then(|(_, clock)| clock)
+            .and_then(|(_, terms)| terms)
+            .map(|terms| terms.clock_ms)
     }
 
     /// The granted tools' names, for the refusal that tells the model what it
@@ -121,27 +155,37 @@ impl GrantedTools {
     pub(crate) fn elected(&self) -> Vec<&'static str> {
         self.each()
             .into_iter()
-            .filter_map(|(tool, clock)| clock.map(|_| tool))
+            .filter_map(|(tool, terms)| terms.map(|_| tool))
             .collect()
     }
 
     /// **One schema per granted tool, this crate's own text**
     /// (`weaver-harness-Spec` section 5), each stating the clock its calls
-    /// are sent with, in the registered tools' order. Rendered from the
-    /// clocks alone, so the same grants render the same bytes.
+    /// are sent with and, for the runner's two, the most text a call may carry,
+    /// in the registered tools' order. Rendered from the terms alone, so the
+    /// same grants render the same bytes.
     pub(crate) fn schemas(&self) -> Vec<String> {
         self.each()
             .into_iter()
-            .filter_map(|(tool, clock)| clock.map(|clock_ms| schema(tool, clock_ms / 1000)))
+            .filter_map(|(tool, terms)| terms.map(|terms| schema(tool, terms)))
             .collect()
     }
 }
 
-/// The schema of one registered tool whose calls are killed after `seconds`.
-fn schema(tool: &'static str, seconds: u64) -> String {
+/// The schema of one registered tool on its terms. It names no other tool,
+/// which the run may not elect.
+fn schema(tool: &'static str, terms: Terms) -> String {
+    let seconds = terms.clock_ms / 1000;
+    let text_bytes = terms.text_bytes;
     let string =
         |description: &str| serde_json::json!({"type": "string", "description": description});
-    let message = weaver_types::MAX_ENVELOPE_BYTES;
+    // What one message costs, true of the text as escaped twice
+    // (`weaver-harness-gate-contract` section 2).
+    let message = format!(
+        "must also fit one message of {} bytes, where a tab or a line end counts as 3 bytes and \
+         a double quote or a backslash as 4",
+        weaver_types::MAX_ENVELOPE_BYTES
+    );
     let (description, properties, required) = match tool {
         // A POSIX `sh` command line, busybox's ash, over the build's listed
         // commands, run in the agent's home (#29).
@@ -160,16 +204,15 @@ fn schema(tool: &'static str, seconds: u64) -> String {
         RUN_PYTHON_TOOL => (
             format!(
                 "Run one Python program with CPython 3.10 and the libraries pinned for this \
-                 agent. The answer is a JSON object: the exit status, standard output and \
-                 standard error, and stdout_dropped and stderr_dropped, which count the bytes \
-                 cut from output past the capture bound. The program starts in a working \
-                 folder that keeps its files between calls and is where write_file writes. \
-                 That folder is not on sys.path: add it before importing a module from it. \
-                 There is no network, and no program but the Python interpreter can be \
-                 started. The call is killed after {seconds} seconds. The whole call must fit \
-                 one message of {message} bytes: keep the code under about 60 KB, and less \
-                 where it holds many quotes, backslashes or line ends, which cost up to four \
-                 bytes each."
+                 agent. The answer is a JSON object: the exit status, or the signal that \
+                 ended the program, standard output and standard error, and stdout_dropped \
+                 and stderr_dropped, which count the bytes of each left out of a long \
+                 answer. The program starts in the working folder, which keeps its files \
+                 between calls. That folder is not on sys.path: add it before importing a \
+                 module from it. There is no network, and no program but the Python \
+                 interpreter can be started. The call is killed after {seconds} seconds. \
+                 Keep the code to at most {text_bytes} bytes of UTF-8. The whole call \
+                 {message}."
             ),
             serde_json::json!({"code": string("The program's source text")}),
             serde_json::json!(["code"]),
@@ -178,14 +221,14 @@ fn schema(tool: &'static str, seconds: u64) -> String {
         // `weaver-gate-Spec` section 8.2).
         _ => (
             format!(
-                "Write one UTF-8 text file in the working folder run_python starts in, \
-                 replacing the whole file. The path is relative to that folder: 1 to 16 names \
-                 joined by /, each of ASCII letters, digits, '.', '_' and '-', and none of \
-                 them '.' or '..'. The answer is a JSON object naming the path, its byte \
-                 count and its sha256. The call is killed after {seconds} seconds. The whole \
-                 call must fit one message of {message} bytes: keep the content under about \
-                 60 KB, and less where it holds many quotes, backslashes or line ends, which \
-                 cost up to four bytes each."
+                "Write one UTF-8 text file in the working folder, where this agent's Python \
+                 programs start, replacing the whole file. The path is relative to that \
+                 folder and at most {PATH_BYTES} bytes: 1 to {PATH_NAMES} names joined by /, \
+                 each of 1 to {PATH_NAME_BYTES} ASCII letters, digits, '.', '_' and '-', and \
+                 none of them '.' or '..'. The answer is a JSON object naming the path, its \
+                 byte count and its sha256. The call is killed after {seconds} seconds. Keep \
+                 the content to at most {text_bytes} bytes of UTF-8. The whole call, path \
+                 and content together, {message}."
             ),
             serde_json::json!({
                 "path": string("The file's path, relative to the working folder"),
