@@ -659,12 +659,12 @@ fn a_call_inside_an_unclosed_call_does_not_run() {
 /// the outer value and the recovery refuses the whole. Where it has none, the
 /// `write_file` recovers with the shown call as its content, and the turn
 /// renders back as the model wrote it, two values that hold one marker each
-/// included.
+/// included. Those markers are plain text to the tokenizer in the rebuilt turn.
 ///
 /// Perturbation: end the open call at the second opening marker, or the span at
 /// the first closing one, and the first fragment is cut. Refuse a value that
 /// holds a call marker in `carries_value`, and the recovered call does not
-/// render.
+/// render. Push a value as the renderer's own, and its span is gone.
 #[test]
 fn a_call_shown_inside_a_value_does_not_run() {
     let file = |content: &str| written("write_file", &[("path", "f.md"), ("content", content)]);
@@ -700,14 +700,25 @@ fn a_call_shown_inside_a_value_does_not_run() {
             role: Role::Assistant,
             content: blocks_of(&parsed),
         };
+        let rendered = renderer().render_delta(&turn).unwrap();
         assert_eq!(
-            render_delta(&turn).unwrap(),
+            rendered.text(),
             render_template(
                 TEMPLATE,
                 "assistant",
                 &format!("{THINK_OPEN}{THINK_CLOSE}{emission}")
             )
         );
+        // Every marker in a value is plain text to the tokenizer.
+        for value in arguments.as_object().unwrap().values() {
+            assert!(
+                rendered
+                    .outside_spans()
+                    .iter()
+                    .any(|span| &rendered.text()[span.clone()] == value.as_str().unwrap()),
+                "{value}"
+            );
+        }
     }
 }
 
