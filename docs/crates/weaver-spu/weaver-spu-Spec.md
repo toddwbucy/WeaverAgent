@@ -2452,15 +2452,17 @@ without it.
 | qwen2 | `<tool_call>` | `</tool_call>` | Recovers where the inner one is the text of a JSON string, which the argument then holds. Any other is no JSON and is `unparsed` |
 | llama | `<\|python_tag\|>` | `<\|eom_id\|>` | As qwen2. The closing marker is a stop, so a live generation ends at the first one drawn, and a call that holds another is then `unclosed` |
 | granite | `<tool_call>` | `</tool_call>` | `unparsed` where the inner one has a parameter, and recovers where it has none, per section 5.1 |
-| gemma4 | `<\|tool_call>` | `<tool_call\|>` | Recovers, the arguments being the text from the first brace as written |
-| gpt-oss | `<\|call\|>` | `<\|end\|>` | Recovers, the arguments being the text after the first message marker as written. The closing marker is a stop, as llama's is. It also ends a message, and inside a call the scan counts it whatever it ended. The channel marker is no call marker |
+| gemma4 | `<\|tool_call>` | `<tool_call\|>` | Recovers where the arguments end at a brace, and they are the text from the first brace as written. `unparsed` otherwise |
+| gpt-oss | `<\|call\|>` | `<\|end\|>` | Recovers where the text after the first message marker, which is the arguments, is one JSON value. `unparsed` otherwise. The closing marker is a stop, as llama's is. It also ends a message, and inside a call the scan counts it whatever it ended. The channel marker is no call marker |
 | mistral3 | `[TOOL_CALLS]` | Nothing | There is no depth. The first opening marker takes the rest of the emission, and a later one is text inside that call |
 | phi | Nothing | Nothing | It has no call form, and every emission is text |
 
 **A recovery takes nothing of its own call from an inner one.** The name, and the marker
 that begins the arguments, stand before the first inner opening marker, or the recovery
-refuses the span. gemma4 and gpt-oss search for both and so check this. qwen2, llama and
-granite read their span from its start and cannot pass over an inner marker to a name.
+refuses the span. gemma4 and gpt-oss search for both and so check this. They also refuse
+a span whose arguments are not whole around the inner call, as the table states, because
+a call that lost its closing marker can share a span with the call after it. qwen2,
+llama and granite read their whole span by its form and need no such check.
 
 **The fragment has no bound of its own, and it is bounded by the emission.** One span
 never overlaps another, so an emission's fragments together are never longer than the
@@ -2471,8 +2473,11 @@ start of an emission always cost that much, so the longest answer is what it was
 passes over the emission once for each marker, whatever the number of openings.
 
 **A call outside any other call is read wherever it stands, and a call that is read
-runs.** The scan reads markers and not the text around them. Two texts that ask for
-nothing are therefore still calls:
+runs.** The scan reads markers and not the text around them. **So a marker alone in a
+value counts, and an opening one costs its own call and every call after it**, in every
+family: a whole call that searches a file for the marker's text stays open to the end of
+the emission. That call did not recover before this ruling either, and the calls after
+it did. Two texts that ask for nothing are still calls:
 
 - a call quoted in the answer, in prose or in a code block, even where the answer says
   that it will not make it;
@@ -2484,7 +2489,7 @@ where the enter grants its tool, per `weaver-harness-Spec` section 6. **What bou
 a call is the tools the agent elects and each tool's own containment, never the parse.**
 A rule that a call followed by text does not run is held for Granite alone until a first
 live run shows what it writes after a call. The scan reads a marker by its spelling, and
-keying it on the marker's token identifier is not built. A test pins both limits.
+keying it on the marker's token identifier is not built. Tests pin these limits.
 
 **The family renders an `UnrecoveredCall` block back as written**, the fragment's bytes
 unchanged and no marker added or dropped, so a context the harness rebuilds from the
@@ -4318,8 +4323,9 @@ than a code fact.
 - A closed call that holds another goes whole to its family's recovery (section 5), each
   family answering as its row states, confirmed by watching the span end at the first
   closing marker. An outer call with no name of its own refuses where the inner one has
-  one, confirmed by watching gemma4 and gpt-oss answer the inner name when the search
-  runs over the whole span.
+  one, and a second call that shares a span with the first is not taken into its
+  arguments, confirmed by watching gemma4 and gpt-oss answer the inner name when the
+  search runs over the whole span, and the first call when the arguments go unchecked.
 - The stop closes one level (section 5): a llama call and a gpt-oss call that hold
   another and end at their closing stop are `unclosed`, confirmed by watching the span
   go to the recovery when the stop closes every level.
@@ -4332,7 +4338,9 @@ than a code fact.
   inside a code block of the answer, and a call shown in a value after a closing marker
   alone, each recovered. Confirmed by watching the quoted one go when the scan reads a
   call after a code fence as text, and the shown one go when a closing marker does not
-  end a span.
+  end a span. An opening marker alone in a value leaves its call and the next one
+  `unclosed`, confirmed by watching the next one recover when an opening marker ends the
+  open call.
 - The registry substitutes nothing: an artifact whose header names an architecture this
   binary does not carry refuses at admit naming that architecture, confirmed by watching
   the admit proceed on a carried architecture's module when the table gains a
