@@ -407,6 +407,9 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "stop at the disk question is not read@@$F@@        if [ \"\$REPLY\" = stop ]; then@@        if false; then@@W4: stop at the disk question ends the walk where no disk fits"
  "a command without privilege reads the console@@$F@@as() { as_fed \"\$@\" </dev/null; }@@as() { as_fed \"\$@\"; }@@W7: a command without privilege kept the terminal or read it"
  "a command without privilege shares root's session@@$F@@exec setsid --wait setpriv --reuid=@@exec setpriv --reuid=@@W7: a command without privilege kept the terminal or read it"
+ "a second run's transcripts show the day of the run@@tests/test-walk.sh@@ \"\$S/w/sr/root/var/lib/weaver-setup/made\"
+@@
+@@transcripts show the day of the run"
  "the transcripts' comparison reads every pair as the same@@tests/test-walk.sh@@same_transcripts() { diff -r -- \"\$1\" \"\$2\" >\"\$3\" 2>&1; }@@same_transcripts() { : >\"\$3\"; }@@the transcripts' comparison reads a changed transcript as the same"
  "the anchor check refuses no row@@tests/perturb-walk.sh@@        print(\"STALE@@        bad -= 1; print(\"FINE@@perturb-walk.sh: a row standing twice"
 
@@ -568,20 +571,18 @@ finish@@the steps' order"
  "create-agent.sh's control bytes reach the console@@$F@@| LC_ALL=C tr -c '\\n -~' '?' | sed 's/^/  /'; }@@| sed 's/^/  /'; }@@The agent: a long output is shown in its last lines"
  "an agent create-agent.sh left early is not said so@@$F@@        [ \"\$outcome\" = made ] || say \"The agent \$agent stands, and create-agent.sh stopped before its last steps.@@        true || say \"The agent \$agent stands, and create-agent.sh stopped before its last steps.@@The agent: an agent made before create-agent.sh failed stands"
  "the end says set up after create-agent.sh stopped@@$F@@    if [ \"\$outcome\" = made ]; then say \"The agent \$agent is set up.\"@@    if true; then say \"The agent \$agent is set up.\"@@and is not said to be set up"
- "the link is not started again once the agent stands@@$F@@        admin_service
-        start_link \"\$agent\"
-        rec_set@@        admin_service
-        rec_set@@The agent: the step's order"
- "the weaver-admin service is not looked at before the link starts again@@$F@@        admin_service
-        start_link \"\$agent\"
-        rec_set@@        start_link \"\$agent\"
-        rec_set@@The agent: the weaver-admin service is looked at before the link starts again"
- "validate is asked before the link starts again@@$F@@    if [ \"\$(rec_get \"\$STATE/making\" link)\" != admitted ]; then@@    show_validate \"\$agent\"
-    if [ \"\$(rec_get \"\$STATE/making\" link)\" != admitted ]; then@@The agent: the step's order"
- "the link's admission is not recorded@@$F@@        rec_set \"\$STATE/making\" link admitted || rec_fail
-@@@@The agent: the record after validate refused"
- "a rerun starts the link again though admitted@@$F@@    if [ \"\$(rec_get \"\$STATE/making\" link)\" != admitted ]; then@@    if true; then@@The agent: the rerun at validate"
- "a rerun asks Weaver Web again though the agent was made@@$F@@    case \$outcome in made | stopped) stands \"\$root\" || outcome= ;; *) outcome= ;; esac@@    outcome=@@The agent: a rerun after the agent was made goes on at the link"
+ "the link is started again once the agent stands@@$F@@    link_left
+    show_validate@@    start_link \"\$agent\"
+    link_left
+    show_validate@@The agent: the step's order"
+ "the weaver-admin service is not looked at once create-agent.sh has ended@@$F@@ has looked at it already, before this step.
+        admin_service
+@@ has looked at it already, before this step.
+@@The agent: the weaver-admin service is looked at once create-agent.sh has ended"
+ "a rerun is not told of the link and the grants@@$F@@    link_left
+    show_validate@@    [ -z \"\${CREATED:-}\" ] || link_left
+    show_validate@@The agent: a rerun after the agent was made goes on at validate"
+ "a rerun asks Weaver Web again though the agent was made@@$F@@    case \$outcome in made | stopped) stands \"\$root\" || outcome= ;; *) outcome= ;; esac@@    outcome=@@The agent: a rerun after the agent was made goes on at validate"
  "a recorded outcome the disk denies is trusted@@$F@@    case \$outcome in made | stopped) stands \"\$root\" || outcome= ;; *) outcome= ;; esac@@    case \$outcome in made | stopped) ;; *) outcome= ;; esac@@The agent: a recorded outcome the disk denies is not trusted"
  "validate is not asked@@$F@@    show_validate \"\$agent\"
     today=@@    VALIDATED=loop
@@ -652,11 +653,18 @@ finish@@the steps' order"
     agent_files
 @@    local agent=\$1 kind what field
 @@The agent: a weaver-admin that differs stops a run that goes on at validate"
+ "the agent's files are checked as root@@$F@@| checked \"\${reader[@]}\" 2>>@@| /usr/bin/python3 -I \"\$HERE/read-lines.py\" \"\${reader[@]}\" 2>>@@The agent: the readings of the files as nobody"
+ "weaver-admin's libraries are listed at the agent's step alone@@$F@@    for p in weaver-admin weaver-state; do stack+=@@    for p in weaver-state; do stack+=@@W3: the agent's programs find their libraries through the folder the stack's record names"
+ "a box command of the agent's step runs as root@@$F@@            as weaver-admincon \"\$WEB_BIN/admin-con\" setup describe@@            \"\$WEB_BIN/admin-con\" setup describe@@a box command ran as root"
  "weaver-admin is left out of the step's comparison@@$F@@\"\${files[@]}\" -- \"\$R\${worker%/*}/weaver-admin\" | checked \"\${reader[@]}\"@@\"\${files[@]}\" -- | checked \"\${reader[@]}\"@@The agent: a weaver-admin that differs stops a run that goes on at validate"
  "a paired name with capitals reaches create-agent.sh@@$F@@if ! [[ \$agent =~ ^[a-z][a-z0-9]{1,15}\$ ]] ||@@if ! [[ \$agent =~ ^[A-Za-z][A-Za-z0-9]{1,15}\$ ]] ||@@The agent: a paired name create-agent.sh does not take stops the walk before Weaver Web is asked"
  "a reserved word is taken for an agent's name@@$F@@ || [[ \$agent =~ ^(gatecon|admincon|stack|admin.*)\$ ]]; then@@; then@@The agent: a paired name that is a reserved word stops the walk as well"
- "the model move's end is not said when the link starts again@@$F@@        say \"Starting the link again ends a model move that is under way. If Weaver Web says the move ended, press Confirm there again, and it resumes.\"
-@@@@The agent: the model move's end is said"
+ "that the model's move goes on is not said@@$F@@    say \"Setup leaves the management link as it is, so the model's move that Confirm started goes on.\"
+@@@@The agent: Confirm standing, the agent is made"
+ "when the agent's grants show is not said@@$F@@    say \"The agent's grants show in Weaver Web at the link's next hello, or when you press \\\"\$PAGE_GRANTS\\\" there.\"
+@@@@The agent: Confirm standing, the agent is made"
+ "that the press waits for the model is not said@@$F@@    say \"Weaver Web refuses that press while the model moves, so press it once the move is done.\"
+@@@@The agent: Confirm standing, the agent is made"
  "the name is judged after the operator is told to press Confirm@@$F@@    # Before the operator is told to press Confirm, which starts the model's move.
     agent_named \"\$(rec_get \"\$STATE/paired\" agent)\"
 @@    # Before the operator is told to press Confirm, which starts the model's move.

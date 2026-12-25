@@ -43,8 +43,9 @@
 #      and pulls nothing itself. W8, the walk's own pull, is gone (the ruling of
 #      2026-12-01, on the operator's of 2026-11-29 that the model moves at Confirm)
 #   the agent: once Confirm stands, the agent made from the confirmed choices by
-#      create-agent.sh with no state schema, the link started again, and weaver-admin's
-#      validate asked and shown (the operator's ruling of 2026-12-22)
+#      create-agent.sh with no state schema, and weaver-admin's validate asked and shown
+#      (the operator's ruling of 2026-12-22). The link is left as it is, so the model's
+#      move goes on (the operator's ruling of 2026-12-25)
 # W0, the prompt at login, is setup-prompt.sh.
 #
 # Exit status: 0 done, or stopped as ruled. 1 a refusal. 2 the settings are not complete,
@@ -115,6 +116,8 @@ PAGE_CODE="Code from the SSH session"
 PAGE_ACTION="Finalize the pairing"
 PAGE_PORT="The page \"New agent\" shows it beside the address, in its pane \"At the appliance\""
 PAGE_AGENT="The agent's Pair page"
+# The button's name at WeaverWeb 63354bf5 (its weaver-web-Spec section 7.2).
+PAGE_GRANTS="Read the grants again"
 # The programs the walk calls, found on the PATH at the start. nvidia-smi and mokutil
 # are left to W3, which has its own sentences for them: without nvidia-smi the driver does
 # not answer, and mokutil only chooses between two sentences for a driver that is not
@@ -2213,18 +2216,18 @@ model_step() {
 #   the making   WeaverAgent's create-agent.sh, with the confirmed choices and
 #                --no-schema, so the walk lays no state schema. Whether this run made the
 #                agent is told by its config root alone
-#   the link     started again and waited for, as at the pairing: create-agent.sh starts
-#                the weaver-admin service again, which the link asks. This ends a model
-#                move under way, which the walk says
+#   the service  the weaver-admin service looked at, as after the pairing, since
+#                create-agent.sh starts it again and the link asks it
+#   the link     left as it is, and the operator told so (link_left, below)
 #   validate     weaver-admin's verb, asked as root, its answer read as nobody and shown
-# It loads nothing and installs nothing. The setup describe exchange is WeaverWeb's, read
-# at its main of 2026-12-12 (read-lines.py), where a setup ask was refused while the link
-# stands: that it answers beside the live link is for the live trial to show.
+# It loads nothing and installs nothing. The setup describe exchange is WeaverWeb's
+# (read-lines.py), which admits a describe beside the live link (its weaver-web-Spec
+# section 8.3 at 63354bf5).
 #
 # The step's records, in the walk's record:
 #   making             the confirmed choices' identity (dt-...) from the moment
 #                      create-agent.sh is started, then its exit and the outcome once it
-#                      ended with the agent standing, then link=admitted
+#                      ended with the agent standing
 #   made               written last, once validate's answer is shown
 #   create-agent.out, create-agent.err
 #                      the two streams of create-agent.sh's last run
@@ -2408,6 +2411,19 @@ show_validate() {
     *) refuse "Setup cannot read what weaver-admin answered when asked to validate the agent $agent." "Its reason is in /var/lib/weaver-setup/validate.log. Type $START to ask again." ;;
     esac
 }
+# link_left: what the operator is told of the management link, which this step never
+# starts again (the operator's ruling of 2026-12-25): a stop of the link ends the model's
+# move that Confirm started. admin-con reads the agent's grants at its hello alone, and it
+# said hello before the agent stood, so Weaver Web holds none for the agent until the
+# next. Weaver Web has admin-con say hello again at the operator's press, and by itself
+# while it holds none, and does neither while a transfer runs (WeaverWeb's
+# weaver-web-Spec section 7.2 at 63354bf5). admin-con's account gains no group from
+# create-agent.sh, so its process lacks nothing that a start would give it.
+link_left() {
+    say "Setup leaves the management link as it is, so the model's move that Confirm started goes on."
+    say "The agent's grants show in Weaver Web at the link's next hello, or when you press \"$PAGE_GRANTS\" there."
+    say "Weaver Web refuses that press while the model moves, so press it once the move is done."
+}
 # make_agent AGENT: the step, from wherever an earlier run stopped
 make_agent() {
     local agent=$1 root confirmed place models outcome stream args today
@@ -2472,16 +2488,11 @@ make_agent() {
         [ -n "$outcome" ] || refuse "The agent was not set up: create-agent.sh made no config root for it." \
             "What stopped it is above, and all of it is in /var/lib/weaver-setup/create-agent.log. Correct it, then type $START, and setup asks Weaver Web again."
         [ "$outcome" = made ] || say "The agent $agent stands, and create-agent.sh stopped before its last steps. All it said is in /var/lib/weaver-setup/create-agent.log."
-    fi
-    if [ "$(rec_get "$STATE/making" link)" != admitted ]; then
-        say "Setup starts the management link again, now that the agent stands."
+        # create-agent.sh starts the weaver-admin service again. A run that goes on after
+        # an earlier one has looked at it already, before this step.
         admin_service
-        start_link "$agent"
-        rec_set "$STATE/making" link admitted || rec_fail
-        # A link stopped ends a transfer in flight, and Confirm again resumes it
-        # (model_step). The start above is such a stop, minutes after Confirm.
-        say "Starting the link again ends a model move that is under way. If Weaver Web says the move ended, press Confirm there again, and it resumes."
     fi
+    link_left
     show_validate "$agent"
     today=$(date -u +%Y-%m-%d)
     rec_put "$STATE/made" "confirmed=$(rec_get "$STATE/making" confirmed)" "exit=$(rec_get "$STATE/making" exit)" "outcome=$outcome" \

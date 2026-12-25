@@ -26,11 +26,10 @@ Setup runs create-agent.sh, which makes the agent's accounts and its folder. Thi
 create-agent.sh ended with 0. Its last words:
   plan   the agent first
   Made first.
-Setup starts the management link again, now that the agent stands.
 The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
-Setup waits up to 30 seconds for Weaver Web to admit the management link.
-The management link to Weaver Web is up: Weaver Web admitted it.
-Starting the link again ends a model move that is under way. If Weaver Web says the move ended, press Confirm there again, and it resumes.
+Setup leaves the management link as it is, so the model's move that Confirm started goes on.
+The agent's grants show in Weaver Web at the link's next hello, or when you press "Read the grants again" there.
+Weaver Web refuses that press while the model moves, so press it once the move is done.
 Setup asked weaver-admin to validate the agent first. It answers config_invalid, naming loop: the agent has no loop yet.
 A new agent answers so. Its state and its loop come from Weaver Web's pages.
 The agent first is set up.

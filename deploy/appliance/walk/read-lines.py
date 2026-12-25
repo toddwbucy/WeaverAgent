@@ -59,7 +59,8 @@ at the connectors' commit 3dbd79e4a27b43bbb87581f96ed4a97685bfa772 (WeaverWeb's 
 numbers cited are the earlier commit's. The walk reads no pull: the model moves at Weaver
 Web's Confirm (the ruling of 2026-12-01). describe's grammar is the one exception: it was
 read at WeaverWeb's main of 2026-12-12, a90b3854f7cf444df26093a9a3c5cc246f879d35, for
-the walk's draft of that date, and has not been read again since. validate's is
+the walk's draft of that date. Its members and its refusals stand the same at
+63354bf5e14474a581d5262a6de4cb907ace54a0, where it was read again. validate's is
 WeaverAgent's own (weaver-types, the lifecycle answer and refusal).
 """
 import hashlib

@@ -13,6 +13,9 @@ If Weaver Web says the move failed or ended, press Confirm there again, and it r
 
 == The agent ==
 Setup made the agent first before, and stopped before its last step. Setup goes on from there.
+Setup leaves the management link as it is, so the model's move that Confirm started goes on.
+The agent's grants show in Weaver Web at the link's next hello, or when you press "Read the grants again" there.
+Weaver Web refuses that press while the model moves, so press it once the move is done.
 Setup asked weaver-admin to validate the agent first. It answers config_invalid, naming loop: the agent has no loop yet.
 A new agent answers so. Its state and its loop come from Weaver Web's pages.
 The agent first is set up.

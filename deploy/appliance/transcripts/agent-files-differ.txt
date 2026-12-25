@@ -32,6 +32,9 @@ If Weaver Web says the move failed or ended, press Confirm there again, and it r
 
 == The agent ==
 Setup made the agent first before, and stopped before its last step. Setup goes on from there.
+Setup leaves the management link as it is, so the model's move that Confirm started goes on.
+The agent's grants show in Weaver Web at the link's next hello, or when you press "Read the grants again" there.
+Weaver Web refuses that press while the model moves, so press it once the move is done.
 
 The agent's programs are not as this appliance was made, so setup does not run them.
 Each file is named in /var/lib/weaver-setup/files.log. Make this machine again from the appliance file.
@@ -50,6 +53,9 @@ If Weaver Web says the move failed or ended, press Confirm there again, and it r
 
 == The agent ==
 Setup made the agent first before, and stopped before its last step. Setup goes on from there.
+Setup leaves the management link as it is, so the model's move that Confirm started goes on.
+The agent's grants show in Weaver Web at the link's next hello, or when you press "Read the grants again" there.
+Weaver Web refuses that press while the model moves, so press it once the move is done.
 
 This appliance's record of its files, /etc/weaver-appliance/MANIFEST, is missing or damaged, so setup cannot check the agent's programs.
 Make this machine again from the appliance file.
