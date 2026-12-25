@@ -375,10 +375,48 @@ fn an_absent_grant_refuses_every_execution_by_name() {
         panic!("refused: {outcome:?}");
     };
     assert!(
-        reason.contains("does not elect the shell"),
-        "says what is not elected: {reason}"
+        reason.starts_with("sh is not a tool this agent's declaration elects"),
+        "names the call: {reason}"
     );
-    assert!(reason.contains(SHELL_NAME), "names the call: {reason}");
+    assert!(
+        reason.contains("(it elects no tool)"),
+        "says what is elected: {reason}"
+    );
+}
+
+/// **A refused name is told what the declaration elects**
+/// (`weaver-gate-Spec` section 8), true for every pair of grants: each tool
+/// the grants hold is named, and none they do not hold.
+///
+/// Perturbations: name the shell whatever is granted, or leave the runner's
+/// tools out, and a row fails.
+#[test]
+fn a_refused_name_is_told_what_the_declaration_elects() {
+    for (shell, runner, elects) in [
+        (false, &[][..], "no tool"),
+        (true, &[], "sh"),
+        (false, &["run_python"], "run_python"),
+        (false, &["write_file"], "write_file"),
+        (
+            false,
+            &["run_python", "write_file"],
+            "run_python, write_file",
+        ),
+        (true, &["write_file"], "sh, write_file"),
+        (
+            true,
+            &["run_python", "write_file"],
+            "sh, run_python, write_file",
+        ),
+    ] {
+        assert_eq!(
+            super::not_held("calculator", shell, runner),
+            format!(
+                "calculator is not a tool this agent's declaration elects (it elects {elects}) \
+                 - nothing ran"
+            )
+        );
+    }
 }
 
 /// **A name that is not the shell's refuses by name, in this crate's
@@ -394,8 +432,8 @@ fn a_name_that_is_not_the_shells_refuses_by_name() {
         panic!("a refusal answers: {outcome:?}");
     };
     assert!(
-        reason.contains("no tool named calculator"),
-        "the refusal names the name: {reason}"
+        reason.starts_with("calculator is not a tool") && reason.contains("(it elects sh)"),
+        "the refusal names the name and what is held: {reason}"
     );
 }
 
@@ -435,6 +473,39 @@ fn a_refusal_quotes_a_long_name_within_the_echo_bound() {
             );
             assert_sends(&outcome);
         }
+    }
+}
+
+/// **The refusal that lists every tool is within the least answer bound
+/// under the longest name** (`weaver-gate-Spec` section 8), and keeps its list
+/// wherever the quoted name leaves it room: a name in plain, quoted or
+/// multibyte text does, cut by the echo bound. One of control characters, six
+/// bytes each as the answer is counted, fills the room itself, so its refusal
+/// keeps the name's start and says what it dropped, the list with it.
+///
+/// Perturbations: answer the text as built, and the control row passes the
+/// number; quote the name whole, and the others lose the list.
+#[test]
+fn the_longest_name_leaves_the_elected_tools_listed() {
+    let list = "(it elects sh, run_python, write_file) - nothing ran";
+    for (unit, listed) in [
+        ("n", true),
+        ("\"", true),
+        ("\n", true),
+        ("\u{1f600}", true),
+        ("\u{1}", false),
+    ] {
+        let name = unit.repeat(12_000);
+        let built = super::not_held(&name, true, &weaver_types::RUNNER_TOOLS);
+        let reason = super::fit::prose(built.clone());
+        assert!(reason.starts_with(&unit.repeat(60)), "{unit:?}: {reason}");
+        assert_eq!(reason == built, listed, "{unit:?}: {reason}");
+        assert_eq!(reason.ends_with(list), listed, "{unit:?}: {reason}");
+        assert_eq!(reason.ends_with(" bytes dropped]"), !listed, "{unit:?}");
+        assert!(
+            super::fit::fits(&reason, super::fit::Rooms::LEAST.led),
+            "{unit:?}: {reason}"
+        );
     }
 }
 

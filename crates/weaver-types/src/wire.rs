@@ -347,7 +347,7 @@ pub enum LifecycleDirective {
     /// the operator's name on a value they do not choose.
     /// The shell's grant rides beside them where the declaration elects the
     /// shell (#29), its own field for the same reason: admin authors its
-    /// paths. Absent, the gate holds no tool.
+    /// paths. Absent, the gate holds no shell.
     /// The runner's grant rides beside the shell's where the declaration elects
     /// `run_python` or `write_file` (`weaver-types-Spec` section 2), for the
     /// same reason, and absent rather than null where it elects neither.

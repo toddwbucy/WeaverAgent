@@ -860,3 +860,62 @@ fn a_tracebacks_last_line_is_kept_at_the_least_number() {
         }
     }
 }
+
+/// **A text past its room is never answered** (`weaver-gate-Spec` section
+/// 8), at both ends of the range and the default, a result against its room
+/// and a partial against the smaller one. [`joined`] holds every capture
+/// within the room, so no command reaches this judgment and it is driven here
+/// with texts no cut makes: one byte past the room, and one whose raw length
+/// is inside it and whose rendering is not. A text of exactly the room is
+/// answered as it stands. What is said in its place is within the least
+/// number, and the cut of this crate's own words leaves it whole.
+///
+/// Perturbations: answer the result, or the partial, unjudged, judge the raw
+/// length, or judge against the message's room, and this fails; lengthen the
+/// words past the least room, and it fails at every number.
+#[test]
+fn a_text_past_the_room_is_never_answered() {
+    let least = usize::try_from(weaver_types::TOOL_ANSWER_BYTES.1).unwrap();
+    let past = |room: usize| ["x".repeat(room + 1), "\n".repeat(room / 2 + 1)];
+    let killed = |partial: String, by, room| match killed_answer(partial, by, room) {
+        ShellEnd::Killed { partial, by } => (partial, by),
+        end => panic!("a kill keeps its case: {end:?}"),
+    };
+    for number in NUMBERS {
+        let rooms = fit::Rooms::of(number);
+        let exact = "x".repeat(rooms.result);
+        assert_eq!(
+            result_answer(exact.clone(), rooms.result).expect("the room itself fits"),
+            exact
+        );
+        for text in past(rooms.result) {
+            let end = result_answer(text, rooms.result).expect_err("past the room is no result");
+            let ShellEnd::Errored { detail } = &end else {
+                panic!("the machinery's word: {end:?}");
+            };
+            assert_eq!(detail, CUT_PAST_ROOM);
+            assert_eq!(fit::prose(detail.clone()), CUT_PAST_ROOM, "answered whole");
+            assert!(as_counted(detail, true) <= least);
+            assert_sends(&end.into_outcome());
+        }
+
+        let exact = "x".repeat(rooms.led);
+        assert_eq!(
+            killed(exact.clone(), KillCause::Clock, rooms.led),
+            (Some(exact), KillCause::Clock)
+        );
+        for text in past(rooms.led) {
+            let (partial, by) = killed(text, KillCause::Unload, rooms.led);
+            assert_eq!(by, KillCause::Unload, "and its cause");
+            let said = partial.clone().expect("the drop is said");
+            assert_eq!(said, format!("[{CUT_PAST_ROOM}]"));
+            assert!(as_counted(&said, true) <= least);
+            assert_sends(&ToolOutcome::Killed { partial, by });
+        }
+        assert_eq!(
+            killed(String::new(), KillCause::Clock, rooms.led),
+            (None, KillCause::Clock),
+            "no output is no partial"
+        );
+    }
+}

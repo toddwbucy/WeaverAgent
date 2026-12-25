@@ -480,6 +480,7 @@ complete() {
     for p in $WALK_PROGS mokutil realpath dirname python3 systemd-detect-virt modinfo ldconfig findmnt setquota quotaon nologin nmtui; do
         printf '#!/bin/sh\nexit 0\n' >"$r/usr/bin/$p"; chmod 0755 "$r/usr/bin/$p"
     done
+    mkdir -p "$r/usr/lib64"; printf '\177ELF\2\1' >"$r/usr/lib64/libgomp.so.1.0.0"; ln -s libgomp.so.1.0.0 "$r/usr/lib64/libgomp.so.1"
     printf 'NAME="Fedora Linux"\nVERSION_ID=45\nVARIANT_ID=cloud\n' >"$r/etc/os-release"
     printf '/bin/sh\n/bin/bash\n/usr/bin/bash\n' >"$r/etc/shells"
     printf 'sudo\ncoreutils\nrootfiles\n' >"$w/packages"
@@ -856,6 +857,9 @@ mutate A2 "mokutil, which the walk leaves to W3, is still a part" 'rm root/usr/b
 mutate A3 "a program the survey calls is missing" 'rm root/usr/bin/modinfo' 'the program modinfo'
 mutate A4 "the stack's program check refusing is missing" 'touch program-check-fails' 'the program check refuses: decommission.sh:1160'
 mutate A5 "sudo not installed is missing" 'printf "coreutils\nrootfiles\n" >packages' 'the package sudo'
+mutate A5 "no libgomp, which the runner's Python needs, is missing" 'rm root/usr/lib64/libgomp.so.1*' 'the 64-bit library /usr/lib64/libgomp\.so\.1, from the package libgomp'
+mutate A5 "libgomp's link leading nowhere is missing, whatever rpm says" 'echo libgomp >>packages; rm root/usr/lib64/libgomp.so.1.0.0' 'the 64-bit library /usr/lib64/libgomp'
+mutate A5 "a 32-bit libgomp in its place is missing, whatever rpm says" 'echo libgomp >>packages; printf "\177ELF\1\1" >root/usr/lib64/libgomp.so.1.0.0' 'the 64-bit library /usr/lib64/libgomp'
 mutate A6 "/etc/shells naming nologin is missing" 'echo /usr/sbin/nologin >>root/etc/shells' '/etc/shells naming no nologin'
 mutate A7 "a quota tool is missing" 'rm root/usr/bin/setquota' 'the program setquota'
 mutate A8 "no nmtui is missing" 'rm root/usr/bin/nmtui' 'the program nmtui'
