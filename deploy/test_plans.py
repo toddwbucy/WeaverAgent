@@ -2474,19 +2474,24 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         (weaver-admin-Spec section 9), as admin reads it, so a record whose
         path passes a linked folder is judged by admin's own file, in both
         modes: with the manifest beside the link alone it refuses naming the
-        canonical one, and with the canonical one alone it goes on.
-        Perturbation: take the prefix from the path as written, and both
-        cases fail."""
+        canonical one, and with the canonical one alone it goes on. An
+        interpreter beneath another prefix than the binary's canonical one,
+        and a binary of another name, refuse, as admin refuses them.
+        Perturbations: take the prefix from the path as written, or drop the
+        interpreter's check, and a case fails."""
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
         given = ("--tools", "run_python", "--runner")
         manifest = self.name_the_tools_keys()[4]
         real = self.root / "real-prefix"
-        for folder in ("bin", "lib"):
-            (real / folder).mkdir(parents=True)
-        (real / "bin" / "weaver-runner").write_text("fixture\n")
+        interpreter = real / "lib" / "weaver-runner-python" / "bin" / "python3.10"
+        for file in (real / "bin" / "weaver-runner", real / "bin" / "other-runner", interpreter):
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text("fixture\n")
         linked = Path(self.stack_keys["prefix"]) / "linked-bin"
         linked.symlink_to(real / "bin")
+        beside = (self.stack / "runner-interpreter").read_text()
         (self.stack / "runner-binary").write_text(f"{linked}/weaver-runner\n")
+        (self.stack / "runner-interpreter").write_text(f"{interpreter}\n")
         judged = real / "lib" / manifest.name
         for mode in ((), ("--apply",)):
             with self.subTest(mode=mode, manifest="beside the link"):
@@ -2502,6 +2507,16 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.reset_made()
                 result = self.create(*mode, *given)
                 self.assertEqual(result.returncode, 0, result.stderr)
+        for binary, python in (("weaver-runner", beside), ("other-runner", f"{interpreter}\n")):
+            (self.stack / "runner-binary").write_text(f"{linked}/{binary}\n")
+            (self.stack / "runner-interpreter").write_text(python)
+            for mode in ((), ("--apply",)):
+                with self.subTest(mode=mode, binary=binary, interpreter=python):
+                    self.reset_made()
+                    result = self.create(*mode, *given)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("beneath the prefix that holds its runner-binary", result.stderr)
+                    self.assert_no_provisioning()
 
     def test_a_malformed_decoder_value_refuses_before_anything(self):
         # **#580**: each value refuses in both modes before any command, as a
