@@ -520,6 +520,37 @@ fn limit_a_calls_own_white_space_is_not_kept() {
     );
 }
 
+/// **Named limit: a value that ends in a carriage return loses it when the
+/// rebuilt turn is read**, per Spec section 5.1. The rendering writes the
+/// value and a line feed, and the pair reads as one line ending, which is the
+/// form's.
+///
+/// Perturbation: drop a bare line feed alone in `recover` and the second
+/// reading keeps the carriage return.
+#[test]
+fn limit_a_value_that_ends_in_a_carriage_return_loses_it() {
+    let emission = written("sh", &[("command", "x\r\r")]);
+    let first = renderer().parse(&emission, Some(TURN_CLOSE));
+    assert_eq!(
+        blocks_of(&first),
+        vec![call_block("sh", "{\"command\":\"x\\r\"}")]
+    );
+    let rebuilt = render_delta(&Message {
+        role: Role::Assistant,
+        content: blocks_of(&first),
+    })
+    .unwrap();
+    assert!(rebuilt.contains(&written("sh", &[("command", "x\r")])));
+    let again = rebuilt
+        .strip_prefix(GENERATION_OPENER)
+        .and_then(|rest| rest.strip_suffix("<|im_end|>\n"))
+        .unwrap();
+    assert_eq!(
+        only_call(&renderer().parse(again, Some(TURN_CLOSE))),
+        ("sh".into(), serde_json::json!({"command": "x"}))
+    );
+}
+
 /// **The members keep the order the model wrote them in**, through the
 /// recovery and back through the rendering, where `serde_json`'s own map
 /// would sort them.
@@ -592,6 +623,93 @@ fn a_call_cut_short_is_unclosed() {
         assert_eq!(parsed.unrecovered[0].grammar.family, "granite");
         assert_eq!(parsed.unrecovered[0].grammar.open, CALL_OPEN);
         assert_eq!(parsed.unrecovered[0].grammar.close, Some(CALL_CLOSE));
+    }
+}
+
+/// **Named limit: a call inside a call the model left open is recovered**,
+/// per Spec sections 5 and 5.1. The value of an open `sh` call holds a whole
+/// call. The kernel ends the open one at the second `<tool_call>` as
+/// `unclosed` and the inner one is a call like any other, which the harness
+/// runs where its tool is elected.
+///
+/// Perturbation: skip the span of a call that begins inside an open one in
+/// `scan`, and the inner call is not recovered, which is the signal to retire
+/// this limit.
+#[test]
+fn limit_a_call_inside_an_unclosed_call_is_recovered() {
+    let open = "<tool_call>\n<function=sh>\n<parameter=command>\necho ";
+    let inner = written("sh", &[("command", "id")]);
+    let parsed = renderer().parse(&format!("{open}{inner}"), Some(TURN_CLOSE));
+    assert_eq!(
+        blocks_of(&parsed),
+        vec![
+            ContentBlock::UnrecoveredCall {
+                fragment: open.into()
+            },
+            call_block("sh", "{\"command\":\"id\"}"),
+        ]
+    );
+    assert_eq!(parsed.unrecovered.len(), 1);
+    assert_eq!(parsed.unrecovered[0].reason, Reason::Unclosed);
+}
+
+/// **Named limit: a call shown inside a value is recovered in place of the
+/// call that holds it**, per Spec sections 5 and 5.1. A `write_file` whose
+/// content shows the call form is whole as the model meant it. The scan reads
+/// its first part as `unclosed`, the shown call as a call, and the rest as
+/// text, so the file is not written and the example is what the harness runs.
+///
+/// Perturbation: search the closer across the second opener in `scan`, or
+/// skip the inner call's span there, and the example is not recovered.
+#[test]
+fn limit_a_call_shown_inside_a_value_is_recovered() {
+    let example = written("sh", &[("command", "ls")]);
+    let emission = written(
+        "write_file",
+        &[("path", "format.md"), ("content", &example)],
+    );
+    let (head, tail) = emission.split_once(&example).unwrap();
+    let parsed = renderer().parse(&emission, Some(TURN_CLOSE));
+    assert_eq!(
+        blocks_of(&parsed),
+        vec![
+            ContentBlock::UnrecoveredCall {
+                fragment: head.into()
+            },
+            call_block("sh", "{\"command\":\"ls\"}"),
+            ContentBlock::Text { text: tail.into() },
+        ]
+    );
+    assert_eq!(parsed.unrecovered.len(), 1);
+    assert_eq!(parsed.unrecovered[0].reason, Reason::Unclosed);
+}
+
+/// **Named limit: a call quoted in the answer is recovered**, per Spec
+/// sections 5 and 5.1. The parse reads the call's markers and not the prose
+/// or the code block around them, so a call the answer only shows, and says
+/// it will not make, is a call.
+///
+/// Perturbation: read a call that stands after a code fence as text in
+/// `scan` and the fenced call is not recovered.
+#[test]
+fn limit_a_call_quoted_in_the_answer_is_recovered() {
+    let quoted = written("sh", &[("command", "rm -rf build")]);
+    for (before, after) in [
+        ("You would write:\n```\n", "\n```\nbut I will not."),
+        ("You would write \"", "\", but I will not."),
+    ] {
+        let parsed = renderer().parse(&format!("{before}{quoted}{after}"), Some(TURN_CLOSE));
+        assert!(parsed.unrecovered.is_empty(), "{:?}", parsed.unrecovered);
+        assert_eq!(
+            blocks_of(&parsed),
+            vec![
+                ContentBlock::Text {
+                    text: before.into()
+                },
+                call_block("sh", "{\"command\":\"rm -rf build\"}"),
+                ContentBlock::Text { text: after.into() },
+            ]
+        );
     }
 }
 
@@ -850,7 +968,8 @@ fn adjacent_tool_results_fold_into_one_turn() {
 
 /// **A call the form cannot carry refuses**, per Spec section 5.1: each would
 /// render a call the parse reads back as another call. A call it can carry
-/// renders a string as its text and any other JSON value as its JSON text.
+/// renders a string as its text and any other JSON value as its compact JSON
+/// text, an object's names sorted, where the template's own text differs.
 ///
 /// Perturbation: remove a refusal from `render_call`, or the assistant guard
 /// on the call arm of `render_delta`, and that row renders.
@@ -894,7 +1013,7 @@ fn a_call_the_form_cannot_carry_refuses() {
     let typed = turn(
         Role::Assistant,
         "probe",
-        "{\"count\":5,\"nested\":{\"b\":[1,\"x\"]},\"flag\":true,\"text\":\"t\"}",
+        "{\"count\":5,\"nested\":{\"b\": [1, \"x\"], \"a\": null},\"flag\":true,\"text\":\"t\"}",
     );
     assert_eq!(
         render_delta(&typed).unwrap(),
@@ -907,7 +1026,7 @@ fn a_call_the_form_cannot_carry_refuses() {
                     "probe",
                     &[
                         ("count", "5"),
-                        ("nested", "{\"b\":[1,\"x\"]}"),
+                        ("nested", "{\"a\":null,\"b\":[1,\"x\"]}"),
                         ("flag", "true"),
                         ("text", "t"),
                     ]
@@ -997,6 +1116,38 @@ fn the_seated_instruction_is_the_templates_own_words() {
         "{\"name\": \"sh\", \"description\": \"...\", \"parameters\": {...}}"
     );
     assert_eq!(spec.matches(&printed).count(), 1);
+}
+
+/// **The seated prompt ends at `</IMPORTANT>`**, per Spec section 5.1. A
+/// prompt that ends there renders the template's own system turn, byte for
+/// byte. The render keeps the prompt as it stands, so one line feed after it,
+/// which a text editor adds, is one more character than the template writes.
+///
+/// Perturbation: trim the text of a system message in `render_delta` and the
+/// second assertion fails. Write a line feed before `<|im_end|>` in
+/// `TEMPLATE` and the first one fails.
+#[test]
+fn a_seated_prompt_ends_where_the_templates_system_turn_does() {
+    let (_, expected) = golden("tools_offered");
+    let (turn, _) = expected
+        .split_once("<|im_start|>user\n")
+        .expect("the user's turn follows the system turn");
+    let prompt = turn
+        .strip_prefix("<|im_start|>system\n")
+        .and_then(|rest| rest.strip_suffix("<|im_end|>\n"))
+        .unwrap();
+    assert!(prompt.ends_with("</IMPORTANT>"));
+    let seated = |text: &str| {
+        renderer()
+            .render_identity(&[message(Role::System, text)])
+            .unwrap()
+    };
+    assert_eq!(seated(prompt), turn);
+    assert_eq!(
+        seated(&format!("{prompt}\n")),
+        turn.replacen("</IMPORTANT><|im_end|>", "</IMPORTANT>\n<|im_end|>", 1)
+    );
+    assert_ne!(seated(&format!("{prompt}\n")), turn);
 }
 
 /// **A call made under the seated instruction recovers as the offered tool's
