@@ -176,7 +176,8 @@ per generation. **The delta's text from outside the model is plain text**, a too
 result's content first of all, per `weaver-spu-Spec` section 5 on the operator's
 approval of 2026-12-24 and within the limits that section states: a marker spelled in it
 reaches the model as ordinary tokens, and the rendered string returns with the spelling
-unchanged. The harness sends the content as it has it and escapes nothing. The SPU
+unchanged. The names and values of a `ToolCall` block in a delta are held to the same
+rule. The harness sends the content as it has it and escapes nothing. The SPU
 appends the delta at the resident end and generates, **and the exchange streams as it
 does**, per
 the operator's ruling of 2026-08-11: each token crosses as it is drawn,
@@ -289,16 +290,22 @@ section 5.
 permission this exchange cites rather than fixes. It carries the turn's
 context, the recorded generation's rendered contribution - the string
 `model.request` recorded, per the ruling of 2026-08-12, tokenized and
-appended with no family rendering on the way, every marker in it read as a marker
-(`weaver-spu-Spec` section 4.6 states the limit) - the
-recorded token path, and **the recorded generation's `sampling`**, the six
-members its `model.request` recorded and never the declaration's of the day
-(`weaver-spu-Spec` section 8). It carries no bound, since it runs the length
+appended with no family rendering on the way - the `input_tokens` its
+`model.measurement` recorded, the recorded token path, and **the recorded
+generation's `sampling`**, the six members its `model.request` recorded and
+never the declaration's of the day (`weaver-spu-Spec` section 8). It carries
+no bound, since it runs the length
 of its path. It carries the recorded block's `tag` and `round` as its
 `draw` where that block names `seed_rule` 2, and no `draw` where it names
 none, the SPU then deriving under the first rule (`weaver-spu-Spec` section
-8.5). The SPU appends the rendered form, runs the forward passes
-along the recorded path, computes each position's draw exactly as
+8.5). **The `input_tokens` say which markers spelled in the string were plain
+text**, on the operator's approval of 2026-12-24. The SPU appends what its own
+tokenizer gives for the string and never the list itself, and a list the
+string cannot give is no refusal: the answer's input differs from the
+record's, and the harness's comparison reports it (`weaver-spu-Spec` section
+4.6). The member is always present, and empty where the record's list is. The
+SPU appends the rendered form, runs the forward passes along the recorded
+path, computes each position's draw exactly as
 append-and-generate would - the seed derived from the carried seed and the
 recorded rule's key, the carried values, the
 sampler consuming the distribution - **and appends the recorded token
@@ -544,8 +551,9 @@ list.
 
 **The harness supplies** the session's identity material at open, the
 column ask where and only where its binding is diagnostic, each
-turn's context and delta, the re-feed's rendered contribution and path
-where and only where its binding is diagnostic, each generation's sampling
+turn's context and delta, the re-feed's rendered contribution, input
+identifiers and path where and only where its binding is diagnostic, each
+generation's sampling
 values, bound and `draw`, each re-feed's recorded sampling values and, where
 its record names `seed_rule` 2, its recorded `draw`, the cancel, the flush,
 and the elision's span.
@@ -827,6 +835,10 @@ How each check is implemented is Spec work. What must be checkable:
   sends its own terminal before the cancel's at-rest answer, and emits no completed-path
   answer. Zero appended path tokens is a valid interrupted outcome. A foreign-turn
   cancel leaves the active re-feed running. Engine and stream failures remain faults.
+- A re-feed's input is the SPU's own tokenization of the recorded string,
+  equal to the carried `input_tokens` where a reading of the string's markers
+  gives them, watched to fail when the list is not consulted and when it is
+  appended unchecked.
 - A re-feed streams nothing of its own: no token intermediate crosses it,
   while the field and the column cross where their elections stand, on the
   sites a generation crosses them.

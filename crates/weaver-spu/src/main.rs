@@ -1090,6 +1090,7 @@ fn serve_decode(
             TokenDirective::ReFeed {
                 turn,
                 rendered,
+                input_tokens,
                 path,
                 sampling,
                 scale,
@@ -1155,11 +1156,13 @@ fn serve_decode(
                 // would put a second renderer between the record and the
                 // check. It tokenizes and appends verbatim.
                 //
-                // **Every marker in it is read as a marker**, because the
-                // directive carries no outside spans: a record whose outside
-                // text spells one takes other input tokens than it recorded,
-                // and the harness's comparison reports it (section 4.6).
-                let delta_tokens = match resident.tokenize(&rendered) {
+                // **The recorded identifiers say which spelled markers were
+                // plain text** (section 4.6), and what is appended is this
+                // tokenizer's own answer, never the record's list. Where no
+                // reading of the string gives the recorded ones, it is the
+                // whole string's, and the harness's comparison reports it.
+                let recorded: Vec<TokenId> = input_tokens.iter().map(|t| TokenId(*t)).collect();
+                let delta_tokens = match resident.tokenize_recorded(&rendered, &recorded) {
                     Ok(tokens) => tokens,
                     Err(fault) => {
                         eprintln!("{}", decode_fault_line(&fault));

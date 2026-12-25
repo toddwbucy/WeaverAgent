@@ -808,6 +808,7 @@ mod device {
             TokenDirective::ReFeed {
                 turn: TurnKey("active measure".into()),
                 rendered: prepared.rendered,
+                input_tokens: prepared.tokens.iter().map(|token| token.0).collect(),
                 path: vec![resident.tokenize("one").unwrap()[0].0; 8],
                 sampling: carried(),
                 scale: None,

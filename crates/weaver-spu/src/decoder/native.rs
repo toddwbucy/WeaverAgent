@@ -40,7 +40,7 @@ use candle_transformers::generation::{LogitsProcessor, Sampling};
 use candle_transformers::models::qwen2::{Config, ModelForCausalLM};
 
 use super::backend::{Backend, DecodeFault, TokenId};
-use crate::family::{FamilyName, FamilyRefusal, MarkerTexts, Rendered, same_key};
+use crate::family::{FamilyName, FamilyRefusal, MarkerTexts, Rendered, recover, same_key};
 use crate::residency::{Admission, AdmitRefusal};
 
 /// The weights resident on the device, held by the residency.
@@ -186,6 +186,16 @@ impl ResidentModel {
         tokenize_rendered(&self.tokenizer, &self.markers, rendered)
     }
 
+    /// Tokenize a recorded render, its plain-text markers found from the
+    /// recorded identifiers.
+    pub(crate) fn tokenize_recorded(
+        &self,
+        text: &str,
+        recorded: &[TokenId],
+    ) -> Result<Vec<TokenId>, DecodeFault> {
+        tokenize_recorded(&self.tokenizer, &self.markers, text, recorded)
+    }
+
     /// Render token ids back to text.
     pub(crate) fn detokenize(&self, tokens: &[TokenId]) -> Result<String, DecodeFault> {
         let ids: Vec<u32> = tokens.iter().map(|token| token.0).collect();
@@ -233,6 +243,22 @@ fn tokenize_rendered(
         tokens.extend(encode(tokenizer, piece)?);
     }
     Ok(tokens)
+}
+
+/// **A recorded render against one vocabulary**, per `weaver-spu-Spec` section
+/// 4.6, on the GGUF path's rule.
+fn tokenize_recorded(
+    tokenizer: &tokenizers::Tokenizer,
+    markers: &MarkerTexts,
+    text: &str,
+    recorded: &[TokenId],
+) -> Result<Vec<TokenId>, DecodeFault> {
+    let whole = encode(tokenizer, text)?;
+    if whole == recorded {
+        return Ok(whole);
+    }
+    let piece = |_, piece: &str| encode(tokenizer, piece).ok();
+    Ok(recover(text, markers, recorded, piece).unwrap_or(whole))
 }
 
 /// The directory the artifact's sidecar files are read from, the one the

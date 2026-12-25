@@ -1,5 +1,9 @@
-//! What a renderer writes, and which of its bytes came from outside the
-//! model, per `weaver-spu-Spec` section 5 and SPU-RENDER.
+//! What a renderer writes, and which of its bytes are outside text: text from
+//! outside the model, and the strings of a call rebuilt from its message, per
+//! `weaver-spu-Spec` section 5 and SPU-RENDER.
+//!
+//! **The model wrote a call's strings, and wrote them as characters**, so a
+//! marker spelled in one is content exactly as it is in a tool's result.
 //!
 //! **A render is one text and the spans of it that are outside text.** The
 //! text is what the record carries, unchanged by any of this. The spans say
@@ -17,7 +21,9 @@
 
 use std::ops::Range;
 
-/// One render: its text, and the spans that came from outside the model.
+use serde_json::Value;
+
+/// One render: its text, and the spans of it that are outside text.
 ///
 /// **It does not dereference to its text on purpose.** A caller holding one
 /// and handing its text to a tokenizer would have every marker in the outside
@@ -50,13 +56,55 @@ impl Rendered {
         self.text.push_str(text);
     }
 
-    /// Append text that came from outside the model.
+    /// Append text that came from outside the model, or that a rebuilt call
+    /// holds as characters.
     pub fn push_outside(&mut self, text: &str) {
         let start = self.text.len();
         self.text.push_str(text);
         if !text.is_empty() {
             self.outside.push(start..self.text.len());
         }
+    }
+
+    /// Append a JSON value as `serde_json` writes it with no white space.
+    /// **Every string in it is outside text**, a member's name among them, and
+    /// the span is the string as escaped, without its quotes. The punctuation,
+    /// the numbers and the literals are the renderer's.
+    pub fn push_json(&mut self, value: &Value) {
+        match value {
+            Value::String(text) => self.push_json_string(text),
+            Value::Array(items) => {
+                self.push_own("[");
+                for (at, item) in items.iter().enumerate() {
+                    if at > 0 {
+                        self.push_own(",");
+                    }
+                    self.push_json(item);
+                }
+                self.push_own("]");
+            }
+            Value::Object(members) => {
+                self.push_own("{");
+                for (at, (name, member)) in members.iter().enumerate() {
+                    if at > 0 {
+                        self.push_own(",");
+                    }
+                    self.push_json_string(name);
+                    self.push_own(":");
+                    self.push_json(member);
+                }
+                self.push_own("}");
+            }
+            Value::Null | Value::Bool(_) | Value::Number(_) => self.push_own(&value.to_string()),
+        }
+    }
+
+    /// Append one text as a JSON string, all but its quotes outside text.
+    pub fn push_json_string(&mut self, text: &str) {
+        let quoted = Value::from(text).to_string();
+        self.push_own("\"");
+        self.push_outside(&quoted[1..quoted.len() - 1]);
+        self.push_own("\"");
     }
 
     /// Append another render, its spans kept.
@@ -82,7 +130,7 @@ impl Rendered {
         self.text
     }
 
-    /// The spans of the text that came from outside the model.
+    /// The spans of the text that are outside text.
     pub fn outside_spans(&self) -> &[Range<usize>] {
         &self.outside
     }
@@ -152,6 +200,20 @@ impl MarkerTexts {
         sorted.dedup();
         let longest = sorted.iter().map(String::len).max().unwrap_or(0);
         MarkerTexts { sorted, longest }
+    }
+
+    /// The first position at or after `from` where a marker opens, and where
+    /// the longest marker that opens there ends.
+    pub(super) fn next_opening(&self, text: &str, from: usize) -> Option<(usize, usize)> {
+        (from..text.len())
+            .map(|at| (at, self.end_of(text, at)))
+            .find(|(at, end)| end > at)
+    }
+
+    /// Where the longest marker that opens at the byte `at` ends, and `at`
+    /// itself where none opens there.
+    pub(super) fn end_of(&self, text: &str, at: usize) -> usize {
+        at + self.longest_at(&text.as_bytes()[at..])
     }
 
     /// The length of the longest marker that opens `bytes`, or zero.
