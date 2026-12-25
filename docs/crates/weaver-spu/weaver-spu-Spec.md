@@ -1901,6 +1901,11 @@ So a certified input is one this tokenizer produced from the recorded string, an
 changed tokenizer still diverges. A carried identifier is compared and never looked up,
 so one outside the vocabulary reaches no engine call. The list adds no refusal.
 
+**A replay that passes does not show that the run followed section 5's rule.** It passes
+where any reading of the string's markers gives the recorded identifiers, so a run whose
+renderer wrote outside text as its own is certified as well: the model was fed those
+tokens, and that is what a replay certifies. Section 5's own watches hold the rule.
+
 **The walk's work is bounded.** It hands the tokenizer at most eight bytes for each byte
 of the string and makes at most four calls for each carried identifier, over a floor of
 65,536 bytes and 1,024 calls. One call for each distinct marker stands beside that.
@@ -2403,7 +2408,9 @@ and a tool result that could write a marker could end its own turn and open anot
   before each text it is given, and a piece whose added space does not come away ends
   the exchange as a decode fault. No altered text reaches the model.
 - **The system prompt keeps its markers** because it is the operator's own text and it
-  is where a call's form is taught. The model's own turn keeps them because a call it
+  is where a call's form is taught. The prefix is tokenized whole, whatever the role of
+  a message in it, and the harness seats nothing there but the prompt the state member
+  holds. The model's own turn keeps them because a call it
   wrote is rendered back as it was written.
 
 **Two limits stand.** A family's textual structure that its vocabulary does not declare
