@@ -782,6 +782,8 @@ fn a_save_point_under_another_search_index_is_refused() {
                         r#"[{"id":1,"title":"os.path","body":"Join path components."}]"#.into(),
                     ),
                 ],
+                carried: Vec::new(),
+                elided: Vec::new(),
             })
             .expect("the row lands");
         store
