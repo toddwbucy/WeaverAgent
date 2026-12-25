@@ -2455,7 +2455,7 @@ without it.
 | qwen2 | `<tool_call>` | `</tool_call>` | Recovers where the inner one is the text of a JSON string, which the argument then holds. Any other is no JSON and is `unparsed` |
 | llama | `<\|python_tag\|>` | `<\|eom_id\|>` | As qwen2. The closing marker is a stop, so a live generation ends at the first one drawn, and a call that holds another is then `unclosed` |
 | granite | `<tool_call>` | `</tool_call>` | `unparsed` where the inner one has a parameter, and recovers where it has none, per section 5.1 |
-| gemma4 | `<\|tool_call>` | `<tool_call\|>` | Recovers where the brace that opens the arguments closes at their end, a brace inside a string not counted, and they are the text from that brace as written. `unparsed` otherwise |
+| gemma4 | `<\|tool_call>` | `<tool_call\|>` | Recovers where the inner one stands inside a string and the brace that opens the arguments closes at their end, a brace inside a string not counted. The arguments are the text from that brace as written. `unparsed` otherwise |
 | gpt-oss | `<\|call\|>` | `<\|end\|>` | Recovers where the text after the first message marker, which is the arguments, is one JSON value. `unparsed` otherwise. The closing marker is a stop, as llama's is. It also ends a message, and inside a call the scan counts it whatever it ended. The channel marker is no call marker |
 | mistral3 | `[TOOL_CALLS]` | Nothing | There is no depth. The first opening marker takes the rest of the emission, and a later one is text inside that call |
 | phi | Nothing | Nothing | It has no call form, and every emission is text |
