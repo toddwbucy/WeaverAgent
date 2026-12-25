@@ -553,7 +553,8 @@ come from Weaver Web's pages, and the appliance holds no default loop. The step 
 the model step in a first run, in a walk resumed after the pairing and in a second run.
 It asks no question. The pairing, the disks and the network are as they were before it
 (the operator's word of 2026-12-23). It has five parts, in this order: the wait, the
-check, the making, the link, and validate. Where nothing stops it, the operator sees:
+check, the making, what is said of the link, and validate. Where nothing stops it, the
+operator sees:
 
     == The agent ==
     Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
@@ -564,11 +565,10 @@ check, the making, the link, and validate. Where nothing stops it, the operator 
 
     create-agent.sh ended with 0. Its last words:
       <its last 12 lines>
-    Setup starts the management link again, now that the agent stands.
     The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
-    Setup waits up to 30 seconds for Weaver Web to admit the management link.
-    The management link to Weaver Web is up: Weaver Web admitted it.
-    Starting the link again ends a model move that is under way. If Weaver Web says the move ended, press Confirm there again, and it resumes.
+    Setup leaves the management link as it is, so the model's move that Confirm started goes on.
+    The agent's grants show in Weaver Web at the link's next hello, or when you press "Read the grants again" there.
+    Weaver Web refuses that press while the model moves, so press it once the move is done.
     Setup asked weaver-admin to validate the agent <agent>. It answers config_invalid, naming loop: the agent has no loop yet.
     A new agent answers so. Its state and its loop come from Weaver Web's pages.
     The agent <agent> is set up.
@@ -676,18 +676,35 @@ Each is followed by "Make a new setup in Weaver Web, then type weaver-setup."
 
 | The config root | The status | What the walk does |
 |---|---|---|
-| stands, a folder and no link | 0 | goes on to the link |
-| stands | any other | says "The agent `<agent>` stands, and create-agent.sh stopped before its last steps. All it said is in /var/lib/weaver-setup/create-agent.log.", and goes on to the link |
+| stands, a folder and no link | 0 | goes on to the service and the link |
+| stands | any other | says "The agent `<agent>` stands, and create-agent.sh stopped before its last steps. All it said is in /var/lib/weaver-setup/create-agent.log.", and goes on to the service and the link |
 | does not stand | any | stops: "The agent was not set up: create-agent.sh made no config root for it." "What stopped it is above, and all of it is in /var/lib/weaver-setup/create-agent.log. Correct it, then type weaver-setup, and setup asks Weaver Web again." |
 
-**4. The link.** `create-agent.sh` starts the weaver-admin service again, which the
-management link asks. So the walk checks the service's two units as after the pairing,
-then starts admin-con's instance again and waits for Weaver Web's admission, with W7's
-lines, bound and refusals. It says first: "Setup starts the management link again, now
-that the agent stands." A link stopped ends a model move in flight, and Confirm starts
-that move minutes before this step. So the walk says after the admission: "Starting the
-link again ends a model move that is under way. If Weaver Web says the move ended, press
-Confirm there again, and it resumes."
+**4. The link, left as it is** (the operator's ruling of 2026-12-25). `create-agent.sh`
+starts the weaver-admin service again, which the management link asks, so the walk looks
+at the service's two units as after the pairing, in the run that made the agent. It does
+not start admin-con's instance again, and neither stops it nor waits for it: a link
+stopped ends the model's move, which Confirm started minutes before. In every run that
+comes to this part it says: "Setup leaves the management link as it is, so the model's
+move that Confirm started goes on." "The agent's grants show in Weaver Web at the link's
+next hello, or when you press "Read the grants again" there." "Weaver Web refuses that
+press while the model moves, so press it once the move is done."
+
+What that leaves to wait for, as WeaverWeb's text and source have it at `63354bf5`
+(`weaver-web-Spec` section 7.2, `src/link/admin_con.rs`, `src/link/listener.rs`):
+- admin-con asks the weaver-admin service for the agent's grants at its hello alone. It
+  said hello at the pairing, before the agent's sudo rule stood, so it declared none.
+  Until its next hello it answers every ask of Weaver Web's about the agent as outside
+  what it declared, and runs nothing: checking the model, laying the state, installing
+  the loop and loading the agent all wait for it.
+- The next hello comes by itself: where the service answered admin-con with no grant,
+  Weaver Web closes the link after 30 seconds, then after 60, 120 and so on to at most
+  10 minutes between, and admin-con dials again. It comes at once at the press of "Read
+  the grants again".
+  Weaver Web does neither while a transfer runs, so both wait for the model's move.
+- Nothing waits for a start of admin-con. Its account gains no group from
+  `create-agent.sh`, which refuses one that holds any but its own, and its unit names no
+  dependency on the weaver-admin service, so the service's own start leaves it running.
 
 **5. validate.** `weaver-admin validate <agent>`, as root, as an operator's root shell
 runs it, with `WEAVER_ADMIN_CONFIG` cleared, reading `/dev/null`, within 60 seconds.
@@ -717,8 +734,7 @@ twice:**
 | What an earlier run left | What this run does |
 |---|---|
 | `made` | says "The agent `<agent>` was set up on `<date>`.", and nothing more of the step |
-| `making` with an outcome and `link=admitted`, the config root standing | says "Setup made the agent `<agent>` before, and stopped before its last step. Setup goes on from there.", then asks validate alone |
-| `making` with an outcome, the config root standing | says the same, then the link and validate |
+| `making` with an outcome, the config root standing | says "Setup made the agent `<agent>` before, and stopped before its last step. Setup goes on from there.", then what is said of the link, then asks validate |
 | `making` with an outcome, the config root gone | starts at the wait, as if the record were absent |
 | `making` with no outcome, the config root standing | waits, then refuses: the root stood before this run, and an earlier run stopped while `create-agent.sh` ran |
 | `making` with no outcome, no config root | starts at the wait, and runs `create-agent.sh` |
@@ -726,16 +742,12 @@ twice:**
 **Read, not measured.** No run of this step has met a real Weaver Web or a real
 `create-agent.sh`:
 - **`setup describe`, its answer and its refusals** are WeaverWeb's, read at its main
-  of 2026-12-12 (`a90b3854`), where a setup ask was refused `already_connected` while
-  the agent's link stands, as "Recovery" below says of the pull. The step asks beside
-  the live link. Whether Weaver Web answers there today is for the live trial to show:
-  if it refuses, the walk stops with that reason, and nothing is made.
-- **The link started again and the model's move.** `create-agent.sh` starts the
-  weaver-admin service again, and the step then starts admin-con's instance again, as
-  the draft this step comes from did, so that admin-con meets the service with the new
-  agent's grants. That ends a model move in flight, which the walk says. Whether a
-  running admin-con serves the new agent without that start, so that the move could go
-  on, is not measured.
+  of 2026-12-12 (`a90b3854`) and again at `63354bf5`. The step asks beside the live link,
+  and Weaver Web admits a describe there (its `weaver-web-Spec` section 8.3), one for a
+  machine at a time, a second one refused `busy`. The live trial is to show it.
+- **The model's move going on, and the grants after it.** That a move under way is not
+  touched by the step, and that Weaver Web's pages take the agent up after the move, at
+  the link's next hello or at the press, is read in WeaverWeb's text and source (above).
 - **A kept state disk that holds this agent's folder.** A state disk is kept only where
   it holds an agent's folder, and `create-agent.sh` refuses an agent's folder that
   stands. So a machine made again, keeping its state disk, and paired under the same
@@ -756,9 +768,9 @@ The walk never calls it. Three rules hold:
 1. `--into` is exactly the `models_dir` the config names.
 2. It runs as admin-con's account, `weaver-admincon`, under `umask 022`, so every file is
    readable and every folder searchable by the agent's account.
-3. Weaver Web refuses a setup ask while the agent's admin credential is connected
-   (`already_connected`), so admin-con's instance is stopped for the pull. **The link is
-   started again before Confirm**, which needs it live.
+3. Weaver Web refuses a pull asked by hand while the agent's admin credential is
+   connected (`already_connected`), so admin-con's instance is stopped for the pull.
+   **The link is started again before Confirm**, which needs it live.
 
 As root, for the agent `<agent>`, whose unit's instance `<instance>` is the name as
 `systemd-escape -- <agent>` prints it: the two differ where the name holds a `-`, and the
@@ -822,9 +834,8 @@ The walk keeps its own record in `/var/lib/weaver-setup/`:
 - `making`: the agent's step, as far as it came. `confirmed=`, the confirmed choices'
   identity, is written just before `create-agent.sh` starts. `exit=` and `outcome=`
   (`made`, or `stopped` where `create-agent.sh` ended with another status than 0 and the
-  agent stands) are added once it ended with the config root standing, and
-  `link=admitted` once Weaver Web admitted the link started again. It is removed where
-  `create-agent.sh` made no config root, and once `made` is written.
+  agent stands) are added once it ended with the config root standing. It is removed
+  where `create-agent.sh` made no config root, and once `made` is written.
 - `made`: written last, once validate's answer is shown, with `confirmed=`, `exit=`,
   `outcome=`, `validate=` (`loop`, `state-schema` or `validated`) and `since=`. A rerun
   with it says when the agent was set up and does nothing more of the step.
@@ -875,7 +886,7 @@ and the folder one file. It goes on at the first result that is absent.
   `answer.set-aside.<n>`, never removed;
 - admin-con's instance for the agent, enabled (one link in
   `/etc/systemd/system/multi-user.target.wants/`) and started, after the pairing and on a
-  second run where it is not running, and started again once the agent stands;
+  second run where it is not running;
 - the stack's `agent-directory`, written as the state disk's place (the agent's step);
 - the agent itself, made by `create-agent.sh`: its accounts, its config root and its
   folder, with no state schema.
@@ -1258,9 +1269,9 @@ walk looks for the real one, and none reaches a program of the machine:
 - `create-agent.sh` in the deploy copy records its account, its arguments, what it reads
   and the two settings the walk clears. It ends as the world's file `create` says: it
   makes the config root and ends 0, makes it and fails as the real script's exit trap
-  ends it, refuses before it makes anything, ends 0 with nothing made, or is killed
-  after the root is made. Another file has it kill the walk that started it, as a walk
-  killed outright ends.
+  ends it, with the weaver-admin service left stopped, refuses before it makes anything,
+  ends 0 with nothing made, or is killed after the root is made. Another file has it
+  kill the walk that started it, as a walk killed outright ends.
 - `weaver-admin` beside the worker answers `validate` from the world's file `validate`,
   one status and one line a row, and as a new agent's owes where there is none. The row
   `hang` ignores SIGTERM and waits past the bound, as a validate behind another verb.
