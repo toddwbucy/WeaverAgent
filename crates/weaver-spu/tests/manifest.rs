@@ -69,9 +69,11 @@ const TABLE: &[(&str, &[&str], &[&str])] = &[
         "native_loaded.rs",
         &["cuda"],
         &[
+            "WEAVER_ARTIFACT_COLUMN_LAYERS",
             "WEAVER_ARTIFACT_QWEN25_32B",
             "WEAVER_ARTIFACT_QWEN25_SAFETENSORS",
             "WEAVER_MEASURE_PACE",
+            "WEAVER_TEST_GGUF",
         ],
     ),
     // The column watch names what its artifact owes rather than deriving

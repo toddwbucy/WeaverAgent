@@ -1,6 +1,6 @@
 //! A pair binding, admitted and served, split by layer across two cards by
 //! the computed even division of the device pair amendment PAIR-3: twenty of
-//! the forty layers on each card for both default artifacts, the output
+//! the forty layers on each card for both documented artifacts, the output
 //! layer on the second, and both cards back to idle at release.
 //!
 //! **Each binding runs in a masked child.** PAIR-1 has the SPU refuse a
@@ -54,7 +54,7 @@ fn free_bytes(context: &cudarc::driver::CudaContext) -> u64 {
 
 /// **Each card holds most of the share the room judgment asked of it**, the
 /// floor restated against the per-device share (device pair amendment
-/// PAIR-4, section 5). For the default qwen35moe artifacts that share is
+/// PAIR-4, section 5). For the documented qwen35moe artifacts that share is
 /// the even fraction of the file, which over-asks the first card by half the
 /// input layer the engine keeps in host memory. A floor at three quarters of
 /// the share catches a one-card load masquerading as a pair, and a division
@@ -123,23 +123,15 @@ fn generate_plain(resident: &weaver_spu::residency::Resident) -> (Vec<TokenId>, 
     (generated.tokens, text)
 }
 
+/// The single-file artifact, `Qwen-AgentWorld-35B-A3B-Q8_0.gguf` on the
+/// machine these figures were taken on. `None` where the variable is unset.
 fn artifact() -> Option<PathBuf> {
-    match std::env::var_os("WEAVER_ARTIFACT_TWO_CARD") {
-        Some(named) => {
-            let path = PathBuf::from(named);
-            assert!(
-                path.is_file(),
-                "WEAVER_ARTIFACT_TWO_CARD names a missing file"
-            );
-            Some(path)
-        }
-        None => {
-            let path = PathBuf::from(
-                "/bulk-store/models/Qwen--Qwen-AgentWorld-35B-A3B-GGUF/Qwen-AgentWorld-35B-A3B-Q8_0.gguf",
-            );
-            path.is_file().then_some(path)
-        }
-    }
+    let path = PathBuf::from(std::env::var_os("WEAVER_ARTIFACT_TWO_CARD")?);
+    assert!(
+        path.is_file(),
+        "WEAVER_ARTIFACT_TWO_CARD names a missing file"
+    );
+    Some(path)
 }
 
 /// The split artifact, the class the ruling on the collision reopened: a
@@ -149,7 +141,7 @@ fn artifact() -> Option<PathBuf> {
 #[test]
 fn a_split_artifact_larger_than_any_card_admits_across_the_pair() {
     if split_artifact().is_none() {
-        eprintln!("SKIP: no split artifact");
+        eprintln!("SKIP: WEAVER_ARTIFACT_SPLIT names no split artifact");
         return;
     }
     if let Err(why) = common::lease(PAIR) {
@@ -170,29 +162,21 @@ fn a_split_artifact_larger_than_any_card_admits_across_the_pair() {
     );
 }
 
-/// The split artifact, `None` where the default is absent.
+/// The split artifact by its first shard,
+/// `Qwen3.6-35B-A3B-BF16-00001-of-00002.gguf` on the machine these figures
+/// were taken on. `None` where the variable is unset.
 fn split_artifact() -> Option<PathBuf> {
-    match std::env::var_os("WEAVER_ARTIFACT_SPLIT") {
-        Some(named) => {
-            let path = PathBuf::from(named);
-            assert!(path.is_file(), "WEAVER_ARTIFACT_SPLIT names a missing file");
-            // The same classifier the pin answers to: a single-file override
-            // would pass this test through the single-file door while the
-            // test's name promises the splits door was exercised.
-            assert!(
-                weaver_spu::artifact::names_a_split(&path),
-                "WEAVER_ARTIFACT_SPLIT must name a split shard: {}",
-                path.display()
-            );
-            Some(path)
-        }
-        None => {
-            let path = PathBuf::from(
-                "/bulk-store/models/unsloth--Qwen3.6-35B-A3B-GGUF/BF16/Qwen3.6-35B-A3B-BF16-00001-of-00002.gguf",
-            );
-            path.is_file().then_some(path)
-        }
-    }
+    let path = PathBuf::from(std::env::var_os("WEAVER_ARTIFACT_SPLIT")?);
+    assert!(path.is_file(), "WEAVER_ARTIFACT_SPLIT names a missing file");
+    // The same classifier the pin answers to: a single-file artifact would
+    // pass this test through the single-file door while the test's name
+    // promises the splits door was exercised.
+    assert!(
+        weaver_spu::artifact::names_a_split(&path),
+        "WEAVER_ARTIFACT_SPLIT must name a split shard: {}",
+        path.display()
+    );
+    Some(path)
 }
 
 /// A masked child of
@@ -341,14 +325,14 @@ fn a_split_artifact_larger_than_any_card_admits_across_the_pair_child() {
 }
 
 /// **A pair binding admitted and served, the model split by layer across two
-/// cards** (#23): what this measures, named for it. The default artifact,
+/// cards** (#23): what this measures, named for it. The documented artifact,
 /// 35 GiB, fits one 48 GiB card, as `weaver-spu-Spec` section 7 records of
 /// the same artifact run on one card, so a model larger than any single card
 /// is its neighbour's claim, `a_split_artifact_larger_than_any_card_admits_across_the_pair`.
 #[test]
 fn a_pair_binding_admits_split_by_layer_and_serves() {
     if artifact().is_none() {
-        eprintln!("SKIP: no two-card artifact");
+        eprintln!("SKIP: WEAVER_ARTIFACT_TWO_CARD names no artifact");
         return;
     }
     if let Err(why) = common::lease(PAIR) {

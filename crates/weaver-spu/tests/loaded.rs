@@ -1362,20 +1362,12 @@ mod seam_success {
     #[test]
     fn native_cancelled_refeed_retains_zero_prefix_and_answers_before_at_rest() {
         let variable = "WEAVER_ARTIFACT_QWEN25_SAFETENSORS";
-        let explicit = std::env::var_os(variable);
-        let model = PathBuf::from(
-            explicit
-                .clone()
-                .unwrap_or_else(|| "/bulk-store/models/Qwen--Qwen2.5-0.5B-Instruct".into()),
-        );
-        if !model.is_dir() {
-            assert!(
-                explicit.is_none(),
-                "{variable} names an unavailable artifact"
-            );
-            eprintln!("SKIP native cancelled ReFeed: no implicit model fixture");
+        let Some(named) = std::env::var_os(variable) else {
+            eprintln!("SKIP native cancelled ReFeed: {variable} names no artifact");
             return;
-        }
+        };
+        let model = PathBuf::from(named);
+        assert!(model.is_dir(), "{variable} names an unavailable artifact");
         check_cancelled_refeed(model);
     }
 

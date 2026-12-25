@@ -57,16 +57,16 @@ fn device_lock() -> std::sync::MutexGuard<'static, ()> {
         .unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
-/// The artifact this workshop deploys, which is the one the claim is about.
+/// The artifact the claim is about, which `WEAVER_ARTIFACT_READOUT` names on
+/// the machine that holds it.
 ///
 /// **The demonstration is per family and this file names which.** Charter
 /// section 13.7 has the bar shown per tap, and the registry entry it
 /// authorises is `qwen35moe`, so pointing this at another artifact would
 /// leave that entry's flag bought by a measurement of something else.
-const ARTIFACT: &str = "/bulk-store/models/Qwen--Qwen-AgentWorld-35B-A3B-GGUF/\
-                        Qwen-AgentWorld-35B-A3B-Q8_0.gguf";
+const ARTIFACT: &str = "Qwen-AgentWorld-35B-A3B-Q8_0.gguf";
 
-/// The artifact's own `qwen35moe.block_count`, read from its GGUF metadata.
+/// That artifact's own `qwen35moe.block_count`, read from its GGUF metadata.
 ///
 /// The reduction folds one figure per layer per forward, so a generation's
 /// figures come back as a multiple of this. Naming it here rather than
@@ -75,7 +75,7 @@ const ARTIFACT: &str = "/bulk-store/models/Qwen--Qwen-AgentWorld-35B-A3B-GGUF/\
 const LAYERS: usize = 40;
 
 /// What this run's artifact owes per forward, named by the operator where
-/// the artifact is not the default's.
+/// the artifact is not [`ARTIFACT`].
 ///
 /// **The count is named rather than derived**, for the reason the constant
 /// above gives: a count taken from the thing under test would agree with
@@ -99,25 +99,17 @@ fn layers() -> usize {
 }
 
 fn artifact() -> Option<PathBuf> {
-    match std::env::var_os("WEAVER_ARTIFACT_READOUT") {
-        // An explicit request that cannot be met is a failure rather than a
-        // skip, per the convention `loaded.rs` states: a skip is a pass to
-        // the harness, so a green run on a machine without the artifact
-        // would report that the bar was cleared when nothing was measured.
-        Some(named) => {
-            let path = PathBuf::from(named);
-            assert!(
-                path.is_file(),
-                "WEAVER_ARTIFACT_READOUT names {}, which is not a regular file",
-                path.display()
-            );
-            Some(path)
-        }
-        None => {
-            let path = PathBuf::from(ARTIFACT);
-            path.is_file().then_some(path)
-        }
-    }
+    let path = PathBuf::from(std::env::var_os("WEAVER_ARTIFACT_READOUT")?);
+    // An explicit request that cannot be met is a failure rather than a skip,
+    // per the convention `loaded.rs` states: a skip is a pass to the harness,
+    // so a green run on a machine without the artifact would report that the
+    // bar was cleared when nothing was measured.
+    assert!(
+        path.is_file(),
+        "WEAVER_ARTIFACT_READOUT names {}, which is not a regular file",
+        path.display()
+    );
+    Some(path)
 }
 
 /// One generation under a declaration, answering what was drawn and what the
@@ -193,7 +185,10 @@ fn binding_for(path: &Path, devices: &[DeviceOrdinal]) -> (Residency, ModelBindi
 #[test]
 fn an_elected_readout_changes_no_token_on_the_device() {
     if artifact().is_none() {
-        eprintln!("SKIP an_elected_readout_changes_no_token: no artifact at {ARTIFACT}");
+        eprintln!(
+            "SKIP an_elected_readout_changes_no_token: WEAVER_ARTIFACT_READOUT names no \
+             artifact, {ARTIFACT} for this claim"
+        );
         return;
     }
     if let Err(why) = common::lease(&[0]) {
