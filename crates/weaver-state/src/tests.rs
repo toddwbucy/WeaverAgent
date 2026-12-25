@@ -738,6 +738,80 @@ fn a_snapshot_under_a_refused_schema_answers_nothing() {
     assert!(left.is_empty(), "the room holds no file: {left:?}");
 }
 
+/// **A save point taken under another search index is refused
+/// `schema-mismatch`**, per `weaver-state-Spec` section 3: one table and one
+/// row, the index over `title` alone, or over the same columns under another
+/// name, where this load's schema indexes `title` and `body` as
+/// `docs_search`. Each is refused by the laid file its stamp names, by its
+/// stamp's catalog where it names this load's file, and by its image's own
+/// catalog where its stamp is written to agree with both. One taken under the
+/// same index is judged sound. Perturbation: leave the `docs` indexes' objects
+/// out of the catalog's text, and the second and the third are admitted.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_save_point_under_another_search_index_is_refused() {
+    use weaver_state::Store;
+    const EXAMPLE: &str =
+        include_str!("../../weaver-types/tests/fixtures/schema-search-example.toml");
+    let schema_file = "a".repeat(64);
+    let stood = |schema: &str| {
+        let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+        store
+            .stand_schema(&weaver_types::parse_schema(schema.as_bytes()).expect("parses"))
+            .expect("the schema stands");
+        store
+            .land(&weaver_state::Distillate {
+                session: "s-1".into(),
+                run: "r-1".into(),
+                turn: None,
+                kind: "state.write".into(),
+                sequence: 1,
+                pairs: vec![
+                    ("key".into(), r#""docs""#.into()),
+                    (
+                        "value".into(),
+                        r#"[{"id":1,"title":"os.path","body":"Join path components."}]"#.into(),
+                    ),
+                ],
+            })
+            .expect("the row lands");
+        store
+    };
+    let standing = stood(EXAMPLE);
+    let catalog = standing.schema().expect("reads");
+    let judged = |taken: &dyn Store, schema: &str, file: &str| {
+        let position = taken.position().expect("reads").expect("a landing");
+        let image = taken.image().expect("serializes");
+        let save_point = SavePoint::take(position, schema, file, image);
+        judge_save_point(&standing, "s-1", &schema_file, &save_point).map(|_| ())
+    };
+    let title_alone = EXAMPLE
+        .replace(r#"columns = ["title", "body"]"#, r#"columns = ["title"]"#)
+        .replace("snippet(docs_search, 1,", "snippet(docs_search, 0,");
+    let renamed = EXAMPLE.replace("docs_search", "docs_index");
+    for (what, schema) in [("title alone", &title_alone), ("another name", &renamed)] {
+        assert_ne!(schema, EXAMPLE, "{what}");
+        let taken = stood(schema);
+        let own = taken.schema().expect("reads");
+        assert_eq!(
+            judged(&taken, &own, &"b".repeat(64)),
+            Err("schema-mismatch"),
+            "{what}: as taken, under its own file"
+        );
+        assert_eq!(
+            judged(&taken, &own, &schema_file),
+            Err("schema-mismatch"),
+            "{what}: its stamp's catalog"
+        );
+        assert_eq!(
+            judged(&taken, &catalog, &schema_file),
+            Err("schema-mismatch"),
+            "{what}: its image's own catalog"
+        );
+    }
+    assert_eq!(judged(&stood(EXAMPLE), &catalog, &schema_file), Ok(()));
+}
+
 /// **A snapshot over a stamp the readers would refuse answers nothing
 /// and leaves no part** (#99, K7): holdings whose last landing names a
 /// run of 129 bytes stamp a save point no reader admits, so the

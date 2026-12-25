@@ -1,7 +1,7 @@
 //! Test-only: the `system_role_tests` suite of `family/qwen2.rs`,
 //! moved out of the production file by #118.
 
-use super::super::Role;
+use super::super::{Rendered, Role};
 use weaver_traits::{ContentBlock, Message};
 
 /// The system turn renders in the family's own template shape, per the
@@ -17,6 +17,7 @@ fn a_system_message_renders_in_the_system_slot() {
     };
     let rendered = super::renderer()
         .render_delta(&message)
+        .map(Rendered::into_text)
         .expect("the slot exists in this family");
     assert_eq!(
         rendered,

@@ -262,7 +262,7 @@ fn answer_with_sampling(block: &str) -> String {
 const RECORDED: &str = r#"{"temperature":0.5,"top_k":7,"top_p":0.9,"repetition_penalty":1.3,"repetition_window":16,"seed":37,"generation_seed":5}"#;
 
 /// **Each re-feed carries the six members its recorded generation ran
-/// under**, per `diagnostic-replay-loop` section 2 and
+/// under, and the input identifiers its measurement recorded**, per `diagnostic-replay-loop` section 2 and
 /// `weaver-harness-Spec` section 6.1: the stand-in reads the directive's
 /// `sampling` and requires the recorded block less `generation_seed`, which
 /// is the SPU's own record of the draw. The recorded values differ from the
@@ -270,8 +270,8 @@ const RECORDED: &str = r#"{"temperature":0.5,"top_k":7,"top_p":0.9,"repetition_p
 /// fails here.
 ///
 /// Perturbation: pass `crate::engine::test_carried().sampling`, or any fixed
-/// set, to `seat.refeed` in `drive` in place of `source.carried`, and the
-/// stand-in's assertion fails.
+/// set, to `seat.refeed` in `drive` in place of `source.carried`, or an empty
+/// list in place of `source.input_tokens`, and the stand-in's assertion fails.
 #[test]
 fn a_refeed_carries_the_recorded_values() {
     fn checks_the_carried_set(far: std::os::fd::OwnedFd) {
@@ -295,6 +295,9 @@ fn a_refeed_carries_the_recorded_values() {
             }),
             "the re-feed carries the recorded six: {directive}"
         );
+        assert_eq!(directive["rendered"], "hi");
+        assert_eq!(directive["input_tokens"], serde_json::json!([1, 2]));
+        assert_eq!(directive["path"], serde_json::json!([3]));
         let refed = format!(
             concat!(
                 r#"{{"kind":"re_fed","body":{{"emission":"hi","finish":"completed","#,
@@ -694,6 +697,34 @@ const INPUT_DIFFERS: &str = concat!(
     r#""model":"art","weights_hash":"h"},"#,
     r#""resident":6,"capacity":64,"scale":null}}"#
 );
+
+/// **A record whose input list is empty diverges at the input's first
+/// position**, per `weaver-spu-Spec` section 4.6: the list crosses empty, the
+/// SPU appends what its tokenizer gives for the string, and the comparison
+/// names the first token the record does not hold.
+///
+/// Perturbation: drop the length half of the input comparison and the pass
+/// certifies.
+#[test]
+fn an_empty_recorded_input_diverges_at_the_first_position() {
+    fn took_an_empty_list(far: std::os::fd::OwnedFd) {
+        let mut buf = vec![0u8; 65536];
+        let n = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("takes the re-feed");
+        let directive: serde_json::Value =
+            serde_json::from_slice(&buf[..n]).expect("the directive parses");
+        assert_eq!(directive["input_tokens"], serde_json::json!([]));
+        let refed = DRAW_DIFFERS.replace(r#""output_tokens":[4]"#, r#""output_tokens":[3]"#);
+        send(far.as_raw_fd(), refed.as_bytes(), MsgFlags::empty()).expect("answers");
+    }
+    let answer = sealed_answer().replace(r#""input_tokens":[1,2]"#, r#""input_tokens":[]"#);
+    let (outcome, lines) = run_drive(Some(answer), took_an_empty_list);
+    assert!(outcome.is_ok());
+    let outcome = &lines.last().expect("the close stands")["payload"]["outcome"];
+    assert_eq!(outcome["kind"], "diverged");
+    // Resident 6, less the terminator and one draw, less two of input.
+    assert_eq!(outcome["divergence"]["position"], 2, "{outcome}");
+    assert_eq!(outcome["divergence"]["recomputed"], 1, "{outcome}");
+}
 
 /// A scripted SPU that holds a resident count, as the real one does: a
 /// flush returns it to `keep`, an elision removes its span, and a re-feed

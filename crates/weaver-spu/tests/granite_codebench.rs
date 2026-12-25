@@ -35,7 +35,8 @@ use llama_cpp_2::model::params::LlamaModelParams;
 use sha2::{Digest as _, Sha256};
 use weaver_traits::{ContentBlock, Message, Role};
 
-use weaver_spu::family::{Declaration, FamilyName, lookup, render_generation};
+use weaver_spu::decoder::gguf::{marker_texts, tokenize_rendered};
+use weaver_spu::family::{Declaration, FamilyName, Rendered, lookup, render_generation};
 
 /// The template's generation opener with `enable_thinking` true. The SPU serves no
 /// such opener; the instrument uses it only to show that the opener is all that differs.
@@ -48,7 +49,7 @@ const PROMPTS_LINES: usize = 2842;
 
 /// The id the granite vocabulary gives `<|im_start|>`, where every prompt begins: the
 /// vocabulary adds no BOS.
-const IM_START: i32 = 100256;
+const IM_START: u32 = 100256;
 
 /// HumanEval/0's `prompt` field after `str.strip()` (openai/human-eval, MIT licence).
 const HUMANEVAL_0: &str = r#"from typing import List
@@ -85,7 +86,7 @@ fn granite() -> &'static Declaration {
     lookup(&FamilyName("granite".into())).expect("the registry carries granite")
 }
 
-fn rendered(request: &str, opener: &str) -> String {
+fn rendered(request: &str, opener: &str) -> Rendered {
     render_generation((granite().renderer)(), &bare_delta(request), &[], opener)
         .expect("the delta renders")
 }
@@ -107,7 +108,7 @@ fn user_text(prompt: &str) -> String {
 #[test]
 fn the_granite_renderer_writes_the_baseline_s_first_prompt() {
     let request = user_text(HUMANEVAL_0);
-    let off = rendered(&request, granite().generation_opener);
+    let off = rendered(&request, granite().generation_opener).into_text();
     assert_eq!(off.len(), 557, "the thinking-off prompt's length");
     assert_eq!(
         sha256(off.as_bytes()),
@@ -115,7 +116,7 @@ fn the_granite_renderer_writes_the_baseline_s_first_prompt() {
         "the thinking-off prompt the server rendered"
     );
     assert!(off.starts_with("<|im_start|>system\n<|im_end|>\n<|im_start|>user\n"));
-    let on = rendered(&request, THINKING_ON_OPENER);
+    let on = rendered(&request, THINKING_ON_OPENER).into_text();
     assert_eq!(
         sha256(on.as_bytes()),
         "533f54d71daa39eae1a0f18acd3683c42cf23ee6aa360393ae6f5b1baf7f6076",
@@ -191,7 +192,8 @@ fn the_granite_renderer_writes_every_baseline_prompt() {
             off += 1;
             granite().generation_opener
         };
-        let ours = rendered(request, opener);
+        let turn = rendered(request, opener);
+        let ours = turn.text();
         if ours != prompt {
             let at = ours
                 .bytes()
@@ -216,8 +218,10 @@ fn the_granite_renderer_writes_every_baseline_prompt() {
             uncounted += 1;
             continue;
         };
-        // As the SPU tokenizes a delta: no leading special token, specials parsed.
-        let ids = model.vocab().tokenize(ours.as_bytes(), false, true);
+        // As the SPU tokenizes a delta: the request as plain text.
+        let vocab = model.vocab();
+        let ids = tokenize_rendered(&vocab, &marker_texts(&vocab), &turn)
+            .unwrap_or_else(|fault| panic!("{name}: {fault:?}"));
         if ids.first().map(|id| id.0) != Some(IM_START) {
             differ.push(format!("{name}: the first token is not <|im_start|>"));
         } else if ids.len() as u64 != expected {

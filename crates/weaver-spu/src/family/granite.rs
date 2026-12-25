@@ -63,7 +63,7 @@
 //! today's behaviour.
 
 use super::{
-    Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal, Role,
+    Declaration, Family, FamilyName, Markers, Message, Parsed, RenderRefusal, Rendered, Role,
     common_role_name, lookup, render_each, render_template, scan, text_content,
 };
 
@@ -130,7 +130,7 @@ pub struct Granite;
 
 impl Family for Granite {
     fn render_identity(&self, messages: &[Message]) -> Result<String, RenderRefusal> {
-        render_each(self, messages)
+        render_each(self, messages).map(Rendered::into_text)
     }
 
     /// **Text turns only, with the assistant's empty thought restored.**
@@ -145,13 +145,15 @@ impl Family for Granite {
     /// Every assistant turn opens its body with the empty thought, in front of
     /// the turn's own text, unchanged and untrimmed. The condition is the role
     /// alone: text that quotes a thought marker followed the opener as well.
-    fn render_delta(&self, message: &Message) -> Result<String, RenderRefusal> {
+    fn render_delta(&self, message: &Message) -> Result<Rendered, RenderRefusal> {
         if message.role == Role::ToolResult {
             return Err(RenderRefusal::MalformedForFamily);
         }
         let text = text_content(message)?;
         let body = if message.role == Role::Assistant {
-            format!("{THINK_OPEN}{THINK_CLOSE}{text}")
+            let mut body = Rendered::own(format!("{THINK_OPEN}{THINK_CLOSE}"));
+            body.append(&text);
+            body
         } else {
             text
         };

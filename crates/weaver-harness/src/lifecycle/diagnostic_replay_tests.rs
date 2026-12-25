@@ -289,7 +289,22 @@ fn diagnostic_replay_retains_the_exact_interrupted_terminal_until_recorded_close
                         recv(spu.as_fd().as_raw_fd(), &mut bytes, MsgFlags::MSG_DONTWAIT).unwrap();
                     serde_json::from_slice::<TokenDirective>(&bytes[..n]).unwrap()
                 };
-                assert!(matches!(take(), TokenDirective::ReFeed { .. }));
+                // The recorded input identifiers cross as they were given,
+                // one no vocabulary holds among them.
+                // Perturbation: send an empty list from `refeed_inner`, or
+                // the path in its place.
+                let TokenDirective::ReFeed {
+                    rendered,
+                    input_tokens,
+                    path,
+                    ..
+                } = take()
+                else {
+                    panic!("the drive sends the re-feed")
+                };
+                assert_eq!(rendered, "rendered");
+                assert_eq!(input_tokens, vec![7, u32::MAX]);
+                assert_eq!(path, vec![3, 4, 5]);
                 far.send(&OrganEnvelope {
                     exchange: exchange(2),
                     position: Position::Open,
@@ -336,6 +351,7 @@ fn diagnostic_replay_retains_the_exact_interrupted_terminal_until_recorded_close
                     .refeed(
                         &turn,
                         "rendered".into(),
+                        vec![7, u32::MAX],
                         vec![3, 4, 5],
                         crate::engine::test_carried().sampling,
                     )
@@ -455,6 +471,7 @@ fn diagnostic_replay_refusal_crossing_a_sent_cancel_settles_the_stop() {
             let refused = ports.refeed(
                 &turn,
                 "rendered".into(),
+                vec![7, u32::MAX],
                 vec![3, 4, 5],
                 crate::engine::test_carried().sampling,
             );
@@ -545,6 +562,7 @@ fn diagnostic_replay_uninterrupted_fault_stands_for_leave() {
             let faulted = ports.refeed(
                 &turn,
                 "rendered".into(),
+                vec![7, u32::MAX],
                 vec![3, 4, 5],
                 crate::engine::test_carried().sampling,
             );
@@ -631,6 +649,7 @@ fn diagnostic_replay_stop_during_a_fault_record_sends_no_cancel() {
             let faulted = ports.refeed(
                 &turn,
                 "rendered".into(),
+                vec![7, u32::MAX],
                 vec![3, 4, 5],
                 crate::engine::test_carried().sampling,
             );
