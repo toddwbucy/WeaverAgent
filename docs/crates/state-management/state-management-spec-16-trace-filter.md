@@ -135,7 +135,8 @@ into that one table and nothing else (`weaver-state-Spec` section 3).
 At each inventory admin resolves the tee's election from the laid file as today, and
 resolves beside it `carried`: for each rule's kind, every payload path its conditions
 and copies name, by the floor's `SchemaFile::carried` (`weaver-admin-Spec` section 4,
-`weaver-types-Spec` section 2.1). `keys` is unchanged, so the operator's election means
+`weaver-types-Spec` section 2.1). **Every condition's path of a kind goes before any
+copy's**, on the planning seat's answer of 2026-12-25. `keys` is unchanged, so the operator's election means
 what it meant. **The rendering of the election with `carried` stays inside
 `SCHEMA_ELECTION_BOUND`**, judged at the parse, else `BadValue` naming `rule`.
 
@@ -149,6 +150,14 @@ rules add at most 131,072 bytes to any frame, far under the tee socket's send bu
 212,992 bytes, and no rule can be what loses the tee: a frame that passes the buffer
 does so by the operator's election, as before this Spec. This is selection by a size the
 tee measures, never a value it computes.
+
+**A copy is left out before a condition is**, since the tee spends the frame's bound in
+`carried`'s order. A copy left out refuses its row, `row-too-large`, on the record. A
+condition left out makes its rule not match, and nothing records it. Where the member
+alone passes 61,440 bytes that answer is right for every value under 10,240 bytes, since
+none spells that long. **What is left is an event whose conditions' own members pass
+131,072 bytes together:** a later condition's member is left out, and a rule that would
+have matched does not, unseen.
 
 **Carried pairs land as no field row.** The member reads them for the rules and drops
 them, so `event` and `field` hold what the operator elected and nothing more, and recall
@@ -428,7 +437,7 @@ claims it.
 | Clause | Instrument | The perturbation it must catch |
 | --- | --- | --- |
 | TF-RULE | The parse's tests, a harness test pinning `TRACE_KINDS`, and the enter's tests | A rule naming a refused kind or a kind outside `TRACE_KINDS`, a payload path on `turn.path` or `match`, a dotted path on `message.system`, a table of the nine or an append's table, a copy naming the key, `event_run`, `event_sequence` or `origin`, a required column left uncopied, a ninth condition or a thirty-third rule, is parsed; `TRACE_KINDS` differs from the trace's kinds |
-| TF-CARRY | Admin's inventory tests and the tee's distill tests | A rule's path is missing from `carried`, `keys` changes by a rule, an election with `carried` past 8192 bytes is laid; a carried pair past 61,440 bytes crosses, the carried pairs of one frame pass 131,072 bytes, an elided path goes unnamed; a carried pair lands as a field row |
+| TF-CARRY | Admin's inventory tests and the tee's distill tests | A rule's path is missing from `carried`, a copy's path goes before a condition's of its kind, `keys` changes by a rule, an election with `carried` past 8192 bytes is laid; a carried pair past 61,440 bytes crosses, the carried pairs of one frame pass 131,072 bytes, an elided path goes unnamed; a carried pair lands as a field row |
 | TF-RUN | The member's landing tests | A rule runs on a line of another kind or one its conditions reject; a refused row takes the event row or another rule's row with it; rows land out of sequence order; a string is taken for an integer column other than as decimal digits; a copy of an elided member lands |
 | TF-ROW | The member's and admin's tests | A row lands without `event_run`, `event_sequence` or the mark `filter`; a query reading a rule's table is answered without the mark `filter` or a less trusted one; an Install state entry for a rule's table is installed |
 | TF-RECORD | The harness's and the member's tests | An outcome is dropped before an ask acknowledges it, or recorded twice; an answer with another ordinal is recorded; an ask is answered before a distillate carried ahead of it; the 1025th outcome is held, or a gap's range is not named; `through` moves past a line not landed; a turn's outcomes are not recorded before the next frame is served; a missed answer authors nothing; a detached tee is not recorded, or an ask follows it |

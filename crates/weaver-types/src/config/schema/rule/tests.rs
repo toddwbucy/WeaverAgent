@@ -763,12 +763,17 @@ fn the_rules_are_bounded() {
 
 /// **`SchemaFile::carried` resolves what the tee carries for the rules**
 /// (TF-CARRY): for each kind a rule names, one entry with every payload path
-/// its rules' conditions and copies name, in the order the rules first name
-/// them, a path named twice standing once and an envelope member adding none.
+/// its rules' conditions name and then every other their copies name, each in
+/// the order the rules first name them, a path named twice standing once and an
+/// envelope member adding none.
 /// `keys` is unchanged by a rule, and the parse leaves the election's own
 /// `carried` empty, since admin resolves it by this function.
 ///
-/// Perturbations: leave the conditions' paths out and `loop` is missing; take
+/// **Every condition's path of a kind stands before any copy's**: the second
+/// rule's condition `conversation` stands before the first rule's copies.
+///
+/// Perturbations: resolve a rule at a time and `conversation` stands last;
+/// leave the conditions' paths out and `loop` is missing; take
 /// the envelope's members for payload paths and `envelope.turn` is carried;
 /// let a rule change `keys` and the election differs from the file's.
 #[test]
@@ -800,7 +805,7 @@ fn carried_is_every_payload_path_the_rules_name() {
         vec![
             entry(
                 "turn.started",
-                &["loop", "source.dialer", "request", "conversation"]
+                &["loop", "conversation", "source.dialer", "request"]
             ),
             entry("turn.closed", &["close", "reply"]),
             entry("turn.path", &[]),

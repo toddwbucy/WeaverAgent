@@ -1441,8 +1441,10 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   judged where the file lays a rule: the whole rendering the enter carries, the
   operator's two members and `carried` beside them.
   `SchemaFile::carried` resolves `carried` from the rules: for each kind a rule names,
-  one entry with every payload path its rules' conditions and copies name, in the
-  order the rules first name them. `StateElection`'s `carried` member holds it, empty
+  one entry with every payload path its rules' conditions name, then every other its
+  copies name, each in the order the rules first name them. The conditions go first
+  because the tee spends a frame's bound in this order (`weaver-trace-Spec` section 11),
+  so a copy is left out before a condition is. `StateElection`'s `carried` member holds it, empty
   where the file lays no rule. The file's `[election]` never names `carried`, and one
   that does refuses `UnknownField`. Admin resolves it at the inventory by that one
   function (`weaver-admin-Spec` section 4, `state-management-spec-16` TF-CARRY), and
