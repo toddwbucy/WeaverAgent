@@ -29,8 +29,9 @@
 # table (weaver-spu adapter binding amendment ADP-1 and ADP-5), --devices
 # <i,j,...> (the decoder's device ordinals in the box's PCI bus order, given
 # order kept as shard order, default 0), --context-capacity <n> (the session's
-# context in tokens, default 32768, at least the max-tokens-per-turn of 4096
-# this script writes beside it), --turn-context continuous|independent
+# context in tokens, default 32768, at least the reply's bound), --reply-tokens
+# <n> (the most tokens of one reply, default 4096, written as the declaration's
+# max-tokens-per-turn), --turn-context continuous|independent
 # (written only when given, and absent is continuous, #423), --home-quota
 # <size> (a cap on the agent's home as an ext4 project quota, such as 512M,
 # 64G or 2T in binary units, #585; without it the home is not capped),
@@ -226,7 +227,7 @@ BASE_BLAKE3=""
 DEVICES=0
 CONTEXT_CAPACITY=32768
 unset TURN_CONTEXT
-# **The ceiling of a turn this script writes**, fixed: no option sets it (#580).
+# **The most tokens of one reply**, which `--reply-tokens` sets.
 MAX_TOKENS_PER_TURN=4096
 # **The home's cap is unset until the flag gives it** (#585).
 unset HOME_QUOTA
@@ -290,6 +291,7 @@ while [ $# -gt 0 ]; do
     --base-blake3)    [ $# -ge 2 ] || die "--base-blake3 needs a digest"; BASE_BLAKE3=$2; shift ;;
     --devices)          [ $# -ge 2 ] || die "--devices needs device ordinals, such as 0 or 0,1"; DEVICES=$2; shift ;;
     --context-capacity) [ $# -ge 2 ] || die "--context-capacity needs a count of tokens"; CONTEXT_CAPACITY=$2; shift ;;
+    --reply-tokens)     [ $# -ge 2 ] || die "--reply-tokens needs a count of tokens"; MAX_TOKENS_PER_TURN=$2; shift ;;
     --turn-context)     [ $# -ge 2 ] || die "--turn-context needs continuous or independent"; TURN_CONTEXT=$2; shift ;;
     --home-quota)       [ $# -ge 2 ] || die "--home-quota needs a size, such as 64G"; HOME_QUOTA=$2; shift ;;
     --tools)            [ $# -ge 2 ] || die "--tools needs tool names, such as sh or sh,run_python"; TOOLS=$2; shift ;;
@@ -463,12 +465,14 @@ done
 DEVICES_TOML=${DEVICES//,/, }
 [[ "$CONTEXT_CAPACITY" =~ ^[1-9][0-9]{0,9}$ ]] && (( CONTEXT_CAPACITY <= U32_MAX )) \
   || die "--context-capacity is a count of tokens from 1 to $U32_MAX, with no leading zero: '$CONTEXT_CAPACITY'"
+[[ "$MAX_TOKENS_PER_TURN" =~ ^[1-9][0-9]{0,9}$ ]] && (( MAX_TOKENS_PER_TURN <= U32_MAX )) \
+  || die "--reply-tokens is a count of tokens from 1 to $U32_MAX, with no leading zero: '$MAX_TOKENS_PER_TURN'"
 # **The script's own consistency rule, not a load's** (the Planner's ruling
 # of 2026-11-16 on #580): no load compares the two, but a capacity below the
 # turn's ceiling this script writes into the same declaration contradicts it,
 # a turn allowed more tokens than the whole context holds.
 (( CONTEXT_CAPACITY >= MAX_TOKENS_PER_TURN )) \
-  || die "--context-capacity $CONTEXT_CAPACITY is below the max-tokens-per-turn of $MAX_TOKENS_PER_TURN this script writes into the same declaration: give at least $MAX_TOKENS_PER_TURN"
+  || die "--context-capacity $CONTEXT_CAPACITY is below the max-tokens-per-turn of $MAX_TOKENS_PER_TURN this script writes into the same declaration: give at least $MAX_TOKENS_PER_TURN, or a lower --reply-tokens"
 # **The home's cap is a whole size in binary units** (#585), set as setquota's
 # block limit, which counts kibibytes, and an inode limit of one per 16 KiB of
 # it, ext4's default ratio (the Planner's ruling of 2026-11-16), so the cap
@@ -1368,7 +1372,7 @@ fi
 plan "models root     $MODELS_ROOT$( [ -e "$STACK/models-root" ] || printf '  (the default: the stack record names none)' ); check-model reads the artifact beneath it or $PREFIX/models"
 plan "access rule     allowed-uids = [$GATECON_UID_SHOWN] ($GATECON_USER alone)"
 plan "declaration     $DECLARATION     root:$ACCESS_GROUP 0640, session $SESSION, artifact $ARTIFACT; edited with sudoedit"
-plan "decoder         devices [$DEVICES_TOML], context-capacity $CONTEXT_CAPACITY, turn-context $TURN_CONTEXT_SHOWN"
+plan "decoder         devices [$DEVICES_TOML], context-capacity $CONTEXT_CAPACITY, reply-tokens $MAX_TOKENS_PER_TURN, turn-context $TURN_CONTEXT_SHOWN"
 plan "base            file-type $FILE_TYPE, ${#BASE_DIGESTS[@]} declared sha256; confirmed against the files by check-model as root"
 plan "tools           $TOOLS_SHOWN"
 [ "$ADAPTER_GIVEN" -eq 0 ] || plan "adapter         $ADAPTER at scale $ADAPTER_SCALE, declared sha256 $ADAPTER_SHA256 over base blake3 $BASE_BLAKE3; checked by the SPU at admission"

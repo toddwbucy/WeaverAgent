@@ -2272,28 +2272,33 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                     self.assertIn(said, result.stderr)
                     self.assertEqual(self.calls(), [])
 
-    def test_the_decoders_three_values_are_written_as_given_and_default_when_absent(self):
+    def test_the_decoders_four_values_are_written_as_given_and_default_when_absent(self):
         # **#580**: the setup pages choose the devices, the context capacity
         # and the turn context, and the script writes them, so nobody edits
         # the declaration by hand. Given, each is written as given, the
         # devices in their given order as the shard order, and turn-context
         # as a top-level key. Absent, each keeps what the script wrote before:
-        # device 0, 32768 tokens, and no turn-context, which reads as
-        # continuous. The plan says all three. A TURN_CONTEXT the caller's
-        # environment carries is not the flag. Perturbations: write the
-        # devices sorted, a fixed capacity, or turn-context inside the
-        # decoder's table, or keep the inherited variable, and a read below
+        # device 0, 32768 tokens, 4096 for a reply, and no turn-context, which
+        # reads as continuous. The plan says all four. A TURN_CONTEXT the
+        # caller's environment carries is not the flag. Perturbations: write
+        # the devices sorted, a fixed capacity or reply, or turn-context inside
+        # the decoder's table, or keep the inherited variable, and a read below
         # fails.
         import tomllib
         self.env.update(ALLOW_APPLY_CHECKS="1", TURN_CONTEXT="independent")
-        for given, devices, capacity, turn, shown in (
-                ((), [0], 32768, None, "devices [0], context-capacity 32768, turn-context continuous (absent, so not written)"),
-                (("--devices", "1,0", "--context-capacity", "131072", "--turn-context", "independent"),
-                 [1, 0], 131072, "independent", "devices [1, 0], context-capacity 131072, turn-context independent"),
-                (("--turn-context", "continuous", "--context-capacity", "4096"), [0], 4096, "continuous",
-                 "devices [0], context-capacity 4096, turn-context continuous"),
-                (("--devices", "4294967295", "--context-capacity", "4294967295"), [4294967295], 4294967295, None,
-                 "devices [4294967295], context-capacity 4294967295, turn-context continuous (absent, so not written)")):
+        for given, devices, capacity, reply, turn, shown in (
+                ((), [0], 32768, 4096, None, "devices [0], context-capacity 32768, reply-tokens 4096, turn-context continuous (absent, so not written)"),
+                (("--devices", "1,0", "--context-capacity", "131072", "--reply-tokens", "1024", "--turn-context", "independent"),
+                 [1, 0], 131072, 1024, "independent",
+                 "devices [1, 0], context-capacity 131072, reply-tokens 1024, turn-context independent"),
+                (("--turn-context", "continuous", "--context-capacity", "4096"), [0], 4096, 4096, "continuous",
+                 "devices [0], context-capacity 4096, reply-tokens 4096, turn-context continuous"),
+                (("--devices", "4294967295", "--context-capacity", "4294967295", "--reply-tokens", "4294967295"),
+                 [4294967295], 4294967295, 4294967295, None,
+                 "devices [4294967295], context-capacity 4294967295, reply-tokens 4294967295, "
+                 "turn-context continuous (absent, so not written)"),
+                (("--context-capacity", "1", "--reply-tokens", "1"), [0], 1, 1, None,
+                 "devices [0], context-capacity 1, reply-tokens 1, turn-context continuous (absent, so not written)")):
             with self.subTest(given=given):
                 self.reset_made()
                 result = self.create(*given, "--apply")
@@ -2303,7 +2308,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 decoder = declaration["spu-instruction"]["decoder"]
                 self.assertEqual(decoder["model-binding"]["devices"], devices)
                 self.assertEqual(decoder["tunable-values"]["context-capacity"], capacity)
-                self.assertEqual(decoder["tunable-values"]["max-tokens-per-turn"], 4096)
+                self.assertEqual(decoder["tunable-values"]["max-tokens-per-turn"], reply)
                 self.assertEqual(declaration.get("turn-context"), turn)
                 self.assertNotIn("turn-context", decoder)
 
@@ -2426,6 +2431,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         "--connector-role": ("operator", "observer"), "--adapter": ("/m/a.lora", "/m/b.lora"),
         "--adapter-sha256": ("c" * 64, "d" * 64), "--adapter-scale": ("0.7", "1.0"),
         "--base-blake3": ("e" * 64, "f" * 64), "--devices": ("0", "0,1"), "--context-capacity": ("32768", "65536"),
+        "--reply-tokens": ("4096", "1024"),
         "--turn-context": ("continuous", "independent"), "--home-quota": ("64G", "2T"), "--tools": ("sh", "run_python"),
     }
 
@@ -2688,6 +2694,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # its cases run on.
         cases = [(("--devices",), "--devices needs device ordinals"),
                  (("--context-capacity",), "--context-capacity needs a count"),
+                 (("--reply-tokens",), "--reply-tokens needs a count"),
                  (("--turn-context",), "--turn-context needs continuous or independent")]
         for bad in ("", "0,", ",0", "0, 1", "0 ,1", "01", "-1", "+1", "a", "0x1", "1.0", "12345678901"):
             cases.append((("--devices", bad), "--devices is a comma-separated list"))
@@ -2697,6 +2704,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             cases.append((("--devices", bad), f"--devices names ordinal {twice} twice"))
         for bad in ("", "0", "-1", "+1", "032768", "1.5", "1e5", "12345678901", "4294967296", "9999999999"):
             cases.append((("--context-capacity", bad), "--context-capacity is a count of tokens from 1 to 4294967295"))
+            cases.append((("--reply-tokens", bad), "--reply-tokens is a count of tokens from 1 to 4294967295"))
         for bad in ("", "Continuous", "both", "independent "):
             cases.append((("--turn-context", bad), "--turn-context is continuous or independent"))
         # **A capacity below the turn's ceiling the script writes refuses**,
@@ -2706,6 +2714,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         for bad in ("1", "4095"):
             cases.append((("--context-capacity", bad),
                           f"--context-capacity {bad} is below the max-tokens-per-turn of 4096 this script writes"))
+        cases.append((("--reply-tokens", "32769"),
+                      "--context-capacity 32768 is below the max-tokens-per-turn of 32769 this script writes"))
         for given, said in cases:
             for mode in ((), ("--apply",)):
                 with self.subTest(given=given, mode=mode):

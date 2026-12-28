@@ -278,18 +278,19 @@ does not provide, `none` among them (section 3). `--session` names the session t
 stack record's (a separately installed Rust SPU, for instance), and without it the agent
 serves from the stack's. `--connector-role operator|observer` chooses which command
 lines the agent's sudo rule grants the box's weaver-admin account, section 5, default
-`operator`. Three options set the decoder (#580): `--devices i,j,...` names its device
+`operator`. Four options set the decoder (#580): `--devices i,j,...` names its device
 ordinals in the box's PCI bus order, the given order kept as the shard order, default
 `0`. `--context-capacity n` sets the session's context in tokens, default 32768. It
-refuses a count below the `max-tokens-per-turn` of 4096 the script writes beside it, as
-the script's own consistency rule: no load compares the two, but a turn allowed more
-tokens than the whole context contradicts the declaration. `--turn-context
+refuses a count below the reply's bound, as the script's own consistency rule: no load
+compares the two, but a turn allowed more tokens than the whole context contradicts the
+declaration. `--reply-tokens n` sets that bound, the most tokens of one reply, default
+4096. The script writes it as `max-tokens-per-turn`. `--turn-context
 continuous|independent` writes the top-level election, and without it nothing is written
 and the agent reads `continuous`. The election retires on the operator's ruling of
 2026-12-02, context management being the loop's, and the option goes with the code act
 that removes it. Each refuses before anything is made what a load
 refuses without the model or the cards: an empty device set, an ordinal named twice, a
-capacity that is not a count from 1 to 4294967295, or a third turn-context word. An
+capacity or a reply's bound that is not a count from 1 to 4294967295, or a third turn-context word. An
 ordinal the box has no card for, whether the model spans the devices, and whether each
 card has room are the SPU's to judge at the load, which `verify-load.sh` shows.
 `--home-quota <size>` caps the agent's home (#585), a whole size in binary units such as
