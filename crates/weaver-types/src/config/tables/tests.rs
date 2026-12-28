@@ -949,6 +949,7 @@ fn the_queries_rows_checks() {
         ),
         ("most_rows", json!(0)),
         ("most_rows", json!(-1)),
+        ("most_rows", json!(u64::MAX)),
         ("most_rows", json!(null)),
         ("sql", json!("")),
         ("sql", json!("SELECT 1\u{0}")),

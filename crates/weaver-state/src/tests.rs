@@ -1351,6 +1351,96 @@ fn an_appends_outcome_is_held_for_its_ask_and_read_once() {
     );
 }
 
+/// **The queries held as rows are answered beside `restored`, and no save
+/// point is taken over a row that does not prove** (`weaver-state-Spec`
+/// sections 3 and 4): a good row is named with its digest, a bad one by name
+/// alone, as the rows stand at the ask, and a schema without the table
+/// answers as it did. Perturbations: leave the refused name out of the
+/// answer; take the save point whatever the rows are.
+#[cfg(feature = "sqlite")]
+#[test]
+fn the_restored_answer_names_the_queries_and_no_bad_row_is_saved() {
+    use weaver_state::Store;
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "weaver-state-row-queries-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let nine = include_str!("../../weaver-types/tests/fixtures/schema-nine-tables.toml");
+    let queries = include_str!("../../weaver-types/tests/fixtures/schema-queries.toml");
+    let answers = |source: &str, sql: Option<&str>| {
+        let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+        let schema = weaver_types::parse_schema(source.as_bytes()).expect("parses");
+        store.stand_schema(&schema).expect("stands");
+        let write = |key: &str, value: String| weaver_state::Distillate {
+            carried: Vec::new(),
+            elided: Vec::new(),
+            past_carrying: false,
+            session: "s-1".into(),
+            run: "r-1".into(),
+            turn: None,
+            kind: "state.write".into(),
+            sequence: 1,
+            pairs: vec![
+                ("key".into(), format!("\"{key}\"")),
+                ("value".into(), value),
+            ],
+        };
+        store.land(&write("routes", "[]".into())).expect("lands");
+        if let Some(sql) = sql {
+            let row = serde_json::json!([{
+                "name": "one", "purpose": "p", "words": [], "statement": "SELECT",
+                "parameters": [], "most_rows": 1, "sql": sql, "translate_returns": false,
+                "approved_by": "pe-1", "approved_at": "2026-12-28T00:00:00Z",
+            }]);
+            let mut landing = write("queries", row.to_string());
+            landing.sequence = 2;
+            store.land(&landing).expect("lands");
+        }
+        let mut custody = Custody {
+            store: &mut store,
+            room: &room,
+            session: "s-1",
+            schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
+            restored: weaver_state::Restored::Empty,
+            pending: None,
+            save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+            unlanded: None,
+            schema_refused: None,
+            append: None,
+            filter: weaver_state::RuleHolding::default(),
+        };
+        let restored = one_line_of(answer_frame(&Ask::Restored, &mut custody).expect("answers"));
+        let saved = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody);
+        (restored, saved.map(drop).map_err(|e| format!("{e:?}")))
+    };
+    let ten = format!("{nine}\n{queries}");
+    let (restored, saved) = answers(nine, None);
+    assert_eq!(restored, r#"{"answer":{"restored":{}}}"#);
+    assert_eq!(saved, Ok(()));
+    let (restored, saved) = answers(&ten, None);
+    assert_eq!(restored, r#"{"answer":{"restored":{"queries":[]}}}"#);
+    assert_eq!(saved, Ok(()));
+    let (restored, saved) = answers(&ten, Some("SELECT 1"));
+    assert_eq!(
+        restored,
+        concat!(
+            r#"{"answer":{"restored":{"queries":[{"name":"one","sha256":"#,
+            r#""e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5"}]}}}"#
+        )
+    );
+    assert_eq!(saved, Ok(()));
+    let (restored, saved) = answers(&ten, Some("DELETE FROM routes"));
+    assert_eq!(
+        restored,
+        r#"{"answer":{"restored":{"queries":{"refused":"one"}}}}"#
+    );
+    let refused = saved.expect_err("no save point over a bad row");
+    assert!(refused.contains("one"), "{refused}");
+}
+
 /// **An answer frame is one line**: it ends in its line feed and holds no
 /// other, since the harness reads the seam by lines and a frame without its
 /// line feed is never read (`weaver-harness-state-contract` section 2). The

@@ -3315,10 +3315,10 @@ between entries:
 **A sender packs in order, and the nine tables come first.** Frame 1 holds the prompt,
 then every entry of the nine tables the install carries, `vocabulary`, `gate_input`,
 `state_output`, `model_output`, `supervisory`, `risky_words`, `tools`, `settings` and
-`routes`, each with its parts, and then the other entries. The sender puts entries into
-a frame until the next would take it past 32 entries or 262144 bytes, opens the next
-frame there, and goes on. Where the prompt and the nine do not fit frame 1, the install
-cannot be sent. It refuses, before it sends anything, a row or a table the bounds
+`routes`, then `queries` where the schema declares it, each with its parts, and then the
+other entries. The sender puts entries into a frame until the next would take it past 32
+entries or 262144 bytes, opens the next frame there, and goes on. Where the prompt, the
+nine and `queries` do not fit frame 1, the install cannot be sent. It refuses, before it sends anything, a row or a table the bounds
 below cannot hold, and never truncates a row or leaves rows out.
 
 **Every refresh of a library replaces all of the agent's state**, until an install of

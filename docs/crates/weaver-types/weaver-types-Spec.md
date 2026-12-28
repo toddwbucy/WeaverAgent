@@ -1679,7 +1679,9 @@ that differs:
 `words` json, `statement` text, `parameters` json, `most_rows` integer, `sql` text,
 `translate_returns` boolean, `approved_by` text and `approved_at` text, every one
 required. The parse holds it to that shape as it holds the nine, so a file that declares
-a `queries` of another shape refuses `BadValue`. It is declared or not whatever else is,
+a `queries` of another shape refuses `BadValue`. The name is so taken from this version
+on: a schema laid before it with a table of its own called `queries` no longer reads, and
+its agent is made again under another table name. It is declared or not whatever else is,
 and it counts neither among the eight nor for `routes`. `FIXED_TABLES` lists it last,
 the order every list of these tables keeps.
 

@@ -829,7 +829,8 @@ pub fn row_queries(schema: &SchemaFile, rows: &[TableRow]) -> Result<Vec<RowQuer
         let parameters = row_parameters(row).ok_or_else(|| spelling(T, index, "parameters"))?;
         let most_rows = row
             .get("most_rows")
-            .and_then(Value::as_u64)
+            .and_then(Value::as_i64)
+            .and_then(|most| u64::try_from(most).ok())
             .filter(|most| *most >= 1)
             .ok_or_else(|| spelling(T, index, "most_rows"))?;
         let sql = required_text(T, index, row, "sql")?;
