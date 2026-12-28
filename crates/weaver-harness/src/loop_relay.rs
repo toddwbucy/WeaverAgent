@@ -301,7 +301,8 @@ impl<W: Write> LoopRelay<W> {
                             rendered(&json!({"scale": scale.parsed})),
                             rendered(&match seat.fullness(scale.carried) {
                                 Some((resident, capacity)) => {
-                                    json!({"resident": resident, "capacity": capacity})
+                                    json!({"resident": resident, "capacity": capacity,
+                                           "prefix": seat.prefix(scale.carried)})
                                 }
                                 None => Value::Null,
                             }),

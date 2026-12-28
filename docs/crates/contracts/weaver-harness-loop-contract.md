@@ -137,7 +137,7 @@ Version 6's rows 13 to 17 are answered by a `return` as well (section 2.5).
 | --- | --- | --- | --- | --- | --- |
 | 1 | `seated` | none | `seated()` | `true` or `false` | `loop.ask` |
 | 2 | `first_turn` | none | `assembled()`, true where absent or empty | `true` or `false` | `loop.ask` |
-| 3 | `fullness` | `scale`: `null` or a number (below), present either way | `fullness(scale)` | `null`, or `{"resident": n, "capacity": n}` | `loop.ask` |
+| 3 | `fullness` | `scale`: `null` or a number (below), present either way | `fullness(scale)` | `null`, or `{"resident": n, "capacity": n, "prefix": n}` | `loop.ask` |
 | 4 | `flush` | `keep`: integer, and `scale`: `null` or a number (below), present either way | `flush(keep, scale)` | `null`, or `{"resident_before": n, "resident_after": n}` | `flush` or the refusal, then `loop.ask` |
 | 5 | `recall` | `last_turns`: integer or `null`, present either way | `recall(last_turns)` | `null`, or a list of recalled events (below) | `recall`, then `loop.ask` |
 | 6 | `shape` | none | `session_shape()` | `null`, or `{"runs": [{"run": s, "kinds": [[s, n], ...]}, ...]}` | `loop.ask` |
@@ -257,6 +257,15 @@ refused flush is and answered `null`. `fullness` answers `null` for a number whe
 load declares no adapter, and for a scale with no context or none of its generations
 yet, as it answers before any generation. The harness keys each context by its resolved
 scale, so `null` and the declared number written out name one context.
+
+**`prefix` is the tokens of that context's identity prefix**, 0 where nothing is seated,
+as the SPU told them when the context opened (the planning seat's answer of 2026-12-28).
+No cut goes below it, so `resident` equal to `prefix` is a context that holds nothing of
+the conversation. **A later turn can meet one**: a stop may end a pass between its flush
+and its decode, or before its first decode is answered, and then `fullness` answers
+`null` where no generation had been. What a loop does about it is the loop's. The
+library's loops that keep a context read the conversation back, as after their own
+flush, and the `loop.ask` of that `fullness` shows why the `recall` follows it.
 
 **A generation** is the value of a decode the seat completed:
 `{"decode": n, "text": s, "finish": f, "resident": n, "capacity": n, "cut": c}`, and no
@@ -1176,7 +1185,9 @@ recall's re-entry, the continuity line
 and `SYSTEM_PROMPT`. The same test runs it against the fixture
 `tests/fixtures/context-keeping-expected.json`, that loop's one record, its
 turn-context election's cases and its ask removed and its turn read as a decode and an
-end. The points below are what that fixture's inputs reach, and every fixed sentence.
+end. One of its cases, a `null` fullness on a later turn, is no longer what the loop does,
+and the test names it. The points below are what that fixture's inputs reach, and every
+fixed sentence.
 
 **The library's second loop is `ste-default.py`**, the default loop of
 `state-management-spec-15` VB-LOOP: the nine stages of that Spec, composed from version
@@ -1239,8 +1250,9 @@ run | runs | turn | turns | user | assistant | ": " | " ..." | "\n" | "\n\n"
 
 - `seated` is asked first.
 - `keep` is 0 in both flushes, and the recall asks `last_turns` 4, `RECALL_TURNS`.
-- `first_turn` is asked. `fullness` is asked only on a later turn. A
-  `null` fullness is no pressure. Under pressure the flush is asked and its answer
+- `first_turn` is asked. `fullness` is asked only on a later turn. Where
+  it is `null`, or its `resident` is its `prefix`, the recall is asked with no flush.
+  Under pressure the flush is asked and its answer
   ignored, then the recall. `shape` is asked only on a first turn with nothing seated.
 - **Each pass ends through `board.turn(delta)`**: one decode with the load's sampling
   and adapter, at the declared scale, and the reply is that decode, or none where it halted.
@@ -1255,7 +1267,7 @@ pressure in Rust and not in plain Python).
 1. The opening, role `system`, only where the turn is first and nothing is seated.
    Its text is `SYSTEM_PROMPT`, or `SYSTEM_PROMPT`, `"\n\n"` and the
    continuity line where there is one.
-2. The re-entry, role `system`, only under pressure.
+2. The re-entry, role `system`, only where the recall was asked.
 3. The request, role `user`, its text the turn's text unchanged.
 
 **The re-entry:** `SYSTEM_PROMPT` and `"\n\n"` only where nothing is seated, then the

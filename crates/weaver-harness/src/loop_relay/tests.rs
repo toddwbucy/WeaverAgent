@@ -397,6 +397,10 @@ impl Seat for Stand {
         self.scales.borrow_mut().push(("fullness", scale));
         self.fullness
     }
+    fn prefix(&self, scale: Option<f32>) -> u64 {
+        self.scales.borrow_mut().push(("prefix", scale));
+        3
+    }
     fn flush(&mut self, keep: u64, scale: Option<f32>) -> Option<(u64, u64)> {
         self.calls.push(Call::Flush(keep));
         self.scales.borrow_mut().push(("flush", scale));
@@ -768,7 +772,7 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
     let expected = [
         json!(true),
         json!(false),
-        json!({"resident": 7, "capacity": 100}),
+        json!({"resident": 7, "capacity": 100, "prefix": 3}),
         json!({"resident_before": 50, "resident_after": 3}),
         recalled.clone(),
         recalled,
@@ -843,7 +847,7 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
         seat.asked[2].rendered,
         (
             r#"{"scale":0.5}"#.to_string(),
-            r#"{"capacity":100,"resident":7}"#.to_string()
+            r#"{"capacity":100,"prefix":3,"resident":7}"#.to_string()
         )
     );
     // **Each scale reaches its seat call as the wire's `f32`**, `null` as
@@ -852,6 +856,7 @@ fn each_listed_ask_reaches_its_seat_call_and_returns_its_value() {
         *seat.scales.borrow(),
         vec![
             ("fullness", Some(0.5)),
+            ("prefix", Some(0.5)),
             ("flush", None),
             ("decode", Some(0.25))
         ]
@@ -888,8 +893,10 @@ fn a_scale_reaches_the_seat_as_the_wires_f32_and_negative_zero_as_zero() {
         *scales,
         vec![
             ("fullness", Some(0.0)),
+            ("prefix", Some(0.0)),
             ("flush", Some(1.0)),
-            ("fullness", Some(0.7_f32))
+            ("fullness", Some(0.7_f32)),
+            ("prefix", Some(0.7_f32))
         ]
     );
     assert!(scales[0].1.unwrap().is_sign_positive(), "-0 is 0");

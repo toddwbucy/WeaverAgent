@@ -889,6 +889,14 @@ impl<'a> Ports<'a> {
         self.contexts.fullness(scale)
     }
 
+    /// The tokens of the identity prefix of the context at `scale`, which the
+    /// fullness ask answers beside the pair (`weaver-harness-loop-contract`
+    /// section 2.2, row 3): a resident count equal to it is a context that
+    /// holds nothing of the conversation.
+    pub fn prefix(&self, scale: Option<f32>) -> u64 {
+        self.contexts.prefix(scale)
+    }
+
     /// The flush, per `weaver-harness-Spec` section 6's context ports: drives
     /// the decode seam's standing flush exchange, valid between generations, and on
     /// confirmation authors the record's `flush` event from the counts the
@@ -983,7 +991,8 @@ impl<'a> Ports<'a> {
         turn: Option<&TurnKey>,
         opened: &weaver_types::ContextOpened,
     ) -> Result<(), TurnError> {
-        self.contexts.opened(opened.scale);
+        self.contexts
+            .opened(opened.scale, opened.prefix.len() as u64);
         let payload = crate::contexts::opened_context(self.contexts, opened)
             .map_err(|_| TurnError::ChannelLost)?;
         self.author

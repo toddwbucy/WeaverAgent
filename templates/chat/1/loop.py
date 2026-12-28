@@ -5,7 +5,8 @@ queries.toml) and leads the request with what it finds; where nothing is found, 
 search does not run, the pass ends with a plain sentence and no decode. Every other line
 is one decode of the request. Where the context passes three quarters of capacity it is
 flushed, and the last of this conversation is read back from the record into the
-request. crates/weaver-harness/tests/recorded_loops.rs holds it to its cases."""
+request, as it is where a stop left the context empty.
+crates/weaver-harness/tests/recorded_loops.rs holds it to its cases."""
 import json
 import re
 
@@ -28,6 +29,8 @@ MARK = "[From the record]"
 # The room decides how much is put back. The count is wide because the present turn, and
 # every search that found nothing, is a turn that holds no message.
 RECALL_TURNS = 40
+# The bytes read back where the context's size is not known, as a search finds at most.
+UNSIZED_ROOM = 12000
 # Each block's text is one literal, which the runner's grammar asks of a constant.
 FOUND = ("[From the record]\nExchanges from earlier conversations, each under the date its "
          "conversation began. If they do not answer the question, say so.")
@@ -188,23 +191,34 @@ def fitted(texts, room):
 
 
 def converse(board, texts):
-    """One decode of the user message, the context cleared first where it would not fit."""
+    """One decode of the user message, the context cleared first where it would not fit, and
+    the conversation read back where the context holds none of it."""
     seated = board.seated()
-    empty = board.first_turn()
-    full = None if empty else board.fullness()
+    first = board.first_turn()
+    empty = first
+    full = None if first else board.fullness()
     if full:
-        capacity = full["capacity"]
+        capacity, resident = full["capacity"], full["resident"]
         texts = fitted(texts, capacity // 4 * 3)
-        if (full["resident"] + tokens(texts)) * 4 > capacity * 3:
+        # Nothing past the prompt: a stop ended an earlier turn between its flush and its
+        # decode, or before a first decode.
+        empty = resident == full["prefix"]
+        if not empty and (resident + tokens(texts)) * 4 > capacity * 3:
             flushed = board.flush(0)
             # A flush the harness does not confirm leaves the pass as it was.
             if flushed is not None:
                 empty = True
-                # What was found and what is read back get a quarter each of what the
-                # prompt and the person's line leave. The rest is the reply's.
-                left = capacity - flushed["resident_after"] - tokens(texts[-1:])
-                room = max(left, 0) // 4 * 3
-                texts = [reentry(board.recall(RECALL_TURNS), room)] + fitted(texts, room)
+                resident = flushed["resident_after"]
+        if empty:
+            # What was found and what is read back get a quarter each of what the
+            # prompt and the person's line leave. The rest is the reply's.
+            left = capacity - resident - tokens(texts[-1:])
+            room = max(left, 0) // 4 * 3
+            texts = [reentry(board.recall(RECALL_TURNS), room)] + fitted(texts, room)
+    elif not first:
+        # No decode of this conversation was answered, so the size is not known.
+        empty = True
+        texts = [reentry(board.recall(RECALL_TURNS), UNSIZED_ROOM)] + texts
     delta = [{"role": "user", "content": [{"type": "text", "text": text} for text in texts]}]
     # The Granite template's lead where no system message stands, as the bare loop's.
     if empty and not seated:

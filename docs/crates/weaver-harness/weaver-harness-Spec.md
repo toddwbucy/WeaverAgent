@@ -2488,7 +2488,10 @@ keyed by the resolved scale: the harness learns the declared scale from the Open
 answer's `adapter` member, which it already validates, and resolves a loop's `null` to
 that number wherever it keys by scale, so `null` and the declared number written out
 name one pair, as they name one context. A fullness read at a scale with no context,
-or a number where the load declares no adapter, answers `None`. **The harness learns of
+or a number where the load declares no adapter, answers `None`. **Beside the pair the
+harness keeps the tokens of the context's identity prefix**, from the Open answer's
+`prefix_tokens` or the opened context's `prefix`, and the fullness ask answers them, so a
+loop can tell a context that holds nothing of the conversation. **The harness learns of
 each new context** from the `model.context` it writes when the SPU reports the opening
 (`weaver-trace-Spec` section 3), whatever the generation that made it does next, and
 keys the pair and the flushes by it. **A context the SPU closes takes its pair with

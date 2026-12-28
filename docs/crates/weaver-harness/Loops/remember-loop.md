@@ -81,7 +81,13 @@ size, so there the found exchanges stand whole, about 12,000 characters at most.
 Where nothing can be read back, the block says so. Where the flush answers `null`, the
 loop goes on with no change.
 
-**3.03. A load starts a new conversation.** Turns of an earlier run are not put back.
+**3.03. An empty context in a later turn** is read back into the same way, with no
+flush. A stop can end a turn after the flush and before the decode, or before the first
+decode is answered. The loop sees it in `fullness`: `resident` equals `prefix`, or the
+answer is `null`. After a `null` the context's size is not known, and 12,000 bytes at
+most are read back.
+
+**3.04. A load starts a new conversation.** Turns of an earlier run are not put back.
 They are reached by a search.
 
 ## 4. The schema
