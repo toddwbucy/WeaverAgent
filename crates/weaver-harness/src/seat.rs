@@ -56,6 +56,9 @@ pub trait Seat {
     fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError>;
     /// Whether the open pass has halted.
     fn halted(&self) -> bool;
+    /// Whether the open pass heard the operator's stop, which leaves the loop
+    /// the stop's bound to end it (`weaver-harness-loop-contract` section 5).
+    fn stopped(&self) -> bool;
     /// One answered ask's `loop.ask`, each member the raw JSON the relay
     /// rendered, spliced as it stands, `written` where it is a found read, and
     /// `origin` where it is a query the member marked (`weaver-trace-Spec`
@@ -144,6 +147,9 @@ impl Seat for Ports<'_> {
     }
     fn halted(&self) -> bool {
         Ports::pass_halted(self)
+    }
+    fn stopped(&self) -> bool {
+        Ports::pass_stopped(self)
     }
     fn record_ask(
         &mut self,

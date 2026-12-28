@@ -57,6 +57,13 @@ pub const LOWER_BOUND_MS: u64 = 10_000;
 /// beside the lower bound.
 pub const LOOP_PASS_BOUND_MS: u64 = 10_000;
 
+/// **What a loop has left once the operator stopped its pass**, per
+/// `weaver-harness-loop-contract` section 5 on the operator's approval of
+/// 2026-12-28: the loop's own time to end the pass, counted as the pass's bound
+/// is and never past what that bound left. Past it the pass breaks, so a stop
+/// ends a loop that does not answer.
+pub const LOOP_STOP_BOUND_MS: u64 = 250;
+
 /// **The asks one pass may make**, per `weaver-harness-loop-contract` section
 /// 3: the relay counts the asks of the open pass, and the next past this is a
 /// break, so a loop that asks without end cannot hold its pass open.
@@ -3139,6 +3146,11 @@ pub enum FaultCase {
     /// or the halt's close where the pass had halted. A refusal authors none,
     /// which is how a reader tells the two apart.
     LoopBroken,
+    /// The fresh copy of a loop that broke did not start, per
+    /// `weaver-types-Spec` section 4 (the operator's approval of 2026-12-28):
+    /// turnless, its account naming the reason. The agent stays loaded and the
+    /// next message tries once more.
+    LoopNotStarted,
     /// Component failure of the one serving flow. The harness owns its account.
     StateFlowFailed,
     /// A correct conformance result exposed an invalid template certificate.

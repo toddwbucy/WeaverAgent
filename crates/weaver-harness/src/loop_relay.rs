@@ -12,7 +12,7 @@
 //! Every break of the contract's section 4 is one it observes on its own end,
 //! named in one line on the writer it is given (the worker's standard error
 //! when deployed) and in the `loop_broken` fault before the turn's close, and
-//! answered `Err(TurnError::ChannelLost)`.
+//! answered `Err(TurnError::LoopBroken)`, or as the pass's halt is.
 //!
 //! The relay's states are the contract's section 3.1. `Unannounced` lasts only
 //! while [`LoopRelay::make`] reads the `hello`. `Open(N, a, d)` and
@@ -32,7 +32,7 @@ use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use weaver_traits::{ContentBlock, Message, Role};
 use weaver_types::write_grammar::{self, ParseBreak, Strict, WrittenBreak};
-use weaver_types::{LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, MAX_ENVELOPE_BYTES};
+use weaver_types::{LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOOP_STOP_BOUND_MS, MAX_ENVELOPE_BYTES};
 
 use crate::channel::{reassemble_if_series, send_segmented};
 use crate::engine::{Decoded, LoopWait, PassEnd, StepSampling, TurnError, TurnOutcome};
@@ -80,6 +80,8 @@ const _: () = {
 pub(crate) struct Bounds {
     pub(crate) hello: Duration,
     pub(crate) pass: Duration,
+    /// What a pass the operator stopped has left, at most.
+    pub(crate) stop: Duration,
     pub(crate) asks: u64,
 }
 
@@ -88,6 +90,7 @@ impl Bounds {
         Bounds {
             hello: Duration::from_millis(LOOP_PASS_BOUND_MS),
             pass: Duration::from_millis(LOOP_PASS_BOUND_MS),
+            stop: Duration::from_millis(LOOP_STOP_BOUND_MS),
             asks: LOOP_PASS_ASKS,
         }
     }
@@ -131,7 +134,7 @@ impl<W: Write> LoopRelay<W> {
         mut reasons: W,
         bounds: Bounds,
     ) -> Result<Self, HelloRefused> {
-        let mut budget = Budget { left: bounds.hello };
+        let mut budget = Budget::of(bounds.hello, bounds.stop);
         let heard = recv_frame(end.as_fd(), &mut budget, &mut wait_alone)
             .and_then(|raw| hello(&raw, wires_sha256));
         if let Err(cause) = heard {
@@ -166,21 +169,20 @@ impl<W: Write> LoopRelay<W> {
     /// `refuse` (the contract's section 3.2), answered by the seat's close of
     /// the turn as section 3.3's invariant 11 reads it. Every break names its
     /// reason once, closes the turn after the `loop_broken` fault, answers
-    /// `ChannelLost` and leaves the relay `Broken`, where every later call
-    /// answers `ChannelLost` at once and sends nothing. A break found by the
-    /// look before the pass opens no turn.
+    /// `LoopBroken`, or as its halt does where the pass had halted, and leaves
+    /// the relay `Broken`, where every later call answers `LoopBroken` at once
+    /// and sends nothing. A break found by the look before the pass sends
+    /// nothing, and its turn holds the fault.
     pub fn pass(&mut self, seat: &mut impl Seat, text: &str) -> Result<TurnOutcome, TurnError> {
         if self.broken {
-            return Err(TurnError::ChannelLost);
+            return Err(TurnError::LoopBroken { turn: None });
         }
-        // The look before a pass (the contract's section 3.2): a frame or an
-        // end of file already standing is a break, whatever pass it names.
-        if standing(self.end.as_fd()) {
-            self.break_with(&Break::Standing);
-            return Err(TurnError::ChannelLost);
-        }
+        let standing = self.look();
         // "Opens the turn" lands before the `pass` frame is sent.
         seat.open_pass(text)?;
+        if let Some(cause) = standing {
+            return seat.close_pass(PassEnd::Broken(cause));
+        }
         self.pass += 1;
         match self.run(seat, text) {
             Ok(Some(end)) => seat.close_pass(end),
@@ -201,10 +203,25 @@ impl<W: Write> LoopRelay<W> {
             }
             Err(cause) => {
                 self.break_with(&cause);
-                let _ = seat.close_pass(PassEnd::Broken(cause.to_string()));
-                Err(TurnError::ChannelLost)
+                seat.close_pass(PassEnd::Broken(cause.to_string()))
             }
         }
+    }
+
+    /// **The look before a pass** (the contract's section 3.2): a frame or an
+    /// end of file already standing is a break, whatever pass it names. The
+    /// break's reason where one is found, and `None` over a relay that stands.
+    pub fn look(&mut self) -> Option<String> {
+        if !standing(self.end.as_fd()) {
+            return None;
+        }
+        self.break_with(&Break::Standing);
+        Some(Break::Standing.to_string())
+    }
+
+    /// Whether the relay is `Broken`, its loop to be replaced.
+    pub fn broken(&self) -> bool {
+        self.broken
     }
 
     fn break_with(&mut self, cause: &Break) {
@@ -220,9 +237,7 @@ impl<W: Write> LoopRelay<W> {
     fn run(&mut self, seat: &mut impl Seat, text: &str) -> Result<Option<PassEnd>, Break> {
         let end = self.end.as_fd();
         let open = self.pass;
-        let mut budget = Budget {
-            left: self.bounds.pass,
-        };
+        let mut budget = Budget::of(self.bounds.pass, self.bounds.stop);
         send_frame(
             end,
             &mut budget,
@@ -438,6 +453,11 @@ impl<W: Write> LoopRelay<W> {
                     // One `loop.ask` per answered ask, after the port's own
                     // events and before the `return` (the contract's 2.2).
                     // A value the record did not take never reaches the loop.
+                    // **A stop heard inside the ask** leaves the loop what a
+                    // stop heard in a wait does.
+                    if seat.stopped() {
+                        budget.stop();
+                    }
                     if !seat.record_ask(name, tag, &arguments, &value, written.as_ref(), origin) {
                         return Ok(None);
                     }
@@ -536,9 +556,27 @@ fn shaped(shape: &SessionShape) -> Value {
 /// inside a seat's call is not the loop's.
 struct Budget {
     left: Duration,
+    /// What a stop leaves of it, at most.
+    stop: Duration,
+    stopped: bool,
 }
 
 impl Budget {
+    fn of(left: Duration, stop: Duration) -> Self {
+        Budget {
+            left,
+            stop,
+            stopped: false,
+        }
+    }
+    /// **The operator stopped the pass** (section 5): once, what is left is
+    /// cut to the stop's bound.
+    fn stop(&mut self) {
+        if !self.stopped {
+            self.stopped = true;
+            self.left = self.left.min(self.stop);
+        }
+    }
     fn spend(&mut self, since: Instant) {
         self.spend_less(since, Duration::ZERO);
     }
@@ -571,16 +609,24 @@ fn ready(
     };
     loop {
         if budget.left.is_zero() {
-            return Err(expired);
+            return Err(if budget.stopped {
+                Break::BoundAfterStop
+            } else {
+                expired
+            });
         }
         let started = Instant::now();
         let waited = waiting(end, flags, started + budget.left);
         match waited {
             LoopWait::Heard(harness) => budget.spend_less(started, harness),
+            LoopWait::Stopped(harness) => {
+                budget.spend_less(started, harness);
+                budget.stop();
+            }
             _ => budget.spend(started),
         }
         match waited {
-            LoopWait::Quiet | LoopWait::Heard(_) => continue,
+            LoopWait::Quiet | LoopWait::Heard(_) | LoopWait::Stopped(_) => continue,
             LoopWait::Ready => return Ok(()),
             LoopWait::Failed => {
                 return Err(match wait {
@@ -1290,6 +1336,7 @@ enum Break {
     WrittenBound,
     BoundInRead,
     BoundInSend,
+    BoundAfterStop,
     EndOfFile,
     ReadFailed,
     Oversized,
@@ -1375,6 +1422,9 @@ impl fmt::Display for Break {
             }
             Break::BoundInRead => f.write_str("the bound expired in a read"),
             Break::BoundInSend => f.write_str("the bound expired in a send"),
+            Break::BoundAfterStop => {
+                f.write_str("the loop did not end its pass after the operator's stop")
+            }
             Break::EndOfFile => f.write_str("the loop's end of the pair closed"),
             Break::ReadFailed => f.write_str("a read from the loop failed"),
             Break::Oversized => f.write_str("a message past the envelope's 64 KiB"),
