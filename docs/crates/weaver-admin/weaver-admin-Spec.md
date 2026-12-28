@@ -2356,10 +2356,10 @@ the save point and the entries' digest and count.
   the gaps named.
 - **`install-state` runs the floor's checks on the rows of the nine tables and of
   `queries`** it carries (`weaver-types-Spec` section 4.2, at the laying), after the
-  rows' own judgment and before any lock, each table's rows across its parts in order. It refuses
-  `TablesRefused` naming `check`, the table, the row's place among that table's rows
-  counted across its parts, the check by its name and, for a check of one column, the
-  column, as in
+  rows' own judgment and before any lock, each table's rows across its parts in order.
+  It refuses `TablesRefused` naming `check`, the table, the row's place among that
+  table's rows counted across its parts, the check by its name and, for a check of one
+  column, the column, as in
   `{"kind":"tables_refused","cause":"check","table":"routes","row":2,"check":"spelling","column":"caller_kind"}`,
   on the planning seat's answer of 2026-12-17 (`weaver-admin-operator-contract`
   section 8.16). The checks, and the `origin` rule below, run whatever version the
