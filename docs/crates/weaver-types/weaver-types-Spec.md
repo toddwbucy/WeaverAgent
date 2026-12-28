@@ -3069,6 +3069,7 @@ pub enum FaultCase {
     IdentityPrefixUnrecorded,
     ToolsContainmentUndelivered,
     LoopBroken,
+    LoopNotStarted,
 }
 ```
 
@@ -3076,7 +3077,13 @@ pub enum FaultCase {
 ruling of 2026-12-02: its account is the break's reason line of
 `weaver-harness-loop-contract` section 4, and it stands directly before the turn's
 close, `Stopped { reason: loop }`, or the halt's close where the pass had halted, which is how a reader tells a broken pass from a
-refused one (`weaver-trace-Spec` section 3).
+refused one (`weaver-trace-Spec` section 3). A loop found broken between two turns has the
+same fault without a turn.
+
+**`LoopNotStarted` is the fault of a fresh copy that did not start** after a loop broke, on
+the operator's approval of 2026-12-28 (`weaver-harness-loop-contract` section 3.3,
+invariant 10). It is turnless, one for each start that failed, and its account is
+`{"reason":"<why>","last_word":<the launcher's or the runner's last line, or null>}`.
 
 **`state_store` rides the enter resolved, beside the election, as of
 2026-09-04.** The config holds it as an option whose absence means the
@@ -3737,7 +3744,6 @@ pub enum TokenRefusal {
     MalformedDelta,
     UnremovableSpan { from: u64, to: u64, prefix: u64, resident: u64 },
     RefeedPermissionAbsent,
-    RefeedPathEmpty,
     ColumnPermissionAbsent,
     ColumnReadoutUnelected,
     ColumnUndeclared,

@@ -352,6 +352,9 @@ impl Seat for Recording {
             (None, _) => Err(TurnError::ChannelLost),
         }
     }
+    fn stopped(&self) -> bool {
+        false
+    }
     fn halted(&self) -> bool {
         self.halt.is_some()
     }

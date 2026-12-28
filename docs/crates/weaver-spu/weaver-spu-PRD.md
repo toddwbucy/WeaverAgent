@@ -1403,9 +1403,9 @@ session. A new certification attempt requires a fresh diagnostic load.
 individually beside the column's per the no-bundle rule.** A serving
 harness never opens the drive and cannot usefully lie about it: the drive
 refuses, typed, where the instruction carries no admitted re-feed
-permission. **The registry is this clause's, two arms and no others**: no
-admitted permission, and an empty recorded path, a replay of nothing
-wearing an exchange. The session and ordering refusals of the seam cover
+permission. **The registry is this clause's, one arm and no other**: no
+admitted permission. An empty recorded path is no refusal: it is the record of a
+generation that drew nothing, and it re-runs as one. The session and ordering refusals of the seam cover
 the drive as they cover every ask and are no arm of this registry. The
 harness's own discipline is watched on the harness beside the column ask's
 watch, its assertion landing with the code act, named in section 11 as
