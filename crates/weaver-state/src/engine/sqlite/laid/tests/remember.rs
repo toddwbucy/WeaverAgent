@@ -177,8 +177,8 @@ fn texts(rows: &[(String, i64, String)]) -> Vec<&str> {
 
 /// **A search answers whole exchanges of every session, the most words first
 /// and then the newest**, whatever the case of the ASCII letters.
-/// Perturbations: order by the newest alone; drop the `lower` of the text; count
-/// the words in `text`, its labels among them; drop the `replace`.
+/// Perturbations: order by the newest alone; count the words in `text`, its
+/// labels among them; drop the `replace`.
 #[test]
 fn a_search_answers_exchanges_of_every_session_by_words_then_age() {
     let store = talked();
@@ -218,7 +218,7 @@ fn a_search_answers_exchanges_of_every_session_by_words_then_age() {
 /// what the query leaves out. Perturbations: change the loop's `MARK` or either
 /// `form`; drop each of the three `LIKE` terms, or the space that ends either
 /// command; apply the two command terms to a reply as well; leave out the
-/// command's message alone.
+/// command's message alone; drop the `lower` of the text.
 #[test]
 fn a_search_never_finds_an_earlier_search() {
     for written in [
