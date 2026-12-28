@@ -248,7 +248,7 @@ fn a_search_is_bounded_by_the_load_of_the_run() {
 /// the search answers them the same.
 #[test]
 fn a_save_point_carries_the_messages_to_the_next_load() {
-    let mut store = talked();
+    let store = talked();
     let before = search(&store, &["dog", "eat"], "", "~");
     let image = store.image().expect("the image");
     drop(store);
