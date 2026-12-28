@@ -63,6 +63,20 @@ pub(crate) const PARKED_ASK_BOUND_MS: u64 = 600_000;
 /// member cannot answer is a prefix the next load cannot seat.
 pub(crate) const ANSWER_BOUND_BYTES: usize = 1024 * 1024;
 
+/// The bound on the `replay` answer alone, sixteen mebibytes per
+/// `weaver-harness-state-contract` section 3, matched by the member's
+/// `REPLAY_ANSWER_BOUND`. That answer is a session's elected events whole. Its
+/// ask is a diagnostic load's one read, so no turn path's memory grows with it.
+pub(crate) const REPLAY_ANSWER_BOUND_BYTES: usize = 16 * 1024 * 1024;
+
+/// **The replay ask's answer**: the session's elected events, or that they
+/// pass the bound, with the size and the bound the member named.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ReplayAnswer {
+    Events(Vec<Recalled>),
+    PastBound { bytes: u64, bound: u64 },
+}
+
 /// What one seeded message costs in the identity answer as the member
 /// renders it, per `weaver-harness-state-contract` section 2: the message's
 /// canonical rendering as the `pairs`, the envelope naming the session, the
@@ -565,7 +579,7 @@ impl StateSeam {
             return None;
         }
         let answered = if self.send(b"{\"ask\":{\"identity\":{}}}\n") {
-            self.await_answer_managed(bound_ms, parse_identity_answer, wait)
+            self.await_answer_managed(bound_ms, ANSWER_BOUND_BYTES, parse_identity_answer, wait)
         } else {
             None
         };
@@ -811,7 +825,7 @@ impl StateSeam {
     /// same one-strike economics as the other asks: a bound that expires
     /// retires the serve direction, a late answer otherwise reading as the
     /// next ask's.
-    pub(crate) fn ask_replay(&mut self, bound_ms: u64) -> Option<Vec<Recalled>> {
+    pub(crate) fn ask_replay(&mut self, bound_ms: u64) -> Option<ReplayAnswer> {
         self.ask_replay_managed(bound_ms, &mut Self::readable_until)
     }
 
@@ -821,12 +835,17 @@ impl StateSeam {
         &mut self,
         bound_ms: u64,
         wait: &mut dyn FnMut(std::os::fd::BorrowedFd<'_>, std::time::Instant) -> bool,
-    ) -> Option<Vec<Recalled>> {
+    ) -> Option<ReplayAnswer> {
         if self.dead {
             return None;
         }
         let answered = if self.send(b"{\"ask\":{\"replay\":{}}}\n") {
-            self.await_answer_managed(bound_ms, parse_replay_answer, wait)
+            self.await_answer_managed(
+                bound_ms,
+                REPLAY_ANSWER_BOUND_BYTES,
+                parse_replay_answer,
+                wait,
+            )
         } else {
             None
         };
@@ -908,18 +927,24 @@ impl StateSeam {
     /// This owner's constructor sets the nonblocking flag, so the wait is a
     /// poll deadline rather than a read timeout.
     fn await_answer<T>(&mut self, bound_ms: u64, parse: fn(&str) -> Option<T>) -> Option<T> {
-        self.await_answer_managed(bound_ms, parse, &mut Self::readable_until)
+        self.await_answer_managed(
+            bound_ms,
+            ANSWER_BOUND_BYTES,
+            parse,
+            &mut Self::readable_until,
+        )
     }
 
     fn await_answer_managed<T>(
         &mut self,
         bound_ms: u64,
+        bound_bytes: usize,
         parse: fn(&str) -> Option<T>,
         wait: &mut dyn FnMut(std::os::fd::BorrowedFd<'_>, std::time::Instant) -> bool,
     ) -> Option<T> {
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(bound_ms);
         loop {
-            let line = self.await_line_managed(deadline, wait)?;
+            let line = self.await_line_managed(deadline, bound_bytes, wait)?;
             let late = if let Some(carried) = protocol_ordinal(&line) {
                 format!("a snapshot-protocol answer carrying ask {carried}")
             } else if let Some(late) = FilteredAnswer::parse(&line) {
@@ -977,7 +1002,7 @@ impl StateSeam {
     }
 
     fn await_line_until(&mut self, deadline: std::time::Instant) -> Option<String> {
-        self.await_line_managed(deadline, &mut Self::readable_until)
+        self.await_line_managed(deadline, ANSWER_BOUND_BYTES, &mut Self::readable_until)
     }
 
     fn readable_until(end: std::os::fd::BorrowedFd<'_>, deadline: std::time::Instant) -> bool {
@@ -998,11 +1023,16 @@ impl StateSeam {
     fn await_line_managed(
         &mut self,
         deadline: std::time::Instant,
+        bound_bytes: usize,
         wait: &mut dyn FnMut(std::os::fd::BorrowedFd<'_>, std::time::Instant) -> bool,
     ) -> Option<String> {
         let mut buffer: Vec<u8> = std::mem::take(&mut self.residual);
+        // What was searched for the line's end already, so a long answer is
+        // read once and not once per chunk of it.
+        let mut searched = 0;
         loop {
-            if let Some(position) = buffer.iter().position(|&b| b == b'\n') {
+            let end = buffer[searched..].iter().position(|&b| b == b'\n');
+            if let Some(position) = end.map(|at| searched + at) {
                 if std::mem::take(&mut self.discarding)
                     && serde_json::from_slice::<serde_json::Value>(&buffer[..position]).is_err()
                 {
@@ -1011,13 +1041,15 @@ impl StateSeam {
                         "weaver-harness: the state seam discarded the {position} bytes ending a line the member sent late after a missed answer, owed to no ask"
                     );
                     buffer.drain(..=position);
+                    searched = 0;
                     continue;
                 }
                 let line = String::from_utf8_lossy(&buffer[..position]).into_owned();
                 self.residual = buffer[position + 1..].to_vec();
                 return Some(line);
             }
-            if buffer.len() > ANSWER_BOUND_BYTES {
+            searched = buffer.len();
+            if buffer.len() > bound_bytes {
                 return None;
             }
             let remaining = deadline.saturating_duration_since(std::time::Instant::now());
@@ -1066,16 +1098,19 @@ fn parse_shape_answer(line: &str) -> Option<SessionShape> {
 
 /// Parse the replay answer, per the contract:
 /// `{"answer":{"replay":{"events":[{"envelope":{...},"pairs":{...}}]}}}`.
-/// The recall's shape under the replay's name, and a frame that does not
-/// carry the whole shape answers nothing.
-fn parse_replay_answer(line: &str) -> Option<Vec<Recalled>> {
+/// The recall's shape under the replay's name, or
+/// `{"answer":{"replay":{"past-bound":{"bytes":n,"bound":n}}}}` where the
+/// events do not fit. A frame that carries neither whole answers nothing.
+fn parse_replay_answer(line: &str) -> Option<ReplayAnswer> {
     let value: serde_json::Value = serde_json::from_str(line).ok()?;
-    let events = value
-        .get("answer")?
-        .get("replay")?
-        .get("events")?
-        .as_array()?;
-    parse_recalled_events(events)
+    let answer = value.get("answer")?.get("replay")?;
+    if let Some(past) = answer.get("past-bound") {
+        return Some(ReplayAnswer::PastBound {
+            bytes: past.get("bytes")?.as_u64()?,
+            bound: past.get("bound")?.as_u64()?,
+        });
+    }
+    parse_recalled_events(answer.get("events")?.as_array()?).map(ReplayAnswer::Events)
 }
 
 /// The identity answer's messages, or nothing where the frame is not one:

@@ -1198,8 +1198,13 @@ impl<'a> Ports<'a> {
     /// feeds the model from this answer, and the ask is recorded by the seat
     /// that made it rather than inferred from the loop's own account of the
     /// holdings. A replay answer the recorder will not take answers `None`.
-    pub fn replay(&mut self, bound_ms: u64) -> Option<Vec<crate::state::Recalled>> {
-        let answered = self.state.as_mut()?.ask_replay(bound_ms)?;
+    /// One past its bound returned no event, so it is no `recall`, and the
+    /// loop's close names it.
+    pub fn replay(&mut self, bound_ms: u64) -> Option<crate::state::ReplayAnswer> {
+        let answered = match self.state.as_mut()?.ask_replay(bound_ms)? {
+            crate::state::ReplayAnswer::Events(events) => events,
+            past => return Some(past),
+        };
         self.author
             .author_recall(
                 self.recorder,
@@ -1210,7 +1215,7 @@ impl<'a> Ports<'a> {
                 None,
             )
             .ok()?;
-        Some(answered)
+        Some(crate::state::ReplayAnswer::Events(answered))
     }
 
     /// **The task's score**, per `weaver-harness-Spec` section 6's score

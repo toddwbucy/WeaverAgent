@@ -195,7 +195,15 @@ pub enum Divergence {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AbandonReason {
     ReplayAskUnanswered,
-    IdentityRefused { detail: String },
+    /// The elected events pass the bound of one replay answer: the answer's
+    /// size and the bound, in octets, as the state member gave them.
+    ReplayAnswerPastBound {
+        bytes: u64,
+        bound: u64,
+    },
+    IdentityRefused {
+        detail: String,
+    },
 }
 
 /// One sampled position's residual columns, where the ask stood: the

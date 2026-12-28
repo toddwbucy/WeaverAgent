@@ -913,7 +913,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
         Ok(!control.interrupted || control.turn.is_some() && control.cancel_deadline.is_none())
     }
 
-    fn replay(&mut self, bound_ms: u64) -> Option<Vec<crate::state::Recalled>> {
+    fn replay(&mut self, bound_ms: u64) -> Option<crate::state::ReplayAnswer> {
         let decode = self.decode;
         let mut failed = false;
         let state = self.state.take()?;
@@ -947,7 +947,11 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
         if !self.checkpoint().ok()? {
             return None;
         }
-        let events = events?;
+        let events = match events? {
+            crate::state::ReplayAnswer::Events(events) => events,
+            // No event was returned, so there is no `recall` to author.
+            past => return Some(past),
+        };
         // The replay's account by the one builder every recall shares: the
         // answer's bounds and its count.
         self.event(
@@ -961,7 +965,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
             ))),
         )
         .ok()?;
-        Some(events)
+        Some(crate::state::ReplayAnswer::Events(events))
     }
 
     fn session_name(&self) -> String {
