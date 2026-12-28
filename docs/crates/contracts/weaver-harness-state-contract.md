@@ -760,7 +760,10 @@ distilling until the next load. **A broken seam takes no save point** (the opera
 ruling of 2026-10-08 on #99): where the tee has stopped distilling, the holdings miss
 what came after, so the harness asks no snapshot; the save point and the clean unload
 refuse, and the next load records the reset, never a stale save point published as
-whole.
+whole. **It is said once**, on the operator's approval of 2026-12-28: the turn loses
+nothing, and what follows is not remembered, so the harness authors one `fault`
+`state_lost` a run after the turn's close that finds the tee lost or the seam dead
+(`weaver-harness-Spec` section 4).
 
 **A malformed distillate is the sender's defect.** State refuses it by
 closing nothing: the event is dropped, the defect is state's to surface when

@@ -729,7 +729,13 @@ harness alone starts it, and the loop that is not there cannot say so. That is t
 fault `loop_not_started`, turnless, carrying the reason. The agent stays loaded, and the
 next message tries once more.
 
-With these eight named the corpus-wide case set closes across all three
+**The ninth is the agent's state that stopped**, on the operator's approval of
+2026-12-28. Where the tee is lost or the state seam died, turns go on and nothing later
+is remembered or saved. Only this crate sees it, and until this case only a refused save
+point said it. That is the fault `state_lost`, once a run, after the turn's close that
+finds it (`weaver-harness-Spec` section 4).
+
+With these nine named the corpus-wide case set closes across all three
 organs, and the payload's shape is the trace act's to elect against it.
 
 **The harness reads, the model does not.** The harness reads the trace continuously,

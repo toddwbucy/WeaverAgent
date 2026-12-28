@@ -1227,6 +1227,63 @@ fn a_chat_with_a_prompt_replays_past_its_flush() {
     );
 }
 
+/// **A flush owes no recall once the source's state was lost** (section 2), in
+/// the turn the `state_lost` fault follows and in every later one; a flush in
+/// an earlier turn still owes one, and so does one no fault speaks for. The turn
+/// that met the loss may have asked the model nothing.
+///
+/// Perturbations: ignore the fault, and the first two refuse; let it clear every
+/// turn, and the third certifies; read the last turn that asked the model, and
+/// the last certifies.
+#[test]
+fn a_flush_after_the_state_was_lost_owes_no_recall() {
+    let lost = |sequence: u64| {
+        format!(
+            r#"{{"envelope":{{"kind":"fault","run":"r-1","sequence":"{sequence}"}},"pairs":{{"case":"state_lost"}}}}"#
+        )
+    };
+    let over = |after: &[String]| {
+        let before = [
+            prompt_event("r-0", 2, CHAT_PROMPT),
+            seated_recall(&[CHAT_PROMPT]),
+            generation("t-36", 250, 252),
+        ];
+        closed_over(&[&before[..], after].concat(), m1_spu).0
+    };
+    let met = over(&[
+        flush_event(255, 26551, 38),
+        generation("t-37", 259, 261),
+        lost(264),
+    ]);
+    assert_eq!(met["kind"], "certified", "{met}");
+    let later = over(&[
+        lost(254),
+        flush_event(255, 26551, 38),
+        generation("t-37", 259, 261),
+    ]);
+    assert_eq!(later["kind"], "certified", "{later}");
+    let earlier = over(&[
+        flush_event(255, 26551, 38),
+        generation("t-37", 259, 261),
+        generation("t-38", 265, 267),
+        lost(270),
+    ]);
+    assert!(
+        earlier["reason"]["detail"]
+            .as_str()
+            .is_some_and(|d| d.contains("no recall between them")),
+        "{earlier}"
+    );
+    let ended = r#"{"envelope":{"kind":"turn.closed","run":"r-1","turn":"t-38","sequence":"265"},"pairs":{"close":"ended"}}"#;
+    let silent = over(&[
+        flush_event(255, 26551, 38),
+        generation("t-37", 259, 261),
+        ended.to_string(),
+        lost(270),
+    ]);
+    assert_eq!(silent["reason"], earlier["reason"], "{silent}");
+}
+
 /// **A prompt the source did not seat refuses at identity, and so does a
 /// missing one**, before any forward pass: another text, a newer seeding than
 /// the one the chat ran under, one of two messages, none at all, and a prompt

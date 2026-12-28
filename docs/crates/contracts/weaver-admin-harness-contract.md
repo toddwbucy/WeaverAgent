@@ -970,9 +970,10 @@ S10 x the worker dies, I2 and I4): a run whose record holds no `unload` never an
 point misses `MemberDead` at S6, a leave that stayed graceful answering
 `SavePointNotTaken` and standing in S9, a forced one answering `Left` with `forced` true
 and no save point; and in S7 a member whose seam is found dead at the release reads
-`Unconfirmed` in the `unload` event's release, no `fault` authored, a dead peer being
-no fault (`weaver-admin-Spec` section 3, S4 to S10 x the member
-dies, the worker alive).
+`Unconfirmed` in the `unload` event's release, with no `fault` authored at the release.
+A loss found before it, at a turn's close or by the leave's save point, is the one
+`fault` `state_lost` (`weaver-harness-Spec` section 4; `weaver-admin-Spec` section 3, S4
+to S10 x the member dies, the worker alive).
 
 **Nothing on this seam retries, but the join.** A refused directive returns to admin,
 which either rolls back or reports. A harness that retried an author, or an admin that
