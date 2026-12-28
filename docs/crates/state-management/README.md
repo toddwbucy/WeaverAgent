@@ -26,12 +26,12 @@ merge of the specifications precede their implementation.
 The writing order is foundation, protocol, pairs, marks/place, plan, selection, then
 qualification. Spec 15, the vocabulary and behaviour tables, came after them, on the
 operator's approval of 2026-12-15, and Spec 16, the operator's trace filter, on his
-approval of 2026-12-17. Specs 10 to 14 stay reserved for Spec 09's
-deferred seams (DEFER-1 to DEFER-5). The operational ontology is no Spec and
-authorizes no code: it says what belongs in Spec 15's tables, and why. Foundation
-incorporates the earlier flow, store/read and persistence source drafts. Numbers 03 and 04 are therefore not
-separate Specs. Conditional later work remains at the deferred seams already named
-by the PRD and these Specs.
+approval of 2026-12-17. Specs 10 to 14 stay reserved for Spec 09's deferred seams
+(DEFER-1 to DEFER-5). The operational ontology is no Spec and authorizes no code: it
+says what belongs in Spec 15's tables, and why. Foundation incorporates the earlier
+flow, store/read and persistence source drafts. Numbers 03 and 04 are therefore not
+separate Specs. Conditional later work remains at the deferred seams already named by
+the PRD and these Specs.
 
 | Document | Version |
 | --- | --- |

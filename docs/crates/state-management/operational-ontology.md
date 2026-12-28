@@ -86,8 +86,9 @@ The choice is the content of those tables.
 | Rows change only at an install | What the agent can do is the operator's decision, and a save point keeps memory and vocabulary together |
 
 The checks hold a table's shape and not these reasons: no check asks that a verb is in
-the standard, or that a noun kind has an act. That is the person's work, under section
-6. Since a save point keeps both together, a restore brings back the rows of its own day.
+the standard, or that a noun kind has an act. Section 6 leaves that to a
+person. Since a save point keeps both together, a restore brings back the rows of its
+own day.
 
 **Which tables are which** (ruled 2026-12-28):
 
