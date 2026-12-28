@@ -27,8 +27,9 @@ The writing order is foundation, protocol, pairs, marks/place, plan, selection, 
 qualification. Spec 15, the vocabulary and behaviour tables, came after them, on the
 operator's approval of 2026-12-15, and Spec 16, the operator's trace filter, on his
 approval of 2026-12-17. Specs 10 to 14 stay reserved for Spec 09's
-deferred seams (DEFER-1 to DEFER-5). Foundation incorporates the earlier flow,
-store/read and persistence source drafts. Numbers 03 and 04 are therefore not
+deferred seams (DEFER-1 to DEFER-5). The operational ontology is no Spec and
+authorizes no code: it says what belongs in Spec 15's tables, and why. Foundation
+incorporates the earlier flow, store/read and persistence source drafts. Numbers 03 and 04 are therefore not
 separate Specs. Conditional later work remains at the deferred seams already named
 by the PRD and these Specs.
 
@@ -44,6 +45,7 @@ by the PRD and these Specs.
 | [State Management Spec 09 - Evidence and Qualification Boundary](state-management-spec-09-qualification-costs.md) | 0.13 |
 | [State management Spec 15 - The vocabulary table and the behaviour tables](state-management-spec-15-vocabulary-behaviour.md) | 0.1 |
 | [State management Spec 16 - The operator's trace filter](state-management-spec-16-trace-filter.md) | 0.1 |
+| [The operational ontology of WeaverAgent](operational-ontology.md) | 0.1 |
 
 ## Owning amendments and the STE100 contract
 
