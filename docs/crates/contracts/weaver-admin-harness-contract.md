@@ -299,7 +299,8 @@ schema declares, keyed by the table's name, as Install state carries a table, an
 enter names their `sha256` and `count` as a state form's does: `SeedEntries` has no
 `form` member, and the binding is told from the state form by carrying no prompt and
 naming a lineage. After `load` the harness authors one turnless `state.clear` naming the tables
-the laid schema declares among the nine, in their order (`weaver-trace-Spec` section
+the laid schema declares among the nine, in their order, and then `queries` where it
+declares that table (`weaver-trace-Spec` section
 3), then writes each table as a turnless `state.write` and reads it back before the
 next, as a state form's entries are written. **The read-back accepts only this run's
 own write**, by its `run` and `sequence` (`weaver-harness-Spec` section 6.1), never a
@@ -316,6 +317,7 @@ by one `identity` ask after `load`, and records no `recall`, since it seats noth
 | T1 | `identity` is not answered within its bound | refused after `load` | rolled back; the run publishes no save point |
 | W(k) | the read answers this run's write k | W(k+1), or `Ready` after the last | the next write only now |
 | W(k) | the read answers otherwise, `null`, late, or a restored write | refused after `load` | rolled back; the run publishes no save point |
+| W(last), `queries` among the entries | the second `restored` answers a row that does not prove, or nothing | refused after `load`, `ConfigInvalid` naming `queries.<name>`, or `DescriptorsUnusable` | rolled back; the run publishes no save point |
 
 Invariants: the clear precedes every write of the run; no restored row of the nine
 tables is read or checked, since the clear replaces them; every other row, entry and

@@ -2280,6 +2280,8 @@ fn enter_against_a_member_filtering(
     bool,
 ) {
     use std::io::{BufRead, BufReader, Write};
+    const LAID: &[u8] = b"[[table]]";
+    let laid = restored_answer.contains("queries");
     let finished_answered = !matches!(
         mode,
         LeaveMode::Directive {
@@ -2372,7 +2374,14 @@ fn enter_against_a_member_filtering(
         turn_context: weaver_types::TurnContext::Continuous,
         // Every serving enter names its loop (section 2.5).
         wires: (!diagnostic).then(election),
-        schema: None,
+        // A member that answers `queries` stands under a laid schema, whose
+        // bytes this crate hands on and never parses.
+        schema: laid.then(|| weaver_types::EnterSchema {
+            sha256: format!("{:x}", <sha2::Sha256 as sha2::Digest>::digest(LAID)),
+            bytes: LAID.len() as u64,
+            version: 1,
+            origin: "o".into(),
+        }),
         acts: None,
         conversations: Vec::new(),
     };
@@ -2441,7 +2450,12 @@ fn enter_against_a_member_filtering(
     let mut answer = None;
     let mut still_entered = false;
     let mut gate_stand_in: Option<std::thread::JoinHandle<()>> = None;
-    let refusal = match harness.enter(payload, Some(sink), Some(OwnedFd::from(near))) {
+    let handed = Handed {
+        state_end: Some(OwnedFd::from(near)),
+        schema: laid.then(|| seeding::memfd_holding(LAID, seeding::every_seal())),
+        ..Handed::default()
+    };
+    let refusal = match harness.enter_handed(payload, Some(sink), handed) {
         Err(EnterFailure::AfterLoad(run, _)) => {
             match mode {
                 LeaveMode::SelfUnwind => {
@@ -2824,6 +2838,41 @@ fn a_serving_enter_asks_restored_before_load_records_the_recall_and_writes_no_pr
         "a load from nothing names no lineage: {}",
         events[0]
     );
+}
+
+/// **A serving load names each query held as a row with its digest, and a row
+/// that does not prove refuses it by name before anything is recorded**
+/// (`weaver-harness-Spec` section 6.1, `state-management-spec-15`
+/// VB-QUERIES). A member naming none leaves the `load` without the member.
+///
+/// Perturbations: drop the refusal, and the bad row's load stands; name the
+/// queries outside `schema`, and the first assertion fails.
+#[test]
+fn a_serving_load_names_its_row_queries_and_refuses_one_that_does_not_prove() {
+    let (events, refusal, _) = enter_against_a_member_answering(
+        None,
+        false,
+        r#"{"answer":{"restored":{"queries":[{"name":"a","sha256":"0f"},{"name":"b","sha256":"1e"}]}}}"#,
+    );
+    assert!(refusal.is_none(), "{refusal:?}");
+    assert_eq!(
+        events[0]["payload"]["schema"]["queries"],
+        serde_json::json!([{"name": "a", "sha256": "0f"}, {"name": "b", "sha256": "1e"}])
+    );
+    let (events, refusal, _) = enter_against_a_member_answering(
+        None,
+        false,
+        r#"{"answer":{"restored":{"queries":{"refused":"b"}}}}"#,
+    );
+    assert_eq!(
+        refusal,
+        Some(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("queries.b".into()))
+        })
+    );
+    assert!(events.is_empty(), "the stream is clean: {events:?}");
+    let (events, _, _) = enter_against_a_member_answering(None, false, EMPTY_RESTORED);
+    assert!(!events[0].to_string().contains("queries"));
 }
 
 /// **The identity recall names what the load seated, by digest** (#617),

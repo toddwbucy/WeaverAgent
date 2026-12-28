@@ -770,6 +770,44 @@ fn an_append_names_none_of_the_nine() {
     bad(&source, "append.0.table");
 }
 
+const QUERIES: &str = include_str!("../../../tests/fixtures/schema-queries.toml");
+
+/// **`queries` stands in its one shape, beside the nine, `routes` or
+/// neither**, and never counts among the eight; any other shape refuses.
+/// Perturbations: leave it out of `FIXED_TABLES` and the renamed column
+/// parses; count it in `vocabulary_tables` and `queries` alone refuses.
+#[test]
+fn the_queries_table_has_one_shape_and_stands_alone() {
+    let whole = format!("{NINE}\n{QUERIES}");
+    assert_eq!(
+        parse_schema(whole.as_bytes()).expect("parses").table.len(),
+        10
+    );
+    let alone = &QUERIES[..QUERIES.find("[[query]]").expect("the query")];
+    let file = parse_schema(alone.as_bytes()).expect("alone it parses");
+    assert_eq!(fixed_tables_refusal(&file), None);
+    bad(
+        &alone.replace("name = \"purpose\"", "name = \"why\""),
+        "table.0.column.1.name",
+    );
+    bad(
+        &alone.replacen("type = \"json\"", "type = \"text\"", 1),
+        "table.0.column.2.type",
+    );
+}
+
+/// **No append and no rule writes `queries`.** Its key is no integer besides,
+/// so a table of that shape under another name is what the rule is told from:
+/// the refusal here is the name's.
+#[test]
+fn an_append_names_no_queries() {
+    let alone = &QUERIES[..QUERIES.find("[[query]]").expect("the query")];
+    bad(
+        &format!("{alone}\n[[append]]\nname = \"a\"\ntable = \"queries\"\nbinding = []\n"),
+        "append.0.table",
+    );
+}
+
 /// **At most 32 appends a file.**
 #[test]
 fn the_appends_are_bounded() {
@@ -797,7 +835,7 @@ fn the_nine_tables_parse_in_their_shape() {
             .expect("base")
             .declares_routes()
     );
-    assert_eq!(FIXED_TABLES.len(), 9);
+    assert_eq!(FIXED_TABLES.len(), 10, "the nine and queries");
     for table in &file.table {
         let fixed = fixed_table(&table.name).expect("one of the nine");
         assert_eq!(table.key.columns(), fixed.key, "{}", table.name);

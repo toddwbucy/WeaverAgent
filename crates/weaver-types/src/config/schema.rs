@@ -508,6 +508,10 @@ const BEHAVIOUR_COLUMNS: &[FixedColumn] = &[
 /// section 2.1, on the operator's rulings of 2026-12-16
 /// (`state-management-spec-15` VB-TABLES): the eight vocabulary tables, then
 /// `routes`. A file that declares one of them declares exactly this shape.
+/// **`queries` stands beside the nine**, on the operator's approval of
+/// 2026-12-28 (`state-management-spec-15` VB-QUERIES): one shape too, declared
+/// or not whatever else is, and last here, since it follows the nine wherever
+/// they are named in order.
 pub const FIXED_TABLES: &[FixedTable] = &[
     FixedTable {
         name: "vocabulary",
@@ -594,16 +598,42 @@ pub const FIXED_TABLES: &[FixedTable] = &[
             col("approved_at", TEXT, true),
         ],
     },
+    FixedTable {
+        name: QUERIES_TABLE,
+        key: &["name"],
+        column: &[
+            col("name", TEXT, true),
+            col("purpose", TEXT, true),
+            col("words", JSON, true),
+            col("statement", TEXT, true),
+            col("parameters", JSON, true),
+            col("most_rows", INTEGER, true),
+            col("sql", TEXT, true),
+            col("translate_returns", BOOLEAN, true),
+            col("approved_by", TEXT, true),
+            col("approved_at", TEXT, true),
+        ],
+    },
 ];
 
+/// **The table of queries held as rows** (`state-management-spec-15`
+/// VB-QUERIES).
+pub const QUERIES_TABLE: &str = "queries";
+
+/// **At most 64 rows in `queries`**, so the load event that names each one
+/// with its digest stays small.
+pub const QUERIES_BOUND: usize = 64;
+
 /// **The eight vocabulary tables**, which stand together or not at all: every
-/// fixed table but `routes`.
+/// fixed table but `routes` and `queries`.
 pub fn vocabulary_tables() -> impl Iterator<Item = &'static FixedTable> {
-    FIXED_TABLES.iter().filter(|table| table.name != "routes")
+    FIXED_TABLES
+        .iter()
+        .filter(|table| table.name != "routes" && table.name != QUERIES_TABLE)
 }
 
 /// **The fixed shape a table of this name must have**, if it is one of the
-/// nine.
+/// nine or `queries`.
 pub fn fixed_table(name: &str) -> Option<&'static FixedTable> {
     FIXED_TABLES.iter().find(|table| table.name == name)
 }
@@ -692,6 +722,12 @@ pub fn is_identifier(name: &str) -> bool {
         && bytes
             .iter()
             .all(|b| matches!(b, b'a'..=b'z' | b'0'..=b'9' | b'_'))
+}
+
+/// A query's statement is 1 to [`SCHEMA_SQL_BOUND`] bytes and holds no control
+/// character but tab, line feed and carriage return, the prompt's rule (Unicode category Cc).
+pub(in crate::config) fn statement_admitted(sql: &str) -> bool {
+    (1..=SCHEMA_SQL_BOUND).contains(&sql.len()) && sql.chars().all(crate::wire::prompt_admits)
 }
 
 /// **Whether a table may take `name`**: an identifier, not reserved.

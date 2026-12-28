@@ -3000,7 +3000,10 @@ operator's rule grants it, and an observer's does not.
   10 seconds of the ask line. Each entry is a table's rows or a part of them, by section
   8.16's rules for a table's rows and parts. Each table of `state-management-spec-15`
   section 8 the laid schema declares stands in it, an empty array for a table with no
-  row, and an entry keyed by anything else refuses.
+  row, and an entry keyed by anything else refuses. **Where the schema declares
+  `queries`, that table's entry stands in it too**, on the operator's approval of
+  2026-12-28 (`state-management-spec-15` VB-QUERIES), and is cleared, laid and kept as
+  the nine are. A schema without the table takes the frame it always took.
 - **It is a verb ask of section 8.4 by the verb `install-tables`, in everything**, as
   `install_state` is: its grant read in the request, machine A's one run at a time,
   `started`, then `ran` or `fault`, listed in `standing` and kept as `ended`.
@@ -3034,7 +3037,10 @@ operator's rule grants it, and an observer's does not.
    as a `load` from S0d does, the save points published before it standing.
 4. **It refuses `NoSavePoint` where no save point stands**, since the first laying of
    the tables is Install state's.
-5. **It stands one `Seeding` run in the tables form below.** The run restores the save
+5. **It stands one `Seeding` run in the tables form below.** Where the frame lays
+   `queries` and a row's text does not prove, the run refuses `ConfigInvalid` naming
+   `queries.<name>` and nothing is published: admin holds no engine, so step 1 judges
+   that table's columns and never its SQL. The run restores the save
    point the next load would seat. The member then clears the nine tables and lands
    the frame's rows, keeping every other row, entry and event, and the prompt (below).
 6. **It publishes the run's save point**, which the next load seats. Its manifest line
@@ -3108,7 +3114,8 @@ and its writes, and keeps what the install keeps (`weaver-state-Spec` section 3)
 
 - any refusal a root line answers before it reaches the agent (a name, an agent);
 - `ConfigInvalid` naming `state-schema`, where the laid schema does not declare
-  `routes`;
+  `routes`, or naming `queries.<name>`, where that row's text does not prove. A `load`
+  of a state that holds such a row refuses with the same words;
 - `TablesRefused` naming `frame`, `digest` or `encoding` for the input, `entries` for
   an entry out of the rules above, with `table` where it is one of the nine's, or the
   table and the row a check refuses;
@@ -3130,7 +3137,7 @@ lays on the trace, as Install state's does.
 
 **Not opened by section 8.18:** an install of one table alone, a change of a row while
 the
-agent runs, and an install of any table but the nine.
+agent runs, and an install of any table but the nine and `queries`.
 
 ### 8.19 A channel's conversation, set (version 9)
 
@@ -3298,12 +3305,12 @@ between entries:
   part N stands only where part N - 1 stands earlier in the series, in the same frame
   or an earlier one. A split table's first part states its count as section 8.16 has
   it, at most 8192, since no series holds more entries.
-- **The nine tables stand in frame 1.** An entry whose key names one of the tables of
-  `state-management-spec-15` section 8, or a part of one, stands in the first frame
-  and never a later one. So those tables are still laid by one frame of at most
-  262144 bytes, which is what keeps a serving load's read of them inside its bound
-  (`weaver-state-Spec` section 4, the `tables` ask). Every other table may stand in
-  any frame.
+- **The nine tables stand in frame 1, and `queries` with them.** An entry whose key
+  names one of the tables of `state-management-spec-15` section 8, or a part of one,
+  stands in the first frame and never a later one. So those tables are still laid by one
+  frame of at most 262144 bytes, which is what keeps a serving load's read of them
+  inside its bound (`weaver-state-Spec` section 4, the `tables` ask). Every other table
+  may stand in any frame.
 
 **A sender packs in order, and the nine tables come first.** Frame 1 holds the prompt,
 then every entry of the nine tables the install carries, `vocabulary`, `gate_input`,

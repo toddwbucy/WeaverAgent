@@ -730,7 +730,8 @@ pub struct StateClear {
 
 /// **The nine, in their order**, the `tables` a `state.clear` names where the
 /// laid schema declares them all; `routes` alone where it declares none of the
-/// eight (`weaver-trace-Spec` sections 3 and 5).
+/// eight (`weaver-trace-Spec` sections 3 and 5). Either is followed by
+/// [`CLEARED_QUERIES`] where the schema declares that table.
 pub const CLEARED_TABLES: [&str; 9] = [
     "vocabulary",
     "gate_input",
@@ -742,6 +743,10 @@ pub const CLEARED_TABLES: [&str; 9] = [
     "settings",
     "routes",
 ];
+
+/// **The table of queries**, named last by a `state.clear` where the laid
+/// schema declares it (`state-management-spec-15` VB-QUERIES).
+pub const CLEARED_QUERIES: &str = "queries";
 
 /// **One row an action appended through a named append**: the declared
 /// table, the append, the values it binds spliced as one object, the origin
@@ -1503,6 +1508,21 @@ pub struct SchemaIdentity {
     pub sha256: String,
     pub version: u64,
     pub origin: String,
+    /// **The queries held as rows, each named with its digest**, on the
+    /// operator's approval of 2026-12-28 (`state-management-spec-15`
+    /// VB-QUERIES): what the member proved from the state this load restored,
+    /// in name order. Absent where the schema declares no `queries`, so such a
+    /// load is spelled as it was, and in a `Seeding` run, which serves none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub queries: Option<Vec<QueryIdentity>>,
+}
+
+/// **One query held as a row, as the load event names it**: its name, and the
+/// sha256 hex of its text's bytes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct QueryIdentity {
+    pub name: String,
+    pub sha256: String,
 }
 
 /// The turn-context election as the load event names it, per

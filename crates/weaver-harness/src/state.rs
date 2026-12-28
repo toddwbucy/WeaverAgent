@@ -405,6 +405,15 @@ pub enum RestoredAnswer {
     Refused(String),
 }
 
+/// **The queries held as rows, as the member's `restored` answer names them**
+/// (`weaver-harness-state-contract` section 2): each one's name and the sha256
+/// of its text, or the name of the first row that does not prove.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowQueries {
+    Proved(Vec<(String, String)>),
+    Refused(String),
+}
+
 /// The harness's end of the serve direction: the ask, the bounded wait, and
 /// the parse. Held on the run, granted to the seat, mintable nowhere else.
 pub struct StateSeam {
@@ -461,6 +470,9 @@ pub struct StateSeam {
     /// The `filtered` ask's bound, `ANSWER_BOUND_MS` on every seam the crate
     /// builds; a test that needs it to miss shortens it.
     pub(crate) filtered_answer_bound_ms: u64,
+    /// What the last `restored` answer said of the queries held as rows, or
+    /// none where the laid schema declares no `queries`.
+    pub(crate) row_queries: Option<RowQueries>,
 }
 
 impl StateSeam {
@@ -481,6 +493,7 @@ impl StateSeam {
             snapshot_answer_bound_ms: SNAPSHOT_ANSWER_BOUND_MS,
             restored_answer_bound_ms: RESTORED_ANSWER_BOUND_MS,
             filtered_answer_bound_ms: ANSWER_BOUND_MS,
+            row_queries: None,
         }
     }
 
@@ -704,14 +717,15 @@ impl StateSeam {
         if self.dead {
             return None;
         }
-        let answered = self.restored_exchange();
-        if answered.is_none() {
+        let Some((answered, queries)) = self.restored_exchange() else {
             self.dead = true;
-        }
-        answered
+            return None;
+        };
+        self.row_queries = queries;
+        Some(answered)
     }
 
-    fn restored_exchange(&mut self) -> Option<RestoredAnswer> {
+    fn restored_exchange(&mut self) -> Option<(RestoredAnswer, Option<RowQueries>)> {
         if !self.send(b"{\"ask\":{\"restored\":{}}}\n") {
             return None;
         }
@@ -1139,9 +1153,36 @@ fn parse_finished_answer(line: &str) -> Option<(u64, String)> {
 /// with `digest`, `run`, `sequence` and `turn`, `{"answer":{"restored":{}}}`
 /// where the member stood empty, or `{"answer":{"restored":{"refused":..}}}`.
 /// A body that is none of the three is malformed and answers nothing.
-fn parse_restored_answer(line: &str) -> Option<RestoredAnswer> {
-    let value: serde_json::Value = serde_json::from_str(line).ok()?;
-    let body = value.get("answer")?.get("restored")?.as_object()?;
+/// **`queries` stands beside either of the first two** where the laid schema
+/// declares that table: a list of objects of `name` and `sha256`, or
+/// `{"refused":"<name>"}`.
+fn parse_restored_answer(line: &str) -> Option<(RestoredAnswer, Option<RowQueries>)> {
+    let mut value: serde_json::Value = serde_json::from_str(line).ok()?;
+    let body = value
+        .get_mut("answer")?
+        .get_mut("restored")?
+        .as_object_mut()?;
+    let queries = match body.remove("queries") {
+        None => None,
+        Some(serde_json::Value::Array(rows)) => Some(RowQueries::Proved(
+            rows.iter()
+                .map(|row| {
+                    Some((
+                        row.get("name")?.as_str()?.to_string(),
+                        row.get("sha256")?.as_str()?.to_string(),
+                    ))
+                })
+                .collect::<Option<_>>()?,
+        )),
+        Some(refused) => Some(RowQueries::Refused(
+            refused.get("refused")?.as_str()?.to_string(),
+        )),
+    };
+    restored_body(body).map(|answered| (answered, queries))
+}
+
+/// What the load restored, from the answer's body without its `queries`.
+fn restored_body(body: &serde_json::Map<String, serde_json::Value>) -> Option<RestoredAnswer> {
     if let Some(reason) = body.get("refused") {
         return Some(RestoredAnswer::Refused(reason.as_str()?.to_string()));
     }

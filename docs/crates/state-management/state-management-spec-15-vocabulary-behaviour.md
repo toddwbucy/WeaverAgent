@@ -372,7 +372,7 @@ pair.
 | `verb` | text, key | A `vocabulary` word whose `part` is `verb` |
 | `noun_kind` | text, key | A `vocabulary` word whose `part` is `noun-kind` |
 | `action_kind` | text | `named-query`, `save`, `append`, `script` or `stop` |
-| `action` | text | The named query or named append of the laid schema, or the `tools` row it runs; `null` for the other kinds |
+| `action` | text | The named query, of the laid schema or held as a row (section 8.1), the named append of the laid schema, or the `tools` row it runs; `null` for the other kinds |
 | `receives` | text | `none`, `noun`, `turn`, `sentences` or `file` |
 | `window` | integer | For `sentences`: how many sentences on each side of the intent; else `null` |
 | `saves` | text | `null`, or the key the output is saved under (section 9) |
@@ -421,7 +421,8 @@ pair.
 - an `append` row's `action` names a named append of the agent's laid schema, its
   `saves` is `null`, and it lists `state-append`;
 - a `script` row's `action` names a `tools` row;
-- a `named-query` row's `action` names a query of the agent's laid schema;
+- a `named-query` row's `action` names a query of the agent's laid schema, or a row of
+  its `queries` table (section 8.1), so the rows of both are judged together;
 - a `stop` row has a `null` `action` and a `null` `saves`;
 - a row whose `receives` is `file` is a `script` row listing `external-read`;
 - a `save` row's key is not the name of a declared table of the laid schema, the eight
@@ -1028,6 +1029,60 @@ check. Every other row, entry and event stays, and so does the prompt. A run who
 fails publishes nothing. So removing a script, or adding a word, keeps what the agent
 saved.
 
+### 8.1 The queries held as rows
+
+**VB-QUERIES. A tenth table, `queries`, holds queries as rows**, on the operator's
+approval of 2026-12-28. A laid schema is never replaced, so a query of the schema cannot
+be added to a standing agent. A row can: the operator installs it while the agent is
+down, and the agent keeps the rest of its state. The table stands beside the nine and is
+not one of them. Where a rule of section 8 says "the nine", it reads `queries` only
+where this section says so.
+
+- **The schema declares it or does not.** It depends on none of the nine. Where it is
+  declared, its columns are these and no others, all of them required:
+
+| Column | Type | Holds |
+| --- | --- | --- |
+| `name` | text, key | The query's name, under the grammar's rule for a name |
+| `purpose` | text | One sentence, for a person |
+| `words` | json | A list of text: the words that lead to it, for a person and a later lookup |
+| `statement` | text | `SELECT`, and no other value |
+| `parameters` | json | A list of objects of exactly `name` and `type`, the type `text`, `integer` or `boolean` |
+| `most_rows` | integer | 1 or more: the most rows an answer holds |
+| `sql` | text | The statement, 1 to 8192 bytes, under the schema's rule for a query's text |
+| `translate_returns` | boolean | As a query of the schema states it (VB-TOOLS) |
+| `approved_by`, `approved_at` | text | The approval, as `tools` holds it |
+
+- **At most 64 rows**, since the `load` event names each one.
+- **One name stands in one place.** A row whose name the laid schema gives a query is
+  refused (`query_name_taken`), so a name never has two meanings.
+- **Rows come in only through admin, while the agent is down**: Install state, the first
+  frame of its series, and `install-tables`, which lays `queries` with the nine and
+  clears it with them. No loop's write lands in it, no named append and no rule names
+  it, and no later kind of prepared write may.
+- **A row is judged twice.** Admin judges the columns above at the laying, before any
+  lock, by the floor's `check_tables`. Admin holds no engine, so the member proves the
+  text: as the rows land, and again at each load from the rows the save point holds. The
+  proof is the one a query of the schema passes (`weaver-state-Spec` section 3), so a
+  row can do nothing a query of the schema cannot.
+- **One row that does not prove refuses the whole**, naming the row: a serving load
+  refuses before its `load` event, and an install publishes nothing. No row of the table
+  is then asked, and no save point is taken over it. An `install-tables` over a save
+  point that holds such a row repairs it, since the run clears the table first.
+- **The `load` event names each row's query and the sha256 of its text**
+  (`weaver-trace-Spec` section 3), so the record says which queries a run could ask. The
+  install's own trace holds the rows whole.
+- **A schema without the table loads as it did**, its trace the same byte for byte.
+- **A loop asks a row as it asks a query of the schema**, by its name, through the same
+  ask (`weaver-harness-loop-contract` section 2.2).
+
+**One fixed query finds the row.** The model names a verb and a noun, and never a
+statement. A schema that holds the eight and `queries` declares a query that takes the
+verb and the noun kind and answers the name of the query the `gate_input` row names,
+with its parameters. The floor's fixture `schema-queries.toml` holds it, `query_for`. It
+is a query of the schema like any other, so an agent whose schema has another way to
+find a row declares that one.
+
 ## 9. RAM, the drive, and what an action saves
 
 **VB-RAM. Everything operates out of RAM.** The store holds these tables, the tools'
@@ -1169,6 +1224,7 @@ that act claims it.
 | VB-TRIPWIRE | The tripwire's tests | A risky word whose STE verbs are all missing passes unheld, the tripwire reads the STE alone, a text read before any translation holding a risky word passes unheld, or a `held` record carries an STE the tripwire did not read |
 | VB-TOOLS | The load's and the gate's tests | A load stands a tool whose bytes do not digest, the gate runs bytes it did not digest, a turn opens a script on the drive, or a laying stands a `tools` row with no `placement`, an internal tool listing an outside reach, a script row naming an internal tool and listing one, or `translate_returns` set on an internal tool |
 | VB-TABLES | The laying's, the open's and the load's tests | A schema declaring some of the eight vocabulary tables but not all, or one with other columns or another column's `required` flag, is laid or opens; a schema declaring no `routes` is laid under a frame asking for them, or a serving load stands one or a `routes` with no row; a save point leaves one out; or a load, a restore's included, stands rows that fail a check of sections 1 (VB-ROUTE), 2, 3, 4 and 7; or an `install-tables` changes a row outside the nine tables, lands on a save point other than the next load's, publishes after a failed check, or lands a row before its `state.clear` |
+| VB-QUERIES | The laying's, the store's and the load's tests | A row out of the columns above is laid, a name stands in the schema and in a row, a behaviour row naming neither is laid or one naming a row is refused, a row that writes, or reads what no query of the schema may read, proves, a serving load stands over a row that does not prove, an install publishes one, a refusal does not name its row, a loop's write or an append changes the table, or a load of a schema without the table differs from what it was |
 | VB-TOOLS, returns | The match's tests | An external tool's return looked up on its raw text where its row translates returns, or sent through the adapter where it does not; a named query's answer marked `external` looked up on its raw text where its query translates returns, or sent through the adapter where it does not; a named query that does not state `translate_returns` translating its answer; a named query's answer holding no outside text sent through the adapter or left unlooked-up; an internal tool's output or a supervisory rule's answer sent through the adapter; a translated pass's first `match` record without `translation` or `translate_ns`, or another record carrying either; a pass that cannot translate, or reaches its token bound, ending other than NoMatch with no pair and `untranslated` |
 | VB-TIME | A measurement of one internal match | None: a measured figure, reported |
 

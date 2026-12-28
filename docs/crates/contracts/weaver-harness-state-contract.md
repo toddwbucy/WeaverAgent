@@ -434,6 +434,16 @@ does not convert it: an enter that cannot say what its state was restored from m
 author a `load` event that says it. The opener stays one-way, and the save point's bytes
 never reach this ask, admin having judged them at the inventory.
 
+**`restored` also says whether the queries held as rows prove**, on the operator's
+approval of 2026-12-28 (`state-management-spec-15` VB-QUERIES). Where the laid schema
+declares `queries`, an answer that is not `refused` carries a second member of that
+name: a list of objects of `name` and `sha256`, one for each row in name order, or
+`{"refused":"<name>"}` naming the first row that does not prove. A serving enter refuses
+on it before `load`. A `Seeding` enter does not judge the rows it restored, since it may
+stand to replace them, and asks `restored` once more after its last write where it wrote
+`queries`, refusing on what that answer names. The answer under a schema without the
+table is as it was.
+
 **The `read` ask returns the newest value a loop wrote under a key**, added 2026-12-03
 with `weaver-harness-loop-contract` version 3, on the planning seat's acceptance of act
 4's plan, against the loop's need to read back on a later turn what it wrote on an
@@ -490,7 +500,8 @@ the agent owns its schema and that named queries are in January, against a loop'
 to read the rows Install state laid in the declared tables. The ask is
 `{"ask":"query","name":N,"params":{...}}`, `N` a query's name as the loop sent it and
 `params` the loop's parameters by name, both present always. The custodian runs the
-query the laid schema declares under that name, the statement it proved at open
+query the laid schema declares under that name, or the row of `queries` that holds it
+(VB-QUERIES), the statement it proved at open
 (`weaver-state-Spec` section 3), with the parameters bound by name, and answers
 `{"answer":{"query":{"columns":[...],"rows":[[...],...],"more":B}}}`, or
 `{"answer":{"query":{"refused":R}}}`, `R` one of `unknown-query`, `parameters`,
@@ -627,7 +638,8 @@ back only its own event (`weaver-harness-Spec` section 6.1).
 member deletes every row of each table it names in one transaction with its event row
 (`weaver-state-Spec` section 4). It names exactly the tables of the nine the schema
 declares, in their order: the nine, or `routes` alone where the schema declares none of
-the eight vocabulary tables (`weaver-trace-Spec` section 3). The member refuses any
+the eight vocabulary tables, either followed by `queries` where the schema declares it
+(`weaver-trace-Spec` section 3). The member refuses any
 other list. Only a tables-form `Seeding` run authors it, and it is
 answered by no ask: the run's read-back of its own writes, by their run and sequence,
 is what tells the harness the rows that follow it landed.

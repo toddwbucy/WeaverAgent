@@ -455,7 +455,7 @@ pub enum FailedCause {
     ValueBound, Unresolved,
 }
 
-/// The nine tables cleared before a tables-form install's rows land.
+/// The nine tables, and `queries`, cleared before a tables-form install's rows land.
 pub struct StateClear { pub tables: Vec<String> }
 
 /// One row an action appended through a named append.
@@ -575,7 +575,11 @@ pub struct SchemaIdentity {
     pub sha256: String,
     pub version: u64,
     pub origin: String,
+    pub queries: Option<Vec<QueryIdentity>>,
 }
+
+/// One query held as a row: its name and the sha256 hex of its text.
+pub struct QueryIdentity { pub name: String, pub sha256: String }
 
 pub enum TurnContext {
     Continuous,
@@ -1398,6 +1402,14 @@ member what to seat. A load authors no prefix, on the operator's ruling of 2026-
 once the agent is unloaded. The `identity_file` digest of #57 (2026-10-02) never reached
 a merged build and is not a member.
 
+**A serving `load` names the queries held as rows**, on the operator's approval of
+2026-12-28 (`state-management-spec-15` VB-QUERIES). `schema.queries` lists each row of
+the agent's `queries` table in name order, as the state member proved it from the state
+this load restored: its `name` and the `sha256` of its text. It is an empty list where
+the table holds no row. The member is absent where the schema declares no such table, so
+that `load` is spelled as it was, and absent from a `Seeding` run's `load`, which serves
+no query.
+
 **The `load` event names the agent's schema**, on the operator's rulings of 2026-12-11
 that the agent owns its schema and that a changed schema is a new agent
 (`weaver-types-Spec` section 2.1). `schema` is `SchemaIdentity`: `sha256`, the sha256
@@ -2005,7 +2017,8 @@ records from the trace, not from state.
 `tables` names the tables of that section the laid schema declares, in its order: the
 nine, `vocabulary`, `gate_input`, `state_output`, `model_output`, `supervisory`,
 `risky_words`, `tools`, `settings` and `routes`, or `routes` alone where the schema
-declares none of the eight vocabulary tables. It is turnless, and only a tables-form
+declares none of the eight vocabulary tables, and either followed by `queries` where the
+schema declares that table (VB-QUERIES). It is turnless, and only a tables-form
 `Seeding` run authors it: the recorder admits it under `TurnlessWrites::Tables` alone
 (section 5). It stands once in that run, directly after the `admin.act` records, before
 the run's first `state.write`. The member deletes every row of those tables in one
@@ -2678,10 +2691,10 @@ turn's bracket, and its entries name their events by sequence.
 `TurnlessWrites::Tables`, and a second one in the run is refused. Under
 `TurnlessWrites::Tables` the recorder also refuses a turnless `state.write` before the
 run's `state.clear`, and a `state.clear` whose `tables` is neither the nine of section 3
-nor `routes` alone, in their order, so the record never names a write the clear then
-deletes, or a clear the member refuses. The recorder reads the `turn.path` state from
-the payload's `state` member, the one place the rule reads a payload, since one kind
-spans a turned state and a turnless one.
+nor `routes` alone, in their order, either with or without `queries` last, so the record
+never names a write the clear then deletes, or a clear the member refuses. The recorder
+reads the `turn.path` state from the payload's `state` member, the one place the rule
+reads a payload, since one kind spans a turned state and a turnless one.
 
 **`Recorder` is the crate's principal type and owns both sinks.** The emit path
 fans out to the working structure and the writer's queue in one act, so one item

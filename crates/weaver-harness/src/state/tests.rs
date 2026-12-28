@@ -275,6 +275,32 @@ fn the_save_point_asks_cross_and_parse() {
         ),
         (r#"{"answer":{"shape":{"runs":[]}}}"#, None),
     ] {
+        assert_eq!(
+            parse_restored_answer(answer),
+            expected.map(|answered| (answered, None)),
+            "{answer}"
+        );
+    }
+    // **`queries` stands beside what was restored**, and never makes an
+    // answer of a body that is none. Perturbation: read the body before
+    // `queries` is taken out, and the empty answer is missed.
+    let named = RowQueries::Proved(vec![("a".into(), "0f".into())]);
+    for (answer, expected) in [
+        (
+            r#"{"answer":{"restored":{"queries":[{"name":"a","sha256":"0f"}]}}}"#,
+            Some((RestoredAnswer::Empty, Some(named))),
+        ),
+        (
+            r#"{"answer":{"restored":{"queries":{"refused":"a"}}}}"#,
+            Some((RestoredAnswer::Empty, Some(RowQueries::Refused("a".into())))),
+        ),
+        (
+            r#"{"answer":{"restored":{"queries":[{"name":"a"}]}}}"#,
+            None,
+        ),
+        (r#"{"answer":{"restored":{"queries":1}}}"#, None),
+        (r#"{"answer":{"restored":{"queries":[],"other":1}}}"#, None),
+    ] {
         assert_eq!(parse_restored_answer(answer), expected, "{answer}");
     }
     // The four legs: both answers stand in advance, and what was asked

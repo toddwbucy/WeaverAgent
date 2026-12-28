@@ -9,11 +9,14 @@ use crate::config::parse_schema;
 
 const NINE: &str = include_str!("../../../tests/fixtures/schema-nine-tables.toml");
 
-/// The nine tables, a table taking appends, a named query and two named
-/// appends, one binding the noun.
+const QUERIES: &str = include_str!("../../../tests/fixtures/schema-queries.toml");
+
+/// The nine tables and `queries`, a table taking appends, two named queries
+/// and two named appends, one binding the noun.
 fn schema() -> SchemaFile {
     let source = format!(
         r#"{NINE}
+{QUERIES}
 [[table]]
 name = "ledger"
 key = "id"
@@ -895,4 +898,122 @@ fn every_check_has_its_own_wire_name_and_its_column() {
     assert_eq!(Origin.column(), Some("origin"));
     assert_eq!(ActionFits.column(), None);
     assert_eq!(RoutesEmpty.column(), None);
+}
+
+/// One good row of `queries`.
+fn query_row(name: &str) -> TableRow {
+    let Value::Object(row) = approved(json!({
+        "name": name, "purpose": "the newest notes", "words": ["notes"],
+        "statement": "SELECT",
+        "parameters": [{"name": "most", "type": "integer"}],
+        "most_rows": 5, "sql": "SELECT body, origin FROM ledger LIMIT :most",
+        "translate_returns": false,
+    })) else {
+        unreachable!()
+    };
+    row
+}
+
+/// **A row of `queries` is judged by its columns** (VB-QUERIES): each change
+/// refuses naming the row and the column, or the check. Perturbation: drop
+/// any one judgment and its line here passes the row.
+#[test]
+fn the_queries_rows_checks() {
+    const T: &str = "queries";
+    let with = |change: &dyn Fn(&mut TableRow)| {
+        refusal(|rows| {
+            let mut second = query_row("second");
+            change(&mut second);
+            rows.insert(T.into(), vec![query_row("first"), second]);
+        })
+    };
+    for (column, value) in [
+        ("name", json!("Not One")),
+        ("name", json!(null)),
+        ("purpose", json!(null)),
+        ("words", json!("notes")),
+        ("words", json!([1])),
+        ("statement", json!("DELETE")),
+        ("statement", json!("select")),
+        ("parameters", json!({})),
+        ("parameters", json!([{"name": "most"}])),
+        ("parameters", json!([{"name": "most", "type": "real"}])),
+        ("parameters", json!([{"name": "Most", "type": "text"}])),
+        (
+            "parameters",
+            json!([{"name": "most", "type": "text", "about": "x"}]),
+        ),
+        (
+            "parameters",
+            json!([{"name": "most", "type": "text"}, {"name": "most", "type": "text"}]),
+        ),
+        ("most_rows", json!(0)),
+        ("most_rows", json!(-1)),
+        ("most_rows", json!(null)),
+        ("sql", json!("")),
+        ("sql", json!("SELECT 1\u{0}")),
+        ("sql", json!("x".repeat(crate::SCHEMA_SQL_BOUND + 1))),
+        ("translate_returns", json!(0)),
+    ] {
+        assert_eq!(
+            with(&|row| {
+                row.insert(column.into(), value.clone());
+            }),
+            at(T, 1, spelled(column)),
+            "{column} {value}"
+        );
+    }
+    assert_eq!(
+        with(&|row| {
+            row.insert("approved_by".into(), json!(""));
+        }),
+        at(
+            T,
+            1,
+            TablesCheck::Approval {
+                column: "approved_by"
+            }
+        )
+    );
+    assert_eq!(
+        with(&|row| {
+            row.insert("name".into(), json!("first"));
+        }),
+        at(T, 1, TablesCheck::DuplicateKey)
+    );
+    for taken in ["note", "query_for"] {
+        assert_eq!(
+            with(&|row| {
+                row.insert("name".into(), json!(taken));
+            }),
+            at(T, 1, TablesCheck::QueryNameTaken),
+            "{taken} is the schema's"
+        );
+    }
+    let many = |count: usize| {
+        let mut rows = base();
+        let held = (0..count).map(|n| query_row(&format!("q{n}"))).collect();
+        rows.insert(T.into(), held);
+        run(&rows, Occasion::Laying)
+    };
+    assert_eq!(many(crate::QUERIES_BOUND), Ok(()));
+    assert_eq!(
+        many(crate::QUERIES_BOUND + 1),
+        Err(at(T, crate::QUERIES_BOUND, TablesCheck::QueriesBound))
+    );
+}
+
+/// **A behaviour row's query is looked for in both places** (VB-QUERIES): a
+/// name only a row holds resolves, and one neither holds refuses.
+/// Perturbation: read the schema's names alone, and the row's refuses.
+#[test]
+fn a_behaviour_row_names_a_query_of_either_place() {
+    let mut rows = base();
+    set(&mut rows, "state_output", 0, "action", json!("newest"));
+    assert_eq!(
+        run(&rows, Occasion::Laying),
+        Err(at("state_output", 0, TablesCheck::ActionResolves))
+    );
+    rows.insert("queries".into(), vec![query_row("newest")]);
+    assert_eq!(run(&rows, Occasion::Laying), Ok(()));
 }

@@ -1508,9 +1508,9 @@ row may append to the agent's own declared tables through a pre-written action
 statement, and the member builds the one `INSERT` from the bindings
 (`weaver-state-Spec` section 3).
 - `table` names a declared table of the file, else `BadValue` naming
-  `append.<n>.table`. It names none of the nine tables below, else `BadValue` naming
-  it, so a running agent never changes its own vocabulary, rules, tools, settings or
-  routes.
+  `append.<n>.table`. It names none of the nine tables below nor `queries`, else
+  `BadValue` naming it, so a running agent never changes its own vocabulary, rules,
+  tools, settings or routes.
 - `binding` lists, for each column the append fills, the input it binds: `received`,
   the action's received text; `noun`, the matched noun; `turn`, the turn's identity;
   `time`, the UTC time of the append; and `origin`, the origin the harness computes
@@ -1578,7 +1578,8 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   crosses as top-level pairs (`weaver-trace-Spec` section 11). No kind's payload holds a
   member `envelope`, so on any kind a condition's path that begins there refuses, and a
   copy's that is none of the envelope's five.
-- `table` names a declared table of the file, none of the nine tables below, and no
+- `table` names a declared table of the file, none of the nine tables below nor
+  `queries`, and no
   table an append names, naming `rule.<n>.table`. So a table takes rows from rules or
   from appends, never both. The table's key is one `integer` column. It carries three
   required `text` columns, `event_run`, `event_sequence` and `origin`, which the member
@@ -1672,6 +1673,23 @@ that differs:
   the laying's checks.
 - **They count among the 32 tables a file may declare.** A file of the nine leaves 23
   for the agent's own.
+
+**`queries` stands beside the nine with one shape too**, on the operator's approval of
+2026-12-28 (`state-management-spec-15` VB-QUERIES): the key `name`, then `purpose` text,
+`words` json, `statement` text, `parameters` json, `most_rows` integer, `sql` text,
+`translate_returns` boolean, `approved_by` text and `approved_at` text, every one
+required. The parse holds it to that shape as it holds the nine, so a file that declares
+a `queries` of another shape refuses `BadValue`. It is declared or not whatever else is,
+and it counts neither among the eight nor for `routes`. `FIXED_TABLES` lists it last,
+the order every list of these tables keeps.
+
+`check_tables` judges its rows after the `tools` rows and before the behaviour rows,
+which may name one. `row_queries` is that judgment alone, and answers the rows read as
+named queries, so the member judges them by the same rule before it proves them. The
+floor's checks are `spelling` for a column's value, `duplicate_key`, `approval`,
+`query_name_taken` for a name the schema gives a query, and `queries_bound` for the 65th
+row (`QUERIES_BOUND`, 64). Whether a row's text proves is the member's, since the floor
+holds no engine.
 
 **Every `about` is ignored by the agent and kept by the file** (Weaver Web's fourth
 ask). The file's top-level `about` and each table's, column's and query's are optional

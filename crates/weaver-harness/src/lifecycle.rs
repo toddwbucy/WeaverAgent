@@ -2761,9 +2761,9 @@ impl Harness {
                 // **A tables-form run clears the tables its entries name**
                 // (`weaver-harness-Spec` section 6.1): the nine, or `routes`
                 // alone, as admin judged them against the laid schema, a
-                // table's parts (`tools`, `tools.2`) naming their table. Any
-                // other set refuses before `load`, since the recorder admits
-                // no other clear.
+                // table's parts (`tools`, `tools.2`) naming their table, and
+                // `queries` last where they name it. Any other set refuses
+                // before `load`, since the recorder admits no other clear.
                 let judged = judged.and_then(|entries| {
                     if !tables_form {
                         return Ok((entries, Vec::new()));
@@ -2772,6 +2772,7 @@ impl Harness {
                     for entry in &entries {
                         match weaver_types::table_part(&entry.key, |name| {
                             weaver_trace::CLEARED_TABLES.contains(&name)
+                                || name == weaver_trace::CLEARED_QUERIES
                         }) {
                             weaver_types::TablePart::Part { table, .. } => tables.push(table),
                             _ => {
@@ -2784,6 +2785,8 @@ impl Harness {
                     }
                     tables.sort_unstable();
                     tables.dedup();
+                    let queries = tables.contains(&weaver_trace::CLEARED_QUERIES);
+                    tables.retain(|table| *table != weaver_trace::CLEARED_QUERIES);
                     let mut nine = weaver_trace::CLEARED_TABLES.to_vec();
                     nine.sort_unstable();
                     let cleared: &[&str] = if tables == nine {
@@ -2795,7 +2798,9 @@ impl Harness {
                             "a tables-form run's entries name {tables:?}, not the nine or routes alone"
                         ));
                     };
-                    Ok((entries, cleared.iter().map(|t| t.to_string()).collect()))
+                    let queries = queries.then_some(weaver_trace::CLEARED_QUERIES);
+                    let cleared = cleared.iter().copied().chain(queries);
+                    Ok((entries, cleared.map(str::to_string).collect()))
                 });
                 match judged {
                     Ok((entries, cleared)) => Some((named.clone(), entries, cleared)),
@@ -3030,7 +3035,7 @@ impl Harness {
             ),
             None => compiled,
         };
-        let elections = weaver_trace::Elections {
+        let mut elections = weaver_trace::Elections {
             // **Every laid loop the enter carried**, in its order, which is
             // name order (`weaver-trace-Spec` section 3); none under a
             // diagnostic binding.
@@ -3127,6 +3132,8 @@ impl Harness {
                     sha256: named.sha256.clone(),
                     version: named.version,
                     origin: named.origin.clone(),
+                    // The member's answer below names them.
+                    queries: None,
                 }),
             // **The runner's interpreter and tree are the grant's**
             // (`weaver-trace-Spec` section 3, on the operator's approval of
@@ -3191,6 +3198,30 @@ impl Harness {
                 return Err(EnterFailure::BeforeLoad(
                     LifecycleRefusal::DescriptorsUnusable,
                 ));
+            }
+        }
+        // **A serving load stands only over queries that all prove, and names
+        // each with its digest** (`weaver-harness-Spec` section 6.1,
+        // `state-management-spec-15` VB-QUERIES): the first row that does not
+        // prove refuses the load by its name, the stream still clean. A
+        // `Seeding` run serves no query and judges none here: a tables-form
+        // run may restore a bad row to replace it, and what it writes is
+        // judged once written, below.
+        if serving {
+            match state_seam.as_mut().and_then(|seam| seam.row_queries.take()) {
+                None => {}
+                Some(crate::state::RowQueries::Proved(held)) => {
+                    if let Some(schema) = elections.schema.as_mut() {
+                        schema.queries = Some(
+                            held.into_iter()
+                                .map(|(name, sha256)| weaver_trace::QueryIdentity { name, sha256 })
+                                .collect(),
+                        );
+                    }
+                }
+                Some(crate::state::RowQueries::Refused(name)) => {
+                    return Err(EnterFailure::BeforeLoad(query_refused(&name)));
+                }
             }
         }
         // **The serving arm's alone**: the diagnostic record carries no
@@ -3499,6 +3530,27 @@ impl Harness {
                             })
                         );
                         after_load!(run, LifecycleRefusal::Malformed);
+                    }
+                }
+                // **The rows of `queries` the run wrote are judged before it
+                // answers** (`weaver-harness-Spec` section 6.1): the member
+                // proves them as they land, its second `restored` answer
+                // names the first that does not prove, and that refuses the
+                // install with nothing published.
+                let wrote_queries = entries.iter().any(|entry| {
+                    matches!(
+                        weaver_types::table_part(&entry.key, |name| {
+                            name == weaver_trace::CLEARED_QUERIES
+                        }),
+                        weaver_types::TablePart::Part { .. }
+                    )
+                });
+                if wrote_queries && let Some(seam) = run.state.as_mut() {
+                    if seam.ask_restored().is_none() {
+                        after_load!(run, LifecycleRefusal::DescriptorsUnusable);
+                    }
+                    if let Some(crate::state::RowQueries::Refused(name)) = seam.row_queries.take() {
+                        after_load!(run, query_refused(&name));
                     }
                 }
                 run.seeded_entries = Some(named);
@@ -5818,6 +5870,23 @@ fn restored_agrees(
                 ))
             }
         }
+    }
+}
+
+/// **A row of `queries` that does not prove refuses by its name**
+/// (`state-management-spec-15` VB-QUERIES): `ConfigInvalid` naming
+/// `queries.<name>`, at a load and at an install alike. The member says why on
+/// its standard error.
+fn query_refused(name: &str) -> LifecycleRefusal {
+    eprintln!(
+        "{}",
+        serde_json::json!({"organ": "harness", "refusal": "query-row", "name": name})
+    );
+    LifecycleRefusal::ConfigInvalid {
+        field: Some(weaver_types::FieldName(format!(
+            "{}.{name}",
+            weaver_trace::CLEARED_QUERIES
+        ))),
     }
 }
 

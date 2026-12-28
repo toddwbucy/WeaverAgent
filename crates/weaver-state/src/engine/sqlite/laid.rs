@@ -20,8 +20,8 @@ use weaver_types::{
 };
 
 use crate::store::{
-    ProvenAppend, ProvenQuery, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND, QueryAnswer, SchemaRefusal,
-    TABLES_ANSWER_BOUND, origin_rank,
+    ProvenAppend, ProvenQuery, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND, QueryAnswer, RowRefused,
+    SchemaRefusal, TABLES_ANSWER_BOUND, origin_rank,
 };
 
 /// **The nine tables are checked at open**, per `weaver-state-Spec` section
@@ -321,6 +321,111 @@ pub(crate) fn prove_queries(
         proven.push(judged);
     }
     Ok(proven)
+}
+
+/// **The rows of `queries` proved**, per `weaver-state-Spec` section 3
+/// (`state-management-spec-15` VB-QUERIES): the rows read from the live
+/// tables in key order, each judged by the floor's rule for a row
+/// ([`weaver_types::row_queries`]), and its text proved as a named query of the
+/// schema is, by the same function, on a scratch store and never the live one.
+/// So a row can do nothing a query of the schema cannot. Answers the proven
+/// queries, each with the sha256 of its text, or the first row refused: the
+/// floor's rule judges every row before any is proved.
+pub(crate) fn prove_rows(
+    live: &Connection,
+    scratch: &Connection,
+    schema: &SchemaFile,
+) -> Result<Vec<(ProvenQuery, String)>, RowRefused> {
+    use sha2::Digest;
+    let store = |e: rusqlite::Error| RowRefused {
+        name: weaver_types::QUERIES_TABLE.into(),
+        fault: format!("the store failed under the rows: {e}"),
+    };
+    let rows = query_rows(live).map_err(store)?;
+    let named = |index: usize| {
+        rows.get(index)
+            .and_then(|row| row.get("name"))
+            .and_then(serde_json::Value::as_str)
+            .filter(|name| weaver_types::is_identifier(name))
+            .map_or_else(|| format!("row.{index}"), str::to_string)
+    };
+    let read = weaver_types::row_queries(schema, &rows).map_err(|refused| RowRefused {
+        name: refused.row.map_or_else(|| "row".into(), named),
+        fault: format!(
+            "{}{}",
+            refused.check.wire_name(),
+            refused
+                .check
+                .column()
+                .map(|column| format!(" {column}"))
+                .unwrap_or_default()
+        ),
+    })?;
+    let mut standing = schema.clone();
+    standing.query = read.iter().map(|row| row.query.clone()).collect();
+    let proven = prove_queries(scratch, &standing).map_err(|refusal| match refusal {
+        SchemaRefusal::Query { name, fault } => RowRefused { name, fault },
+        other => RowRefused {
+            name: weaver_types::QUERIES_TABLE.into(),
+            fault: format!("the proof's store does not stand: {other:?}"),
+        },
+    })?;
+    Ok(proven
+        .into_iter()
+        .zip(read)
+        .map(|(mut proven, row)| {
+            proven.most_rows = Some(row.most_rows);
+            let digest = sha2::Sha256::digest(proven.sql.as_bytes());
+            let digest = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+            (proven, digest)
+        })
+        .collect())
+}
+
+/// The rows of `queries` in key order, each an object of its columns as an
+/// install spells them: a `json` column's value read, a `boolean` as one. A
+/// value that does not read as its column's type is `null`, which the floor's
+/// rule refuses.
+fn query_rows(connection: &Connection) -> Result<Vec<weaver_types::TableRow>, rusqlite::Error> {
+    let Some(table) = weaver_types::fixed_table(weaver_types::QUERIES_TABLE) else {
+        return Ok(Vec::new());
+    };
+    let columns: Vec<String> = table
+        .column
+        .iter()
+        .map(|c| format!("\"{}\"", c.name))
+        .collect();
+    let mut statement = connection.prepare(&format!(
+        "SELECT {} FROM \"{}\" ORDER BY \"name\"",
+        columns.join(", "),
+        table.name
+    ))?;
+    let rows = statement.query_map([], |row| {
+        let mut read = weaver_types::TableRow::new();
+        for (index, column) in table.column.iter().enumerate() {
+            let value = match (column.column_type, row.get_ref(index)?) {
+                (ColumnType::Text, rusqlite::types::ValueRef::Text(text)) => {
+                    std::str::from_utf8(text).ok().map(serde_json::Value::from)
+                }
+                (ColumnType::Json, rusqlite::types::ValueRef::Text(text)) => {
+                    serde_json::from_slice(text).ok()
+                }
+                (ColumnType::Integer, rusqlite::types::ValueRef::Integer(number)) => {
+                    Some(number.into())
+                }
+                (ColumnType::Boolean, rusqlite::types::ValueRef::Integer(flag)) => {
+                    Some((flag != 0).into())
+                }
+                _ => None,
+            };
+            read.insert(
+                column.name.to_string(),
+                value.unwrap_or(serde_json::Value::Null),
+            );
+        }
+        Ok(read)
+    })?;
+    rows.collect()
 }
 
 /// **Prove every named append**, per `weaver-state-Spec` section 3
@@ -733,6 +838,7 @@ fn judge_statement(
         json_columns,
         reads_appended: Vec::new(),
         reads_part: false,
+        most_rows: None,
     })
 }
 
@@ -995,12 +1101,20 @@ fn run_query_steps(
     let mut rows = statement.raw_query();
     let mut first = true;
     let mut more = false;
+    let mut held: u64 = 0;
     loop {
         let row = match rows.next() {
             Ok(Some(row)) => row,
             Ok(None) => break,
             Err(e) => return Err(e),
         };
+        // **A query held as a row states the most rows it answers**
+        // (`weaver-state-Spec` section 4): one more stands, so `more` is true.
+        if query.most_rows.is_some_and(|most| held >= most) {
+            more = true;
+            break;
+        }
+        held += 1;
         let mut spelled = String::from("[");
         for index in 0..width {
             if index > 0 {

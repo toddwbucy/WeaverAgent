@@ -1,0 +1,71 @@
+# The table of queries held as rows, and the one fixed query that names the query a verb
+# and a noun ask for (state-management-spec-15 section 8.1, VB-QUERIES). It stands beside
+# the nine tables, whose `gate_input` the query reads.
+
+[[table]]
+name = "queries"
+about = "The queries held as rows, installed by the operator alone."
+key = "name"
+
+[[table.column]]
+name = "name"
+type = "text"
+required = true
+
+[[table.column]]
+name = "purpose"
+type = "text"
+required = true
+
+[[table.column]]
+name = "words"
+type = "json"
+required = true
+
+[[table.column]]
+name = "statement"
+type = "text"
+required = true
+
+[[table.column]]
+name = "parameters"
+type = "json"
+required = true
+
+[[table.column]]
+name = "most_rows"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "sql"
+type = "text"
+required = true
+
+[[table.column]]
+name = "translate_returns"
+type = "boolean"
+required = true
+
+[[table.column]]
+name = "approved_by"
+type = "text"
+required = true
+
+[[table.column]]
+name = "approved_at"
+type = "text"
+required = true
+
+[[query]]
+name = "query_for"
+about = "The name of the query a verb and a noun kind ask for, and its parameters."
+sql = """
+SELECT q.name AS name, q.parameters AS parameters
+FROM gate_input AS g JOIN queries AS q ON q.name = g.action
+WHERE g.action_kind = 'named-query' AND g.verb = :verb AND g.noun_kind = :noun_kind
+"""
+parameters = [
+  { name = "verb", type = "text" },
+  { name = "noun_kind", type = "text" },
+]

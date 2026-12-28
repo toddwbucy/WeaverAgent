@@ -674,9 +674,13 @@ fn admit(
         return refuse(SubmitRefusal::PayloadMalformed);
     }
     // **One `state.clear`, in a tables-form `Seeding` run alone, naming the
-    // nine in their order or `routes` alone** (`weaver-trace-Spec` section 5).
+    // nine in their order or `routes` alone, and `queries` last or not at
+    // all** (`weaver-trace-Spec` section 5).
     if let Some(Payload::StateClear(clear)) = &event.payload {
-        let named: Vec<&str> = clear.tables.iter().map(String::as_str).collect();
+        let mut named: Vec<&str> = clear.tables.iter().map(String::as_str).collect();
+        if named.last() == Some(&crate::event::CLEARED_QUERIES) {
+            named.pop();
+        }
         if turnless_writes != TurnlessWrites::Tables
             || cleared
             || (named != crate::event::CLEARED_TABLES && named != ["routes"])

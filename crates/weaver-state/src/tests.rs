@@ -375,6 +375,9 @@ impl weaver_state::Store for RefusingLand {
     fn tables(&self) -> Result<Option<String>, weaver_state::CustodyFault> {
         self.0.tables()
     }
+    fn row_queries(&self) -> weaver_state::RowQueries {
+        self.0.row_queries()
+    }
     fn mark(&self, query: &str) -> Option<&'static str> {
         self.0.mark(query)
     }

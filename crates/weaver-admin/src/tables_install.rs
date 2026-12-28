@@ -194,7 +194,7 @@ fn judge_with(
     for entry in &entries.entries {
         let Some(table) = table_of(&entry.key) else {
             diag!(
-                "weaver-admin: {verb}: the entry {} names none of the nine tables",
+                "weaver-admin: {verb}: the entry {} names none of the nine tables nor queries",
                 weaver_types::write_grammar::quoted(&entry.key)
             );
             return Err(refused(TablesInput::Entries, None));
