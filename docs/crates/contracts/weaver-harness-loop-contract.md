@@ -1185,6 +1185,18 @@ context with a `resident_after` other than 0, and one that leaves a seated conte
 0, each refuses the pass. No install lays it. `crates/weaver-harness/tests/recorded_loops.rs` holds it
 to its cases, written in the test.
 
+**The library's fourth loop is the /remember loop, `remember.py`**, the workflow
+document `Loops/remember-loop.md`, on the operator's approval of 2026-12-28. It keeps the
+conversation in the context across turns. A line that is a search command, `/remember X`
+or `Examine your memory for X`, asks the named query `search_said` for the exchanges of
+every session that hold the words of X, and sends what it answers to the one decode of
+the pass, before the line. Where nothing is found, or the search did not run, the pass
+ends with the loop's own text and no decode. Past three quarters of the context it
+flushes to the identity prefix and puts back the last turns of the run from `recall`. The
+query is declared by `Loops/remember-schema.toml`, which an operator lays. No install
+lays the loop. `crates/weaver-harness/tests/recorded_loops.rs` holds it to its cases,
+written in the test.
+
 **The library speaks version 5.** The board, `loop-runner/weaver_board.py`, which every
 loop of the library imports, holds the version the runner's `hello` names, sends
 `scale` on `decode`, `flush` and `fullness`, and asks `query` through `board.query`

@@ -745,4 +745,6 @@ mod image;
 
 mod query;
 
+mod remember;
+
 mod search;
