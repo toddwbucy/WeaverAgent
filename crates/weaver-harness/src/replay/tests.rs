@@ -1077,6 +1077,16 @@ fn a_post_flush_request_without_a_recall_refuses_certification() {
     assert_eq!(close["payload"]["outcome"]["kind"], "abandoned", "{close}");
 }
 
+/// The source's `load` event as the holdings carry it, naming `turn_context`
+/// where `elected` is given and carrying no such pair where it is not.
+fn load_event(elected: Option<&str>) -> String {
+    let pairs = match elected {
+        Some(value) => format!(r#"{{"turn_context":"{value}"}}"#),
+        None => "{}".to_string(),
+    };
+    format!(r#"{{"envelope":{{"kind":"load","run":"r-1","sequence":"0"}},"pairs":{pairs}}}"#)
+}
+
 /// **Holdings past the bound of one answer end the pass at once and say so**,
 /// per `diagnostic-replay-loop` section 4: the close names the size and the
 /// bound, no identity is authored, and no `recall`, since no event returned.
@@ -1095,16 +1105,6 @@ fn an_answer_past_the_bound_abandons_naming_both_numbers() {
             "kind": "replay_answer_past_bound", "bytes": 20_000_000, "bound": 16_777_216
         }})
     );
-}
-
-/// The source's `load` event as the holdings carry it, naming `turn_context`
-/// where `elected` is given and carrying no such pair where it is not.
-fn load_event(elected: Option<&str>) -> String {
-    let pairs = match elected {
-        Some(value) => format!(r#"{{"turn_context":"{value}"}}"#),
-        None => "{}".to_string(),
-    };
-    format!(r#"{{"envelope":{{"kind":"load","run":"r-1","sequence":"0"}},"pairs":{pairs}}}"#)
 }
 
 /// **A flush in a run whose `load` names `turn_context` independent owes no

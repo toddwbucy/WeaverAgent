@@ -784,11 +784,11 @@ under gate H2. No async runtime and no socket crate in the resolved tree.
   recall before it on a record carrying the kind, each close abandoned at identity,
   watched to fail when either refusal is dropped from step one and when a later flush
   goes untracked once one recall has been seen.
+- No outcome is manufactured: a pass ended without its closing event leaves an
+  unclosed bracket, watched to fail when a death path authors a `replay.closed`.
 - Holdings past the bound of one replay answer close abandoned at once,
   `replay_answer_past_bound` with `bytes` and `bound`, authoring no identity, watched to
   fail when they close as an unanswered ask.
-- No outcome is manufactured: a pass ended without its closing event leaves an
-  unclosed bracket, watched to fail when a death path authors a `replay.closed`.
 - Admission precedes the write: a refused submission leaves the sink untouched and
   consumes no sequence, watched to fail when the refusal is moved after the write.
 - Every kind carries its turn rule: a turnless kind refuses a turn, a turn-required
