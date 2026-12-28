@@ -1,0 +1,316 @@
+//! **The /remember loop's schema**
+//! (`docs/crates/weaver-harness/Loops/remember-schema.toml`, `remember-loop.md`
+//! section 4): the file parses, its queries and appends prove, and each search
+//! answers what the loop reads. The messages land as the tee's distillates do.
+
+use std::time::Instant;
+
+use weaver_types::write_grammar::{Strict, parse_strict};
+
+use super::*;
+use crate::store::{Election, QUERY_TIME_BOUND, QueryAnswer};
+
+const SCHEMA: &str =
+    include_str!("../../../../../../../docs/crates/weaver-harness/Loops/remember-schema.toml");
+
+const LOOP: &str = include_str!("../../../../../../../loop-runner/library/remember.py");
+
+const FIRST: &str = "2026-12-01T09:00:00.000Z-a-0000000000000001";
+const SECOND: &str = "2026-12-20T09:00:00.000Z-a-0000000000000002";
+const THIRD: &str = "2026-12-21T00:00:00.000Z-a-0000000000000003";
+const USER: &str = "message.user";
+const ASSISTANT: &str = "message.assistant";
+
+fn empty() -> Sqlite {
+    let schema = weaver_types::parse_schema(SCHEMA.as_bytes()).expect("the schema parses");
+    let mut store = Sqlite::stand().expect("stands");
+    store
+        .stand_schema(&schema)
+        .expect("the queries and the appends prove");
+    store
+}
+
+/// One message as the tee hands it over, its blocks spelled as the trace does.
+fn said(
+    store: &mut Sqlite,
+    session: &str,
+    run: &str,
+    at: (&str, i64),
+    kind: &str,
+    blocks: &[&str],
+) {
+    let blocks: Vec<String> = blocks
+        .iter()
+        .map(|text| {
+            format!(
+                r#"{{"type":"text","text":{}}}"#,
+                serde_json::to_string(text).expect("a string")
+            )
+        })
+        .collect();
+    store
+        .land(&Distillate {
+            carried: Vec::new(),
+            elided: Vec::new(),
+            past_carrying: false,
+            session: session.into(),
+            run: run.into(),
+            turn: Some(at.0.into()),
+            kind: kind.into(),
+            sequence: at.1,
+            pairs: vec![("content".into(), format!("[{}]", blocks.join(",")))],
+        })
+        .expect("the message lands");
+}
+
+/// Three runs of two sessions: a fact, talk beside it, one earlier search of
+/// each form with its reply, and a reply that speaks of the command.
+fn talked() -> Sqlite {
+    let mut store = empty();
+    let s = &mut store;
+    said(
+        s,
+        "s-1",
+        FIRST,
+        ("t-1", 1),
+        USER,
+        &["My dog Rex eats at seven."],
+    );
+    said(s, "s-1", FIRST, ("t-1", 2), ASSISTANT, &["Noted."]);
+    said(s, "s-1", FIRST, ("t-2", 3), USER, &["Name a colour."]);
+    said(
+        s,
+        "s-1",
+        FIRST,
+        ("t-2", 4),
+        ASSISTANT,
+        &["Blue, like the dog's lead."],
+    );
+    let copy = "[From the record]\n2026-12-01\nuser: My dog Rex eats at seven.";
+    said(
+        s,
+        "s-2",
+        SECOND,
+        ("t-1", 1),
+        USER,
+        &[copy, "/remember my zebra dog"],
+    );
+    said(
+        s,
+        "s-2",
+        SECOND,
+        ("t-1", 2),
+        ASSISTANT,
+        &["Rex eats at seven."],
+    );
+    let form = "EXAMINE your memory for the zebra dog.";
+    said(s, "s-2", SECOND, ("t-2", 3), USER, &[copy, form]);
+    said(s, "s-2", SECOND, ("t-2", 4), ASSISTANT, &["Seven."]);
+    said(
+        s,
+        "s-2",
+        THIRD,
+        ("t-1", 1),
+        USER,
+        &["Examine the code for errors."],
+    );
+    said(
+        s,
+        "s-2",
+        THIRD,
+        ("t-1", 2),
+        ASSISTANT,
+        &["/remember is a command."],
+    );
+    store
+}
+
+fn ask(store: &Sqlite, name: &str, parameters: &str) -> serde_json::Value {
+    let Strict::Object(parameters) = parse_strict(parameters.as_bytes()).expect("strict") else {
+        panic!("not an object")
+    };
+    match store
+        .query(name, &parameters, Instant::now() + QUERY_TIME_BOUND)
+        .expect("the store answers")
+    {
+        QueryAnswer::Answered(value) => serde_json::from_str(&value).expect("parses"),
+        refused => panic!("{name} refused: {refused:?}"),
+    }
+}
+
+/// `search_said`'s rows as (run, hits, text).
+fn search(store: &Sqlite, words: &[&str], since: &str, until: &str) -> Vec<(String, i64, String)> {
+    let parameters = serde_json::json!({
+        "words": serde_json::to_string(words).expect("a list"),
+        "since": since, "until": until, "most": 6, "caller": "operator",
+    });
+    let answer = ask(store, "search_said", &parameters.to_string());
+    assert_eq!(
+        answer["columns"],
+        serde_json::json!(["run", "hits", "text"])
+    );
+    answer["rows"]
+        .as_array()
+        .expect("rows")
+        .iter()
+        .map(|row| {
+            (
+                row[0].as_str().expect("a run").to_string(),
+                row[1].as_i64().expect("a count"),
+                row[2].as_str().expect("a text").to_string(),
+            )
+        })
+        .collect()
+}
+
+fn texts(rows: &[(String, i64, String)]) -> Vec<&str> {
+    rows.iter().map(|(_, _, text)| text.as_str()).collect()
+}
+
+/// **A search answers whole exchanges of every session, the most words first
+/// and then the newest**, whatever the case of the ASCII letters.
+/// Perturbations: order by the newest alone; drop the `lower` of the text.
+#[test]
+fn a_search_answers_exchanges_of_every_session_by_words_then_age() {
+    let store = talked();
+    let rows = search(&store, &["DOG", "eat"], "", "~");
+    assert_eq!(
+        rows[0],
+        (
+            FIRST.to_string(),
+            2,
+            "user: My dog Rex eats at seven.\nassistant: Noted.".to_string()
+        )
+    );
+    assert_eq!(
+        texts(&rows[1..]),
+        [
+            "assistant: Rex eats at seven.",
+            "user: Name a colour.\nassistant: Blue, like the dog's lead."
+        ],
+        "one word each, the newest first"
+    );
+    assert!(search(&store, &["kettle"], "", "~").is_empty());
+    assert!(search(&store, &[], "", "~").is_empty());
+    assert!(search(&store, &["%", "' OR 1=1 --"], "", "~").is_empty());
+}
+
+/// **A search never finds an earlier search**: neither form of the command nor
+/// the text it brought in, while the replies and an ordinary message that
+/// starts alike stay. What the loop writes at the head of a block is what the
+/// query leaves out. Perturbations: change the loop's `MARK` or either `form`; drop each of the three `LIKE` terms, and
+/// apply the two command terms to a reply as well.
+#[test]
+fn a_search_never_finds_an_earlier_search() {
+    for written in [
+        r#"MARK = "[From the record]""#,
+        r#"form = "/remember " if command[1] else "Examine your memory for ""#,
+    ] {
+        assert!(LOOP.contains(written), "the loop writes {written}");
+    }
+    let store = talked();
+    assert!(
+        search(&store, &["zebra"], "", "~").is_empty(),
+        "the typed lines"
+    );
+    assert_eq!(
+        texts(&search(&store, &["Rex"], SECOND, "~")),
+        ["assistant: Rex eats at seven."],
+        "the copy under the heading is left out"
+    );
+    assert_eq!(
+        texts(&search(&store, &["command", "errors"], "", "~")),
+        ["user: Examine the code for errors.\nassistant: /remember is a command."]
+    );
+}
+
+/// **`since` and `until` bound the run by its load's day**, the first
+/// inclusive and the second not. Perturbations: drop either term; make
+/// `until` inclusive by comparing the day alone.
+#[test]
+fn a_search_is_bounded_by_the_load_of_the_run() {
+    let store = talked();
+    let runs = |since: &str, until: &str| -> Vec<String> {
+        search(&store, &["e"], since, until)
+            .into_iter()
+            .map(|(run, _, _)| run[..10].to_string())
+            .collect()
+    };
+    assert_eq!(runs("2026-12-21", "~"), ["2026-12-21"]);
+    assert_eq!(
+        runs("2026-12-20", "2026-12-21"),
+        ["2026-12-20", "2026-12-20"]
+    );
+    assert_eq!(runs("", "2026-12-20"), ["2026-12-01", "2026-12-01"]);
+}
+
+/// **A save point carries the messages to a load under another session**, and
+/// the search answers them the same.
+#[test]
+fn a_save_point_carries_the_messages_to_the_next_load() {
+    let mut store = talked();
+    let before = search(&store, &["dog", "eat"], "", "~");
+    let image = store.image().expect("the image");
+    drop(store);
+    let mut next = empty();
+    next.judge_image(&image, "s-3").expect("judged");
+    next.adopt(&image, &Election::default()).expect("adopted");
+    assert_eq!(search(&next, &["dog", "eat"], "", "~"), before);
+}
+
+fn append(store: &mut Sqlite, name: &str, table: &str, column: &str, text: &str) {
+    let values = serde_json::json!({
+        column: text, "turn": "t-1", "at": "2026-12-20T09:01:00Z", "origin": "model",
+    });
+    store
+        .land(&Distillate {
+            carried: Vec::new(),
+            elided: Vec::new(),
+            past_carrying: false,
+            session: "s-2".into(),
+            run: SECOND.into(),
+            turn: Some("t-1".into()),
+            kind: "state.append".into(),
+            sequence: 9,
+            pairs: vec![
+                ("table".into(), format!("\"{table}\"")),
+                ("append".into(), format!("\"{name}\"")),
+                ("values".into(), values.to_string()),
+                ("origin".into(), "\"model\"".into()),
+            ],
+        })
+        .expect("the append lands");
+}
+
+/// **The two tables a later act fills take a row under this schema and answer
+/// it**: a note, and a text beside its STE form, whose four facts come back as
+/// columns. No loop asks either append yet.
+#[test]
+fn the_empty_tables_take_a_row_and_answer_it() {
+    let mut store = empty();
+    let notes = r#"{"words":"[\"rex\"]","most":6,"caller":"agent"}"#;
+    assert_eq!(
+        ask(&store, "search_notes", notes)["rows"],
+        serde_json::json!([])
+    );
+    append(&mut store, "add_note", "notes", "note", "The dog is Rex.");
+    assert_eq!(
+        ask(&store, "search_notes", notes)["rows"],
+        serde_json::json!([[1, "2026-12-20T09:01:00Z", "model", 1, "The dog is Rex."]])
+    );
+    let pair = r#"{"original":"Could you shut it?","ste":"Close the valve.","passed":true,"made_by":"adapter-1"}"#;
+    append(&mut store, "add_ste_pair", "ste_pairs", "pair", pair);
+    assert_eq!(
+        ask(&store, "ste_pairs_with", r#"{"text":"VALVE","most":6}"#)["rows"],
+        serde_json::json!([[
+            1,
+            "2026-12-20T09:01:00Z",
+            "t-1",
+            "model",
+            "Could you shut it?",
+            "Close the valve.",
+            1,
+            "adapter-1"
+        ]])
+    );
+}

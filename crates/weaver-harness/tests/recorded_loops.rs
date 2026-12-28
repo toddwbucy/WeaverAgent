@@ -1,7 +1,6 @@
-//! **Three loops held to their records** (`weaver-harness-loop-contract` section 8): the
-//! relay's one-line fixture and the loop library's context-keeping and bare loops. Each
-//! wire file
-//! runs under `loop-runner/runner.py` and
+//! **Four loops held to their records** (`weaver-harness-loop-contract` section 8): the
+//! relay's one-line fixture and the loop library's context-keeping, bare and /remember
+//! loops. Each wire file runs under `loop-runner/runner.py` and
 //! `/usr/bin/python3 -I -B -S` behind the loop relay, against a seat that answers each
 //! case from a fixture and records every ask with its arguments and the delta's roles and
 //! texts, and every record is compared whole with the fixture's.
@@ -21,6 +20,9 @@
 //! - The bare loop, `loop-runner/library/bare.py` (`Loops/bare-loop.md`), flushes to the
 //!   identity prefix and asks one decode of the request. Its cases and what each asks are
 //!   written in its test, since the loop is short enough to read whole.
+//! - The /remember loop, `loop-runner/library/remember.py`, searches the record for a
+//!   commanded line and clears a full context for any line. Its cases are written in its
+//!   tests.
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -48,6 +50,10 @@ const CONTEXT_KEEPING: &str = concat!(
 const BARE: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../loop-runner/library/bare.py"
+);
+const REMEMBER: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../loop-runner/library/remember.py"
 );
 const RUNNER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../loop-runner/runner.py");
 const ONE_LINE_EXPECTED: &str = concat!(
@@ -163,12 +169,15 @@ fn text(value: &Value) -> String {
 
 /// A seat answering one case's inputs, recording in the fixture's form. A case's
 /// `decode` input, where present, names a halt every decode answers; otherwise each
-/// decode answers a generation of the text "the answer".
+/// decode answers a generation of the text "the answer". A case's `query` input, where
+/// present, lists the answers its queries are given in turn: `null` where the member does
+/// not answer, `{"refused": word}`, or the value served.
 struct Recording {
     inputs: Value,
     asked: RefCell<Vec<Value>>,
     halt: Option<Halt>,
     decodes: u64,
+    queries: usize,
 }
 
 impl Recording {
@@ -178,6 +187,7 @@ impl Recording {
             asked: RefCell::new(Vec::new()),
             halt: None,
             decodes: 0,
+            queries: 0,
         }
     }
     fn ask(&self, ask: Value) {
@@ -348,10 +358,25 @@ impl Seat for Recording {
     }
     fn query(
         &mut self,
-        _name: &str,
-        _params: &serde_json::value::RawValue,
+        name: &str,
+        params: &serde_json::value::RawValue,
     ) -> Option<weaver_harness::QueryAnswer> {
-        None
+        let params: Value = serde_json::from_str(params.get()).expect("the params");
+        self.ask(json!({ "query": [name, params] }));
+        let answer = &self.inputs["query"][self.queries];
+        self.queries += 1;
+        if answer.is_null() {
+            return None;
+        }
+        Some(match answer["refused"].as_str() {
+            Some("interrupted") => weaver_harness::QueryAnswer::Refused("interrupted"),
+            Some("bound") => weaver_harness::QueryAnswer::Refused("bound"),
+            Some(other) => panic!("a refusal the seat does not script: {other}"),
+            None => weaver_harness::QueryAnswer::Answered {
+                value: serde_json::value::to_raw_value(answer).expect("renders"),
+                origin: None,
+            },
+        })
     }
     fn record_ask(
         &mut self,
@@ -650,4 +675,568 @@ fn the_bare_loop_flushes_to_empty_and_decodes_the_request_once() {
         assert_eq!(&asked, asks, "{name}: the bare loop asked otherwise");
         assert_eq!(said, *answer, "{name}");
     }
+}
+
+/// A /remember case: its name, the seat's inputs, every ask, and the dialer's answer.
+type Case = (String, Value, Value, String);
+
+fn held_to(cases: Vec<Case>) {
+    let inputs: Vec<Value> = cases
+        .iter()
+        .map(|(name, inputs, _, _)| json!({"name": name, "inputs": inputs}))
+        .collect();
+    let (ran, _) = run_cases(REMEMBER, &inputs);
+    for ((name, _, asks, answer), (asked, said)) in cases.iter().zip(ran) {
+        assert_eq!(&asked, asks, "{name}: the /remember loop asked otherwise");
+        assert_eq!(&said, answer, "{name}");
+    }
+}
+
+/// The search as asked: the words as one JSON text, and the run names' bounds.
+fn search(words: &[&str], since: &str, until: &str) -> Value {
+    let words: Vec<String> = words.iter().map(|w| format!("\"{w}\"")).collect();
+    json!({"query": ["search_said", {
+        "words": format!("[{}]", words.join(", ")),
+        "since": since,
+        "until": until,
+        "most": 6,
+        "caller": "operator",
+    }]})
+}
+
+fn rows(rows: Value) -> Value {
+    json!({"columns": ["run", "hits", "text"], "rows": rows, "more": false})
+}
+
+/// A pass that ends with the loop's own sentence after `asks`, on a `/remember` line.
+fn ends(name: &str, mut inputs: Value, mut asks: Vec<Value>, sentence: &str) -> Case {
+    inputs["seated"] = json!(true);
+    inputs["first_turn"] = json!(true);
+    asks.push(json!({"end": {"text": sentence}}));
+    (
+        name.to_string(),
+        inputs,
+        Value::Array(asks),
+        format!("answered the loop's text: {sentence}"),
+    )
+}
+
+/// A pass that asks `asks` and then decodes `delta` once.
+fn decodes(name: &str, inputs: Value, mut asks: Vec<Value>, delta: Value) -> Case {
+    asks.push(json!({ "decode": delta }));
+    asks.push(json!({"end": {"decode": 1}}));
+    (
+        name.to_string(),
+        inputs,
+        Value::Array(asks),
+        "answered: the answer".to_string(),
+    )
+}
+
+const FOUND: &str = "[From the record]\nExchanges from earlier conversations, each under the date its conversation began. If they do not answer the question, say so.";
+const NO_WORDS: &str =
+    "Write what to look for after /remember, for example: /remember when does my dog eat";
+const NO_DATE: &str =
+    "This conversation's date is not known. Write the date instead: since 2026-12-20.";
+
+/// **The /remember loop's command**: both forms and what is not one, the line the model is
+/// sent, the block of what was found, the words asked, and each ending with no decode.
+/// Perturbations, each in the loop: `(?!\S)` dropped from `COMMAND`; either `(?ai:` of
+/// `COMMAND` made case-sensitive; `form + rest`
+/// to `text`; `run[:10]` to `run[:11]`; the two blocks swapped; the retry's `> 2` to
+/// `> 1`; `words[:2]` to `words[:3]`; the retry dropped; `key=len` without
+/// `reverse=True`; `[:5]` to `[:6]`; `[:64]` to `[:65]`; `word not in words` dropped;
+/// the `'s` drop dropped; `len(word) > 1` to `> 0`; `ensure_ascii=False` dropped;
+/// `"most": 6` to 5. Each fails here.
+#[test]
+fn the_remember_loop_searches_for_a_command_and_for_no_other_line() {
+    let one = rows(json!([[
+        "2026-12-20T09:00:00Z-a",
+        2,
+        "user: my dog eats at six\nassistant: Noted."
+    ]]));
+    let two = rows(json!([
+        ["2026-12-20T09:00:00Z-a", 2, "user: the dog"],
+        ["2026-11-02T09:00:00Z-b", 1, "assistant: eat"]
+    ]));
+    let block_one =
+        format!("{FOUND}\n\n2026-12-20\nuser: my dog eats at six\nassistant: Noted.\n\n");
+    let block_two =
+        format!("{FOUND}\n\n2026-12-20\nuser: the dog\n\n2026-11-02\nassistant: eat\n\n");
+    let first = |text: &str, answers: Value| json!({"text": text, "seated": true, "first_turn": true, "query": answers});
+    let found =
+        |name: &str, text: &str, words: &[&str], block: &str, line: &str, answers: Value| {
+            decodes(
+                name,
+                first(text, answers),
+                vec![search(words, "", "~"), json!("seated"), json!("first_turn")],
+                json!([["user", [block, line]]]),
+            )
+        };
+    let ordinary = |text: &str| {
+        decodes(
+            text,
+            json!({"text": text, "seated": true, "first_turn": true}),
+            vec![json!("seated"), json!("first_turn")],
+            json!([["user", [text]]]),
+        )
+    };
+    let empty = rows(json!([]));
+    let none = |name: &str, text: &str, words: &[&str], named: &str| {
+        ends(
+            name,
+            json!({"text": text, "query": [empty]}),
+            vec![search(words, "", "~")],
+            &format!("Nothing in the record matches: {named}."),
+        )
+    };
+    let not_run = |reason: &str| {
+        format!(
+            "The search did not run ({reason}). This does not say that the record holds nothing."
+        )
+    };
+    let long = "a".repeat(70);
+    let cut = "a".repeat(64);
+    let interrupted = json!({"refused": "interrupted"});
+    let cases = vec![
+        found(
+            "the command",
+            "/remember when does my dog eat",
+            &["dog", "eat"],
+            &block_one,
+            "/remember when does my dog eat",
+            json!([one]),
+        ),
+        found(
+            "the command in odd case, led and ended by white space, with a full stop",
+            " \n /ReMeMbEr   when does my dog eat. \n",
+            &["dog", "eat"],
+            &block_two,
+            "/remember when does my dog eat.",
+            json!([two]),
+        ),
+        found(
+            "the long form",
+            "eXAMINE your Memory FOR my dog",
+            &["dog"],
+            &block_one,
+            "Examine your memory for my dog",
+            json!([one]),
+        ),
+        found(
+            "the long form, a full stop and a line end",
+            "Examine your memory for\nthe dog\nbowl.",
+            &["bowl", "dog"],
+            &block_one,
+            "Examine your memory for the dog\nbowl.",
+            json!([one]),
+        ),
+        ordinary("/remembering dogs"),
+        ordinary("/remember, the dog"),
+        ordinary("Examine the code for errors"),
+        ordinary("Examine your memory forever"),
+        ordinary("Please /remember the dog"),
+        ends("no REST", json!({"text": "/remember"}), vec![], NO_WORDS),
+        ends(
+            "no REST, the long form",
+            json!({"text": "Examine your memory for   "}),
+            vec![],
+            NO_WORDS,
+        ),
+        ends(
+            "common and one-letter words alone",
+            json!({"text": "/remember what is it I don't x, please, you know I told you to remember."}),
+            vec![],
+            NO_WORDS,
+        ),
+        none("no rows", "/remember dog, eat", &["dog", "eat"], "dog, eat"),
+        none(
+            "five longest, longest first, equals as typed, doubles once",
+            "/remember the Dog dog DOG's bone, an elephant; a giraffe and ox zebra antelope",
+            &["elephant", "antelope", "giraffe", "zebra", "bone"],
+            "elephant, antelope, giraffe, zebra, bone",
+        ),
+        none(
+            "apostrophes, letters past ASCII, digits and underscores",
+            "/remember Zo\u{eb}\u{2019}s caf\u{e9} O'Neil isn\u{2019}t a_b 42",
+            &["o'neil", "caf\u{e9}", "zo\u{eb}", "42"],
+            "o'neil, caf\u{e9}, zo\u{eb}, 42",
+        ),
+        none(
+            "a double among fewer than five",
+            "/remember dog Dog bone",
+            &["bone", "dog"],
+            "bone, dog",
+        ),
+        none(
+            "a word cut at 64",
+            &format!("/remember {long}"),
+            &[&cut],
+            &cut,
+        ),
+        ends(
+            "refused",
+            json!({"text": "/remember dog bone leash", "query": [{"refused": "bound"}]}),
+            vec![search(&["leash", "bone", "dog"], "", "~")],
+            &not_run("bound"),
+        ),
+        ends(
+            "no answer",
+            json!({"text": "/remember dog", "query": [null]}),
+            vec![search(&["dog"], "", "~")],
+            &not_run("no answer"),
+        ),
+        decodes(
+            "interrupted, then answered with two words",
+            first("/remember dog bone leash", json!([interrupted, one])),
+            vec![
+                search(&["leash", "bone", "dog"], "", "~"),
+                search(&["leash", "bone"], "", "~"),
+                json!("seated"),
+                json!("first_turn"),
+            ],
+            json!([["user", [block_one, "/remember dog bone leash"]]]),
+        ),
+        ends(
+            "interrupted twice",
+            json!({"text": "/remember dog bone leash", "query": [interrupted, interrupted]}),
+            vec![
+                search(&["leash", "bone", "dog"], "", "~"),
+                search(&["leash", "bone"], "", "~"),
+            ],
+            &not_run("interrupted"),
+        ),
+        ends(
+            "interrupted, then no rows: the words last asked",
+            json!({"text": "/remember dog bone leash", "query": [interrupted, empty]}),
+            vec![
+                search(&["leash", "bone", "dog"], "", "~"),
+                search(&["leash", "bone"], "", "~"),
+            ],
+            "Nothing in the record matches: leash, bone.",
+        ),
+        ends(
+            "interrupted with two words is not asked again",
+            json!({"text": "/remember dog bone", "query": [interrupted]}),
+            vec![search(&["bone", "dog"], "", "~")],
+            &not_run("interrupted"),
+        ),
+    ];
+    held_to(cases);
+}
+
+/// **The /remember loop's `when`**: each form at the start and at the end, the days
+/// counted from the last run's name over a year's end and a leap day, and each ending a
+/// date gives. Perturbations, each in the loop: `shape["runs"][-1]` to `[0]`; `year %
+/// 400 == 0` dropped; the century rule made `True`; `year, month = year - 1, 12` to
+/// `year, month = year, 12`; `days_before(today, 7)` to 6; yesterday's `until` left
+/// `~`; the trailing full stop left in the search; the `,` dropped
+/// from the leading `when`'s lookahead; `[.?!]?` after a trailing one dropped;
+/// `(?<!\S)` dropped; the date's `calendar` check dropped; `span` " on " to " since ".
+/// Each fails here.
+#[test]
+fn the_remember_loop_bounds_a_search_by_its_when() {
+    let shape = |last: &str| {
+        json!([
+            {"run": "2025-05-05T00:00:00Z-old", "kinds": []},
+            {"run": last, "kinds": [["turn.closed", 1]]}
+        ])
+    };
+    // A dated search that finds nothing, so that its sentence shows the span.
+    let dated =
+        |text: &str, today: Option<&str>, words: &[&str], since: &str, until: &str, span: &str| {
+            let mut inputs = json!({"text": text, "query": [rows(json!([]))]});
+            let mut asks = Vec::new();
+            if let Some(today) = today {
+                inputs["shape"] = shape(&format!("{today}T08:00:00Z-now"));
+                asks.push(json!("session_shape"));
+            }
+            asks.push(search(words, since, until));
+            ends(
+                text,
+                inputs,
+                asks,
+                &format!("Nothing in the record{span} matches: {}.", words.join(", ")),
+            )
+        };
+    let yesterday = |text: &str, today: &str, since: &str| {
+        dated(
+            text,
+            Some(today),
+            &["dog"],
+            since,
+            today,
+            &format!(" on {since}"),
+        )
+    };
+    let week = |text: &str, today: &str, since: &str| {
+        dated(
+            text,
+            Some(today),
+            &["dog"],
+            since,
+            "~",
+            &format!(" since {since}"),
+        )
+    };
+    let since = |text: &str, words: &[&str], day: &str| {
+        dated(text, None, words, day, "~", &format!(" since {day}"))
+    };
+    let unknown = |name: &str, shape: Value| {
+        ends(
+            name,
+            json!({"text": "/remember dog yesterday", "shape": shape}),
+            vec![json!("session_shape")],
+            NO_DATE,
+        )
+    };
+    let no_date = |date: &str| {
+        ends(
+            date,
+            json!({"text": format!("/remember since {date} dog")}),
+            vec![],
+            &format!("{date} is not a date."),
+        )
+    };
+    held_to(vec![
+        yesterday("/remember Yesterday, the dog", "2026-12-28", "2026-12-27"),
+        yesterday("/remember the dog yesterday?", "2027-01-01", "2026-12-31"),
+        yesterday("/remember dog YESTERDAY!", "2028-03-01", "2028-02-29"),
+        yesterday("/remember dog yesterday.", "2027-03-01", "2027-02-28"),
+        yesterday("/remember yesterday dog", "2100-03-01", "2100-02-28"),
+        yesterday("/remember yesterday dog.", "2000-03-01", "2000-02-29"),
+        week("/remember last week the dog", "2027-01-03", "2026-12-27"),
+        week("/remember the dog Last Week.", "2028-03-05", "2028-02-27"),
+        // The full stop goes first, so the mark before it is the one after the `when`.
+        yesterday("/remember dog yesterday?.", "2026-12-28", "2026-12-27"),
+        since("/remember since 2026-12-20, dog", &["dog"], "2026-12-20"),
+        since("/remember dog since 2028-02-29?", &["dog"], "2028-02-29"),
+        dated(
+            "/remember the yesterday dog",
+            None,
+            &["yesterday", "dog"],
+            "",
+            "~",
+            "",
+        ),
+        dated(
+            "/remember yesterday's walk",
+            None,
+            &["yesterday", "walk"],
+            "",
+            "~",
+            "",
+        ),
+        dated(
+            "/remember dog,yesterday",
+            None,
+            &["yesterday", "dog"],
+            "",
+            "~",
+            "",
+        ),
+        unknown("no shape", json!(null)),
+        unknown("no run", json!([])),
+        unknown("a run with no date", shape("run-7")),
+        unknown("a run dated past its month", shape("2027-02-29T00:00:00Z")),
+        no_date("2026-02-30"),
+        no_date("2026-13-01"),
+    ]);
+}
+
+/// **The /remember loop's conversation**: an ordinary line and a command's message, the
+/// system message where nothing is seated in an empty context, the flush past three
+/// quarters, and what is read back after it. Perturbations, each in the loop: `> full`
+/// to `>= full`; `need` counted in characters; the block left out of `need`; `empty =
+/// True` after a flush dropped; `not seated` dropped from the system message's test;
+/// `is not None` dropped from the flush's test; `recall(8)` to 4; the run test dropped;
+/// the `MARK` test dropped; `break` to `continue`; `if not lines` dropped; `// 4 * 3` to
+/// `* 3 // 4`; `"ignore"` to `"replace"`; the lines left newest first; `except` narrowed
+/// to `RecursionError`. Each fails here.
+#[test]
+fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
+    let system = |user: Value| json!([["system", [""]], ["user", user]]);
+    let user = |user: Value| json!([["user", user]]);
+    let cleared = |lines: &str| {
+        format!(
+            "[From the record]\nThe working context was cleared to make room. The last of this conversation:\n{lines}\n\n"
+        )
+    };
+    let lost = "[From the record]\nThe working context was cleared to make room, and the conversation could not be read back.\n\n";
+    let opening = |name: &str, seated: bool, delta: Value| {
+        decodes(
+            name,
+            json!({"text": "hello", "seated": seated, "first_turn": true}),
+            vec![json!("seated"), json!("first_turn")],
+            delta,
+        )
+    };
+    // A later turn that stays as it is.
+    let kept = |name: &str, text: &str, fullness: Value| {
+        decodes(
+            name,
+            json!({"text": text, "seated": false, "first_turn": false, "fullness": fullness}),
+            vec![json!("seated"), json!("first_turn"), json!("fullness")],
+            user(json!([text])),
+        )
+    };
+    // A later turn flushed, with what was read back.
+    let flushed =
+        |name: &str, text: &str, seated: bool, fullness: Value, recall: Value, block: &str| {
+            let delta = json!([block, text]);
+            decodes(
+                name,
+                json!({"text": text, "seated": seated, "first_turn": false, "fullness": fullness,
+                   "flush": [800, 0], "recall": recall}),
+                vec![
+                    json!("seated"),
+                    json!("first_turn"),
+                    json!("fullness"),
+                    json!({"flush": 0}),
+                    json!({"recall": 8}),
+                ],
+                if seated { user(delta) } else { system(delta) },
+            )
+        };
+    let event = |kind: &str, run: &str, content: &str| {
+        json!({"kind": kind, "run": run, "turn": "t-1", "sequence": "1",
+               "pairs": [["content", content]]})
+    };
+    let said = |kind: &str, run: &str, texts: &[&str]| {
+        let blocks: Vec<Value> = texts
+            .iter()
+            .map(|t| json!({"type": "text", "text": t}))
+            .collect();
+        event(kind, run, &Value::Array(blocks).to_string())
+    };
+    let asked = |texts: &[&str]| said("message.user", "now", texts);
+    let replied = |texts: &[&str]| said("message.assistant", "now", texts);
+    let conversation = json!([
+        said("message.user", "before", &["an earlier run's line"]),
+        asked(&["[From the record]\nold block", "my dog is Rex"]),
+        replied(&["Noted.", "Rex it is."]),
+        event("message.user", "now", "not JSON"),
+        event("message.user", "now", "{\"type\": \"text\"}"),
+        event(
+            "message.assistant",
+            "now",
+            "[{\"type\": \"thinking\", \"text\": \"hm\"}]"
+        ),
+        said("message.system", "now", &["a prompt"]),
+        asked(&["[From the record]\nnothing else"]),
+        asked(&["and he eats at six"]),
+        {"kind": "turn.closed", "run": "now", "turn": "t-2", "sequence": "9", "pairs": []},
+    ]);
+    let read_back =
+        cleared("user: my dog is Rex\nassistant: Noted.\nRex it is.\nuser: and he eats at six");
+    let full = json!([900, 1000]);
+
+    let row = "x".repeat(200);
+    let block = format!("{FOUND}\n\n2026-12-20\n{row}\n\n");
+    let command = decodes(
+        "a command's block counts toward the room",
+        json!({"text": "/remember dog", "seated": true, "first_turn": false,
+               "query": [rows(json!([["2026-12-20T09:00:00Z-a", 1, row]]))],
+               "fullness": [700, 1000], "flush": [700, 0], "recall": []}),
+        vec![
+            search(&["dog"], "", "~"),
+            json!("seated"),
+            json!("first_turn"),
+            json!("fullness"),
+            json!({"flush": 0}),
+            json!({"recall": 8}),
+        ],
+        user(json!([lost, block, "/remember dog"])),
+    );
+
+    held_to(vec![
+        opening(
+            "a first turn, nothing seated",
+            false,
+            system(json!(["hello"])),
+        ),
+        opening("a first turn, seated", true, user(json!(["hello"]))),
+        kept("a later turn with room", "hello", json!([100, 1000])),
+        kept("fullness unknown", "hello", json!(null)),
+        // Nine bytes need four tokens.
+        kept("exactly three quarters", "abcdefghi", json!([746, 1000])),
+        flushed(
+            "one past three quarters",
+            "abcdefghi",
+            true,
+            json!([747, 1000]),
+            conversation.clone(),
+            &read_back,
+        ),
+        flushed(
+            "bytes, not characters, and nothing seated",
+            "\u{e9}\u{e9}\u{e9}",
+            false,
+            json!([748, 1000]),
+            conversation.clone(),
+            &read_back,
+        ),
+        flushed(
+            "recall null",
+            "hello",
+            true,
+            full.clone(),
+            json!(null),
+            lost,
+        ),
+        flushed(
+            "nothing recorded",
+            "hello",
+            false,
+            full.clone(),
+            json!([]),
+            lost,
+        ),
+        flushed(
+            "nothing of this run",
+            "hello",
+            true,
+            full.clone(),
+            json!([
+                asked(&["earlier"]),
+                {"kind": "turn.started", "run": "next", "turn": "t-1", "sequence": "1", "pairs": []},
+            ]),
+            lost,
+        ),
+        // Thirty bytes of room: thirteen used, then a message that does not fit ends it.
+        flushed(
+            "the newest kept",
+            "hello",
+            true,
+            json!([100, 43]),
+            json!([asked(&["a"]), asked(&[&"b".repeat(40)]), replied(&["ok"])]),
+            &cleared("assistant: ok"),
+        ),
+        flushed(
+            "the newest cut to the room",
+            "hello",
+            true,
+            json!([100, 43]),
+            json!([asked(&["a"]), asked(&[&"c".repeat(25)])]),
+            &cleared(&format!("user: {}", "c".repeat(24))),
+        ),
+        // Nine bytes of room end inside the second character.
+        flushed(
+            "the cut inside a character",
+            "hello",
+            true,
+            json!([100, 12]),
+            json!([asked(&["\u{e9}\u{e9}\u{e9}"])]),
+            &cleared("user: \u{e9}"),
+        ),
+        (
+            "a flush the harness does not confirm".to_string(),
+            json!({"text": "hello", "seated": false, "first_turn": false,
+                   "fullness": [900, 1000], "flush": null}),
+            json!(["seated", "first_turn", "fullness", {"flush": 0},
+                   {"decode": user(json!(["hello"]))}, {"end": {"decode": 1}}]),
+            "answered: the answer".to_string(),
+        ),
+        command,
+    ]);
 }

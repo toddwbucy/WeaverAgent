@@ -1,0 +1,136 @@
+# Remember loop
+
+**Version:** 0.1, 2026-12-28
+**Document ID:** `remember-loop`
+**Parent:** `weaver-harness-PRD`
+**Wire file:** `loop-runner/library/remember.py`
+**Schema:** `remember-schema.toml`
+**Tests:** `crates/weaver-harness/tests/recorded_loops.rs`, the three tests of the
+/remember loop; `crates/weaver-state/src/engine/sqlite/laid/tests/remember.rs`, the schema
+
+## 1. Purpose and limits
+
+**1.01. Purpose.** The remember loop lets a person ask the agent to search what was
+said in any earlier conversation. The loop runs the search, puts what it found in front of the
+model, and the model answers from it.
+
+**1.02. Limits.** A person asks for each search. Automatic search is not part of the
+loop. The loop writes nothing to state. The model never calls the search: the loop
+reads the command and runs the query itself. A decode uses the load's sampling,
+adapter and scale.
+
+**1.03. Where it is laid.** No install lays it. It is in the loop library
+(`weaver-harness-loop-contract` section 8). An operator lays it as a wire file through
+admin's `install-loop` (`weaver-admin-Spec` section 4).
+
+## 2. The command
+
+**2.01. Forms.** `/remember REST` or `Examine your memory for REST`, in any letter case.
+White space may stand before it. White space or the end of the line follows
+`/remember` or `for`. `/remembering x` is an ordinary line. One full stop at the end of
+REST is not part of the search. The model is sent the command in one of those two
+forms, then REST as typed, its `when` included.
+
+**2.02. When.** A `when` is optional, at the start or the end of REST:
+
+- `yesterday`: the day before the day this run loaded.
+- `last week`: from the load's day less 7, with no end.
+- `since YYYY-MM-DD`: from that date, with no end.
+
+The load's day comes from the name of the last run in the session's shape.
+
+**2.03. Words.** The words are the runs of letters and digits in REST, less the `when`.
+They are lowercased. A final `'s`, common words, one-letter words and doubles are
+dropped. The five longest are kept, each cut at 64 characters.
+
+**2.04. The search.** The loop asks the query `search_said` for at most 6 exchanges. If
+the query is refused `interrupted` and there are more than two words, it asks once more
+with the first two.
+
+**2.05. The endings.** These end the turn with the loop's own text and no decode:
+
+- the load's day is needed and not known;
+- the `since` date is no date of the calendar;
+- no word is left to look for;
+- the search did not run. The text says that this is not the same as an empty record;
+- the record holds nothing that matches. The text names the words last asked, and the
+  day where a `when` was given.
+
+Where the search finds rows, the loop decodes once. The user message holds a block
+headed `[From the record]`, with each exchange under the date its conversation began,
+and then the command line.
+
+## 3. The pass and the context
+
+**3.01. An ordinary line** is sent as one user message, its text unchanged. Where
+nothing is seated and the context is empty, an empty system message leads it, as in
+`bare-loop.md` 2.04.
+
+**3.02. The context is kept** across turns. The loop asks how full it is. Where the
+resident tokens and the new message's estimate pass three quarters of capacity, the
+loop flushes to the identity prefix. It then recalls 8 turns and puts back what was
+said in this run, newest first, up to a byte limit, in a `[From the record]` block.
+Where nothing can be read back, the block says so. Where the flush answers `null`, the
+loop goes on with no change.
+
+**3.03. A load starts a new conversation.** Turns of an earlier run are not put back.
+They are reached by a search.
+
+## 4. The schema
+
+**4.01. The file** is `remember-schema.toml`. It is template 1 with its `routes`, two
+more tables and three more queries. A schema is laid once and is never replaced
+(`weaver-admin-Spec`), so this one needs a new agent.
+
+**4.02. The queries.**
+
+| Query | Answers |
+| --- | --- |
+| `entry` | The value under one key. |
+| `search_said` | Exchanges that hold the words: most words first, then newest. |
+| `search_notes` | Notes that hold the words: most words first, then newest. |
+| `ste_pairs_with` | Pairs whose original or STE form holds a text, newest first. |
+
+The loop asks `search_said` alone. Its `caller` parameter changes no row: it records
+who asked.
+
+**4.03. Two empty tables.** `notes` is for what the agent chooses to keep, in its own
+words. `ste_pairs` is for a text beside its STE form. Their appends, `add_note` and
+`add_ste_pair`, are declared. No act fills either table yet. What a person tells the
+agent is never put in `notes`: it is in the messages, under the person's own turn.
+
+**4.04. One JSON text.** A pair holds `original`, `ste`, `passed` and `made_by` in one
+JSON text, because an append hands a row one received text (`weaver-types-Spec`
+section 2.1). `ste_pairs_with` answers them as columns.
+
+## 5. What it shows in the record
+
+**5.01. The search.** The `loop.ask` of the `query` ask holds the words, the bounds and
+the rows returned. It shows what the search found, not what the model read.
+
+**5.02. The prompt.** A fact entered the prompt where the turn's `message.user` holds it
+and stands before that turn's `model.request`.
+
+**5.03. An ending** has no `model.request`. Its `turn.closed` names the reply by the
+digest of its text.
+
+## 6. Limits
+
+- **Spelling, not meaning.** A word finds only its own letters.
+- **Substring matches.** `cat` also matches `concatenate`.
+- **Capitals** match in ASCII letters alone. The store's `lower` changes no other
+  letter, so a recorded capital with an accent is not found.
+- **A question is an exchange too.** Exchanges with the same number of the words are
+  given newest first, so a fact asked about often in ordinary lines can be pushed out of
+  the 6 by the questions.
+- **Days** are UTC, and are taken from the load of a run, not from the time of a
+  message. `yesterday` is the day before this load's day.
+- **The cut.** An exchange gives its first 2,000 characters. A word found past them
+  still selects the exchange, and the text returned does not show it.
+- **Five words** at most, and 6 exchanges at most.
+- **The time bound** of a query is 500 ms. Measured before this act, 5 words over
+  10,000 exchanges of about 2,000 bytes took 331 ms, and over 15,000 took 498 ms.
+- **Command lines are not searched.** A fact typed inside one is not found later, but
+  the reply to it is. A user line that begins `/remember` or
+  `Examine your memory for` counts as a command line here, and so does one that begins
+  `/remembering`.

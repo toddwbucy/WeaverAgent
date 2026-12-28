@@ -1,0 +1,198 @@
+"""The /remember loop, a loop of the loop library (weaver-harness-loop-contract section
+8). A line "/remember REST" or "Examine your memory for REST" searches the record of
+earlier conversations (query search_said, Loops/remember-schema.toml) and leads the
+request with what it finds; where nothing is found, or the search does not run, the pass
+ends with a plain sentence and no decode. Every other line is one decode of the request.
+Where the context passes three quarters of capacity it is flushed, and the last of this
+conversation is read back from the record into the request.
+crates/weaver-harness/tests/recorded_loops.rs holds it to its cases."""
+import json
+import re
+
+# The command in either form, in ASCII letters of any case, then white space or the end.
+COMMAND = r"\s*(?:((?ai:/remember))|(?ai:examine your memory for))(?!\S)"
+WHEN = r"(?ai:(yesterday|last week|since ([0-9]{4}-[0-9]{2}-[0-9]{2})))"
+# Words that are in nearly every exchange, so a search for them finds everything.
+COMMON = """about after again all also am an and any are aren't as at be because been
+before being between both but by can can't could couldn't did didn't do does doesn't
+doing don't down during each few for from further had hadn't has hasn't have haven't
+having he her here hers him his how if in into is isn't it its itself just know let may me
+might more most must my myself no nor not now of off on once only or other our ours out
+over own please remember same say said shall she should shouldn't so some such tell than that the their
+theirs them told then there these they this those through to too under until up us very was
+wasn't we were weren't what when where which while who whom why will with won't would
+wouldn't you your yours i'm i've i'd i'll you're you've it'll"""
+NO_WORDS = "Write what to look for after /remember, for example: /remember when does my dog eat"
+NO_DATE = "This conversation's date is not known. Write the date instead: since 2026-12-20."
+MARK = "[From the record]"
+# Each block's text is one literal, which the runner's grammar asks of a constant.
+FOUND = ("[From the record]\nExchanges from earlier conversations, each under the date its "
+         "conversation began. If they do not answer the question, say so.")
+CLEARED = ("[From the record]\nThe working context was cleared to make room. The last of this "
+           "conversation:")
+LOST = ("[From the record]\nThe working context was cleared to make room, and the conversation "
+        "could not be read back.\n\n")
+
+
+def month_days(year, month):
+    if month == 2:
+        return 29 if year % 4 == 0 and (year % 100 != 0 or year % 400 == 0) else 28
+    return 30 if month in (4, 6, 9, 11) else 31
+
+
+def calendar(written):
+    """(year, month, day) where written begins with a date of the calendar, else None."""
+    found = re.match(r"([0-9]{4})-([0-9]{2})-([0-9]{2})", written)
+    if not found:
+        return None
+    year, month, day = int(found[1]), int(found[2]), int(found[3])
+    if year < 1 or month < 1 or month > 12 or day < 1 or day > month_days(year, month):
+        return None
+    return year, month, day
+
+
+def days_before(date, count):
+    year, month, day = date
+    for _ in range(count):
+        day = day - 1
+        if day == 0:
+            month = month - 1
+            if month == 0:
+                year, month = year - 1, 12
+            day = month_days(year, month)
+    return "%04d-%02d-%02d" % (year, month, day)
+
+
+def split_when(rest):
+    """(the when as matched, or None; rest without it), looked for at the start first."""
+    found = re.match(WHEN + r"(?=[,\s]|[.?!]?\Z)", rest) or re.search(r"(?<!\S)" + WHEN + r"[.?!]?\Z", rest)
+    if not found:
+        return None, rest
+    return found, rest[:found.start()] + rest[found.end():]
+
+
+def words_of(rest):
+    words = []
+    for typed in re.findall(r"[^\W_]+(?:['\u2019][^\W_]+)*", rest):
+        word = typed.lower()
+        if word.endswith(("'s", "\u2019s")):
+            word = word[:-2]
+        if len(word) > 1 and word.replace("\u2019", "'") not in COMMON.split() and word not in words:
+            words.append(word)
+    # The sort is stable: equal lengths stay in the order typed.
+    return [word[:64] for word in sorted(words, key=len, reverse=True)[:5]]
+
+
+def search(board, rest):
+    """(the block of what was found, None), or (None, the sentence that ends the pass)."""
+    when, asked = split_when(rest[:-1] if rest.endswith(".") else rest)
+    since, until, span = "", "~", ""
+    if when and when[2]:
+        if calendar(when[2]) is None:
+            return None, "%s is not a date." % when[2]
+        since = when[2]
+        span = " since " + since
+    elif when:
+        shape = board.shape()
+        # The last run is this load's, and its name begins with the day it loaded.
+        today = calendar(shape["runs"][-1]["run"]) if shape and shape["runs"] else None
+        if today is None:
+            return None, NO_DATE
+        if when[1].lower() == "yesterday":
+            since, until = days_before(today, 1), days_before(today, 0)
+            span = " on " + since
+        else:
+            since = days_before(today, 7)
+            span = " since " + since
+    words = words_of(asked)
+    if not words:
+        return None, NO_WORDS
+    while True:
+        # Unescaped, so five long words stay inside the bound on a query's params.
+        found = board.query("search_said", {"words": json.dumps(words, ensure_ascii=False),
+                                            "since": since, "until": until, "most": 6,
+                                            "caller": "operator"})
+        # A search that ran too long may finish with fewer words: one more try.
+        if found and found.get("refused") == "interrupted" and len(words) > 2:
+            words = words[:2]
+            continue
+        break
+    if found is None or "refused" in found:
+        reason = "no answer" if found is None else found["refused"]
+        return None, "The search did not run (%s). This does not say that the record holds nothing." % reason
+    if not found["rows"]:
+        return None, "Nothing in the record%s matches: %s." % (span, ", ".join(words))
+    block = FOUND
+    for run, _, said in found["rows"]:
+        block = block + "\n\n" + run[:10] + "\n" + said
+    return block + "\n\n", None
+
+
+def said_in(content):
+    """The text of a recorded message less what a loop read into it, or nothing."""
+    try:
+        blocks = json.loads(content)
+    except (ValueError, RecursionError):
+        return ""
+    if not isinstance(blocks, list):
+        return ""
+    return "\n".join(block["text"] for block in blocks
+                     if isinstance(block, dict) and block.get("type") == "text"
+                     and isinstance(block.get("text"), str) and not block["text"].startswith(MARK))
+
+
+def reentry(recalled, room):
+    """The last of this conversation as one block, the newest kept while there is room."""
+    lines = []
+    for event in reversed(recalled or []):
+        # A load starts a new conversation: an earlier run's turns stay out.
+        if event["run"] != recalled[-1]["run"] or event["kind"] not in ("message.user", "message.assistant"):
+            continue
+        said = "".join(said_in(value) for key, value in event["pairs"] if key == "content")
+        if not said:
+            continue
+        line = event["kind"][len("message."):] + ": " + said
+        size = len(line.encode("utf-8"))
+        if size > room:
+            # Only the newest is cut, so that something of it is read back.
+            if not lines:
+                lines.append(line.encode("utf-8")[:room].decode("utf-8", "ignore"))
+            break
+        lines.append(line)
+        room = room - size
+    if not lines:
+        return LOST
+    return CLEARED + "\n" + "\n".join(reversed(lines)) + "\n\n"
+
+
+def converse(board, texts):
+    """One decode of the user message, the context cleared first where it would not fit."""
+    seated = board.seated()
+    empty = board.first_turn()
+    if not empty:
+        full = board.fullness()
+        need = len("".join(texts).encode("utf-8")) // 3 + 1
+        # A flush the harness does not confirm leaves the pass as it was.
+        if full and (full["resident"] + need) * 4 > full["capacity"] * 3 and board.flush(0) is not None:
+            empty = True
+            texts = [reentry(board.recall(8), full["capacity"] // 4 * 3)] + texts
+    delta = [{"role": "user", "content": [{"type": "text", "text": text} for text in texts]}]
+    # The Granite template's lead where no system message stands, as the bare loop's.
+    if empty and not seated:
+        delta = [{"role": "system", "content": [{"type": "text", "text": ""}]}] + delta
+    board.turn(delta)
+
+
+def on_turn(board, text):
+    command = re.match(COMMAND, text)
+    if not command:
+        converse(board, [text])
+        return
+    rest = text[command.end():].strip()
+    block, ending = search(board, rest)
+    if ending is not None:
+        board.end({"text": ending})
+        return
+    # One form of the command, which the query knows and leaves out of later searches.
+    form = "/remember " if command[1] else "Examine your memory for "
+    converse(board, [block, form + rest])
