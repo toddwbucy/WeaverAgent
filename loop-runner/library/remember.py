@@ -29,8 +29,9 @@ MARK = "[From the record]"
 # The room decides how much is put back. The count is wide because the present turn, and
 # every search that found nothing, is a turn that holds no message.
 RECALL_TURNS = 40
-# The bytes read back where the context's size is not known, as a search finds at most.
-UNSIZED_ROOM = 12000
+# The bytes read back where the context's size is not known: few, since what is read back
+# may be the message that was refused for its size.
+UNSIZED_ROOM = 1500
 # Each block's text is one literal, which the runner's grammar asks of a constant.
 FOUND = ("[From the record]\nExchanges from earlier conversations, each under the date its "
          "conversation began. If they do not answer the question, say so.")
@@ -201,7 +202,7 @@ def converse(board, texts):
         capacity, resident = full["capacity"], full["resident"]
         texts = fitted(texts, capacity // 4 * 3)
         # Nothing past the prompt: a stop ended an earlier turn between its flush and its
-        # decode, or before a first decode.
+        # decode.
         empty = resident == full["prefix"]
         if not empty and (resident + tokens(texts)) * 4 > capacity * 3:
             flushed = board.flush(0)

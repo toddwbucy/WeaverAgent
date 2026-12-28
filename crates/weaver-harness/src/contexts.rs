@@ -88,10 +88,15 @@ impl Contexts {
             Some((scale, adapter)) => Contexts::load(Some(scale), Some(adapter)),
             None => Contexts::load(None, None),
         };
-        for held in contexts.open.values_mut() {
-            held.prefix = opened.prefix_tokens;
-        }
+        contexts.set_prefix(opened.prefix_tokens);
         contexts
+    }
+
+    /// The tokens of the load's identity prefix, once the Open answer told them.
+    pub(crate) fn set_prefix(&mut self, prefix: u64) {
+        for held in self.open.values_mut() {
+            held.prefix = prefix;
+        }
     }
 
     /// **The load's `model.context`** (`weaver-trace-Spec` section 3): the

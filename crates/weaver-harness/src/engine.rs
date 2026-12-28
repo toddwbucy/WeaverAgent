@@ -1970,10 +1970,6 @@ impl<'a> Ports<'a> {
             Err(TurnError::Unlicensed { .. }) => Some(Halt::Unlicensed),
             Err(TurnError::ChannelLost) => Some(Halt::Lost),
         };
-        if let Ok(Ran { generation, .. }) = &ran {
-            self.contexts
-                .generated(generation.scale, (generation.resident, generation.capacity));
-        }
         let pass = self
             .pass
             .as_mut()
@@ -3156,6 +3152,13 @@ impl<'a> Ports<'a> {
                 wake => self.handle_turn_control(wake, turn, stop, None)?,
             }
         };
+
+        // **The pair follows every generation**, a tool round's included, and
+        // before its events are authored, as a flush's does: a later round
+        // refused or an event the record does not take leaves these tokens
+        // resident all the same.
+        self.contexts
+            .generated(generation.scale, (generation.resident, generation.capacity));
 
         // The three model events author across the boundary at engine grain,
         // `SpuDecoder` rather than `Spu`, per issue #103's ruling: the organ

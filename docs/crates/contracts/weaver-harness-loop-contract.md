@@ -258,12 +258,12 @@ load declares no adapter, and for a scale with no context or none of its generat
 yet, as it answers before any generation. The harness keys each context by its resolved
 scale, so `null` and the declared number written out name one context.
 
-**`prefix` is the tokens of that context's identity prefix**, 0 where nothing is seated,
-as the SPU told them when the context opened (the planning seat's answer of 2026-12-28).
-No cut goes below it, so `resident` equal to `prefix` is a context that holds nothing of
-the conversation. **A later turn can meet one**: a stop may end a pass between its flush
-and its decode, or before its first decode is answered, and then `fullness` answers
-`null` where no generation had been. What a loop does about it is the loop's. The
+**`prefix` is the tokens of that context's identity prefix**, as the SPU told them when
+the context opened: with nothing seated, the start marker of the model's family or 0
+(the planning seat's answer of 2026-12-28). No cut goes below it, so `resident` equal to
+`prefix` is a context that holds nothing of the conversation. **A later turn can meet one**: a stop may end a pass between its flush
+and its decode, and a stop or a refusal may end one before the context's first
+generation, where `fullness` answers `null`. What a loop does about it is the loop's. The
 library's loops that keep a context read the conversation back, as after their own
 flush, and the `loop.ask` of that `fullness` shows why the `recall` follows it.
 

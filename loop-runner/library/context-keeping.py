@@ -197,8 +197,8 @@ def on_turn(board, text):
     reentry = None
     if not first_turn:
         fullness = board.fullness()
-        # Nothing past the prompt, or no decode answered yet: a stop ended an earlier turn
-        # between its flush and its decode, or before a first decode.
+        # Nothing past the prompt, since a stop ended an earlier turn between its flush and
+        # its decode, or no decode answered yet.
         if fullness is None or fullness["resident"] == fullness["prefix"]:
             reentry = reentry_text(seated, board.recall(RECALL_TURNS))
         elif pressured(fullness["resident"], fullness["capacity"]):

@@ -1322,6 +1322,16 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
             conversation.clone(),
             &read_back,
         ),
+        // The prompt alone is past three quarters: a flush would free nothing.
+        empty(
+            "an empty context under a long prompt",
+            true,
+            json!([800, 1000]),
+            800,
+            json!([asked(&[&"e".repeat(900)])]),
+            // 1000 less 800 less the line's 2: a quarter of 198 tokens is 49, or 147 bytes.
+            &cleared(&format!("user: {}", "e".repeat(147 - 6))),
+        ),
         empty(
             "an empty context, the record unreachable",
             true,
@@ -1344,7 +1354,7 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
             json!(null),
             600,
             json!([asked(&[&"d".repeat(20000)])]),
-            &cleared(&format!("user: {}", "d".repeat(12000 - 6))),
+            &cleared(&format!("user: {}", "d".repeat(1500 - 6))),
         ),
         // Nine bytes need four tokens.
         kept("exactly three quarters", "abcdefghi", json!([746, 1000])),
