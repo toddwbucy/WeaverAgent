@@ -105,14 +105,22 @@ fn talked() -> Sqlite {
     );
     let form = "EXAMINE your memory for the zebra dog.";
     said(s, "s-2", SECOND, ("t-2", 3), USER, &[copy, form]);
-    said(s, "s-2", SECOND, ("t-2", 4), ASSISTANT, &["Seven."]);
+    said(
+        s,
+        "s-2",
+        SECOND,
+        ("t-2", 4),
+        ASSISTANT,
+        &["Rex eats at seven."],
+    );
+    said(s, "s-2", SECOND, ("t-3", 5), USER, &["Good evening."]);
     said(
         s,
         "s-2",
         THIRD,
         ("t-1", 1),
         USER,
-        &["Examine the code for errors."],
+        &["Examine the code for errors, by remembering Rex."],
     );
     said(
         s,
@@ -185,11 +193,8 @@ fn a_search_answers_exchanges_of_every_session_by_words_then_age() {
     );
     assert_eq!(
         texts(&rows[1..]),
-        [
-            "assistant: Rex eats at seven.",
-            "user: Name a colour.\nassistant: Blue, like the dog\u{2019}s lead."
-        ],
-        "one word each, the newest first"
+        ["user: Name a colour.\nassistant: Blue, like the dog\u{2019}s lead."],
+        "one word"
     );
     assert_eq!(
         search(&store, &["dog's"], "", "~").len(),
@@ -206,11 +211,14 @@ fn a_search_answers_exchanges_of_every_session_by_words_then_age() {
     assert!(search(&store, &["%", "' OR 1=1 --"], "", "~").is_empty());
 }
 
-/// **A search never finds an earlier search**: neither form of the command nor
-/// the text it brought in, while the replies and an ordinary message that
-/// starts alike stay. What the loop writes at the head of a block is what the
-/// query leaves out. Perturbations: change the loop's `MARK` or either `form`; drop each of the three `LIKE` terms, and
-/// apply the two command terms to a reply as well.
+/// **A search never finds an earlier search**: a turn whose message is either
+/// form of the command is left out whole, its reply too, while an ordinary
+/// message that starts alike, a reply that does, and a turn whose cleared
+/// context was read back stay. What the loop writes at the head of a block is
+/// what the query leaves out. Perturbations: change the loop's `MARK` or either
+/// `form`; drop each of the three `LIKE` terms, or the space that ends either
+/// command; apply the two command terms to a reply as well; leave out the
+/// command's message alone.
 #[test]
 fn a_search_never_finds_an_earlier_search() {
     for written in [
@@ -224,15 +232,55 @@ fn a_search_never_finds_an_earlier_search() {
         search(&store, &["zebra"], "", "~").is_empty(),
         "the typed lines"
     );
+    let last = "user: Examine the code for errors, by remembering Rex.\n\
+                assistant: /remember is a command.";
     assert_eq!(
         texts(&search(&store, &["Rex"], SECOND, "~")),
-        ["assistant: Rex eats at seven."],
-        "the copy under the heading is left out"
+        [last],
+        "neither search's reply is found"
     );
+
+    let mut store = store;
+    let s = &mut store;
+    let read_back = "[From the record]\nThe last of this conversation:\nuser: My cat is Tom.";
+    let plain = "/remembering is hard, says the cat.";
+    said(s, "s-2", THIRD, ("t-2", 3), USER, &[read_back, plain]);
+    let other = "Examine your memory forthwith, cat.";
+    said(s, "s-2", THIRD, ("t-3", 4), USER, &[other]);
     assert_eq!(
-        texts(&search(&store, &["command", "errors"], "", "~")),
-        ["user: Examine the code for errors.\nassistant: /remember is a command."]
+        texts(&search(&store, &["cat", "Tom"], "", "~")),
+        [format!("user: {other}"), format!("user: {plain}")],
+        "what was read back is left out, and the ordinary lines stay"
     );
+}
+
+/// **Asking again never hides the fact**: after more searches than an answer has
+/// rows, each with a reply that holds the words, the exchange that said the fact is
+/// the one answer. Perturbation: leave out the command's message alone, and six
+/// replies stand where the fact should.
+#[test]
+fn asking_again_never_hides_the_fact() {
+    let mut store = empty();
+    let s = &mut store;
+    let fact = "My dog eats at seven.";
+    said(s, "s-1", FIRST, ("t-0", 1), USER, &[fact]);
+    let copy = format!("[From the record]\n2026-12-01\nuser: {fact}");
+    for n in 1..=8 {
+        let turn = format!("t-{n}");
+        let command = if n % 2 == 0 {
+            "/remember when does my dog eat"
+        } else {
+            "Examine your memory for when my dog eats"
+        };
+        said(s, "s-1", FIRST, (&turn, 2 * n), USER, &[&copy, command]);
+        let reply = "Your dog eats at eight.";
+        said(s, "s-1", FIRST, (&turn, 2 * n + 1), ASSISTANT, &[reply]);
+        assert_eq!(
+            texts(&search(s, &["dog", "eat"], "", "~")),
+            [format!("user: {fact}")],
+            "after search {n}"
+        );
+    }
 }
 
 /// **`since` and `until` bound the run by its load's day**, the first
@@ -248,10 +296,7 @@ fn a_search_is_bounded_by_the_load_of_the_run() {
             .collect()
     };
     assert_eq!(runs("2026-12-21", "~"), ["2026-12-21"]);
-    assert_eq!(
-        runs("2026-12-20", "2026-12-21"),
-        ["2026-12-20", "2026-12-20"]
-    );
+    assert_eq!(runs("2026-12-20", "2026-12-21"), ["2026-12-20"]);
     assert_eq!(runs("", "2026-12-20"), ["2026-12-01", "2026-12-01"]);
 }
 

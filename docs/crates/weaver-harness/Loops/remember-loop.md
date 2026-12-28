@@ -134,7 +134,7 @@ digest of its text.
 - **Five words** at most, and 6 exchanges at most.
 - **The time bound** of a query is 500 ms. Measured before this act, 5 words over
   10,000 exchanges of about 2,000 bytes took 331 ms, and over 15,000 took 498 ms.
-- **Command lines are not searched.** A fact typed inside one is not found later, but
-  the reply to it is. A user line that begins `/remember` or
-  `Examine your memory for` counts as a command line here, and so does one that begins
-  `/remembering`.
+- **A search is never found by a later one.** A turn whose message is the command is left
+  out whole, its reply too, because the reply came from the record. So the reply to a
+  search never stands before the fact. **A fact typed inside a command line is lost to
+  every later search:** say it in an ordinary line.

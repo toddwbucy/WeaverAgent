@@ -82,6 +82,8 @@ parameters = [{ name = "key", type = "text" }]
 # names who asked, `operator` or `agent`, in the record of the ask. The words are
 # counted in what was said alone, never in the `user: ` and `assistant: ` this query
 # adds, and a curly apostrophe counts as the straight one.
+# A turn whose message is the command is left out whole, its reply too: the reply was
+# made from the record, so it must never stand before what a person said.
 [[query]]
 name = "search_said"
 about = "The exchanges that hold the words: the most words first, then the newest."
@@ -96,9 +98,9 @@ said AS (
   WHERE e.kind IN ('message.user', 'message.assistant') AND p.block = 'text'
     AND e.run >= :since AND e.run < :until
     AND p.text NOT LIKE '[From the record]%'
-    AND NOT (e.kind = 'message.user'
-             AND (p.text LIKE '/remember%' OR p.text LIKE 'examine your memory for%'))
-  GROUP BY e.run, e.turn),
+  GROUP BY e.run, e.turn
+  HAVING NOT max(e.kind = 'message.user'
+                 AND (p.text LIKE '/remember %' OR p.text LIKE 'examine your memory for %'))),
 found AS (
   SELECT run, last, text,
          (SELECT count(*) FROM word WHERE instr(bare, w) > 0) AS hits
