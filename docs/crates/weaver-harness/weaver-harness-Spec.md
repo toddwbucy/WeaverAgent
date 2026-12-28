@@ -2688,7 +2688,8 @@ section 3, naming the ask and every returned event by identity, and a recall the
 recorder will not take answers nothing, the flush's rule. **Once the tee is lost it
 answers nothing without asking**, as the read and the query do, on the operator's
 approval of 2026-12-28: the holdings stopped growing there, so a member that still
-answers would give a conversation without its newest turns as the whole of it.
+answers would give a conversation without its newest turns as the whole of it. The
+shape port keeps the same rule for the same reason.
 
 **The seat carries the replay port, 2026-08-24, through the same front
 door.** The diagnostic replay loop needed the session's elected events

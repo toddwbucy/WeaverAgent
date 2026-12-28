@@ -8388,14 +8388,14 @@ fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
                 .collect();
             let mut drained = Vec::new();
             let _ = std::io::Read::read_to_end(&mut theirs, &mut drained);
-            let after = (ports.read("k"), ports.recall(None));
+            let after = (ports.read("k"), ports.recall(None), ports.session_shape());
             let mut crossed = Vec::new();
             let _ = std::io::Read::read_to_end(&mut theirs, &mut crossed);
             let _ = ports.close_pass(PassEnd::Ended);
             (lost, after, crossed)
         });
     assert_eq!(lost, vec![Some(true), Some(true), Some(true), Some(false)]);
-    assert!(after.0.is_none() && after.1.is_none());
+    assert!(after.0.is_none() && after.1.is_none() && after.2.is_none());
     assert!(
         crossed.is_empty(),
         "no ask after the lost tee: {:?}",

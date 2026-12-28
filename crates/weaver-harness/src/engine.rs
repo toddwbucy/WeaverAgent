@@ -1312,7 +1312,17 @@ impl<'a> Ports<'a> {
     /// converted into the same absence a missing leg serves. What any
     /// count means to the turn is this caller's business, per the
     /// three-way division.
+    ///
+    /// **Once the tee is lost it answers `None` without asking**, the
+    /// recall's rule and for its reason.
     pub fn session_shape(&mut self) -> Option<crate::state::SessionShape> {
+        if self
+            .recorder
+            .serving()
+            .is_some_and(weaver_trace::Recorder::tee_lost)
+        {
+            return None;
+        }
         self.state.as_mut()?.ask_shape()
     }
 
