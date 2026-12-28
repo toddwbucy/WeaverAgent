@@ -260,7 +260,7 @@ fn a_seeding_runs_inventory_carries_the_prompt_and_nothing_else() {
 /// whose prompt is another refuses `Malformed`; a report the manifest does
 /// not hold, or holds with another prompt, refuses `published`; and one it
 /// holds with this prompt answers `PromptSeeded` with the frame's sha256 and
-/// bytes and the member's name for it.
+/// bytes and its published name, which is not the member's.
 ///
 /// Perturbations: answer without reading the manifest, and the third case
 /// answers `PromptSeeded`; drop the report's prompt check, and the second
@@ -283,7 +283,7 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
     };
     let report = |prompt: weaver_types::HeldPrompt| weaver_types::SavePointReport {
         save_point: "ab".into(),
-        name: "n1.save-point".into(),
+        name: "ab.save-point".into(),
         run: weaver_types::RunId("r".into()),
         sequence: 1,
         turn: 0,
@@ -296,7 +296,7 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
         let line = serde_json::json!({
             "ordinal": 1,
             "digest": "ab",
-            "name": "n1.save-point",
+            "name": "20261228T212949Z-ab.save-point",
             "stamp": {"run": "r", "sequence": 1, "turn": 0, "schema": ""},
             "taken": {"wall_ns": "0"},
             "arrived": "leave",
@@ -351,7 +351,7 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
         Ok(weaver_types::LifecycleAnswer::PromptSeeded {
             sha256: frame.sha256.clone(),
             bytes: text.len() as u64,
-            save_point: "n1.save-point".into(),
+            save_point: "20261228T212949Z-ab.save-point".into(),
         })
     );
 }
@@ -560,7 +560,7 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
     assert_eq!(state.named.count, 2);
     let report = |entries: Option<weaver_types::SeedEntries>| weaver_types::SavePointReport {
         save_point: "ab".into(),
-        name: "n1.save-point".into(),
+        name: "ab.save-point".into(),
         run: weaver_types::RunId("r".into()),
         sequence: 1,
         turn: 0,
@@ -573,7 +573,7 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
         let mut line = serde_json::json!({
             "ordinal": 1,
             "digest": "ab",
-            "name": "n1.save-point",
+            "name": "20261228T212949Z-ab.save-point",
             "stamp": {"run": "r", "sequence": 1, "turn": 0, "schema": ""},
             "taken": {"wall_ns": "0"},
             "arrived": "leave",
@@ -652,7 +652,7 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
         Ok(weaver_types::LifecycleAnswer::StateSeeded {
             sha256: frame.sha256.clone(),
             bytes: text.len() as u64,
-            save_point: "n1.save-point".into(),
+            save_point: "20261228T212949Z-ab.save-point".into(),
             entries: vec![
                 weaver_types::SeededEntry {
                     key: "verbs".into(),
@@ -1536,4 +1536,94 @@ fn a_templates_frame_passes_the_installs_checks() {
     };
     assert_eq!(judged("2000"), Ok(()));
     assert!(judged("3000").is_err(), "a route to the agent itself");
+}
+
+/// **An install is answered over the name a real publication gives**, for the
+/// prompt, the state and the tables alike: the member's room holds
+/// `<digest>.save-point`, the publication leads that with the stamp's clock,
+/// and the answer finds the line by the digest and names the published file.
+///
+/// Perturbation: compare the line's name with the report's, and each refuses
+/// `published` over a save point that is published.
+#[test]
+fn an_install_answers_over_a_real_publication() {
+    use crate::save_points::{self, Arrival, LinePrompt};
+    use std::os::fd::AsFd;
+    let (mut config, _base) = log_config("seed-real-publication");
+    let points = config.territory.join("save-points");
+    let room = config.territory.join("seed-real-room");
+    std::fs::create_dir_all(&points).unwrap();
+    std::fs::create_dir_all(&room).unwrap();
+    config.save_points = Some(save_points::open_directory(&points).unwrap());
+    let me = nix::unistd::getuid().as_raw();
+    let owner = save_points::Owner {
+        uid: me,
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    let text = b"You are Ada.";
+    let frame = crate::loop_folder::Frame {
+        sha256: sha(text),
+        bytes: text.to_vec(),
+    };
+    let state = StateEntries::of(vec![weaver_types::write_grammar::SeedEntry {
+        key: "rules".into(),
+        spelling: "1".into(),
+    }]);
+    let source = LinePrompt::Digest(frame.sha256.clone());
+    for (at, form) in ["prompt", "state", "tables"].into_iter().enumerate() {
+        let at = at as u64 + 1;
+        let bytes =
+            save_points::tests::save_point("r-1", at, 0, at * 1_000_000_000, form.as_bytes());
+        let digest = save_points::judge(&bytes).unwrap().digest;
+        let member = format!("{digest}.save-point");
+        std::fs::write(room.join(&member), &bytes).unwrap();
+        let report = weaver_types::SavePointReport {
+            save_point: digest,
+            name: member.clone(),
+            run: weaver_types::RunId("r-1".into()),
+            sequence: at,
+            turn: 0,
+            event_run: weaver_types::RunId("r-1".into()),
+            position: at,
+            prompt: weaver_types::HeldPrompt::One(frame.sha256.clone()),
+            entries: (form != "prompt").then(|| state.named.clone()),
+        };
+        let lines = save_points::publish(
+            save_points::open_directory(&room).unwrap().as_fd(),
+            me,
+            config.save_points_fd().unwrap(),
+            (me, owner.gid),
+            owner,
+            &[(report.clone(), Arrival::Leave)],
+        )
+        .unwrap();
+        assert_ne!(lines[0].name, member, "the published name is another");
+        let answer = match form {
+            "tables" => crate::tables_install::answer_of(
+                &config,
+                owner,
+                &frame,
+                &state,
+                Some(&source),
+                Some(report),
+            ),
+            _ => answer_of(
+                &config,
+                InstallWord::InstallState,
+                owner,
+                &frame,
+                (form == "state").then_some(&state),
+                Some(report),
+            ),
+        };
+        let named = match answer {
+            Ok(
+                weaver_types::LifecycleAnswer::PromptSeeded { save_point, .. }
+                | weaver_types::LifecycleAnswer::StateSeeded { save_point, .. }
+                | weaver_types::LifecycleAnswer::TablesInstalled { save_point, .. },
+            ) => save_point,
+            other => panic!("{form}: {other:?}"),
+        };
+        assert_eq!(named, lines[0].name, "{form}");
+    }
 }
