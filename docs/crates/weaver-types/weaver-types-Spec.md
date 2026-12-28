@@ -1173,6 +1173,7 @@ pub const TRACE_KINDS: [&str; 36];
 
 impl SchemaFile {
     pub fn carried(&self) -> Vec<ElectedKindConfig>;
+    pub fn access(&self, name: &str) -> TableAccess;
 }
 
 pub struct SchemaFile {
@@ -1185,6 +1186,8 @@ pub struct SchemaFile {
     #[serde(default)]
     pub append: Vec<NamedAppend>,
     #[serde(default)]
+    pub write: Vec<NamedWrite>,
+    #[serde(default)]
     pub rule: Vec<TraceRule>,
 }
 
@@ -1194,6 +1197,15 @@ pub struct DeclaredTable {
     pub key: TableKey,
     pub column: Vec<DeclaredColumn>,
     pub search: Option<TableSearch>,
+    #[serde(default)]
+    pub access: Option<TableAccess>,
+}
+
+pub enum TableAccess {
+    Open,
+    Adds,
+    Read,
+    Hidden,
 }
 
 pub struct TableSearch {
@@ -1258,6 +1270,20 @@ pub enum AppendInput {
     Origin,
 }
 
+pub struct NamedWrite {
+    pub name: String,
+    pub about: Option<String>,
+    pub does: WriteAction,
+    pub table: String,
+    pub takes: Vec<String>,
+}
+
+pub enum WriteAction {
+    Add,
+    Change,
+    Remove,
+}
+
 pub struct TraceRule {
     pub name: String,
     pub about: Option<String>,
@@ -1310,10 +1336,10 @@ refusal inside a list names its place by index from zero, as `identity.<n>.role`
 
 **A name is an identifier**: a lowercase ASCII letter, then at most 62 lowercase ASCII
 letters, digits or underscores, `[a-z][a-z0-9_]{0,62}`. The rule holds every table,
-column, query, append, rule and parameter name, and a name outside it refuses `BadValue`
+column, query, append, write, rule and parameter name, and a name outside it refuses `BadValue`
 naming the member. Table names are unique in the file, and with them the names of the
 tables' search indexes (below), column names unique in their table, parameter names
-unique in their query, and query, append and rule names unique in the file together,
+unique in their query, and query, append, write and rule names unique in the file together,
 since a behaviour row's `action` names a query or an append
 (`state-management-spec-15` section 3). A second use refuses `BadValue` naming the
 second. **A table never takes a name the store holds
@@ -1389,6 +1415,31 @@ adds any of them by addition. The store stands each table `STRICT`, with a check
 a `boolean` column to 0 and 1 and one holding a `json` column to well-formed JSON, its
 own spelling of the four types and not a check expression of the file's
 (`weaver-state-Spec` section 3).
+
+**A table states what a running agent may do to it, its `access` member**, on the
+operator's ruling of 2026-12-28 that tables whose state is to be kept stable, safety and
+alignment among them, are changed by the operator alone, and that some are not read
+directly either. The word is one of four, any other value refusing `BadValue` naming
+`table.<n>.access`:
+
+- `open`: rows are added, changed, removed and read.
+- `adds`: rows are added and read.
+- `read`: rows are read.
+- `hidden`: no query reads the table or its search index, and nothing writes it. The
+  harness reads it where it applies the operator's rules, and what the harness records
+  of such a row names it by its key and never by its text.
+
+**A table that states none is `read`**, and `adds` where the same file lays an append or
+a rule for it, so a file laid before the member reads as it did. A prepared write
+(below) gives no such leave: its table states its `access`. **The nine tables below and
+`queries` are `read` or `hidden` alone.** The access binds the running agent, its loop
+and its tools. The operator's installs, which run while the agent is unloaded, replace a
+table's rows whatever its `access`. The file is judged whole: an append on a table that
+takes no row refuses `BadValue` naming `append.<n>.table`, a rule `rule.<n>.table`, and
+a write its table's `access` does not take `write.<n>.table`. **The state member holds
+it**, at the proof and in every run (`weaver-state-Spec` section 3), so no loop and no
+harness is trusted with it. An older parse refuses a file that carries the member,
+`UnknownField` naming it, so an agent takes the binaries before the schema.
 
 **A table may carry one search index, its `search` member**, on the operator's approval
 of 2026-12-24 that state holds a full-text table: `[table.search]`, a `name`, its
@@ -1533,8 +1584,39 @@ statement, and the member builds the one `INSERT` from the bindings
   refuses a rule whose append binds `noun`, or binds `received` where the rule's
   `receives` is not `turn` (`state-management-spec-15` VB-APPEND and section 4).
 
-**A named query that reads a table some append names selects that table's `origin`
-column**, so the origin comes back out with every row a running agent appended
+**A prepared write is a name, an `about`, what it `does`, one declared table and the
+columns it `takes`**, from 0 to 32 writes a file, on the operator's approval of
+2026-12-28. It carries no SQL: the member builds the one statement (`weaver-state-Spec`
+section 3). It reaches one row and never more. **Nothing asks for one yet**: the ask,
+its record and what a refused write answers are a later act's, and a behaviour row's
+`append` names an append alone. Each refusal is `BadValue` unless said:
+
+- `does` is `add`, `change` or `remove`, naming `write.<n>.does`.
+- `table` names a declared table of the file, none of the nine below nor `queries`, with
+  no search index, whose `access` takes the write: `open` for each of the three, `adds`
+  for an add alone. It carries three required `text` columns outside its key, `turn`,
+  `at` and `origin`, which the harness fills in an add and a change: the turn's
+  identity, the UTC time and the origin it computes. Each failure names
+  `write.<n>.table`.
+- `takes` lists the columns the caller hands over, each a `text` or `integer` column of
+  the table, once, and none of the three, naming `write.<n>.takes.<m>`.
+- **An add takes the table's key and every other required column**, except that a key of
+  one `integer` column is the store's to assign and is never taken. **A change takes the
+  whole key and one column more at least**, and sets the columns beside the key. **A
+  remove takes the whole key and nothing else.** Each failure names `write.<n>.takes`.
+- A table a write names takes no rule, naming `rule.<n>.table`. It may take an append.
+
+```toml
+[[write]]
+name = "change_note"
+about = "Another text for one note."
+does = "change"
+table = "notes"
+takes = ["id", "note"]
+```
+
+**A named query that reads a table some append or prepared write names selects that
+table's `origin` column**, so the origin comes back out with every row a running agent appended
 (`state-management-spec-15` VB-APPEND). The column is for the reader: the answer's
 trust is the mark the member names beside it, since a compound, a join or an aggregate
 can put other text under that column (`weaver-state-Spec` section 4). The parse cannot
@@ -1729,7 +1811,7 @@ section 8.16).
 
 **The bounds Weaver Web shows are five**, each of which it refuses before Install state
 (Weaver Web's eighth ask): at most 32 tables a file, 32 columns a table and 32 queries a
-file (and 32 appends and 32 rules a file, beside them), each refusing `BadValue` naming
+file (and 32 appends, 32 writes and 32 rules a file, beside them), each refusing `BadValue` naming
 the list, a file of at most 65536 bytes, and a table's Install state entry of at most
 61440 bytes spelled, which is admin's (`weaver-admin-operator-contract` section 8.16)
 and the same number as a `state.write` value's bound, since the `Seeding` run writes the
@@ -4401,6 +4483,13 @@ and the index's own name, a tokenizer other than `unicode61`, a key of two colum
 column, one of the nine carrying a `search`, an unknown key, an absent `name`, and an
 append naming a searched table. Watched to fail when each check is removed from the
 parse. The rule's half of the last lands with the rule's parse.
+
+**The tests of `access` and of the prepared writes are the parse's too**: each word is
+read, a table that states none is `read`, and `adds` under an append, another word
+refuses, a fixed table marked `open` or `adds` refuses, an append, a rule and each write
+refuse on a table whose `access` does not take them, and each rule of `takes`, the three
+filled columns, the names and the bound refuses naming its place. Watched to fail when
+each check is removed from the parse.
 
 **A rule's tests are the parse's too** (`state-management-spec-16` TF-RULE), in the code
 act that lands the rule: 32 rules and 8 conditions parse and one past each refuses; each

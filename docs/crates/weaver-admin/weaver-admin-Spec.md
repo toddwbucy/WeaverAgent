@@ -2354,6 +2354,12 @@ the save point and the entries' digest and count.
   selecting `origin`, which the producer rewrites. The probes both crates' tests read
   (`crates/weaver-types/tests/fixtures/query-origin-probes.txt`) record each verdict,
   the gaps named.
+- **`lay-schema` refuses a schema whose named query reads a `hidden` table** or its
+  search index (`weaver-types-Spec` section 2.1), `SchemaRefused` naming `grammar` with
+  `field` `query.<n>`, by the same reading of the statement, and after an `IN` that
+  names a table besides. The member's proof is the final judge here too. A table some
+  prepared write names is read as an append's is, for the `origin` its readers select
+  and for the `operator` its installed rows carry.
 - **`install-state` runs the floor's checks on the rows of the nine tables and of
   `queries`** it carries (`weaver-types-Spec` section 4.2, at the laying), after the
   rows' own judgment and before any lock, each table's rows across its parts in order.
