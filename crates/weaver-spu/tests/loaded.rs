@@ -1327,7 +1327,7 @@ mod seam_success {
         assert_eq!(
             refusal,
             TokenRefusal::RefeedPermissionAbsent,
-            "the drive refuses on the registry's first arm"
+            "the drive refuses on the registry's one arm"
         );
 
         drop(decode);

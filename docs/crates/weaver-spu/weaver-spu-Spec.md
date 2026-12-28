@@ -1863,7 +1863,7 @@ tokens, so it holds the recorded path and not the draws (section 8.5). The field
 column intermediates cross where their elections stand, on the same sites the generation
 crosses them. The completed answer wraps the generation shape under the floor's own
 `ReFed` arm. The variant keeps a supplied path out of a sampled path's clothes. The
-permission is judged where every admitted member is judged, and the two-arm registry is
+permission is judged where every admitted member is judged, and the one-arm registry is
 the charter's, cited rather than restated. **The watches are the building act's**, per
 the pattern section 7's unasked vector set: the drive is unbuilt, its instruments cannot
 exist before it, and the act that builds it buys them in the same motion or their tags
