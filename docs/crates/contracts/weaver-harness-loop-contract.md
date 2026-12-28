@@ -290,7 +290,9 @@ of one pass that reached the seat, and the next pass has its cap whole. **An ask
 runs nothing and returns `{"capped": n}`**, `n` the cap, and no other member: it reaches
 no seat, takes no decode's number, counts among the pass's asks and is recorded by its
 `loop.ask`. The pass stays open, so the loop can still end with an earlier decode as its
-reply, or with its own text. Asking again returns the same, until the bound of asks. In
+reply, or with its own text. Asking again returns the same, until the bound of asks. **At a
+cap of 63 a loop counts its own decodes**: 63 and the capped ask are the pass's 64, so
+no ask is left for its `end`. In
 a halted pass a decode answers the halt and not the cap. **A pass that asked past its
 cap and ends with no reply, or by `refuse`, closes `Stopped { reason: capped }`**, and
 the dialer receives the stopped close naming the cap. The board refuses its wire file a
@@ -772,8 +774,9 @@ names both.
 | `Halted(N, a, d, r)` | an `ask` of row 4, as above | loop | `Halted(N, a+1, d, r)` | asks the seat nothing, authors `loop.ask` with `null`, sends `return` `null` |
 | `Open(N, a, d)` | an `ask` of row 10 (`query`), as above | loop | `Open(N, a+1, d)` | calls `query(name, params)`, its time counted toward the pass's bound (section 5), authors `loop.ask`, sends `return` |
 | `Halted(N, a, d, r)` | an `ask` of row 10, as above | loop | `Halted(N, a+1, d, r)` | asks the member nothing, authors `loop.ask` with `null`, sends `return` `null` |
-| `Open(N, a, d)` | an `ask` of row 7 (`decode`), as above, and the seat completes it | loop | `Open(N, a+1, d+1)` | calls `decode`, authors `loop.ask`, sends the generation |
-| `Open(N, a, d)` | an `ask` of row 7, as above, and the seat does not complete it | loop, harness or an organ | `Halted(N, a+1, d+1, r)` | authors `loop.ask`, sends the halt |
+| `Open(N, a, d)`, `d` below the loop's cap | an `ask` of row 7 (`decode`), as above, and the seat completes it | loop | `Open(N, a+1, d+1)` | calls `decode`, authors `loop.ask`, sends the generation |
+| `Open(N, a, d)`, `d` at the loop's cap | an `ask` of row 7, as above | loop | `Open(N, a+1, d)` | calls no port, authors `loop.ask`, sends `{"capped": n}` (2.2) |
+| `Open(N, a, d)`, `d` below the loop's cap | an `ask` of row 7, as above, and the seat does not complete it | loop, harness or an organ | `Halted(N, a+1, d+1, r)` | authors `loop.ask`, sends the halt |
 | `Halted(N, a, d, r)` | an `ask` of row 7, as above | loop | `Halted(N, a+1, d+1, r)` | runs no generation, authors `loop.ask`, sends the halt `r` |
 | `Open(N, a, d)` | the operator's stop directive, or a forced unload, heard while the relay waits on the loop | harness | `Halted(N, a, d, r)`, `r` the directive or the unload | nothing to the loop; the next decode returns the halt, and after the operator's stop the loop has 250 ms left at most (section 5) |
 | `Halted(N, a, d, r)` | the operator's stop directive, heard as above | harness | the same state | nothing to the loop, and `r` stands; the loop has 250 ms left at most. Where `r` is `"lost"` no stop is heard (section 5) |
