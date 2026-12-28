@@ -363,7 +363,7 @@ fn tables_installed_names_a_save_point_holding_the_tables() {
     let report = |entries: Option<weaver_types::SeedEntries>, prompt: weaver_types::HeldPrompt| {
         weaver_types::SavePointReport {
             save_point: "ab".into(),
-            name: "n1.save-point".into(),
+            name: "ab.save-point".into(),
             run: weaver_types::RunId("r".into()),
             sequence: 1,
             turn: 0,
@@ -377,7 +377,7 @@ fn tables_installed_names_a_save_point_holding_the_tables() {
         let line = serde_json::json!({
             "ordinal": 1,
             "digest": "ab",
-            "name": "n1.save-point",
+            "name": "20261228T212949Z-ab.save-point",
             "stamp": {"run": "r", "sequence": 1, "turn": 0, "schema": ""},
             "taken": {"wall_ns": "0"},
             "arrived": "leave",
@@ -442,7 +442,7 @@ fn tables_installed_names_a_save_point_holding_the_tables() {
     let installed = Ok(weaver_types::LifecycleAnswer::TablesInstalled {
         sha256: frame.sha256.clone(),
         bytes: body.len() as u64,
-        save_point: "n1.save-point".into(),
+        save_point: "20261228T212949Z-ab.save-point".into(),
     });
     assert_eq!(
         answer(

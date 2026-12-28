@@ -2931,7 +2931,7 @@ fn seed_leave_within(
                         let published = config.save_points_fd().ok().and_then(|fd| {
                             save_points::read_manifest(fd, save_points::ROOT)
                                 .ok()
-                                .map(|lines| lines.iter().any(|line| line.name == report.name))
+                                .map(|lines| save_points::line_of(&lines, report).is_some())
                         });
                         let (said, logged) = seed_unconcluded(&report.name, published);
                         diag!("weaver-admin: {verb}: {said}");
