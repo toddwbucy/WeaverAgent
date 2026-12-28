@@ -34,7 +34,8 @@ source goes on standard input. `AGENT` is the agent's name.
 8. `cat talk.jsonl plain.jsonl remember.jsonl > replies.jsonl`
 9. `python3 -I tools/remember-check/check.py judge --trace TRACE... --replies replies.jsonl`
 
-`TRACE` is one or more files of the agent's trace, one JSON event a line, covering the
+`TRACE` is one or more files of the agent's trace, one JSON event a line, each the agent's
+own lines or a run's file from Weaver Web's store as it stands there. They cover the
 plain and remember loads (and the talk load, if the talk lines are in the replies). The
 trace must carry the events' payloads.
 
@@ -46,9 +47,11 @@ socket.
 `loop-runner/library/bare.py`, and judge with `--loop bare`.
 
 **Across a session name.** Every load above has one session name. To show that the
-search crosses it: with the agent unloaded, change `session` in the declaration, install
-the system prompt again (it is held by session name), load, and run `remember` once more
-to a new file. Judge that file beside the same `plain.jsonl`.
+search crosses it: with the agent unloaded, change `session` in the declaration, load, and
+run `remember` once more to a new file. Judge that file beside the same `plain.jsonl`.
+**Do not install the prompt again for it**: an install replaces all of state, so the search
+would have nothing to find. The prompt is held by session name, so this load would seat
+none. This step has not been run live.
 
 ## What the judge says
 

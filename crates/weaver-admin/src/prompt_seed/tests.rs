@@ -1471,3 +1471,69 @@ fn an_appended_tables_rows_carry_origin_operator() {
         "a table no append names keeps its origin unjudged"
     );
 }
+
+/// **The Chat template's first install, as `tools/template-install/frame.py`
+/// makes it, passes admin's checks**: the frame, the object, the prompt's
+/// bounds, and every table's rows under the template's own schema, with each
+/// row under the name given. With no name given it writes nothing.
+/// Perturbations: drop a member of a row, or route to the agent's own uid.
+#[test]
+fn a_templates_frame_passes_the_installs_checks() {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
+    let template = format!("{root}/templates/chat/1");
+    let made = |uid: &str, more: &[&str]| {
+        std::process::Command::new("/usr/bin/python3")
+            .args(["-I", "-B"])
+            .arg(format!("{root}/tools/template-install/frame.py"))
+            .args([&template, "--caller-uid", uid])
+            .args(["--approved-at", "2026-12-28T00:00:00Z"])
+            .args(more)
+            .output()
+            .expect("python3 runs")
+    };
+    let unnamed = made("2000", &[]);
+    assert_eq!(unnamed.status.code(), Some(2), "a name is required");
+    assert!(unnamed.stdout.is_empty());
+
+    let schema = std::fs::read(format!("{template}/schema.toml")).expect("the schema");
+    let mut inventory = schema_inventory();
+    inventory.schema = Some(weaver_types::parse_schema(&schema).expect("it parses"));
+    let judged = |uid: &str| {
+        let done = made(uid, &["--approved-by", "pe-7"]);
+        assert!(done.status.success(), "{done:?}");
+        let (frame, form) =
+            crate::loop_folder::read_seed_frame(&done.stdout[..], crate::prompts::PROMPT_BOUND)
+                .expect("the frame reads");
+        assert!(matches!(form, crate::loop_folder::SeedForm::State));
+        let (prompt, entries) =
+            weaver_types::write_grammar::read_state_form(&frame.bytes).expect("the object reads");
+        assert_eq!(
+            prompt.as_bytes(),
+            std::fs::read(format!("{template}/prompt.md")).expect("the prompt")
+        );
+        assert!(prompt.chars().all(weaver_types::prompt_admits));
+        let entries = entries.expect("the entries read");
+        let rows = |key: &str| -> Vec<serde_json::Value> {
+            let entry = entries.iter().find(|entry| entry.key == key).expect(key);
+            serde_json::from_str(&entry.spelling).expect("rows")
+        };
+        assert_eq!((entries.len(), rows("queries").len()), (10, 4));
+        assert_eq!(rows("routes")[0]["loop"], "chat");
+        for row in rows("queries").iter().chain(&rows("routes")) {
+            assert_eq!(row["approved_by"], "pe-7");
+        }
+        judge_table_entries(
+            &inventory,
+            Some(&StateEntries::of(entries)),
+            InstallWord::InstallState,
+            || {
+                Ok(super::AgentPrincipal {
+                    uid: 3000,
+                    gids: vec![3001],
+                })
+            },
+        )
+    };
+    assert_eq!(judged("2000"), Ok(()));
+    assert!(judged("3000").is_err(), "a route to the agent itself");
+}

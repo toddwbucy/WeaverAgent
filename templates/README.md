@@ -38,6 +38,8 @@ The first `install_state` carries the prompt, and one entry for each table of
   `approved_by` and `approved_at` added. `sql` is the string a TOML reader answers;
 - the eight vocabulary tables: an empty list each.
 
+`tools/template-install/frame.py` makes that install for an operator at the machine.
+
 ## The settings
 
 `context-capacity` is the context in tokens, which `deploy/create-agent.sh` takes as
