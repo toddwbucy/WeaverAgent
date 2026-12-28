@@ -189,6 +189,18 @@ the recomputed draws in the measurement. An earlier form of this paragraph
 named the drive as the one act standing between these papers and a running
 null replay, and that act is the one that cleared it.
 
+**A generation that drew nothing is re-fed with its empty path**, on the planning seat's
+answer of 2026-12-28, and certifies where its input does. Before, it refused the whole
+source. Its pass writes no `residual.column`, there being no drawn token to stand
+beside. The record says why nothing was drawn, in that generation's `model.output`:
+
+- `finish` `completed`: the model drew its end mark first.
+- `finish` `length`: the generation was bounded at zero tokens.
+- `finish` `stopped`, `resident` equal to `capacity`: the input filled the context, and
+  nothing could have been drawn, whether or not a stop came too.
+- `finish` `stopped`, `resident` below `capacity`: a stop came before the first draw, and
+  the turn's close names what sent it.
+
 **Each re-feed carries the sampling values its recorded generation ran
 under**, on the operator's ruling of 2026-11-11 (`weaver-spu-Spec` section
 8): the six members of the recorded `model.request`'s `sampling` block, and

@@ -504,6 +504,38 @@ fn answers_refed(far: std::os::fd::OwnedFd) {
     send(far.as_raw_fd(), refed.as_bytes(), MsgFlags::empty()).expect("answers");
 }
 
+/// **A generation that drew nothing certifies by its input** (section 2): its
+/// empty path crosses as it was recorded, and an input that differs is still a
+/// divergence. That no column crosses is the SPU's, watched there.
+///
+/// Perturbation: refuse an empty output in `measurement_members`, and both
+/// cases are abandoned.
+#[test]
+fn a_generation_that_drew_nothing_certifies() {
+    fn answers(far: std::os::fd::OwnedFd, input: &str) {
+        let mut buf = vec![0u8; 65536];
+        let n = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("takes the re-feed");
+        let asked: serde_json::Value = serde_json::from_slice(&buf[..n]).expect("parses");
+        assert_eq!(asked["kind"], "re_feed", "{asked}");
+        assert_eq!(asked["path"], serde_json::json!([]), "{asked}");
+        let refed = concat!(
+            r#"{"kind":"re_fed","body":{"emission":"","finish":"completed","content":[],"#,
+            r#""request":{"rendered":"hi","template":"tmpl","sampling":{"temperature":0.7,"top_k":40,"top_p":0.95,"repetition_penalty":1.1,"repetition_window":64,"seed":37,"generation_seed":5}},"#,
+            r#""measurement":{"input_tokens":INPUT,"output_tokens":[],"model":"art","weights_hash":"h"},"#,
+            r#""resident":5,"capacity":64,"scale":null}}"#
+        )
+        .replace("INPUT", input);
+        send(far.as_raw_fd(), refed.as_bytes(), MsgFlags::empty()).expect("answers");
+    }
+    let source = generation("t-1", 4, 6).replace(r#""output_tokens":[3]"#, r#""output_tokens":[]"#);
+    assert!(source.contains(r#""output_tokens":[]"#), "{source}");
+    let source = [source];
+    let (outcome, _) = closed_over(&source, |far| answers(far, "[1,2]"));
+    assert_eq!(outcome["kind"], "certified", "{outcome}");
+    let (outcome, _) = closed_over(&source, |far| answers(far, "[1,7]"));
+    assert_eq!(outcome["kind"], "diverged", "{outcome}");
+}
+
 /// **A matching replay certifies, the bracket mirrored whole, under
 /// the run's own session.** The decode peer answers the re-feed with
 /// the recorded path recomputed, the pass closes certified, and the

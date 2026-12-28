@@ -161,6 +161,27 @@ impl LoopArm {
         self.relay.pass(seat, text)
     }
 
+    /// The look before a pass, the relay's: the reason of a break found
+    /// standing, or `None` where the loop stands.
+    pub fn look(&mut self) -> Option<String> {
+        self.relay.look()
+    }
+
+    /// Whether the relay broke, this copy of the loop being done.
+    pub fn broken(&self) -> bool {
+        self.relay.broken()
+    }
+
+    /// **End a loop that broke** (`weaver-harness-loop-contract` section 3.1):
+    /// its end shut down, the runner killed and reaped at once. Its walls let
+    /// it start no process, so nothing of it is left.
+    pub fn kill(self) {
+        drop(self.relay.shut_down());
+        let _ = nix::sys::signal::kill(self.pid, nix::sys::signal::Signal::SIGKILL);
+        let _ = waitpid(self.pid, None);
+        let _ = self.last_word.take();
+    }
+
     /// The runner's pid.
     pub fn pid(&self) -> Pid {
         self.pid
