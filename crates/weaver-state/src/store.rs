@@ -684,6 +684,14 @@ pub fn render_replay_answer(events: &[RecalledEvent]) -> String {
     ) + "\n"
 }
 
+/// The replay answer that does not fit, per `weaver-harness-state-contract`
+/// section 3: the frame's size and the bound, both in octets, in place of the
+/// events.
+pub fn render_replay_past_bound(bytes: usize, bound: usize) -> String {
+    format!(r#"{{"answer":{{"replay":{{"past-bound":{{"bytes":{bytes},"bound":{bound}}}}}}}}}"#)
+        + "\n"
+}
+
 /// A save point's stamp as the `snapshot` answer spells it,
 /// per the contract: the name the room holds it under, the position it
 /// covers, and the digest of its bytes.

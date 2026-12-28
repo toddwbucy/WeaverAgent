@@ -280,6 +280,10 @@ replay that did not certify.
   replayed nothing and the account says so in the diagnostic-trace, which is
   how the operator learns it, before unloading and retrying. A dead driver's
   prefix needs no cleanup, the next preload's opener retiring it.
+- **The replay answer is past its bound.** The member answers the size and the bound
+  (`weaver-harness-state-contract` section 3), and the loop closes abandoned at once,
+  `replay_answer_past_bound` naming both, with no identity and no `recall`. The remedy is
+  the driver's: fewer turns, or fewer elected members.
 - **The holdings fail input identity.** The loop refuses at certification
   step one, named above.
 - **Management interrupts the pass.** The state table, original cancellation interval

@@ -33,13 +33,13 @@ use weaver_diagnostic::{
 use weaver_types::TurnKey;
 
 use crate::engine::TurnError;
-use crate::state::Recalled;
+use crate::state::{Recalled, ReplayAnswer};
 
 /// The replay walker has no transport policy. The entered owner keeps every
 /// wait under management, and interruption never becomes a Generation.
 pub(crate) trait ReplaySeat {
     fn checkpoint(&mut self) -> Result<bool, TurnError>;
-    fn replay(&mut self, bound_ms: u64) -> Option<Vec<Recalled>>;
+    fn replay(&mut self, bound_ms: u64) -> Option<ReplayAnswer>;
     fn session_name(&self) -> String;
     fn author_replay(&mut self, kind: Kind, payload: Payload) -> Result<(), TurnError>;
     fn replay_turn_started(&mut self, turn: &TurnKey) -> Result<bool, TurnError>;
@@ -66,7 +66,7 @@ impl ReplaySeat for crate::engine::Ports<'_> {
     fn checkpoint(&mut self) -> Result<bool, TurnError> {
         Ok(true)
     }
-    fn replay(&mut self, bound_ms: u64) -> Option<Vec<Recalled>> {
+    fn replay(&mut self, bound_ms: u64) -> Option<ReplayAnswer> {
         self.replay(bound_ms)
     }
     fn session_name(&self) -> String {
@@ -296,6 +296,21 @@ pub(crate) fn drive(
     if !seat.checkpoint()? {
         return Ok(());
     }
+    // **Events past the bound of one answer end the pass at once**, per
+    // `diagnostic-replay-loop` section 4, the close naming the size and the
+    // bound: no part of them crossed, so there is nothing to refuse and no
+    // identity to author.
+    let events = match events {
+        ReplayAnswer::Events(events) => events,
+        ReplayAnswer::PastBound { bytes, bound } => {
+            return close(
+                seat,
+                ReplayOutcome::Abandoned {
+                    reason: AbandonReason::ReplayAnswerPastBound { bytes, bound },
+                },
+            );
+        }
+    };
     let Grouped { turns, edits } = match group(&events) {
         Ok(grouped) => grouped,
         Err(detail) => return refuse_identity(seat, detail),

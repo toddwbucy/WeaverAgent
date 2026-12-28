@@ -1077,6 +1077,26 @@ fn a_post_flush_request_without_a_recall_refuses_certification() {
     assert_eq!(close["payload"]["outcome"]["kind"], "abandoned", "{close}");
 }
 
+/// **Holdings past the bound of one answer end the pass at once and say so**,
+/// per `diagnostic-replay-loop` section 4: the close names the size and the
+/// bound, no identity is authored, and no `recall`, since no event returned.
+///
+/// Perturbation: close with `ReplayAskUnanswered` there and the reason fails.
+#[test]
+fn an_answer_past_the_bound_abandons_naming_both_numbers() {
+    let answer = r#"{"answer":{"replay":{"past-bound":{"bytes":20000000,"bound":16777216}}}}"#;
+    let (outcome, lines) = run_drive(Some(format!("{answer}\n")), idle_decode);
+    assert!(outcome.is_ok());
+    let kinds: Vec<_> = lines.iter().map(|line| line["kind"].clone()).collect();
+    assert_eq!(kinds, ["replay.opened", "replay.closed"]);
+    assert_eq!(
+        lines[1]["payload"]["outcome"],
+        serde_json::json!({"kind": "abandoned", "reason": {
+            "kind": "replay_answer_past_bound", "bytes": 20_000_000, "bound": 16_777_216
+        }})
+    );
+}
+
 /// The source's `load` event as the holdings carry it, naming `turn_context`
 /// where `elected` is given and carrying no such pair where it is not.
 fn load_event(elected: Option<&str>) -> String {

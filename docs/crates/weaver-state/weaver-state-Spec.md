@@ -1314,15 +1314,15 @@ order like every ask, so the save point covers exactly the distillates the strea
 carried before it, and a write that failed part way is what the load's check exists to
 catch.
 
-**Five protocol bounds are this crate's elections, each named with what its
+**Six protocol bounds are this crate's elections, each named with what its
 breach means, per the audit of 2026-08-26 and, for the last two, the query act of
 2026-12-12.** The answer ceiling is one
 mebibyte: an answer past it is not sent at all, silence the asking side's
 bound converts into the missing answer per `weaver-harness-state-contract`
-section 3, because custody never invents an answer shape for a fault - and
-the ceiling is reachable on an ordinary session through `replay`, which
-serves every held event, so a loop reading a missing answer there is told
-the truth about the seam and nothing about the holdings. The inbound frame
+section 3, because custody never invents an answer shape for a fault. **The `replay`
+answer's ceiling is its own, sixteen mebibytes** (2026-12-28), since it serves every held
+event and an ordinary session reaches one mebibyte: past it the member answers the size
+and the ceiling, by the same section, and says so on its standard error. The inbound frame
 cap is eight mebibytes: one frame larger is not the seam's traffic and the
 door that carried it ends as closure, the peer holding a credential and not
 a license to exhaust this process. The answer write deadline is two

@@ -5644,6 +5644,9 @@ fn a_replay_answer_is_recorded_by_its_bounds_and_count() {
         );
         ports.replay(2_000).expect("custody answered")
     };
+    let crate::state::ReplayAnswer::Events(answered) = answered else {
+        panic!("the member answered its events: {answered:?}");
+    };
     assert_eq!(answered.len(), 3, "the loop walks the whole answer");
 
     let records = recorder.structure().expect("the serving record");
