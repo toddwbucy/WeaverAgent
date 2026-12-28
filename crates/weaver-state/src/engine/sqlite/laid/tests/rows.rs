@@ -9,7 +9,9 @@ use serde_json::{Value, json};
 use weaver_types::write_grammar::{Strict, parse_strict};
 
 use super::*;
-use crate::store::{Election, QUERY_TIME_BOUND, QueryAnswer, RowQueries};
+use crate::store::{
+    Election, QUERY_ANSWER_BOUND, QUERY_TIME_BOUND, QueryAnswer, RowIdentity, RowQueries,
+};
 
 const NINE: &str =
     include_str!("../../../../../../weaver-types/tests/fixtures/schema-nine-tables.toml");
@@ -45,6 +47,14 @@ fn sha(text: &str) -> String {
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect()
+}
+
+fn identity(name: &str, sql: &str, frame: Option<&str>) -> RowIdentity {
+    RowIdentity {
+        name: name.into(),
+        sha256: sha(sql),
+        frame_sha256: frame.map(sha),
+    }
 }
 
 fn refused(store: &Sqlite) -> (String, String) {
@@ -87,8 +97,8 @@ fn a_query_held_as_a_row_runs() {
     assert_eq!(
         store.row_queries(),
         RowQueries::Proved(vec![
-            ("count_off".into(), sha(POSITIONS)),
-            ("zeta".into(), sha("SELECT 1 AS one")),
+            identity("count_off", POSITIONS, None),
+            identity("zeta", "SELECT 1 AS one", None),
         ]),
         "in name order, each with its text's digest"
     );
@@ -132,6 +142,68 @@ fn a_query_held_as_a_row_runs() {
                 .into()
         )
     );
+}
+
+/// **A row's `frame` closes its answer and has a digest of its own**
+/// (VB-QUERIES): it stands with no rows and with more, never on a refusal, it
+/// counts inside the answer's bound, and a changed frame changes its digest and
+/// not the text's. Perturbations: leave its length out of the bound, and the
+/// full answer passes it; digest the text for it, and the digests agree.
+#[test]
+fn a_rows_frame_closes_its_answer() {
+    let mut store = standing();
+    let list = json!([{"name": "list", "type": "text"}]);
+    let framed = |sql: &str, most: u64, frame: Value| {
+        let mut row = row("recall", sql, list.clone());
+        row["most_rows"] = json!(most);
+        row["frame"] = frame;
+        json!([row])
+    };
+    let said = "You remember \"this\":\n";
+    install(&mut store, 1, "queries", &framed(POSITIONS, 2, json!(said)));
+    assert_eq!(
+        store.row_queries(),
+        RowQueries::Proved(vec![identity("recall", POSITIONS, Some(said))])
+    );
+    for (list, answer) in [
+        (
+            "[7,8,9]",
+            r#"{"columns":["n"],"rows":[[7],[8]],"more":true,"frame":"You remember \"this\":\n"}"#,
+        ),
+        (
+            "[]",
+            r#"{"columns":["n"],"rows":[],"more":false,"frame":"You remember \"this\":\n"}"#,
+        ),
+    ] {
+        assert_eq!(
+            ask(&store, "recall", &json!({"list": list}).to_string()),
+            QueryAnswer::Answered(answer.into())
+        );
+    }
+    assert_eq!(
+        ask(&store, "recall", "{}"),
+        QueryAnswer::Refused("parameters")
+    );
+    // The most a frame may hold, over rows that fill the answer.
+    let most = "\n".repeat(weaver_types::QUERY_FRAME_BOUND / 2);
+    let nine = "json_each('[1,2,3,4,5,6,7,8,9]')";
+    let long = format!(
+        "SELECT l.value AS n FROM json_each(:list) AS l, {nine} AS a, {nine} AS b, {nine} AS c"
+    );
+    let many = json!({"list": json!(["x".repeat(97)]).to_string()}).to_string();
+    let mut lengths = Vec::new();
+    for frame in [json!(null), json!(most)] {
+        let mut store = standing();
+        install(&mut store, 1, "queries", &framed(&long, 100_000, frame));
+        let QueryAnswer::Answered(answer) = ask(&store, "recall", &many) else {
+            panic!("answered")
+        };
+        assert!(answer.len() <= QUERY_ANSWER_BOUND, "{}", answer.len());
+        let read: Value = serde_json::from_str(&answer).expect("one value");
+        assert_eq!(read["more"], true);
+        lengths.push(read["rows"].as_array().expect("rows").len());
+    }
+    assert!(lengths[1] < lengths[0], "{lengths:?}: the frame takes room");
 }
 
 /// **A row can do nothing a query of the schema cannot**: each of these lands
@@ -290,7 +362,7 @@ fn a_restore_proves_the_rows_it_brings() {
         match after.row_queries() {
             RowQueries::Proved(held) => {
                 assert!(proves);
-                assert_eq!(held, [("held".to_string(), sha(sql))]);
+                assert_eq!(held, [identity("held", sql, None)]);
                 assert!(matches!(
                     ask(&after, "held", "{}"),
                     QueryAnswer::Answered(_)

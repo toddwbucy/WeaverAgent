@@ -113,17 +113,30 @@ pub struct ProvenQuery {
     /// The most rows an answer holds, stated by a row of `queries` and by no
     /// query of the schema.
     pub most_rows: Option<u64>,
+    /// The sentence that hands the rows to the model, where a row of `queries`
+    /// holds one: an answer carries it as its last member.
+    pub frame: Option<String>,
 }
 
 /// **The queries held as rows, as the store holds them now**
-/// (`weaver-state-Spec` section 3): each one's name and the sha256 of its
-/// text in key order, or the first row that does not prove.
+/// (`weaver-state-Spec` section 3): each one in key order, or the first row
+/// that does not prove.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowQueries {
     /// The laid schema declares no `queries`.
     Undeclared,
-    Proved(Vec<(String, String)>),
+    Proved(Vec<RowIdentity>),
     Refused(RowRefused),
+}
+
+/// **A proven row of `queries` by its digests**: its name, the sha256 of its
+/// text, and the sha256 of its `frame` where it holds one, as `restored`
+/// answers them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowIdentity {
+    pub name: String,
+    pub sha256: String,
+    pub frame_sha256: Option<String>,
 }
 
 /// **The row of `queries` that does not prove**: its name, or `row.<n>` for
@@ -772,8 +785,7 @@ pub enum Restored {
 /// `{"answer":{"restored":{}}}`, or
 /// `{"answer":{"restored":{"refused":"schema-mismatch"}}}`.
 /// **`queries` stands beside what was restored where the schema declares the
-/// table and nothing was refused**: a list of each row's `name` and `sha256`,
-/// or `{"refused":"<name>"}` for the first row that does not prove. The
+/// table and nothing was refused**: a list of each row's [`RowIdentity`], or `{"refused":"<name>"}` for the first row that does not prove. The
 /// answer of a schema without the table is as it was.
 pub fn render_restored_answer(restored: &Restored, queries: &RowQueries) -> String {
     let mut body = match restored {
@@ -792,7 +804,13 @@ pub fn render_restored_answer(restored: &Restored, queries: &RowQueries) -> Stri
             RowQueries::Proved(held) => {
                 body["queries"] = held
                     .iter()
-                    .map(|(name, sha256)| serde_json::json!({"name": name, "sha256": sha256}))
+                    .map(|row| {
+                        let mut named = serde_json::json!({"name": row.name, "sha256": row.sha256});
+                        if let Some(digest) = &row.frame_sha256 {
+                            named["frame_sha256"] = digest.as_str().into();
+                        }
+                        named
+                    })
                     .collect();
             }
             RowQueries::Refused(row) => {

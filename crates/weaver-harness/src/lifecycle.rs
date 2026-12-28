@@ -3212,11 +3212,7 @@ impl Harness {
                 None => {}
                 Some(crate::state::RowQueries::Proved(held)) => {
                     if let Some(schema) = elections.schema.as_mut() {
-                        schema.queries = Some(
-                            held.into_iter()
-                                .map(|(name, sha256)| weaver_trace::QueryIdentity { name, sha256 })
-                                .collect(),
-                        );
+                        schema.queries = Some(held);
                     }
                 }
                 Some(crate::state::RowQueries::Refused(name)) => {

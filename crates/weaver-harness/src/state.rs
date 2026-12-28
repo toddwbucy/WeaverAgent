@@ -406,11 +406,11 @@ pub enum RestoredAnswer {
 }
 
 /// **The queries held as rows, as the member's `restored` answer names them**
-/// (`weaver-harness-state-contract` section 2): each one's name and the sha256
-/// of its text, or the name of the first row that does not prove.
+/// (`weaver-harness-state-contract` section 2): each one as the load event
+/// names it, or the name of the first row that does not prove.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowQueries {
-    Proved(Vec<(String, String)>),
+    Proved(Vec<weaver_trace::QueryIdentity>),
     Refused(String),
 }
 
@@ -1154,8 +1154,8 @@ fn parse_finished_answer(line: &str) -> Option<(u64, String)> {
 /// where the member stood empty, or `{"answer":{"restored":{"refused":..}}}`.
 /// A body that is none of the three is malformed and answers nothing.
 /// **`queries` stands beside either of the first two** where the laid schema
-/// declares that table: a list of objects of `name` and `sha256`, or
-/// `{"refused":"<name>"}`.
+/// declares that table: a list of objects of `name`, `sha256` and, where the
+/// row holds a frame, `frame_sha256`, or `{"refused":"<name>"}`.
 fn parse_restored_answer(line: &str) -> Option<(RestoredAnswer, Option<RowQueries>)> {
     let mut value: serde_json::Value = serde_json::from_str(line).ok()?;
     let body = value
@@ -1167,10 +1167,15 @@ fn parse_restored_answer(line: &str) -> Option<(RestoredAnswer, Option<RowQuerie
         Some(serde_json::Value::Array(rows)) => Some(RowQueries::Proved(
             rows.iter()
                 .map(|row| {
-                    Some((
-                        row.get("name")?.as_str()?.to_string(),
-                        row.get("sha256")?.as_str()?.to_string(),
-                    ))
+                    let text = |value: &serde_json::Value| value.as_str().map(str::to_string);
+                    Some(weaver_trace::QueryIdentity {
+                        name: text(row.get("name")?)?,
+                        sha256: text(row.get("sha256")?)?,
+                        frame_sha256: match row.get("frame_sha256") {
+                            None => None,
+                            Some(digest) => Some(text(digest)?),
+                        },
+                    })
                 })
                 .collect::<Option<_>>()?,
         )),
@@ -1324,17 +1329,25 @@ fn parse_query_answer(line: &str) -> Option<QueryAnswer> {
             .is_none()
             .then_some(QueryAnswer::Refused(reason));
     }
+    // **`frame` stands last where a row of `queries` holds one**, a string.
     let [
         (c, Strict::List(columns)),
         (r, Strict::List(rows)),
         (m, Strict::Bool(_)),
+        last @ ..,
     ] = members.as_slice()
     else {
         return None;
     };
+    let framed = match last {
+        [] => true,
+        [(member, Strict::Str(_))] => member == "frame",
+        _ => false,
+    };
     let shaped = c == "columns"
         && r == "rows"
         && m == "more"
+        && framed
         && columns.iter().all(|column| matches!(column, Strict::Str(_)))
         && rows.iter().all(|row| {
             matches!(row, Strict::List(values) if values.len() == columns.len() && values.iter().all(exact))

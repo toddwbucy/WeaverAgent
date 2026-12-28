@@ -578,8 +578,9 @@ pub struct SchemaIdentity {
     pub queries: Option<Vec<QueryIdentity>>,
 }
 
-/// One query held as a row: its name and the sha256 hex of its text.
-pub struct QueryIdentity { pub name: String, pub sha256: String }
+/// One query held as a row: its name and the sha256 hex of its text, and of
+/// its frame where it holds one.
+pub struct QueryIdentity { pub name: String, pub sha256: String, pub frame_sha256: Option<String> }
 
 pub enum TurnContext {
     Continuous,
@@ -1405,10 +1406,12 @@ a merged build and is not a member.
 **A serving `load` names the queries held as rows**, on the operator's approval of
 2026-12-28 (`state-management-spec-15` VB-QUERIES). `schema.queries` lists each row of
 the agent's `queries` table in name order, as the state member proved it from the state
-this load restored: its `name` and the `sha256` of its text. It is an empty list where
-the table holds no row. The member is absent where the schema declares no such table, so
-that `load` is spelled as it was, and absent from a `Seeding` run's `load`, which serves
-no query.
+this load restored: its `name` and the `sha256` of its text, and `frame_sha256`, the
+sha256 of its `frame`, absent where the row holds none. A changed frame changes what the
+model reads and not the text, so it has a digest of its own. The list is an empty list
+where the table holds no row. The member is absent where the schema declares no such
+table, so that `load` is spelled as it was, and absent from a `Seeding` run's `load`,
+which serves no query.
 
 **The `load` event names the agent's schema**, on the operator's rulings of 2026-12-11
 that the agent owns its schema and that a changed schema is a new agent
@@ -1745,26 +1748,24 @@ counts it (`weaver-harness-loop-contract` section 2.2).
 answers the query from the record and runs nothing (`weaver-harness-loop-contract`
 version 5, section 2.2). `arguments` are `name` and `params` as the relay parsed them,
 and the value is the one the relay answered the loop: `null`, the member's refusal, or
-the columns, the rows and `more`, a halted pass's query recording `null`. **Where the
-member named the answer's mark** (`weaver-state-Spec` section 4, a query that reads a
-table taking appends or rules, or the store's `part`), the payload carries it as
-`origin`, so a replay gives the answer
-the same origin without running the query. **An answer marked `filter` is recorded
-`external`**, the next mark toward the least trusted, since no record carries `filter`
-(`state.write` above): both follow the query's `translate_returns` switch
-(`state-management-spec-15` VB-ORIGIN), so a replay treats the answer as the run did,
-and the rows' own `origin` column, which such a query must select, still reads `filter`
-in the value. The
-`loop.ask` is authored before the return is sent, as for every ask, so the record holds
-the answer as the relay answered it and never says the loop read it. Where the pass
-breaks after it, the `fault` of the case `loop_broken` before the close
-(`StopReason::Loop` above) says that it broke, with the reason line the relay met. The answer's
-spelling is at most `QUERY_ANSWER_BOUND`, 65280 bytes, and the spelling of `params` at
-most `QUERY_PARAMS_BOUND`, 4096 bytes, so the payload is at most 69,544 bytes with
-`origin` and the
-value stays whole: the line bound is checked as for every `loop.ask`, and the loop
-contract's table states the room it leaves the envelope. A query authors no other event,
-and its `loop.ask` carries no `written`.
+the columns, the rows, `more` and any `frame`, a halted pass's query recording `null`.
+**Where the member named the answer's mark** (`weaver-state-Spec` section 4, a query
+that reads a table taking appends or rules, or the store's `part`), the payload carries
+it as `origin`, so a replay gives the answer the same origin without running the query.
+**An answer marked `filter` is recorded `external`**, the next mark toward the least
+trusted, since no record carries `filter` (`state.write` above): both follow the query's
+`translate_returns` switch (`state-management-spec-15` VB-ORIGIN), so a replay treats
+the answer as the run did, and the rows' own `origin` column, which such a query must
+select, still reads `filter` in the value. The `loop.ask` is authored before the return
+is sent, as for every ask, so the record holds the answer as the relay answered it and
+never says the loop read it. Where the pass breaks after it, the `fault` of the case
+`loop_broken` before the close (`StopReason::Loop` above) says that it broke, with the
+reason line the relay met. The answer's spelling is at most `QUERY_ANSWER_BOUND`, 65280
+bytes, and the spelling of `params` at most `QUERY_PARAMS_BOUND`, 4096 bytes, so the
+payload is at most 69,544 bytes with `origin` and the value stays whole: the line bound
+is checked as for every `loop.ask`, and the loop contract's table states the room it
+leaves the envelope. A query authors no other event, and its `loop.ask` carries no
+`written`.
 
 **`admin.act` records one act admin ran on the agent, the twenty-ninth kind**, on the
 operator's word of 2026-12-11 that every admin act on an agent writes a timed record to

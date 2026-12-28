@@ -336,7 +336,6 @@ pub(crate) fn prove_rows(
     scratch: &Connection,
     schema: &SchemaFile,
 ) -> Result<Vec<(ProvenQuery, String)>, RowRefused> {
-    use sha2::Digest;
     let store = |e: rusqlite::Error| RowRefused {
         name: weaver_types::QUERIES_TABLE.into(),
         fault: format!("the store failed under the rows: {e}"),
@@ -375,11 +374,18 @@ pub(crate) fn prove_rows(
         .zip(read)
         .map(|(mut proven, row)| {
             proven.most_rows = Some(row.most_rows);
-            let digest = sha2::Sha256::digest(proven.sql.as_bytes());
-            let digest = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+            proven.frame = row.frame;
+            let digest = sha256_hex(&proven.sql);
             (proven, digest)
         })
         .collect())
+}
+
+/// The sha256 of a text's bytes, in lowercase hexadecimal.
+pub(crate) fn sha256_hex(text: &str) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(text.as_bytes());
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// The rows of `queries` in key order, each an object of its columns as an
@@ -839,6 +845,7 @@ fn judge_statement(
         reads_appended: Vec::new(),
         reads_part: false,
         most_rows: None,
+        frame: None,
     })
 }
 
@@ -1083,9 +1090,18 @@ fn run_query_steps(
         .map(|name| quoted(name))
         .collect();
     let mut out = format!("{{\"columns\":[{}],\"rows\":[", columns.join(","));
+    // **A row's `frame` closes its answer**, counted inside the bound with the
+    // rows, so the longer end, `more` false, is held for from the first.
+    let frame = query
+        .frame
+        .as_deref()
+        .map(|frame| format!(",\"frame\":{}", quoted(frame)))
+        .unwrap_or_default();
+    let end = |more: bool| format!("],\"more\":{more}{frame}}}");
+    let held_for = end(false).len();
     // **The column names count inside the bound**: where the answer with no
     // row would pass it, the statement is stepped not at all.
-    if out.len() + TAIL_DONE.len() > QUERY_ANSWER_BOUND {
+    if out.len() + held_for > QUERY_ANSWER_BOUND {
         return Ok(QueryAnswer::Refused("bound"));
     }
     for (name, binding) in &bindings {
@@ -1128,7 +1144,7 @@ fn run_query_steps(
         }
         spelled.push(']');
         let added = usize::from(!first) + spelled.len();
-        if out.len() + added + TAIL_DONE.len() > QUERY_ANSWER_BOUND {
+        if out.len() + added + held_for > QUERY_ANSWER_BOUND {
             more = true;
             break;
         }
@@ -1139,14 +1155,9 @@ fn run_query_steps(
         first = false;
     }
     drop(rows);
-    out.push_str(if more { TAIL_MORE } else { TAIL_DONE });
+    out.push_str(&end(more));
     Ok(QueryAnswer::Answered(out))
 }
-
-/// The end of a `query` answer stepped to its statement's end.
-const TAIL_DONE: &str = "],\"more\":false}";
-/// The end of a `query` answer stopped before a row that would pass the bound.
-const TAIL_MORE: &str = "],\"more\":true}";
 
 /// A parameter's value as it binds: a `boolean` binds as 1 or 0, as a
 /// `boolean` column holds it.

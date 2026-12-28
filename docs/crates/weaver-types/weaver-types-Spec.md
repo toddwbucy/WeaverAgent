@@ -1677,17 +1677,19 @@ that differs:
 **`queries` stands beside the nine with one shape too**, on the operator's approval of
 2026-12-28 (`state-management-spec-15` VB-QUERIES): the key `name`, then `purpose` text,
 `words` json, `statement` text, `parameters` json, `most_rows` integer, `sql` text,
-`translate_returns` boolean, `approved_by` text and `approved_at` text, every one
-required. The parse holds it to that shape as it holds the nine, so a file that declares
-a `queries` of another shape refuses `BadValue`. The name is so taken from this version
-on: a schema laid before it with a table of its own called `queries` no longer reads, and
-its agent is made again under another table name. It is declared or not whatever else is,
-and it counts neither among the eight nor for `routes`. `FIXED_TABLES` lists it last,
-the order every list of these tables keeps.
+`translate_returns` boolean, `frame` text, `approved_by` text and `approved_at` text,
+every one required but `frame`. The parse holds it to that shape as it holds the nine,
+so a file that declares a `queries` of another shape refuses `BadValue`. The name is so
+taken from this version on: a schema laid before it with a table of its own called
+`queries` no longer reads, and its agent is made again under another table name. It is
+declared or not whatever else is, and it counts neither among the eight nor for
+`routes`. `FIXED_TABLES` lists it last, the order every list of these tables keeps.
 
 `check_tables` judges its rows after the `tools` rows and before the behaviour rows,
-which may name one. `row_queries` is that judgment alone, and answers the rows read as
-named queries, so the member judges them by the same rule before it proves them. The
+which may name one. A `frame` is a `Spelling` refusal where it is empty, passes
+`QUERY_FRAME_BOUND`, 1024 bytes of `prompt_escaped_length`, or holds a character
+`prompt_admits` refuses. `row_queries` is that judgment alone, and answers the rows read
+as named queries, so the member judges them by the same rule before it proves them. The
 floor's checks are `spelling` for a column's value, `duplicate_key`, `approval`,
 `query_name_taken` for a name the schema gives a query, and `queries_bound` for the 65th
 row (`QUERIES_BOUND`, 64). Whether a row's text proves is the member's, since the floor

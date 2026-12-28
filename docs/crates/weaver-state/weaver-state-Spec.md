@@ -1032,27 +1032,29 @@ the contract's ninth ask of 2026-12-12 (`weaver-harness-state-contract` section 
 member finds the query the laid schema declares under the ask's `name`, or the proven
 row of `queries` of that name, and answers
 `{"answer":{"query":{"refused":"unknown-query"}}}` where none is. **A row's answer holds
-at most its `most_rows`**, and `more` is true where one more stood. It answers the
-refusal `parameters` where `params` does not hold exactly the query's declared
-parameters, each once by name, or where a value is not of its declared type: a `text`
-parameter a string, an `integer` one an integer from -2^63 to 2^63 - 1, and a `boolean`
-one `true` or `false`, bound as 1 or 0 as a `boolean` column holds it (section 3). **It
-runs the statement section 3 proved at open**, prepared on the live connection from the
-same text under the same authorizer, and **binds each parameter by name** to the `:name`
-the statement references, never splicing a value into the statement's text. It maps each
-result value by the engine's type: a null as `null`, an integer as a JSON integer, a
-text in a result column the proof marked a `json` column's (section 3) as that value,
-spliced raw as its stored compact spelling where it parses as a written value
-(`weaver-harness-loop-contract` section 2.2) whose text is its own compact spelling, and
-every other text as a JSON string, so a `boolean` column answers 0 or 1 and an
-expression over a `json` column a string. A real number, a blob, a text that is not
-valid UTF-8, or a marked column's value that is not a written value in its own compact
-spelling (a compound `SELECT`'s later arm, section 3) refuses the answer `value-type`,
-since no frame of the seam carries one. It holds no write: the proof found the statement
-read-only and the authorizer holds it to a `SELECT` of the declared tables. **Declared
-tables carry no session**, so the query reads them whole, and the session restriction of
-the standing asks above is not its definition. Row order is the statement's, the
-engine's own where it names no `ORDER BY`.
+at most its `most_rows`**, and `more` is true where one more stood. **Where the row holds
+a `frame`, the answer closes with it**, a `frame` member after `more`, counted inside
+the answer's bound. A refusal carries none. It answers the refusal `parameters` where
+`params` does not hold exactly the query's declared parameters, each once by name, or
+where a value is not of its declared type: a `text` parameter a string, an `integer` one
+an integer from -2^63 to 2^63 - 1, and a `boolean` one `true` or `false`, bound as 1 or
+0 as a `boolean` column holds it (section 3). **It runs the statement section 3 proved
+at open**, prepared on the live connection from the same text under the same authorizer,
+and **binds each parameter by name** to the `:name` the statement references, never
+splicing a value into the statement's text. It maps each result value by the engine's
+type: a null as `null`, an integer as a JSON integer, a text in a result column the
+proof marked a `json` column's (section 3) as that value, spliced raw as its stored
+compact spelling where it parses as a written value (`weaver-harness-loop-contract`
+section 2.2) whose text is its own compact spelling, and every other text as a JSON
+string, so a `boolean` column answers 0 or 1 and an expression over a `json` column a
+string. A real number, a blob, a text that is not valid UTF-8, or a marked column's
+value that is not a written value in its own compact spelling (a compound `SELECT`'s
+later arm, section 3) refuses the answer `value-type`, since no frame of the seam
+carries one. It holds no write: the proof found the statement read-only and the
+authorizer holds it to a `SELECT` of the declared tables. **Declared tables carry no
+session**, so the query reads them whole, and the session restriction of the standing
+asks above is not its definition. Row order is the statement's, the engine's own where
+it names no `ORDER BY`.
 
 **The answer is bounded at `QUERY_ANSWER_BOUND`, 65280 bytes of its value's spelling**
 (`weaver-harness-loop-contract` section 2.2). The member renders
@@ -1299,14 +1301,15 @@ immediately and
 parking never. **Where the laid schema declares `queries`, the first two of these carry
 a second member, `queries`** (section 3): the list of its rows in name order, each
 `{"name":...,"sha256":...}` with the sha256 of the text's bytes in lowercase
-hexadecimal, or `{"refused":"<name>"}` for the first that does not prove. It is answered
-as the rows stand at the ask, so a run that wrote them asks again and reads their proof.
-The answer of a schema without the table is as it was. **The `snapshot` ask writes a
-save point and answers its stamp, and the finished name follows the acknowledgement**,
-per the contract's sixth ask of 2026-10-02 as amended by the operator's ruling of
-2026-10-06 on #1: the ask carries `ask`, the harness's ordinal for the exchange (Codex
-on #94, round 10), and the member serializes the whole database with its schema and its
-stamp, writes it as a part in its room, never over one that stands, and answers
+hexadecimal, then `frame_sha256` over the `frame`'s bytes where the row holds one, or
+`{"refused":"<name>"}` for the first that does not prove. It is answered as the rows
+stand at the ask, so a run that wrote them asks again and reads their proof. The answer
+of a schema without the table is as it was. **The `snapshot` ask writes a save point and
+answers its stamp, and the finished name follows the acknowledgement**, per the
+contract's sixth ask of 2026-10-02 as amended by the operator's ruling of 2026-10-06 on
+#1: the ask carries `ask`, the harness's ordinal for the exchange (Codex on #94, round
+10), and the member serializes the whole database with its schema and its stamp, writes
+it as a part in its room, never over one that stands, and answers
 `{"answer":{"snapshot":{"ask":N,"save-point":...,"run":...,"sequence":...,"turn":...,"digest":...}}}`
 echoing the ordinal and naming the finished name the file will take, the position it
 covers with the last turn that run's holdings carry, and the digest of its bytes, or

@@ -17,9 +17,9 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use serde_json::Value;
 
 use super::schema::{
-    AppendInput, NamedQuery, ParameterType, QUERIES_BOUND, QUERIES_TABLE, QueryParameter,
-    SchemaFile, approved_at_admitted, approved_by_admitted, is_identifier, loop_name_admitted,
-    sha256_admitted, statement_admitted,
+    AppendInput, NamedQuery, ParameterType, QUERIES_BOUND, QUERIES_TABLE, QUERY_FRAME_BOUND,
+    QueryParameter, SchemaFile, approved_at_admitted, approved_by_admitted, is_identifier,
+    loop_name_admitted, sha256_admitted, statement_admitted,
 };
 
 /// One row, as the store holds it: its columns by name.
@@ -784,11 +784,13 @@ fn cycles(rows: &[TableRow]) -> Result<(), TablesRefused> {
 }
 
 /// **One row of `queries` read as a named query**: the query, and the most
-/// rows an answer of it holds.
+/// rows an answer of it holds, and the sentence that hands those rows to the
+/// model where the row has one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RowQuery {
     pub query: NamedQuery,
     pub most_rows: u64,
+    pub frame: Option<String>,
 }
 
 /// **The rows of `queries` read as named queries** (`state-management-spec-15`
@@ -798,7 +800,8 @@ pub struct RowQuery {
 /// `purpose`, `words` a list of text, `statement` `SELECT`, `parameters` a list
 /// of objects of exactly `name` and `type` under the schema's own rules for
 /// them, `most_rows` 1 or more, `sql` within the schema's bound for a query's
-/// text, `translate_returns` a boolean and the approval. **Whether the text
+/// text, `translate_returns` a boolean, `frame` absent or 1 byte to
+/// [`QUERY_FRAME_BOUND`] of a prompt's characters, and the approval. **Whether the text
 /// proves is the member's**, since the floor holds no engine.
 pub fn row_queries(schema: &SchemaFile, rows: &[TableRow]) -> Result<Vec<RowQuery>, TablesRefused> {
     const T: &str = QUERIES_TABLE;
@@ -841,6 +844,13 @@ pub fn row_queries(schema: &SchemaFile, rows: &[TableRow]) -> Result<Vec<RowQuer
             .get("translate_returns")
             .and_then(Value::as_bool)
             .ok_or_else(|| spelling(T, index, "translate_returns"))?;
+        let frame = optional_text(T, index, row, "frame")?;
+        if frame.is_some_and(|frame| {
+            !(1..=QUERY_FRAME_BOUND).contains(&crate::wire::prompt_escaped_length(frame))
+                || !frame.chars().all(crate::wire::prompt_admits)
+        }) {
+            return Err(spelling(T, index, "frame"));
+        }
         approval(T, index, row)?;
         read.push(RowQuery {
             query: NamedQuery {
@@ -851,6 +861,7 @@ pub fn row_queries(schema: &SchemaFile, rows: &[TableRow]) -> Result<Vec<RowQuer
                 translate_returns,
             },
             most_rows,
+            frame: frame.map(str::to_string),
         });
     }
     Ok(read)

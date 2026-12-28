@@ -1370,7 +1370,7 @@ fn the_restored_answer_names_the_queries_and_no_bad_row_is_saved() {
     let room = Room::open(&scratch.0).expect("opens");
     let nine = include_str!("../../weaver-types/tests/fixtures/schema-nine-tables.toml");
     let queries = include_str!("../../weaver-types/tests/fixtures/schema-queries.toml");
-    let answers = |source: &str, sql: Option<&str>| {
+    let answers = |source: &str, sql: Option<&str>, frame: Option<&str>| {
         let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
         let schema = weaver_types::parse_schema(source.as_bytes()).expect("parses");
         store.stand_schema(&schema).expect("stands");
@@ -1393,7 +1393,7 @@ fn the_restored_answer_names_the_queries_and_no_bad_row_is_saved() {
             let row = serde_json::json!([{
                 "name": "one", "purpose": "p", "words": [], "statement": "SELECT",
                 "parameters": [], "most_rows": 1, "sql": sql, "translate_returns": false,
-                "approved_by": "pe-1", "approved_at": "2026-12-28T00:00:00Z",
+                "frame": frame, "approved_by": "pe-1", "approved_at": "2026-12-28T00:00:00Z",
             }]);
             let mut landing = write("queries", row.to_string());
             landing.sequence = 2;
@@ -1417,13 +1417,13 @@ fn the_restored_answer_names_the_queries_and_no_bad_row_is_saved() {
         (restored, saved.map(drop).map_err(|e| format!("{e:?}")))
     };
     let ten = format!("{nine}\n{queries}");
-    let (restored, saved) = answers(nine, None);
+    let (restored, saved) = answers(nine, None, None);
     assert_eq!(restored, r#"{"answer":{"restored":{}}}"#);
     assert_eq!(saved, Ok(()));
-    let (restored, saved) = answers(&ten, None);
+    let (restored, saved) = answers(&ten, None, None);
     assert_eq!(restored, r#"{"answer":{"restored":{"queries":[]}}}"#);
     assert_eq!(saved, Ok(()));
-    let (restored, saved) = answers(&ten, Some("SELECT 1"));
+    let (restored, saved) = answers(&ten, Some("SELECT 1"), None);
     assert_eq!(
         restored,
         concat!(
@@ -1432,7 +1432,15 @@ fn the_restored_answer_names_the_queries_and_no_bad_row_is_saved() {
         )
     );
     assert_eq!(saved, Ok(()));
-    let (restored, saved) = answers(&ten, Some("DELETE FROM routes"));
+    let (framed, _) = answers(&ten, Some("SELECT 1"), Some("SELECT 1"));
+    let digest = "e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5";
+    let framed: serde_json::Value = serde_json::from_str(&framed).expect("json");
+    assert_eq!(
+        framed["answer"]["restored"]["queries"],
+        serde_json::json!([{"name": "one", "sha256": digest, "frame_sha256": digest}]),
+        "the frame's digest beside the text's"
+    );
+    let (restored, saved) = answers(&ten, Some("DELETE FROM routes"), None);
     assert_eq!(
         restored,
         r#"{"answer":{"restored":{"queries":{"refused":"one"}}}}"#

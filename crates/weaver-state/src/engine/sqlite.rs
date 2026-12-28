@@ -13,7 +13,8 @@ use rusqlite::Connection;
 
 use crate::store::{
     CustodyFault, Distillate, Election, HeldWrite, ImageFacts, ORIGINS, ProvenAppend, ProvenQuery,
-    ProvenRule, RecalledEvent, RowQueries, RowRefused, RunShape, SchemaRefusal, Store, origin_rank,
+    ProvenRule, RecalledEvent, RowIdentity, RowQueries, RowRefused, RunShape, SchemaRefusal, Store,
+    origin_rank,
 };
 
 mod laid;
@@ -463,7 +464,11 @@ impl Store for Sqlite {
             (None, _) => RowQueries::Undeclared,
             (_, Ok(rows)) => RowQueries::Proved(
                 rows.iter()
-                    .map(|(query, sha256)| (query.name.clone(), sha256.clone()))
+                    .map(|(query, sha256)| RowIdentity {
+                        name: query.name.clone(),
+                        sha256: sha256.clone(),
+                        frame_sha256: query.frame.as_deref().map(laid::sha256_hex),
+                    })
                     .collect(),
             ),
             (_, Err(row)) => RowQueries::Refused(row.clone()),
