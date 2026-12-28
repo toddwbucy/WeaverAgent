@@ -22,11 +22,17 @@ fn fullness_is_kept_per_context_and_null_names_the_declared_one() {
     assert_eq!(contexts.fullness(Some(1.0)), Some((40, 512)));
     assert_eq!(contexts.fullness(Some(0.5)), None);
 
-    contexts.opened(0.5);
+    contexts.opened(0.5, 9);
     assert_eq!(contexts.fullness(Some(0.5)), None);
     contexts.generated(Some(0.5), (20, 512));
     assert_eq!(contexts.fullness(Some(0.5)), Some((20, 512)));
     assert_eq!(contexts.fullness(None), Some((40, 512)));
+    assert_eq!(
+        contexts.prefix(Some(0.5)),
+        9,
+        "a generation keeps the prefix"
+    );
+    assert_eq!(contexts.prefix(Some(0.25)), 0, "no context at the scale");
     assert_eq!(contexts.others(), vec![0.5]);
 }
 
@@ -106,6 +112,7 @@ fn the_declared_scale_is_the_open_answers_and_the_loads_context_names_it() {
     })));
     adapted.generated(Some(0.5), (11, 99));
     assert_eq!(adapted.fullness(None), Some((11, 99)));
+    assert_eq!(adapted.prefix(None), 1, "the Open answer's prefix");
     let context = adapted.load_context();
     assert_eq!(context.scale, Some(0.5));
     assert_eq!(

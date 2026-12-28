@@ -322,6 +322,9 @@ impl Seat for Recording {
     fn fullness(&self, _scale: Option<f32>) -> Option<(u64, u64)> {
         None
     }
+    fn prefix(&self, _scale: Option<f32>) -> u64 {
+        0
+    }
     fn flush(&mut self, _keep: u64, _scale: Option<f32>) -> Option<(u64, u64)> {
         None
     }

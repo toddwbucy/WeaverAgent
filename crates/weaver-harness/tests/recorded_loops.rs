@@ -252,6 +252,13 @@ impl Seat for Recording {
         self.ask(json!("fullness"));
         pair(&self.inputs["fullness"])
     }
+    /// The case's own, or where its flush ends, which is the prefix.
+    fn prefix(&self, _scale: Option<f32>) -> u64 {
+        self.inputs["prefix"]
+            .as_u64()
+            .or(pair(&self.inputs["flush"]).map(|(_, after)| after))
+            .unwrap_or(0)
+    }
     fn flush(&mut self, keep: u64, scale: Option<f32>) -> Option<(u64, u64)> {
         assert_eq!(scale, None, "the declared scale");
         self.ask(json!({ "flush": keep }));
@@ -557,9 +564,18 @@ fn the_context_keeping_loop_asks_and_sends_what_compose_recorded() {
         CONTEXT_CASES,
         "the fixture holds every kept case"
     );
-    let (ran, ended_by_end) = run_cases(CONTEXT_KEEPING, cases);
+    // The one departure from compose: a later turn with no decode answered yet reads the
+    // conversation back, which `the_context_keeping_loop_reads_back_into_an_empty_context`
+    // holds.
+    let (departed, cases): (Vec<Value>, Vec<Value>) = cases
+        .iter()
+        .cloned()
+        .partition(|case| case["name"] == "a later turn, no fullness");
+    assert_eq!(departed.len(), 1);
+    let (ran, ended_by_end) = run_cases(CONTEXT_KEEPING, &cases);
     assert_eq!(
-        ended_by_end, CONTEXT_CASES,
+        ended_by_end,
+        CONTEXT_CASES - 1,
         "every case ends with its decode"
     );
     for (index, (case, (asked, answer))) in cases.iter().zip(ran).enumerate() {
@@ -570,6 +586,43 @@ fn the_context_keeping_loop_asks_and_sends_what_compose_recorded() {
             "{name}: the library loop asked otherwise"
         );
         assert_eq!(answer, text(&case["answer"]), "{name}");
+    }
+}
+
+/// **A later turn whose context holds nothing past the prompt reads the conversation
+/// back** with no flush: a stop ended an earlier turn between its flush and its decode, or
+/// before any decode was answered. One token past the prompt asks for no recall.
+/// Perturbations, each in the library loop: the `null` left out of the condition; the
+/// `prefix` compared left out; a flush asked first. Each fails here.
+#[test]
+fn the_context_keeping_loop_reads_back_into_an_empty_context() {
+    let recall = json!([{"kind": "message.user", "run": "now", "turn": "t-1", "sequence": "1",
+        "pairs": [["content", "[{\"type\": \"text\", \"text\": \"my dog is Rex\"}]"]]}]);
+    let case = |name: &str, seated: bool, fullness: Value, prefix: u64| {
+        json!({"name": name, "inputs": {"text": "hello", "seated": seated, "first_turn": false,
+            "fullness": fullness, "prefix": prefix, "recall": recall}})
+    };
+    let cases = [
+        case("a stop after the flush", true, json!([600, 1000]), 600),
+        case("the same, nothing seated", false, json!([0, 1000]), 0),
+        case("no decode answered yet", true, json!(null), 600),
+        case("one token past the prompt", true, json!([601, 1000]), 600),
+    ];
+    let (ran, _) = run_cases(CONTEXT_KEEPING, &cases);
+    for (index, (case, (asked, _))) in cases.iter().zip(ran).enumerate() {
+        let name = text(&case["name"]);
+        let asked = asked.as_array().expect("the asks").clone();
+        let read_back = asked.contains(&json!({"recall": 4}));
+        assert_eq!(read_back, index < 3, "{name}: {asked:?}");
+        assert!(!asked.contains(&json!({"flush": 0})), "{name}: {asked:?}");
+        let sent = asked
+            .iter()
+            .find_map(|ask| ask.get("decode"))
+            .expect("the decode")
+            .to_string();
+        assert_eq!(sent.contains("user: my dog is Rex"), index < 3, "{name}");
+        let prompted = sent.contains("You are a careful assistant.");
+        assert_eq!(prompted, index == 1, "{name}: {sent}");
     }
 }
 
@@ -1078,7 +1131,8 @@ fn the_remember_loop_bounds_a_search_by_its_when() {
 /// room not held at zero; `and room` dropped; `RECALL_TURNS` 40 to 8; the run test dropped;
 /// the `MARK` test dropped; `break` to `continue`; `if not lines` dropped; `// 4 * 3` to
 /// `* 3 // 4`; `"ignore"` to `"replace"`; the lines left newest first; `except` narrowed
-/// to `RecursionError`. Each fails here.
+/// to `RecursionError`; the unknown size's `LAST` to `CLEARED`, its `""` to `LOST`, or its
+/// empty block sent. Each fails here.
 #[test]
 fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
     let system = |user: Value| json!([["system", [""]], ["user", user]]);
@@ -1124,6 +1178,42 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
                 if seated { user(delta) } else { system(delta) },
             )
         };
+    // A later turn whose context holds nothing past the prompt: read back, with no flush.
+    let empty =
+        |name: &str, seated: bool, fullness: Value, prefix: u64, recall: Value, block: &str| {
+            let delta = json!([block, "hello"]);
+            decodes(
+                name,
+                json!({"text": "hello", "seated": seated, "first_turn": false,
+                   "fullness": fullness, "prefix": prefix, "recall": recall}),
+                vec![
+                    json!("seated"),
+                    json!("first_turn"),
+                    json!("fullness"),
+                    json!({"recall": 40}),
+                ],
+                if seated { user(delta) } else { system(delta) },
+            )
+        };
+    // The same block where nothing was cleared: it does not say that anything was.
+    let uncleared =
+        |block: &str| block.replace("The working context was cleared to make room. ", "");
+    // A later turn of an unknown size with nothing to read back: no block at all.
+    let silent = |name: &str, seated: bool, recall: Value| {
+        let delta = json!(["hello"]);
+        decodes(
+            name,
+            json!({"text": "hello", "seated": seated, "first_turn": false,
+                   "fullness": null, "recall": recall}),
+            vec![
+                json!("seated"),
+                json!("first_turn"),
+                json!("fullness"),
+                json!({"recall": 40}),
+            ],
+            if seated { user(delta) } else { system(delta) },
+        )
+    };
     let event = |kind: &str, run: &str, content: &str| {
         json!({"kind": kind, "run": run, "turn": "t-1", "sequence": "1",
                "pairs": [["content", content]]})
@@ -1238,7 +1328,96 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
         ),
         opening("a first turn, seated", true, user(json!(["hello"]))),
         kept("a later turn with room", "hello", json!([100, 1000])),
-        kept("fullness unknown", "hello", json!(null)),
+        kept("one token past the prompt", "hello", json!([1, 1000])),
+        empty(
+            "a stop after the flush, a prompt seated",
+            true,
+            json!([600, 1000]),
+            600,
+            conversation.clone(),
+            &read_back,
+        ),
+        empty(
+            "a stop after the flush, nothing seated",
+            false,
+            json!([0, 1000]),
+            0,
+            conversation.clone(),
+            &read_back,
+        ),
+        // The prompt alone is past three quarters: a flush would free nothing.
+        empty(
+            "an empty context under a long prompt",
+            true,
+            json!([800, 1000]),
+            800,
+            json!([asked(&[&"e".repeat(900)])]),
+            // 1000 less 800 less the line's 2: a quarter of 198 tokens is 49, or 147 bytes.
+            &cleared(&format!("user: {}", "e".repeat(147 - 6))),
+        ),
+        empty(
+            "an empty context, the record unreachable",
+            true,
+            json!([600, 1000]),
+            600,
+            json!(null),
+            lost,
+        ),
+        empty(
+            "no decode answered yet",
+            false,
+            json!(null),
+            0,
+            conversation.clone(),
+            &uncleared(&read_back),
+        ),
+        empty(
+            "no decode answered yet, a message past the bound",
+            true,
+            json!(null),
+            600,
+            json!([asked(&[&"d".repeat(20000)])]),
+            &uncleared(&cleared(&format!("user: {}", "d".repeat(1500 - 6)))),
+        ),
+        // 799 bytes, the newline and 700 bytes are the bound of 1500, and one more is past it.
+        empty(
+            "no decode answered yet, two lines and their newline at the bound",
+            true,
+            json!(null),
+            600,
+            json!([
+                asked(&[&"d".repeat(799 - 6)]),
+                replied(&[&"e".repeat(700 - 11)])
+            ]),
+            &uncleared(&cleared(&format!(
+                "user: {}\nassistant: {}",
+                "d".repeat(799 - 6),
+                "e".repeat(700 - 11)
+            ))),
+        ),
+        empty(
+            "no decode answered yet, the newline past the bound",
+            true,
+            json!(null),
+            600,
+            json!([
+                asked(&[&"d".repeat(800 - 6)]),
+                replied(&[&"e".repeat(700 - 11)])
+            ]),
+            &uncleared(&cleared(&format!("assistant: {}", "e".repeat(700 - 11)))),
+        ),
+        silent("no decode answered yet, and nothing said", false, json!([])),
+        silent(
+            "no decode answered yet, a search that found nothing before it",
+            true,
+            json!([{"kind": "turn.closed", "run": "now", "turn": "t-1", "sequence": "3",
+                    "pairs": []}]),
+        ),
+        silent(
+            "no decode answered yet, the record unreachable",
+            true,
+            json!(null),
+        ),
         // Nine bytes need four tokens.
         kept("exactly three quarters", "abcdefghi", json!([746, 1000])),
         flushed(

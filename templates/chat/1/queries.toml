@@ -11,6 +11,8 @@
 # adds, and a curly apostrophe counts as the straight one.
 # A turn whose message is the command is left out whole, its reply too: the reply was
 # made from the record, so it must never stand before what a person said.
+# A turn that holds no `loop.ask` is left out: the harness ran it with no loop, which is
+# how it asks for the summary at an unload, so no person said its message.
 # `frame` is the sentence the loop puts before the rows, spoken to the model as the agent.
 # The loop puts its mark, `[From the record]`, on a line above it.
 [[query]]
@@ -37,6 +39,8 @@ said AS (
   WHERE e.kind IN ('message.user', 'message.assistant') AND p.block = 'text'
     AND e.run >= :since AND e.run < :until
     AND p.text NOT LIKE '[From the record]%'
+    AND EXISTS (SELECT 1 FROM event a
+                WHERE a.run = e.run AND a.turn = e.turn AND a.kind = 'loop.ask')
   GROUP BY e.run, e.turn
   HAVING NOT max(e.kind = 'message.user'
                  AND (p.text LIKE '/remember %' OR p.text LIKE 'examine your memory for %'))),

@@ -22,9 +22,15 @@ use weaver_types::{normalized_scale, scale_key};
 /// one context.
 type Key = Option<u32>;
 
-/// A context as the harness holds it: its scale, and the fullness pair its
-/// last answer carried, `None` before its first generation.
-type Held = (Option<f32>, Option<(u64, u64)>);
+/// A context as the harness holds it: its scale, the fullness pair its last
+/// answer carried, `None` before its first generation, and the tokens of its
+/// identity prefix, which no cut goes below.
+#[derive(Debug)]
+struct Held {
+    scale: Option<f32>,
+    pair: Option<(u64, u64)>,
+    prefix: u64,
+}
 
 /// The session's contexts, the load's included, each with its fullness pair.
 #[derive(Debug, Default)]
@@ -48,7 +54,12 @@ impl Contexts {
     ) -> Contexts {
         let declared = declared.map(normalized_scale);
         let mut open = BTreeMap::new();
-        open.insert(declared.map(scale_key), (declared, None));
+        let held = Held {
+            scale: declared,
+            pair: None,
+            prefix: 0,
+        };
+        open.insert(declared.map(scale_key), held);
         Contexts {
             declared,
             adapter,
@@ -73,9 +84,18 @@ impl Contexts {
                     },
                 ))
             });
-        match adapter {
+        let mut contexts = match adapter {
             Some((scale, adapter)) => Contexts::load(Some(scale), Some(adapter)),
             None => Contexts::load(None, None),
+        };
+        contexts.set_prefix(opened.prefix_tokens);
+        contexts
+    }
+
+    /// The tokens of the load's identity prefix, once the Open answer told them.
+    pub(crate) fn set_prefix(&mut self, prefix: u64) {
+        for held in self.open.values_mut() {
+            held.prefix = prefix;
         }
     }
 
@@ -118,28 +138,50 @@ impl Contexts {
     pub(crate) fn fullness(&self, scale: Option<f32>) -> Option<(u64, u64)> {
         self.open
             .get(&self.asked(scale)?)
-            .and_then(|(_, pair)| *pair)
+            .and_then(|held| held.pair)
     }
 
-    /// A context the SPU reported opening at `scale`, before any generation.
-    pub(crate) fn opened(&mut self, scale: f32) {
+    /// **The tokens of the identity prefix of the context at an ask's scale**,
+    /// as the SPU's Open or its `ScaleOpened` told them, 0 for a scale with no
+    /// context. A context whose resident count is this holds nothing of the
+    /// conversation.
+    pub(crate) fn prefix(&self, scale: Option<f32>) -> u64 {
+        self.asked(scale)
+            .and_then(|key| self.open.get(&key))
+            .map_or(0, |held| held.prefix)
+    }
+
+    /// A context the SPU reported opening at `scale` over a prefix of `prefix`
+    /// tokens, before any generation.
+    pub(crate) fn opened(&mut self, scale: f32, prefix: u64) {
         let scale = normalized_scale(scale);
-        self.open
-            .entry(Some(scale_key(scale)))
-            .or_insert((Some(scale), None));
+        self.open.entry(Some(scale_key(scale))).or_insert(Held {
+            scale: Some(scale),
+            pair: None,
+            prefix,
+        });
     }
 
     /// A generation answered at `scale` with its context's counts.
     pub(crate) fn generated(&mut self, scale: Option<f32>, pair: (u64, u64)) {
         let scale = scale.map(normalized_scale);
-        self.open.insert(Self::answered(scale), (scale, Some(pair)));
+        self.open
+            .entry(Self::answered(scale))
+            .or_insert(Held {
+                scale,
+                pair: None,
+                prefix: 0,
+            })
+            .pair = Some(pair);
     }
 
     /// A cut confirmed at `scale`: the context's resident count follows it,
     /// its capacity standing. A context before its first generation has no
     /// pair to move.
     pub(crate) fn cut(&mut self, scale: Option<f32>, resident_after: u64) {
-        if let Some((_, Some((resident, _)))) = self.open.get_mut(&Self::answered(scale)) {
+        if let Some(held) = self.open.get_mut(&Self::answered(scale))
+            && let Some((resident, _)) = &mut held.pair
+        {
             *resident = resident_after;
         }
     }
@@ -160,7 +202,7 @@ impl Contexts {
         self.open
             .iter()
             .filter(|(key, _)| **key != load)
-            .filter_map(|(_, (scale, _))| *scale)
+            .filter_map(|(_, held)| held.scale)
             .collect()
     }
 }

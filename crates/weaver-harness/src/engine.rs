@@ -897,6 +897,14 @@ impl<'a> Ports<'a> {
         self.contexts.fullness(scale)
     }
 
+    /// The tokens of the identity prefix of the context at `scale`, which the
+    /// fullness ask answers beside the pair (`weaver-harness-loop-contract`
+    /// section 2.2, row 3): a resident count equal to it is a context that
+    /// holds nothing of the conversation.
+    pub fn prefix(&self, scale: Option<f32>) -> u64 {
+        self.contexts.prefix(scale)
+    }
+
     /// The flush, per `weaver-harness-Spec` section 6's context ports: drives
     /// the decode seam's standing flush exchange, valid between generations, and on
     /// confirmation authors the record's `flush` event from the counts the
@@ -991,7 +999,8 @@ impl<'a> Ports<'a> {
         turn: Option<&TurnKey>,
         opened: &weaver_types::ContextOpened,
     ) -> Result<(), TurnError> {
-        self.contexts.opened(opened.scale);
+        self.contexts
+            .opened(opened.scale, opened.prefix.len() as u64);
         let payload = crate::contexts::opened_context(self.contexts, opened)
             .map_err(|_| TurnError::ChannelLost)?;
         self.author
@@ -2002,10 +2011,6 @@ impl<'a> Ports<'a> {
             // No decode answers a broken loop, which is the relay's to find.
             Err(TurnError::ChannelLost | TurnError::LoopBroken { .. }) => Some(Halt::Lost),
         };
-        if let Ok(Ran { generation, .. }) = &ran {
-            self.contexts
-                .generated(generation.scale, (generation.resident, generation.capacity));
-        }
         let pass = self
             .pass
             .as_mut()
@@ -3194,6 +3199,13 @@ impl<'a> Ports<'a> {
                 wake => self.handle_turn_control(wake, turn, stop, None)?,
             }
         };
+
+        // **The pair follows every generation**, a tool round's included, and
+        // before its events are authored, as a flush's does: a later round
+        // refused or an event the record does not take leaves these tokens
+        // resident all the same.
+        self.contexts
+            .generated(generation.scale, (generation.resident, generation.capacity));
 
         // The three model events author across the boundary at engine grain,
         // `SpuDecoder` rather than `Spu`, per issue #103's ruling: the organ

@@ -74,14 +74,24 @@ resident tokens and the new message's estimate pass three quarters of capacity, 
 loop flushes to the identity prefix. It then recalls the last 40 turns and puts back
 what was said in this run in a `[From the record]` block, the newest kept first. That
 block and what a search found get at most a quarter each of what the prompt and the
-person's line leave, so the rest stands free for the reply. With no flush, what a search
-found is cut to a quarter of the context, the best rows kept. A token is taken as 3
+person's line leave, so the rest stands free for the reply. Where nothing is read
+back, what a search found is cut to a quarter of the context, the best rows kept. A token is taken as 3
 bytes. A conversation's first turn does not know the context's
 size, so there the found exchanges stand whole, about 12,000 characters at most.
 Where nothing can be read back, the block says so. Where the flush answers `null`, the
 loop goes on with no change.
 
-**3.03. A load starts a new conversation.** Turns of an earlier run are not put back.
+**3.03. An empty context in a later turn** is read back into the same way, with no
+flush. A stop can end a turn after the flush and before the decode, and a stop or a
+refusal can end one before the first decode is answered. The loop sees it in `fullness`:
+`resident` equals `prefix`, or the answer is `null`. After a `null` the context's size is
+not known: 1,500 bytes at most are read back, since the message may have been refused for
+its size, and the found exchanges stand whole as on a first turn. Nothing was cleared
+there, so the block does not say that anything was. Where nothing was said yet, or
+`recall` answers nothing, there is no block. A first message whose search found nothing
+leaves the next turn so.
+
+**3.04. A load starts a new conversation.** Turns of an earlier run are not put back.
 They are reached by a search.
 
 ## 4. The schema
@@ -101,6 +111,10 @@ more tables and three more queries. A schema is laid once and is never replaced
 
 The loop asks `search_said` alone. Its `caller` parameter changes no row: it records
 who asked.
+
+`search_said` leaves out a turn that holds no `loop.ask`. The harness runs one such turn,
+the request for a summary at an unload (`weaver-harness-Spec` section 6). No person said
+it, and the loop did not run it.
 
 **4.03. Two empty tables.** `notes` is for what the agent chooses to keep, in its own
 words. `ste_pairs` is for a text beside its STE form. Their appends, `add_note` and

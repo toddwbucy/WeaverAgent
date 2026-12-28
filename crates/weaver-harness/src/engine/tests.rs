@@ -8556,7 +8556,19 @@ fn scaled<R>(
 
 /// [`scaled`] over a given record and its author.
 fn scaled_on<R>(
+    record: (crate::record::Record, Author),
+    answers: Vec<serde_json::Value>,
+    contexts: crate::contexts::Contexts,
+    context: weaver_types::TurnContext,
+    body: impl FnOnce(&mut Ports<'_>) -> R,
+) -> Scaled<R> {
+    scaled_gated(record, None, answers, contexts, context, body)
+}
+
+/// [`scaled_on`] with a gate, or none.
+fn scaled_gated<R>(
     (mut recorder, author): (crate::record::Record, Author),
+    gate: Option<GatePort<'_>>,
     answers: Vec<serde_json::Value>,
     mut contexts: crate::contexts::Contexts,
     context: weaver_types::TurnContext,
@@ -8596,7 +8608,7 @@ fn scaled_on<R>(
             None,
             &listener,
             None,
-            None,
+            gate,
             None,
             None,
             &mut contexts,
@@ -8898,6 +8910,81 @@ fn a_new_context_is_recorded_before_the_refusal_that_follows_it() {
     assert_eq!(ran.of("refusal")[0]["payload"]["asked"]["scale"], 0.5);
     assert_eq!(ran.contexts.others(), vec![0.5]);
     assert_eq!(ran.contexts.fullness(Some(0.5)), None);
+    assert_eq!(ran.contexts.prefix(Some(0.5)), 3, "the opening's own");
+}
+
+/// **A tool round refused leaves the counts of the round before it**
+/// (`weaver-harness-Spec` section 6, each pair the context's last answer): the
+/// SPU refuses an overflow and keeps what is resident, so a loop that read the
+/// older pair would take a full context for an empty one. The seat answers the
+/// prefix beside the pair.
+///
+/// Perturbations: move the pair in `decode`, on a completed decode alone, and
+/// the pair still reads 10; answer 0 from the seat's `prefix`, and it fails.
+#[test]
+fn a_refused_tool_round_leaves_the_pair_of_the_round_before() {
+    let mut contexts = crate::contexts::Contexts::load(None, None);
+    contexts.generated(None, (40, 8191));
+    contexts.cut(None, 10);
+    contexts.set_prefix(10);
+    let (gate, _far) = crate::channel::OrganChannel::pair().expect("gate pair");
+    let (mut ordinal, mut held) = (0, std::collections::VecDeque::new());
+    let ran = scaled_gated(
+        loaded_recorder(),
+        Some(GatePort {
+            channel: &gate,
+            ordinal: &mut ordinal,
+            held: &mut held,
+            tools: None,
+            runner: None,
+            contained: None,
+            granted: crate::tools::GrantedTools::of(true, None),
+            now: &std::time::Instant::now,
+        }),
+        vec![
+            at_scale(
+                Generation {
+                    // Not elected: the harness answers it, and nothing crosses.
+                    content: vec![ContentBlock::ToolCall(weaver_traits::ToolCall {
+                        name: "absent".into(),
+                        arguments: "{}".into(),
+                    })],
+                    ..pass_generation("calls", Finish::Completed, 7000)
+                },
+                None,
+            ),
+            wire(&weaver_types::TokenRefusal::Overflow {
+                resident: 7000,
+                requested: 1200,
+                capacity: 8191,
+            }),
+        ],
+        contexts,
+        weaver_types::TurnContext::Continuous,
+        |ports| {
+            let before = (
+                crate::Seat::fullness(ports, None),
+                crate::Seat::prefix(ports, None),
+            );
+            ports.open_pass("r").unwrap();
+            let decoded = ports.decode(user("x"), None, None, None);
+            let _ = ports.close_pass(PassEnd::Ended);
+            (before, decoded)
+        },
+    );
+    assert_eq!(ran.answer.0, (Some((10, 8191)), 10));
+    assert!(
+        matches!(
+            ran.answer.1,
+            Decoded::Halted {
+                halted: Halt::Refused,
+                ..
+            }
+        ),
+        "{:?}",
+        ran.answer.1
+    );
+    assert_eq!(ran.contexts.fullness(None), Some((7000, 8191)));
 }
 
 /// **SCL-3: a cut that fails on another context closes it, and the

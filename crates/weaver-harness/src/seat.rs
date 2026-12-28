@@ -27,6 +27,8 @@ pub trait Seat {
     /// The fullness read of the context at `scale`, `None` naming the
     /// declared scale's (SCL-3).
     fn fullness(&self, scale: Option<f32>) -> Option<(u64, u64)>;
+    /// The tokens of that context's identity prefix, answered beside the pair.
+    fn prefix(&self, scale: Option<f32>) -> u64;
     /// The flush of the context at `scale`, `None` naming the declared
     /// scale's (SCL-3).
     fn flush(&mut self, keep: u64, scale: Option<f32>) -> Option<(u64, u64)>;
@@ -111,6 +113,9 @@ impl Seat for Ports<'_> {
     }
     fn fullness(&self, scale: Option<f32>) -> Option<(u64, u64)> {
         Ports::fullness(self, scale)
+    }
+    fn prefix(&self, scale: Option<f32>) -> u64 {
+        Ports::prefix(self, scale)
     }
     fn flush(&mut self, keep: u64, scale: Option<f32>) -> Option<(u64, u64)> {
         Ports::flush(self, keep, scale)
