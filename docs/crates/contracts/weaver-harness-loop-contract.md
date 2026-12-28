@@ -729,7 +729,7 @@ counts the asks of the open pass, and the 65th is a break.
 | `Idle` | between passes, no turn open |
 | `Open(N, a, d)` | pass N is open, its turn's bracket open, it has asked `a` times and decoded `d` times, and nothing has halted it |
 | `Halted(N, a, d, r)` | pass N is open and halted for the reason `r` of 2.2: no generation runs in it again, and its close is `r`'s |
-| `Broken` | the seam broke, terminal for this copy of the loop: the harness kills and reaps it and, but under a held leave, starts a fresh copy, whose relay begins `Unannounced` (invariant 10) |
+| `Broken` | the seam broke, terminal for this copy of the loop: the harness kills and reaps it and, except under a held leave, starts a fresh copy, whose relay begins `Unannounced` (invariant 10) |
 
 **The `hello` is read when the relay is made, before any pass.** Making the relay reads
 the `hello` under its own bound of section 5, and gives either a relay that is `Idle` or
