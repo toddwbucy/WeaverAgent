@@ -915,8 +915,9 @@ fn query_row(name: &str) -> TableRow {
 }
 
 /// **A row of `queries` is judged by its columns** (VB-QUERIES): each change
-/// refuses naming the row and the column, or the check. Perturbation: drop
-/// any one judgment and its line here passes the row.
+/// refuses naming the row and the column, or the check, and a `frame` within
+/// its bound, `null` or absent passes. Perturbation: drop any one judgment and
+/// its line here passes the row.
 #[test]
 fn the_queries_rows_checks() {
     const T: &str = "queries";
@@ -955,6 +956,14 @@ fn the_queries_rows_checks() {
         ("sql", json!("SELECT 1\u{0}")),
         ("sql", json!("x".repeat(crate::SCHEMA_SQL_BOUND + 1))),
         ("translate_returns", json!(0)),
+        ("frame", json!("")),
+        ("frame", json!(["Here is what you remember."])),
+        ("frame", json!("a bell \u{7}")),
+        ("frame", json!("x".repeat(crate::QUERY_FRAME_BOUND + 1))),
+        (
+            "frame",
+            json!("\n".repeat(crate::QUERY_FRAME_BOUND / 2 + 1)),
+        ),
     ] {
         assert_eq!(
             with(&|row| {
@@ -990,6 +999,16 @@ fn the_queries_rows_checks() {
             at(T, 1, TablesCheck::QueryNameTaken),
             "{taken} is the schema's"
         );
+    }
+    for frame in [
+        json!(null),
+        json!("Here is what you remember about this:\n"),
+        json!("\n".repeat(crate::QUERY_FRAME_BOUND / 2)),
+    ] {
+        let mut row = query_row("framed");
+        row.insert("frame".into(), frame.clone());
+        let read = row_queries(&schema(), &[row]).expect("the row reads");
+        assert_eq!(read[0].frame.as_deref(), frame.as_str());
     }
     let many = |count: usize| {
         let mut rows = base();

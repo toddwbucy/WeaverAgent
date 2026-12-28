@@ -2852,12 +2852,13 @@ fn a_serving_load_names_its_row_queries_and_refuses_one_that_does_not_prove() {
     let (events, refusal, _) = enter_against_a_member_answering(
         None,
         false,
-        r#"{"answer":{"restored":{"queries":[{"name":"a","sha256":"0f"},{"name":"b","sha256":"1e"}]}}}"#,
+        r#"{"answer":{"restored":{"queries":[{"name":"a","sha256":"0f"},{"name":"b","sha256":"1e","frame_sha256":"2d"}]}}}"#,
     );
     assert!(refusal.is_none(), "{refusal:?}");
     assert_eq!(
         events[0]["payload"]["schema"]["queries"],
-        serde_json::json!([{"name": "a", "sha256": "0f"}, {"name": "b", "sha256": "1e"}])
+        serde_json::json!([{"name": "a", "sha256": "0f"},
+            {"name": "b", "sha256": "1e", "frame_sha256": "2d"}])
     );
     let (events, refusal, _) = enter_against_a_member_answering(
         None,

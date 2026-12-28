@@ -1677,17 +1677,19 @@ that differs:
 **`queries` stands beside the nine with one shape too**, on the operator's approval of
 2026-12-28 (`state-management-spec-15` VB-QUERIES): the key `name`, then `purpose` text,
 `words` json, `statement` text, `parameters` json, `most_rows` integer, `sql` text,
-`translate_returns` boolean, `approved_by` text and `approved_at` text, every one
-required. The parse holds it to that shape as it holds the nine, so a file that declares
-a `queries` of another shape refuses `BadValue`. The name is so taken from this version
-on: a schema laid before it with a table of its own called `queries` no longer reads, and
-its agent is made again under another table name. It is declared or not whatever else is,
-and it counts neither among the eight nor for `routes`. `FIXED_TABLES` lists it last,
-the order every list of these tables keeps.
+`translate_returns` boolean, `frame` text, `approved_by` text and `approved_at` text,
+every one required but `frame`. The parse holds it to that shape as it holds the nine,
+so a file that declares a `queries` of another shape refuses `BadValue`. The name is so
+taken from this version on: a schema laid before it with a table of its own called
+`queries` no longer reads, and its agent is made again under another table name. It is
+declared or not whatever else is, and it counts neither among the eight nor for
+`routes`. `FIXED_TABLES` lists it last, the order every list of these tables keeps.
 
 `check_tables` judges its rows after the `tools` rows and before the behaviour rows,
-which may name one. `row_queries` is that judgment alone, and answers the rows read as
-named queries, so the member judges them by the same rule before it proves them. The
+which may name one. A `frame` is a `Spelling` refusal where it is empty, passes
+`QUERY_FRAME_BOUND`, 1024 bytes of `prompt_escaped_length`, or holds a character
+`prompt_admits` refuses. `row_queries` is that judgment alone, and answers the rows read
+as named queries, so the member judges them by the same rule before it proves them. The
 floor's checks are `spelling` for a column's value, `duplicate_key`, `approval`,
 `query_name_taken` for a name the schema gives a query, and `queries_bound` for the 65th
 row (`QUERIES_BOUND`, 64). Whether a row's text proves is the member's, since the floor
@@ -2730,8 +2732,9 @@ renamed).
     since a changed schema is a new agent and no verb replaces a laid schema.
   - `routes`: a schema that declares no `routes` under a frame that asks for them
     (`weaver-admin-Spec` section 4), version 9's.
-- **`TablesRefused`** refuses an install's rows of the nine tables, or of a table a
-  named append names, nothing written (`weaver-admin-Spec` section 4). Its line is flat,
+- **`TablesRefused`** refuses an install's rows of the nine tables or `queries`, or of a
+  table a named append names, nothing written (`weaver-admin-Spec` section 4). Its line
+  is flat,
   `cause` a unit name and every other member a sibling present only where it applies,
   as in
   `{"kind":"tables_refused","cause":"check","table":"routes","row":2,"check":"spelling","column":"caller_kind"}`.
@@ -2742,8 +2745,8 @@ renamed).
   `digest` and `encoding` as `LoopRefused` names them, `frame` also naming an object
   that is not exactly `entries` holding an array, and `entries`, an entry outside the
   write's grammar or the rules for a table's rows and parts, a declared table of the
-  nine missing, or a key that names none of them, with `table` naming the table where
-  the entry is one of the nine's and absent otherwise.
+  nine or `queries` missing, or a key that names none of them, with `table` naming the
+  table where the entry is one of the nine's or `queries`, and absent otherwise.
 - **`TablesInstalled`** answers `install-tables`: the frame's `sha256` and byte count,
   and the save point its tables-form `Seeding` run published, which the next load
   seats.

@@ -284,11 +284,25 @@ fn the_save_point_asks_cross_and_parse() {
     // **`queries` stands beside what was restored**, and never makes an
     // answer of a body that is none. Perturbation: read the body before
     // `queries` is taken out, and the empty answer is missed.
-    let named = RowQueries::Proved(vec![("a".into(), "0f".into())]);
+    let named = |frame_sha256: Option<&str>| {
+        RowQueries::Proved(vec![weaver_trace::QueryIdentity {
+            name: "a".into(),
+            sha256: "0f".into(),
+            frame_sha256: frame_sha256.map(str::to_string),
+        }])
+    };
     for (answer, expected) in [
         (
             r#"{"answer":{"restored":{"queries":[{"name":"a","sha256":"0f"}]}}}"#,
-            Some((RestoredAnswer::Empty, Some(named))),
+            Some((RestoredAnswer::Empty, Some(named(None)))),
+        ),
+        (
+            r#"{"answer":{"restored":{"queries":[{"name":"a","sha256":"0f","frame_sha256":"1e"}]}}}"#,
+            Some((RestoredAnswer::Empty, Some(named(Some("1e"))))),
+        ),
+        (
+            r#"{"answer":{"restored":{"queries":[{"name":"a","sha256":"0f","frame_sha256":1}]}}}"#,
+            None,
         ),
         (
             r#"{"answer":{"restored":{"queries":{"refused":"a"}}}}"#,
@@ -1117,6 +1131,10 @@ fn the_query_answer_is_one_of_its_three_forms() {
         r#"{"answer":{"query":{"columns":[1],"rows":[],"more":false}}}"#,
         r#"{"answer":{"query":{"rows":[],"columns":[],"more":false}}}"#,
         r#"{"answer":{"query":{"columns":[],"rows":[],"more":false,"x":1}}}"#,
+        r#"{"answer":{"query":{"columns":[],"rows":[],"more":false,"x":"f"}}}"#,
+        r#"{"answer":{"query":{"columns":[],"rows":[],"more":false,"frame":null}}}"#,
+        r#"{"answer":{"query":{"columns":[],"rows":[],"frame":"f","more":false}}}"#,
+        r#"{"answer":{"query":{"columns":[],"rows":[],"more":false,"frame":"f","x":1}}}"#,
         r#"{"answer":{"query":{"columns":[],"rows":[],"more":0}}}"#,
         r#"{"answer":{"query":null}}"#,
         r#"{"answer":{"query":{"columns":[],"rows":[],"more":false}},"x":1}"#,

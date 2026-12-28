@@ -1517,12 +1517,15 @@ pub struct SchemaIdentity {
     pub queries: Option<Vec<QueryIdentity>>,
 }
 
-/// **One query held as a row, as the load event names it**: its name, and the
-/// sha256 hex of its text's bytes.
+/// **One query held as a row, as the load event names it**: its name, the
+/// sha256 hex of its text's bytes, and that of its `frame`, the sentence that
+/// hands its rows to the model, absent where the row holds none.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct QueryIdentity {
     pub name: String,
     pub sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame_sha256: Option<String>,
 }
 
 /// The turn-context election as the load event names it, per

@@ -883,4 +883,21 @@ fn a_loads_schema_without_queries_is_spelled_as_recorded() {
         RECORDED.replace('}', r#","queries":[]}"#),
         "a table with no row is named as empty"
     );
+    let named = |frame_sha256: Option<String>| weaver_trace::QueryIdentity {
+        name: "a".into(),
+        sha256: "0f".into(),
+        frame_sha256,
+    };
+    schema.queries = Some(vec![named(None), named(Some("1e".into()))]);
+    assert_eq!(
+        spelled(&schema),
+        RECORDED.replace(
+            '}',
+            concat!(
+                r#","queries":[{"name":"a","sha256":"0f"},"#,
+                r#"{"name":"a","sha256":"0f","frame_sha256":"1e"}]}"#
+            )
+        ),
+        "a frame's digest stands beside the text's, and only where a row holds one"
+    );
 }

@@ -1039,7 +1039,7 @@ not one of them. Where a rule of section 8 says "the nine", it reads `queries` o
 where this section says so.
 
 - **The schema declares it or does not.** It depends on none of the nine. Where it is
-  declared, its columns are these and no others, all of them required:
+  declared, its columns are these and no others, all of them required but `frame`:
 
 | Column | Type | Holds |
 | --- | --- | --- |
@@ -1051,8 +1051,16 @@ where this section says so.
 | `most_rows` | integer | 1 or more: the most rows an answer holds |
 | `sql` | text | The statement, 1 to 8192 bytes, under the schema's rule for a query's text |
 | `translate_returns` | boolean | As a query of the schema states it (VB-TOOLS) |
+| `frame` | text | Optional: the sentence that hands the query's rows to the model |
 | `approved_by`, `approved_at` | text | The approval, as `tools` holds it |
 
+- **`frame` is the operator's words and the model's reading**, on the operator's approval
+  of 2026-12-28. An example is "Here is what you remember about this." It holds a
+  prompt's characters and no others, and is 1 to 1024 bytes as JSON escapes it, the
+  quotes excluded. The loop gets it with the query's answer and puts it before the rows,
+  so the operator changes the sentence without a new loop. A row without one, absent or
+  `null`, answers as a query of the schema does, and the loop's own sentence stands. The
+  frame says nothing of where a row's text came from: the answer's mark does (VB-ORIGIN).
 - **At most 64 rows**, since the `load` event names each one.
 - **One name stands in one place.** A row whose name the laid schema gives a query is
   refused (`query_name_taken`), so a name never has two meanings.
@@ -1069,8 +1077,9 @@ where this section says so.
   refuses before its `load` event, and an install publishes nothing. No row of the table
   is then asked, and no save point is taken over it. An `install-tables` over a save
   point that holds such a row repairs it, since the run clears the table first.
-- **The `load` event names each row's query and the sha256 of its text**
-  (`weaver-trace-Spec` section 3), so the record says which queries a run could ask. The
+- **The `load` event names each row's query and the sha256 of its text**, and beside
+  them the sha256 of its `frame` where it holds one (`weaver-trace-Spec` section 3), so
+  the record says which queries a run could ask and what words handed them over. The
   install's own trace holds the rows whole.
 - **A schema without the table loads as it did**, its trace the same byte for byte.
 - **A loop asks a row as it asks a query of the schema**, by its name, through the same

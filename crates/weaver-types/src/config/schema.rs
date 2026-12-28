@@ -610,6 +610,7 @@ pub const FIXED_TABLES: &[FixedTable] = &[
             col("most_rows", INTEGER, true),
             col("sql", TEXT, true),
             col("translate_returns", BOOLEAN, true),
+            col("frame", TEXT, false),
             col("approved_by", TEXT, true),
             col("approved_at", TEXT, true),
         ],
@@ -623,6 +624,12 @@ pub const QUERIES_TABLE: &str = "queries";
 /// **At most 64 rows in `queries`**, so the load event that names each one
 /// with its digest stays small.
 pub const QUERIES_BOUND: usize = 64;
+
+/// **The bound on a row's `frame`**, 1024 bytes of its JSON spelling, the
+/// quotes excluded (VB-QUERIES): an answer carries it beside the rows, and any
+/// one row of a table still fits the answer's bound
+/// (`weaver-harness-loop-contract` section 2.2).
+pub const QUERY_FRAME_BOUND: usize = 1024;
 
 /// **The eight vocabulary tables**, which stand together or not at all: every
 /// fixed table but `routes` and `queries`.

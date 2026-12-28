@@ -160,7 +160,7 @@ pub use config::{
 pub use config::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, FIXED_TABLES,
     FixedColumn, FixedTable, LOOPS_LAID, MAX_DECODES, MAX_DECODES_DEFAULT, NamedAppend, NamedQuery,
-    ParameterType, PartSpelling, QUERIES_BOUND, QUERIES_TABLE, QueryParameter,
+    ParameterType, PartSpelling, QUERIES_BOUND, QUERIES_TABLE, QUERY_FRAME_BOUND, QueryParameter,
     RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES, RULE_MATCH_BOUND, RuleCondition, RuleCopy,
     RuleValue, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND,
     SCHEMA_QUERY_BOUND, SCHEMA_RULE_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND,
