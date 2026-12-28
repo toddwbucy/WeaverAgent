@@ -2357,7 +2357,9 @@ the save point and the entries' digest and count.
 - **`lay-schema` refuses a schema whose named query reads a `hidden` table** or its
   search index (`weaver-types-Spec` section 2.1), `SchemaRefused` naming `grammar` with
   `field` `query.<n>`, by the same reading of the statement, and after an `IN` that
-  names a table besides. The member's proof is the final judge here too. A table some
+  names a table besides. A string standing where a table's name is due is refused beside
+  any hidden table, since the reading keeps no string's text. The member's proof is the
+  final judge here too, and the one judge of the rows of `queries`. A table some
   prepared write names is read as an append's is, for the `origin` its readers select
   and for the `operator` its installed rows carry.
 - **`install-state` runs the floor's checks on the rows of the nine tables and of

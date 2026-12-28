@@ -239,6 +239,8 @@ fn a_query_of_a_hidden_table_is_refused_at_the_lay() {
         "WITH s AS (SELECT rule FROM secret) SELECT rule FROM s",
         "SELECT count(*) AS n FROM secret",
         "SELECT rule FROM plain WHERE EXISTS (SELECT 1 FROM secret)",
+        "SELECT p.rule FROM plain p JOIN secret USING (rule)",
+        "SELECT p.rule FROM plain p NATURAL JOIN secret",
         "SELECT rule FROM plain WHERE id IN secret",
         "SELECT rule FROM plain WHERE id NOT IN main.secret",
         "SELECT rule FROM secret_search WHERE secret_search MATCH 'a'",
@@ -250,6 +252,10 @@ fn a_query_of_a_hidden_table_is_refused_at_the_lay() {
         );
         assert_eq!(query_reading_hidden(&locked("read", sql)), None, "{sql}");
     }
+    // A string in a table's place is refused beside any hidden table, since
+    // the reading does not keep what it says.
+    let named = "SELECT p.rule FROM plain p JOIN 'secret' USING (rule)";
+    assert_eq!(query_reading_hidden(&locked("hidden", named)), Some(0));
     let plain = "SELECT rule FROM plain WHERE rule = 'from secret'";
     assert_eq!(query_reading_hidden(&locked("hidden", plain)), None);
 }

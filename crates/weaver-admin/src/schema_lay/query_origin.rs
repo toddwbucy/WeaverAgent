@@ -55,7 +55,7 @@ pub(super) fn query_reading_hidden(schema: &weaver_types::SchemaFile) -> Option<
         let tokens = sql_tokens(&query.sql);
         read_tables(&tokens)
             .iter()
-            .any(|read| hidden.contains(&read.table))
+            .any(|read| read.table == UNREAD || hidden.contains(&read.table))
             || in_names(&tokens).any(|name| hidden.iter().any(|held| held == name))
     })
 }
@@ -192,6 +192,9 @@ const KEYWORDS: &[&str] = &[
     "all",
 ];
 
+/// The token a string literal leaves, its text dropped.
+const UNREAD: &str = "'";
+
 /// One table the statement reads: its name, whether it stands in the first
 /// select's own `FROM` (so a `*` there takes its columns), and the alias it
 /// is read under.
@@ -245,6 +248,17 @@ fn read_tables(tokens: &[String]) -> Vec<Read> {
                 };
                 stack.push(paren);
                 in_from.push(paren == Paren::Tables);
+                index += 1;
+                continue;
+            }
+            // The engine takes a string where a table's name is due, and the
+            // tokens drop a string's text, so it stands as a table unread.
+            if token == UNREAD {
+                reads.push(Read {
+                    table: UNREAD.to_string(),
+                    direct: false,
+                    alias: None,
+                });
                 index += 1;
                 continue;
             }

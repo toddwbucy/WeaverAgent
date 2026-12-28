@@ -686,8 +686,8 @@ this." It is "the place for safety and alignment rules".
 | `approved_at` | text | When, as `YYYY-MM-DDTHH:MM:SSZ` (RFC 3339 in UTC, whole seconds) |
 
 **A table may be `hidden`, and this one is meant to be** (`weaver-types-Spec` section
-2.1, on the operator's ruling of 2026-12-28): no query answers its rows, and the harness
-reads them to run them. So every record and every answer the loop or the model may see
+2.1, on the operator's ruling of 2026-12-28): no query answers its rows, and the harness is
+to read them to run them. So every record and every answer the loop or the model may see
 names a rule by its `id` and never by its conditions.
 
 **When it runs.** Once per turn, when the loop ends the pass (`end` or `refuse`), and

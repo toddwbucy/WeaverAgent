@@ -1425,9 +1425,9 @@ directly either. The word is one of four, any other value refusing `BadValue` na
 - `open`: rows are added, changed, removed and read.
 - `adds`: rows are added and read.
 - `read`: rows are read.
-- `hidden`: no query reads the table or its search index, and nothing writes it. The
-  harness reads it where it applies the operator's rules, and what the harness records
-  of such a row names it by its key and never by its text.
+- `hidden`: no query reads the table or its search index, and nothing writes it. The harness may read
+  it to apply the operator's rules, and then what it records of such a row names it by
+  its key and never by its text.
 
 **A table that states none is `read`**, and `adds` where the same file lays an append or
 a rule for it, so a file laid before the member reads as it did. A prepared write

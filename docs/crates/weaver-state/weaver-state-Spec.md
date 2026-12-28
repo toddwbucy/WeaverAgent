@@ -555,15 +555,26 @@ or not. A refused append refuses the opener whole, like a refused query: the mem
 its name and fault on its standard error and answers `restored` with `append-refused:
 <name>` (section 4), so the load refuses before `load` is authored.
 
-**A table's `access` is held here** (`weaver-types-Spec` section 2.1, on the operator's
-ruling of 2026-12-28), at the proof and again in each run, by the one list of tables a
-query may read. A table marked `hidden` is left out of that list with its search index,
-so a query that names either in any place, a join, a subquery, a later arm, a count of
-its rows or an `IN`, does not prove, whether the schema lays it or a row of `queries`
-holds it. The run's list for the module's own tables leaves a hidden table's out too. An
-append and a rule refuse at open where their table takes no row. **What the lock does
-not cover**: the operator and root, the harness, which reads a hidden table to apply it
-and names its rows by key alone, and a text a person writes into a message, which is
+**The proof judges a query twice**, on the operator's ruling of 2026-12-28 that some
+tables are read by no query. The authorizer is the first judge, and the engine does not
+ask it of every column a statement matches. So the member prepares the statement again
+on a second scratch store, which holds the history tables, the declared tables a query
+may read and their search indexes, and no other table of the store or of the schema. A
+statement that names any other does not prepare there. The member lists the statement's
+program on it (`EXPLAIN`, never run) and refuses a statement that opens any table but
+those, the engine's catalog and an index's shadow tables among them. The tables the
+program opens join those the authorizer named in what the proof records, so the mark
+and the rule on `origin` below judge both.
+
+**A table's `access` is held here** (`weaver-types-Spec` section 2.1, the same ruling),
+by the one list of tables a query may read. A table marked `hidden` is left out of that
+list with its search index, so neither judge passes a query that names either, whether
+the schema lays it or a row of `queries` holds it. Each run prepares the proven text
+under the authorizer with the same list again, and the run's list for the module's own
+tables leaves a hidden table's out too. An append and a rule refuse at open where their
+table takes no row. **What the lock does not cover**: the operator and root; the
+harness, which may read a hidden table by the `tables` ask to apply the operator's
+rules, an act that is not built; and a text a person writes into a message, which is
 history.
 
 **Each prepared write is proved at open, after the named appends**, on the same scratch
@@ -1629,8 +1640,8 @@ the `preload_door` suite beside the room's own unit tests.
   answer in the run that landed them, watched by answering the restored writes; a key in
   other letters, one that begins alike and one of no part's number answer as before.
 - **A table's `access` and the prepared writes** are watched each by itself
-  (`crates/weaver-state/src/engine/sqlite/laid/tests/access.rs`): every way a statement
-  names a table, over a hidden one and over a read one; the hidden table's search index
+  (`crates/weaver-state/src/engine/sqlite/laid/tests/access.rs`): the ways a statement names a table, those the engine raises no read for among them,
+  over a hidden one and over a read one; the hidden table's search index
   and its shadow tables; a run held to the lock after its proof; each write's statement,
   its proof under each of the others' leave, and the one row it reaches.
 - The `query` ask refuses by name, by parameters and by value type, per section 4,

@@ -232,6 +232,7 @@ pub(crate) fn prove_queries(
 ) -> Result<Vec<ProvenQuery>, SchemaRefusal> {
     stand_tables(scratch, schema)?;
     let declared = search::readable(schema);
+    let bare = Bare::stand(schema)?;
     // What the authorizer denied while a statement prepared, cleared before
     // each query: the hook outlives no proof, and only this function reads it.
     let denied: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
@@ -298,7 +299,26 @@ pub(crate) fn prove_queries(
             }
         };
         let mut judged = judge_statement(schema, query, &statement).map_err(refused)?;
-        let reads = read.lock().map(|held| held.clone()).unwrap_or_default();
+        // **The second judge**: the engine asks the authorizer nothing about a
+        // column a `USING` or `NATURAL` join matches, so the statement is
+        // prepared again where no table but the readable ones stands, and the
+        // tables its program opens there are read as the authorizer's are.
+        let opened = bare.opens(&query.sql).map_err(|e| match e {
+            InsertFault::Store(e) => SchemaRefusal::Store {
+                fault: format!("the store failed under query {}: {e}", query.name),
+            },
+            InsertFault::Refused(why) => refused(why),
+        })?;
+        if let Some(closed) = opened
+            .iter()
+            .find(|name| !declared.contains(*name) && !HISTORY_TABLES.contains(&name.as_str()))
+        {
+            return Err(refused(format!(
+                "it opens {closed}, which the proof denies"
+            )));
+        }
+        let mut reads = read.lock().map(|held| held.clone()).unwrap_or_default();
+        reads.extend(opened);
         judged.reads_appended = reads.intersection(&marked).cloned().collect();
         judged.reads_part = reads.contains("part");
         // **A query that reads a table taking appends or rules selects its
@@ -323,6 +343,77 @@ pub(crate) fn prove_queries(
         proven.push(judged);
     }
     Ok(proven)
+}
+
+/// **A store holding the tables a named query may read and no other**
+/// (`weaver-state-Spec` section 3): the history, and the declared tables that
+/// are not hidden, each with its search index. A statement that names any
+/// other table does not prepare on it, whatever its form.
+struct Bare(Connection);
+
+impl Bare {
+    fn stand(schema: &SchemaFile) -> Result<Bare, SchemaRefusal> {
+        let fault = |e: String| SchemaRefusal::Store {
+            fault: format!("the proof's second store does not stand: {e}"),
+        };
+        let connection = super::Sqlite::stand()
+            .map_err(|e| fault(format!("{e:?}")))?
+            .connection;
+        connection
+            .execute_batch("DROP TABLE field; DROP TABLE measurement; DROP TABLE series;")
+            .map_err(|e| fault(e.to_string()))?;
+        let mut readable = schema.clone();
+        readable
+            .table
+            .retain(|table| schema.access(&table.name).reads());
+        stand_tables(&connection, &readable)?;
+        Ok(Bare(connection))
+    }
+
+    /// The tables the statement's program opens, by the root pages its
+    /// `OpenRead` steps name, the engine's own catalog among them. A page of
+    /// another database than the store's is no table's a query may read.
+    fn opens(&self, sql: &str) -> Result<BTreeSet<String>, InsertFault> {
+        let judged = |e: rusqlite::Error| {
+            if store_failed(&e) {
+                InsertFault::Store(e)
+            } else {
+                InsertFault::Refused(format!("it names what no query may read: {e}"))
+            }
+        };
+        // The program is listed and never run, so no parameter needs a value.
+        let list = || -> rusqlite::Result<Vec<(i64, i64)>> {
+            let mut program = self.0.prepare(&format!("EXPLAIN {sql}"))?;
+            let mut steps = program.raw_query();
+            let mut pages = Vec::new();
+            while let Some(step) = steps.next()? {
+                let opcode: String = step.get("opcode")?;
+                if matches!(opcode.as_str(), "OpenRead" | "OpenWrite" | "ReopenIdx") {
+                    pages.push((step.get("p3")?, step.get("p2")?));
+                }
+            }
+            Ok(pages)
+        };
+        let pages = list().map_err(judged)?;
+        pages
+            .into_iter()
+            .map(|(database, page)| {
+                if database != 0 {
+                    return Ok("another database".to_string());
+                }
+                if page == 1 {
+                    return Ok("sqlite_schema".to_string());
+                }
+                self.0
+                    .query_row(
+                        "SELECT tbl_name FROM sqlite_schema WHERE rootpage = ?1",
+                        [page],
+                        |row| row.get(0),
+                    )
+                    .map_err(judged)
+            })
+            .collect()
+    }
 }
 
 /// **The rows of `queries` proved**, per `weaver-state-Spec` section 3

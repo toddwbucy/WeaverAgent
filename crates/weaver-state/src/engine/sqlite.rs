@@ -416,7 +416,8 @@ impl Store for Sqlite {
                 rule_tables = laid::rules::tables_size(&transaction, &self.declared, &self.rules)
                     .map_err(landing_fault)?;
             }
-            if ruled || self.appends.iter().any(|append| append.table == table.name) {
+            let written = self.writes.iter().any(|write| write.table == table.name);
+            if ruled || written || self.appends.iter().any(|append| append.table == table.name) {
                 let tables = std::collections::BTreeSet::from([table.name.clone()]);
                 laid_marks = Some(laid::read_marks(&transaction, &tables).map_err(landing_fault)?);
             }

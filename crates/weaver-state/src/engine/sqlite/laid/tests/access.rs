@@ -34,6 +34,16 @@ column = [
 ]
 
 [[table]]
+name = "twin"
+key = ["place", "name"]
+access = "open"
+column = [
+  { name = "place", type = "text", required = true },
+  { name = "name", type = "text", required = true },
+  { name = "amount", type = "integer", required = false },
+]
+
+[[table]]
 name = "plain"
 key = "id"
 access = "read"
@@ -243,6 +253,9 @@ fn a_writes_proof_admits_its_one_action() {
         for sql in [
             "DELETE FROM plain WHERE id = 1",
             "DELETE FROM plain",
+            "DELETE FROM twin",
+            "UPDATE twin SET amount = 1",
+            "INSERT INTO twin (place) VALUES ('a')",
             "UPDATE secret_notes SET name = 'x' WHERE place = 'a' AND name = 'b'",
             "UPDATE secret_notes SET amount = (SELECT max(id) FROM secret) WHERE place = 'a'",
             "DELETE FROM secret_notes WHERE amount = 1",
@@ -307,6 +320,24 @@ fn a_query_over_a_written_table_selects_its_origin() {
         .find(|q| q.name == "asked")
         .expect("proved");
     assert_eq!(asked.reads_appended, ["secret_notes"]);
+    // By a join the engine raises no read for, too.
+    let joined = "SELECT p.name FROM (SELECT 'a' AS name) p JOIN secret_notes USING (name)";
+    assert!(stands(&laid(&query(joined))).is_err());
+
+    // Its rows mark the answer, as an append's do.
+    let mut store = store;
+    let row = r#"[{"place":"bag","name":"lamp","turn":"t","at":"now","origin":"operator"}]"#;
+    store
+        .land(&install_write("r-1", 1, "secret_notes", row))
+        .expect("lands");
+    let image = store.image().expect("an image");
+    let mut next = stands(&laid(&query("SELECT name, origin FROM secret_notes"))).expect("stands");
+    next.adopt(&image, &Election::default()).expect("adopted");
+    assert_eq!(
+        next.marks.get("secret_notes"),
+        store.marks.get("secret_notes")
+    );
+    assert!(next.marks.contains_key("secret_notes"));
 }
 
 /// **A declared table is read by a query and by no key.** The run that
@@ -363,4 +394,101 @@ fn an_installed_table_is_read_by_no_key_in_a_later_load() {
     third.adopt(&image, &Election::default()).expect("adopted");
     assert_eq!(read(&third, "secret").as_deref(), Some(r#""mine""#));
     assert_eq!(read(&third, "secret.2"), None);
+}
+
+/// **A join by `USING` or `NATURAL` is a way in too**, and one the engine
+/// raises no read for: it never asks the authorizer of a column such a join
+/// matches. Nor does a table named by a string. Perturbation: judge by the
+/// authorizer alone.
+#[test]
+fn a_join_the_engine_raises_no_read_for_does_not_prove() {
+    let mut through = Vec::new();
+    for sql in [
+        "SELECT p.rule FROM (SELECT 'a' AS rule) p JOIN secret USING (rule)",
+        "SELECT p.rule FROM plain p JOIN secret USING (rule)",
+        "SELECT p.rule FROM plain p NATURAL JOIN secret",
+        "SELECT p.rule FROM plain p LEFT JOIN secret USING (rule)",
+        "SELECT p.rule FROM plain p JOIN 'secret' USING (rule)",
+        "SELECT p.key FROM (SELECT 'key' AS key) p JOIN field USING (key)",
+        "SELECT p.name FROM (SELECT 'field' AS name) p JOIN sqlite_schema USING (name)",
+        "SELECT p.id FROM (SELECT 1 AS id) p JOIN library_search_content USING (id)",
+        "SELECT p.id FROM (SELECT 1 AS id) p JOIN library_search_docsize USING (id)",
+    ] {
+        if stands(&laid(&query(sql))).is_ok() {
+            through.push(sql);
+        }
+    }
+    assert!(through.is_empty(), "{through:#?}");
+    let index = "SELECT p.body FROM (SELECT 'a' AS body) p JOIN library_search USING (body)";
+    let hidden = marked(laid(&query(index)), "library", TableAccess::Hidden);
+    assert!(stands(&hidden).is_err(), "a hidden index");
+    for sql in [
+        "SELECT p.rule FROM plain p JOIN plain q USING (rule)",
+        "SELECT p.body FROM (SELECT 'a' AS body) p JOIN library USING (body)",
+    ] {
+        stands(&laid(&query(sql))).map(|_| ()).expect(sql);
+    }
+}
+
+/// The member refuses again an append its table's mark does not
+/// take, as it does a write, whatever the parse let through.
+#[test]
+fn the_member_refuses_an_append_past_its_mark() {
+    let append = r#"
+[[append]]
+name = "note_it"
+table = "secret_notes_2"
+binding = [{ column = "origin", input = "origin" }]
+"#;
+    let table = r#"
+[[table]]
+name = "secret_notes_2"
+key = "id"
+access = "adds"
+column = [
+  { name = "id", type = "integer", required = true },
+  { name = "origin", type = "text", required = true },
+]
+"#;
+    let schema = laid(&format!("{table}{append}"));
+    stands(&schema).map(|_| ()).expect("it takes rows");
+    for access in [TableAccess::Read, TableAccess::Hidden] {
+        let refused = stands(&marked(schema.clone(), "secret_notes_2", access)).map(|_| ());
+        assert!(
+            matches!(refused, Err(SchemaRefusal::Append { .. })),
+            "{refused:?}"
+        );
+    }
+}
+
+/// The same for a rule, and for a rule over a table a prepared write names.
+#[test]
+fn the_member_refuses_a_rule_past_its_mark() {
+    let ruled = include_str!("../../../../../../weaver-types/tests/fixtures/schema-one-rule.toml");
+    let schema = weaver_types::parse_schema(ruled.as_bytes()).expect("parses");
+    let name = schema.rule[0].table.clone();
+    stands(&schema).map(|_| ()).expect("it takes rows");
+    for access in [TableAccess::Read, TableAccess::Hidden] {
+        let refused = stands(&marked(schema.clone(), &name, access)).map(|_| ());
+        assert!(
+            matches!(refused, Err(SchemaRefusal::Rule { .. })),
+            "{refused:?}"
+        );
+    }
+}
+
+/// The engine's own catalog, reached by its `pragma_*` tables under such a
+/// join, answers nothing: the pragma inside one meets the run's authorizer.
+#[test]
+fn a_pragmas_table_answers_nothing_by_any_join() {
+    for table in ["pragma_table_list", "pragma_database_list"] {
+        let sql =
+            format!("SELECT p.name FROM (SELECT 'secret' AS name) p JOIN {table} USING (name)");
+        if let Ok(store) = stands(&laid(&query(&sql))) {
+            let answer = store
+                .query("asked", &[], std::time::Instant::now() + QUERY_TIME_BOUND)
+                .expect("the store answers");
+            assert!(!matches!(answer, QueryAnswer::Answered(_)), "{answer:?}");
+        }
+    }
 }
