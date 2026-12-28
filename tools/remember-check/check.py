@@ -205,11 +205,24 @@ def json_lines(path):
     return found
 
 
+def events_of(path):
+    """The events of a trace file: the agent's own lines, or a run's file from Weaver Web's
+    store, whose lines hold `n`, `prev` and one body, here `event` (the operator contract,
+    section 8.5.1). The chain is WeaverAnalysis's to check, but a gap is refused."""
+    for line in json_lines(path):
+        if "n" not in line or "prev" not in line:
+            yield line
+        elif "event" in line:
+            yield line["event"]
+        elif "gap" in line or "malformed" in line:
+            raise Stop("%s says at line %r that events were lost" % (path, line["n"]))
+
+
 def read_trace(paths):
     """The events of each turn, by (run, turn), in sequence order."""
     turns, asks = {}, 0
     for path in paths:
-        for event in json_lines(path):
+        for event in events_of(path):
             asks += event.get("kind") == "loop.ask"
             if event.get("turn") is None:
                 continue
