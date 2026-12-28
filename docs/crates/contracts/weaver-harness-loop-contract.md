@@ -749,7 +749,8 @@ names both.
 | `Unannounced` | a `hello` with the version and the digest it was given | loop | `Idle` | the making succeeds |
 | `Unannounced` | any other frame, end of file, a failed read, or no frame within the bound | loop | none | the making fails, naming the reason |
 | `Idle` | the harness calls the entry, and a look at the socket without waiting finds nothing | harness | `Open(N+1, 0, 0)` | opens the turn, sends `pass` |
-| `Idle` | the harness calls the entry, and the look finds a frame or end of file | loop | `Broken` | opens no turn; the harness authors a turnless `loop_broken`, and a fresh copy takes the pass (invariant 10) |
+| `Idle` | the harness calls the entry, and the look finds a frame or end of file | loop | `Broken` | opens the turn, sends nothing, and closes it as a break |
+| `Idle` | the harness looks before it calls the entry, and finds a frame or end of file | loop | `Broken` | opens no turn; the harness authors a turnless `loop_broken`, and a fresh copy takes the pass (invariant 10) |
 | `Open` or `Halted` | an `ask` of rows 1 to 3, 5, 6, 8 or 9 for pass N, a tag unused in it, `a` < 64 | loop | the same state, `a+1` | calls the row's `Ports` method, authors `loop.ask`, sends `return` |
 | `Open(N, a, d)` | an `ask` of row 4 (`flush`), as above | loop | `Open(N, a+1, d)` | calls `flush(keep)`, authors `loop.ask`, sends `return` |
 | `Halted(N, a, d, r)` | an `ask` of row 4, as above | loop | `Halted(N, a+1, d, r)` | asks the seat nothing, authors `loop.ask` with `null`, sends `return` `null` |
@@ -759,6 +760,7 @@ names both.
 | `Open(N, a, d)` | an `ask` of row 7, as above, and the seat does not complete it | loop, harness or an organ | `Halted(N, a+1, d+1, r)` | authors `loop.ask`, sends the halt |
 | `Halted(N, a, d, r)` | an `ask` of row 7, as above | loop | `Halted(N, a+1, d+1, r)` | runs no generation, authors `loop.ask`, sends the halt `r` |
 | `Open(N, a, d)` | the operator's stop directive, or a forced unload, heard while the relay waits on the loop | harness | `Halted(N, a, d, r)`, `r` the directive or the unload | nothing to the loop; the next decode returns the halt, and after the operator's stop the loop has 250 ms left at most (section 5) |
+| `Halted(N, a, d, r)` | the operator's stop directive, heard as above | harness | the same state | nothing to the loop, and `r` stands; the loop has 250 ms left at most |
 | `Open(N, a, d)` | an `end` for pass N with a reply of 2.2's form, `a` < 64 | loop | `Idle` | closes the turn `Clean` with the reply; the dialer receives the reply, or `ended` where it is `null` |
 | `Halted(N, a, d, r)` | an `end` for pass N, as above | loop | `Idle` | closes the turn with `r`'s close; the reply is not delivered |
 | `Open(N, a, d)` | a `refuse` for pass N | loop | `Idle` | closes the turn `Stopped { reason: loop }`; the dialer receives the stopped close |
@@ -904,9 +906,13 @@ the loop it also waits on the verb connection, as a decode's streaming wait does
 stop directive or a forced unload halts the pass when it arrives. After an unload the
 loop has what remains of its 10 seconds to end the pass. **After the operator's stop it
 has 250 ms of its own time at most**, `LOOP_STOP_BOUND_MS`, on the operator's approval of
-2026-12-28, whether the stop was heard in a wait or inside a decode: a healthy loop ends
+2026-12-28, whether the stop was heard in a wait or inside a decode, and whatever had
+halted the pass before it: a healthy loop ends
 its pass or records why inside it, and past it the pass breaks, so a stop ends a loop that
-does not answer. Either way the close is the halt's. 10 seconds is
+does not answer. Either way the close is the halt's. **The one wait that hears neither**
+is for a fresh copy's `hello` (invariant 10), which holds the serving thread as the
+enter's does: a stop or an unload sent meanwhile is heard at its end, 10 seconds at most.
+The pass's 10 seconds is
 the Planner's ruling of 2026-11-25, to be measured against the slowest node a January
 loop holds. The constants are `LOOP_PASS_BOUND_MS`, 10,000, `LOOP_STOP_BOUND_MS`, 250,
 and `LOOP_PASS_ASKS`, 64, beside `LOWER_BOUND_MS` in `weaver-types` `wire.rs`.
@@ -1361,7 +1367,7 @@ Version 2 lands with these, in the same act:
 - `weaver-agent-PRD` sections 5.5 and 9: the loop is the laid wire file, with no
   compiled loop, and its install is no longer parked. Section 6.1: no work prompt
   enters through admin, and the system prompt enters through admin's `install-state`.
-- `weaver-types-Spec` section 4: `FaultCase::LoopBroken` and `FaultCase::LoopNotStarted`.
+- `weaver-types-Spec` section 4: `FaultCase::LoopBroken`.
 - `weaver-spu-Spec` section 6 and the adapter amendment (ADP-7): the declared set and
   the switch per generation, and `model.request` naming the adapter each generation ran
   under. These land with the SPU's own acts, after this one, and until they do only

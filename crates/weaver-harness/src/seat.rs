@@ -56,7 +56,7 @@ pub trait Seat {
     fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError>;
     /// Whether the open pass has halted.
     fn halted(&self) -> bool;
-    /// Whether the operator's stop halted the open pass, which leaves the loop
+    /// Whether the open pass heard the operator's stop, which leaves the loop
     /// the stop's bound to end it (`weaver-harness-loop-contract` section 5).
     fn stopped(&self) -> bool;
     /// One answered ask's `loop.ask`, each member the raw JSON the relay

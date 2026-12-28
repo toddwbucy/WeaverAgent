@@ -4348,6 +4348,20 @@ fn loop_stands(run: &mut Run, launch: Option<&crate::loop_arm::LoopLaunch>) -> b
                 | crate::loop_arm::StartRefused::Config(reason) => (reason, None),
                 crate::loop_arm::StartRefused::Hello { reason, last_word } => (reason, last_word),
             };
+            // Said on the worker's log too, as the enter's failed start is.
+            use std::io::Write;
+            let _ = writeln!(
+                std::io::stderr(),
+                "{}",
+                serde_json::json!({
+                    "organ": "harness",
+                    "loop": "not-started",
+                    "reason": reason,
+                    "last_word": last_word,
+                    "launcher": launch.launcher.display().to_string(),
+                    "grant": launch.grant.display().to_string(),
+                })
+            );
             fault(
                 run,
                 weaver_types::FaultCase::LoopNotStarted,

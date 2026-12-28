@@ -1673,12 +1673,11 @@ impl<'a> Ports<'a> {
         self.pass.as_ref().is_some_and(|pass| pass.halt.is_some())
     }
 
-    /// Whether the operator's stop halted the open pass. False with no pass
-    /// open, and in a pass an unload halted.
+    /// Whether the open pass heard the operator's stop, whatever halted it
+    /// first: a stop ends a loop that does not answer after a refused decode
+    /// too. False with no pass open.
     pub fn pass_stopped(&self) -> bool {
-        self.pass
-            .as_ref()
-            .is_some_and(|pass| pass.halt == Some(Halt::Directive))
+        self.pass.as_ref().is_some_and(|pass| pass.stop.is_some())
     }
 
     /// **The pass opens its turn**, per `weaver-harness-Spec` section 6 and

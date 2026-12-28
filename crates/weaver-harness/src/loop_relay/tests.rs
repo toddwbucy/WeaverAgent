@@ -1378,7 +1378,13 @@ fn a_frame_standing_when_a_pass_opens_is_a_break() {
     let calls = seat.calls.len();
     let again = relay.pass(&mut seat, "y");
     assert!(broke(&again));
-    assert_eq!(seat.calls.len(), calls, "the look's break opens no turn");
+    // The turn opens and closes as a break, so the record holds the fault.
+    let held = &seat.calls[calls..];
+    assert_eq!(held.len(), 2, "{held:?}");
+    assert!(
+        matches!(&held[1], Call::Close(PassEnd::Broken(_))),
+        "{held:?}"
+    );
     assert_eq!(
         lines.text(),
         format!("{PREFIX}a frame or an end of file standing when a pass opens\n")

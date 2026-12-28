@@ -171,14 +171,18 @@ impl<W: Write> LoopRelay<W> {
     /// reason once, closes the turn after the `loop_broken` fault, answers
     /// `LoopBroken`, or as its halt does where the pass had halted, and leaves
     /// the relay `Broken`, where every later call answers `LoopBroken` at once
-    /// and sends nothing. A break found by the look before the pass opens no
-    /// turn.
+    /// and sends nothing. A break found by the look before the pass sends
+    /// nothing, and its turn holds the fault.
     pub fn pass(&mut self, seat: &mut impl Seat, text: &str) -> Result<TurnOutcome, TurnError> {
-        if self.broken || self.look().is_some() {
+        if self.broken {
             return Err(TurnError::LoopBroken { turn: None });
         }
+        let standing = self.look();
         // "Opens the turn" lands before the `pass` frame is sent.
         seat.open_pass(text)?;
+        if let Some(cause) = standing {
+            return seat.close_pass(PassEnd::Broken(cause));
+        }
         self.pass += 1;
         match self.run(seat, text) {
             Ok(Some(end)) => seat.close_pass(end),

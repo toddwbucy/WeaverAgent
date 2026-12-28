@@ -187,6 +187,28 @@ fn a_stop_ends_a_silent_loop_and_a_fresh_copy_serves_the_next_message() {
     assert_eq!(events[at]["turn"], events[at + 1]["turn"]);
 }
 
+/// **A stop ends a loop that hangs after another halt too**: the decode was
+/// refused, the loop runs on, and the stop still leaves it the stop's bound.
+/// The turn's close stays the refusal's. Perturbation: cut the bound only where
+/// the stop is what halted the pass, and the time fails.
+#[test]
+fn a_stop_ends_a_loop_that_hangs_after_a_refused_decode() {
+    let (mut entered, _wires) = entered("refused-decode");
+    let old = pid(&mut entered);
+    let (mut admin, stopper) = dialed(Duration::from_millis(300), stop());
+    let answer = say_beside(&mut entered, 1, "refused", &mut admin);
+    let answered = Instant::now();
+    // A turn that ended before the stop fails here and does not wait for good.
+    drop(admin);
+    let (sent, stopped) = stopper.join().expect("the stopper");
+    assert_eq!(answer["kind"], "stopped", "{answer}");
+    assert_eq!(answer["reason"], ADAPTER_REFUSED);
+    assert!(answered.duration_since(sent) < Duration::from_secs(4));
+    assert!(stopped.is_some(), "the stop is answered");
+    assert!(reaped(old) && pid(&mut entered) != old);
+    assert_eq!(cases(&entered.events()), ["loop_broken"]);
+}
+
 /// **A loop that breaks with nobody stopping it is answered and replaced**: the
 /// pass's bound passes, the dialer reads that the loop failed, and the next
 /// message is served. Perturbation: answer it as a lost channel, and the wake
