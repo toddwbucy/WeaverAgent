@@ -10250,7 +10250,10 @@ fn gate_walk(granted: bool) {
     std::fs::write(
         &stand_in,
         format!(
-            "#!/bin/sh\nls /proc/$$/fd > {tmp}\nreadlink /proc/$$/fd/4 >> {tmp}\nreadlink /proc/$$/fd/5 >> {tmp}\nmv {tmp} {report}\n",
+            // Every descriptor but the shell's own of this script, which bash
+            // opens at 255 and dash at 10. The pipe is for dash, which holds
+            // its saved output at 11 while it redirects its own.
+            "#!/bin/sh\n{{ find /proc/$$/fd -mindepth 1 ! -lname '*/gate' -printf '%f\\n'; readlink /proc/$$/fd/4; readlink /proc/$$/fd/5; }} | cat > {tmp}\nmv {tmp} {report}\n",
             tmp = quote(&format!("{}.tmp", report.display())),
             report = quote(&report.display().to_string())
         ),
@@ -10284,9 +10287,6 @@ fn gate_walk(granted: bool) {
         .by_ref()
         .take_while(|line| line.parse::<u32>().is_ok())
         .map(|line| line.parse().unwrap())
-        // bash, where it is `/bin/sh`, opens its own script at 255 after its
-        // exec: the stand-in's, not one the fork handed.
-        .filter(|&number| number != 255)
         .collect();
     numbers.sort_unstable();
     // The `readlink` lines, in descriptor order: `take_while` above has
