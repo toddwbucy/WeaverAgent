@@ -116,7 +116,8 @@ jobs:
                   --skip a_refusal_writes_its_word_and_its_line_and_exits_two)
             echo "left out below ABI 9: ${skip[*]}"
           fi
-          cargo test --workspace --locked --no-fail-fast -- "${skip[@]}"
+          # A step starts with SIGPIPE ignored, which no terminal does.
+          env --default-signal=PIPE cargo test --workspace --locked --no-fail-fast -- "${skip[@]}"
       # Last: it builds a state member without its engine over the other one.
       - name: the state member without an engine
         if: ${{ !cancelled() }}
@@ -160,6 +161,7 @@ jobs:
           test -s /var/tmp/part
           echo "part $PART of 4: $(wc -w < /var/tmp/part) tests, in 16 runs, 4 at a time"
           # Under xargs, since a job of `&` ignores the interrupt that some tests send.
-          xargs -d '\n' -P 4 -I{} bash -c \
+          # A step starts with SIGPIPE ignored, which no terminal does.
+          env --default-signal=PIPE xargs -d '\n' -P 4 -I{} bash -c \
             'out=$(python3 deploy/test_plans.py -v {} 2>&1); rc=$?; echo "$out"; exit $rc' \
             < /var/tmp/part
