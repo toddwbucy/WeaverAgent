@@ -2756,14 +2756,11 @@ pub enum TokenRefusal {
         capacity: u64,
     },
     MalformedDelta,
-    /// The re-feed registry's first arm, per `weaver-spu-PRD` section
+    /// The re-feed registry's one arm, per `weaver-spu-PRD` section
     /// 13.14: the drive arrived against an instruction carrying no admitted
     /// permission. A unit variant: the fact refused carries no value the
     /// record holds nowhere else.
     RefeedPermissionAbsent,
-    /// The registry's second arm: an empty recorded path, a replay of
-    /// nothing wearing an exchange.
-    RefeedPathEmpty,
     /// The open's column registry, per `weaver-spu-PRD` section 13.7: three
     /// arms and no others, each a unit variant because the fact refused
     /// carries no value the record holds nowhere else. The instruction

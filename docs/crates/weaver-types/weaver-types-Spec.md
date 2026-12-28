@@ -3737,7 +3737,6 @@ pub enum TokenRefusal {
     MalformedDelta,
     UnremovableSpan { from: u64, to: u64, prefix: u64, resident: u64 },
     RefeedPermissionAbsent,
-    RefeedPathEmpty,
     ColumnPermissionAbsent,
     ColumnReadoutUnelected,
     ColumnUndeclared,
