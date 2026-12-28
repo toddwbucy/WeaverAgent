@@ -246,11 +246,11 @@ def read_replies(path, turns):
         events = turns.get(key)
         if not events or not any(e.get("kind") == "turn.closed" for e in events):
             raise Stop("%s: its turn %s of %s is not whole in the trace" % (name, key[1], key[0]))
-        for event in events:
-            request = (event.get("payload") or {}).get("request")
-            if event.get("kind") == "turn.started" and request is not None \
-                    and sha(request) != line["sent_sha256"]:
-                raise Stop("%s: the trace's turn was asked another text" % name)
+        requests = [(event.get("payload") or {}).get("request") for event in events
+                    if event.get("kind") == "turn.started"]
+        if any(isinstance(r, str) and sha(r) != line["sent_sha256"] for r in requests):
+            raise Stop("%s: the trace's turn was asked another text" % name)
+        line["request_read"] = any(isinstance(r, str) for r in requests)
     for phase in ("plain", "remember"):
         if phase not in phases:
             raise Stop("the replies hold no %s phase" % phase)
@@ -289,6 +289,25 @@ def searched(events):
     return found
 
 
+def search_asked(events):
+    """Whether the turn asked a search at all, its answer readable or not: True, False, or
+    "unreadable" where an ask does not say what it was."""
+    asked = False
+    for event in events:
+        if event.get("kind") != "loop.ask":
+            continue
+        payload = event.get("payload")
+        if not isinstance(payload, dict) or "ask" not in payload:
+            asked = "unreadable"
+        elif payload["ask"] == "query":
+            arguments = payload.get("arguments")
+            if arguments is None:
+                asked = "unreadable"
+            elif arguments.get("name") == "search_said":
+                return True
+    return asked
+
+
 def in_prompt(events, fact):
     """Whether a message.user holding the fact stands before the first model.request."""
     requests = [e["sequence"] for e in events if e.get("kind") == "model.request"]
@@ -324,16 +343,19 @@ def judge_turn(phase, index, line, events, loop):
             return "the loop's ending=%s" % word(ending), "ok" if ending else "FAIL"
         if loop == "remember" and found is None:
             return "search=none asked", "FAIL"
+        asked = loop == "bare" and search_asked(events)
+        if asked:
+            return "search=%s" % word(asked), verdict([(asked, False)])
         return "reply=%r" % reply[:300], "READ"
     fact = NEW_FACT if index == CHANGED else FACTS[index][3]
     said = holds(reply, fact)
     if phase == "plain":
         return "reply=%s" % word(said), verdict([(said, False)])
     want = loop == "remember"
-    if found == "unreadable":
+    if loop == "bare":
+        answer = search_asked(events)  # none may be asked, its answer readable or not
+    elif found == "unreadable":
         answer = "unreadable"
-    elif loop == "bare":
-        answer = found is not None  # no search may be asked at all
     else:
         answer = any(holds(text, fact) for text in found or [])
     prompt = in_prompt(events, fact)
@@ -356,9 +378,18 @@ def judge(args):
     turns = read_trace(named["--trace"])
     phases = read_replies(named["--replies"][0], turns)
     verdicts = []
-    for phase in ("plain", "remember"):
-        for index, line in sorted(phases[phase].items()):
-            shown, result = judge_turn(phase, index, line, turns[line["run"], line["turn"]], loop[0])
+    for phase in ("talk", "plain", "remember"):
+        for index, line in sorted(phases.get(phase, {}).items()):
+            if phase == "talk":  # told, not judged: the text sent is all there is to confirm
+                if line["request_read"]:
+                    continue
+                shown, result = "", "ok"
+            else:
+                shown, result = judge_turn(phase, index, line, turns[line["run"], line["turn"]],
+                                           loop[0])
+            if not line["request_read"]:
+                shown = ("request=not readable " + shown).strip()
+                result = "FAIL" if result == "FAIL" else "NOT READABLE"
             verdicts.append(result)
             print("%s %d %r: %s %s" % (phase, index, line["text"], shown, result))
     print("%d ok, %d FAIL, %d NOT READABLE, %d to READ" % tuple(

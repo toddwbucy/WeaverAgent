@@ -273,7 +273,72 @@ def unteed(t):
 expect("a message without its payload is not readable", changed(KEY, unteed), 3,
        "prompt=not readable")
 
+
+
+def unasked(t, key=KEY):
+    del one(t, key, "turn.started")["payload"]
+
+
+expect("a turn whose request is not in the trace is not readable", changed(KEY, unasked), 3,
+       "request=not readable search=yes prompt=yes reply=yes NOT READABLE")
+expect("a turn with no turn.started is not readable",
+       changed(KEY, lambda t: t[KEY][1].remove(one(t, KEY, "turn.started"))), 3,
+       "request=not readable")
+expect("a request not readable beside a wrong reply fails",
+       changed(KEY, lambda t: (unasked(t), says(t, KEY, "No idea."))), 1, "1 FAIL")
+
 NEVER = ("remember", 8)
+expect("a request not readable outranks a reply left to a person",
+       changed(NEVER, lambda t: unasked(t, NEVER), "bare"), 3, "1 to READ", loop="bare")
+
+
+def talked(t):
+    """The talk's forty turns, whole in the record."""
+    for index, text in enumerate(PHASES["talk"]):
+        name, turn = "2026-12-28T10:00:00.000Z-a1-talk", "t-%d" % (index + 1)
+        made = [{"run": name, "turn": turn, "sequence": str(n), "kind": kind, "payload": payload}
+                for n, (kind, payload) in enumerate([("turn.started", {"request": text}),
+                                                     ("turn.closed", {})])]
+        t["talk", index] = [{"phase": "talk", "index": index, "text": text, "sent_sha256": sha(text),
+                             "run": name, "turn": turn, "reply": ""}, made]
+
+
+expect("a talk phase that is whole adds nothing", changed(None, talked), 0, "18 ok, 0 FAIL")
+expect("a talk turn whose request is not in the trace is not readable",
+       changed(None, lambda t: (talked(t), unasked(t, ("talk", 24)))), 3,
+       "request=not readable NOT READABLE")
+
+
+def bare_search(t, key, payload):
+    """The bare record's one ask made into another."""
+    one(t, key, "loop.ask")["payload"] = payload
+
+
+HIDDEN = {"ask": "query", "tag": 0, "arguments": {"name": "search_said", "params": {}},
+          "value_sha256": "0" * 64, "value_bytes": 2000000}
+for key, kind in ((KEY, "asked"), (NEVER, "never-said")):
+    expect("a bare search fails though its answer is a digest, on a turn of a thing %s" % kind,
+           changed(key, lambda t: bare_search(t, key, HIDDEN), "bare"), 1, "search=yes", loop="bare")
+    expect("a bare ask that names no query is not readable, on a turn of a thing %s" % kind,
+           changed(key, lambda t: bare_search(t, key, {"ask": "query", "tag": 0}), "bare"), 3,
+           "search=not readable", loop="bare")
+    expect("a bare ask with no payload is not readable, on a turn of a thing %s" % kind,
+           changed(key, lambda t: one(t, key, "loop.ask").pop("payload"), "bare"), 3,
+           "search=not readable", loop="bare")
+    expect("another query is not a search, on a turn of a thing %s" % kind,
+           changed(key, lambda t: bare_search(t, key, dict(HIDDEN, arguments={"name": "entry"})),
+                   "bare"), 0, "2 to READ", loop="bare")
+
+
+def then_blank(t):
+    bare_search(t, KEY, HIDDEN)
+    blank = dict(one(t, KEY, "loop.ask"), sequence="1")
+    del blank["payload"]
+    t[KEY][1].append(blank)
+
+
+expect("a bare search is still one where a later ask is not readable",
+       changed(KEY, then_blank, "bare"), 1, "search=yes", loop="bare")
 expect("another reply to a never-said thing is left to a person",
        changed(NEVER, lambda t: (says(t, NEVER, "I recall no such thing."),
                                  rows_of(t, NEVER, "assistant: x"))), 0, "1 to READ")

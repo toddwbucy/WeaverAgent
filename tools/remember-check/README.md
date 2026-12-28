@@ -65,7 +65,11 @@ order to deny it still counts as holding it.
 
 `--loop bare` judges the same script run on the bare loop
 (`loop-runner/library/bare.py`): no search, no fact in the prompt, none in the reply,
-and both never-said replies marked `READ`.
+and both never-said replies marked `READ`. A search the bare loop asked fails, even where
+the trace keeps only a digest of its answer.
+
+A turn whose request is not in the trace is `NOT READABLE`, since nothing then shows which
+text it was asked.
 
 | Exit | Meaning |
 | --- | --- |
