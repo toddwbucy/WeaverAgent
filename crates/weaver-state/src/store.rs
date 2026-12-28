@@ -785,7 +785,8 @@ pub enum Restored {
 /// `{"answer":{"restored":{}}}`, or
 /// `{"answer":{"restored":{"refused":"schema-mismatch"}}}`.
 /// **`queries` stands beside what was restored where the schema declares the
-/// table and nothing was refused**: a list of each row's [`RowIdentity`], or `{"refused":"<name>"}` for the first row that does not prove. The
+/// table and nothing was refused**: a list of each row's [`RowIdentity`], or
+/// `{"refused":"<name>"}` for the first row that does not prove. The
 /// answer of a schema without the table is as it was.
 pub fn render_restored_answer(restored: &Restored, queries: &RowQueries) -> String {
     let mut body = match restored {
