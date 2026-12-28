@@ -508,6 +508,16 @@ pub fn published_name(judged: &Judged) -> String {
     format!("{}-{}{SUFFIX}", utc_stamp(seconds), judged.digest)
 }
 
+/// **The manifest's line for a reported save point, by its digest.** The
+/// report's name is the one the member's room holds, `<digest>.save-point`,
+/// and never the published name, which leads with the stamp's clock.
+pub fn line_of<'a>(
+    lines: &'a [ManifestLine],
+    report: &SavePointReport,
+) -> Option<&'a ManifestLine> {
+    lines.iter().rfind(|line| line.digest == report.save_point)
+}
+
 /// `YYYYMMDDTHHMMSSZ` for a count of seconds since the epoch, the civil
 /// date by the proleptic Gregorian calendar, with no library.
 fn utc_stamp(seconds: i64) -> String {

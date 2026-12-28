@@ -4166,7 +4166,9 @@ election, and the harness's end crosses inside the enter directive, so no socket
 for that door rides the vector and no name exists to ride it. The agent's uid retires
 from the vector with both of its uses, the first door judging no credential under
 possession and the preload door admitting the operator principal and refusing the rest
-without knowing the agent by number. The territory is what the member needs to open the
+without knowing the agent by number. The territory on this vector is the member's room,
+`<territory>/state` in the agent's territory (section 6), so the preload socket is
+`<territory>/state/preload.sock`. The room is what the member needs to open the
 embedded store, and **the vector carries no flag**, per `weaver-state-Spec` section 2:
 the territory first and the preload path behind it, the `--engine` flag and the service
 engine's three having retired with that engine on the operator's ruling of 2026-10-02
@@ -4453,7 +4455,8 @@ not waited on at all**, its far end being the operator's to dial whenever the
 operator dials it.
 
 **The stale preload name is the member's own to clear, and this crate removes nothing.**
-The territory is the member's, the member unlinks before binding, which keeps its bind
+It stands after the unload, with no one listening, until the next diagnostic load. The
+room is the member's, the member unlinks before binding, which keeps its bind
 clean, and this crate holds no reason to touch a directory whose names it no longer
 watches, the pathname wait having retired. What made an unconditional removal safe still
 holds and now guards the member's own unlink: a second invocation refuses

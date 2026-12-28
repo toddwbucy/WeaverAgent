@@ -1373,9 +1373,10 @@ fn arm_member_end(raw_member_end: std::os::fd::RawFd) -> std::io::Result<()> {
 }
 
 /// **The member's vector, both directions this crate's alone**, per
-/// `weaver-admin-Spec` section 6 as ruled 2026-08-26: the territory, and the
+/// `weaver-admin-Spec` section 6 as ruled 2026-08-26: the member's room,
+/// `<territory>/state`, which the member calls its territory, and the
 /// preload socket path exactly where the resolved kind is diagnostic, derived
-/// as the territory with a fixed leaf so no invocation input composes it. One
+/// as that room with a fixed leaf so no invocation input composes it. One
 /// value on a serving load and two on a diagnostic one, the first door riding
 /// no argument at all, its end inherited at the fixed number the spawn arms.
 fn member_vector(
@@ -2931,7 +2932,7 @@ fn seed_leave_within(
                         let published = config.save_points_fd().ok().and_then(|fd| {
                             save_points::read_manifest(fd, save_points::ROOT)
                                 .ok()
-                                .map(|lines| lines.iter().any(|line| line.name == report.name))
+                                .map(|lines| save_points::line_of(&lines, report).is_some())
                         });
                         let (said, logged) = seed_unconcluded(&report.name, published);
                         diag!("weaver-admin: {verb}: {said}");

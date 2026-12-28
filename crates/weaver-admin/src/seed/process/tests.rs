@@ -258,7 +258,7 @@ fn seed_spawn_lands_only_its_two_gifts_and_restricted_identity() {
     crate::test_isolation::write_executable(
         &binary,
         format!(
-            "#!/bin/sh\n[ \"$#\" -eq 2 ] || exit 70\n[ \"$1\" = '--mode=seed' ] || exit 71\n[ ! -e /proc/$$/fd/4 ] || exit 72\n[ ! -e /proc/$$/fd/{stray} ] || exit 73\n[ \"${{SEED_TEST_CALLER_ENV+x}}\" != x ] || exit 74\n/bin/cat /proc/$$/status > \"$2/status\"\n/usr/bin/readlink /proc/$$/fd/3 > \"$2/fd3\"\n/usr/bin/readlink /proc/$$/fd/9 > \"$2/fd9\"\npwd > \"$2/cwd\"\numask > \"$2/umask\"\nprintf 'READY\\n' >&3\n/bin/cat <&3 > /dev/null\nexit 0\n"
+            "#!/bin/sh\n[ \"$#\" -eq 2 ] || exit 70\n[ \"$1\" = '--mode=seed' ] || exit 71\n[ ! -e /proc/$$/fd/4 ] || exit 72\n[ ! -e /proc/$$/fd/{stray} ] || exit 73\n[ \"${{SEED_TEST_CALLER_ENV+x}}\" != x ] || exit 74\n/bin/cat /proc/self/status > \"$2/status\"\n/usr/bin/readlink /proc/$$/fd/3 > \"$2/fd3\"\n/usr/bin/readlink /proc/$$/fd/9 > \"$2/fd9\"\npwd > \"$2/cwd\"\numask > \"$2/umask\"\nprintf 'READY\\n' >&3\n/bin/cat <&3 > /dev/null\nexit 0\n"
         ),
         0o755,
     );
@@ -300,8 +300,9 @@ fn seed_spawn_lands_only_its_two_gifts_and_restricted_identity() {
     assert_eq!(field("Gid:"), "4243 4243 4243 4243");
     assert_eq!(field("Groups:"), "4243");
     assert_eq!(field("NoNewPrivs:"), "1");
-    // The shell can block SIGCHLD while waiting for the status-reading cat;
-    // the inherited blocked SIGUSR1 is what the spawn must have cleared.
+    // The status is the `cat`'s own, which inherits what the spawn gave the
+    // shell: a shell may block signals of its own while it waits for the
+    // `cat`, SIGCHLD or, in dash, every one.
     let blocked = u64::from_str_radix(&field("SigBlk:"), 16).unwrap();
     assert_eq!(blocked & (1 << (nix::libc::SIGUSR1 - 1)), 0);
     let ignored = u64::from_str_radix(&field("SigIgn:"), 16).unwrap();

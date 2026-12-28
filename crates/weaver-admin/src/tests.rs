@@ -1442,7 +1442,8 @@ fn unread_config() -> ServiceConfig {
         save_points: None,
         territory_unjudged: false,
         operator: 1000,
-        access_gid: 1000,
+        // The caller's own, the one group a plain account may give a file.
+        access_gid: nix::unistd::getegid().as_raw(),
         root: PathBuf::from("/nonexistent/root"),
     }
 }

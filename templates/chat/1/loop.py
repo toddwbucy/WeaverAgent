@@ -170,7 +170,8 @@ def reentry(recalled, room, head, nothing):
         if not said:
             continue
         line = event["kind"][len("message."):] + ": " + said
-        size = len(line.encode("utf-8"))
+        # A line after the first is joined by a newline, which takes a byte of the room too.
+        size = len(line.encode("utf-8")) + (1 if lines else 0)
         if size > room:
             # Only the newest is cut, so that something of it is read back.
             if not lines and room:
