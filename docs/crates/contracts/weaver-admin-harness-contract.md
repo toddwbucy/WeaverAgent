@@ -971,7 +971,7 @@ point misses `MemberDead` at S6, a leave that stayed graceful answering
 `SavePointNotTaken` and standing in S9, a forced one answering `Left` with `forced` true
 and no save point; and in S7 a member whose seam is found dead at the release reads
 `Unconfirmed` in the `unload` event's release, with no `fault` authored at the release.
-A loss found before it, at a turn's close or before the leave's save point, is the one
+A loss found before it, at a turn's close or by the leave's save point, is the one
 `fault` `state_lost` (`weaver-harness-Spec` section 4; `weaver-admin-Spec` section 3, S4
 to S10 x the member dies, the worker alive).
 

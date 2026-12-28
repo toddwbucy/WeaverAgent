@@ -696,18 +696,12 @@ fn state_lost(events: &[serde_json::Value]) -> Vec<&serde_json::Value> {
         .collect()
 }
 
-/// **A state that stopped growing is said once a run, after a turn's close**
-/// (`weaver-harness-Spec` section 4, on the operator's approval of
-/// 2026-12-28), by an agent with no filter rule laid: the member's end closes,
-/// the next turn's first distillate loses the tee, and that turn's close is
-/// followed by one turnless fault naming the first event that did not cross.
-/// The dialer is answered as before, later turns say nothing more, and no save
-/// point is taken for the rest of the run.
-///
-/// Perturbations: drop the report after a turn, and no fault stands; forget
-/// that it was said, and a second stands.
-#[test]
-fn a_lost_tee_is_said_once_after_the_turn_that_met_it() {
+/// A member that answers what an enter and a chat turn ask of it: the harness's
+/// end of its seam, and a handle that ends it.
+fn answering_member() -> (
+    std::os::unix::net::UnixStream,
+    std::os::unix::net::UnixStream,
+) {
     let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
     let alive = far.try_clone().expect("clone");
     std::thread::spawn(move || {
@@ -731,6 +725,22 @@ fn a_lost_tee_is_said_once_after_the_turn_that_met_it() {
             }
         }
     });
+    (near, alive)
+}
+
+/// **A state that stopped growing is said once a run, after a turn's close**
+/// (`weaver-harness-Spec` section 4, on the operator's approval of
+/// 2026-12-28), by an agent with no filter rule laid: the member's end closes,
+/// the next turn's first distillate loses the tee, and that turn's close is
+/// followed by one turnless fault naming the first event that did not cross.
+/// The dialer is answered as before, later turns say nothing more, and no save
+/// point is taken for the rest of the run.
+///
+/// Perturbations: drop the report after a turn, and no fault stands; forget
+/// that it was said, and a second stands.
+#[test]
+fn a_lost_tee_is_said_once_after_the_turn_that_met_it() {
+    let (near, alive) = answering_member();
     let mut entered = enter_over(Seating {
         state_end: Some(OwnedFd::from(near)),
         all_kinds: true,
@@ -818,4 +828,73 @@ fn a_dead_seam_is_said_and_a_run_without_a_member_says_nothing() {
         said[0]["payload"]["account"],
         serde_json::json!({"organ": "state", "lost": "seam", "first_missing": null})
     );
+}
+
+/// **A leave says the loss no turn's close did** (`weaver-harness-Spec` section
+/// 4), once and before its save point's refusal: a seam already dead, and a
+/// member found dead by the save point's own ask. A rollback, whose run never
+/// served, says nothing.
+///
+/// Perturbations: drop the report in the leave, and the first two are silent;
+/// make it before the save point and on every leave, and the last two fail.
+#[test]
+fn a_leave_says_the_loss_no_turn_did() {
+    for (dead_before, rollback, expected) in [(true, false, 1), (false, false, 1), (true, true, 0)]
+    {
+        let (near, alive) = answering_member();
+        let mut entered = enter_over(Seating {
+            state_end: Some(OwnedFd::from(near)),
+            all_kinds: true,
+            ..Seating::default()
+        });
+        entered.turn(1, "one");
+        alive
+            .shutdown(std::net::Shutdown::Both)
+            .expect("the member goes");
+        let ChannelState::Entered(run) = &mut entered.harness.state else {
+            panic!("the run stands");
+        };
+        if dead_before {
+            let seam = run.state.as_mut().expect("the seam");
+            assert!(seam.ask_recall(None).is_none(), "nobody answers");
+        }
+        run.gate = None;
+        let (connection, admin) = OrganChannel::pair().expect("leave pair");
+        let admin = admin.into_channel();
+        entered
+            .harness
+            .dispatch_on(
+                &connection,
+                test_exchange(),
+                LifecycleDirective::Leave {
+                    cause: weaver_types::Cause { uid: 1000 },
+                    forced: true,
+                    rollback,
+                },
+                None,
+                None,
+            )
+            .expect("the leave dispatches");
+        assert!(matches!(
+            admin.recv().expect("the leave answers").payload,
+            weaver_types::Payload::Answer(LifecycleAnswer::Left {
+                save_point: None,
+                ..
+            })
+        ));
+        let events = entered.events();
+        let said = state_lost(&events);
+        let kinds = kinds(&events);
+        let case = format!("{dead_before} {rollback}: {kinds:?}");
+        assert_eq!(said.len(), expected, "{case}");
+        if expected == 1 {
+            assert_eq!(said[0]["payload"]["account"]["lost"], "seam", "{case}");
+            let at = |wanted: &dyn Fn(&serde_json::Value) -> bool| {
+                events.iter().position(wanted).expect("stands")
+            };
+            let said = at(&|event| event["payload"]["case"] == "state_lost");
+            let refused = at(&|event| event["kind"] == "refusal");
+            assert!(said < refused, "{case}");
+        }
+    }
 }

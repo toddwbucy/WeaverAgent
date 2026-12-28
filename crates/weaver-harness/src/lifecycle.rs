@@ -2099,7 +2099,6 @@ impl Harness {
         // (`weaver-harness-Spec` section 4): the turnless lines since the
         // last turn, and a missed answer's, a rollback's leave included.
         record_filtered(run, has_room);
-        report_state_lost(run, has_room);
         let latched = run.recorder.failed();
         hear_dials(
             &self.coordination,
@@ -2122,6 +2121,11 @@ impl Harness {
         } else {
             held.as_mut().expect("the leave").progress.step = LeaveStep::Saving;
             let taken = take_save_point(run, Some(cause));
+            // A lost state always refuses the save point, so a leave says the
+            // loss here, before the refusal. A rollback asks for none.
+            if taken.is_err() {
+                report_state_lost(run, has_room);
+            }
             let latched = run.recorder.failed();
             hear_dials(
                 &self.coordination,
@@ -4595,7 +4599,7 @@ fn leave_after(
     let spu = release_spu(run, serving, shared);
     // `Closed` says only that the harness closed its ask end, the tee's
     // closing with the writer after `unload` crosses it; one already
-    // dead reads `Unconfirmed`, a dead peer being no fault.
+    // dead reads `Unconfirmed`, with no fault authored here.
     let member = run.state.take().map(|seam| {
         if seam.dead() {
             weaver_trace::MemberRelease::Unconfirmed
