@@ -145,6 +145,7 @@ fn state_fault_cases_keep_component_and_conformance_results_distinct() {
     for (case, spelling) in [
         (FaultCase::StateFlowFailed, "state_flow_failed"),
         (FaultCase::StateTemplateRejected, "state_template_rejected"),
+        (FaultCase::StateLost, "state_lost"),
     ] {
         let encoded = serde_json::to_value(case).unwrap();
         assert_eq!(encoded, spelling);

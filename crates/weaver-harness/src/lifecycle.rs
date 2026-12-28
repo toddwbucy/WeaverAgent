@@ -487,6 +487,9 @@ struct Run {
     /// What the operator's rules landed, as far as the record names it
     /// (`weaver-harness-Spec` section 4).
     filtered: crate::filtered::Filtered,
+    /// The run's one `state_lost` fault is authored (`weaver-harness-Spec`
+    /// section 4).
+    state_lost_said: bool,
     /// The store's grant surface as the member stated it at the enter, per
     /// `weaver-trace-PRD` section 3.1 as of 2026-09-04, held for the leave
     /// to compare against. `None` where no member stood under a serving
@@ -1662,6 +1665,7 @@ impl Harness {
             && run.leave.is_none()
         {
             record_filtered(run, |_| true);
+            report_state_lost(run, |_| true);
         }
         Ok(())
     }
@@ -2095,6 +2099,7 @@ impl Harness {
         // (`weaver-harness-Spec` section 4): the turnless lines since the
         // last turn, and a missed answer's, a rollback's leave included.
         record_filtered(run, has_room);
+        report_state_lost(run, has_room);
         let latched = run.recorder.failed();
         hear_dials(
             &self.coordination,
@@ -3302,6 +3307,7 @@ impl Harness {
             gate_contained: None,
             state: state_seam,
             filtered: crate::filtered::Filtered::default(),
+            state_lost_said: false,
             grants_at_enter,
             load: weaver_types::LoadFacts {
                 session: SessionId(payload.session.0.clone()),
@@ -4484,6 +4490,52 @@ fn record_filtered(run: &mut Run, room: impl Fn(&crate::record::Record) -> bool)
         &run.author,
         &mut run.recorder,
         room,
+    );
+}
+
+/// **The agent's state stopped growing, or can no longer be asked**, said once
+/// a run, per `weaver-harness-Spec` section 4 on the operator's approval of
+/// 2026-12-28: after a serving turn's close and in a leave. The tee's loss
+/// names the first event it did not carry. A seam that died on a missed or
+/// malformed answer names none, the tee standing beside it. Either way every
+/// later save point refuses, and without this line nothing would say so.
+fn report_state_lost(run: &mut Run, room: impl Fn(&crate::record::Record) -> bool) {
+    if run.state_lost_said || run.recorder.failed() {
+        return;
+    }
+    let first_missing = run
+        .recorder
+        .serving()
+        .and_then(weaver_trace::Recorder::tee_lost_at);
+    let account = match first_missing {
+        Some(first) => serde_json::json!({
+            "organ": "state",
+            "lost": "tee",
+            "first_missing": first,
+        }),
+        None if run
+            .state
+            .as_ref()
+            .is_some_and(crate::state::StateSeam::dead) =>
+        {
+            serde_json::json!({"organ": "state", "lost": "seam"})
+        }
+        None => return,
+    };
+    if !room(&run.recorder) {
+        return;
+    }
+    run.state_lost_said = true;
+    // Latched on a failure (#116), read before the next wait and at the
+    // leave's seal.
+    let _ = run.author.author_fault(
+        &mut run.recorder,
+        Subsystem::Harness,
+        None,
+        &crate::authorship::harness_report(
+            weaver_types::FaultCase::StateLost,
+            &account.to_string(),
+        ),
     );
 }
 

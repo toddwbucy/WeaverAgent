@@ -723,7 +723,13 @@ service and a break ending it. **A pass a directive or a fault had already halte
 its halt's close** when it then breaks: the `loop_broken` fault stands before that close
 instead, as `weaver-types-Spec` section 4 and `weaver-harness-Spec` section 6.1 state.
 
-With these seven named the corpus-wide case set closes across all three
+**The eighth is the agent's state that stopped**, on the operator's approval of
+2026-12-28. Where the tee is lost or the state seam died, turns go on and nothing later
+is remembered or saved. Only this crate sees it, and until this case only a refused save
+point said it. That is the fault `state_lost`, once a run, after the turn's close that
+finds it (`weaver-harness-Spec` section 4).
+
+With these eight named the corpus-wide case set closes across all three
 organs, and the payload's shape is the trace act's to elect against it.
 
 **The harness reads, the model does not.** The harness reads the trace continuously,

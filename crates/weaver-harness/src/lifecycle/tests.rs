@@ -377,6 +377,7 @@ fn entered_run_on(
             diagnostic: None,
             state: None,
             filtered: Default::default(),
+            state_lost_said: false,
             grants_at_enter: None,
             load: weaver_types::LoadFacts {
                 session: SessionId("s".into()),

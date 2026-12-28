@@ -3147,6 +3147,11 @@ pub enum FaultCase {
     /// A correct conformance result exposed an invalid template certificate.
     /// This reports an operation defect and never implies a component halt.
     StateTemplateRejected,
+    /// The agent's state no longer takes what happens, or no longer answers,
+    /// per `weaver-types-Spec` section 4 (the operator's approval of
+    /// 2026-12-28): the tee was lost, or the state seam died. The run serves
+    /// on, no later save point is taken, and the harness says so once a run.
+    StateLost,
 }
 
 #[cfg(test)]
