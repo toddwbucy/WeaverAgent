@@ -1068,7 +1068,7 @@ eight.
 **VB-DIGEST. A serving `load` event names each of these tables by digest**, on the
 operator's approval of 2026-12-28, before any verb row can act. The rows decide what a
 word does, so a record that does not name them cannot say why a turn did what it did.
-They are named in two groups:
+They are named in two groups, which `operational-ontology.md` section 3 gives:
 
 - **`ontology`, what the words mean and do:** `vocabulary`, `gate_input`,
   `state_output`, `model_output`, `queries` and `tools`.
