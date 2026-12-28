@@ -672,9 +672,9 @@ pub(crate) fn seed(
 }
 
 /// **The answer once the leave concluded**: the `Seeding` run's save point
-/// stands in the manifest under the name the member gave it, holding this
-/// prompt and, under the state form, these entries, and `PromptSeeded` or
-/// `StateSeeded` names it. A `Left` with no save point, or one whose prompt
+/// stands in the manifest, found by its digest, holding this prompt and, under
+/// the state form, these entries, and `PromptSeeded` or `StateSeeded` names it
+/// by its published name. A `Left` with no save point, or one whose prompt
 /// or entries are not this seed's, is no seed. `frame` is the copy, the
 /// prompt's text and its own digest. `owner` is the manifest's, root's in
 /// production.
@@ -733,11 +733,10 @@ fn answer_of(
         return Err(LifecycleRefusal::Malformed);
     }
     let lines = save_points::read_manifest(config.save_points_fd()?, owner)?;
-    if !lines.iter().any(|line| {
-        line.name == report.name
-            && line.prompt == save_points::LinePrompt::Digest(frame.sha256.clone())
+    let Some(line) = save_points::line_of(&lines, &report).filter(|line| {
+        line.prompt == save_points::LinePrompt::Digest(frame.sha256.clone())
             && line.entries == named
-    }) {
+    }) else {
         diag!(
             "weaver-admin: {verb}: the save point {} is not on the manifest holding the prompt",
             report.name
@@ -748,17 +747,18 @@ fn answer_of(
             &format!("refused: the save point {} is not published", report.name),
         );
         return Err(not_published);
-    }
+    };
+    let save_point = line.name.clone();
     Ok(match entries {
         None => LifecycleAnswer::PromptSeeded {
             sha256: frame.sha256.clone(),
             bytes: frame.bytes.len() as u64,
-            save_point: report.name,
+            save_point,
         },
         Some(entries) => LifecycleAnswer::StateSeeded {
             sha256: frame.sha256.clone(),
             bytes: frame.bytes.len() as u64,
-            save_point: report.name,
+            save_point,
             entries: entries.seeded(),
         },
     })

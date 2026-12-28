@@ -1,0 +1,167 @@
+# The gates of CLAUDE.md, on every pull request and on main. The names of the
+# jobs, `lint`, `test` and `plans (1)` to `plans (4)`, are what main requires: a
+# new name is a new rule.
+#
+# Left out, each with its reason:
+#   - weaver-spu's `cuda` feature, its lint and its tests: no card and no CUDA
+#     toolkit stand here.
+#   - Every test marked `#[ignore]`: the instruments that ask for a model, a card,
+#     real root or a live system, as their own lines say.
+#   - Two tests of weaver-runner's start, while the image's kernel has a Landlock
+#     ABI below 9: the runner refuses such a kernel, and they test what comes after.
+#     The step prints the ABI it finds, and runs them from 9 on.
+name: ci
+
+on:
+  # Any base, so that a stack of pull requests is checked too.
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer push to a pull request ends its older run. A run of main is let end.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_INCREMENTAL: 0
+  # Outside the home directory: a test inside a user namespace cannot pass one.
+  CARGO_TARGET_DIR: /var/tmp/target
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The one that rust-toolchain.toml names.
+      - name: toolchain
+        run: |
+          rustup set profile minimal
+          rustup toolchain install
+          rustc --version
+      - name: format
+        run: cargo fmt --all -- --check
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            /var/tmp/target
+          key: lint-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'crates/*/Cargo.toml') }}
+      # The lock gate reads the local cache alone, so the cache is filled first.
+      - name: lock
+        run: |
+          cargo fetch --locked
+          process/gates/lock.sh
+      # One run a crate: a crate that fails hides those that depend on it.
+      - name: clippy
+        run: |
+          failed=0
+          for crate in crates/*/; do
+            crate=$(basename "$crate")
+            echo "== $crate"
+            cargo clippy -p "$crate" --all-targets --locked -- -D warnings || failed=1
+          done
+          exit $failed
+
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The one that rust-toolchain.toml names.
+      - name: toolchain
+        run: |
+          rustup set profile minimal
+          rustup toolchain install
+          rustc --version
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            /var/tmp/target
+          key: test-${{ runner.os }}-${{ hashFiles('rust-toolchain.toml', 'Cargo.lock', 'crates/*/Cargo.toml') }}
+      # Many suites run themselves as the root of a user namespace of their own,
+      # which this image refuses to an ordinary account until it is told.
+      - name: user namespaces
+        run: |
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          uname -r
+      - name: build
+        run: cargo test --workspace --locked --no-run
+      # The marker probes need one vocabulary, which the pinned engine carries.
+      - name: test
+        run: |
+          WEAVER_VOCAB_QWEN2=$(ls ~/.cargo/git/checkouts/llama-cpp-rs-*/*/llama-cpp-sys-2/llama.cpp/models/ggml-vocab-qwen2.gguf | head -n 1)
+          export WEAVER_VOCAB_QWEN2
+          # The machine leaves files of its own open in every step, and two tests
+          # list what a child is handed. 255 is this script.
+          for fd in $(ls /proc/$$/fd); do
+            if [ "$fd" -gt 2 ] && [ "$fd" -ne 255 ]; then eval "exec $fd>&-"; fi
+          done
+          abi=$(python3 -c 'import ctypes; print(ctypes.CDLL(None).syscall(444, None, 0, 1))')
+          echo "Landlock ABI $abi"
+          skip=()
+          if [ "$abi" -lt 9 ]; then
+            skip=(--skip the_first_steps_refuse_with_their_words
+                  --skip a_refusal_writes_its_word_and_its_line_and_exits_two)
+            echo "left out below ABI 9: ${skip[*]}"
+          fi
+          # A step starts with SIGPIPE ignored, which no terminal does.
+          env --default-signal=PIPE cargo test --workspace --locked --no-fail-fast -- "${skip[@]}"
+      # Last: it builds a state member without its engine over the other one.
+      - name: the state member without an engine
+        if: ${{ !cancelled() }}
+        run: cargo test -p weaver-state --no-default-features --locked
+
+  # The deploy scripts' suite in four parts, every test in exactly one of them.
+  plans:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: test_plans
+        env:
+          PART: ${{ matrix.part }}
+          PYTHONDONTWRITEBYTECODE: 1
+        run: |
+          python3 - > /var/tmp/part <<'P'
+          import importlib.util, os, sys, unittest
+          spec = importlib.util.spec_from_file_location("test_plans", "deploy/test_plans.py")
+          module = importlib.util.module_from_spec(spec)
+          sys.modules["test_plans"] = module
+          spec.loader.exec_module(module)
+          def ids(suite):
+              for test in suite:
+                  if isinstance(test, unittest.TestSuite):
+                      yield from ids(test)
+                  else:
+                      yield test.id().split(".", 1)[1]
+          every = list(ids(unittest.defaultTestLoader.loadTestsFromModule(module)))
+          mine = every[int(os.environ["PART"]) - 1 :: 4]
+          print("\n".join(" ".join(mine[i::16]) for i in range(16)))
+          P
+          test -s /var/tmp/part
+          echo "part $PART of 4: $(wc -w < /var/tmp/part) tests, in 16 runs, 4 at a time"
+          # Under xargs, since a job of `&` ignores the interrupt that some tests send.
+          # A step starts with SIGPIPE ignored, which no terminal does.
+          env --default-signal=PIPE xargs -d '\n' -P 4 -I{} bash -c \
+            'out=$(python3 deploy/test_plans.py -v {} 2>&1); rc=$?; echo "$out"; exit $rc' \
+            < /var/tmp/part
