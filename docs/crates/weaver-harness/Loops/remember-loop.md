@@ -68,8 +68,11 @@ nothing is seated and the context is empty, an empty system message leads it, as
 
 **3.02. The context is kept** across turns. The loop asks how full it is. Where the
 resident tokens and the new message's estimate pass three quarters of capacity, the
-loop flushes to the identity prefix. It then recalls 8 turns and puts back what was
-said in this run, newest first, up to a byte limit, in a `[From the record]` block.
+loop flushes to the identity prefix. It then recalls the last 40 turns and puts back
+what was said in this run in a `[From the record]` block, the newest kept first, up to a
+quarter of the context. A token is taken as 3 bytes. What a search found is cut to a
+quarter too, the best rows kept. A conversation's first turn does not know the context's
+size, so there the found exchanges stand whole, about 12,000 characters at most.
 Where nothing can be read back, the block says so. Where the flush answers `null`, the
 loop goes on with no change.
 
@@ -118,6 +121,7 @@ digest of its text.
 
 - **Spelling, not meaning.** A word finds only its own letters.
 - **Substring matches.** `cat` also matches `concatenate`.
+- **A curly apostrophe** and a straight one are the same.
 - **Capitals** match in ASCII letters alone. The store's `lower` changes no other
   letter, so a recorded capital with an accent is not found.
 - **A question is an exchange too.** Exchanges with the same number of the words are

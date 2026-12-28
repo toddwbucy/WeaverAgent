@@ -25,6 +25,9 @@ wouldn't you your yours i'm i've i'd i'll you're you've it'll"""
 NO_WORDS = "Write what to look for after /remember, for example: /remember when does my dog eat"
 NO_DATE = "This conversation's date is not known. Write the date instead: since 2026-12-20."
 MARK = "[From the record]"
+# The room decides how much is put back. The count is wide because the present turn, and
+# every search that found nothing, is a turn that holds no message.
+RECALL_TURNS = 40
 # Each block's text is one literal, which the runner's grammar asks of a constant.
 FOUND = ("[From the record]\nExchanges from earlier conversations, each under the date its "
          "conversation began. If they do not answer the question, say so.")
@@ -65,7 +68,7 @@ def days_before(date, count):
 
 def split_when(rest):
     """(the when as matched, or None; rest without it), looked for at the start first."""
-    found = re.match(WHEN + r"(?=[,\s]|[.?!]?\Z)", rest) or re.search(r"(?<!\S)" + WHEN + r"[.?!]?\Z", rest)
+    found = re.match(WHEN + r"(?=,|[.:;?!]?(?:\s|\Z))", rest) or re.search(r"(?<!\S)" + WHEN + r"[.?!]?\Z", rest)
     if not found:
         return None, rest
     return found, rest[:found.start()] + rest[found.end():]
@@ -74,10 +77,11 @@ def split_when(rest):
 def words_of(rest):
     words = []
     for typed in re.findall(r"[^\W_]+(?:['\u2019][^\W_]+)*", rest):
-        word = typed.lower()
-        if word.endswith(("'s", "\u2019s")):
+        # One apostrophe: the query reads the curly one in the record as this one too.
+        word = typed.lower().replace("\u2019", "'")
+        if word.endswith("'s"):
             word = word[:-2]
-        if len(word) > 1 and word.replace("\u2019", "'") not in COMMON.split() and word not in words:
+        if len(word) > 1 and word not in COMMON.split() and word not in words:
             words.append(word)
     # The sort is stable: equal lengths stay in the order typed.
     return [word[:64] for word in sorted(words, key=len, reverse=True)[:5]]
@@ -141,6 +145,11 @@ def said_in(content):
                      and isinstance(block.get("text"), str) and not block["text"].startswith(MARK))
 
 
+def cut(text, room):
+    """The text's first room bytes at most, never the half of a character."""
+    return text.encode("utf-8")[:room].decode("utf-8", "ignore")
+
+
 def reentry(recalled, room):
     """The last of this conversation as one block, the newest kept while there is room."""
     lines = []
@@ -156,7 +165,7 @@ def reentry(recalled, room):
         if size > room:
             # Only the newest is cut, so that something of it is read back.
             if not lines:
-                lines.append(line.encode("utf-8")[:room].decode("utf-8", "ignore"))
+                lines.append(cut(line, room))
             break
         lines.append(line)
         room = room - size
@@ -171,11 +180,15 @@ def converse(board, texts):
     empty = board.first_turn()
     if not empty:
         full = board.fullness()
+        # What a search found takes a quarter of the context at most, the best rows first.
+        room = full["capacity"] // 4 * 3 if full else 0
+        if full and len(texts) > 1 and len(texts[0].encode("utf-8")) > room:
+            texts = [cut(texts[0], room) + "\n\n", texts[1]]
         need = len("".join(texts).encode("utf-8")) // 3 + 1
         # A flush the harness does not confirm leaves the pass as it was.
         if full and (full["resident"] + need) * 4 > full["capacity"] * 3 and board.flush(0) is not None:
             empty = True
-            texts = [reentry(board.recall(8), full["capacity"] // 4 * 3)] + texts
+            texts = [reentry(board.recall(RECALL_TURNS), room)] + texts
     delta = [{"role": "user", "content": [{"type": "text", "text": text} for text in texts]}]
     # The Granite template's lead where no system message stands, as the bare loop's.
     if empty and not seated:

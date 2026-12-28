@@ -858,7 +858,7 @@ fn the_remember_loop_searches_for_a_command_and_for_no_other_line() {
         ),
         none(
             "apostrophes, letters past ASCII, digits and underscores",
-            "/remember Zo\u{eb}\u{2019}s caf\u{e9} O'Neil isn\u{2019}t a_b 42",
+            "/remember Zo\u{eb}\u{2019}s caf\u{e9} O\u{2019}Neil isn\u{2019}t a_b 42",
             &["o'neil", "caf\u{e9}", "zo\u{eb}", "42"],
             "o'neil, caf\u{e9}, zo\u{eb}, 42",
         ),
@@ -1007,6 +1007,8 @@ fn the_remember_loop_bounds_a_search_by_its_when() {
         yesterday("/remember yesterday dog.", "2000-03-01", "2000-02-29"),
         week("/remember last week the dog", "2027-01-03", "2026-12-27"),
         week("/remember the dog Last Week.", "2028-03-05", "2028-02-27"),
+        since("/remember since 2026-12-20: dog", &["dog"], "2026-12-20"),
+        yesterday("/remember yesterday. The dog", "2026-12-28", "2026-12-27"),
         // The full stop goes first, so the mark before it is the one after the `when`.
         yesterday("/remember dog yesterday?.", "2026-12-28", "2026-12-27"),
         since("/remember since 2026-12-20, dog", &["dog"], "2026-12-20"),
@@ -1049,7 +1051,7 @@ fn the_remember_loop_bounds_a_search_by_its_when() {
 /// quarters, and what is read back after it. Perturbations, each in the loop: `> full`
 /// to `>= full`; `need` counted in characters; the block left out of `need`; `empty =
 /// True` after a flush dropped; `not seated` dropped from the system message's test;
-/// `is not None` dropped from the flush's test; `recall(8)` to 4; the run test dropped;
+/// `is not None` dropped from the flush's test; the found block's cut dropped; `RECALL_TURNS` 40 to 8; the run test dropped;
 /// the `MARK` test dropped; `break` to `continue`; `if not lines` dropped; `// 4 * 3` to
 /// `* 3 // 4`; `"ignore"` to `"replace"`; the lines left newest first; `except` narrowed
 /// to `RecursionError`. Each fails here.
@@ -1093,7 +1095,7 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
                     json!("first_turn"),
                     json!("fullness"),
                     json!({"flush": 0}),
-                    json!({"recall": 8}),
+                    json!({"recall": 40}),
                 ],
                 if seated { user(delta) } else { system(delta) },
             )
@@ -1144,12 +1146,34 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
             json!("first_turn"),
             json!("fullness"),
             json!({"flush": 0}),
-            json!({"recall": 8}),
+            json!({"recall": 40}),
         ],
         user(json!([lost, block, "/remember dog"])),
     );
 
+    // A quarter of 400 tokens is 300 bytes: the block is cut there, and the line stands.
+    let long = "\u{e9}".repeat(200);
+    let whole = format!("{FOUND}\n\n2026-12-20\n{long}\n\n");
+    let mut at = 300;
+    while !whole.is_char_boundary(at) {
+        at -= 1;
+    }
+    let shortened = decodes(
+        "a found block is cut to a quarter of the context",
+        json!({"text": "/remember dog", "seated": true, "first_turn": false,
+               "query": [rows(json!([["2026-12-20T09:00:00Z-a", 1, long]]))],
+               "fullness": [10, 400]}),
+        vec![
+            search(&["dog"], "", "~"),
+            json!("seated"),
+            json!("first_turn"),
+            json!("fullness"),
+        ],
+        user(json!([format!("{}\n\n", &whole[..at]), "/remember dog"])),
+    );
+
     held_to(vec![
+        shortened,
         opening(
             "a first turn, nothing seated",
             false,

@@ -84,7 +84,7 @@ fn talked() -> Sqlite {
         FIRST,
         ("t-2", 4),
         ASSISTANT,
-        &["Blue, like the dog's lead."],
+        &["Blue, like the dog\u{2019}s lead."],
     );
     let copy = "[From the record]\n2026-12-01\nuser: My dog Rex eats at seven.";
     said(
@@ -169,7 +169,8 @@ fn texts(rows: &[(String, i64, String)]) -> Vec<&str> {
 
 /// **A search answers whole exchanges of every session, the most words first
 /// and then the newest**, whatever the case of the ASCII letters.
-/// Perturbations: order by the newest alone; drop the `lower` of the text.
+/// Perturbations: order by the newest alone; drop the `lower` of the text; count
+/// the words in `text`, its labels among them; drop the `replace`.
 #[test]
 fn a_search_answers_exchanges_of_every_session_by_words_then_age() {
     let store = talked();
@@ -186,12 +187,22 @@ fn a_search_answers_exchanges_of_every_session_by_words_then_age() {
         texts(&rows[1..]),
         [
             "assistant: Rex eats at seven.",
-            "user: Name a colour.\nassistant: Blue, like the dog's lead."
+            "user: Name a colour.\nassistant: Blue, like the dog\u{2019}s lead."
         ],
         "one word each, the newest first"
     );
+    assert_eq!(
+        search(&store, &["dog's"], "", "~").len(),
+        1,
+        "a curly apostrophe is read as the straight one"
+    );
     assert!(search(&store, &["kettle"], "", "~").is_empty());
     assert!(search(&store, &[], "", "~").is_empty());
+    assert!(
+        search(&store, &["assistant"], "", "~").is_empty()
+            && search(&store, &["user"], "", "~").is_empty(),
+        "the labels the query adds are no one's words"
+    );
     assert!(search(&store, &["%", "' OR 1=1 --"], "", "~").is_empty());
 }
 
@@ -284,7 +295,8 @@ fn append(store: &mut Sqlite, name: &str, table: &str, column: &str, text: &str)
 
 /// **The two tables a later act fills take a row under this schema and answer
 /// it**: a note, and a text beside its STE form, whose four facts come back as
-/// columns. No loop asks either append yet.
+/// columns. A pair that is not JSON spoils no other. No loop asks either append
+/// yet. Perturbation: read `pair` without its `json_valid`.
 #[test]
 fn the_empty_tables_take_a_row_and_answer_it() {
     let mut store = empty();
@@ -298,12 +310,19 @@ fn the_empty_tables_take_a_row_and_answer_it() {
         ask(&store, "search_notes", notes)["rows"],
         serde_json::json!([[1, "2026-12-20T09:01:00Z", "model", 1, "The dog is Rex."]])
     );
+    append(
+        &mut store,
+        "add_ste_pair",
+        "ste_pairs",
+        "pair",
+        "{cut short",
+    );
     let pair = r#"{"original":"Could you shut it?","ste":"Close the valve.","passed":true,"made_by":"adapter-1"}"#;
     append(&mut store, "add_ste_pair", "ste_pairs", "pair", pair);
     assert_eq!(
         ask(&store, "ste_pairs_with", r#"{"text":"VALVE","most":6}"#)["rows"],
         serde_json::json!([[
-            1,
+            2,
             "2026-12-20T09:01:00Z",
             "t-1",
             "model",
