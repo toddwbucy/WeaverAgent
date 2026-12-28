@@ -7698,14 +7698,49 @@ fn a_leave_heard_while_the_relay_waits_halts_only_where_forced() {
     }
 }
 
+/// **The loop's own text stands on the record up to its bound, and past it by
+/// digest alone** (`weaver-trace-Spec` section 3): 61440 bytes of its JSON
+/// spelling, so an escape costs what it is spelled in. The dialer receives the
+/// text whole either way, and the digest always stands.
+///
+/// Perturbation: measure the text and not its spelling, and the line feeds
+/// stand; drop the bound and both long texts do.
+#[test]
+fn a_loops_text_past_the_bound_stands_by_its_digest_alone() {
+    let bound = weaver_trace::REPLY_TEXT_BOUND;
+    assert_eq!(bound, 61_440);
+    for (text, whole) in [
+        ("a".repeat(bound - 2), true),
+        ("a".repeat(bound - 1), false),
+        ("\n".repeat(bound / 2 - 1), true),
+        ("\n".repeat(bound / 2), false),
+        (String::new(), true),
+    ] {
+        let (answered, run) = with_pass(vec![], false, |ports| {
+            ports.open_pass("end me").expect("the pass opens");
+            ports.close_pass(PassEnd::Text(text.clone()))
+        });
+        let outcome = answered.expect("the pass closes");
+        assert_eq!(outcome.delivered, Delivered::LoopText);
+        let close = &run.of("turn.closed")[0]["payload"];
+        assert_eq!(close["reply"]["text_sha256"], super::text_sha256(&text));
+        assert_eq!(
+            close.get("reply_text").and_then(|t| t.as_str()),
+            whole.then_some(text.as_str()),
+            "{} bytes",
+            text.len()
+        );
+    }
+}
+
 /// **Each end the loop sends closes as the contract's section 3.2 says**:
-/// the loop's own text closes `Clean` naming its digest and is delivered as
-/// it stands, no reply closes `Clean` with `null` and delivers nothing, the
+/// the loop's own text closes `Clean` naming its digest, the text beside it,
+/// and is delivered as it stands, no reply closes `Clean` with `null` and delivers nothing, the
 /// refusal closes stopped by the loop with no fault and keeps service, and
 /// a break authors `loop_broken` with its reason directly before the close
 /// stopped by the loop and answers `ChannelLost`. Perturbations: drop the
-/// break's fault, author one for a refusal, or name the text whole; each
-/// fails here.
+/// break's fault, author one for a refusal, or drop the text; each fails
+/// here.
 #[test]
 fn each_end_closes_as_the_loop_said() {
     use sha2::{Digest, Sha256};
@@ -7713,7 +7748,8 @@ fn each_end_closes_as_the_loop_said() {
     let cases: Vec<(PassEnd, serde_json::Value, Option<Delivered>)> = vec![
         (
             PassEnd::Text("the loop's own".into()),
-            serde_json::json!({"close": "clean", "reply": {"text_sha256": digest}}),
+            serde_json::json!({"close": "clean", "reply": {"text_sha256": digest},
+                "reply_text": "the loop's own"}),
             Some(Delivered::LoopText),
         ),
         (

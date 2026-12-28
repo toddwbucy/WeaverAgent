@@ -110,6 +110,17 @@ fn text_sha256(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
+/// The loop's own reply text as a clean close carries it beside that digest, or
+/// `None` where its JSON spelling passes [`weaver_trace::REPLY_TEXT_BOUND`]
+/// (`weaver-trace-Spec` section 3). A text of more bytes than the bound is never
+/// spelled, since a spelling is never shorter than its text.
+fn recorded_reply_text(text: &str) -> Option<String> {
+    let bound = weaver_trace::REPLY_TEXT_BOUND;
+    let fits = text.len() <= bound
+        && serde_json::to_string(text).is_ok_and(|spelled| spelled.len() <= bound);
+    fits.then(|| text.to_string())
+}
+
 /// The floor's cause in the record's spelling: the two crates link downward
 /// only, so the harness converts at authorship.
 pub(crate) fn trace_cause(cause: weaver_types::Cause) -> weaver_trace::Cause {
@@ -2183,6 +2194,7 @@ impl<'a> Ports<'a> {
             (_, PassEnd::Decode(reply)) if named.is_some() => (
                 TurnClose::Clean {
                     reply: Some(weaver_trace::Reply::Decode(*reply)),
+                    reply_text: None,
                 },
                 false,
                 Delivered::Answer,
@@ -2190,11 +2202,19 @@ impl<'a> Ports<'a> {
             (_, PassEnd::Text(text)) => (
                 TurnClose::Clean {
                     reply: Some(weaver_trace::Reply::TextSha256(text_sha256(text))),
+                    reply_text: recorded_reply_text(text),
                 },
                 false,
                 Delivered::LoopText,
             ),
-            (_, PassEnd::Ended) => (TurnClose::Clean { reply: None }, false, Delivered::Nothing),
+            (_, PassEnd::Ended) => (
+                TurnClose::Clean {
+                    reply: None,
+                    reply_text: None,
+                },
+                false,
+                Delivered::Nothing,
+            ),
             (_, PassEnd::Refused) => (stopped_by_loop, false, Delivered::LoopRefused),
             // A reply naming no completed decode, and a break.
             _ => (stopped_by_loop, false, Delivered::Nothing),
@@ -3231,7 +3251,10 @@ impl<'a> Ports<'a> {
                 Some(turn),
                 // A re-fed turn has no dialer, so its clean close names no
                 // reply.
-                Some(Payload::TurnClosed(TurnClose::Clean { reply: None })),
+                Some(Payload::TurnClosed(TurnClose::Clean {
+                    reply: None,
+                    reply_text: None,
+                })),
             )
             .map_err(|_| TurnError::ChannelLost)?;
         *self.turn_in_flight = None;
@@ -3639,7 +3662,10 @@ impl<'a> Ports<'a> {
                         cause: self.wind_down_cause.map(trace_cause),
                     }
                 } else {
-                    TurnClose::Clean { reply }
+                    TurnClose::Clean {
+                        reply,
+                        reply_text: None,
+                    }
                 }
             }
             Some((position, cause)) => {
@@ -3658,14 +3684,20 @@ impl<'a> Ports<'a> {
                     }
                     // Clean where the turn finished; no other cell answers
                     // a turn's close in S4 or S10.
-                    _ => TurnClose::Clean { reply },
+                    _ => TurnClose::Clean {
+                        reply,
+                        reply_text: None,
+                    },
                 }
             }
             None if aborted => TurnClose::Stopped {
                 reason: weaver_trace::StopReason::Directive,
                 cause: stop.as_ref().map(|(_, cause)| trace_cause(*cause)),
             },
-            None => TurnClose::Clean { reply },
+            None => TurnClose::Clean {
+                reply,
+                reply_text: None,
+            },
         };
         let clean = matches!(close, TurnClose::Clean { .. });
         self.author
