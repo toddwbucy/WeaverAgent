@@ -2730,8 +2730,9 @@ renamed).
     since a changed schema is a new agent and no verb replaces a laid schema.
   - `routes`: a schema that declares no `routes` under a frame that asks for them
     (`weaver-admin-Spec` section 4), version 9's.
-- **`TablesRefused`** refuses an install's rows of the nine tables, or of a table a
-  named append names, nothing written (`weaver-admin-Spec` section 4). Its line is flat,
+- **`TablesRefused`** refuses an install's rows of the nine tables or `queries`, or of a
+  table a named append names, nothing written (`weaver-admin-Spec` section 4). Its line
+  is flat,
   `cause` a unit name and every other member a sibling present only where it applies,
   as in
   `{"kind":"tables_refused","cause":"check","table":"routes","row":2,"check":"spelling","column":"caller_kind"}`.
@@ -2742,8 +2743,8 @@ renamed).
   `digest` and `encoding` as `LoopRefused` names them, `frame` also naming an object
   that is not exactly `entries` holding an array, and `entries`, an entry outside the
   write's grammar or the rules for a table's rows and parts, a declared table of the
-  nine missing, or a key that names none of them, with `table` naming the table where
-  the entry is one of the nine's and absent otherwise.
+  nine or `queries` missing, or a key that names none of them, with `table` naming the
+  table where the entry is one of the nine's or `queries`, and absent otherwise.
 - **`TablesInstalled`** answers `install-tables`: the frame's `sha256` and byte count,
   and the save point its tables-form `Seeding` run published, which the next load
   seats.

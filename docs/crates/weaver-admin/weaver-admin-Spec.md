@@ -2291,8 +2291,8 @@ judges the rows against the laid schema's nine tables by the floor
 (`weaver-types-Spec` section 2.1), each declared table of the nine standing, and
 `queries` where the schema declares it (`state-management-spec-15` VB-QUERIES), and no
 key naming another, refusing `TablesRefused` naming `entries`, and `table` where the
-entry is one of the nine's, and runs the floor's checks of `state-management-spec-15`
-sections 1, 2, 3, 4 and 7 and the `tools` digests, refusing `TablesRefused` naming the
+entry is one of the nine's or `queries`, and runs the floor's checks of
+`state-management-spec-15` sections 1, 2, 3, 4 and 7 and the `tools` digests, refusing `TablesRefused` naming the
 table and the row. It then takes the locks as `install-state` does and, **under the run
 lock, judges the declaration and the laid schema again** on the inventory it takes
 there, so a declaration or schema changed since the first judgment refuses as the first

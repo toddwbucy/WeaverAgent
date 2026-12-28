@@ -3019,10 +3019,10 @@ operator's rule grants it, and an observer's does not.
    naming `frame`, `digest` or `encoding`; reads the declaration and the laid schema,
    refusing `ConfigInvalid` naming `state-schema` where the schema does not declare
    `routes`; judges the entries and their rows against the schema, refusing
-   `TablesRefused` naming `entries`, and `table` where the entry is one of the nine's,
-   missing or out of the rules, absent where its key names none of them (the planning
-   seat's answer of 2026-12-17); and runs the checks of `state-management-spec-15`
-   sections 1 (VB-ROUTE), 2, 3, 4 and 7 on the rows and digests every `tools` row,
+   `TablesRefused` naming `entries`, and `table` where the entry is one of the nine's or
+   `queries`, missing or out of the rules, absent where its key names none of them (the
+   planning seat's answer of 2026-12-17); and runs the checks of
+   `state-management-spec-15` sections 1 (VB-ROUTE), 2, 3, 4 and 7 on the rows and digests every `tools` row,
    refusing `TablesRefused` naming the table and the row. Nothing is written.
 2. **It takes the invocation lock and the run lock**, refusing `InvocationInFlight` and
    `AgentRunning` wherever `install-state` refuses them. **Under the run lock it judges
@@ -3117,8 +3117,8 @@ and its writes, and keeps what the install keeps (`weaver-state-Spec` section 3)
   `routes`, or naming `queries.<name>`, where that row's text does not prove. A `load`
   of a state that holds such a row refuses with the same words;
 - `TablesRefused` naming `frame`, `digest` or `encoding` for the input, `entries` for
-  an entry out of the rules above, with `table` where it is one of the nine's, or the
-  table and the row a check refuses;
+  an entry out of the rules above, with `table` where it is one of the nine's or
+  `queries`, or the table and the row a check refuses;
 - `NoSavePoint`, where no save point stands to restore;
 - `SavePointNotTaken` naming `published`, where step 3's publish from S0d fails, or
   at step 6 where the run leaves no save point or its line is not on the manifest
