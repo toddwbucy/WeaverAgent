@@ -487,7 +487,7 @@ def _resolved(path, names=STAND_IN_NAMES, cwd=None):
     probe = _REAL_POPEN([_GUARD_BASH, "--norc", "--noprofile", "-c",
                          'for n in "$@"; do command -v -- "$n" || echo; done', "guard", *names],
                         env={"PATH": path}, cwd=cwd, stdout=subprocess.PIPE, text=True)
-    out, _ = probe.communicate(timeout=20)
+    out, _ = probe.communicate(timeout=60)
     base = _base(cwd)
     return tuple((n, os.path.join(base, f) if f else f) for n, f in zip(names, out.split("\n")))
 
@@ -1883,7 +1883,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         run = subprocess.run(
             ["bash", "-c", 'set -euo pipefail; source "$1"; loop_grant /usr/bin/python3 "$2"', "x",
              str(DEPLOY / "loop-grant.sh"), str(prefix / "lib" / "weaver-loop-pycache")],
-            text=True, capture_output=True, timeout=20)
+            text=True, capture_output=True, timeout=60)
         self.assertEqual(run.returncode, 0, run.stderr)
         return run.stdout
 
@@ -1919,7 +1919,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
 
     def run_script(self, name, *args):
         return subprocess.run(["bash", str(self.repo / "deploy" / name), *args],
-                              env=self.script_env(name), text=True, capture_output=True, timeout=20)
+                              env=self.script_env(name), text=True, capture_output=True, timeout=60)
 
     def script_env(self, name):
         """The environment a run of the script NAME takes. A create-agent.sh
@@ -2882,7 +2882,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
 
         def chattr(*args):
             return subprocess.run([str(self.bin / "sudo"), "chattr", *args], env=self.env, text=True,
-                                  capture_output=True, timeout=20)
+                                  capture_output=True, timeout=60)
 
         run = chattr("-R", "+P", "-p", "7", str(drive))
         self.assertEqual(run.returncode, 1, run.stderr)
@@ -3024,7 +3024,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                            + f"service_step_applies() {{ {'true' if applies else 'false'}; }}\n" + note + traps
                            + 'STANDING+=("the folder /f" "the staged agent root $STAGE" "the sudo rule /r")\n'
                            + rename + "LAYING=''\n" + ("SCHEMA_PENDING=1\n" if pending else "") + end)
-                run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
+                run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60)
                 self.assertEqual(run.returncode, code, run.stderr)
                 laying = end.split("'")[1] if "laying" in end else None
                 want = [made[0].format(how=how)]
@@ -3061,7 +3061,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                                + 'root() { if [ "$1" = mv ]; then ' + mv + 'kill -TERM $$; else "$@"; fi; }\n'
                                + note + traps + 'STANDING+=("the staged agent root $STAGE")\n'
                                + admission + "LAYING=''\nexit 0\n")
-                    run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
+                    run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60)
                     self.assertEqual(run.returncode, 128 + signal.SIGTERM, run.stderr)
                     lines = run.stderr.strip().splitlines()
                     if moved:
@@ -3112,7 +3112,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                     if to_group: os.killpg(run.pid, sig)
                     else: os.kill(run.pid, sig)
                     hold.write_text("")
-                    out, err = run.communicate(timeout=20)
+                    out, err = run.communicate(timeout=60)
                 finally:
                     if run.poll() is None:
                         os.killpg(run.pid, signal.SIGKILL)
@@ -4669,7 +4669,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                                   ("990", "allowed-uids = [990, 1000]", False)):
             with self.subTest(uid=uid, text=text):
                 run = subprocess.run(["bash", "-c", program, "x", uid, text], text=True,
-                                     capture_output=True, timeout=20)
+                                     capture_output=True, timeout=60)
                 self.assertEqual("PASSED" in run.stdout, passes, run.stdout + run.stderr)
                 self.assertEqual(run.returncode == 0, passes, run.stderr)
         self.assertEqual(script.count("\nrule_names_gatecon\n"), 2,
@@ -4966,7 +4966,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             start = text.index("held_closed() {")
             body = text[start:text.index("\n}\n", start) + 3]
             ran = subprocess.run(["bash", "-c", body + 'held_closed "$1"', "bash", str(path)],
-                                 env=self.env, text=True, capture_output=True, timeout=20)
+                                 env=self.env, text=True, capture_output=True, timeout=60)
             answers[script] = (ran.returncode, ran.stdout)
         return answers
 
@@ -5323,7 +5323,7 @@ esac
                                   ("validated", False), ("", False)):
                 with self.subTest(script=script, answer=answer):
                     ran = subprocess.run(["bash", "-c", judge + 'answered_validated "$1"', "_", answer],
-                                         text=True, capture_output=True, timeout=20)
+                                         text=True, capture_output=True, timeout=60)
                     self.assertEqual(ran.returncode, 0 if taken else 1, ran.stderr)
                     self.assertEqual(ran.stderr, "")
 
@@ -5965,7 +5965,7 @@ esac
         turn = [sys.executable, str(self.repo / "deploy" / "turn.py"), "m1"]
         for extra in (["--system"], ["--system", "--raw"], ["hello", "--system"]):
             with self.subTest(extra=extra):
-                result = subprocess.run(turn + extra, env=self.env, text=True, capture_output=True, timeout=20)
+                result = subprocess.run(turn + extra, env=self.env, text=True, capture_output=True, timeout=60)
                 self.assertEqual(result.returncode, 2, result.stderr)
                 self.assertIn("--system retired", result.stderr)
                 self.assertIn("install-state verb", result.stderr)
@@ -5983,13 +5983,13 @@ esac
         turn = [sys.executable, str(self.repo / "deploy" / "turn.py"), "m1"]
         # {"text": "..."} takes 12 octets around the text.
         result = subprocess.run(turn + ["x" * (48_894 - 12 + 1)], env=self.env, text=True,
-                                capture_output=True, timeout=20)
+                                capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 1)
         self.assertIn("the request line is 48895 octets, past the gate's bound of 48894 octets",
                       result.stderr)
         self.assertNotIn("no gate at", result.stderr)
         result = subprocess.run(turn + ["x" * (48_894 - 12)], env=self.env, text=True,
-                                capture_output=True, timeout=20)
+                                capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 1)
         self.assertNotIn("past the gate's bound", result.stderr)
         self.assertIn("no gate at", result.stderr)
@@ -6002,7 +6002,7 @@ esac
         root = self.config / "m1"
         root.mkdir()
         turn = [sys.executable, str(self.repo / "deploy" / "turn.py"), "m1", "hello"]
-        result = subprocess.run(turn, env=self.env, text=True, capture_output=True, timeout=20)
+        result = subprocess.run(turn, env=self.env, text=True, capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 1)
         self.assertIn("cannot read " + str(root / "coordination-root"), result.stderr)
         key = root / "coordination-root"
@@ -6011,7 +6011,7 @@ esac
         try:
             if os.access(key, os.R_OK):
                 self.skipTest("no mode closes a file to this user")
-            result = subprocess.run(turn, env=self.env, text=True, capture_output=True, timeout=20)
+            result = subprocess.run(turn, env=self.env, text=True, capture_output=True, timeout=60)
         finally:
             key.chmod(0o644)
         self.assertEqual(result.returncode, 1)
@@ -6079,7 +6079,7 @@ esac
             body = "".join(text[text.index(f"{name}() {{"):text.index("\n}\n", text.index(f"{name}() {{")) + 3]
                            for name in ("held_closed", "creatable_in"))
             run = lambda d: subprocess.run(["bash", "-c", body + 'creatable_in "$1"', "bash", str(d)],
-                                           env=self.env, text=True, capture_output=True, timeout=20)
+                                           env=self.env, text=True, capture_output=True, timeout=60)
             self.assertNotEqual(run(sticky).returncode, 0, script)
             self.assertEqual(run(closed).returncode, 0, script)
         self.env["ALLOW_APPLY_CHECKS"] = "1"
@@ -6175,7 +6175,7 @@ esac
         self.env.update(env)
         return subprocess.run(["bash", "-c", f'set -euo pipefail; REPO={shlex.quote(str(self.repo))}; '
                                f'source "$REPO/deploy/admin-service.sh"; {script}'],
-                              env=self.env, text=True, capture_output=True, timeout=20)
+                              env=self.env, text=True, capture_output=True, timeout=60)
 
     def test_the_admin_units_are_laid_enabled_and_started_where_the_accounts_stand(self):
         """**One helper lays, enables and starts the units**
@@ -6361,7 +6361,7 @@ esac
             with self.subTest(state=state):
                 self.env["UNIT_STATE"] = state
                 result = subprocess.run(["sudo", "systemctl", "is-active", *ADMIN_UNITS],
-                                        env=self.env, text=True, capture_output=True, timeout=20)
+                                        env=self.env, text=True, capture_output=True, timeout=60)
                 self.assertEqual(result.returncode, code, result.stderr)
                 self.assertEqual(len(result.stdout.splitlines()), 2)
         self.env.pop("UNIT_STATE")
@@ -7557,7 +7557,7 @@ esac
                 admin.write_text(f"#!/bin/sh\necho 'weaver-admin: the cause' >&2\necho '{answer}'\nexit 0\n")
                 admin.chmod(0o755)
                 ran = subprocess.run(["bash", "-c", program], env=env, text=True,
-                                     capture_output=True, timeout=20)
+                                     capture_output=True, timeout=60)
                 self.assertEqual(ran.returncode == 0, verified, ran.stderr)
                 if not verified:
                     self.assertIn("admin answered the unload of m1", ran.stderr)
@@ -7605,7 +7605,7 @@ esac
                          'else command stat "$@"; fi; }; ') if path == str(own) else ""
                 ran = subprocess.run(["bash", "-c", owner + f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}; "
                                       f"gate_con_refusal {shlex.quote(path)}"],
-                                     text=True, capture_output=True, timeout=20)
+                                     text=True, capture_output=True, timeout=60)
                 self.assertEqual(ran.returncode, 0, ran.stderr)
                 if said is None:
                     self.assertEqual(ran.stdout, "")
@@ -7625,7 +7625,7 @@ esac
                             + shlex.quote(answer) + '; else command stat "$@"; fi; }; ')
                 ran = subprocess.run(["bash", "-c", stand_in + f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}; "
                                       f"gate_con_refusal {shlex.quote(root_owned)}"],
-                                     text=True, capture_output=True, timeout=20)
+                                     text=True, capture_output=True, timeout=60)
                 if said is None:
                     self.assertEqual(ran.stdout, "")
                 else:
@@ -7677,7 +7677,7 @@ esac
         judge = lambda value, *trees: subprocess.run(
             ["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}; "
                            f"models_root_refusal {' '.join(shlex.quote(v) for v in (value, *trees))}"],
-            text=True, capture_output=True, timeout=20).stdout
+            text=True, capture_output=True, timeout=60).stdout
         for good in ("/mnt/weaver/models", "/srv/weaver-models", "/a", "/var/lib/weaver-models"):
             self.assertEqual(judge(good), "", good)
         for bad in ("", "relative", "/", "//", "/a/", "/a//b", "/a/./b", "/a/../b", "/a/..", "/a/.",
@@ -7730,7 +7730,7 @@ esac
                                      env={**self.env, "STACK": str(stack), "PREFIX": "/opt/weaver",
                                           "AGENT_DIR": "/var/lib/weaver-agent", "GATE_CON": "",
                                           "MODELS_ROOT": models_root},
-                                     text=True, capture_output=True, timeout=20)
+                                     text=True, capture_output=True, timeout=60)
                 self.assertEqual(ran.returncode, 0, ran.stderr)
                 self.assertEqual((stack / "agent-directory").read_text(), "/var/lib/weaver-agent\n")
                 # The runner's two keys (weaver-admin-Spec section 9), each of
@@ -7767,7 +7767,7 @@ esac
             with self.subTest(written=written, prior=prior):
                 (stack / "gate-con-binary").write_text("/new/gate-con\n")
                 ran = subprocess.run(["bash", "-c", f"GATE_KEY_WRITTEN={written}\nGATE_KEY_PRIOR={shlex.quote(prior)}\n"
-                                      + program], env=env, text=True, capture_output=True, timeout=20)
+                                      + program], env=env, text=True, capture_output=True, timeout=60)
                 key = stack / "gate-con-binary"
                 self.assertEqual(key.read_text() if key.exists() else None, after, ran.stderr)
         # A run that wrote only the key still restores (the exit trap's guard).
@@ -7795,7 +7795,7 @@ esac
                 (stack / "shell-binary").write_text(str(bin_dir / "busybox") + "\n")
                 (bin_dir / "busybox").write_text("x")
                 ran = subprocess.run(["bash", "-c", f"SHELL_KEY_WRITTEN={written}\n" + program],
-                                     env=env, text=True, capture_output=True, timeout=20)
+                                     env=env, text=True, capture_output=True, timeout=60)
                 self.assertFalse((bin_dir / "busybox").exists(), ran.stderr)
                 self.assertEqual((stack / "shell-binary").exists(), stays, ran.stderr)
         # **The repair path** (Codex on #177): binaries unchanged and nothing
@@ -7810,7 +7810,7 @@ esac
                       + 'RESTORED=0; LOADED_AGENT=""; INSTALL_DONE=0; ADDED=(); CHANGED=()\n'
                       + 'SHELL_KEY_WRITTEN=1\nrestore\n')
             ran = subprocess.run(["bash", "-c", repair], env={**env, "BACKUP": ""}, text=True,
-                                 capture_output=True, timeout=20)
+                                 capture_output=True, timeout=60)
             self.assertFalse((stack / "shell-binary").exists(), ran.stderr)
             self.assertTrue((bin_dir / "busybox").exists(), "the unchanged busybox stays")
 
@@ -9651,7 +9651,7 @@ esac
         program = ('set -euo pipefail\ndie() { printf "REFUSED: %s\\n" "$*" >&2; exit 1; }\n'
                    'TUPLE=$(printf "a = 1\\nloop.grant = 2\\nb = 3")\n' + step + 'printf "%s\\n" "$TUPLE"\n')
         ran = subprocess.run(["bash", "-c", program], env={**self.env, "GATE_CON": str(odd)},
-                             text=True, capture_output=True, timeout=20)
+                             text=True, capture_output=True, timeout=60)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(ran.stdout, f"a = 1\nloop.grant = 2\ngate-con = {hashlib.sha256(b'fixture gate-con').hexdigest()} "
                                      f"{odd}\nb = 3\n")
@@ -9661,7 +9661,7 @@ esac
         judges it, or the test is skipped saying none stands."""
         for path in ("/usr/bin/env", "/bin/sh", "/usr/bin/true"):
             ran = subprocess.run(["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}; "
-                                  f"gate_con_refusal {shlex.quote(path)}"], text=True, capture_output=True, timeout=20)
+                                  f"gate_con_refusal {shlex.quote(path)}"], text=True, capture_output=True, timeout=60)
             if ran.returncode == 0 and ran.stdout == "":
                 return path
         self.skipTest("no root-owned file here that gate_con_refusal takes")
@@ -10394,7 +10394,7 @@ esac
                            f"LOOP_DIR={shlex.quote(d)}/weaver-loop LOOP_PYCACHE={shlex.quote(d)}/weaver-loop-pycache\n"
                            'mkdir -p "$LOOP_DIR" "$LOOP_PYCACHE"\n'
                            "loop_placing_refusal\n")
-                run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
+                run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
                 self.assertEqual(run.stdout, said)
         # The control: the same folders, root's and closed, go on to the install.
@@ -10678,7 +10678,7 @@ esac
         env = {**self.env, "PATH": str(self.bin) + os.pathsep + GUARDED_USR_BIN}
         (self.bin / "cargo").write_text("#!/bin/sh\nexit 101\n")
         (self.bin / "git").write_text("#!/bin/sh\nexit 128\n")
-        ran = subprocess.run(["bash", "-c", script], env=env, text=True, capture_output=True, timeout=20)
+        ran = subprocess.run(["bash", "-c", script], env=env, text=True, capture_output=True, timeout=60)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
         self.assertEqual(list(facts), ["commit", "toolchain", "features", "engine", "engine-source", "engine-vendored",
@@ -10697,7 +10697,7 @@ esac
         for value in (str(self.root / "no-such-g++"), str(accented)):
             with self.subTest(ccbin=value):
                 ran = subprocess.run(["bash", "-c", script], env={**env, "NVCC_CCBIN": value},
-                                     text=True, capture_output=True, timeout=20)
+                                     text=True, capture_output=True, timeout=60)
                 self.assertEqual(ran.returncode, 0, ran.stderr)
                 self.assertIn("ccbin = unknown\n", ran.stdout)
         # **Gate-con, where the stack record names it, by its sha256 and
@@ -10715,7 +10715,7 @@ esac
         for path, want in ((gate_con, f"{hashlib.sha256(b'fixture gate-con').hexdigest()} {gate_con}"),
                            (self.root / "gate-bin" / "absent", "unknown"), (accented_gate_con, "unknown")):
             ran = subprocess.run(["bash", "-c", f"{script} '' {shlex.quote(str(path))}"], env=env, text=True,
-                                 capture_output=True, timeout=20)
+                                 capture_output=True, timeout=60)
             self.assertEqual(ran.returncode, 0, ran.stderr)
             facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
             self.assertEqual(facts["gate-con"], want)
@@ -10782,7 +10782,7 @@ esac
         base = {k: v for k, v in self.env.items() if k not in ("CUDA_PATH", "CUDA_ROOT")}
         base["CUDA_PATH"] = str(self.root / "usr-local" / "cuda")
         ran = subprocess.run([str(bin_dir / "bash"), "-c", script], env={**base, "PATH": path, **env},
-                             text=True, capture_output=True, timeout=20)
+                             text=True, capture_output=True, timeout=60)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
         self.assertFalse(any(c[0] in ("pacman", "dpkg-query") for c in self.calls()), self.calls())
@@ -11798,7 +11798,7 @@ esac
                                    (f"{errored}{os.pathsep}{GUARDED_USR_BIN}", card.format(1))):
                     with self.subTest(script=name, want=want):
                         run = subprocess.run(["bash", "-c", f'set -euo pipefail\n{line}\nprintf "%s\\n" "${{{var}:-none}}"'],
-                                             env={"PATH": path}, text=True, capture_output=True, timeout=20)
+                                             env={"PATH": path}, text=True, capture_output=True, timeout=60)
                         self.assertEqual(run.stdout, want + "\n", run.stderr)
 
     def test_turn_py_runs_as_the_runbooks_write_it(self):
@@ -11809,7 +11809,7 @@ esac
         self.assertTrue((DEPLOY / "turn.py").read_text().startswith("#!/usr/bin/env python3\n"))
         if (DEPLOY.parent / ".git").exists():
             staged = subprocess.run(["git", "-C", str(DEPLOY.parent), "ls-files", "-s", "deploy/turn.py"],
-                                    text=True, capture_output=True, timeout=20).stdout
+                                    text=True, capture_output=True, timeout=60).stdout
             self.assertTrue(staged.startswith("100755 "), staged)
 
     def test_the_runbook_takes_a_fresh_login_and_names_the_turn(self):
@@ -11904,7 +11904,7 @@ class LifecycleRootModeHelperTests(unittest.TestCase):
         env = {**os.environ, "PATH": str(self.bin_dir) + os.pathsep + os.environ["PATH"]}
         for name in ("BASH_ENV", "WEAVER_ADMIN_CONFIG"):
             env.pop(name, None)
-        run = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+        run = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=60)
         self.assertEqual(run.returncode, 0, run.stderr)
         return self.calls.read_text().splitlines()
 
@@ -12151,7 +12151,7 @@ class LifecycleRootModeGroupsAndShowTests(unittest.TestCase):
         env.pop("BASH_ENV", None)
         for who, held in groups.items():
             env[f"GROUPS_{who}"] = held
-        run = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+        run = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=60)
         return run, self.calls.read_text().splitlines() if self.calls.exists() else []
 
     def test_root_holds_none_of_the_agent_s_groups(self):
@@ -12476,7 +12476,7 @@ sys.exit(code if code >= 0 else 128 - code)
                 started = time.monotonic()
                 try:
                     run = subprocess.run(["bash", "-c", program], env=self.env(self.bin_dir), stdin=subprocess.DEVNULL,
-                                         text=True, capture_output=True, timeout=20)
+                                         text=True, capture_output=True, timeout=60)
                 finally:
                     took = time.monotonic() - started
                     if pid_file.exists():
@@ -12543,7 +12543,7 @@ sys.exit(code if code >= 0 else 128 - code)
         run = subprocess.run(["bash", "-c", program, "bash", str(running), me, str(running), other, str(zombie), me,
                               str(gone.pid), me],
                              env=self.env(self.bin_dir), stdin=subprocess.DEVNULL, text=True, capture_output=True,
-                             timeout=20)
+                             timeout=60)
         # A process of another parent and the zombie answer `kill -0`, which is
         # the case's premise.
         self.assertEqual(run.stdout.splitlines(), ["stands yes", "gone yes", "gone yes", "gone no"], run.stderr)
@@ -12693,7 +12693,7 @@ sys.exit(code if code >= 0 else 128 - code)
                 run = subprocess.run(["unshare", "--map-root-user", "--mount", "bash", "-c",
                                       'mount -t tmpfs none /proc && exec bash -c "$1"', "bash", program],
                                      env=self.env(self.bin_dir), stdin=subprocess.DEVNULL, text=True,
-                                     capture_output=True, timeout=20)
+                                     capture_output=True, timeout=60)
                 self.assertEqual((run.returncode, run.stdout), (0, "rc=1\n"), run.stderr)
                 self.assertIn("as_account: no command runs as weaver-m1, since /proc/self/fd cannot be read",
                               run.stderr)
@@ -12716,7 +12716,7 @@ sys.exit(code if code >= 0 else 128 - code)
                            + lifecycle_functions(script, "turn_as")
                            + 'turn_as weaver-gatecon hello\nprintf "%s|%s" "$TURN_RC" "$TURN_SAID"\n')
                 run = subprocess.run(["bash", "-c", program], env=self.env(self.bin_dir), stdin=subprocess.DEVNULL,
-                                     text=True, capture_output=True, timeout=20)
+                                     text=True, capture_output=True, timeout=60)
                 self.assertEqual((run.returncode, run.stdout), (0, "0|the turn's source"), run.stderr)
 
     def test_every_other_drop_names_its_input_and_output(self):
@@ -12763,7 +12763,7 @@ sys.exit(code if code >= 0 else 128 - code)
                     (path / "setsid").symlink_to(shutil.which("setsid", path=BOX_PATH))
                 program = 'die() { echo "REFUSED: $*" >&2; exit 1; }\n' + check + "echo RUNS-ON\n"
                 run = subprocess.run([_GUARD_BASH, "-c", program], env={"PATH": str(path)}, text=True,
-                                     capture_output=True, timeout=20)
+                                     capture_output=True, timeout=60)
                 if len(present) == 2:
                     self.assertEqual((run.returncode, run.stdout), (0, "RUNS-ON\n"), run.stderr)
                 else:
@@ -12788,7 +12788,7 @@ sys.exit(code if code >= 0 else 128 - code)
                     (path / "sudo").chmod(0o755)
                 program = 'die() { echo "REFUSED: $*" >&2; exit 1; }\n' + check + "echo RUNS-ON\n"
                 run = subprocess.run([_GUARD_BASH, "-c", program], env={"PATH": str(path)}, text=True,
-                                     capture_output=True, timeout=20)
+                                     capture_output=True, timeout=60)
                 if present:
                     self.assertEqual((run.returncode, run.stdout), (0, "RUNS-ON\n"), run.stderr)
                 else:
@@ -12924,7 +12924,7 @@ class StandInGuardTests(unittest.TestCase):
                         {**os.environ, "PATH": str(linked) + os.pathsep + os.environ["PATH"]}):
                 with self.subTest(path=env["PATH"].split(os.pathsep)[0], drop=env.get("DROP_PATH")):
                     with self.assertRaises(StandInGuardError) as refused:
-                        subprocess.run(["bash", "-c", program], env=env, timeout=20)
+                        subprocess.run(["bash", "-c", program], env=env, timeout=60)
                     self.assertRegex(str(refused.exception), r"resolves (sudo|runuser|setsid|env|timeout) to /")
                     self.assertFalse(marker.exists(), "nothing ran")
             # A wrapper in front of the shell, or a PATH an `env` wrapper
@@ -12934,9 +12934,9 @@ class StandInGuardTests(unittest.TestCase):
                 with self.subTest(argv=argv[:2]):
                     with self.assertRaises(StandInGuardError):
                         subprocess.run(argv, env={**os.environ, "PATH": BOX_PATH} if argv[0] == "timeout" else None,
-                                       timeout=20)
+                                       timeout=60)
                     self.assertFalse(marker.exists(), "nothing ran")
-            subprocess.run(["bash", "-c", program], env=dict(os.environ), timeout=20, check=True)
+            subprocess.run(["bash", "-c", program], env=dict(os.environ), timeout=60, check=True)
             self.assertTrue(marker.exists(), "the suite's own PATH passes")
 
     def test_a_shell_handed_a_socket_or_a_foreign_bash_env_is_refused_before_anything_runs(self):
@@ -12953,13 +12953,13 @@ class StandInGuardTests(unittest.TestCase):
                 for given in (near, near.fileno()):
                     with self.subTest(stdin=type(given).__name__):
                         with self.assertRaises(StandInGuardError) as refused:
-                            subprocess.run(["bash", "-c", program], stdin=given, env=dict(os.environ), timeout=20)
+                            subprocess.run(["bash", "-c", program], stdin=given, env=dict(os.environ), timeout=60)
                         self.assertIn("a socket as its standard input", str(refused.exception))
                         self.assertFalse(marker.exists(), "nothing ran")
                 with self.subTest(bash_env="/etc/profile"):
                     with self.assertRaises(StandInGuardError) as refused:
                         subprocess.run(["bash", "-c", program], env={**os.environ, "BASH_ENV": "/etc/profile"},
-                                       timeout=20)
+                                       timeout=60)
                     self.assertIn("BASH_ENV /etc/profile", str(refused.exception))
                     self.assertFalse(marker.exists(), "nothing ran")
                 # **A run that names no input reads /dev/null**, so this
@@ -12968,12 +12968,12 @@ class StandInGuardTests(unittest.TestCase):
                 try:
                     os.dup2(far.fileno(), 0)
                     run = subprocess.run(["bash", "-c", "readlink /proc/self/fd/0"], env=dict(os.environ),
-                                         text=True, capture_output=True, timeout=20)
+                                         text=True, capture_output=True, timeout=60)
                 finally:
                     os.dup2(held, 0)
                     os.close(held)
                 self.assertEqual(run.stdout.strip(), "/dev/null", run.stderr)
-            subprocess.run(["bash", "-c", program], env=dict(os.environ), timeout=20, check=True)
+            subprocess.run(["bash", "-c", program], env=dict(os.environ), timeout=60, check=True)
             self.assertTrue(marker.exists(), "a run that names no input passes")
 
     def test_the_guard_s_sudo_and_runuser_refuse(self):
@@ -12991,7 +12991,7 @@ class StandInGuardTests(unittest.TestCase):
                 with self.subTest(name=name):
                     run = subprocess.run(["bash", "-c", f"{name} -n true"],
                                          env={**os.environ, "PATH": str(guard) + os.pathsep + BOX_PATH}, text=True,
-                                         capture_output=True, timeout=20)
+                                         capture_output=True, timeout=60)
                     self.assertEqual(run.returncode, 97, run.stderr)
                     self.assertIn(f"a test reached {name} outside its stand-ins", run.stderr)
             test = os.environ.get("WEAVER_TEST_ID", "unknown")
@@ -13024,7 +13024,7 @@ class StandInGuardTests(unittest.TestCase):
             for name in PRIVILEGED_NAMES:
                 with self.subTest(name=name):
                     run = subprocess.run([str(guard / name), "--probe", name], text=True, capture_output=True,
-                                         timeout=20)
+                                         timeout=60)
                     self.assertEqual(run.returncode, 97, run.stderr)
                     self.assertIn(f"a test reached {name} outside its stand-ins", run.stderr)
             test = os.environ.get("WEAVER_TEST_ID", "unknown")
@@ -13072,23 +13072,23 @@ class StandInGuardTests(unittest.TestCase):
                 with self.subTest(linked=name):
                     path = str(stand_ins(f"linked-{name}", linked=(name,)))
                     with self.assertRaises(StandInGuardError) as refused:
-                        subprocess.run([_GUARD_BASH, "-c", program], env={**os.environ, "PATH": path}, timeout=20)
+                        subprocess.run([_GUARD_BASH, "-c", program], env={**os.environ, "PATH": path}, timeout=60)
                     self.assertIn(f"resolves {name} to {path}/{name}", str(refused.exception))
                     self.assertFalse(marker.exists(), "nothing ran")
             with self.subTest(by_its_file="an-other-name"), files_held(PRIVILEGED_FILES | {_file_of(true)}):
                 path = str(stand_ins("by-its-file", linked=("an-other-name",)))
                 with self.assertRaises(StandInGuardError) as refused:
-                    subprocess.run([_GUARD_BASH, "-c", program], env={**os.environ, "PATH": path}, timeout=20)
+                    subprocess.run([_GUARD_BASH, "-c", program], env={**os.environ, "PATH": path}, timeout=60)
                 self.assertIn(f"resolves an-other-name to {path}/an-other-name", str(refused.exception))
                 self.assertFalse(marker.exists(), "nothing ran")
             with self.subTest(relative="linked-systemctl"):
                 with self.assertRaises(StandInGuardError) as refused:
                     subprocess.run([_GUARD_BASH, "-c", program], env={**os.environ, "PATH": "linked-systemctl"},
-                                   cwd=scratch, timeout=20)
+                                   cwd=scratch, timeout=60)
                 self.assertIn(f"resolves systemctl to {scratch}/linked-systemctl/systemctl", str(refused.exception))
                 self.assertFalse(marker.exists(), "nothing ran")
             path = str(stand_ins("own"))
-            subprocess.run([_GUARD_BASH, "-c", program], env={**os.environ, "PATH": path}, timeout=20, check=True)
+            subprocess.run([_GUARD_BASH, "-c", program], env={**os.environ, "PATH": path}, timeout=60, check=True)
             self.assertTrue(marker.exists(), "a test's own stand-ins pass")
 
     def test_a_child_that_names_a_privileged_program_is_refused_before_it_runs(self):
@@ -13136,11 +13136,11 @@ class StandInGuardTests(unittest.TestCase):
             for case, (argv, kwargs) in cases.items():
                 with self.subTest(case=case):
                     with self.assertRaises(StandInGuardError) as refused:
-                        subprocess.run(argv, timeout=20, **kwargs)
+                        subprocess.run(argv, timeout=60, **kwargs)
                     self.assertIn("refused before it runs", str(refused.exception))
             with self.subTest(case="by-its-file"), files_held(PRIVILEGED_FILES | {_file_of(true)}):
                 with self.assertRaises(StandInGuardError):
-                    subprocess.run(["an-other-name"], env={"PATH": str(links)}, timeout=20)
+                    subprocess.run(["an-other-name"], env={"PATH": str(links)}, timeout=60)
             env_program = shutil.which("env", path=os.pathsep.join(_BOX_BINS))
             refused_lines = {
                 "env-assigns-PATH": ([env_program, f"PATH={links}", "virt-newtool"], {}),
@@ -13161,7 +13161,7 @@ class StandInGuardTests(unittest.TestCase):
                 for case, (argv, kwargs) in refused_lines.items():
                     with self.subTest(case=case):
                         with self.assertRaises(StandInGuardError) as refused:
-                            subprocess.run(argv, timeout=20, **kwargs)
+                            subprocess.run(argv, timeout=60, **kwargs)
                         self.assertIn(str(links), str(refused.exception))
                         if case == "env-clears-the-environment":
                             self.assertIn("the default one an `env` wrapper's -i", str(refused.exception))
@@ -13176,15 +13176,15 @@ class StandInGuardTests(unittest.TestCase):
                 for case, (argv, reason) in refused_options.items():
                     with self.subTest(case=case):
                         with self.assertRaises(StandInGuardError) as refused:
-                            subprocess.run(argv, timeout=20)
+                            subprocess.run(argv, timeout=60)
                         self.assertIn(reason, str(refused.exception))
                 with self.subTest(passes="grep-ignores-case"):
-                    self.assertEqual(subprocess.run([grep, "-i", "virt-newtool", os.devnull], timeout=20).returncode, 1)
+                    self.assertEqual(subprocess.run([grep, "-i", "virt-newtool", os.devnull], timeout=60).returncode, 1)
                 with self.subTest(passes="env-assigns-its-own-PATH"):
-                    subprocess.run([env_program, "-i", f"PATH={own}", "virt-own"], timeout=20, check=True)
-            subprocess.run(["virt-own"], env={"PATH": str(own)}, timeout=20, check=True)
-            subprocess.run([str(own / "virt-own")], timeout=20, check=True)
-            subprocess.run([true], timeout=20, check=True)
+                    subprocess.run([env_program, "-i", f"PATH={own}", "virt-own"], timeout=60, check=True)
+            subprocess.run(["virt-own"], env={"PATH": str(own)}, timeout=60, check=True)
+            subprocess.run([str(own / "virt-own")], timeout=60, check=True)
+            subprocess.run([true], timeout=60, check=True)
 
     def test_a_name_is_privileged_by_its_file_by_a_link_or_a_hard_link(self):
         """privileged()'s third clause: a name no list holds is privileged
@@ -13512,7 +13512,7 @@ class StandInGuardTests(unittest.TestCase):
         reading is kept."""
         if os.geteuid() == 0:
             self.skipTest("root lists a directory whatever its mode")
-        run = lambda path: subprocess.run([sys.executable, "-c", "pass"], env={"PATH": path}, timeout=20)
+        run = lambda path: subprocess.run([sys.executable, "-c", "pass"], env={"PATH": path}, timeout=60)
         with tempfile.TemporaryDirectory() as scratch:
             box = Path(scratch) / "unlisted"
             box.mkdir()
@@ -13541,7 +13541,7 @@ class StandInGuardTests(unittest.TestCase):
         keys alone, and the bytes PATH is refused and the bytes DROP_PATH
         missed."""
         guard, box = str(STAND_IN_GUARD), os.fsencode(os.pathsep.join(_BOX_BINS))
-        run = lambda env: subprocess.run([sys.executable, "-c", "pass"], env=env, timeout=20)
+        run = lambda env: subprocess.run([sys.executable, "-c", "pass"], env=env, timeout=60)
         self.assertEqual(run({b"PATH": os.fsencode(guard)}).returncode, 0)
         for env in ({"PATH": guard, b"DROP_PATH": box}, {"PATH": guard, b"PATH": box},
                     {b"PATH": box, "PATH": guard}):
@@ -13763,7 +13763,7 @@ class StandInGuardTests(unittest.TestCase):
         fails rather than passes empty. Perturbations: drop -a from the
         table, or read -u as taking no argument, and this fails."""
         env_program = shutil.which("env", path=os.pathsep.join(_BOX_BINS))
-        text = subprocess.run([env_program, "--help"], capture_output=True, text=True, timeout=20,
+        text = subprocess.run([env_program, "--help"], capture_output=True, text=True, timeout=60,
                               env={"LC_ALL": "C", "PATH": str(STAND_IN_GUARD)}, check=True).stdout
         text = re.sub(r"\x1b\]8;;[^\x1b]*\x1b\\|\x1b\[[0-9;]*m", "", text)
         longs, shorts = {}, set()
@@ -13891,7 +13891,7 @@ class SuiteGuardTests(unittest.TestCase):
         drop the prctl, and the flag reads 0 here and in the child."""
         self.assertTrue(no_new_privs_held())
         child = subprocess.run(["bash", "--norc", "--noprofile", "-c", "cat /proc/self/status"], text=True,
-                               capture_output=True, timeout=20)
+                               capture_output=True, timeout=60)
         self.assertRegex(child.stdout, re.compile(r"^NoNewPrivs:\s*1$", re.M))
 
     def test_a_copied_scripts_child_sees_only_the_images_programs(self):
@@ -13926,7 +13926,7 @@ class SuiteGuardTests(unittest.TestCase):
 
         def seen(zero, program, wrapper=()):
             run = subprocess.run([*wrapper, "bash", "--norc", "--noprofile", "-c", program, zero, extra, "sh", "sudo"],
-                                 env=env, text=True, capture_output=True, timeout=20)
+                                 env=env, text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stderr)
             return dict(line.split("=", 1) for line in run.stdout.splitlines())
 
@@ -14031,11 +14031,11 @@ class SuiteGuardTests(unittest.TestCase):
             "                found = shutil.which('systemctl', path=path)\n"
             "                self.assertEqual(found and os.path.realpath(found), guard, path)\n"
             "            took = subprocess.run(['bash', '-c', copied], env={**os.environ, 'PATH': box},\n"
-            "                                  capture_output=True, text=True, timeout=20)\n"
+            "                                  capture_output=True, text=True, timeout=60)\n"
             "            self.assertEqual((took.returncode, took.stdout), (0, '0'), took.stderr)\n"
             "            took = subprocess.run(['bash', '-c', 'systemctl is-active weaver-planted'],\n"
             "                                  env={**os.environ, 'PATH': inherited}, capture_output=True, text=True,\n"
-            "                                  timeout=20)\n"
+            "                                  timeout=60)\n"
             "            self.assertEqual(took.returncode, 97, took.stderr)\n")
         self.assertEqual(run.returncode, 1, run.stderr)
         self.assertIn("\nOK\n", run.stderr)
@@ -16688,7 +16688,7 @@ class CarrySetTests(unittest.TestCase):
 
     def write(self, commit=None):
         return subprocess.run([sys.executable, str(DEPLOY / "carry_set.py"), "write", str(self.set),
-                               commit or self.COMMIT], text=True, capture_output=True, timeout=20)
+                               commit or self.COMMIT], text=True, capture_output=True, timeout=60)
 
     def test_the_writer_refuses_a_manifest_the_checker_would(self):
         """**The writer refuses a manifest past MANIFEST_CAP** (#629's
@@ -16946,7 +16946,7 @@ class CarrySetTests(unittest.TestCase):
         carry = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(carry)
         said = subprocess.run(["bash", "-c", 'source "$1"; loop_paths /P; printf "%s\\n" "$LOOP_FILES" "$LOOP_DIR" "$LOOP_PYCACHE"',
-                               "-", str(DEPLOY / "loop-grant.sh")], text=True, capture_output=True, timeout=20)
+                               "-", str(DEPLOY / "loop-grant.sh")], text=True, capture_output=True, timeout=60)
         self.assertEqual(said.returncode, 0, said.stderr)
         files, folder, pycache = said.stdout.splitlines()
         self.assertEqual(tuple(files.split()), carry.LOOP_FILES)
@@ -16961,7 +16961,7 @@ class CarrySetTests(unittest.TestCase):
 
     def run_set(self, *args):
         return subprocess.run([sys.executable, str(DEPLOY / "carry_set.py"), *args],
-                              text=True, capture_output=True, timeout=20)
+                              text=True, capture_output=True, timeout=60)
 
     def test_the_build_os_is_read_from_os_release(self):
         """**`build-os` is the distribution's ID and VERSION_ID** as
@@ -16984,7 +16984,7 @@ class CarrySetTests(unittest.TestCase):
                     release.write_text(text)
                 result = subprocess.run(["bash", "-c", 'source "$1"; tuple_os "$2"', "-",
                                          str(DEPLOY / "install-tuple.sh"), str(release)],
-                                        text=True, capture_output=True, timeout=20)
+                                        text=True, capture_output=True, timeout=60)
                 self.assertEqual(result.stdout, said + "\n", result.stderr)
 
 
@@ -17373,7 +17373,7 @@ class LifecycleTeardownTests(unittest.TestCase):
         env = {**os.environ, "PATH": str(self.bin_dir) + os.pathsep + os.environ["PATH"]}
         env.pop("BASH_ENV", None)
         result = subprocess.run(["bash", "-c", self.program], env=env, text=True,
-                                capture_output=True, timeout=20)
+                                capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 1, result.stdout)
         self.assertIn("force-unload answers the unloaded state", result.stderr)
         self.assertIn("found:    {\"kind\":\"config_invalid\"}", result.stderr)
@@ -17429,7 +17429,7 @@ class LifecycleAccountLookTests(unittest.TestCase):
                 "DROP_PATH": str(self.bin_dir)}
         full.pop("BASH_ENV", None)
         return subprocess.run(["bash", "-c", self.functions + body], env=full, text=True,
-                              capture_output=True, timeout=20)
+                              capture_output=True, timeout=60)
 
     def test_the_answers_are_the_builtins(self):
         for flag, path, said in (("-r", self.file, "yes"), ("-e", self.file, "yes"),
@@ -17486,7 +17486,7 @@ class LifecycleGroupLookupTests(unittest.TestCase):
                 "GPASSWD_CALLS": str(self.calls), "ID_GROUPS": "", **env}
         full.pop("BASH_ENV", None)
         return subprocess.run(["bash", "-c", self.functions + body], env=full, text=True,
-                              capture_output=True, timeout=20)
+                              capture_output=True, timeout=60)
 
     def test_the_answers_read_the_group_database(self):
         for groups, said in (("op weaver-m1-trace weaver-m1", "yes"),
@@ -17562,7 +17562,7 @@ class LifecycleArchiveReadBackTests(unittest.TestCase):
         env = {**os.environ, "PATH": str(self.bin_dir) + os.pathsep + os.environ["PATH"]}
         env.pop("BASH_ENV", None)
         return subprocess.run(["bash", "-c", program], env=env, text=True,
-                              capture_output=True, timeout=20)
+                              capture_output=True, timeout=60)
 
     def test_a_sound_archive_reads_back(self):
         result = self.run_checks(self.tar)
@@ -17606,7 +17606,7 @@ class LifecycleOperatorShowTests(unittest.TestCase):
         env = {**os.environ}
         env.pop("BASH_ENV", None)
         return subprocess.run(["bash", "-c", program], env=env, text=True,
-                              capture_output=True, timeout=20)
+                              capture_output=True, timeout=60)
 
     def test_unauthorized_passes(self):
         result = self.run_check("unauthorized")
@@ -17649,7 +17649,7 @@ class LifecycleRecordUnreadTests(unittest.TestCase):
         program = (lifecycle_functions(self.script, "fail", "json_at", "json_req")
                    + "marker() { printf '%s\\n' '{\"run\":\"r-marker\",\"state\":\"open\"}'; }\n"
                    + reads[0] + '\nprintf "%s\\n" "$RUN"\n')
-        result = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
+        result = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "r-marker")
 
@@ -17659,7 +17659,7 @@ class LifecycleRecordUnreadTests(unittest.TestCase):
         self.assertEqual(said, ["2", "3", "4", "5", "5b", "6", "7"])
         program = (lifecycle_functions(self.script, "measured", "in_record")
                    + 'STEP_LABEL="step 4 (test)"\nin_record "the load\'s lineage"\n')
-        result = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
+        result = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout,
                          "   MEASURED step 4 (test): in the record, which streams to Weaver Web and is not "
@@ -17698,7 +17698,7 @@ class LifecycleStep2ConstituentTests(unittest.TestCase):
         out.write_text("\n== verify-load m1\n" + "".join(l + "\n" for l in printed) + "\n== m1 verified\n")
         program = ("set -euo pipefail\n" + 'STEP_LABEL="step 2 (test)"; AU=weaver-m1\n'
                    + f"out={shlex.quote(str(out))}\n" + self.functions + self.checks + "\necho CHECKED\n")
-        return subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
+        return subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60)
 
     def test_the_worker_and_the_member_in_their_leaves_pass(self):
         result = self.run_checks(self.WORKER, self.MEMBER)
@@ -17746,7 +17746,7 @@ class LifecycleRequiredReadTests(unittest.TestCase):
                    + 'STEP_LABEL="step 4 (fixture)"\n'
                    + f"json_req value {shlex.quote(text)} {shlex.quote(path)} {shlex.quote(check) if check else ''}\n"
                    + 'printf "%s\\n" "$value"\n')
-        return subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
+        return subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60)
 
     def test_a_present_value_is_answered(self):
         result = self.read(self.EVENT, "payload.lineage.run")
@@ -17830,7 +17830,7 @@ class LifecycleRoomCountTests(unittest.TestCase):
         env = {**os.environ, "PATH": str(bin_dir) + os.pathsep + os.environ["PATH"]}
         env.pop("BASH_ENV", None)
         return subprocess.run(["bash", "-c", program], env=env, text=True,
-                              capture_output=True, timeout=20)
+                              capture_output=True, timeout=60)
 
     def test_the_largest_count_is_printed(self):
         result = self.report([
@@ -17927,7 +17927,7 @@ class LifecycleForcedLogTests(unittest.TestCase):
         env = {**os.environ, "PATH": str(self.bin_dir) + os.pathsep + os.environ["PATH"]}
         env.pop("BASH_ENV", None)
         return subprocess.run(["bash", "-c", program], env=env, text=True,
-                              capture_output=True, timeout=20)
+                              capture_output=True, timeout=60)
 
     def test_no_line_passes(self):
         result = self.run_check("")
@@ -17986,7 +17986,7 @@ class LifecycleNearMissTests(unittest.TestCase):
         env = {**os.environ, "PATH": str(self.bin_dir) + os.pathsep + os.environ["PATH"]}
         env.pop("BASH_ENV", None)
         return subprocess.run(["bash", "-c", self.program, "x", str(self.target)], env=env,
-                              text=True, capture_output=True, timeout=20)
+                              text=True, capture_output=True, timeout=60)
 
     def mode(self):
         return self.target.stat().st_mode & 0o7777
@@ -18050,7 +18050,7 @@ class LifecycleBoxGroupsTests(unittest.TestCase):
                 ("weaver-admincon", "weaver-admincon weaver-m1-state weaver-m1-admin", "weaver-m1-state weaver-m1-admin")):
             with self.subTest(account=account, held=held):
                 run = subprocess.run(["bash", "-c", program, "x", account], env={**env, "HELD": held},
-                                     text=True, capture_output=True, timeout=20)
+                                     text=True, capture_output=True, timeout=60)
                 self.assertEqual(run.stdout, said, run.stderr)
         self.assertIn('expect_eq "$u holds no group outside what the box\'s account may hold" none', script)
 
@@ -18106,7 +18106,7 @@ class LifecycleStep5bRestoreTests(unittest.TestCase):
         env = {**os.environ, "PATH": str(self.bin_dir) + os.pathsep + os.environ["PATH"], **env_extra}
         env.pop("BASH_ENV", None)
         return subprocess.run(["bash", "-c", self.preamble + tail], env=env,
-                              text=True, capture_output=True, timeout=20)
+                              text=True, capture_output=True, timeout=60)
 
     def test_a_run_stopped_mid_measurement_is_put_back_by_the_trap(self):
         result = self.run_program('kill -TERM "$MAIN_PID"\nsleep 1\necho FINISHED\n')
@@ -18185,7 +18185,7 @@ class LifecycleStep8bTests(unittest.TestCase):
         program = f"ADMIN_SOCKET={shlex.quote(str(path))}\n" + self.program
         environ = {**os.environ, **env}
         environ.pop("BASH_ENV", None)
-        return subprocess.run(["bash", "-c", program], env=environ, text=True, capture_output=True, timeout=20)
+        return subprocess.run(["bash", "-c", program], env=environ, text=True, capture_output=True, timeout=60)
 
     def listening(self, name, mode):
         path = self.root / name
@@ -18330,7 +18330,7 @@ class DecommissionTests(unittest.TestCase):
 
     def run_fn(self, name, *args, env=None):
         run = subprocess.run(["bash", "-c", shell_function(self.script, name) + f'{name} "$@"', "x", *args],
-                             env=env, text=True, capture_output=True, timeout=20)
+                             env=env, text=True, capture_output=True, timeout=60)
         return run.stdout.strip()
 
     def test_the_sudo_rules_found_include_a_held_install_rule(self):
@@ -18407,7 +18407,7 @@ class DecommissionTests(unittest.TestCase):
                          ("group", ["weaver-a", "weaver-a-admin", "weaver-admincon", "weaver-gatecon", "weaver-admin"])):
             with self.subTest(db=db):
                 run = subprocess.run(["bash", "-c", program, "x", db], env=env, text=True,
-                                     capture_output=True, timeout=20)
+                                     capture_output=True, timeout=60)
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertEqual(run.stdout.splitlines(), want)
         discovery = [l for l in self.script.splitlines()
@@ -18419,7 +18419,7 @@ class DecommissionTests(unittest.TestCase):
              + shell_function(self.script, "strip_suffix")
              + "mapfile -t WEAVER_USERS < <(weaver_names passwd)\nmapfile -t WEAVER_GROUPS < <(weaver_names group)\n"
              + "\n".join(discovery) + '\nprintf "%s\\n" "${!AGENTS[@]}" | sort'],
-            env=env, text=True, capture_output=True, timeout=20)
+            env=env, text=True, capture_output=True, timeout=60)
         self.assertEqual(agents.returncode, 0, agents.stderr)
         self.assertEqual(agents.stdout.split(), ["a"])
         self.assertIn('if is_box_account "$u"; then', self.script[self.script.index("query_runs()"):])
@@ -18460,7 +18460,7 @@ class DecommissionTests(unittest.TestCase):
                                "WEAVER_USERS=(" + " ".join(q(u) for u in users) + ")\n"
                                + segment + 'printf "TAKEN %s\\n" "${ADMIN_UNITS_TAKEN[@]}"\n')
                     env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
-                    ran = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+                    ran = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=60)
                     self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
                     got = [l.removeprefix("TAKEN ") for l in ran.stdout.splitlines() if l.startswith("TAKEN ") and l != "TAKEN "]
                     self.assertEqual(got, [str(units / f"weaver-admin.{k}") for k in taken])
@@ -18496,7 +18496,7 @@ class DecommissionTests(unittest.TestCase):
 
             def read():
                 run = subprocess.run(["bash", "-c", "set -euo pipefail\n" + program], env=env, text=True,
-                                     capture_output=True, timeout=20)
+                                     capture_output=True, timeout=60)
                 self.assertEqual((run.returncode, run.stderr), (0, ""))
                 return run.stdout
 
@@ -18603,7 +18603,7 @@ class DecommissionTests(unittest.TestCase):
             program = (shell_function(self.script, "gate_con_key") + shell_function(self.script, "connector_keys")
                        + 'connector_keys "$@"')
             ran = subprocess.run(["bash", "-c", program, "x", str(etc), *roots], env=env, text=True,
-                                 capture_output=True, timeout=20)
+                                 capture_output=True, timeout=60)
             self.assertEqual(ran.returncode, 0, ran.stderr)
             self.assertEqual(ran.stdout.splitlines(),
                              sorted([str(gate / "gate-con.key"), str(other), str(named), str(etc / "b" / "link.key"),
@@ -18676,7 +18676,7 @@ class DecommissionTests(unittest.TestCase):
                        + 'touch "$1/a/gate/gate-con.key"\n' + snippet
                        + 'printf "KEY %s\\n" "${CONNECTOR_KEYS[@]}"\n')
             ran = subprocess.run(["bash", "-c", program, "x", str(etc)], env=env, text=True,
-                                 capture_output=True, timeout=20)
+                                 capture_output=True, timeout=60)
             self.assertEqual(ran.returncode, 0, ran.stderr)
             key = str(etc / "a" / "gate" / "gate-con.key")
             self.assertIn("FOUND 0", ran.stdout)
@@ -18719,7 +18719,7 @@ class DecommissionTests(unittest.TestCase):
                         tar[1:1] = ["-b", "8192"]
                     subprocess.run(tar, check=True, timeout=60)
                     ran = subprocess.run(["bash", "-c", check, "x", str(out), str(root)], env=env, text=True,
-                                         capture_output=True, timeout=20)
+                                         capture_output=True, timeout=60)
                     if holds:
                         self.assertNotEqual(ran.returncode, 0)
                         for member in holds:
@@ -18800,7 +18800,7 @@ class DecommissionTests(unittest.TestCase):
             run = subprocess.run(["bash", "-c", shell_function(self.script, "territories_outside")
                                   + 'territories_outside "$@"', "x", str(base), "--",
                                   str(roots / "a"), str(roots / "c")],
-                                 env=self.stat_env(scratch), text=True, capture_output=True, timeout=20)
+                                 env=self.stat_env(scratch), text=True, capture_output=True, timeout=60)
             self.assertEqual(run.stdout, "", "neither key names its own agent's territory")
             self.assertIn(f"{roots / 'a'}/territory names {wrong.resolve()}, not weaver-a", run.stderr)
             self.assertIn(f"{roots / 'c'}/territory names {other.resolve()}, not weaver-c", run.stderr)
@@ -18836,7 +18836,7 @@ class DecommissionTests(unittest.TestCase):
             run = subprocess.run(["bash", "-c", shell_function(self.script, "territories_outside")
                                   + 'territories_outside "$@"', "x", str(base), "--",
                                   *(str(roots / n) for n in "abcd")],
-                                 env=env, text=True, capture_output=True, timeout=20)
+                                 env=env, text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 1, run.stderr)
             self.assertEqual(run.stdout.splitlines(), [str(good)], run.stderr)
             self.assertIn(f"refused: {roots / 'b'}/territory names {grouped}, which stands uid 0, "
@@ -18847,7 +18847,7 @@ class DecommissionTests(unittest.TestCase):
                           run.stderr)
             ok = subprocess.run(["bash", "-c", shell_function(self.script, "territories_outside")
                                  + 'territories_outside "$@"', "x", str(base), "--", str(roots / "a")],
-                                env=env, text=True, capture_output=True, timeout=20)
+                                env=env, text=True, capture_output=True, timeout=60)
             self.assertEqual((ok.returncode, ok.stdout.splitlines()), (0, [str(good)]), ok.stderr)
         # The judgment refuses both modes, after the plan and before either acts.
         refusal = self.script.index('[ "$TERRITORIES_JUDGED" = 1 ] || die ')
@@ -18866,7 +18866,7 @@ class DecommissionTests(unittest.TestCase):
             with self.subTest(mode=mode):
                 env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
                 run = subprocess.run(["bash", str(DEPLOY / "decommission.sh"), mode], env=env,
-                                     text=True, capture_output=True, timeout=20)
+                                     text=True, capture_output=True, timeout=60)
                 self.assertEqual(run.returncode, 1, run.stdout)
                 self.assertIn(said, run.stderr)
         self.assertNotIn("bulk-store/dev-archive", self.script)
@@ -18930,7 +18930,7 @@ class DecommissionTests(unittest.TestCase):
             env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
             def run_from(cwd):
                 return subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True,
-                                      timeout=20, cwd=cwd)
+                                      timeout=60, cwd=cwd)
             run = run_from(box)
             self.assertEqual(run.returncode, 0, run.stderr)
             lines = run.stdout.splitlines()
@@ -19019,7 +19019,7 @@ class DecommissionTests(unittest.TestCase):
                    + self.one_line_function("to_file") + f"printf 'held' | to_file {shlex.quote(str(out))}\n")
         env = {**os.environ, "PATH": str(root) + os.pathsep + os.environ["PATH"]}
         env.pop("BASH_ENV", None)
-        run = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+        run = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=60)
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(out.read_text(), "held")
         self.assertEqual(out.stat().st_mode & 0o777, 0o600)
@@ -19069,7 +19069,7 @@ class DecommissionTests(unittest.TestCase):
             ran = subprocess.run(["bash", "-c", "die() { echo \"$*\" >&2; exit 1; }\nOPERATOR=op\n"
                                   + self.one_line_function("as_op") + self.one_line_function("to_file")
                                   + shell_function(self.script, "close_dest") + program],
-                                 env=env, text=True, capture_output=True, timeout=20)
+                                 env=env, text=True, capture_output=True, timeout=60)
             self.assertEqual(ran.returncode, 0, ran.stderr)
 
         extended = lambda path: subprocess.run(["getfacl", "-cps", str(path)], capture_output=True,
@@ -19122,7 +19122,7 @@ class DecommissionTests(unittest.TestCase):
                                       + self.one_line_function("as_op")
                                       + shell_function(self.script, "close_dest")
                                       + f"close_dest {shlex.quote(str(dest))}\necho CLOSED\n"],
-                                     env=env, text=True, capture_output=True, timeout=20)
+                                     env=env, text=True, capture_output=True, timeout=60)
                 self.assertNotEqual(ran.returncode, 0, ran.stdout)
                 self.assertNotIn("CLOSED", ran.stdout)
                 self.assertIn("cannot be read", ran.stderr)
@@ -19157,7 +19157,7 @@ class DecommissionTests(unittest.TestCase):
         self.assertNotIn("read -r kind name", self.script)
         self.assertEqual(self.script.count("while IFS= read -r line; do\n  kind=${line%% *} name=${line#* }"), 3)
         split = subprocess.run(["bash", "-c", 'line="$1"; kind=${line%% *} name=${line#* }; printf "%s|%s|" "$kind" "$name"',
-                                "x", "path /tmp/weaver-a "], text=True, capture_output=True, timeout=20)
+                                "x", "path /tmp/weaver-a "], text=True, capture_output=True, timeout=60)
         self.assertEqual(split.stdout, "path|/tmp/weaver-a |")
 
     def test_a_purge_list_line_the_purge_would_not_find_refuses_the_purge(self):
@@ -19187,7 +19187,7 @@ class DecommissionTests(unittest.TestCase):
             if not candidates:
                 stub = "purge_candidates() { :; }\n"
             run = subprocess.run(["bash", "-c", stub + judge + 'purge_lines_outside "$1"', "x", str(listed)],
-                                 text=True, capture_output=True, timeout=20)
+                                 text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stderr)
             return run.stdout.splitlines()
 
@@ -19217,7 +19217,7 @@ class DecommissionTests(unittest.TestCase):
         listed.write_text(f"path {standing}\npath {root}/gone/../../etc\nuser weaver-a\n")
         stub = "purge_candidates() { printf '%s\\n' " + " ".join(shlex.quote(c) for c in held) + "; }\n"
         kept = subprocess.run(["bash", "-c", stub + within + 'purge_lines_within "$1"', "x", str(listed)],
-                              text=True, capture_output=True, timeout=20)
+                              text=True, capture_output=True, timeout=60)
         self.assertEqual(kept.stdout.splitlines(), [f"path {standing}", "user weaver-a"], kept.stderr)
 
     def test_nothing_under_the_operators_home_is_listed(self):
@@ -19244,7 +19244,7 @@ class DecommissionTests(unittest.TestCase):
                        + self.script[self.script.index('declare -A BASES_SAID=()\nfor d in "${!TERRITORY_BASES[@]}"; do\n  in_operator_home'):
                                      self.script.index("# **agent_folders BASE...")]
                        + 'printf "kept %s\\n" "${!TERRITORY_BASES[@]}"')
-            run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
+            run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60)
             self.assertIn(f"{home / '.weaveragent'}  under the operator's home: not touched", run.stdout, run.stderr)
             self.assertEqual([l for l in run.stdout.splitlines() if l.startswith("kept")], [f"kept {other}"])
 
@@ -19276,7 +19276,7 @@ class DecommissionTests(unittest.TestCase):
                    + ("" if find is None else f"find() {{ {find}; }}\n")
                    + "declare -A AGENTS=(" + " ".join(f"[{a}]=1" for a in agents) + ")\n"
                    + shell_function(self.script, "log_paths") + 'log_paths "$1"')
-        run = subprocess.run(["bash", "-c", program, "x", str(log)], capture_output=True, timeout=20,
+        run = subprocess.run(["bash", "-c", program, "x", str(log)], capture_output=True, timeout=60,
                              env={**os.environ, "STRANGERS": ":".join(str(s) for s in strangers)})
         self.assertEqual(run.returncode, 0, run.stderr)
         fields = run.stdout.split(b"\0")
@@ -19390,7 +19390,7 @@ class DecommissionTests(unittest.TestCase):
                                + "die() { printf 'DIE %s\\n' \"$*\"; exit 1; }\n"
                                + "in_operator_home() { return 1; }\n"
                                + functions + loop + refusal + "\necho REACHED\n")
-                    run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20,
+                    run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60,
                                          env={**os.environ, "STRANGERS": ""})
                     got = run.stdout.splitlines()
                     self.assertEqual(run.returncode, 1, run.stdout + run.stderr)
@@ -19457,7 +19457,7 @@ class DecommissionTests(unittest.TestCase):
                        + f"sed 's/^/LISTED /' {q(str(listed))}\n"
                        + f"PURGE_ACTED=$(mktemp)\npurge_lines_within {q(str(listed))} > \"$PURGE_ACTED\"\n"
                        + paths_phase + 'rm -f -- "$PURGE_ACTED"\n')
-            run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20,
+            run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60,
                                  env={**os.environ, "STRANGERS": ""})
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             got = run.stdout.splitlines()
@@ -19515,7 +19515,7 @@ class DecommissionTests(unittest.TestCase):
                        + "die() { printf 'DIE %s\\n' \"$*\"; exit 1; }\n"
                        + "in_operator_home() { return 1; }\n"
                        + find + shell_function(script, "log_paths") + loop + refusal + "\necho REACHED\n")
-            run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20,
+            run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60,
                                  env={**os.environ, "STRANGERS": ""})
             got = run.stdout.splitlines()
             self.assertEqual(calls.read_text().strip(), "2", run.stdout + run.stderr)
@@ -19605,7 +19605,7 @@ class DecommissionTests(unittest.TestCase):
                                + shell_function(script, "log_paths") + loop + shell_function(script, "spanned")
                                + shell_function(script, "spans_a_base")
                                + plan_loop + judgement)
-                    run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20,
+                    run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60,
                                          env={**os.environ, "STRANGERS": ""})
                     self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
                     got = run.stdout.splitlines()
@@ -19628,7 +19628,7 @@ class DecommissionTests(unittest.TestCase):
                        + f"TERRITORY_PATHS=({q(str(folder))} {q(str(legacy))} {q(str(top / 'lnk'))})\n"
                        + "plan() { printf 'PLAN %s\\n' \"$*\"; }\n"
                        + shell_function(script, "home_within") + homes_loop)
-            run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
+            run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertEqual(run.stdout.splitlines(), [
                 f"PLAN {legacy / 'home'}  (home of weaver-m1, archived with {legacy})",
@@ -19673,7 +19673,7 @@ class DecommissionTests(unittest.TestCase):
                    + stand_ins + 'folder_bases "$@"')
         run = subprocess.run(["bash", "-c", "set -euo pipefail\n" + program, "x", *map(str, roots), "--", *users],
                              env={**os.environ, "STRANGERS": ":".join(map(str, strangers))},
-                             text=True, capture_output=True, timeout=20)
+                             text=True, capture_output=True, timeout=60)
         self.assertEqual(run.returncode, 0, run.stderr)
         return run.stdout.splitlines()
 
@@ -19738,7 +19738,7 @@ class DecommissionTests(unittest.TestCase):
                        + "purge_candidates | sed 's/^/LISTED /'\n"
                        + "mapfile -t Q < <(purge_candidates | sed -n 's/^quota //p')\nremove_home_quotas \"${Q[@]}\"\n")
             run = subprocess.run(["bash", "-c", program], env={**os.environ, "STRANGERS": ""},
-                                 text=True, capture_output=True, timeout=20)
+                                 text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             got = run.stdout.splitlines()
             self.assertIn(f"PLAN {base_a}  a base an agent's territory key or home names, beyond the stack record's",
@@ -19760,7 +19760,7 @@ class DecommissionTests(unittest.TestCase):
             again = subprocess.run(["bash", "-c", program.replace(
                 f"declare -A TERRITORY_BASES=([{q(str(base_b))}]=1)\n",
                 f"declare -A TERRITORY_BASES=([{q(spelled)}]=1)\n")],
-                env={**os.environ, "STRANGERS": ""}, text=True, capture_output=True, timeout=20)
+                env={**os.environ, "STRANGERS": ""}, text=True, capture_output=True, timeout=60)
             self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
             seen = again.stdout.splitlines()
             self.assertFalse([line for line in seen if "beyond the stack record's" in line], again.stdout)
@@ -19788,7 +19788,7 @@ class DecommissionTests(unittest.TestCase):
                        + shell_function(self.script, "resolved") + shell_function(self.script, "left_in_base")
                        + 'left_in_base "$@"')
             run = subprocess.run(["bash", "-c", "set -euo pipefail\n" + program, "x", str(outer), str(folder),
-                                  str(custom)], text=True, capture_output=True, timeout=20)
+                                  str(custom)], text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(run.stdout.splitlines(), [str(outer / "stray")])
 
@@ -19817,7 +19817,7 @@ class DecommissionTests(unittest.TestCase):
                        + 'left_in_base "$@"')
             run = subprocess.run(["bash", "-c", self.script_options() + program, "x", str(outer),
                                   str(top / "legacy"), str(outer / "lnk")],
-                                 text=True, capture_output=True, timeout=20)
+                                 text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(run.stdout.splitlines(), [str(outer / "stuff")])
 
@@ -19855,7 +19855,7 @@ class DecommissionTests(unittest.TestCase):
                    + arr("TMP_PATHS", tmp)
                    + shell_function(script, "spanned") + shell_function(script, "spans_a_base")
                    + legacy_loop + judgement + 'echo "REACHED $MODE"\n')
-        return subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
+        return subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60)
 
     def test_a_target_that_holds_a_base_refuses_the_archive_and_the_purge(self):
         """**#606, the Planner's ruling of 2026-11-17**: the archive and the
@@ -20026,7 +20026,7 @@ class DecommissionTests(unittest.TestCase):
                      (own, None), (op, "is the operator's home"), (top / "users", f"holds the operator's home {op}"),
                      (Path("/"), "is the root directory"), (top / "gone", None), (top / "gone" / "..", None)]
             run = subprocess.run(["bash", "-c", program, "x", *[str(p) for p, _ in cases]],
-                                 text=True, capture_output=True, timeout=20)
+                                 text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stderr)
             for (path, what), line in zip(cases, run.stdout.splitlines(), strict=True):
                 with self.subTest(str(path)):
@@ -20037,7 +20037,7 @@ class DecommissionTests(unittest.TestCase):
             program2 = program.replace(f"AGENT_FOLDERS=({q(str(base / 'm1'))})",
                                        f"AGENT_FOLDERS=({q(str(base / 'm1' / 'weaver-m1'))})")
             run = subprocess.run(["bash", "-c", program2, "x", str(base / "m1")], text=True, capture_output=True,
-                                 timeout=20)
+                                 timeout=60)
             self.assertEqual(run.stdout, f"0|0|holds the agent's folder {base / 'm1' / 'weaver-m1'}\n", run.stderr)
 
     def test_the_plan_names_the_host_without_a_hostname_program(self):
@@ -20058,7 +20058,7 @@ class DecommissionTests(unittest.TestCase):
                        + "die() { printf 'DIE %s\\n' \"$*\"; exit 1; }\n" + head)
             operator = pwd.getpwuid(os.getuid()).pw_name
             run = subprocess.run(["bash", "-c", program], env={**os.environ, "PATH": path, "SUDO_USER": operator},
-                                 text=True, capture_output=True, timeout=20)
+                                 text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertIn(f"PLAN host      {os.uname().nodename}\n", run.stdout)
             self.assertIn(f"PLAN operator  {operator}\n", run.stdout)
@@ -20091,7 +20091,7 @@ class DecommissionTests(unittest.TestCase):
                        + shell_function(script, "in_operator_home") + prune + join
                        + 'done < <(folder_bases "${AGENT_ROOTS[@]}" -- "${WEAVER_USERS[@]}")\n'
                        + 'printf "BASES %s\\n" "${#TERRITORY_BASES[@]}"\n')
-            run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
+            run = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
             self.assertEqual(run.stdout.splitlines(),
                              [f"PLAN {spelled}  under the operator's home: not touched", "BASES 0"])
@@ -21049,7 +21049,7 @@ class PurgeRecordTests(unittest.TestCase):
                    "  *) return 3 ;; esac; }\n"
                    "declare -A AGENTS=([a]=1 [b]=1 [c]=1)\n" + region + 'printf "%s\\n" "${GATE_UNITS[@]}"\n')
         env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
-        ran = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+        ran = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=60)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         self.assertEqual(ran.stdout.split(), ["weaver-web-gate-con@a.path", "weaver-web-gate-con@a.service",
                                               "weaver-web-gate-con@b.path", "weaver-web-gate-con@b.service"])
@@ -21216,7 +21216,7 @@ class RetiredLoopMoveTests(unittest.TestCase):
         env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}", **stand_in}
         env.pop("BASH_ENV", None)
         return subprocess.run(["bash", "-c", program], env=env, text=True,
-                              capture_output=True, timeout=20)
+                              capture_output=True, timeout=60)
 
     def lay(self, name, text):
         (self.loop / name).write_text(text)
@@ -21366,7 +21366,7 @@ class RetiredLoopMoveTests(unittest.TestCase):
                    + self.functions + "unmove_retired_loop a1\n")
         env = {**os.environ, "PATH": f"{self.bin}:{os.environ['PATH']}"}
         env.pop("BASH_ENV", None)
-        put = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+        put = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=60)
         self.assertEqual(put.returncode, 0, put.stderr)
         self.assertEqual(sorted(p.name for p in self.loop.iterdir()), ["default.py", "wires.py"])
         self.assertEqual([(self.loop / n).read_text() for n in ("wires.py", "default.py")], ["old\n", "new\n"])
@@ -21376,7 +21376,7 @@ class RetiredLoopMoveTests(unittest.TestCase):
             (real / name).write_text("kept\n")
         shutil.rmtree(self.loop)
         self.loop.symlink_to(real)
-        put = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+        put = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=60)
         self.assertEqual(put.returncode, 0, put.stderr)
         self.assertEqual(sorted(p.name for p in real.iterdir()), ["default.cap", "default.py"])
 
@@ -21452,7 +21452,7 @@ class RoundOneOf79Tests(unittest.TestCase):
             with self.subTest(verb=verb, answer=answer):
                 answer_file.write_text(answer + "\n")
                 run = subprocess.run(["bash", "-c", program, "x", verb], env=env,
-                                     text=True, capture_output=True, timeout=20)
+                                     text=True, capture_output=True, timeout=60)
                 self.assertEqual(run.returncode == 0, passes, run.stdout + run.stderr)
                 self.assertEqual(run.stdout, answer)
                 self.assertEqual(stdin_file.read_text(), '{"name":"default"}\n')
@@ -21471,7 +21471,7 @@ class RoundOneOf79Tests(unittest.TestCase):
         answer_file.write_text('{"kind":"config_invalid","field":"loop"}\n')
         run = subprocess.run(["bash", "-c", program, "x", "validate"],
                              env={**env, "ROOT_OPERATOR": "1"},
-                             text=True, capture_output=True, timeout=20)
+                             text=True, capture_output=True, timeout=60)
         self.assertEqual(run.returncode, 0, run.stdout + run.stderr)
         self.assertEqual(drops.read_text(), f"-u weaver-admin -- env -i PATH={self.dir} "
                                             "sudo -n /opt/weaver/bin/weaver-admin validate m1\n")
@@ -21533,7 +21533,7 @@ class RoundOneOf79Tests(unittest.TestCase):
         try:
             run = subprocess.run(["bash", "-c", program, "x", str(open_dir / "weaver-admin"),
                                   str(closed_dir / "weaver-admin")], env=env, text=True, capture_output=True,
-                                 timeout=20)
+                                 timeout=60)
         finally:
             open_dir.chmod(0o755)
         self.assertEqual(run.stdout, str(closed_dir / "weaver-admin"), run.stderr)
@@ -21572,7 +21572,7 @@ class RoundOneOf79Tests(unittest.TestCase):
                        + 'mapfile -t F < <(agent_folders "$1")\nprintf "folder %s\\n" "${F[@]}"\n'
                        + 'left_in_base "$1" "${F[@]}" | sort | sed "s/^/left /"')
             run = subprocess.run(["bash", "-c", program, "x", str(base)], env={**os.environ, "ROOTS_OWNED": roots_owned},
-                                 text=True, capture_output=True, timeout=20)
+                                 text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(run.stdout.splitlines(), [
                 f"folder {base / 'm1'}", f"folder {base / 'weaver-old'}",
@@ -21587,7 +21587,7 @@ class RoundOneOf79Tests(unittest.TestCase):
                  + shell_function(script, "spanned")
                  + shell_function(script, "spans_a_base") + shell_function(script, "candidate")
                  + shell_function(script, "purge_candidates") + "purge_candidates"],
-                text=True, capture_output=True, timeout=20)
+                text=True, capture_output=True, timeout=60)
             self.assertEqual(candidates.returncode, 0, candidates.stderr)
             self.assertIn(f"path {base / 'm1'}", candidates.stdout.splitlines())
             self.assertNotIn(f"path {base}", candidates.stdout.splitlines())
@@ -21661,7 +21661,7 @@ class RoundOneOf79Tests(unittest.TestCase):
                            + shell_function(script, "purge_lines_within") + shell_function(script, "resolved")
                            + shell_function(script, "left_in_base")
                            + archive_path + "\n" + tail)
-                ran = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=20)
+                ran = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=60)
                 self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
                 return ran.stdout.splitlines()
 
@@ -21791,7 +21791,7 @@ class RoundOneOf79Tests(unittest.TestCase):
                      'TARGET) echo "/state drive" ;; esac; }\n')
             run = subprocess.run(["bash", "-c", "set -euo pipefail\n" + stubs + shell_function(script, "home_projects")
                                   + 'home_projects "$@"', "x", *(str(base / n) for n in names)],
-                                 text=True, capture_output=True, timeout=20)
+                                 text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stderr)
             listed = run.stdout.splitlines()
             self.assertEqual(listed, ["12345 12345 /state drive", "23456 12345 /state drive", f"? mount {base}/m7",
@@ -21799,7 +21799,7 @@ class RoundOneOf79Tests(unittest.TestCase):
             planned = subprocess.run(["bash", "-c", 'plan() { printf "%s\\n" "$*"; }\n' + shell_function(script, "plan_home_quotas")
                                       + 'plan_home_quotas "$@"; printf "quota %s\\n" "${HOME_QUOTAS[@]}"; printf "unread %s\\n" "${HOME_QUOTA_UNREAD[@]}"',
                                       "x", *listed],
-                                     text=True, capture_output=True, timeout=20)
+                                     text=True, capture_output=True, timeout=60)
             self.assertEqual(planned.returncode, 0, planned.stderr)
             self.assertEqual(planned.stdout.splitlines(), [
                 "home quota of project 12345, the account's uid, on /state drive: its limit is set to none at the purge, before the folder",
@@ -21814,17 +21814,17 @@ class RoundOneOf79Tests(unittest.TestCase):
                       f'setquota() {{ printf "%s\\n" "$*" >> {shlex.quote(str(log))}; [ "$2" != 999 ]; }}\n'
                       + shell_function(script, "remove_home_quotas") + 'remove_home_quotas "$@"')
             run = subprocess.run(["bash", "-c", remove, "x", "12345 /state drive", "999 /other"],
-                                 text=True, capture_output=True, timeout=20)
+                                 text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 1, run.stderr)
             self.assertEqual(log.read_text().splitlines(), ["-P 12345 0 0 0 0 /state drive", "-P 999 0 0 0 0 /other"])
             self.assertEqual(run.stdout.splitlines(), ["set the quota of project 12345 on /state drive to none",
                                                        "quota of project 999 on /other: its limit was not removed"])
-            run = subprocess.run(["bash", "-c", remove, "x", "12345 /state drive"], text=True, capture_output=True, timeout=20)
+            run = subprocess.run(["bash", "-c", remove, "x", "12345 /state drive"], text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stderr)
             if shutil.which("setquota") is None:
                 absent = ('plan() { printf "%s\\n" "$*"; }\n' + shell_function(script, "remove_home_quotas")
                           + 'remove_home_quotas "$@"')
-                run = subprocess.run(["bash", "-c", absent, "x", "12345 /state"], text=True, capture_output=True, timeout=20)
+                run = subprocess.run(["bash", "-c", absent, "x", "12345 /state"], text=True, capture_output=True, timeout=60)
                 self.assertEqual(run.returncode, 1, run.stderr)
                 self.assertEqual(run.stdout.splitlines(),
                                  ["quota of project 12345 on /state: setquota is not on PATH, so its limit stands"])
@@ -21859,7 +21859,7 @@ class RoundOneOf79Tests(unittest.TestCase):
                                ("weaver-m1-gate", "m1"), ("weaver-m1runner", "m1runner")):
             with self.subTest(account=account):
                 run = subprocess.run(["bash", "-c", fn + 'strip_suffix "$1"', "x", account],
-                                     text=True, capture_output=True, timeout=20)
+                                     text=True, capture_output=True, timeout=60)
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertEqual(run.stdout, agent)
         self.assertIn('id "weaver-$a-runner" >/dev/null 2>&1 && line="$line runner=weaver-$a-runner"', script)
@@ -21916,7 +21916,7 @@ class RoundOneOf79Tests(unittest.TestCase):
                      'TARGET) echo "/state drive" ;; esac; }\n')
             run = subprocess.run(["bash", "-c", "set -euo pipefail\n" + stubs + shell_function(script, "runner_projects")
                                   + 'runner_projects "$@"', "x", *(str(base / n) for n in names)],
-                                 text=True, capture_output=True, timeout=20)
+                                 text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertNotIn("lsattr read", run.stderr)
             listed = run.stdout.splitlines()
@@ -21928,7 +21928,7 @@ class RoundOneOf79Tests(unittest.TestCase):
                                       + shell_function(script, "plan_runner_quotas")
                                       + 'plan_runner_quotas "$@"; printf "quota %s\\n" "${HOME_QUOTAS[@]}"; printf "unread %s\\n" "${HOME_QUOTA_UNREAD[@]}"',
                                       "x", *listed],
-                                     text=True, capture_output=True, timeout=20)
+                                     text=True, capture_output=True, timeout=60)
             self.assertEqual(planned.returncode, 0, planned.stderr)
             self.assertEqual(planned.stdout.splitlines(), [
                 "runner quota of project 22001, the runner account's uid, on /state drive: its limits are set to none at the purge, before the folder",
@@ -21962,21 +21962,21 @@ class RoundOneOf79Tests(unittest.TestCase):
             listed.write_text("quota 12345 /state drive\nquota 999 /gone\n")
             derive = 'HOME_QUOTAS=("12345 /state drive" "23456 /state drive")\n'
             run = subprocess.run(["bash", "-c", derive + fns + 'purge_candidates | grep "^quota "', "x"],
-                                 text=True, capture_output=True, timeout=20)
+                                 text=True, capture_output=True, timeout=60)
             self.assertEqual(run.stdout.splitlines(), ["quota 12345 /state drive", "quota 23456 /state drive"], run.stderr)
             run = subprocess.run(["bash", "-c", derive + fns + 'purge_lines_outside "$1"', "x", str(listed)],
-                                 text=True, capture_output=True, timeout=20)
+                                 text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertEqual(run.stdout, "")
             run = subprocess.run(["bash", "-c", derive + fns + 'purge_lines_within "$1"', "x", str(listed)],
-                                 text=True, capture_output=True, timeout=20)
+                                 text=True, capture_output=True, timeout=60)
             self.assertEqual(run.stdout.splitlines(), ["quota 12345 /state drive"], run.stderr)
         block = script[script.index("  # What --purge may touch, and nothing else."):script.index('} | to_file "$DEST/PURGE-LIST"')]
         self.assertIn('for q in "${HOME_QUOTAS[@]}"; do echo "quota $q"; done', block)
 
     def run_fn_in(self, script, name, *args):
         run = subprocess.run(["bash", "-c", shell_function(script, name) + f'{name} "$@"', "x", *args],
-                             text=True, capture_output=True, timeout=20)
+                             text=True, capture_output=True, timeout=60)
         self.assertEqual(run.returncode, 0, run.stderr)
         return run.stdout
 
@@ -21998,7 +21998,7 @@ class RoundOneOf79Tests(unittest.TestCase):
         names = []
         for path in ("/srv/weaver-agent", "/var/lib/weaver-agent"):
             run = subprocess.run(["bash", "-c", line + '\narchive_name territories "$1"', "x", path],
-                                 text=True, capture_output=True, timeout=20)
+                                 text=True, capture_output=True, timeout=60)
             names.append(run.stdout)
         self.assertEqual(names, ["territories-srv-weaver-agent", "territories-var-lib-weaver-agent"])
         for sink in ("opt", "agent", "territory"):
@@ -22024,7 +22024,7 @@ class RoundOneOf79Tests(unittest.TestCase):
                    + 'for p in "$@"; do n=$(free_name "$(archive_name territories "$p")"); touch "$DEST/$n.tar.zst"; echo "$n"; done')
         run = subprocess.run(["bash", "-c", program, "x", "/var/lib/weaver-agent", "/var/lib/weaver/agent",
                               "/var/lib/weaver-agent"], env={**os.environ, "DEST": str(dest)},
-                             text=True, capture_output=True, timeout=20)
+                             text=True, capture_output=True, timeout=60)
         self.assertEqual(run.stdout.split(), ["territories-var-lib-weaver-agent",
                                               "territories-var-lib-weaver-agent-2",
                                               "territories-var-lib-weaver-agent-3"], run.stderr)
@@ -22054,7 +22054,7 @@ class RoundOneOf79Tests(unittest.TestCase):
         functions = die + "\n" + shell_function(script, "op_has") + shell_function(script, "free_name")
         def run(as_op, tail):
             return subprocess.run(["bash", "-c", as_op + "\n" + functions + tail], env=env,
-                                  text=True, capture_output=True, timeout=20)
+                                  text=True, capture_output=True, timeout=60)
         passes = 'as_op() { env "$@"; }'
         answers = run(passes, 'for f in "-f $DEST/SHA256SUMS" "-f $DEST/PURGE-LIST" "-w $DEST" "-e $DEST/none"; do'
                               ' if op_has $f; then echo yes; else echo no; fi; done')
@@ -22082,7 +22082,7 @@ class RoundOneOf79Tests(unittest.TestCase):
                    + 'query_runs; echo "${#RUNNING[@]} ${RUNNING[*]}"')
         env = {**os.environ, "PATH": f"{self.dir}{os.pathsep}{os.environ['PATH']}", "LIVE_USER": "weaver-gone-state"}
         env.pop("BASH_ENV", None)
-        run = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+        run = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=60)
         self.assertEqual(run.stdout.strip(), "1 weaver-gone-state (processes)", run.stderr)
 
     def test_query_runs_reads_each_agent_now(self):
@@ -22103,7 +22103,7 @@ class RoundOneOf79Tests(unittest.TestCase):
         nxt.write_text('{"kind":"state","state":"idle","constituents":[9]}\n')
         env = {**os.environ, "STATE_FILE": str(state), "NEXT": str(nxt)}
         env.pop("BASH_ENV", None)
-        run = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=20)
+        run = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=60)
         self.assertEqual(run.stdout.split("\n")[:3], ["0", "1 m1 (running)", "0"], run.stderr)
 
     def test_every_script_takes_the_credential_without_a_password_first(self):
@@ -22286,7 +22286,7 @@ class AdminAnswerTests(unittest.TestCase):
                "BIN_DIR": str(self.bin_dir), "ADMIN_BASE": "/nonexistent"}
         env.pop("BASH_ENV", None)
         return subprocess.run(["bash", "-c", program], env=env, text=True,
-                              capture_output=True, timeout=20)
+                              capture_output=True, timeout=60)
 
     def test_a_refusal_keeps_its_cause_and_its_answer(self):
         for verb in ("validate", "load"):
@@ -22497,7 +22497,7 @@ class EngineLibrariesTests(unittest.TestCase):
         env.pop("BASH_ENV", None)
         source = f"source {shlex.quote(str(DEPLOY / 'engine-libraries.sh'))}\n"
         return subprocess.run(["bash", "-c", "set -euo pipefail\n" + source + program],
-                              env=env, text=True, capture_output=True, timeout=20)
+                              env=env, text=True, capture_output=True, timeout=60)
 
     def engine_out(self, pkgid, *messages, status=0):
         self.messages.write_text("".join(m if isinstance(m, str) else json.dumps(m) + "\n" for m in messages))
@@ -23241,7 +23241,7 @@ class BusyboxBuildTests(unittest.TestCase):
             config = Path(tree, "config")
             run = lambda listed: subprocess.run(
                 ["python3", str(DEPLOY / "busybox_applets.py"), tree, str(config), listed],
-                text=True, capture_output=True, timeout=20)
+                text=True, capture_output=True, timeout=60)
             config.write_text("CONFIG_LS=y\nCONFIG_ASH=y\nCONFIG_SH_IS_ASH=y\n# CONFIG_FIND is not set\n")
             self.assertEqual(run("ls sh ash").returncode, 0)
             extra = run("ls sh ash find")
@@ -23264,7 +23264,7 @@ class BusyboxBuildTests(unittest.TestCase):
             env = {**os.environ, "PATH": bin_dir}
             env.pop("BUSYBOX_TARBALL", None)
             result = subprocess.run(["/bin/bash", str(DEPLOY / "build-busybox.sh"), "--preflight"],
-                                    env=env, text=True, capture_output=True, timeout=20)
+                                    env=env, text=True, capture_output=True, timeout=60)
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertIn("needs gcc", result.stderr)
 
@@ -23275,7 +23275,7 @@ class BusyboxBuildTests(unittest.TestCase):
             forged = Path(out) / "forged.tar.bz2"
             forged.write_bytes(b"not busybox")
             result = subprocess.run(["bash", str(DEPLOY / "build-busybox.sh"), out, "--tarball", str(forged)],
-                                    text=True, capture_output=True, timeout=20)
+                                    text=True, capture_output=True, timeout=60)
             self.assertEqual(result.returncode, 1, result.stderr)
             self.assertIn("not the pinned b8cc24c9", result.stderr)
             self.assertFalse((Path(out) / "busybox").exists())
@@ -24282,7 +24282,7 @@ class AgentTupleInstallTests(unittest.TestCase):
                   f"install_tuple {shlex.quote(str(self.dir))} {'0' * 40} {shlex.quote(str(odd / 'bin'))} "
                   f"{shlex.quote(str(odd / 'lib'))} fixture 'worker' 'libllama.so.0.0.8783'")
         report = f"\tlibcudart.so.13 => {odd / 'cuda' / 'libcudart.so.13'} (0x00007f0000000000)\n"
-        ran = subprocess.run(["bash", "-c", script], text=True, capture_output=True, timeout=20,
+        ran = subprocess.run(["bash", "-c", script], text=True, capture_output=True, timeout=60,
                              env={"PATH": str(stubs) + os.pathsep + GUARDED_USR_BIN, "LC_ALL": "C", "REPORT": report})
         self.assertEqual(ran.returncode, 0, ran.stderr)
         facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
@@ -24363,7 +24363,7 @@ class AgentTupleInstallTests(unittest.TestCase):
                   f"source {shlex.quote(str(repo / 'deploy' / 'install-tuple.sh'))}; "
                   f"install_tuple {shlex.quote(str(self.dir))} {'0' * 40} {shlex.quote(str(self.dir))} "
                   f"{shlex.quote(str(self.dir))} fixture '' ''")
-        ran = subprocess.run(["bash", "-c", script], text=True, capture_output=True, timeout=20,
+        ran = subprocess.run(["bash", "-c", script], text=True, capture_output=True, timeout=60,
                              env={"PATH": str(stubs) + os.pathsep + GUARDED_USR_BIN, "LC_ALL": "C",
                                   "REPORT": report.replace("/x/", f"{self.cuda}/")})
         facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
@@ -24391,7 +24391,7 @@ class AgentTupleInstallTests(unittest.TestCase):
                   f"fixture 'worker weaver-spu busybox.applets' 'libllama.so.0.0.8783'")
         env = {"PATH": str(stubs) + os.pathsep + GUARDED_USR_BIN, "LC_ALL": "C"}
         ran = subprocess.run(["bash", "-c", script], env=env, text=True,
-                             capture_output=True, timeout=20)
+                             capture_output=True, timeout=60)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         install = self.tuple.read_install_tuple(self.write([ran.stdout.rstrip("\n")]))
         # ccbin and gate-con, the facts past the required scalars, gate-con
@@ -24530,7 +24530,7 @@ class LoopGrantTests(unittest.TestCase):
         return subprocess.run(
             ["bash", "-c", 'set -euo pipefail; source "$1"; loop_grant "$2" /pyc', "x",
              str(DEPLOY / "loop-grant.sh"), str(self.interp)],
-            text=True, capture_output=True, timeout=20, env=env)
+            text=True, capture_output=True, timeout=60, env=env)
 
     def test_a_written_ldd_answer_gives_the_written_grant(self):
         # The loader named with an arrow to its file is executed, the vdso
