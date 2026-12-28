@@ -910,6 +910,14 @@ fn answer_frame(
                     "no save point over these holdings, since this member stood: {fault}"
                 )));
             }
+            // **Nor over a row of `queries` that does not prove**, so a bad
+            // row is never saved, whoever asks (section 3).
+            if let weaver_state::RowQueries::Refused(row) = custody.store.row_queries() {
+                return Err(weaver_state::CustodyFault::SavePoint(format!(
+                    "a row of queries does not prove: {}: {}",
+                    row.name, row.fault
+                )));
+            }
             let stamp = custody
                 .store
                 .position()?
@@ -973,7 +981,12 @@ fn answer_frame(
         }
         // What the load restored, held since the opener, per the contract's
         // `restored` ask: answered immediately and parking never.
-        Ask::Restored => Ok(render_restored_answer(&custody.restored)),
+        // **The queries held as rows are answered as they stand now**, so an
+        // install that wrote them asks again and reads its own rows' proof.
+        Ask::Restored => Ok(render_restored_answer(
+            &custody.restored,
+            &custody.store.row_queries(),
+        )),
         // **The newest write under the key**, per the contract's eighth ask:
         // answered against the holdings the stream carried before it, like
         // `shape`, and parking never.

@@ -13,7 +13,8 @@ use rusqlite::Connection;
 
 use crate::store::{
     CustodyFault, Distillate, Election, HeldWrite, ImageFacts, ORIGINS, ProvenAppend, ProvenQuery,
-    ProvenRule, RecalledEvent, RunShape, SchemaRefusal, Store, origin_rank,
+    ProvenRule, RecalledEvent, RowIdentity, RowQueries, RowRefused, RunShape, SchemaRefusal, Store,
+    origin_rank,
 };
 
 mod laid;
@@ -31,6 +32,13 @@ pub struct Sqlite {
     /// The laid schema's named queries as proved at open, held for the
     /// `query` ask.
     proven: Vec<ProvenQuery>,
+    /// The laid schema where it declares `queries`, which the rows of that
+    /// table are proved against.
+    queried: Option<weaver_types::SchemaFile>,
+    /// **The queries held as rows**, each with the sha256 of its text, or the
+    /// row that does not prove, which leaves none to ask
+    /// (`weaver-state-Spec` section 3). Proved again wherever the rows change.
+    rows_proven: Result<Vec<(ProvenQuery, String)>, RowRefused>,
     /// The laid schema's named appends as proved at open, which a
     /// `state.append` runs (`weaver-state-Spec` section 4).
     appends: Vec<ProvenAppend>,
@@ -99,6 +107,8 @@ impl Sqlite {
             connection,
             declared: std::collections::BTreeMap::new(),
             proven: Vec::new(),
+            queried: None,
+            rows_proven: Ok(Vec::new()),
             appends: Vec::new(),
             rules: Vec::new(),
             rule_tables: 0,
@@ -165,6 +175,41 @@ impl Sqlite {
             .collect()
     }
 
+    /// **Prove the rows of `queries` as the store holds them now**, on a
+    /// scratch store of their own. A refusal is held and changes nothing else:
+    /// the harness refuses the load that would serve over it, and no save
+    /// point is taken.
+    fn prove_rows(&mut self) {
+        let Some(schema) = &self.queried else {
+            return;
+        };
+        self.rows_proven = match Sqlite::stand() {
+            Ok(scratch) => laid::prove_rows(&self.connection, &scratch.connection, schema),
+            Err(e) => Err(RowRefused {
+                name: weaver_types::QUERIES_TABLE.into(),
+                fault: format!("the proof's scratch store does not stand: {e:?}"),
+            }),
+        };
+        if let Err(row) = &self.rows_proven {
+            eprintln!(
+                "{}",
+                serde_json::json!({"state_fault": format!(
+                    "a row of queries does not prove: {}: {}", row.name, row.fault
+                )})
+            );
+        }
+    }
+
+    /// **A query by its name, the schema's or a row's**: no name stands in
+    /// both places, which the rows' proof holds.
+    fn named_query(&self, name: &str) -> Option<&ProvenQuery> {
+        let rows = self.rows_proven.iter().flatten().map(|(query, _)| query);
+        self.proven
+            .iter()
+            .chain(rows)
+            .find(|each| each.name == name)
+    }
+
     /// Read every table taking appends or rules' least trusted origin from its
     /// rows.
     fn read_marks(&self) -> Result<std::collections::BTreeMap<String, usize>, rusqlite::Error> {
@@ -219,6 +264,11 @@ impl Store for Sqlite {
         self.rules = rules;
         self.readable = laid::Readable::of(schema);
         self.search = laid::search::names(schema);
+        self.queried = self
+            .declared
+            .contains_key(weaver_types::QUERIES_TABLE)
+            .then(|| schema.clone());
+        self.prove_rows();
         Ok(())
     }
 
@@ -390,6 +440,13 @@ impl Store for Sqlite {
                 .and_modify(|held| *held = (*held).min(rank))
                 .or_insert(rank);
         }
+        // **Rows of `queries` that landed or left are proved again.**
+        let queries = weaver_types::QUERIES_TABLE;
+        if rows_table.is_some_and(|(table, _)| table.name == queries)
+            || clear.iter().flatten().any(|table| table == queries)
+        {
+            self.prove_rows();
+        }
         Ok(landings)
     }
 
@@ -402,8 +459,24 @@ impl Store for Sqlite {
             .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))
     }
 
+    fn row_queries(&self) -> RowQueries {
+        match (&self.queried, &self.rows_proven) {
+            (None, _) => RowQueries::Undeclared,
+            (_, Ok(rows)) => RowQueries::Proved(
+                rows.iter()
+                    .map(|(query, sha256)| RowIdentity {
+                        name: query.name.clone(),
+                        sha256: sha256.clone(),
+                        frame_sha256: query.frame.as_deref().map(laid::sha256_hex),
+                    })
+                    .collect(),
+            ),
+            (_, Err(row)) => RowQueries::Refused(row.clone()),
+        }
+    }
+
     fn mark(&self, query: &str) -> Option<&'static str> {
-        let query = self.proven.iter().find(|each| each.name == query)?;
+        let query = self.named_query(query)?;
         // **A query that reads `part` is marked `external`** whatever else it
         // reads, since a `part` row holds a message's text, the world's
         // included, and the store keeps no origin on it (section 4).
@@ -424,7 +497,7 @@ impl Store for Sqlite {
         params: &[(String, weaver_types::write_grammar::Strict)],
         deadline: std::time::Instant,
     ) -> Result<crate::store::QueryAnswer, CustodyFault> {
-        let Some(query) = self.proven.iter().find(|each| each.name == name) else {
+        let Some(query) = self.named_query(name) else {
             return Ok(crate::store::QueryAnswer::Refused("unknown-query"));
         };
         laid::run_query(&self.connection, &self.readable, query, params, deadline)
@@ -837,6 +910,10 @@ impl Store for Sqlite {
         // **So is the rules' tables' sum** (`weaver-state-Spec` section 3).
         self.rule_tables = laid::rules::tables_size(&self.connection, &self.declared, &self.rules)
             .map_err(|e| fault("the rules' tables' sum", e))?;
+        // **The restored rows of `queries` are proved here, each load.** One
+        // that does not prove refuses no adoption: a run that replaces the
+        // rows must be able to stand over them (`weaver-state-Spec` section 3).
+        self.prove_rows();
         Ok(())
     }
 

@@ -1029,7 +1029,7 @@ pub enum LifecycleRefusal {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         field: Option<crate::FieldName>,
     },
-    /// **An install's rows of the nine tables refused, nothing written**, per
+    /// **An install's rows of the nine tables or `queries` refused**, per
     /// `weaver-types-Spec` section 4.2 and `weaver-admin-operator-contract`
     /// section 8.16: `cause` names which part failed, and beside `check` the
     /// table, the row's place among that table's rows across its parts

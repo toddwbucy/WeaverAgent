@@ -729,7 +729,9 @@ class Board:
     def query(self, name, params):
         """A named query of the agent's laid schema: None where the state member did not
         answer, {"refused": reason}, or {"columns": [...], "rows": [[...], ...], "more": b}
-        (row 10). The name's and the params' shape is checked before the send."""
+        (row 10), with "frame", a string, where a row of the agent's queries table holds
+        the sentence that hands its rows to the model. The name's and the params' shape is
+        checked before the send."""
         return exact(self.wait(self.ask("query", name=name, params=params)))
 
     def end(self, reply=None):

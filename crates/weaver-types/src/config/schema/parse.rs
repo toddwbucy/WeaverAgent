@@ -12,10 +12,11 @@ use super::rule::trace_rule;
 use super::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, NamedAppend, NamedQuery,
     ParameterType, QueryParameter, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND,
-    SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_RULE_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND,
+    SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_RULE_BOUND, SCHEMA_TABLE_BOUND,
     SEARCH_RESERVED_NAMES, SEARCH_SHADOW_SUFFIXES, SchemaFile, SearchTokenizer, TableKey,
     TableSearch, fixed_table, is_identifier, name_reserved, origin_admitted,
-    schema_version_admitted, sha256_admitted, table_name_admitted, vocabulary_tables,
+    schema_version_admitted, sha256_admitted, statement_admitted, table_name_admitted,
+    vocabulary_tables,
 };
 use crate::config::{ConfigError, ConfigErrorKind, ElectedKindConfig, FieldName, StateElection};
 
@@ -526,12 +527,6 @@ fn election(entry: &Table) -> Result<StateElection, ConfigError> {
         return Err(bad(at));
     }
     Ok(election)
-}
-
-/// A query's statement holds no control character but tab, line feed and
-/// carriage return, the prompt's rule (Unicode category Cc).
-fn statement_admitted(sql: &str) -> bool {
-    (1..=SCHEMA_SQL_BOUND).contains(&sql.len()) && sql.chars().all(crate::wire::prompt_admits)
 }
 
 fn named_query(

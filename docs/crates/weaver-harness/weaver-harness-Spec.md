@@ -2811,29 +2811,30 @@ seam's alone.
 version 5**, on the operator's rulings of 2026-12-11 that the agent owns its schema and
 that named queries are in January. `Ports` grows one call, `query(name, params)`, the
 loop contract's row 10: the `query` ask of `weaver-harness-state-contract` section 2,
-answering the member's answer, the columns, the rows and `more`, or its refusal, or
-nothing where the leg is down, the answer malformed, or the bound expired, the same
-dead-peer conversion the shape port performs, which the loop receives as `null`. An
-answer outside the member's two forms, its value's spelling past `QUERY_ANSWER_BOUND`,
-65280 bytes, among them, is malformed. **Once the tee is lost it asks nothing and
-answers nothing**, as the read port does and for the same reason: the leg shares the
-socket where part of the losing feed may stand. **A halted pass calls it not at all**:
-the relay answers the loop `null` and authors the `loop.ask` with it, as it answers a
-halted `flush` (the loop contract's section 3.2), so a stop or a forced unload waits on
-no query. **The port's time counts toward the pass's bound**: the relay times its
-`query` call from the call to its return, whatever it returned, the one `Ports` call
-whose time does (the loop contract's section 5). **The relay judges the shape alone**:
-`name` a string of 1 to 64 bytes, and `params` an object whose members are strings,
-integers from -2^63 to 2^63 - 1 or booleans, its spelling at most `QUERY_PARAMS_BOUND`,
-4096 bytes, by the loop contract's section 2.2, a shape outside it being a break of its
-section 4. The relay parses no schema, so whether the name is declared and the
-parameters are the declared ones is the member's judgment, and it reaches the loop as a
-refusal. **It authors no event of its own**, as the read port authors none: the relay's
-`loop.ask` carries `name`, `params` and the answer whole (`weaver-trace-Spec` section
-3). **The value is spliced, never re-rendered**, as the read's is: the port carries the
-member's value as the raw JSON it served into the `loop.ask` and the `return` alike, so
-both hold the bytes the member measured against the bound. Like the write and the read,
-it is the loop seam's alone: a `Seeding` run forks no loop and asks none.
+answering the member's answer, the columns, the rows, `more` and any `frame`, or its
+refusal, or nothing where the leg is down, the answer malformed, or the bound expired,
+the same dead-peer conversion the shape port performs, which the loop receives as
+`null`. An answer outside the member's two forms, its value's spelling past
+`QUERY_ANSWER_BOUND`, 65280 bytes, among them, is malformed. **Once the tee is lost it
+asks nothing and answers nothing**, as the read port does and for the same reason: the
+leg shares the socket where part of the losing feed may stand. **A halted pass calls it
+not at all**: the relay answers the loop `null` and authors the `loop.ask` with it, as
+it answers a halted `flush` (the loop contract's section 3.2), so a stop or a forced
+unload waits on no query. **The port's time counts toward the pass's bound**: the relay
+times its `query` call from the call to its return, whatever it returned, the one
+`Ports` call whose time does (the loop contract's section 5). **The relay judges the
+shape alone**: `name` a string of 1 to 64 bytes, and `params` an object whose members
+are strings, integers from -2^63 to 2^63 - 1 or booleans, its spelling at most
+`QUERY_PARAMS_BOUND`, 4096 bytes, by the loop contract's section 2.2, a shape outside it
+being a break of its section 4. The relay parses no schema, so whether the name is
+declared and the parameters are the declared ones is the member's judgment, and it
+reaches the loop as a refusal. **It authors no event of its own**, as the read port
+authors none: the relay's `loop.ask` carries `name`, `params` and the answer whole
+(`weaver-trace-Spec` section 3). **The value is spliced, never re-rendered**, as the
+read's is: the port carries the member's value as the raw JSON it served into the
+`loop.ask` and the `return` alike, so both hold the bytes the member measured against
+the bound. Like the write and the read, it is the loop seam's alone: a `Seeding` run
+forks no loop and asks none.
 
 **The loop these ports serve is state management**, per the operator's rulings of
 2026-10-02 on issue #1 and `weaver-agent-PRD` section 5.5. **The loop is the wire file
@@ -3438,19 +3439,24 @@ of the enter's `Lineage`, or be absent where the enter names none, the other mem
 `named_at_restore` and `built_from`, being admin's resolution and never the member's to
 answer, and a refusal, a miss, or a disagreement refuses the enter before it authors
 `load`, through the fan-out's before-load refusal with the stream still clean, so no
-`load` event names state the member did not restore. **A serving load reads the nine
-tables, then derives the gate's access rule, before the raise**
-(`weaver-harness-state-contract` section 2, the `tables` ask; `state-management-spec-15`
-VB-TABLES and VB-ROUTE). After `restored` answers, this crate asks `tables` once. It
-runs the floor's checks of that Spec's sections 1, 2, 3, 4 and 7 on the rows and digests
-every `tools` row, and a failure refuses the load before the raise, naming the table and
-the row. **It derives the access rule from `routes`**: every `uid` row's uid into the
-allowed uids, every `group` row's gid into the allowed gids, and the agent's own uid
-denied, and hands it in the raise (`weaver-harness-gate-contract` section 2). A serving
-load whose schema declares no `routes`, or whose `routes` holds no row, refuses before
-the raise, since its gate would admit no one. So the rule the gate judges is always the
-routes this load read: a restore that brings back older routes brings back their rule. A
-`Seeding` run asks no `tables` and raises no gate.
+`load` event names state the member did not restore. **A serving load stands only over
+queries that all prove** (`state-management-spec-15` VB-QUERIES): where the `restored`
+answer carries `queries`, a refused row refuses the enter there too, `ConfigInvalid`
+naming `queries.<name>`, and otherwise `load.schema.queries` names each with its digest
+(`weaver-trace-Spec` section 3). A `Seeding` run serves no query, so its `load` names
+none and it does not judge the rows it restored. **A serving load reads the nine tables,
+then derives the gate's access rule, before the raise** (`weaver-harness-state-contract`
+section 2, the `tables` ask; `state-management-spec-15` VB-TABLES and VB-ROUTE). After
+`restored` answers, this crate asks `tables` once. It runs the floor's checks of that
+Spec's sections 1, 2, 3, 4 and 7 on the rows and digests every `tools` row, and a
+failure refuses the load before the raise, naming the table and the row. **It derives
+the access rule from `routes`**: every `uid` row's uid into the allowed uids, every
+`group` row's gid into the allowed gids, and the agent's own uid denied, and hands it in
+the raise (`weaver-harness-gate-contract` section 2). A serving load whose schema
+declares no `routes`, or whose `routes` holds no row, refuses before the raise, since
+its gate would admit no one. So the rule the gate judges is always the routes this load
+read: a restore that brings back older routes brings back their rule. A `Seeding` run
+asks no `tables` and raises no gate.
 
 **An enter naming a lineage with no member's end refuses the same way** (#99): no member
 stands to have restored it and none can be asked, so the enter refuses before `load`
@@ -3780,7 +3786,8 @@ otherwise does.
 8.18). Its enter names the lineage the member restores and carries no prompt, so no
 `message.system` is authored and the restored prompt stays. An enter of this form naming
 no lineage or no entries refuses `Malformed` before `load`, and so does one whose
-entries' keys name tables other than the nine or `routes` alone, a key being a table's
+entries' keys name tables other than the nine or `routes` alone, either with or without
+`queries`, a key being a table's
 name or one of its parts (`tools.2`, by the floor's `table_part`) and any other key
 refusing: admin judged them against the laid schema, which this crate does not parse,
 and the recorder admits no other clear. **After `load` it asks `identity` once**, under
@@ -3790,12 +3797,20 @@ prompt the restored save point holds; a missed ask refuses the enter after `load
 `DescriptorsUnusable`. Then, before the first write, this crate authors one turnless
 `state.clear` naming the nine in their order where the entries name the nine, or
 `routes` alone where they name `routes` alone, which are the tables the laid schema
-declares among the nine. Its recorder admits it under this form alone
+declares among the nine, and then `queries` where they name it. Its recorder admits it
+under this form alone
 (`weaver-trace-Spec` section 5). Then each table is written as an entry, as above. **The
 read-back accepts only this run's own write**: `written` must name this run and that
 `state.write`'s sequence, so a restored event of the same key and value never satisfies
 it. A read naming another write refuses the enter after `load` as any read that answers
 otherwise does.
+
+**A `Seeding` run that wrote `queries`, in the state form or the tables form, asks
+`restored` once more after the last entry's read**, and before it answers `Ready`. The
+member proved the rows as they landed, and the answer names the first that does not
+prove. That refuses the enter after `load`, `ConfigInvalid` naming `queries.<name>`, and
+a missed answer refuses it `DescriptorsUnusable`. So the run publishes no save point
+over a row that does not prove.
 
 Invariants: no `state.write` is authored before the memfd judges, and at most one stands
 unread at the member at any time; `Ready` follows the last entry's read and never comes

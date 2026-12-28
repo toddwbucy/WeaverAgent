@@ -434,6 +434,17 @@ does not convert it: an enter that cannot say what its state was restored from m
 author a `load` event that says it. The opener stays one-way, and the save point's bytes
 never reach this ask, admin having judged them at the inventory.
 
+**`restored` also says whether the queries held as rows prove**, on the operator's
+approval of 2026-12-28 (`state-management-spec-15` VB-QUERIES). Where the laid schema
+declares `queries`, an answer that is not `refused` carries a second member of that
+name: a list of objects of `name` and `sha256`, and `frame_sha256` where the row holds a
+`frame`, one for each row in name order, or
+`{"refused":"<name>"}` naming the first row that does not prove. A serving enter refuses
+on it before `load`. A `Seeding` enter does not judge the rows it restored, since it may
+stand to replace them, and asks `restored` once more after its last write where it wrote
+`queries`, refusing on what that answer names. The answer under a schema without the
+table is as it was.
+
 **The `read` ask returns the newest value a loop wrote under a key**, added 2026-12-03
 with `weaver-harness-loop-contract` version 3, on the planning seat's acceptance of act
 4's plan, against the loop's need to read back on a later turn what it wrote on an
@@ -490,35 +501,37 @@ the agent owns its schema and that named queries are in January, against a loop'
 to read the rows Install state laid in the declared tables. The ask is
 `{"ask":"query","name":N,"params":{...}}`, `N` a query's name as the loop sent it and
 `params` the loop's parameters by name, both present always. The custodian runs the
-query the laid schema declares under that name, the statement it proved at open
+query the laid schema declares under that name, or the row of `queries` that holds it
+(VB-QUERIES), the statement it proved at open
 (`weaver-state-Spec` section 3), with the parameters bound by name, and answers
 `{"answer":{"query":{"columns":[...],"rows":[[...],...],"more":B}}}`, or
 `{"answer":{"query":{"refused":R}}}`, `R` one of `unknown-query`, `parameters`,
-`value-type`, `interrupted`, `bound` and `engine`. `engine` answers an error the engine
-raised while the query ran (a text given to `json()` that is not JSON, an integer
-overflow, a value grown past the run's length limit), on the planning seat's ruling of
-2026-12-17, so a loop's parameter never retires the seam; a store that failed answers
-nothing, as on any ask. These are two of the three forms the loop
-receives, and the harness makes the third, `null`, from a missed answer
+`value-type`, `interrupted`, `bound` and `engine`. **Where the row of `queries` holds a
+`frame`, the first form closes with it**, `"frame":S` after `more`, a string counted
+inside the value's bound, and no other answer carries the member. `engine` answers an
+error the engine raised while the query ran (a text given to `json()` that is not JSON,
+an integer overflow, a value grown past the run's length limit), on the planning seat's
+ruling of 2026-12-17, so a loop's parameter never retires the seam; a store that failed
+answers nothing, as on any ask. These are two of the three forms the loop receives, and
+the harness makes the third, `null`, from a missed answer
 (`weaver-harness-loop-contract` section 2.2, which states each form, the time bound and
 row order). **Declared tables carry no session**, so the query reads the agent's
 declared tables whole and not the declared session's: it reaches across sessions by its
-definition, as the clause on sessions above admits, and of the store's own tables
-reads only `turn`, `event`, `message` and `part`, across every session the store holds,
-on the operator's ruling of 2026-12-16 at 18:43 UTC (`weaver-state-Spec` section 3). It
-holds no write. It answers against the holdings the stream carried before it, like
-`shape`, parks never, and is awaited
-inside the harness's two seconds, the member's time bound of 500 milliseconds from its
-read of the ask's frame interrupting a query that would run on (`weaver-state-Spec`
-section 4, and `weaver-harness-loop-contract` section 2.2 for what that bound does not
-cover). A missed answer is the dead peer of section 5, which the harness converts into
-an absence, and so is an answer outside the two forms. Its answer frame is bounded by
-`QUERY_ANSWER_BOUND`: the value's spelling, its column names included, is at most 65280
-bytes, so the frame is at most 65,322 octets with its newline, the answer's mark
-included. **A query that reads a table taking appends or rules answers its mark beside
-the value**, `"origin":O`, the least trusted origin any row of those tables has held,
-one of the six a record carries or `filter`, and
-the harness gives the answer that origin, never one read from its columns
+definition, as the clause on sessions above admits, and of the store's own tables reads
+only `turn`, `event`, `message` and `part`, across every session the store holds, on the
+operator's ruling of 2026-12-16 at 18:43 UTC (`weaver-state-Spec` section 3). It holds
+no write. It answers against the holdings the stream carried before it, like `shape`,
+parks never, and is awaited inside the harness's two seconds, the member's time bound of
+500 milliseconds from its read of the ask's frame interrupting a query that would run on
+(`weaver-state-Spec` section 4, and `weaver-harness-loop-contract` section 2.2 for what
+that bound does not cover). A missed answer is the dead peer of section 5, which the
+harness converts into an absence, and so is an answer outside the two forms. Its answer
+frame is bounded by `QUERY_ANSWER_BOUND`: the value's spelling, its column names
+included, is at most 65280 bytes, so the frame is at most 65,322 octets with its
+newline, the answer's mark included. **A query that reads a table taking appends or
+rules answers its mark beside the value**, `"origin":O`, the least trusted origin any
+row of those tables has held, one of the six a record carries or `filter`, and the
+harness gives the answer that origin, never one read from its columns
 (`weaver-state-Spec` section 4, `state-management-spec-15` VB-APPEND)
 (`weaver-harness-loop-contract` section 2.2), far inside the mebibyte of section 3.
 
@@ -627,7 +640,8 @@ back only its own event (`weaver-harness-Spec` section 6.1).
 member deletes every row of each table it names in one transaction with its event row
 (`weaver-state-Spec` section 4). It names exactly the tables of the nine the schema
 declares, in their order: the nine, or `routes` alone where the schema declares none of
-the eight vocabulary tables (`weaver-trace-Spec` section 3). The member refuses any
+the eight vocabulary tables, either followed by `queries` where the schema declares it
+(`weaver-trace-Spec` section 3). The member refuses any
 other list. Only a tables-form `Seeding` run authors it, and it is
 answered by no ask: the run's read-back of its own writes, by their run and sequence,
 is what tells the harness the rows that follow it landed.

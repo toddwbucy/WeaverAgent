@@ -110,6 +110,41 @@ pub struct ProvenQuery {
     pub json_columns: Vec<bool>,
     pub reads_appended: Vec<String>,
     pub reads_part: bool,
+    /// The most rows an answer holds, stated by a row of `queries` and by no
+    /// query of the schema.
+    pub most_rows: Option<u64>,
+    /// The sentence that hands the rows to the model, where a row of `queries`
+    /// holds one: an answer carries it as its last member.
+    pub frame: Option<String>,
+}
+
+/// **The queries held as rows, as the store holds them now**
+/// (`weaver-state-Spec` section 3): each one in key order, or the first row
+/// that does not prove.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowQueries {
+    /// The laid schema declares no `queries`.
+    Undeclared,
+    Proved(Vec<RowIdentity>),
+    Refused(RowRefused),
+}
+
+/// **A proven row of `queries` by its digests**: its name, the sha256 of its
+/// text, and the sha256 of its `frame` where it holds one, as `restored`
+/// answers them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowIdentity {
+    pub name: String,
+    pub sha256: String,
+    pub frame_sha256: Option<String>,
+}
+
+/// **The row of `queries` that does not prove**: its name, or `row.<n>` for
+/// its place in key order from 0 where its name is no identifier, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowRefused {
+    pub name: String,
+    pub fault: String,
 }
 
 /// **A named append the member proved at open**, per `weaver-state-Spec`
@@ -295,6 +330,9 @@ pub trait Store {
     /// order, a null column left out, the rows in key order. `None` where the
     /// spelling passes [`TABLES_ANSWER_BOUND`].
     fn tables(&self) -> Result<Option<String>, CustodyFault>;
+    /// **The queries held as rows**, proved again after every restore and
+    /// every landing that changed them (`weaver-state-Spec` section 3).
+    fn row_queries(&self) -> RowQueries;
     /// **A proven query's mark**, the least trusted origin any row of the
     /// tables taking appends or rules that it reads has held since the member opened,
     /// `external` for a query that reads the store's `part`, or `None` where
@@ -350,9 +388,10 @@ pub trait Store {
     /// carry for the session, all read from a scratch copy, so a stamp is
     /// never trusted over the bytes it claims to stamp and an answer can be
     /// built before anything moves. An image that is no database, is in
-    /// another encoding than UTF-8, fails the engine's check, an index that
-    /// disagrees with its table included, or holds no event table is refused
-    /// here.
+    /// another encoding than UTF-8, fails the engine's `integrity_check`, or
+    /// holds no event table is refused here. That check finds a row missing
+    /// from an index. It does not find an entry too many in a partial index,
+    /// which the adoption's rebuild of those indexes drops.
     fn judge_image(&self, image: &[u8], session: &str) -> Result<ImageFacts, CustodyFault>;
     /// Replace the holdings whole with an image's, the load's restore,
     /// **as a commit step**, per the
@@ -753,8 +792,12 @@ pub enum Restored {
 /// The restored answer: `{"answer":{"restored":{"lineage":{...}}}}`,
 /// `{"answer":{"restored":{}}}`, or
 /// `{"answer":{"restored":{"refused":"schema-mismatch"}}}`.
-pub fn render_restored_answer(restored: &Restored) -> String {
-    let body = match restored {
+/// **`queries` stands beside what was restored where the schema declares the
+/// table and nothing was refused**: a list of each row's [`RowIdentity`], or
+/// `{"refused":"<name>"}` for the first row that does not prove. The
+/// answer of a schema without the table is as it was.
+pub fn render_restored_answer(restored: &Restored, queries: &RowQueries) -> String {
+    let mut body = match restored {
         Restored::Lineage { digest, stamp } => serde_json::json!({"lineage": {
             "digest": digest,
             "run": stamp.run,
@@ -764,6 +807,26 @@ pub fn render_restored_answer(restored: &Restored) -> String {
         Restored::Empty => serde_json::json!({}),
         Restored::Refused(reason) => serde_json::json!({"refused": reason}),
     };
+    if !matches!(restored, Restored::Refused(_)) {
+        match queries {
+            RowQueries::Undeclared => {}
+            RowQueries::Proved(held) => {
+                body["queries"] = held
+                    .iter()
+                    .map(|row| {
+                        let mut named = serde_json::json!({"name": row.name, "sha256": row.sha256});
+                        if let Some(digest) = &row.frame_sha256 {
+                            named["frame_sha256"] = digest.as_str().into();
+                        }
+                        named
+                    })
+                    .collect();
+            }
+            RowQueries::Refused(row) => {
+                body["queries"] = serde_json::json!({"refused": row.name});
+            }
+        }
+    }
     let mut frame = serde_json::json!({"answer": {"restored": body}}).to_string();
     frame.push('\n');
     frame

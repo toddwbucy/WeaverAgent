@@ -455,7 +455,7 @@ pub enum FailedCause {
     ValueBound, Unresolved,
 }
 
-/// The nine tables cleared before a tables-form install's rows land.
+/// The nine tables, and `queries`, cleared before a tables-form install's rows land.
 pub struct StateClear { pub tables: Vec<String> }
 
 /// One row an action appended through a named append.
@@ -575,7 +575,12 @@ pub struct SchemaIdentity {
     pub sha256: String,
     pub version: u64,
     pub origin: String,
+    pub queries: Option<Vec<QueryIdentity>>,
 }
+
+/// One query held as a row: its name and the sha256 hex of its text, and of
+/// its frame where it holds one.
+pub struct QueryIdentity { pub name: String, pub sha256: String, pub frame_sha256: Option<String> }
 
 pub enum TurnContext {
     Continuous,
@@ -1398,6 +1403,16 @@ member what to seat. A load authors no prefix, on the operator's ruling of 2026-
 once the agent is unloaded. The `identity_file` digest of #57 (2026-10-02) never reached
 a merged build and is not a member.
 
+**A serving `load` names the queries held as rows**, on the operator's approval of
+2026-12-28 (`state-management-spec-15` VB-QUERIES). `schema.queries` lists each row of
+the agent's `queries` table in name order, as the state member proved it from the state
+this load restored: its `name` and the `sha256` of its text, and `frame_sha256`, the
+sha256 of its `frame`, absent where the row holds none. A changed frame changes what the
+model reads and not the text, so it has a digest of its own. The list is an empty list
+where the table holds no row. The member is absent where the schema declares no such
+table, so that `load` is spelled as it was, and absent from a `Seeding` run's `load`,
+which serves no query.
+
 **The `load` event names the agent's schema**, on the operator's rulings of 2026-12-11
 that the agent owns its schema and that a changed schema is a new agent
 (`weaver-types-Spec` section 2.1). `schema` is `SchemaIdentity`: `sha256`, the sha256
@@ -1742,26 +1757,24 @@ counts it (`weaver-harness-loop-contract` section 2.2).
 answers the query from the record and runs nothing (`weaver-harness-loop-contract`
 version 5, section 2.2). `arguments` are `name` and `params` as the relay parsed them,
 and the value is the one the relay answered the loop: `null`, the member's refusal, or
-the columns, the rows and `more`, a halted pass's query recording `null`. **Where the
-member named the answer's mark** (`weaver-state-Spec` section 4, a query that reads a
-table taking appends or rules, or the store's `part`), the payload carries it as
-`origin`, so a replay gives the answer
-the same origin without running the query. **An answer marked `filter` is recorded
-`external`**, the next mark toward the least trusted, since no record carries `filter`
-(`state.write` above): both follow the query's `translate_returns` switch
-(`state-management-spec-15` VB-ORIGIN), so a replay treats the answer as the run did,
-and the rows' own `origin` column, which such a query must select, still reads `filter`
-in the value. The
-`loop.ask` is authored before the return is sent, as for every ask, so the record holds
-the answer as the relay answered it and never says the loop read it. Where the pass
-breaks after it, the `fault` of the case `loop_broken` before the close
-(`StopReason::Loop` above) says that it broke, with the reason line the relay met. The answer's
-spelling is at most `QUERY_ANSWER_BOUND`, 65280 bytes, and the spelling of `params` at
-most `QUERY_PARAMS_BOUND`, 4096 bytes, so the payload is at most 69,544 bytes with
-`origin` and the
-value stays whole: the line bound is checked as for every `loop.ask`, and the loop
-contract's table states the room it leaves the envelope. A query authors no other event,
-and its `loop.ask` carries no `written`.
+the columns, the rows, `more` and any `frame`, a halted pass's query recording `null`.
+**Where the member named the answer's mark** (`weaver-state-Spec` section 4, a query
+that reads a table taking appends or rules, or the store's `part`), the payload carries
+it as `origin`, so a replay gives the answer the same origin without running the query.
+**An answer marked `filter` is recorded `external`**, the next mark toward the least
+trusted, since no record carries `filter` (`state.write` above): both follow the query's
+`translate_returns` switch (`state-management-spec-15` VB-ORIGIN), so a replay treats
+the answer as the run did, and the rows' own `origin` column, which such a query must
+select, still reads `filter` in the value. The `loop.ask` is authored before the return
+is sent, as for every ask, so the record holds the answer as the relay answered it and
+never says the loop read it. Where the pass breaks after it, the `fault` of the case
+`loop_broken` before the close (`StopReason::Loop` above) says that it broke, with the
+reason line the relay met. The answer's spelling is at most `QUERY_ANSWER_BOUND`, 65280
+bytes, and the spelling of `params` at most `QUERY_PARAMS_BOUND`, 4096 bytes, so the
+payload is at most 69,544 bytes with `origin` and the value stays whole: the line bound
+is checked as for every `loop.ask`, and the loop contract's table states the room it
+leaves the envelope. A query authors no other event, and its `loop.ask` carries no
+`written`.
 
 **`admin.act` records one act admin ran on the agent, the twenty-ninth kind**, on the
 operator's word of 2026-12-11 that every admin act on an agent writes a timed record to
@@ -2014,7 +2027,8 @@ records from the trace, not from state.
 `tables` names the tables of that section the laid schema declares, in its order: the
 nine, `vocabulary`, `gate_input`, `state_output`, `model_output`, `supervisory`,
 `risky_words`, `tools`, `settings` and `routes`, or `routes` alone where the schema
-declares none of the eight vocabulary tables. It is turnless, and only a tables-form
+declares none of the eight vocabulary tables, and either followed by `queries` where the
+schema declares that table (VB-QUERIES). It is turnless, and only a tables-form
 `Seeding` run authors it: the recorder admits it under `TurnlessWrites::Tables` alone
 (section 5). It stands once in that run, directly after the `admin.act` records, before
 the run's first `state.write`. The member deletes every row of those tables in one
@@ -2687,10 +2701,10 @@ turn's bracket, and its entries name their events by sequence.
 `TurnlessWrites::Tables`, and a second one in the run is refused. Under
 `TurnlessWrites::Tables` the recorder also refuses a turnless `state.write` before the
 run's `state.clear`, and a `state.clear` whose `tables` is neither the nine of section 3
-nor `routes` alone, in their order, so the record never names a write the clear then
-deletes, or a clear the member refuses. The recorder reads the `turn.path` state from
-the payload's `state` member, the one place the rule reads a payload, since one kind
-spans a turned state and a turnless one.
+nor `routes` alone, in their order, either with or without `queries` last, so the record
+never names a write the clear then deletes, or a clear the member refuses. The recorder
+reads the `turn.path` state from the payload's `state` member, the one place the rule
+reads a payload, since one kind spans a turned state and a turnless one.
 
 **`Recorder` is the crate's principal type and owns both sinks.** The emit path
 fans out to the working structure and the writer's queue in one act, so one item
