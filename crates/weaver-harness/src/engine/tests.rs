@@ -7228,6 +7228,7 @@ fn each_halt_maps_to_its_close() {
             Err(TurnError::Faulted { .. }) => "faulted",
             Err(TurnError::Unlicensed { .. }) => "unlicensed",
             Err(TurnError::ChannelLost) => "lost",
+            Err(TurnError::LoopBroken { .. }) => "broken",
         };
         assert_eq!(got, answer, "{halt:?} answers as invariant 11 says");
     }
@@ -7529,14 +7530,13 @@ fn a_cut_tool_round_at_capacity_is_not_marked_a_capacity_cut() {
     assert!(!run.outcome.cut_at_capacity, "{:?}", run.outcome);
 }
 
-/// **A break ends service whatever the halt's error** (contract section
+/// **A break in a halted pass answers as its halt does** (contract section
 /// 3.3, invariant 11): a decode naming an undeclared adapter halts the pass
-/// refused, and a break after it closes with the refusal's close and
-/// answers `ChannelLost`, never the refusal's recoverable error.
-/// Perturbation: keep the halt's error on a break; it answers
-/// `AdapterRefused` and this fails.
+/// refused, and a break after it closes with the refusal's close and answers
+/// the refusal, service going on. Perturbation: answer every break
+/// `ChannelLost`; service would end and this fails.
 #[test]
-fn a_break_after_a_refused_decode_ends_service() {
+fn a_break_after_a_refused_decode_answers_the_refusal() {
     let (answered, run) = with_pass(vec![], false, |ports| {
         ports.open_pass("refuse me").expect("the pass opens");
         let decoded = ports.decode(user("one"), None, Some("undeclared"), None);
@@ -7552,7 +7552,7 @@ fn a_break_after_a_refused_decode_ends_service() {
         ))
     });
     assert!(
-        matches!(answered, Err(TurnError::ChannelLost)),
+        matches!(answered, Err(TurnError::AdapterRefused { .. })),
         "{answered:?}"
     );
     let kinds = run.kinds();
@@ -7598,7 +7598,7 @@ fn a_stop_heard_while_the_relay_waits_halts_the_pass_and_cancels_nothing() {
         (waited, quick, halted, decoded, closed)
     });
     let (waited, quick, halted, decoded, closed) = answered;
-    assert!(matches!(waited, LoopWait::Heard(_)), "{waited:?}");
+    assert!(matches!(waited, LoopWait::Stopped(_)), "{waited:?}");
     assert!(quick, "the stop is heard when it arrives");
     assert!(halted);
     assert_eq!(
@@ -7738,7 +7738,7 @@ fn a_loops_text_past_the_bound_stands_by_its_digest_alone() {
 /// and is delivered as it stands, no reply closes `Clean` with `null` and delivers nothing, the
 /// refusal closes stopped by the loop with no fault and keeps service, and
 /// a break authors `loop_broken` with its reason directly before the close
-/// stopped by the loop and answers `ChannelLost`. Perturbations: drop the
+/// stopped by the loop and answers `LoopBroken` naming the turn. Perturbations: drop the
 /// break's fault, author one for a refusal, or drop the text; each fails
 /// here.
 #[test]
@@ -7781,7 +7781,8 @@ fn each_end_closes_as_the_loop_said() {
         let faults = run.of("fault");
         if broken {
             assert!(
-                matches!(answered, Err(TurnError::ChannelLost)),
+                matches!(&answered, Err(TurnError::LoopBroken { turn: Some(turn) })
+                    if serde_json::json!(turn) == closes[0]["turn"]),
                 "{answered:?}"
             );
             assert_eq!(faults.len(), 1);
@@ -7830,7 +7831,7 @@ fn a_break_in_a_halted_pass_closes_with_the_halts_close() {
         },
     );
     assert!(
-        matches!(answered, Err(TurnError::ChannelLost)),
+        matches!(&answered, Ok(outcome) if outcome.aborted),
         "{answered:?}"
     );
     let kinds = run.kinds();
@@ -8035,7 +8036,7 @@ fn a_failure_heard_in_the_wait_halts_lost_and_the_wait_then_watches_the_loop_alo
         (first, after_stop, second, after_failure, third, closed)
     });
     let (first, after_stop, second, after_failure, third, closed) = answered;
-    assert!(matches!(first, LoopWait::Heard(_)), "{first:?}");
+    assert!(matches!(first, LoopWait::Stopped(_)), "{first:?}");
     assert_eq!(after_stop, Some(Halt::Directive));
     assert!(matches!(second, LoopWait::Heard(_)), "{second:?}");
     assert_eq!(

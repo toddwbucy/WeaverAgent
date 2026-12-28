@@ -294,6 +294,14 @@ fn reset_reason(reason: weaver_types::ResetReason) -> String {
 /// SPU holds a declared set, every name.
 pub(crate) const ADAPTER_REFUSED: &str = "the loop named an adapter this agent does not declare";
 
+/// The stopped close of a turn whose loop broke with nobody stopping it
+/// (`weaver-gate-world-contract` section 3).
+const LOOP_FAILED: &str = "the agent's loop failed";
+
+/// The refusal of a message that found no loop and whose fresh copy did not
+/// start (`weaver-gate-world-contract` section 3).
+const LOOP_NOT_STARTED: &str = "the agent's loop did not start";
+
 /// The stopped close of a pass the agent's loop refused, on the planning
 /// seat's decision 5 of 2026-12-03.
 pub(crate) const LOOP_REFUSED: &str = "the agent's loop refused the turn";
@@ -565,6 +573,10 @@ struct Run {
     /// runner, a serving enter naming none being refused. Taken by the stop
     /// after the gate is lowered, so a leave tried again finds none.
     loop_arm: Option<crate::loop_arm::LoopArm>,
+    /// **The loop the enter named**, kept so a loop that broke is replaced by a
+    /// fresh copy of the same text (`weaver-harness-loop-contract` section
+    /// 3.1): the same path and the same digest expected.
+    loop_wires: Option<weaver_types::WiresElection>,
     /// **A run whose enter was refused after the load serves no dialer.** It
     /// is retained for admin's rollback alone, its gate standing where the
     /// refusal came after the raise (a loop that did not start, section
@@ -1437,6 +1449,12 @@ impl Harness {
             _ if no_model => render_close("refused", "reason", "no model is resident", None),
             Err(reason) => render_close("refused", "reason", &reason, None),
             Ok(text) => 'turn: {
+                // **A loop that is gone is replaced before the pass**, once
+                // for this message (`weaver-harness-loop-contract` section
+                // 3.3, invariant 10).
+                if !loop_stands(run, self.organs.loop_launch.as_ref()) {
+                    break 'turn render_close("refused", "reason", LOOP_NOT_STARTED, None);
+                }
                 // The seat, granted at loaded-and-idle: the assembly read,
                 // the grant to the composer, and the take-back at its
                 // return.
@@ -1524,13 +1542,26 @@ impl Harness {
                 );
                 ports.hold_leave(&mut run.leave, run.drain_bound);
                 let ran = arm.pass(&mut ports, &text);
+                let broken = arm.broken();
                 // The interrupt's instant anchors the leave this turn held.
                 let interrupted = ports.interrupted_at();
                 if interrupted.is_some() {
                     run.leave_anchor = interrupted;
                 }
+                // **A loop that broke is ended before its turn is answered**;
+                // the fresh copy waits until after the answer.
+                if broken && let Some(arm) = run.loop_arm.take() {
+                    arm.kill();
+                }
                 match ran {
                     Ok(outcome) => render_outcome(&outcome, &run_ref),
+                    // The engine authored the `loop_broken` before the close.
+                    Err(crate::engine::TurnError::LoopBroken { turn }) => render_close(
+                        "stopped",
+                        "reason",
+                        LOOP_FAILED,
+                        turn.as_ref().map(|turn| (turn, &run_ref)),
+                    ),
                     Err(crate::engine::TurnError::Refused { turn, refusal }) => render_close(
                         "stopped",
                         "reason",
@@ -1662,6 +1693,10 @@ impl Harness {
             && run.leave.is_none()
         {
             record_filtered(run, |_| true);
+            // **A turn whose loop broke is followed by the fresh copy**, the
+            // dialer already answered. One that does not start leaves the
+            // agent loaded, and the next message tries once more.
+            loop_stands(run, self.organs.loop_launch.as_ref());
         }
         Ok(())
     }
@@ -3365,6 +3400,7 @@ impl Harness {
             leave: None,
             carried: None,
             loop_arm: None,
+            loop_wires: None,
             enter_refused: false,
             seeding: seeding_run,
             diagnostic: payload.spu_instruction.as_ref().filter(|_| diagnostic).map(
@@ -3998,6 +4034,7 @@ impl Harness {
             if let Err(refusal) = unsafe { start_loop(&mut run, launch, wires) } {
                 after_load!(run, refusal);
             }
+            run.loop_wires = Some(wires.clone());
         }
 
         Ok(run)
@@ -4257,6 +4294,66 @@ unsafe fn start_loop_saying(
             Err(LifecycleRefusal::ConfigInvalid {
                 field: Some(weaver_types::FieldName("loop".into())),
             })
+        }
+    }
+}
+
+/// **Whether a loop stands to take a pass**, replacing one that is gone, per
+/// `weaver-harness-loop-contract` section 3.1. A loop found broken between two
+/// turns is named by a turnless `loop_broken` and ended. Then a fresh copy of the
+/// text the enter named is started by the same launcher, which judges and
+/// walls it as it did the first, its digest expected as at the enter. One that
+/// does not start is named by a turnless `loop_not_started`, and answers false.
+/// A run that named no loop has none to replace, and answers true: its frame is
+/// refused where the arm is read.
+fn loop_stands(run: &mut Run, launch: Option<&crate::loop_arm::LoopLaunch>) -> bool {
+    let fault = |run: &mut Run, case, account: serde_json::Value| {
+        // Latched on a failure (#116), read before the dialer is answered.
+        let _ = run.author.author_fault(
+            &mut run.recorder,
+            Subsystem::Harness,
+            None,
+            &crate::authorship::harness_report(case, &account.to_string()),
+        );
+    };
+    if let Some(arm) = run.loop_arm.as_mut() {
+        let Some(reason) = arm.look() else {
+            return true;
+        };
+        if let Some(arm) = run.loop_arm.take() {
+            arm.kill();
+        }
+        fault(
+            run,
+            weaver_types::FaultCase::LoopBroken,
+            serde_json::json!({ "reason": reason }),
+        );
+    }
+    let (Some(launch), Some(wires)) = (launch, run.loop_wires.clone()) else {
+        return true;
+    };
+    // No loop is started past a record already missing an event.
+    if run.recorder.failed() {
+        return false;
+    }
+    // SAFETY: called on the serving thread alone, as the enter's start is.
+    match unsafe { crate::loop_arm::LoopArm::start(launch, &wires) } {
+        Ok(arm) => {
+            run.loop_arm = Some(arm);
+            true
+        }
+        Err(refused) => {
+            let (reason, last_word) = match refused {
+                crate::loop_arm::StartRefused::Fork(reason)
+                | crate::loop_arm::StartRefused::Config(reason) => (reason, None),
+                crate::loop_arm::StartRefused::Hello { reason, last_word } => (reason, last_word),
+            };
+            fault(
+                run,
+                weaver_types::FaultCase::LoopNotStarted,
+                serde_json::json!({ "reason": reason, "last_word": last_word }),
+            );
+            false
         }
     }
 }
