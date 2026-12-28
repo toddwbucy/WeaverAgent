@@ -17,9 +17,10 @@ const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../templates");
 const REMEMBER: &str =
     include_str!("../../../../../../../docs/crates/weaver-harness/Loops/remember-schema.toml");
 
-/// **Each released version and its list's sha256, which never changes.** A
-/// new version adds a line, and no line is edited.
-const RELEASED: &[(&str, &str)] = &[(
+/// **Each version and its list's sha256.** A new version adds a line. A line
+/// is edited only until a release of Weaver Web carries its version
+/// (`templates/README.md`), and never after.
+const HELD: &[(&str, &str)] = &[(
     "chat/1",
     "c2ff064a39488e6dae2a07f388223a2ce8b8cb74ae580dda67988c7cb34b25ea",
 )];
@@ -144,14 +145,14 @@ fn chat() -> Template {
     Template::open(&Path::new(ROOT).join("chat/1"))
 }
 
-/// **Every folder is a released version, unchanged**: its list has the digest
+/// **Every folder is the version held here, unchanged**: its list has the digest
 /// held here, and names exactly the files beside it, each by its digest.
 /// Perturbation: change one byte of any file.
 #[test]
-fn every_template_is_its_released_version() {
-    let released: BTreeSet<String> = RELEASED.iter().map(|(at, _)| at.to_string()).collect();
-    assert_eq!(folders(), released);
-    for (at, digest) in RELEASED {
+fn every_template_is_the_version_held() {
+    let held: BTreeSet<String> = HELD.iter().map(|(at, _)| at.to_string()).collect();
+    assert_eq!(folders(), held);
+    for (at, digest) in HELD {
         let folder = Path::new(ROOT).join(at);
         let template = Template::open(&folder);
         let list = &template.list;
@@ -170,7 +171,7 @@ fn every_template_is_its_released_version() {
             .collect();
         assert_eq!(list.files, standing, "{at}");
         let found = sha(&std::fs::read(folder.join("template.toml")).unwrap());
-        assert_eq!(found, *digest, "{at}: a released version never changes");
+        assert_eq!(found, *digest, "{at}: not the version held");
     }
 }
 

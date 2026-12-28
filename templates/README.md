@@ -20,8 +20,10 @@ Weaver Web holds a copy of the folder and offers it when an agent is made.
 
 - **The sha256 of `template.toml` names the whole set**, since the list names every other
   file by its own. A copy whose digests all match is that version unchanged.
-- **A released version never changes.** A correction is the next version, in a folder of
-  its own. The fit test holds the digest of each.
+- **A released version never changes.** A version is released when a release of Weaver Web
+  carries it. From then a correction is the next version, in a folder of its own. Until
+  then the version may change, and its digest with it. The fit test holds the digest of
+  each. **Chat 1 is not released yet.**
 - **What belongs to a machine is not in it**: the model, the adapter, the devices, the
   uids and the routes. A route in `routes` names the loop by `[loop]`'s name.
 - **`starts` and `connector`** say what wakes the agent, and through what.
