@@ -1379,6 +1379,33 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
             json!([asked(&[&"d".repeat(20000)])]),
             &uncleared(&cleared(&format!("user: {}", "d".repeat(1500 - 6)))),
         ),
+        // 799 bytes, the newline and 700 bytes are the bound of 1500, and one more is past it.
+        empty(
+            "no decode answered yet, two lines and their newline at the bound",
+            true,
+            json!(null),
+            600,
+            json!([
+                asked(&[&"d".repeat(799 - 6)]),
+                replied(&[&"e".repeat(700 - 11)])
+            ]),
+            &uncleared(&cleared(&format!(
+                "user: {}\nassistant: {}",
+                "d".repeat(799 - 6),
+                "e".repeat(700 - 11)
+            ))),
+        ),
+        empty(
+            "no decode answered yet, the newline past the bound",
+            true,
+            json!(null),
+            600,
+            json!([
+                asked(&[&"d".repeat(800 - 6)]),
+                replied(&[&"e".repeat(700 - 11)])
+            ]),
+            &uncleared(&cleared(&format!("assistant: {}", "e".repeat(700 - 11)))),
+        ),
         silent("no decode answered yet, and nothing said", false, json!([])),
         silent(
             "no decode answered yet, a search that found nothing before it",
