@@ -230,8 +230,7 @@ fn judge_with(
 }
 
 /// **The answer once the leave concluded**: the run's save point stands in
-/// the manifest under the name the member gave it, holding these entries, and
-/// the prompt its source held where the source's line names it (section
+/// the manifest, found by its digest, holding these entries, and the prompt its source held where the source's line names it (section
 /// 8.18, step 6). A `Left` with no save point, or one whose entries are not
 /// these, or whose prompt is not the source's, is no install. `source` is the
 /// restored line's `prompt`; `owner` is the manifest's, root's in production.
@@ -285,10 +284,9 @@ pub(crate) fn answer_of(
         return Err(LifecycleRefusal::Malformed);
     }
     let lines = save_points::read_manifest(config.save_points_fd()?, owner)?;
-    if !lines
-        .iter()
-        .any(|line| line.name == report.name && line.entries == named && line.prompt == reported)
-    {
+    let Some(line) = save_points::line_of(&lines, &report)
+        .filter(|line| line.entries == named && line.prompt == reported)
+    else {
         diag!(
             "weaver-admin: {verb}: the save point {} is not on the manifest holding the tables",
             report.name
@@ -299,11 +297,11 @@ pub(crate) fn answer_of(
             &format!("refused: the save point {} is not published", report.name),
         );
         return Err(not_published);
-    }
+    };
     Ok(LifecycleAnswer::TablesInstalled {
         sha256: frame.sha256.clone(),
         bytes: frame.bytes.len() as u64,
-        save_point: report.name,
+        save_point: line.name.clone(),
     })
 }
 
