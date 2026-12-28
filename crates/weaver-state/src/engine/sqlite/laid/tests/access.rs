@@ -410,6 +410,7 @@ fn a_join_the_engine_raises_no_read_for_does_not_prove() {
         "SELECT p.rule FROM plain p LEFT JOIN secret USING (rule)",
         "SELECT p.rule FROM plain p JOIN 'secret' USING (rule)",
         "SELECT p.key FROM (SELECT 'key' AS key) p JOIN field USING (key)",
+        "SELECT DISTINCT p.key FROM (SELECT 'key' AS key) p LEFT JOIN field USING (key)",
         "SELECT p.name FROM (SELECT 'field' AS name) p JOIN sqlite_schema USING (name)",
         "SELECT p.id FROM (SELECT 1 AS id) p JOIN library_search_content USING (id)",
         "SELECT p.id FROM (SELECT 1 AS id) p JOIN library_search_docsize USING (id)",
@@ -430,8 +431,8 @@ fn a_join_the_engine_raises_no_read_for_does_not_prove() {
     }
 }
 
-/// The member refuses again an append its table's mark does not
-/// take, as it does a write, whatever the parse let through.
+/// The member refuses again an append its table's mark does not take, as it
+/// does a write, whatever the parse let through.
 #[test]
 fn the_member_refuses_an_append_past_its_mark() {
     let append = r#"
@@ -461,7 +462,7 @@ column = [
     }
 }
 
-/// The same for a rule, and for a rule over a table a prepared write names.
+/// The same for a rule.
 #[test]
 fn the_member_refuses_a_rule_past_its_mark() {
     let ruled = include_str!("../../../../../../weaver-types/tests/fixtures/schema-one-rule.toml");
