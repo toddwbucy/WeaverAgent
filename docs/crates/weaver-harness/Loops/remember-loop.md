@@ -91,7 +91,18 @@ there, so the block does not say that anything was. Where nothing was said yet, 
 `recall` answers nothing, there is no block. A first message whose search found nothing
 leaves the next turn so.
 
-**3.04. A load starts a new conversation.** Turns of an earlier run are not put back.
+**3.04. The answer** is what the decode made, with one exception. A Granite model may
+write `</think>`, which ends a thought, with no thought open, and then answer again. The
+person then gets what follows the last `</think>`, without the white space around it, as
+the loop's own text. The record holds both: the whole text in the decode's
+`message.assistant`, and what the person got in the close's `reply_text`. The context
+keeps the whole. Named limits:
+
+- a reply that quotes `</think>` on purpose loses its start;
+- a reply that was cut at a limit goes whole, mark included, so that its cut is told;
+- so does a reply with nothing after the mark.
+
+**3.05. A load starts a new conversation.** Turns of an earlier run are not put back.
 They are reached by a search.
 
 ## 4. The schema
@@ -115,6 +126,11 @@ who asked.
 `search_said` leaves out a turn that holds no `loop.ask`. The harness runs one such turn,
 the request for a summary at an unload (`weaver-harness-Spec` section 6). No person said
 it, and the loop did not run it.
+
+**The same question counts once.** Where the person's message holds one of the words,
+turns with the very same message are one row, the newest. So a question asked again and
+again leaves room for its answer. Another wording is another row. A message that holds
+none of the words, such as "Tell me more.", is found by its replies, and each stands.
 
 **4.03. Two empty tables.** `notes` is for what the agent chooses to keep, in its own
 words. `ste_pairs` is for a text beside its STE form. Their appends, `add_note` and

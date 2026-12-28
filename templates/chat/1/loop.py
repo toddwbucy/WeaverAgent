@@ -26,6 +26,8 @@ wouldn't you your yours i'm i've i'd i'll you're you've it'll"""
 NO_WORDS = "Write what to look for after /remember, for example: /remember when does my dog eat"
 NO_DATE = "This conversation's date is not known. Write the date instead: since 2026-12-20."
 MARK = "[From the record]"
+# What ends a thought in the family's writing. The model may write it with no thought open.
+THOUGHT = "</think>"
 # The room decides how much is put back. The count is wide because the present turn, and
 # every search that found nothing, is a turn that holds no message.
 RECALL_TURNS = 40
@@ -193,6 +195,21 @@ def fitted(texts, room):
     return texts
 
 
+def answer(board, made):
+    """Ends the pass with what the decode made. Where the model closed a thought in its text,
+    the person gets what follows the last close: what stands before it was a thought. The
+    record and the context keep the whole. A text that was cut, and one with nothing after
+    the close, goes as it stands."""
+    if not isinstance(made, dict) or "text" not in made:
+        board.end(None)
+        return
+    thought, close, said = made["text"].rpartition(THOUGHT)
+    if close and said.strip() and made["finish"] == "completed":
+        board.end({"text": said.strip()})
+    else:
+        board.end({"decode": made["decode"]})
+
+
 def converse(board, texts):
     """One decode of the user message, the context cleared first where it would not fit, and
     the conversation read back where the context holds none of it."""
@@ -228,7 +245,7 @@ def converse(board, texts):
     # The Granite template's lead where no system message stands, as the bare loop's.
     if empty and not seated:
         delta = [{"role": "system", "content": [{"type": "text", "text": ""}]}] + delta
-    board.turn(delta)
+    answer(board, board.decode(delta))
 
 
 def on_turn(board, text):

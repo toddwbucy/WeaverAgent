@@ -13,6 +13,9 @@
 # made from the record, so it must never stand before what a person said.
 # A turn that holds no `loop.ask` is left out: the harness ran it with no loop, which is
 # how it asks for the summary at an unload, so no person said its message.
+# Where the person's message itself holds a word, turns with the very same message are one
+# row, the newest, so a question asked again and again never pushes out its answer. A
+# message with none of the words ("Tell me more.") is not counted so: its replies differ.
 # `frame` is the sentence the loop puts before the rows, spoken to the model as the agent.
 # The loop puts its mark, `[From the record]`, on a line above it.
 [[query]]
@@ -34,6 +37,8 @@ said AS (
   SELECT e.run, e.turn, max(e.id) AS last,
          group_concat(CASE e.kind WHEN 'message.user' THEN 'user: ' ELSE 'assistant: ' END
                       || p.text, char(10) ORDER BY e.id, p.ordinal) AS text,
+         group_concat(CASE WHEN e.kind = 'message.user' THEN p.text END,
+                      char(10) ORDER BY e.id, p.ordinal) AS asked,
          replace(lower(group_concat(p.text, char(10))), char(8217), '''') AS bare
   FROM event e JOIN part p ON p.event_id = e.id
   WHERE e.kind IN ('message.user', 'message.assistant') AND p.block = 'text'
@@ -45,13 +50,21 @@ said AS (
   HAVING NOT max(e.kind = 'message.user'
                  AND (p.text LIKE '/remember %' OR p.text LIKE 'examine your memory for %'))),
 found AS (
-  SELECT run, last, text,
+  SELECT run, last, text, asked,
          (SELECT count(*) FROM word WHERE instr(bare, w) > 0) AS hits
-  FROM said)
+  FROM said),
+once AS (
+  SELECT run, last, text, hits,
+         row_number() OVER (
+           PARTITION BY CASE WHEN EXISTS (
+             SELECT 1 FROM word WHERE instr(replace(lower(asked), char(8217), ''''), w) > 0)
+             THEN 'asked ' || asked ELSE last END
+           ORDER BY last DESC) AS nth
+  FROM found WHERE hits > 0)
 SELECT run, hits, substr(text, 1, 2000) AS text
-FROM found WHERE hits > 0 AND :caller <> '' ORDER BY hits DESC, last DESC LIMIT :most"""
+FROM once WHERE nth = 1 AND :caller <> '' ORDER BY hits DESC, last DESC LIMIT :most"""
 translate_returns = false
-frame = "Here is what you remember of earlier conversations, each exchange under the date its conversation began. If this does not answer the question, say so."
+frame = "Here is what you remember of earlier conversations, each exchange under the date its conversation began. What the person told you counts for more than what you answered. If this does not answer the question, say so."
 
 [[query]]
 name = "search_notes"
