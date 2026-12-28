@@ -990,7 +990,13 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
 
     fn replay_turn_closed(&mut self, turn: &TurnKey) -> Result<(), TurnError> {
         // A re-fed turn has no dialer, so its clean close names no reply.
-        self.close(turn, TurnClose::Clean { reply: None })
+        self.close(
+            turn,
+            TurnClose::Clean {
+                reply: None,
+                reply_text: None,
+            },
+        )
     }
 
     fn replay_turn_stopped(&mut self, turn: &TurnKey, reason: StopReason) -> Result<(), TurnError> {

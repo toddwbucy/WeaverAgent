@@ -167,13 +167,13 @@ pub use event::{
     ClassifyAsk, ClassifyScored, ContextAdapter, ConversationSet, Elections, ElisionSpan, Envelope,
     Event, FailedCause, Finish, FlushCounts, GrantSurface, HeldBy, InvalidUtf8, Kind,
     LOOP_ASK_LINE_BOUND, LaidLoopIdentity, Line, Lineage, LoopAsk, LoopIdentity, Match, MatchEnd,
-    MemberRelease, ModelContext, ModelField, ModelOutput, Origin, Pair, Payload, RecallAccount,
-    RecallAsk, RecallVerb, RecalledIdentity, RefusedCause, Release, ReleaseOutcome, Reply, Reset,
-    RiskyHit, RowRef, RuleGap, RuleOutcome, RuleRefusal, RuleResult, RunRef, RunnerIdentity,
-    STATE_WRITE_VALUE_BOUND, SavePointTaken, SchemaIdentity, ScoreRatio, SessionRef, Side,
-    SourceRef, StateAppend, StateClear, StateFiltered, StateWrite, StopReason, StoreIdentity,
-    Subsystem, TaskScore, Translation, TurnClose, TurnContext, TurnPath, TurnRef, TurnSource,
-    TurnStarted, UnloadClose, Written, raw_payload,
+    MemberRelease, ModelContext, ModelField, ModelOutput, Origin, Pair, Payload, REPLY_TEXT_BOUND,
+    RecallAccount, RecallAsk, RecallVerb, RecalledIdentity, RefusedCause, Release, ReleaseOutcome,
+    Reply, Reset, RiskyHit, RowRef, RuleGap, RuleOutcome, RuleRefusal, RuleResult, RunRef,
+    RunnerIdentity, STATE_WRITE_VALUE_BOUND, SavePointTaken, SchemaIdentity, ScoreRatio,
+    SessionRef, Side, SourceRef, StateAppend, StateClear, StateFiltered, StateWrite, StopReason,
+    StoreIdentity, Subsystem, TaskScore, Translation, TurnClose, TurnContext, TurnPath, TurnRef,
+    TurnSource, TurnStarted, UnloadClose, Written, raw_payload,
 };
 pub use failure::{Failure, FieldName, SubmitRefusal, WriteError};
 pub use structure::{Record, WorkingStructure};

@@ -126,7 +126,14 @@ fn compatible() -> Vec<(Event, s::Event)> {
             ));
         }};
     }
-    case!(TurnClosed, TurnClosed, t::TurnClose::Clean { reply: None });
+    case!(
+        TurnClosed,
+        TurnClosed,
+        t::TurnClose::Clean {
+            reply: None,
+            reply_text: None,
+        }
+    );
     case!(MessageSystem, Message, raw());
     case!(MessageUser, Message, raw());
     case!(MessageAssistant, Message, raw());
@@ -272,6 +279,7 @@ fn diagnostic_record_keeps_its_shapes_under_loop_v2() {
         Kind::TurnClosed,
         Some(t::Payload::TurnClosed(t::TurnClose::Clean {
             reply: Some(t::Reply::Decode(1)),
+            reply_text: None,
         })),
     );
     let mut flushed = legacy(

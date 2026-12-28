@@ -242,7 +242,10 @@ fn state_filtered_forbids_a_turn_under_every_turnless_rule() {
         r.submit(event(
             Kind::TurnClosed,
             Some("t-1"),
-            Some(Payload::TurnClosed(TurnClose::Clean { reply: None })),
+            Some(Payload::TurnClosed(TurnClose::Clean {
+                reply: None,
+                reply_text: None,
+            })),
         ))
         .unwrap();
         // After the turn's close, naming no turn.

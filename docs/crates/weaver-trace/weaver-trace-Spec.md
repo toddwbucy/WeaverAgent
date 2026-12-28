@@ -697,7 +697,7 @@ pub struct ClassifyScored {
 
 #[serde(tag = "close", rename_all = "snake_case")]
 pub enum TurnClose {
-    Clean { reply: Option<Reply> },
+    Clean { reply: Option<Reply>, reply_text: Option<String> },
     Stopped { reason: StopReason, cause: Option<Cause> },
 }
 
@@ -1586,8 +1586,17 @@ survey's third choice: `reply` is `null` where the loop ended its pass with no r
 (the world's `ended` close), `{"decode": n}` where it named the pass's nth decode, whose
 text is on the record already as that decode's `message.assistant`, and
 `{"text_sha256": "<hex>"}` where it named its own text, the digest over the text's UTF-8
-bytes. The loop's own text is not written whole on the record: it reached the dialer,
-and its digest lets a reader match what the dialer holds. Loop 0's wind-down turn closes
+bytes. **The loop's own text stands beside its digest as `reply_text`**, on the
+operator's ruling of 2026-12-28, which takes the place of that answer's digest alone: a
+reader of the record holds no copy of what the dialer received, so without the text a
+conversation could not be read back whole. The member is a string beside `reply`, and
+stands only where `reply` is a `text_sha256`. A decode's text stands already as its
+message. **It is written whole or not at all:** where its JSON spelling, quotes
+included, passes `REPLY_TEXT_BOUND`, 61440 bytes, a `state.write` value's bound for that
+value's reason, the member is absent and the digest alone stands. A reader that finds a
+`text_sha256` and no `reply_text` therefore holds a longer text's close, or one of a
+record written before the member, which stays valid. The dialer receives the text whole
+in every case. Loop 0's wind-down turn closes
 `Clean` with `reply` `null`.
 
 **`loop.ask` is the record of one answered ask**, authored by the harness inside the
@@ -3234,6 +3243,9 @@ the fact exists.
   loop received whole, per section 3: watched to fail when the relay drops `params` from
   the arguments, when it records the member's answer frame in place of the value
   returned, and when it digests the value of a line that fits the bound.
+- A loop's own text stands in the close's `reply_text` up to 61440 bytes of its
+  spelling, and past it the digest alone, per section 3, watched to fail when the text
+  is dropped, when the bound is, and when it measures the text and not its spelling.
 - A clean close names its reply and a loop's refusal closes `Stopped { reason: loop }`,
   a break preceded by `loop_broken`, per section 3: watched to fail when the reply is
   dropped and when a break's fault is not authored.

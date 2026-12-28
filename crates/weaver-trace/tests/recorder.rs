@@ -406,12 +406,13 @@ fn bracket_kind_omits_payload_and_line_is_flat() {
 /// The turn close is internally tagged: one shape for both closes. **A clean
 /// close always carries `reply`** (`weaver-trace-Spec` section 3, 2026-12-02):
 /// `null` where the dialer received none, a decode's index, or the loop's own
-/// text by digest.
+/// text by digest, and the text beside it where the close carries one.
 ///
 /// Perturbation: remove tag = "close" from TurnClose while keeping rename_all.
 /// The clean close becomes an object keyed by the variant and the expected
 /// payload assertion fails. Separately, skip `reply` when it is `None` and the
-/// `null` assertion fails.
+/// `null` assertion fails; keep `reply_text` when it is `None` and the closes
+/// that name none fail.
 #[test]
 fn turn_close_is_internally_tagged() {
     let (mut r, _path) = recorder();
@@ -420,25 +421,40 @@ fn turn_close_is_internally_tagged() {
     r.submit(event(Kind::TurnStarted, Some("t-1"), started()))
         .unwrap();
     let replies = [
-        (None, "{\"close\":\"clean\",\"reply\":null}".to_string()),
+        (
+            None,
+            None,
+            "{\"close\":\"clean\",\"reply\":null}".to_string(),
+        ),
         (
             Some(weaver_trace::Reply::Decode(2)),
+            None,
             "{\"close\":\"clean\",\"reply\":{\"decode\":2}}".to_string(),
         ),
         (
             Some(weaver_trace::Reply::TextSha256("ab".repeat(32))),
+            None,
             format!(
                 "{{\"close\":\"clean\",\"reply\":{{\"text_sha256\":\"{}\"}}}}",
                 "ab".repeat(32)
             ),
         ),
+        (
+            Some(weaver_trace::Reply::TextSha256("ab".repeat(32))),
+            Some("Nothing was found."),
+            format!(
+                "{{\"close\":\"clean\",\"reply\":{{\"text_sha256\":\"{}\"}},\"reply_text\":\"Nothing was found.\"}}",
+                "ab".repeat(32)
+            ),
+        ),
     ];
-    for (reply, _) in &replies {
+    for (reply, text, _) in &replies {
         r.submit(event(
             Kind::TurnClosed,
             Some("t-1"),
             Some(Payload::TurnClosed(TurnClose::Clean {
                 reply: reply.clone(),
+                reply_text: text.map(str::to_string),
             })),
         ))
         .unwrap();
@@ -449,7 +465,7 @@ fn turn_close_is_internally_tagged() {
         .map(|record| record.line.to_string())
         .collect();
     assert_eq!(lines.len(), replies.len());
-    for (line, (_, payload)) in lines.iter().zip(replies.iter()) {
+    for (line, (_, _, payload)) in lines.iter().zip(replies.iter()) {
         assert!(
             line.contains(&format!("\"payload\":{payload}")),
             "internally tagged, the reply always present: {line}"
@@ -465,7 +481,10 @@ fn mismatched_payload_refuses() {
         .submit(event(
             Kind::Load,
             None,
-            Some(Payload::TurnClosed(TurnClose::Clean { reply: None })),
+            Some(Payload::TurnClosed(TurnClose::Clean {
+                reply: None,
+                reply_text: None,
+            })),
         ))
         .unwrap_err();
     assert!(matches!(
