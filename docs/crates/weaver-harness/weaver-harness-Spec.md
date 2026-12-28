@@ -1801,8 +1801,10 @@ its form, so nothing more is asked. The run serves on either way, and every late
 point refuses (section 6). So this crate authors one turnless `fault` naming
 `StateLost`, its account as `weaver-types-Spec` section 4 spells it: after the first
 serving turn's close that finds it so, the `state.filtered` record coming first where a
-rule is laid, or in the leave, before its save point's refusal, where the queue has room.
-A rollback, whose run never served, says nothing. It
+rule is laid, or in the leave, before its save point's refusal. A turn that holds a
+leave says it at its own close too, before the wind-down turn, and leaves only the
+`state.filtered` record to the leave. Under a leave the fault is written where the queue
+has room. A rollback, whose run never served, says nothing. It
 follows the dialer's answer and costs the turn nothing. A run that stood no member
 authors none, and so does a recorder that latched. A cut ask that leaves the tee
 standing on a live member is not seen (#730).

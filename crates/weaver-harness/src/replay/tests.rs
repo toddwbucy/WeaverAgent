@@ -1229,10 +1229,12 @@ fn a_chat_with_a_prompt_replays_past_its_flush() {
 
 /// **A flush owes no recall once the source's state was lost** (section 2), in
 /// the turn the `state_lost` fault follows and in every later one; a flush in
-/// an earlier turn still owes one, and so does one no fault speaks for.
+/// an earlier turn still owes one, and so does one no fault speaks for. The turn
+/// that met the loss may have asked the model nothing.
 ///
 /// Perturbations: ignore the fault, and the first two refuse; let it clear every
-/// turn, and the last certifies.
+/// turn, and the third certifies; read the last turn that asked the model, and
+/// the last certifies.
 #[test]
 fn a_flush_after_the_state_was_lost_owes_no_recall() {
     let lost = |sequence: u64| {
@@ -1272,6 +1274,14 @@ fn a_flush_after_the_state_was_lost_owes_no_recall() {
             .is_some_and(|d| d.contains("no recall between them")),
         "{earlier}"
     );
+    let ended = r#"{"envelope":{"kind":"turn.closed","run":"r-1","turn":"t-38","sequence":"265"},"pairs":{"close":"ended"}}"#;
+    let silent = over(&[
+        flush_event(255, 26551, 38),
+        generation("t-37", 259, 261),
+        ended.to_string(),
+        lost(270),
+    ]);
+    assert_eq!(silent["reason"], earlier["reason"], "{silent}");
 }
 
 /// **A prompt the source did not seat refuses at identity, and so does a

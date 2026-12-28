@@ -1692,8 +1692,13 @@ impl Harness {
         self.serve_one_frame(exchange, frame, pending)?;
         if turns(&self.state) != before
             && let ChannelState::Entered(run) = &mut self.state
-            && run.leave.is_none()
         {
+            // Said after the turn that met the loss, never after the leave's
+            // wind-down turn: a replay reads which turn it follows.
+            if run.leave.is_some() {
+                report_state_lost(run, has_room);
+                return Ok(());
+            }
             record_filtered(run, |_| true);
             report_state_lost(run, |_| true);
             // **A turn whose loop broke is followed by the fresh copy**, the

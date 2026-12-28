@@ -542,6 +542,8 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
     let mut state_lost = false;
     let mut run: Option<&str> = None;
     let mut order: Vec<String> = Vec::new();
+    // The turn the record named last, one that asked the model nothing included.
+    let mut named: Option<&str> = None;
     let mut pending: std::collections::BTreeMap<String, PendingRequest> = Default::default();
     let mut paired: std::collections::BTreeMap<String, Vec<SourceGeneration>> = Default::default();
     // The digests the source's own open seated, off its identity recall.
@@ -560,6 +562,7 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                 ));
             }
         }
+        named = event.turn.as_deref().or(named);
         match event.kind.as_str() {
             "model.request" => {
                 let Some(turn) = &event.turn else {
@@ -707,7 +710,7 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
             "fault" if pair(event, "case") == Some("\"state_lost\"") => {
                 state_lost = true;
                 flushed = None;
-                if unaccounted.as_ref().map(|(_, turn)| turn) == order.last() {
+                if unaccounted.as_ref().map(|(_, turn)| turn.as_str()) == named {
                     unaccounted = None;
                 }
             }

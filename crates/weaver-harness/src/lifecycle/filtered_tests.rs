@@ -285,16 +285,9 @@ fn every_leave_records_what_the_rules_landed_before_its_save_point() {
     );
 }
 
-/// **A turn that holds a leave leaves its ask to that leave**
-/// (`weaver-harness-Spec` section 4): the turn runs and closes and the member
-/// hears no ask after it, the leave that follows asking for its lines.
-///
-/// Perturbation: ask after such a turn too, and the member hears it, a silent
-/// one costing the leave two waits.
-#[test]
-fn a_turn_that_holds_a_leave_asks_nothing_itself() {
+/// One turn served while a graceful leave is held.
+fn turn_under_a_leave(entered: &mut Entered) {
     use crate::lifecycle_table::{Leave, LeaveProgress, LeaveStep};
-    let (mut entered, heard) = seated_with_rules(carried());
     let (connection, _admin) = OrganChannel::pair().expect("leave pair");
     let ChannelState::Entered(run) = &mut entered.harness.state else {
         panic!("the run stands");
@@ -324,6 +317,18 @@ fn a_turn_that_holds_a_leave_asks_nothing_itself() {
             &mut None,
         )
         .expect("the turn serves");
+}
+
+/// **A turn that holds a leave leaves its ask to that leave**
+/// (`weaver-harness-Spec` section 4): the turn runs and closes and the member
+/// hears no ask after it, the leave that follows asking for its lines.
+///
+/// Perturbation: ask after such a turn too, and the member hears it, a silent
+/// one costing the leave two waits.
+#[test]
+fn a_turn_that_holds_a_leave_asks_nothing_itself() {
+    let (mut entered, heard) = seated_with_rules(carried());
+    turn_under_a_leave(&mut entered);
     assert!(kinds(&entered.events()).contains(&"turn.closed"));
     assert!(heard.lock().unwrap().is_empty());
 }
@@ -789,6 +794,29 @@ fn a_lost_tee_is_said_once_after_the_turn_that_met_it() {
         .collect();
     assert_eq!(closes.len(), 3, "every turn is served");
     assert!(closes[1] < at(said[0]) && at(said[0]) < closes[2]);
+}
+
+/// **A turn that holds a leave says its loss itself** (`weaver-harness-Spec`
+/// section 4), so the fault follows the turn that met it and not the wind-down
+/// turn the leave runs next.
+///
+/// Perturbation: leave it to the leave, and no fault stands after the turn.
+#[test]
+fn a_turn_that_holds_a_leave_says_the_loss_it_met() {
+    let (near, alive) = answering_member();
+    let mut entered = enter_over(Seating {
+        state_end: Some(OwnedFd::from(near)),
+        all_kinds: true,
+        ..Seating::default()
+    });
+    alive
+        .shutdown(std::net::Shutdown::Both)
+        .expect("the member goes");
+    turn_under_a_leave(&mut entered);
+    let events = entered.events();
+    assert_eq!(state_lost(&events).len(), 1, "{:?}", kinds(&events));
+    let kinds = kinds(&events);
+    assert_eq!(kinds[kinds.len() - 2..], ["turn.closed", "fault"]);
 }
 
 /// **A seam that died beside a standing tee is said too**, naming no first
