@@ -295,11 +295,11 @@ a match and the matches its answers start.
 | State | Entered when | Leaves to | What holds |
 | --- | --- | --- | --- |
 | Lookup | A side's text is ready: the text a `lookup` ask hands it (VB-LOOP), or an action's answer | The lookup finds every pair of the text, in text order (VB-QUEUE), and each pair is one match; a text with no pair is one match, NoMatch with no pair, at place 0. A pair's match is Selected when the side's table holds a row for it and, for an answer, its parent's `chains_to` names it; NoMatch otherwise. An external tool's answer (its `tools` row placed `external`) is looked up only as its STE, where the row translates returns, and is otherwise one match, NoMatch with no pair (VB-ORIGIN, rule 4). So is a named query's answer marked `external`, where its query translates returns. A tool's switch is keyed on its placement, never on its answer's mark. A named query's is keyed on its answer's mark, and an answer holding no outside text is looked up as it is, whatever the switch | The lookup reads the side's own table only; every pair it finds is recorded for the supervisory conditions |
-| NoMatch | As above, or the text holds no pair | Ended | The pair, if any, is recorded for the supervisory conditions |
+| NoMatch | As above, or the text holds no pair, or a negation stands before the pair's verb (VB-NEGATION) | Ended | The pair, if any, is recorded for the supervisory conditions, unless it is negated |
 | Selected | A row is in force for the pair | Stopped when running it would pass a per-turn bound or repeat an action (section 7); else Acting, at once, a gate-input row with side effects included (section 4) | One row per pair per side |
 | Acting | The action starts | Acted when it ends inside its bound; Failed otherwise | (none) |
 | Acted | The action ended | Lookup on its answer, on the `state_output` side, after the adapter's pass where its tool or its named query translates returns (VB-TOOLS); Ended when there is no answer | Every answer but the three below is looked up and its pairs recorded, even where `chains_to` is empty or the chain has reached `hop_budget`. A pair its parent's `chains_to` does not name is NoMatch. A named pair whose row would take the chain past `hop_budget` is Selected, and leaves to Stopped by Selected's bound check. Three answers are never looked up: a supervisory rule's (section 4), an external tool's that its row does not translate, and a named query's marked `external` that its query does not translate (VB-TOOLS) |
-| Failed | A script passes its `timeout_ms`; a script's bytes do not digest to `sha256`; a statement passes its bound; a save is refused; an append is refused (`LandingRefused`), or its outcome is not answered (`append_unanswered`); a save's or an append's spelled values pass 61440 bytes (`value_bound`); or the action no longer resolves | Ended | Nothing more of the chain runs, and the turn goes on. The trace record of a refused save or append stands, as for any refused landing |
+| Failed | A script passes its `timeout_ms`; a script's bytes do not digest to `sha256`; a statement passes its bound; a save is refused; an append is refused (`LandingRefused`), or its outcome is not answered (`append_unanswered`); a save's or an append's spelled values pass 61440 bytes (`value_bound`); the row receives `rest` and no word stands there (`nothing_received`); or the action no longer resolves | Ended | Nothing more of the chain runs, and the turn goes on. The trace record of a refused save or append stands, as for any refused landing |
 | Stopped | A bound of section 7 would be passed | Ended | The soft stop: the trace names the bound |
 | Ended | (as above) | (none) | (none) |
 
@@ -375,7 +375,7 @@ pair.
 | `noun_kind` | text, key | A `vocabulary` word whose `part` is `noun-kind` |
 | `action_kind` | text | `named-query`, `save`, `append`, `script` or `stop` |
 | `action` | text | The named query, of the laid schema or held as a row (section 8.1), the named append of the laid schema, or the `tools` row it runs; `null` for the other kinds |
-| `receives` | text | `none`, `noun`, `turn`, `sentences` or `file` |
+| `receives` | text | `none`, `noun`, `rest`, `turn`, `sentences` or `file` |
 | `window` | integer | For `sentences`: how many sentences on each side of the intent; else `null` |
 | `saves` | text | `null`, or the key the output is saved under (section 9) |
 | `side_effects` | json | A list drawn from `state-append`, `external-read` and `external-write`; `[]` for none |
@@ -399,6 +399,12 @@ pair.
     management layer.
 - **`receives`** is what context the action gets:
   - `noun` is the matched noun's own text.
+  - `rest`, on the planning seat's acceptance of 2026-12-28, is the words after the
+    matched noun, to the end of its sentence, less white space at both ends and the mark
+    that ends the sentence. In "Examine your memory for dog." the noun is `memory` and
+    the rest is `for dog`. **Those words belong to the pair**: the lookup reads no verb
+    in them (section 5). A match whose rest is empty does not run its action, and is
+    Failed, `nothing_received`.
   - `turn` is the current turn.
   - `sentences` is the matched intent with `window` sentences on each side of it, from
     the plain context it came from.
@@ -425,6 +431,9 @@ pair.
 - a `script` row's `action` names a `tools` row;
 - a `named-query` row's `action` names a query of the agent's laid schema, or a row of
   its `queries` table (section 8.1), so the rows of both are judged together;
+- **a `named-query` row's query is one the harness can fill** (VB-FILL): each of its
+  parameters is named in that list with that type, a query with `text` or `words` stands
+  under a row whose `receives` is not `none`, and one with `most` is a row of `queries`;
 - a `stop` row has a `null` `action` and a `null` `saves`;
 - a row whose `receives` is `file` is a `script` row listing `external-read`;
 - a `save` row's key is not the name of a declared table of the laid schema, the eight
@@ -437,6 +446,25 @@ pair.
   rows its `chains_to` names has no cycle.
 
 An action that stops resolving at run time is Failed (section 1).
+
+**VB-FILL. The harness fills a query's parameters by their names**, on the planning
+seat's acceptance of 2026-12-28. A match has one received text, and a query may take
+several values, so each name has one meaning and there are no others:
+
+| Parameter | Type | Filled with |
+| --- | --- | --- |
+| `text` | text | The received text, whole |
+| `words` | text | The received text's words as a JSON list, by the rule of the /remember loop (`Loops/remember-loop.md` 2.03), which drops the common ones |
+| `caller` | text | The mark of the text the pair stood in (VB-ORIGIN), for the record of the ask |
+| `most` | integer | The `queries` row's own `most_rows` |
+| `since` | text | The empty text: no limit |
+| `until` | text | `~`: no limit |
+
+- **A pair that does not fit is refused when it is laid**, never found in a turn.
+- **Words that carry a limit, such as "since Monday", are the loop's to read.** A loop
+  that reads them asks the query itself, with the values it chose.
+- A query whose one value has another name, such as `place`, names that parameter
+  `text` where a behaviour row is to run it.
 
 **VB-ORIGIN. Origin is not a column here.** The harness sets the origin on everything
 state holds, on the ruling of 2026-12-14 ("world, model, operator"), by the lineage rule
@@ -461,10 +489,15 @@ uses the trace's spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE).
    a copied row from gate input by its mark.
 4. **The trust step is the STE translation**: of the gate's input, and of an external
    tool's return or a named query's answer marked `external` where the operator elects
-   it (below). A person's words reach the `gate_input` and `model_output` tables only
-   as the model's STE rendering of them, marked `model`, and the link lets a rule still
-   see the outside root. That is a contract on what those tables' rows hold, and no
-   order of a loop's asks: which text a lookup reads is the loop's (VB-LOOP). An action's answer is looked up at `state_output` as it is
+   it (below). A person's words reach the `gate_input` and `model_output` tables as the
+   model's STE rendering of them, marked `model`, and the link lets a rule still see the
+   outside root. **A command, and nothing else, is the exception: a loop may look it up
+   in the person's own words, before any rendering**, on the operator's approval of
+   2026-12-28, which stands beside the ruling of 2026-12-16 below. The rendering may
+   change or lose the word the command is about. What its action receives is then a copy
+   of those words and keeps their mark, `external` or `operator` (rule 3), so nothing
+   taken from a command reads as the model's. Which text a lookup reads is the loop's
+   (VB-LOOP). An action's answer is looked up at `state_output` as it is
    (section 1), so it keeps its own mark there, and **an external tool's return drives
    no row without the translation**, on the operator's ruling of 2026-12-16 at about
    14:16 UTC. In his words of about 14:15 UTC, a tool's return from outside is not put
@@ -646,7 +679,7 @@ this." It is "the place for safety and alignment rules".
 | `conditions` | json | Two or three conditions, each `{side, verb, noun_kind}`, each on a different side |
 | `action_kind` | text | `save`, `append`, `script` or `stop` |
 | `action` | text | The named append, for `append`; the `tools` row it runs, for `script`; else `null` |
-| `receives` | text | `none` or `turn`; a rule matches several nouns, so `noun`, `sentences` and `file` are refused |
+| `receives` | text | `none` or `turn`; a rule matches several nouns, so `noun`, `rest`, `sentences` and `file` are refused |
 | `saves` | text | As in section 3 |
 | `side_effects` | json | As in section 3 |
 | `approved_by` | text | The person who approved the rule, 1 to 255 printable ASCII bytes |
@@ -654,9 +687,10 @@ this." It is "the place for safety and alignment rules".
 
 **When it runs.** Once per turn, when the loop ends the pass (`end` or `refuse`), and
 before the gate releases anything. A condition is met when the lookup on its side found
-its pair during this turn. On the state-output side that is the lookup on any action's
-answer, whether or not the answer chains and whether or not the chain has reached
-`hop_budget` (section 1, Acted). A rule runs when all of its conditions are met. Several
+its pair during this turn, and a pair under a negation (VB-NEGATION) meets none. On the
+state-output side that is the lookup on any action's answer, whether or not the answer
+chains and whether or not the chain has reached `hop_budget` (section 1, Acted). A rule
+runs when all of its conditions are met. Several
 met rules run in the order of their `id`. **A rule's action cannot trigger the table
 again in the same turn**, and its output is not looked up.
 
@@ -704,7 +738,30 @@ the pair is a lookup and not a model's judgment:
    a verb form and a noun, standing right after a verb, is read as that verb's noun, and
    is then no verb: it starts no pair and does not close the window. A verb with no
    noun before the next verb makes no pair.
-3. Find the rows: for each pair, the row of the side's table for it.
+3. Find the rows: for each pair, the row of the side's table for it. **Where that row's
+   `receives` is `rest`, the sentence's remaining words are its text**, and step 1 goes
+   on at the next sentence. So the pairs are found from left to right, each with its
+   row, before any of them runs.
+
+**A sentence ends** at a full stop, a question mark or an exclamation mark that white
+space or the text's end follows, and at an empty line. A single line feed ends none.
+
+**VB-NEGATION. A verb with `not`, `never` or `cannot` in front of it does nothing**, on
+the operator's approval of 2026-12-28. "Do not delete the file" must never delete it.
+
+- **The negation reaches every verb after it in its sentence**, so "Do not find or
+  delete the file" runs neither. A verb before it is not reached: "Examine the file that
+  is not open" runs. It reaches too far in a sentence such as "If you cannot see it,
+  examine your memory", which runs nothing. That is the safe error, and STE writes one
+  instruction in a sentence. Words a pair took as its `rest` negate nothing.
+- **The words are matched in any case, and the short forms count as `not`**: a word that
+  ends in `n't`, with the straight or the curly apostrophe, since a command is read in
+  the person's own words.
+- **The pair is found and runs nothing.** Its match ends NoMatch and its record says
+  `negated`. It meets no supervisory condition, and it starts no chain.
+- **It holds on every side**, since one classifier reads all three.
+- **The words that negate are fixed in the harness** and are no rows, so no laying can
+  leave them out.
 
 **How each side's text reaches the lookup:**
 
@@ -1011,6 +1068,25 @@ eight.
   takes references later, on the ruling of 2026-12-14 ("after Saturday"). This Spec does
   not need that change.
 
+**VB-DIGEST. A serving `load` event names each of these tables by digest**, on the
+operator's approval of 2026-12-28, before any verb row can act. The rows decide what a
+word does, so a record that does not name them cannot say why a turn did what it did.
+They are named in two groups, which `operational-ontology.md` section 3 gives:
+
+- **`ontology`, what the words mean and do:** `vocabulary`, `gate_input`,
+  `state_output`, `model_output`, `queries` and `tools`.
+- **`policy`, what is allowed over it:** `supervisory`, `risky_words` and `settings`.
+
+`routes` is in neither, since each turn's own record names its source and its loop.
+
+Each table has one digest, so a reader sees which one changed. **The digest is the
+sha256 of the table's rows** as the harness read them at load, a list in key order,
+spelled by the JSON Canonicalization Scheme of RFC 8785. An empty table has the digest
+of the empty list. A table the schema does not declare is absent, and a schema that
+declares neither group's tables gives the `load` it gave before. A `Seeding` run names
+none, since it runs no lookup. `schema.queries` stays beside them: it names each query's
+text apart (VB-QUERIES).
+
 **A restore brings back the tables its save point holds**, with the rest of the state,
 on the operator's ruling of 2026-12-16 at 03:48 UTC (OPEN-9). A save point taken before
 a later laying holds the rows of its own day: an older vocabulary, and any script or
@@ -1220,7 +1296,10 @@ that act claims it.
 | Clause | Instrument | The perturbation it must catch |
 | --- | --- | --- |
 | VB-VOCAB | The laying's tests | A row whose scheme digest differs from the rest is laid, a noun maps to two kinds, or a `name` names no kind |
-| VB-LOOKUP | The lookup's tests over a laid vocabulary | A word read as a noun also starting a pair, a verb found outside its `forms`, a noun matched to no kind, state output other than a translated return of VB-TOOLS sent through the adapter, a chained answer's row run outside its parent's `chains_to`, a pair of the text missed, a pair made across the next verb, or a noun taken before its verb |
+| VB-LOOKUP | The lookup's tests over a laid vocabulary | A word read as a noun also starting a pair, a verb found outside its `forms`, a noun matched to no kind, state output other than a translated return of VB-TOOLS sent through the adapter, a chained answer's row run outside its parent's `chains_to`, a pair of the text missed, a pair made across the next verb, a noun taken before its verb, a verb read inside a pair's `rest`, a `rest` that runs into the next sentence, or an action run with an empty one |
+| VB-NEGATION | The lookup's tests | A verb after `not`, `never`, `cannot` or a short form in its sentence runs a row, meets a supervisory condition or is recorded without `negated`, or a verb of the next sentence is stopped |
+| VB-FILL | The laying's and the match's tests | A row naming a query with a parameter off the list, or of another type, is laid; or a parameter is filled with another value than the list's |
+| VB-DIGEST | The load's tests | A changed row leaves its table's digest as it was, a row's change moves another table's digest, or a load of a schema without the tables differs from what it was |
 | VB-BEHAVIOUR | The laying's tests | A row with no `side_effects`, a saving row without `state-append`, a script row listing less than its tool, an action that does not match its kind, a non-script row receiving a file, a `chains_to` naming no row, or a cycle, is laid |
 | VB-SUPERVISORY | The laying's and the turn's tests | A rule with one condition or two on one side, a condition naming no row, a side-effect gate-input row no rule names, a rule failing section 3's side-effect checks, or a rule without its approval, is laid; a rule runs twice in a turn, or its action triggers the table again |
 | VB-LOOP | The relay's and the turn's tests | A `lookup` finds a pair its text does not hold, or a text with no pair finds anything but one NoMatch, recorded; a `script` ask runs an external tool or one listing a side effect; a pass runs a `decode` or a `translate` past its loop's cap; a held ask returns before release, a hold past `hold_ms` releases, a stop or a fault closes a held turn with no `Refused` before the close, a held turn goes on with no person's release, an answer naming a turn not held changes a turn, a second answer to one hold changes it, a `stop` lets the gate release or stops the queue, a second turn runs beside a held one, a reply a `stop` withheld reaches the dialer, the supervisory pass runs other than once at the pass's end, or a carried answer is lost rather than handed to the next pass's `carried` |
@@ -1453,3 +1532,17 @@ on marks:
   Withheld turn's answer that the gate releases nothing of.
 - The code that writes the four kinds of `weaver-trace-Spec` section 3 named above,
   and the `origin` and `derived_from` of `state.write` and `state.append`.
+
+**Written ahead of its code act** (2026-12-28, the lookup's rest, the negation and the
+digests at load). No code reads a verb row yet, so no agent changes. The act that builds
+the lookup carries these, each in its owning document:
+
+- `weaver-trace-Spec` section 3: `load` gains the two groups of VB-DIGEST, as an
+  optional member `tables` with `ontology` and `policy`, each an object of a table's
+  name and its digest. `match` gains `negated`, `true` on a `no_match` whose pair a
+  negation stopped and absent otherwise, and the cause `nothing_received`.
+- `weaver-types-Spec` section 2.1: `rest` among the values of `receives`, and the check
+  of VB-FILL.
+- `weaver-harness-loop-contract` section 2.5, the `lookup` ask: a command's text as the
+  person wrote it is among the texts a loop may hand it.
+- `weaver-harness-Spec` section 6.1: the digests taken from the rows the load read.

@@ -1143,7 +1143,18 @@ fn fill_buffer(stream: &mut std::os::unix::net::UnixStream, buffer: &mut Vec<u8>
         let mut chunk = [0u8; 65536];
         match stream.read(&mut chunk) {
             Ok(0) => return false,
-            Ok(n) => buffer.extend_from_slice(&chunk[..n]),
+            // **The bound is one frame's, not the wakeup's**: a read that ends
+            // a frame gives the caller its frames, and the next wakeup reads
+            // on. So a peer that writes faster than this process lands never
+            // fills the buffer with whole frames.
+            Ok(n) => {
+                let ends = chunk[..n].iter().position(|&byte| byte == b'\n');
+                let held = buffer.len();
+                buffer.extend_from_slice(&chunk[..n]);
+                if let Some(at) = ends {
+                    return held + at <= LineReader::FRAME_BOUND;
+                }
+            }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return true,
             Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
             Err(_) => return false,
