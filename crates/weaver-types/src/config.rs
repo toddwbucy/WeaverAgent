@@ -23,15 +23,15 @@ mod tables;
 pub use schema::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, FIXED_TABLES,
     FixedColumn, FixedTable, LOOPS_LAID, MAX_DECODES, MAX_DECODES_DEFAULT, NamedAppend, NamedQuery,
-    ParameterType, PartSpelling, QUERIES_BOUND, QUERIES_TABLE, QUERY_FRAME_BOUND, QueryParameter,
-    RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES, RULE_MATCH_BOUND, RuleCondition, RuleCopy,
-    RuleValue, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND,
-    SCHEMA_QUERY_BOUND, SCHEMA_RULE_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND,
-    SEARCH_RESERVED_NAMES, SEARCH_SHADOW_SUFFIXES, SchemaFile, SearchTokenizer, StateSchema,
-    TRACE_KINDS, TableKey, TablePart, TableSearch, TraceRule, approved_at_admitted,
-    approved_by_admitted, fixed_table, is_identifier, loop_name_admitted, origin_admitted,
-    part_spelling, schema_version_admitted, sha256_admitted, table_name_admitted, table_part,
-    vocabulary_tables,
+    NamedWrite, ParameterType, PartSpelling, QUERIES_BOUND, QUERIES_TABLE, QUERY_FRAME_BOUND,
+    QueryParameter, RESERVED_TABLE_NAMES, RESERVED_TABLE_PREFIXES, RULE_MATCH_BOUND, RuleCondition,
+    RuleCopy, RuleValue, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND,
+    SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_RULE_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND,
+    SCHEMA_WRITE_BOUND, SEARCH_RESERVED_NAMES, SEARCH_SHADOW_SUFFIXES, SchemaFile, SearchTokenizer,
+    StateSchema, TRACE_KINDS, TableAccess, TableKey, TablePart, TableSearch, TraceRule,
+    WRITE_FILLED_COLUMNS, WriteAction, WriteFault, approved_at_admitted, approved_by_admitted,
+    fixed_table, is_identifier, loop_name_admitted, origin_admitted, part_spelling,
+    schema_version_admitted, sha256_admitted, table_name_admitted, table_part, vocabulary_tables,
 };
 #[cfg(feature = "config")]
 pub use schema::{fixed_tables_refusal, parse_schema};

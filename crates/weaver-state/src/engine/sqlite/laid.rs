@@ -15,13 +15,13 @@ use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use serde_json::value::RawValue;
 use weaver_types::write_grammar::{Strict, parse_strict, quoted, written};
 use weaver_types::{
-    AppendInput, ColumnType, DeclaredTable, NamedAppend, NamedQuery, ParameterType, SchemaFile,
-    TableKey,
+    AppendInput, ColumnType, DeclaredTable, NamedAppend, NamedQuery, NamedWrite, ParameterType,
+    SchemaFile, TableKey, WRITE_FILLED_COLUMNS, WriteAction, WriteFault,
 };
 
 use crate::store::{
-    ProvenAppend, ProvenQuery, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND, QueryAnswer, RowRefused,
-    SchemaRefusal, TABLES_ANSWER_BOUND, origin_rank,
+    ProvenAppend, ProvenQuery, ProvenWrite, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND, QueryAnswer,
+    RowRefused, SchemaRefusal, TABLES_ANSWER_BOUND, origin_rank,
 };
 
 /// **The nine tables are checked at open**, per `weaver-state-Spec` section
@@ -44,12 +44,14 @@ pub(crate) fn nine_tables(schema: &SchemaFile) -> Result<(), SchemaRefusal> {
 
 pub(crate) mod rules;
 
-/// **The tables taking appends or rules**: those some named append or some
-/// rule of the file names, whose rows' origins mark an answer.
+/// **The tables a running agent's rows land in**: those some named append,
+/// some prepared write or some rule of the file names, whose rows' origins
+/// mark an answer.
 fn marked_tables(schema: &SchemaFile) -> BTreeSet<String> {
     let appended = schema.append.iter().map(|a| a.table.clone());
     let ruled = schema.rule.iter().map(|r| r.table.clone());
-    appended.chain(ruled).collect()
+    let written = schema.write.iter().map(|w| w.table.clone());
+    appended.chain(ruled).chain(written).collect()
 }
 
 /// **One declared table's statement**: the table under its name, its key the
@@ -314,7 +316,7 @@ pub(crate) fn prove_queries(
             });
             if !selects {
                 return Err(refused(format!(
-                    "it reads {table}, which takes appends or rules, and selects no column of its origin"
+                    "it reads {table}, which takes appends, writes or rules, and selects no column of its origin"
                 )));
             }
         }
@@ -486,10 +488,25 @@ pub(crate) enum InsertFault {
 /// `table` and no other action, removed after.
 fn prove_insert(scratch: &Connection, table: &str, statement: &str) -> Result<(), InsertFault> {
     let table = table.to_string();
+    prove_statement(
+        scratch,
+        statement,
+        move |action| matches!(action, AuthAction::Insert { table_name } if *table_name == table),
+    )
+}
+
+/// **Prove one statement the member built**: prepared on the scratch
+/// connection under an authorizer that allows the actions `admits` names and
+/// no other, removed after.
+fn prove_statement(
+    scratch: &Connection,
+    statement: &str,
+    admits: impl Fn(&AuthAction<'_>) -> bool + Send + 'static,
+) -> Result<(), InsertFault> {
     let denied: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
     let hook_denied = Arc::clone(&denied);
     scratch.authorizer(Some(move |context: AuthContext<'_>| {
-        if matches!(context.action, AuthAction::Insert { table_name } if table_name == table) {
+        if admits(&context.action) {
             Authorization::Allow
         } else {
             if let Ok(mut held) = hook_denied.lock() {
@@ -513,6 +530,165 @@ fn prove_insert(scratch: &Connection, table: &str, statement: &str) -> Result<()
                 held.join(", ")
             )
         })
+    })
+}
+
+/// **Prove every prepared write**, per `weaver-state-Spec` section 3, after
+/// the named appends and on the same scratch connection. The member builds
+/// each one's statement from the file's `does`, `table` and `takes` and
+/// nothing else, and prepares it under an authorizer that allows that action
+/// on that one table: an add its `INSERT`, a change its `UPDATE` of the
+/// columns it sets, a remove its `DELETE`, the two reading the key's columns
+/// and no other. A change and a remove name the whole key, so each reaches one
+/// row at most, and none carries a conflict clause. Before it prepares, it
+/// refuses a write whose table is a fixed one, is not declared, carries a
+/// search index, takes no such write by its `access`, or does not fit it, as
+/// the backstop to the parse.
+pub(crate) fn prove_writes(
+    scratch: &Connection,
+    schema: &SchemaFile,
+) -> Result<Vec<ProvenWrite>, SchemaRefusal> {
+    let mut proven = Vec::with_capacity(schema.write.len());
+    for write in &schema.write {
+        let refused = |fault: String| SchemaRefusal::Write {
+            name: write.name.clone(),
+            fault,
+        };
+        let built = write_statement(schema, write).map_err(refused)?;
+        let allowed = built.clone();
+        let admits = move |action: &AuthAction<'_>| allowed.admits(action);
+        match prove_statement(scratch, &built.sql, admits) {
+            Ok(()) => {}
+            Err(InsertFault::Store(e)) => {
+                return Err(SchemaRefusal::Store {
+                    fault: format!("the store failed under write {}: {e}", write.name),
+                });
+            }
+            Err(InsertFault::Refused(why)) => return Err(refused(why)),
+        }
+        proven.push(ProvenWrite {
+            name: write.name.clone(),
+            does: write.does,
+            table: built.table,
+            columns: built.binds,
+            sql: built.sql,
+        });
+    }
+    Ok(proven)
+}
+
+/// One prepared write's statement and what its proof allows.
+#[derive(Clone)]
+struct WriteStatement {
+    does: WriteAction,
+    table: String,
+    /// The table's key's columns.
+    key: Vec<String>,
+    /// The columns a change sets.
+    sets: Vec<String>,
+    /// Every column the statement binds, each by its own name.
+    binds: Vec<String>,
+    sql: String,
+}
+
+impl WriteStatement {
+    /// The one action the statement is for, on its one table: a change sets
+    /// the columns it names, and a change and a remove read the key's.
+    fn admits(&self, action: &AuthAction<'_>) -> bool {
+        match action {
+            AuthAction::Insert { table_name } => {
+                self.does == WriteAction::Add && *table_name == self.table
+            }
+            AuthAction::Update {
+                table_name,
+                column_name,
+            } => *table_name == self.table && self.sets.iter().any(|c| c == column_name),
+            AuthAction::Delete { table_name } => {
+                self.does == WriteAction::Remove && *table_name == self.table
+            }
+            AuthAction::Read {
+                table_name,
+                column_name,
+            } => {
+                self.does != WriteAction::Add
+                    && *table_name == self.table
+                    && self.key.iter().any(|c| c == column_name)
+            }
+            _ => false,
+        }
+    }
+}
+
+/// One write's statement, or why the write is refused before any statement is
+/// prepared.
+fn write_statement(schema: &SchemaFile, write: &NamedWrite) -> Result<WriteStatement, String> {
+    if weaver_types::fixed_table(&write.table).is_some() {
+        return Err(format!("its table {} is a fixed one", write.table));
+    }
+    let Some(table) = schema.table.iter().find(|t| t.name == write.table) else {
+        return Err(format!("its table {} is not declared", write.table));
+    };
+    if table.search.is_some() {
+        return Err(format!("{} carries a search index", table.name));
+    }
+    if !write.admitted(schema.access(&table.name)) {
+        return Err(format!("{}'s access takes no such write", table.name));
+    }
+    match write.fault(table) {
+        None => {}
+        Some(WriteFault::Table) => {
+            return Err(format!(
+                "{} lacks one of the columns the harness fills",
+                table.name
+            ));
+        }
+        Some(WriteFault::Takes) => {
+            return Err("it does not take what its action needs".into());
+        }
+    }
+    let mut named = BTreeSet::new();
+    for column in &write.takes {
+        if !named.insert(column) {
+            return Err(format!("it takes {column} twice"));
+        }
+        if WRITE_FILLED_COLUMNS.contains(&column.as_str())
+            || !table.column.iter().any(|c| &c.name == column)
+        {
+            return Err(format!("it takes {column}, no column a write takes"));
+        }
+    }
+    let key = table.key.columns().to_vec();
+    let filled = WRITE_FILLED_COLUMNS.iter().map(|c| (*c).to_string());
+    let name = &table.name;
+    let row: Vec<String> = key.iter().map(|c| format!("\"{c}\" = :{c}")).collect();
+    let row = row.join(" AND ");
+    let (sets, binds, sql) = match write.does {
+        WriteAction::Add => {
+            let binds: Vec<String> = write.takes.iter().cloned().chain(filled).collect();
+            let columns: Vec<&str> = binds.iter().map(String::as_str).collect();
+            let sql = insert_statement(name, &columns);
+            (Vec::new(), binds, sql)
+        }
+        WriteAction::Change => {
+            let taken = write.takes.iter().filter(|c| !key.contains(c)).cloned();
+            let sets: Vec<String> = taken.chain(filled).collect();
+            let set: Vec<String> = sets.iter().map(|c| format!("\"{c}\" = :{c}")).collect();
+            let sql = format!("UPDATE \"{name}\" SET {} WHERE {row}", set.join(", "));
+            let binds = key.iter().chain(&sets).cloned().collect();
+            (sets, binds, sql)
+        }
+        WriteAction::Remove => {
+            let sql = format!("DELETE FROM \"{name}\" WHERE {row}");
+            (Vec::new(), key.clone(), sql)
+        }
+    };
+    Ok(WriteStatement {
+        does: write.does,
+        table: name.clone(),
+        key,
+        sets,
+        binds,
+        sql,
     })
 }
 
@@ -550,6 +726,9 @@ fn append_statement(schema: &SchemaFile, append: &NamedAppend) -> Result<String,
     let Some(table) = schema.table.iter().find(|t| t.name == append.table) else {
         return Err(format!("its table {} is not declared", append.table));
     };
+    if !schema.access(&table.name).adds() {
+        return Err(format!("{}'s access takes no row", table.name));
+    }
     let Some(key) = integer_key(table) else {
         return Err(format!("{}'s key is not one integer column", table.name));
     };

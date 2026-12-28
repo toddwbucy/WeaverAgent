@@ -267,7 +267,7 @@ pub(crate) fn table_entries(
             ));
         }
     }
-    // **A row of a table some named append names carries `origin`
+    // **A row of a table some named append or prepared write names carries `origin`
     // `operator`** (`state-management-spec-15` VB-APPEND, the planning
     // seat's answer of 2026-12-17): absent, empty or any other value
     // refuses. The bytes are carried as sent, so admin never writes it in.
@@ -277,6 +277,7 @@ pub(crate) fn table_entries(
             .append
             .iter()
             .any(|append| append.table == table.name)
+            && !schema.write.iter().any(|write| write.table == table.name)
         {
             continue;
         }

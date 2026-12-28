@@ -13,8 +13,8 @@ use rusqlite::Connection;
 
 use crate::store::{
     CustodyFault, Distillate, Election, HeldWrite, ImageFacts, ORIGINS, ProvenAppend, ProvenQuery,
-    ProvenRule, RecalledEvent, RowIdentity, RowQueries, RowRefused, RunShape, SchemaRefusal, Store,
-    origin_rank,
+    ProvenRule, ProvenWrite, RecalledEvent, RowIdentity, RowQueries, RowRefused, RunShape,
+    SchemaRefusal, Store, origin_rank,
 };
 
 mod laid;
@@ -42,6 +42,13 @@ pub struct Sqlite {
     /// The laid schema's named appends as proved at open, which a
     /// `state.append` runs (`weaver-state-Spec` section 4).
     appends: Vec<ProvenAppend>,
+    /// The laid schema's prepared writes as proved at open
+    /// (`weaver-state-Spec` section 3).
+    writes: Vec<ProvenWrite>,
+    /// **The newest event a save point brought**, by its `id`, 0 where none
+    /// did: a turnless write of a declared table up to it is an earlier
+    /// install's, which `read` never answers (`weaver-state-Spec` section 4).
+    restored_through: i64,
     /// The laid schema's trace filter rules as proved at open, run on every
     /// line in the file's order (`weaver-state-Spec` section 4).
     rules: Vec<ProvenRule>,
@@ -110,6 +117,8 @@ impl Sqlite {
             queried: None,
             rows_proven: Ok(Vec::new()),
             appends: Vec::new(),
+            writes: Vec::new(),
+            restored_through: 0,
             rules: Vec::new(),
             rule_tables: 0,
             marks: std::collections::BTreeMap::new(),
@@ -150,6 +159,11 @@ impl Sqlite {
     /// The named appends the laid schema declared, as proved at open.
     pub fn appends(&self) -> &[ProvenAppend] {
         &self.appends
+    }
+
+    /// The prepared writes the laid schema declared, as proved at open.
+    pub fn writes(&self) -> &[ProvenWrite] {
+        &self.writes
     }
 
     /// The trace filter rules the laid schema declared, as proved at open.
@@ -210,12 +224,13 @@ impl Sqlite {
             .find(|each| each.name == name)
     }
 
-    /// Read every table taking appends or rules' least trusted origin from its
-    /// rows.
+    /// Read the least trusted origin of every table a running agent's rows land
+    /// in, from its rows.
     fn read_marks(&self) -> Result<std::collections::BTreeMap<String, usize>, rusqlite::Error> {
         let appended = self.appends.iter().map(|a| a.table.clone());
         let ruled = self.rules.iter().map(|r| r.table.clone());
-        let tables = appended.chain(ruled).collect();
+        let written = self.writes.iter().map(|w| w.table.clone());
+        let tables = appended.chain(ruled).chain(written).collect();
         laid::read_marks(&self.connection, &tables)
     }
 }
@@ -243,6 +258,7 @@ impl Store for Sqlite {
         laid::nine_tables(schema)?;
         let proven = laid::prove_queries(&scratch.connection, schema)?;
         let appends = laid::prove_appends(&scratch.connection, schema)?;
+        let writes = laid::prove_writes(&scratch.connection, schema)?;
         let rules = laid::rules::prove_rules(&scratch.connection, schema)?;
         let transaction = self
             .connection
@@ -261,6 +277,7 @@ impl Store for Sqlite {
             .collect();
         self.proven = proven;
         self.appends = appends;
+        self.writes = writes;
         self.rules = rules;
         self.readable = laid::Readable::of(schema);
         self.search = laid::search::names(schema);
@@ -753,12 +770,20 @@ impl Store for Sqlite {
     /// answer uses. A row without its `value` pair, which a preload door's
     /// election can land, is not a write this store holds. The row's `run`,
     /// `sequence` and `id` come back beside the value, `written` naming the
-    /// write chosen.
+    /// write chosen. **A declared table's rows are read by a named query and
+    /// not here**: a turnless write whose key is a declared table's name, or a
+    /// part's, is an install's, and one a save point brought
+    /// ([`Sqlite::restored_through`]) is passed over. The run that lands it
+    /// reads it back, which is how an install proves each write.
     fn read(&self, session: &str, key: &str) -> Result<Option<HeldWrite>, CustodyFault> {
         use rusqlite::OptionalExtension;
         let fault = |e: rusqlite::Error| CustodyFault::StoreUnavailable(e.to_string());
         let spelled = serde_json::to_string(key)
             .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))?;
+        let installed = match weaver_types::table_part(key, |n| self.declared.contains_key(n)) {
+            weaver_types::TablePart::Part { .. } => self.restored_through,
+            weaver_types::TablePart::None | weaver_types::TablePart::Malformed { .. } => 0,
+        };
         let newest: Option<(i64, String, i64)> = self
             .connection
             .prepare_cached(
@@ -768,10 +793,11 @@ impl Store for Sqlite {
                  JOIN field AS valued ON valued.event_id = event.id
                   AND valued.key = 'value'
                  WHERE event.session = ?1 AND event.kind = 'state.write'
+                  AND NOT (event.turn IS NULL AND event.id <= ?3)
                  ORDER BY event.id DESC LIMIT 1",
             )
             .map_err(fault)?
-            .query_row(rusqlite::params![session, spelled], |row| {
+            .query_row(rusqlite::params![session, spelled, installed], |row| {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?))
             })
             .optional()
@@ -903,6 +929,12 @@ impl Store for Sqlite {
             .map_err(|e| fault("swap", e))?;
         lift_size_limit(&self.connection)?;
         self.connection.flush_prepared_statement_cache();
+        self.restored_through = self
+            .connection
+            .query_row("SELECT coalesce(max(id), 0) FROM event", [], |row| {
+                row.get(0)
+            })
+            .map_err(|e| fault("the newest event", e))?;
         // **The mark is read again from the rows the restore stood.**
         self.marks = self
             .read_marks()

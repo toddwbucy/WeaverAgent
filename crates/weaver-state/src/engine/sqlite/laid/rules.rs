@@ -61,6 +61,12 @@ fn rule_statement(schema: &SchemaFile, rule: &TraceRule) -> Result<ProvenRule, S
     let Some(table) = schema.table.iter().find(|t| t.name == rule.table) else {
         return Err(format!("its table {} is not declared", rule.table));
     };
+    if !schema.access(&table.name).adds() {
+        return Err(format!("{}'s access takes no row", table.name));
+    }
+    if schema.write.iter().any(|w| w.table == table.name) {
+        return Err(format!("its table {} takes prepared writes", table.name));
+    }
     if schema.append.iter().any(|a| a.table == table.name) {
         return Err(format!("its table {} takes appends", table.name));
     }

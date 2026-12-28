@@ -11,10 +11,11 @@ use toml::{Table, Value};
 use super::rule::trace_rule;
 use super::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, NamedAppend, NamedQuery,
-    ParameterType, QueryParameter, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND,
-    SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_RULE_BOUND, SCHEMA_TABLE_BOUND,
-    SEARCH_RESERVED_NAMES, SEARCH_SHADOW_SUFFIXES, SchemaFile, SearchTokenizer, TableKey,
-    TableSearch, fixed_table, is_identifier, name_reserved, origin_admitted,
+    NamedWrite, ParameterType, QueryParameter, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND,
+    SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_RULE_BOUND,
+    SCHEMA_TABLE_BOUND, SCHEMA_WRITE_BOUND, SEARCH_RESERVED_NAMES, SEARCH_SHADOW_SUFFIXES,
+    SchemaFile, SearchTokenizer, TableAccess, TableKey, TableSearch, WRITE_FILLED_COLUMNS,
+    WriteAction, WriteFault, fixed_table, is_identifier, name_reserved, origin_admitted,
     schema_version_admitted, sha256_admitted, statement_admitted, table_name_admitted,
     vocabulary_tables,
 };
@@ -127,7 +128,9 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
     only(
         &top,
         "",
-        &["about", "table", "election", "query", "append", "rule"],
+        &[
+            "about", "table", "election", "query", "append", "write", "rule",
+        ],
     )?;
     let about = about(&top, "")?;
 
@@ -159,7 +162,7 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
         Some(_) => return Err(bad("election")),
     };
 
-    // Query, append and rule names are unique in the file together, since a
+    // Query, append, write and rule names are unique in the file together, since a
     // behaviour row's `action` names a query or an append.
     let mut names = HashSet::new();
     let mut query = Vec::new();
@@ -176,6 +179,19 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
     {
         append.push(named_append(
             &format!("append.{n}"),
+            entry,
+            &mut names,
+            &table,
+        )?);
+    }
+
+    let mut write = Vec::new();
+    for (n, entry) in tables(&top, "", "write", true, 0, SCHEMA_WRITE_BOUND)?
+        .into_iter()
+        .enumerate()
+    {
+        write.push(named_write(
+            &format!("write.{n}"),
             entry,
             &mut names,
             &table,
@@ -202,8 +218,10 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
         election,
         query,
         append,
+        write,
         rule,
     };
+    access_holds(&file)?;
     // **The election with `carried` stays within the election's bound**
     // (section 2.1, `state-management-spec-16` TF-CARRY): what the enter
     // carries is the operator's election with every rule's kind and paths
@@ -243,7 +261,11 @@ fn declared_table(
     entry: &Table,
     seen: &mut HashSet<String>,
 ) -> Result<DeclaredTable, ConfigError> {
-    only(entry, at, &["name", "about", "key", "column", "search"])?;
+    only(
+        entry,
+        at,
+        &["name", "about", "key", "column", "search", "access"],
+    )?;
     let name = unique_name(entry, at, seen, table_name_admitted)?;
     let about = about(entry, at)?;
     let key = match required(entry, at, "key")? {
@@ -287,12 +309,24 @@ fn declared_table(
         )?),
         Some(_) => return Err(bad(place(at, "search"))),
     };
+    let access = match entry.get("access") {
+        None => None,
+        Some(Value::String(word)) => Some(match word.as_str() {
+            "open" => TableAccess::Open,
+            "adds" => TableAccess::Adds,
+            "read" => TableAccess::Read,
+            "hidden" => TableAccess::Hidden,
+            _ => return Err(bad(place(at, "access"))),
+        }),
+        Some(_) => return Err(bad(place(at, "access"))),
+    };
     let table = DeclaredTable {
         name,
         about,
         key,
         column,
         search,
+        access,
     };
     fixed_shape(at, &table)?;
     Ok(table)
@@ -664,6 +698,99 @@ fn named_append(
         table: table_name.to_string(),
         binding,
     })
+}
+
+/// **A prepared write's parse** (`weaver-types-Spec` section 2.1): a declared
+/// table of the file, none of the fixed ones and none with a search index,
+/// carrying the three columns the harness fills ([`WRITE_FILLED_COLUMNS`]),
+/// and the columns the write takes, each a `text` or `integer` column, once,
+/// and none of the three. What each action must take of the key and of the
+/// required columns is judged here, and what the table's `access` allows
+/// after it ([`access_holds`]).
+fn named_write(
+    at: &str,
+    entry: &Table,
+    seen: &mut HashSet<String>,
+    declared: &[DeclaredTable],
+) -> Result<NamedWrite, ConfigError> {
+    only(entry, at, &["name", "about", "does", "table", "takes"])?;
+    let name = unique_name(entry, at, seen, is_identifier)?;
+    let about = about(entry, at)?;
+    let does = match string(entry, at, "does")? {
+        "add" => WriteAction::Add,
+        "change" => WriteAction::Change,
+        "remove" => WriteAction::Remove,
+        _ => return Err(bad(place(at, "does"))),
+    };
+    let table_name = string(entry, at, "table")?;
+    let Some(table) = declared.iter().find(|table| {
+        table.name == table_name && fixed_table(&table.name).is_none() && table.search.is_none()
+    }) else {
+        return Err(bad(place(at, "table")));
+    };
+    let here = place(at, "takes");
+    let Value::Array(list) = required(entry, at, "takes")? else {
+        return Err(bad(here));
+    };
+    let mut takes: Vec<String> = Vec::with_capacity(list.len());
+    for (m, each) in list.iter().enumerate() {
+        let handed = |named: &str| {
+            !WRITE_FILLED_COLUMNS.contains(&named)
+                && table.column.iter().any(|c| {
+                    c.name == named
+                        && matches!(c.column_type, ColumnType::Text | ColumnType::Integer)
+                })
+        };
+        match each.as_str() {
+            Some(named) if handed(named) && !takes.iter().any(|held| held == named) => {
+                takes.push(named.to_string());
+            }
+            _ => return Err(bad(format!("{here}.{m}"))),
+        }
+    }
+    let write = NamedWrite {
+        name,
+        about,
+        does,
+        table: table_name.to_string(),
+        takes,
+    };
+    match write.fault(table) {
+        None => Ok(write),
+        Some(WriteFault::Table) => Err(bad(place(at, "table"))),
+        Some(WriteFault::Takes) => Err(bad(here)),
+    }
+}
+
+/// **Every append, write and rule stays inside its table's `access`**
+/// (`weaver-types-Spec` section 2.1), and no fixed table is one a running
+/// agent writes. A rule's table takes no prepared write, as it takes no
+/// append. Judged on the whole file, since a table that states no `access` is
+/// read by what the file lays for it.
+fn access_holds(file: &SchemaFile) -> Result<(), ConfigError> {
+    for (n, table) in file.table.iter().enumerate() {
+        if fixed_table(&table.name).is_some() && file.access(&table.name).adds() {
+            return Err(bad(format!("table.{n}.access")));
+        }
+    }
+    for (n, append) in file.append.iter().enumerate() {
+        if !file.access(&append.table).adds() {
+            return Err(bad(format!("append.{n}.table")));
+        }
+    }
+    for (n, write) in file.write.iter().enumerate() {
+        if !write.admitted(file.access(&write.table)) {
+            return Err(bad(format!("write.{n}.table")));
+        }
+    }
+    for (n, rule) in file.rule.iter().enumerate() {
+        if !file.access(&rule.table).adds()
+            || file.write.iter().any(|write| write.table == rule.table)
+        {
+            return Err(bad(format!("rule.{n}.table")));
+        }
+    }
+    Ok(())
 }
 
 /// **`[state-schema]` judged on the declaration's table**, per

@@ -1472,6 +1472,40 @@ fn an_appended_tables_rows_carry_origin_operator() {
     );
 }
 
+/// **A row of a table a prepared write names is the operator's too**, with no
+/// append beside it. Perturbation: judge the appends' tables alone.
+#[test]
+fn a_written_tables_rows_carry_origin_operator() {
+    let mut schema = nine_and_ledger();
+    schema.append.clear();
+    schema.write = vec![weaver_types::NamedWrite {
+        name: "drop_one".into(),
+        about: None,
+        does: weaver_types::WriteAction::Remove,
+        table: "ledger".into(),
+        takes: vec!["id".into()],
+    }];
+    let mut inventory = schema_inventory();
+    inventory.schema = Some(schema);
+    let judge = |origin: &str| {
+        let entries = StateEntries::of(vec![weaver_types::write_grammar::SeedEntry {
+            key: "ledger".into(),
+            spelling: format!(r#"[{{"id":1,"origin":"{origin}","body":"a"}}]"#),
+        }]);
+        judge_table_entries(
+            &inventory,
+            Some(&entries),
+            InstallWord::InstallState,
+            || Ok(principal()),
+        )
+    };
+    assert_eq!(judge("operator"), Ok(()));
+    assert!(matches!(
+        judge("model"),
+        Err(LifecycleRefusal::TablesRefused { .. })
+    ));
+}
+
 /// **The Chat template's first install, as `tools/template-install/frame.py`
 /// makes it, passes admin's checks**: the frame, the object, the prompt's
 /// bounds, and every table's rows under the template's own schema, with each
