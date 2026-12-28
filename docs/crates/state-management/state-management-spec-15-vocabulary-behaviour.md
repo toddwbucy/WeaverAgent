@@ -21,6 +21,8 @@ a database for our agent." It is the first of three steps the operator approved 
    verb and noun pair.
 3. The loop is built on these tables and measured end to end.
 
+**What belongs in these tables, and why,** is in `operational-ontology.md`.
+
 **The operator's words it rests on**, all of 2026-12-15:
 
 - "What we care about is that when the model outputs, it outputs its intent for the

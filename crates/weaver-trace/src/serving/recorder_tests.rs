@@ -643,7 +643,10 @@ fn full_ordinary_queue_cannot_starve_the_seven_one_use_terminal_records() {
             Channel::Internal,
             Origin::Runtime,
             true,
-            Some(Payload::TurnClosed(crate::TurnClose::Clean { reply: None })),
+            Some(Payload::TurnClosed(crate::TurnClose::Clean {
+                reply: None,
+                reply_text: None,
+            })),
         ),
         event(
             Kind::SessionClosed,
