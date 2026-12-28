@@ -8290,10 +8290,11 @@ fn tee_pair() -> (
 /// over an empty socket. The stand-in member reads nothing until a read is
 /// about to be asked, as a member slow to drain would.
 ///
-/// After the write that lost the tee, a read answers `None` and asks nothing.
+/// After the write that lost the tee, a read, a recall and a shape answer `None`
+/// and ask nothing.
 ///
 /// Perturbations: answer every write `true`, and the first part fails; let
-/// the read ask after the tee is lost, and the last part fails.
+/// the read, the recall or the shape ask after the tee is lost, and the last part fails.
 #[test]
 fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
     use std::io::{BufRead, Write};
@@ -8389,14 +8390,14 @@ fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
                 .collect();
             let mut drained = Vec::new();
             let _ = std::io::Read::read_to_end(&mut theirs, &mut drained);
-            let after = ports.read("k");
+            let after = (ports.read("k"), ports.recall(None), ports.session_shape());
             let mut crossed = Vec::new();
             let _ = std::io::Read::read_to_end(&mut theirs, &mut crossed);
             let _ = ports.close_pass(PassEnd::Ended);
             (lost, after, crossed)
         });
     assert_eq!(lost, vec![Some(true), Some(true), Some(true), Some(false)]);
-    assert!(after.is_none());
+    assert!(after.0.is_none() && after.1.is_none() && after.2.is_none());
     assert!(
         crossed.is_empty(),
         "no ask after the lost tee: {:?}",

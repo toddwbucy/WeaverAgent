@@ -1184,7 +1184,19 @@ impl<'a> Ports<'a> {
     /// builds after a flush is built from this answer, so a record without
     /// it could not say what the post-flush input was drawn from. A recall
     /// the recorder will not take answers `None`, the flush's rule.
+    ///
+    /// **Once the tee is lost it answers `None` without asking**, as the read
+    /// and the query do (the operator's approval of 2026-12-28): the holdings
+    /// stopped growing at the detach, so a member that still answers would
+    /// serve a conversation without its newest turns as the whole of it.
     pub fn recall(&mut self, last_turns: Option<u64>) -> Option<Vec<crate::state::Recalled>> {
+        if self
+            .recorder
+            .serving()
+            .is_some_and(weaver_trace::Recorder::tee_lost)
+        {
+            return None;
+        }
         let answered = self.state.as_mut()?.ask_recall(last_turns)?;
         // **Inside a pass the recall carries the pass's turn**
         // (`weaver-trace-Spec` section 3), the recorder taking a turned
@@ -1308,7 +1320,17 @@ impl<'a> Ports<'a> {
     /// converted into the same absence a missing leg serves. What any
     /// count means to the turn is this caller's business, per the
     /// three-way division.
+    ///
+    /// **Once the tee is lost it answers `None` without asking**, the
+    /// recall's rule and for its reason.
     pub fn session_shape(&mut self) -> Option<crate::state::SessionShape> {
+        if self
+            .recorder
+            .serving()
+            .is_some_and(weaver_trace::Recorder::tee_lost)
+        {
+            return None;
+        }
         self.state.as_mut()?.ask_shape()
     }
 

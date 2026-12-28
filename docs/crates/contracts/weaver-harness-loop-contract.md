@@ -359,7 +359,8 @@ member held, is in its view, since the tee's feed and the state ask both run on 
 harness's serving thread (`weaver-harness-Spec` section 6). A write that returned
 `false` stands on the record and not in state. Where no tee stood at the load, a read
 finds the value before it, or none. **Once the tee is lost, a read answers `null`
-without asking** (the planning seat's decision of 2026-12-04), and cannot answer the
+without asking** (the planning seat's decision of 2026-12-04), as a `recall` does on the
+operator's approval of 2026-12-28 and a `shape` with it, and cannot answer the
 value before it: part of the losing write's feed may stand on the socket the state leg
 shares, where an ask would be glued to it. The member's leg is then the dead member's,
 by the operator's ruling of 2026-10-08 on #99 (R1), as the save point reads it. The one
