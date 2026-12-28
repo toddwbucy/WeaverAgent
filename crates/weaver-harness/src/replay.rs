@@ -538,8 +538,12 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
     let mut independent = false;
     let mut flushed: Option<&str> = None;
     let mut unaccounted: Option<(String, String)> = None;
+    // Whether the source said its state was lost, after which no recall answers.
+    let mut state_lost = false;
     let mut run: Option<&str> = None;
     let mut order: Vec<String> = Vec::new();
+    // The turn the record named last, one that asked the model nothing included.
+    let mut named: Option<&str> = None;
     let mut pending: std::collections::BTreeMap<String, PendingRequest> = Default::default();
     let mut paired: std::collections::BTreeMap<String, Vec<SourceGeneration>> = Default::default();
     // The digests the source's own open seated, off its identity recall.
@@ -558,6 +562,7 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                 ));
             }
         }
+        named = event.turn.as_deref().or(named);
         match event.kind.as_str() {
             "model.request" => {
                 let Some(turn) = &event.turn else {
@@ -632,7 +637,7 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                         after: count("resident_after")?,
                     }
                 };
-                if event.kind == "flush" {
+                if event.kind == "flush" && !state_lost {
                     flushed = Some(&event.sequence);
                 }
                 let placed = match &event.turn {
@@ -698,6 +703,16 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                     "the source's open recorded an identity_prefix_unrecorded fault at sequence {}, so its opening input is not in the record",
                     event.sequence
                 ));
+            }
+            // **A state that was lost answers no recall** (`weaver-harness-Spec`
+            // section 4), so a flush owes none in the turn that met the loss,
+            // which the fault follows, nor after it. One before it still does.
+            "fault" if pair(event, "case") == Some("\"state_lost\"") => {
+                state_lost = true;
+                flushed = None;
+                if unaccounted.as_ref().map(|(_, turn)| turn.as_str()) == named {
+                    unaccounted = None;
+                }
             }
             // Turnless events - the run brackets - inform identity and feed
             // nothing positionally, and kinds this walk does not read pass by, per

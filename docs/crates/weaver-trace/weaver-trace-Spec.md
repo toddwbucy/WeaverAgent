@@ -2329,8 +2329,10 @@ I5). The converse does not hold: a worker that dies in S7 after `unload` and bef
 `Open` (S7 x the worker dies). A member that dies while the worker lives ends nothing on
 the record: in S4 to S6 the leave's save point misses `MemberDead`, recorded as a
 `refusal` of the leave where the leave is forced, and in S7 a seam found dead at the
-release reads `Unconfirmed` in `release.member`, no `fault` authored (S4 to S10 x the
-member dies, the worker alive).
+release reads `Unconfirmed` in `release.member`, no `fault` authored there (S4 to S10 x
+the member dies, the worker alive). What does stand is one `fault` of the case
+`state_lost`, at the first turn's close that finds the state gone, or in the leave
+before its save point's refusal (`weaver-harness-Spec` section 4).
 
 **`score` and the classify pair are the precedents for every loop judgment**, per the
 charter's section 3.1 on the operator's ruling of 2026-10-02: a judgment the loop makes,

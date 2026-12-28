@@ -160,6 +160,10 @@ holdings carry any `recall`**: the schema carries no format marker, by the versi
 rule, and the kind's presence is what says the record's recorder and seat record
 recalls. A record holding none is read as older than the kind and certifies as before,
 which is also the case of a run with no state member, whose seat has no recall to make.
+**A flush owes no recall once the source's state was lost**, as of 2026-12-28: a recall
+answers nothing then, and the `state_lost` fault (`weaver-harness-Spec` section 4) says so.
+That holds for the turn the fault follows and for every later one. A flush in an earlier
+turn still owes its recall.
 **A flush in a run whose `load` names `turn_context` independent owes no recall**, as of
 2026-11-10 (#423), until the code act that retires the election (`weaver-types-Spec`
 section 2): context management being the loop's, that act has the replay read whether a
