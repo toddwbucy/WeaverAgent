@@ -144,7 +144,7 @@ Version 6's rows 13 to 17 are answered by a `return` as well (section 2.5).
 | 7 | `decode` | `delta`: a list of messages (below); `sampling`: `null` or an object (below); `adapter`: `null` or a string (below); `scale`: `null` or a number (below); each present either way | `decode(tag, delta, sampling, adapter, scale)`, `tag` the ask's | a generation, or a halt (below) | the decode's messages and model events, its tool rounds, then `loop.ask` |
 | 8 | `write` | `key`: a string; `value`: a written value (below) | `write(key, value)` | `true` or `false` | `state.write`, then `loop.ask` |
 | 9 | `read` | `key`: a string | `read(key)` | `null`, `{"found": false}` or `{"found": true, "value": v}` | `loop.ask` |
-| 10 | `query` | `name`: a string; `params`: an object (below); both present always | `query(name, params)` | `null`, `{"refused": r}` or `{"columns": [s, ...], "rows": [[v, ...], ...], "more": b}` | `loop.ask` |
+| 10 | `query` | `name`: a string; `params`: an object (below); both present always | `query(name, params)` | `null`, `{"refused": r}` or `{"columns": [s, ...], "rows": [[v, ...], ...], "more": b}`, with `"frame": s` last where the query is a row that holds one | `loop.ask` |
 | 11 | `end` | `reply`: `null`, `{"text": s}` or `{"decode": n}`, present either way | none, the harness closes the turn | no return, it ends the pass | `turn.closed` |
 | 12 | the frame `refuse`, not an ask | none | none, the harness closes the turn | no return, it ends the pass | `turn.closed`, stopped by the loop |
 
@@ -417,20 +417,28 @@ SQL (`weaver-types-Spec` section 2.1).
   double, a member named twice, a nesting past 64 or a spelling the record would not
   hold. A later arm's text that happens to be a written value answers as that value,
   which ordering the arms is the schema author's to avoid. `more` is `true` where the
-  member stopped before a row that would take the answer past its bound.
+  member stopped before a row that would take the answer past its bound, or, for a query
+  held as a row, past the row's `most_rows`.
+- **`frame` is the operator's sentence that hands the rows to the model**, on the
+  operator's approval of 2026-12-28 (`state-management-spec-15` VB-QUERIES). It stands
+  last, a string, only where the name is a row of the agent's `queries` table that holds
+  one, and never beside a refusal. A loop that shows the rows to the model puts it before
+  them, and uses its own sentence where the member is absent. **It takes no new
+  version:** the ask is as it was, no query of a schema answers it, and a loop that reads
+  the answer by its members' names runs unchanged over it.
 - **The bound** is `QUERY_ANSWER_BOUND`, 65280 bytes of the value's spelling, the
   spelling of a written value above. 65280 bytes is 63.75 KiB, chosen so that the
   return, 81 bytes beside the value, crosses as one message (the table below), and so
   that every row Install state can land fits inside one answer (below). The column names
-  count inside it: where the value with `columns` and no row,
-  `{"columns": [...], "rows": [], "more": false}` spelled compactly, would pass the
-  bound, the member answers `{"refused": "bound"}`. Otherwise the member adds a row only
-  where the value spelled with `"more": false` stays inside the bound, so a statement
-  that ends there answers `more` `false` inside the bound. It stops at the first row
-  that would pass it and answers `more` `true`, a spelling one byte shorter. At least
-  zero rows are returned: a first row past the bound answers `rows` empty and `more`
-  `true`. An answer outside these forms, its spelling past the bound among them, is
-  malformed, and the loop receives `null`.
+  count inside it, and a `frame` does: where the value with `columns` and no row,
+  `{"columns": [...], "rows": [], "more": false}` spelled compactly, the `frame` with it
+  where there is one, would pass the bound, the member answers `{"refused": "bound"}`.
+  Otherwise the member adds a row only where the value spelled with `"more": false`
+  stays inside the bound, so a statement that ends there answers `more` `false` inside
+  the bound. It stops at the first row that would pass it and answers `more` `true`, a
+  spelling one byte shorter. At least zero rows are returned: a first row past the bound
+  answers `rows` empty and `more` `true`. An answer outside these forms, its spelling
+  past the bound among them, is malformed, and the loop receives `null`.
 - **Every row Install state can land fits inside one answer.** An Install state entry
   holding a table's rows is at most 61,440 bytes of spelling (`weaver-admin-Spec`
   section 4), and a query whose result columns are that table's own columns, each once
@@ -444,7 +452,9 @@ SQL (`weaver-types-Spec` section 2.1).
   leaves absent costs the answer at most 71 bytes, a 63-character name quoted with its
   comma and `null` with its comma. So the worst is a lone row holding its key alone in a
   table of 32 columns: 61,440 + 34 + 31 x 71 = 63,675 bytes, 1,605 inside the bound. A
-  table's rows together may still pass it, and `more` answers that.
+  `frame` at its own bound of 1024 bytes costs 1,035 of those, its name, quotes, colon
+  and comma included. A table's rows together may still pass it, and `more` answers
+  that.
 - **The time bound** is `QUERY_TIME_BOUND`, 500 milliseconds (`weaver-state-Spec`
   section 4), counted from the moment the member reads the ask's frame, the statement's
   preparation included. The member's progress handler, called every 1000 virtual-machine
@@ -1049,9 +1059,9 @@ never a field to add after the fact. Adding a step or a field is a change of thi
   where the member did not answer, and otherwise the found flag and the value parsed.
 - **The board's `query`**, `board.query(name, params)`, asks `query` and returns its
   value: `None` where the member did not answer, and otherwise the refusal's reason, or
-  the columns, the rows and `more` parsed. It checks the name's and the parameters'
-  shape by the rules of section 2.2 before it sends, the shape the relay judges, and
-  leaves the schema's judgment to the member.
+  the columns, the rows, `more` and any `frame` parsed. It checks the name's and the
+  parameters' shape by the rules of section 2.2 before it sends, the shape the relay
+  judges, and leaves the schema's judgment to the member.
 - **The runner** reads the wire file once, hashes those bytes, compiles from them and
   not from the path, checks the grammar below, sends the `hello`, and calls
   `on_turn(board, text)` once per pass. Where `on_turn` fails before its pass ends (it

@@ -10,6 +10,8 @@ mod diagnostic_writes;
 #[test]
 fn the_answer_bound_is_the_contracts_mebibyte() {
     assert_eq!(ANSWER_BOUND_BYTES, 1024 * 1024);
+    // The replay answer's own, the member's `REPLAY_ANSWER_BOUND`.
+    assert_eq!(REPLAY_ANSWER_BOUND_BYTES, 16 * 1024 * 1024);
     // One entry's cost is never under what the member renders for it:
     // the envelope's fixed text with the kind and a twenty-digit
     // sequence fits the allowance beside the names.
@@ -274,6 +276,46 @@ fn the_save_point_asks_cross_and_parse() {
             None,
         ),
         (r#"{"answer":{"shape":{"runs":[]}}}"#, None),
+    ] {
+        assert_eq!(
+            parse_restored_answer(answer),
+            expected.map(|answered| (answered, None)),
+            "{answer}"
+        );
+    }
+    // **`queries` stands beside what was restored**, and never makes an
+    // answer of a body that is none. Perturbation: read the body before
+    // `queries` is taken out, and the empty answer is missed.
+    let named = |frame_sha256: Option<&str>| {
+        RowQueries::Proved(vec![weaver_trace::QueryIdentity {
+            name: "a".into(),
+            sha256: "0f".into(),
+            frame_sha256: frame_sha256.map(str::to_string),
+        }])
+    };
+    for (answer, expected) in [
+        (
+            r#"{"answer":{"restored":{"queries":[{"name":"a","sha256":"0f"}]}}}"#,
+            Some((RestoredAnswer::Empty, Some(named(None)))),
+        ),
+        (
+            r#"{"answer":{"restored":{"queries":[{"name":"a","sha256":"0f","frame_sha256":"1e"}]}}}"#,
+            Some((RestoredAnswer::Empty, Some(named(Some("1e"))))),
+        ),
+        (
+            r#"{"answer":{"restored":{"queries":[{"name":"a","sha256":"0f","frame_sha256":1}]}}}"#,
+            None,
+        ),
+        (
+            r#"{"answer":{"restored":{"queries":{"refused":"a"}}}}"#,
+            Some((RestoredAnswer::Empty, Some(RowQueries::Refused("a".into())))),
+        ),
+        (
+            r#"{"answer":{"restored":{"queries":[{"name":"a"}]}}}"#,
+            None,
+        ),
+        (r#"{"answer":{"restored":{"queries":1}}}"#, None),
+        (r#"{"answer":{"restored":{"queries":[],"other":1}}}"#, None),
     ] {
         assert_eq!(parse_restored_answer(answer), expected, "{answer}");
     }
@@ -559,7 +601,9 @@ fn the_replay_ask_crosses_and_its_answer_parses() {
         )
         .expect("answers");
     });
-    let events = seam.ask_replay(2_000).expect("answered");
+    let Some(ReplayAnswer::Events(events)) = seam.ask_replay(2_000) else {
+        panic!("answered its events");
+    };
     assert_eq!(events.len(), 1);
     assert_eq!(events[0].kind, "model.output");
     assert_eq!(events[0].run, "r-1");
@@ -571,6 +615,71 @@ fn the_replay_ask_crosses_and_its_answer_parses() {
         parse_replay_answer("{\"answer\":{\"recall\":{\"events\":[]}}}").is_none(),
         "the two answers stay apart by name"
     );
+}
+
+/// **A replay answer has its own bound, and one past it answers its size**,
+/// per `weaver-harness-state-contract` section 3. Events of just under sixteen
+/// mebibytes are read whole, a frame that names its size and the bound is read
+/// at once and leaves the seam standing, and an `identity` answer keeps the one
+/// mebibyte.
+///
+/// Perturbation: read the replay under `ANSWER_BOUND_BYTES` and the first
+/// misses; read the identity under the replay's bound and the last answers;
+/// drop the `past-bound` arm of the parse and the second misses.
+#[test]
+fn a_replay_answer_is_read_to_its_own_bound_and_past_it_by_its_size() {
+    let answering = |answer: String| {
+        let (ours, theirs) = UnixStream::pair().expect("pair");
+        ours.set_nonblocking(true).expect("nonblocking");
+        let peer = std::thread::spawn(move || {
+            let mut peer = theirs;
+            let mut taken = [0u8; 256];
+            let _ = peer.read(&mut taken).expect("reads the ask");
+            // A reader that stops at its bound closes while this writes.
+            let _ = peer.write_all(answer.as_bytes());
+            let _ = peer.read(&mut taken);
+        });
+        (StateSeam::new(ours), peer)
+    };
+    let of = |name: &str, list: &str, bytes: usize| {
+        let head = format!(
+            concat!(
+                r#"{{"answer":{{"{}":{{"{}":[{{"envelope":{{"session":"s","run":"r-1","#,
+                r#""kind":"message.user","sequence":"4"}},"pairs":{{"content":""#
+            ),
+            name, list
+        );
+        let tail = "\"}}]}}}\n";
+        let fill = "x".repeat(bytes - head.len() - tail.len());
+        head + &fill + tail
+    };
+
+    let (mut seam, peer) = answering(of("replay", "events", REPLAY_ANSWER_BOUND_BYTES));
+    let Some(ReplayAnswer::Events(events)) = seam.ask_replay(60_000) else {
+        panic!("an answer at the bound is read whole");
+    };
+    assert_eq!(events.len(), 1);
+    assert!(events[0].pairs[0].1.len() > REPLAY_ANSWER_BOUND_BYTES - 300);
+    drop(seam);
+    peer.join().expect("the member");
+
+    let past = r#"{"answer":{"replay":{"past-bound":{"bytes":16777217,"bound":16777216}}}}"#;
+    let (mut seam, peer) = answering(format!("{past}\n"));
+    assert_eq!(
+        seam.ask_replay(60_000),
+        Some(ReplayAnswer::PastBound {
+            bytes: 16_777_217,
+            bound: 16_777_216
+        })
+    );
+    assert!(!seam.dead, "an answered ask leaves the seam standing");
+    drop(seam);
+    peer.join().expect("the member");
+
+    let (mut seam, peer) = answering(of("identity", "messages", 2 * ANSWER_BOUND_BYTES));
+    assert!(seam.ask_identity_within(60_000).is_none());
+    drop(seam);
+    peer.join().expect("the member");
 }
 
 /// **A missed snapshot leg leaves the seam alive and the next ask drains
@@ -1091,6 +1200,10 @@ fn the_query_answer_is_one_of_its_three_forms() {
         r#"{"answer":{"query":{"columns":[1],"rows":[],"more":false}}}"#,
         r#"{"answer":{"query":{"rows":[],"columns":[],"more":false}}}"#,
         r#"{"answer":{"query":{"columns":[],"rows":[],"more":false,"x":1}}}"#,
+        r#"{"answer":{"query":{"columns":[],"rows":[],"more":false,"x":"f"}}}"#,
+        r#"{"answer":{"query":{"columns":[],"rows":[],"more":false,"frame":null}}}"#,
+        r#"{"answer":{"query":{"columns":[],"rows":[],"frame":"f","more":false}}}"#,
+        r#"{"answer":{"query":{"columns":[],"rows":[],"more":false,"frame":"f","x":1}}}"#,
         r#"{"answer":{"query":{"columns":[],"rows":[],"more":0}}}"#,
         r#"{"answer":{"query":null}}"#,
         r#"{"answer":{"query":{"columns":[],"rows":[],"more":false}},"x":1}"#,

@@ -6,19 +6,20 @@
 //!
 //! The checks read the rows as the store holds them: one JSON object a row, the
 //! table's columns its members. A table the schema does not declare holds no
-//! row here, and a table not among the nine is not read. The first failing
-//! check refuses, naming the table, the row by its place in the table's rows,
+//! row here, and a table neither among the nine nor `queries` is not read. The
+//! first failing check refuses, naming the table, the row by its place in the table's rows,
 //! and the check. The order is sections 1 and 2, then the `tools` rows of
-//! section 7, which the behaviour checks read, then sections 3 and 4, then
-//! `settings`.
+//! section 7 and the rows of `queries` (section 8.1), which the behaviour
+//! checks read, then sections 3 and 4, then `settings`.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use serde_json::Value;
 
 use super::schema::{
-    AppendInput, SchemaFile, approved_at_admitted, approved_by_admitted, loop_name_admitted,
-    sha256_admitted,
+    AppendInput, NamedQuery, ParameterType, QUERIES_BOUND, QUERIES_TABLE, QUERY_FRAME_BOUND,
+    QueryParameter, SchemaFile, approved_at_admitted, approved_by_admitted, is_identifier,
+    loop_name_admitted, sha256_admitted, statement_admitted,
 };
 
 /// One row, as the store holds it: its columns by name.
@@ -126,6 +127,11 @@ pub enum TablesCheck {
     SettingName,
     /// A `settings` row's value is not a positive integer.
     SettingValue,
+    /// A `queries` row takes the name of a query the schema declares.
+    QueryNameTaken,
+    /// `queries` holds more than [`QUERIES_BOUND`] rows, named at the first
+    /// past it.
+    QueriesBound,
     /// A row Install state lays into a table some named append names carries
     /// an `origin` absent, empty or other than `operator`
     /// (`state-management-spec-15` VB-APPEND, the planning seat's answer of
@@ -170,6 +176,8 @@ impl TablesCheck {
             TablesCheck::ToolDigest => "tool_digest",
             TablesCheck::SettingName => "setting_name",
             TablesCheck::SettingValue => "setting_value",
+            TablesCheck::QueryNameTaken => "query_name_taken",
+            TablesCheck::QueriesBound => "queries_bound",
             TablesCheck::Origin => "origin",
         }
     }
@@ -220,6 +228,10 @@ pub fn check_tables(
     routes(under, rows("routes"))?;
     let vocabulary = vocabulary(rows("vocabulary"))?;
     let tools = tools(rows("tools"), digest)?;
+    let queries: HashSet<String> = row_queries(under.schema, rows(QUERIES_TABLE))?
+        .into_iter()
+        .map(|row| row.query.name)
+        .collect();
     let mut sides: HashMap<&'static str, HashSet<(String, String)>> = HashMap::new();
     for side in BEHAVIOUR_SIDES {
         sides.insert(side, pairs(side, rows(side))?);
@@ -229,6 +241,7 @@ pub fn check_tables(
             behaviour(
                 &Context {
                     schema: under.schema,
+                    queries: &queries,
                     vocabulary: &vocabulary,
                     tools: &tools,
                     state_output: &sides["state_output"],
@@ -545,6 +558,8 @@ fn tools(
 /// What a row's action checks read beside the row.
 struct Context<'a> {
     schema: &'a SchemaFile,
+    /// The names of the queries held as rows of `queries`.
+    queries: &'a HashSet<String>,
     vocabulary: &'a Vocabulary,
     tools: &'a HashMap<String, Tool>,
     state_output: &'a HashSet<(String, String)>,
@@ -559,6 +574,7 @@ fn action(
     index: usize,
     row: &TableRow,
     schema: &SchemaFile,
+    queries: &HashSet<String>,
     tools: &HashMap<String, Tool>,
     kinds: &[&str],
 ) -> Result<(String, BTreeSet<String>), TablesRefused> {
@@ -599,7 +615,9 @@ fn action(
         }
         "named-query" => {
             let name = named.ok_or_else(|| refused(table, index, fits))?;
-            if !schema.query.iter().any(|query| query.name == name) {
+            // **Either place holds a query's name**: the laid schema or a row
+            // of `queries` (VB-QUERIES).
+            if !schema.query.iter().any(|query| query.name == name) && !queries.contains(name) {
                 return Err(refused(table, index, resolves));
             }
         }
@@ -688,6 +706,7 @@ fn behaviour(
         index,
         row,
         context.schema,
+        context.queries,
         context.tools,
         &["named-query", "save", "append", "script", "stop"],
     )?;
@@ -764,6 +783,114 @@ fn cycles(rows: &[TableRow]) -> Result<(), TablesRefused> {
     Ok(())
 }
 
+/// **One row of `queries` read as a named query**: the query, and the most
+/// rows an answer of it holds, and the sentence that hands those rows to the
+/// model where the row has one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowQuery {
+    pub query: NamedQuery,
+    pub most_rows: u64,
+    pub frame: Option<String>,
+}
+
+/// **The rows of `queries` read as named queries** (`state-management-spec-15`
+/// VB-QUERIES), by admin at the laying and by the member before it proves
+/// them, so both judge a row by one rule: at most [`QUERIES_BOUND`] rows, each
+/// name an identifier no other row and no query of the schema takes, a
+/// `purpose`, `words` a list of text, `statement` `SELECT`, `parameters` a list
+/// of objects of exactly `name` and `type` under the schema's own rules for
+/// them, `most_rows` 1 or more, `sql` within the schema's bound for a query's
+/// text, `translate_returns` a boolean, `frame` absent or 1 byte to
+/// [`QUERY_FRAME_BOUND`] of a prompt's characters, and the approval. **Whether the text
+/// proves is the member's**, since the floor holds no engine.
+pub fn row_queries(schema: &SchemaFile, rows: &[TableRow]) -> Result<Vec<RowQuery>, TablesRefused> {
+    const T: &str = QUERIES_TABLE;
+    let mut names = HashSet::new();
+    let mut read = Vec::with_capacity(rows.len());
+    for (index, row) in rows.iter().enumerate() {
+        if index >= QUERIES_BOUND {
+            return Err(refused(T, index, TablesCheck::QueriesBound));
+        }
+        let name = required_text(T, index, row, "name")?;
+        if !is_identifier(name) {
+            return Err(spelling(T, index, "name"));
+        }
+        if !names.insert(name) {
+            return Err(refused(T, index, TablesCheck::DuplicateKey));
+        }
+        if schema.query.iter().any(|query| query.name == name) {
+            return Err(refused(T, index, TablesCheck::QueryNameTaken));
+        }
+        let purpose = required_text(T, index, row, "purpose")?;
+        if !matches!(row.get("words"), Some(Value::Array(words)) if words.iter().all(Value::is_string))
+        {
+            return Err(spelling(T, index, "words"));
+        }
+        if required_text(T, index, row, "statement")? != "SELECT" {
+            return Err(spelling(T, index, "statement"));
+        }
+        let parameters = row_parameters(row).ok_or_else(|| spelling(T, index, "parameters"))?;
+        let most_rows = row
+            .get("most_rows")
+            .and_then(Value::as_i64)
+            .and_then(|most| u64::try_from(most).ok())
+            .filter(|most| *most >= 1)
+            .ok_or_else(|| spelling(T, index, "most_rows"))?;
+        let sql = required_text(T, index, row, "sql")?;
+        if !statement_admitted(sql) {
+            return Err(spelling(T, index, "sql"));
+        }
+        let translate_returns = row
+            .get("translate_returns")
+            .and_then(Value::as_bool)
+            .ok_or_else(|| spelling(T, index, "translate_returns"))?;
+        let frame = optional_text(T, index, row, "frame")?;
+        if frame.is_some_and(|frame| {
+            !(1..=QUERY_FRAME_BOUND).contains(&crate::wire::prompt_escaped_length(frame))
+                || !frame.chars().all(crate::wire::prompt_admits)
+        }) {
+            return Err(spelling(T, index, "frame"));
+        }
+        approval(T, index, row)?;
+        read.push(RowQuery {
+            query: NamedQuery {
+                name: name.to_string(),
+                about: Some(purpose.to_string()),
+                sql: sql.to_string(),
+                parameters,
+                translate_returns,
+            },
+            most_rows,
+            frame: frame.map(str::to_string),
+        });
+    }
+    Ok(read)
+}
+
+/// A row's `parameters`: objects of exactly `name`, an identifier no other
+/// takes, and `type`. `None` where one is anything else.
+fn row_parameters(row: &TableRow) -> Option<Vec<QueryParameter>> {
+    let mut names = HashSet::new();
+    row.get("parameters")?
+        .as_array()?
+        .iter()
+        .map(|each| {
+            let each = each.as_object().filter(|each| each.len() == 2)?;
+            let name = text(each, "name").filter(|name| is_identifier(name))?;
+            let parameter_type = match text(each, "type")? {
+                "text" => ParameterType::Text,
+                "integer" => ParameterType::Integer,
+                "boolean" => ParameterType::Boolean,
+                _ => return None,
+            };
+            names.insert(name).then(|| QueryParameter {
+                name: name.to_string(),
+                parameter_type,
+            })
+        })
+        .collect()
+}
+
 /// **VB-SUPERVISORY's save-time checks.**
 fn supervisory(
     schema: &SchemaFile,
@@ -792,6 +919,8 @@ fn supervisory(
             index,
             row,
             schema,
+            // A rule runs no named query, so none is handed to resolve.
+            &HashSet::new(),
             tools,
             &["save", "append", "script", "stop"],
         )?;

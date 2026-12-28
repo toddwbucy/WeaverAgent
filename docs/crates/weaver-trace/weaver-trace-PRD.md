@@ -691,7 +691,8 @@ envelope's run field is the only place one is recorded. No consumer reconstructs
 run by range analysis.
 
 **A `turn.closed` payload states which kind of close it was.** A clean close carries
-its reply: none, a decode of the pass by index, or the loop's own text by digest. A stopped close carries the stop reason in place of one,
+its reply: none, a decode of the pass by index, or the loop's own text, by digest and,
+up to the Spec's bound, whole. A stopped close carries the stop reason in place of one,
 authored by the harness when the abort of `weaver-admin-harness-contract` section 3's
 stop exchange lands. Every open has a close and the close says which kind it was, so
 a reader never infers an abort from an absence. This adds a field to one payload

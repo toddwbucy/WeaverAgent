@@ -59,7 +59,7 @@ fn broken_at(why: &StateEntriesBreak) -> Option<usize> {
 /// **The table of the entry at `at`**, read leniently from the frame's
 /// object, so a refused entry names the table its key names (section 8.18,
 /// step 1): absent where the entry holds no string `key`, or its key names
-/// none of the nine.
+/// none of the nine nor `queries`.
 fn table_at(bytes: &[u8], at: usize) -> Option<&'static str> {
     let object: serde_json::Value = serde_json::from_slice(bytes).ok()?;
     let key = object.get("entries")?.get(at)?.get("key")?.as_str()?;
@@ -165,12 +165,12 @@ fn declared(judged: &inventory::Inventory) -> Result<&weaver_types::SchemaFile, 
 
 /// **The tables' judgment**, before any lock and again under the run lock
 /// (section 8.18, steps 1 and 2): the laid schema declares `routes`; every
-/// entry's key is one of the nine or a part of one, and that table declared;
-/// every table of the nine the schema declares stands; and the rows pass
+/// entry's key is one of the nine, `queries` or a part of one, and that table
+/// declared; every one of them the schema declares stands; and the rows pass
 /// `install-state`'s rules for a table's rows and parts, its `origin` rule
 /// and the checks of `state-management-spec-15` sections 1, 2, 3, 4 and 7.
 /// An entry out of these refuses `TablesRefused` naming `entries`, and
-/// `table` where the entry is one of the nine's.
+/// `table` where the entry is one of the nine's or `queries`.
 pub(crate) fn judge(
     agent: &AgentName,
     judged: &inventory::Inventory,
@@ -194,7 +194,7 @@ fn judge_with(
     for entry in &entries.entries {
         let Some(table) = table_of(&entry.key) else {
             diag!(
-                "weaver-admin: {verb}: the entry {} names none of the nine tables",
+                "weaver-admin: {verb}: the entry {} names none of the nine tables nor queries",
                 weaver_types::write_grammar::quoted(&entry.key)
             );
             return Err(refused(TablesInput::Entries, None));

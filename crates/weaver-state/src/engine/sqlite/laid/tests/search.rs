@@ -134,6 +134,8 @@ fn unproven(sql: &str) -> ProvenQuery {
         json_columns: vec![false],
         reads_appended: Vec::new(),
         reads_part: false,
+        most_rows: None,
+        frame: None,
     }
 }
 

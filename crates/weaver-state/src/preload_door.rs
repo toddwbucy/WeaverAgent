@@ -752,7 +752,7 @@ impl Member {
             if nix::poll::poll(&mut fds, bound).unwrap() == 0 {
                 return None;
             }
-            let mut bytes = [0; 8192];
+            let mut bytes = [0; 65536];
             match self.wire.read(&mut bytes) {
                 Ok(0) => panic!("member closed: {}", self.log()),
                 Ok(n) => self.buffer.extend_from_slice(&bytes[..n]),
@@ -1023,6 +1023,45 @@ fn dead_driver_retry_replaces_the_prefix() {
         "retry must replace, not append to, the prefix"
     );
     compare("diagnostic/retry", &mut live, &mut rebuilt, &expected);
+}
+
+/// **A long conversation replays, and one too long is answered at once**, per
+/// `weaver-harness-state-contract` section 3, over the real member and its
+/// door: about two mebibytes of messages, past every other answer's bound,
+/// answer whole, and past sixteen the answer is the size and the bound. Both
+/// asks park before the preload, as a diagnostic load's do.
+///
+/// Perturbation: hold the replay to `ANSWER_BOUND` in `sendable` and the first
+/// carries no events; answer nothing past the bound and the second times out.
+#[test]
+#[ignore = "needs the preload credential; run inside a user namespace by the watch below"]
+fn a_replay_past_a_mebibyte_answers_and_past_its_bound_names_its_size() {
+    child_entry();
+    let text = "x".repeat(256 * 1024);
+    let line = |n: usize| {
+        let payload = json!({"role":"user","content":[{"type":"text","text":text}]});
+        format!(
+            "{{\"session\":{},\"run\":\"r-1\",\"turn\":\"t-{n}\",\"kind\":\"message.user\",\"sequence\":\"{n}\",\"subsystem\":\"harness\",\"wall_ms\":1,\"monotonic_ns\":\"{n}\",\"payload\":{payload}}}\n",
+            json!(DESTINATION)
+        )
+    };
+    for (messages, whole) in [(8, true), (65, false)] {
+        let lines: Vec<String> = (0..messages).map(line).collect();
+        let mut member = Member::new(election(), true, DESTINATION);
+        member.send("{\"ask\":{\"replay\":{}}}\n");
+        let crossed = member.preload_lines(&lines, &election(), DESTINATION);
+        assert_eq!(crossed, messages);
+        let answer = member.receive(Duration::from_secs(60)).expect("answered");
+        let answer: Value = serde_json::from_str(&answer).expect("parses");
+        let replay = &answer["answer"]["replay"];
+        if whole {
+            assert_eq!(replay["events"].as_array().map(Vec::len), Some(messages));
+        } else {
+            let past = &replay["past-bound"];
+            assert_eq!(past["bound"], 16 * 1024 * 1024);
+            assert!(past["bytes"].as_u64() > past["bound"].as_u64(), "{answer}");
+        }
+    }
 }
 
 /// Replaces W5b's measurement with the comparison the recorded-rule ruling
@@ -2433,7 +2472,7 @@ fn the_preload_door_instruments_are_watched_inside_a_user_namespace() {
         return;
     }
     assert!(
-        output.status.success() && stdout.contains("test result: ok. 11 passed"),
+        output.status.success() && stdout.contains("test result: ok. 12 passed"),
         "the preload door instruments failed inside the namespace\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
 }

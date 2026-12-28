@@ -63,6 +63,12 @@ const RUN_LOCK_FD: std::os::fd::RawFd = 9;
 /// it by construction.
 const ANSWER_BOUND: usize = 1024 * 1024;
 
+/// The bound on the `replay` answer alone, sixteen mebibytes per
+/// `weaver-harness-state-contract` section 3, matched by the harness's
+/// `REPLAY_ANSWER_BOUND_BYTES`: that answer is a session's elected events
+/// whole, and grows with the conversation where no other answer does.
+const REPLAY_ANSWER_BOUND: usize = 16 * 1024 * 1024;
+
 /// The bound on the answer's write: a peer that takes nothing for this
 /// long has stopped reading, and a custodian wedged on its behalf would
 /// cost the session its custody, so the seam retires instead, holdings
@@ -759,8 +765,7 @@ fn serve(
         // the answer, which holds by construction here because the preload
         // frames of this wakeup landed above before the answer is built.
         for ask in parking.take_ready() {
-            if let Ok(frame) = answer_frame(&ask, custody)
-                && frame.len() <= ANSWER_BOUND
+            if let Some(frame) = sendable(&ask, answer_frame(&ask, custody))
                 && !harness.respond(frame.as_bytes())
             {
                 return std::process::ExitCode::SUCCESS;
@@ -796,23 +801,50 @@ fn drain_harness_lines(
         if parking.parks(&ask) {
             continue;
         }
-        // A store that cannot answer, like an answer past the bound, is
-        // silence the harness's bound converts, per the contract: custody
-        // never invents an answer shape for a fault.
-        match answer_frame(&ask, custody) {
-            Ok(frame) if frame.len() <= ANSWER_BOUND => {
-                if !harness.respond(frame.as_bytes()) {
-                    return Some(std::process::ExitCode::SUCCESS);
-                }
-            }
-            Ok(_) => {
-                eprintln!("weaver-state: {ask:?} answered nothing: the answer is past the bound")
-            }
-            // Silence on the seam, said on stderr: custody never invents an
-            // answer shape for a fault, and the operator reads why.
-            Err(fault) => eprintln!("weaver-state: {ask:?} answered nothing: {fault:?}"),
+        if let Some(frame) = sendable(&ask, answer_frame(&ask, custody))
+            && !harness.respond(frame.as_bytes())
+        {
+            return Some(std::process::ExitCode::SUCCESS);
         }
     }
+    None
+}
+
+/// **The frame that crosses for an ask**, or `None`, the one site the bounds
+/// of `weaver-harness-state-contract` section 3 are held at, for a parked ask
+/// and an immediate one alike.
+///
+/// A `replay` answer past its bound crosses as its size and the bound, since
+/// its asker waits the parked ask's ten minutes and would otherwise read a
+/// long conversation as a driver that never sealed. Every other answer past
+/// the bound, and a store that cannot answer, is silence the harness's bound
+/// converts, said on stderr: custody never invents an answer shape for a
+/// fault, and the operator reads why.
+fn sendable(ask: &Ask, answered: Result<String, weaver_state::CustodyFault>) -> Option<String> {
+    let frame = match answered {
+        Ok(frame) => frame,
+        Err(fault) => {
+            eprintln!("weaver-state: {ask:?} answered nothing: {fault:?}");
+            return None;
+        }
+    };
+    let bytes = frame.len();
+    if matches!(ask, Ask::Replay) {
+        if bytes <= REPLAY_ANSWER_BOUND {
+            return Some(frame);
+        }
+        eprintln!(
+            "weaver-state: {ask:?} answered its size alone: {bytes} bytes, past the bound of {REPLAY_ANSWER_BOUND}"
+        );
+        return Some(weaver_state::render_replay_past_bound(
+            bytes,
+            REPLAY_ANSWER_BOUND,
+        ));
+    }
+    if bytes <= ANSWER_BOUND {
+        return Some(frame);
+    }
+    eprintln!("weaver-state: {ask:?} answered nothing: the answer is past the bound");
     None
 }
 
@@ -878,6 +910,14 @@ fn answer_frame(
                     "no save point over these holdings, since this member stood: {fault}"
                 )));
             }
+            // **Nor over a row of `queries` that does not prove**, so a bad
+            // row is never saved, whoever asks (section 3).
+            if let weaver_state::RowQueries::Refused(row) = custody.store.row_queries() {
+                return Err(weaver_state::CustodyFault::SavePoint(format!(
+                    "a row of queries does not prove: {}: {}",
+                    row.name, row.fault
+                )));
+            }
             let stamp = custody
                 .store
                 .position()?
@@ -941,7 +981,12 @@ fn answer_frame(
         }
         // What the load restored, held since the opener, per the contract's
         // `restored` ask: answered immediately and parking never.
-        Ask::Restored => Ok(render_restored_answer(&custody.restored)),
+        // **The queries held as rows are answered as they stand now**, so an
+        // install that wrote them asks again and reads its own rows' proof.
+        Ask::Restored => Ok(render_restored_answer(
+            &custody.restored,
+            &custody.store.row_queries(),
+        )),
         // **The newest write under the key**, per the contract's eighth ask:
         // answered against the holdings the stream carried before it, like
         // `shape`, and parking never.

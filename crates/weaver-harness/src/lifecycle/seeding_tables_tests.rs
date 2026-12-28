@@ -229,6 +229,56 @@ fn a_tables_form_enter_is_judged_before_load() {
     }
 }
 
+/// **An install that writes `queries` is judged by the rows it wrote**
+/// (`weaver-harness-Spec` section 6.1, `state-management-spec-15`
+/// VB-QUERIES): the row the save point held does not prove and stops nothing,
+/// since the run replaces it; the clear names `queries` last; the member is
+/// asked `restored` again after the writes, and a row that does not prove
+/// refuses the install by its name, with no `Left` and so no save point. The
+/// `load` names no query, a `Seeding` run serving none.
+///
+/// Perturbations: judge the restored rows in a `Seeding` run, and the good
+/// install refuses; skip the second ask, and the bad one stands.
+#[test]
+fn an_install_of_queries_is_judged_by_what_it_wrote() {
+    let with = |rows: &'static str| {
+        let mut parts: Vec<(&str, &str)> = NINE.to_vec();
+        parts.push(("queries", rows));
+        canonical(&parts)
+    };
+    let good = with(r#"[{"name":"good"}]"#);
+    let stood = install(tables_payload(&good, 10), &good, ReadBack::RestoringQueries);
+    assert_eq!(stood.refusal, None, "{:?}", stood.member);
+    assert!(stood.left.is_some());
+    let mut cleared = weaver_trace::CLEARED_TABLES.to_vec();
+    cleared.push("queries");
+    assert_eq!(
+        stood.events[1]["payload"]["tables"],
+        serde_json::json!(cleared)
+    );
+    assert!(!stood.events[0].to_string().contains("queries"));
+    let bad = with(r#"[{"name":"bad"}]"#);
+    let refused = install(tables_payload(&bad, 10), &bad, ReadBack::RestoringQueries);
+    assert_eq!(
+        refused.refusal,
+        Some(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("queries.bad".into()))
+        })
+    );
+    assert!(refused.left.is_none(), "nothing is published");
+    let routes = canonical(&[NINE[8], ("queries", "[]")]);
+    let alone = install(
+        tables_payload(&routes, 2),
+        &routes,
+        ReadBack::RestoringQueries,
+    );
+    assert_eq!(alone.refusal, None, "{:?}", alone.member);
+    assert_eq!(
+        alone.events[1]["payload"]["tables"],
+        serde_json::json!(["routes", "queries"])
+    );
+}
+
 /// **The read-back accepts only this run's own write** (W(k)): a member whose
 /// read names the restored write's run, with the same value, refuses the
 /// enter `Malformed` after the first table's write, the clear recorded and no

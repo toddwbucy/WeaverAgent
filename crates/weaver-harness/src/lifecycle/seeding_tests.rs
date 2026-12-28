@@ -79,6 +79,10 @@ pub(super) enum ReadBack {
     /// place of this run's, as a member answering a restored event of the
     /// same key would.
     RestoredRun,
+    /// [`ReadBack::Restoring`] by a member whose schema declares `queries`:
+    /// the row the save point held does not prove, `old`, and after the
+    /// writes the rows prove, or do not where one is named `bad`.
+    RestoringQueries,
     /// [`ReadBack::Restoring`], with `identity` never answered, as a member
     /// that restored and then fell silent.
     RestoredMute,
@@ -250,6 +254,21 @@ pub(super) fn seed_carrying(
                     // restores no save point, so the member names none, or
                     // refused, as a member whose laid schema did not stand.
                     match read_back {
+                        ReadBack::RestoringQueries => {
+                            let queries = match held.get("queries") {
+                                None => r#"{"refused":"old"}"#,
+                                Some((rows, ..)) if rows.contains("bad") => r#"{"refused":"bad"}"#,
+                                Some(_) => "[]",
+                            };
+                            echoed = format!(
+                                concat!(
+                                    r#"{{"answer":{{"restored":{{"lineage":{{"digest":"cd","#,
+                                    r#""run":"r-0","sequence":7,"turn":2}},"queries":{}}}}}}}"#
+                                ),
+                                queries
+                            );
+                            echoed.as_str()
+                        }
                         ReadBack::RestoredRefused => {
                             r#"{"answer":{"restored":{"refused":"query-refused: notes"}}}"#
                         }
@@ -262,7 +281,10 @@ pub(super) fn seed_carrying(
                         _ => r#"{"answer":{"restored":{}}}"#,
                     }
                 } else if line.starts_with(r#"{"ask":{"identity""#)
-                    && matches!(read_back, ReadBack::Restoring | ReadBack::RestoredRun)
+                    && matches!(
+                        read_back,
+                        ReadBack::Restoring | ReadBack::RestoringQueries | ReadBack::RestoredRun
+                    )
                 {
                     concat!(
                         r#"{"answer":{"identity":{"messages":[{"envelope":{"session":"s-0","#,

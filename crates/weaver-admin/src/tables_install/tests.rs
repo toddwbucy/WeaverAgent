@@ -217,6 +217,7 @@ fn entries(pairs: &[(&str, &str)]) -> StateEntries {
 fn the_tables_are_judged_as_the_nine_the_schema_declares() {
     let all: Vec<(&str, &str)> = weaver_types::FIXED_TABLES
         .iter()
+        .filter(|table| table.name != weaver_types::QUERIES_TABLE)
         .map(|table| (table.name, "[]"))
         .collect();
     let with = |extra: &[(&'static str, &'static str)], without: &str| {
@@ -465,6 +466,7 @@ fn nine_names() -> Vec<&'static str> {
     weaver_types::FIXED_TABLES
         .iter()
         .map(|fixed| fixed.name)
+        .filter(|name| *name != weaver_types::QUERIES_TABLE)
         .collect()
 }
 
@@ -481,6 +483,62 @@ fn empty_tables_frame(names: &[&str]) -> Vec<u8> {
         .map(|name| format!(r#"{{"key":"{name}","value":[]}}"#))
         .collect();
     object_frame(&format!("[{}]", entries.join(",")))
+}
+
+/// **`queries` stands in an install exactly where the schema declares it**
+/// (section 8.18): missing, it refuses naming the table; carried under a
+/// schema without it, it refuses as any undeclared one does; and a row out of
+/// its checks refuses naming the row. Perturbation: leave it out of
+/// `FIXED_TABLES`, and an install that names it refuses naming no table.
+#[test]
+fn an_install_carries_the_queries_the_schema_declares() {
+    let mut schema = nine();
+    let queries = weaver_types::parse_schema(include_bytes!(
+        "../../../weaver-types/tests/fixtures/schema-queries.toml"
+    ))
+    .expect("the queries parse");
+    schema.table.extend(queries.table);
+    schema.query.extend(queries.query);
+    let declaring = inventory_over(Some(schema));
+    let nine_rows: Vec<(&str, &str)> = nine_names().iter().map(|name| (*name, "[]")).collect();
+    let with = |rows: &'static str| {
+        let mut pairs = nine_rows.clone();
+        pairs.push(("queries", rows));
+        entries(&pairs)
+    };
+    let good = concat!(
+        r#"[{"name":"newest","purpose":"p","words":[],"statement":"SELECT","parameters":[],"#,
+        r#""most_rows":1,"sql":"SELECT 1","translate_returns":false,"#,
+        r#""approved_by":"pe-1","approved_at":"2026-12-28T00:00:00Z"}]"#
+    );
+    let taken = concat!(
+        r#"[{"name":"query_for","purpose":"p","words":[],"statement":"SELECT","parameters":[],"#,
+        r#""most_rows":1,"sql":"SELECT 1","translate_returns":false,"#,
+        r#""approved_by":"pe-1","approved_at":"2026-12-28T00:00:00Z"}]"#
+    );
+    assert_eq!(judge_with(&declaring, Some(&with(good)), principal), Ok(()));
+    assert_eq!(judge_with(&declaring, Some(&with("[]")), principal), Ok(()));
+    assert_eq!(
+        judge_with(&declaring, Some(&entries(&nine_rows)), principal),
+        refused(TablesInput::Entries, Some("queries")),
+        "missing"
+    );
+    assert_eq!(
+        judge_with(&inventory_over(Some(nine())), Some(&with("[]")), principal),
+        refused(TablesInput::Entries, Some("queries")),
+        "undeclared"
+    );
+    assert_eq!(
+        judge_with(&declaring, Some(&with(taken)), principal),
+        Err(LifecycleRefusal::TablesRefused {
+            cause: TablesInput::Check,
+            table: Some("queries".into()),
+            row: Some(0),
+            check: Some("query_name_taken".into()),
+            column: None,
+        }),
+        "a name the schema holds"
+    );
 }
 
 /// Queues `inventories` for the next inventory takes, and the agent's

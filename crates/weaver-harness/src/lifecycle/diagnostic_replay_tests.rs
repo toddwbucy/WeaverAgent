@@ -369,7 +369,13 @@ fn diagnostic_replay_retains_the_exact_interrupted_terminal_until_recorded_close
             );
             assert!(ports.management.replay.as_ref().unwrap().stop.is_some());
             ports
-                .close(&turn, TurnClose::Clean { reply: None })
+                .close(
+                    &turn,
+                    TurnClose::Clean {
+                        reply: None,
+                        reply_text: None,
+                    },
+                )
                 .unwrap();
             assert!(ports.management.replay.as_ref().unwrap().terminal.is_none());
             assert!(ports.management.replay.as_ref().unwrap().turn.is_none());
@@ -707,7 +713,13 @@ fn diagnostic_replay_stop_during_a_clean_close_keeps_the_pass() {
                 failed: false,
             };
             ports
-                .close(&turn, TurnClose::Clean { reply: None })
+                .close(
+                    &turn,
+                    TurnClose::Clean {
+                        reply: None,
+                        reply_text: None,
+                    },
+                )
                 .unwrap();
             let _reader = drain.join().unwrap();
             let control = ports.management.replay.as_ref().unwrap();

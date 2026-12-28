@@ -1,7 +1,7 @@
 //! **An image is judged whole before it is adopted** (`weaver-state-Spec`
-//! section 3): one in another text encoding refuses, and one with an index
-//! that disagrees with its table refuses. Each refusal leaves the live store
-//! as it stood.
+//! section 3): one in another text encoding refuses, and one whose index the
+//! engine's `integrity_check` finds in disagreement with its table refuses.
+//! Each refusal leaves the live store as it stood.
 
 use std::time::{Duration, Instant};
 

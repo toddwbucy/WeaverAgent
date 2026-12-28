@@ -577,6 +577,8 @@ fn the_live_authorizer_holds_a_run_to_what_the_proof_admits() {
         json_columns: vec![false],
         reads_appended: Vec::new(),
         reads_part: false,
+        most_rows: None,
+        frame: None,
     };
     let readable = store.readable.clone();
     assert_eq!(

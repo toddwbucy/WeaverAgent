@@ -503,18 +503,28 @@ and no dropped table (`state-management-spec-15` VB-APPEND), proved at open and 
 as the two paragraphs below and section 4 state. Nothing appends so until that Spec's
 code act lands. An appended row is held as the table's rows are, by the
 save point: one appended since the latest save point is lost on an unclean stop, and the
-rebuild below does not restore it. **The nine tables of `state-management-spec-15` are
-checked at open**, as the backstop to admin's `lay-schema`: each one the laid schema
-declares has exactly the columns,
-types, key and `required` flags `weaver-types-Spec` section 2.1 lists, and the eight
-vocabulary tables stand all or none. The floor's parse holds the same rule, so a schema
-the member opens has passed it once already; the member runs the floor's check again on
-the parsed file before it stands a table, and a schema that fails answers
-`schema-refused: <table>`, naming the first table out of shape, or
-`schema-refused: vocabulary` where some of the eight stand and not all. Whether a
-serving load's schema declares `routes` is admin's and the harness's to judge, not the
-member's (`weaver-admin-Spec` section 4): a `Seeding` run stands a schema laid before
-`routes`, so its agent's state can be read and carried into a new agent.
+rebuild below does not restore it. **The queries held as rows are proved as the rows
+change**, on the operator's approval of 2026-12-28 (`state-management-spec-15`
+VB-QUERIES). Where the laid schema declares `queries`, the member reads the table's rows
+when a save point is adopted, when rows of it land and when it is cleared. It judges
+them by the floor's `row_queries`, then proves each text as it proves a query of the
+schema, on a fresh scratch store and under the same authorizer, so a row can do nothing
+such a query cannot. A row that does not prove changes no table and refuses no adoption,
+since a run that replaces the rows must stand over them. It is held by its name, or as
+`row.<n>` by its place in name order from 0 where its name is no identifier: `restored`
+answers it, no row of the table is asked, the good ones neither, and a `snapshot` ask
+over it writes no save point and is not answered. **The nine tables of
+`state-management-spec-15` and `queries` are checked at open**, as the backstop to
+admin's `lay-schema`: each one the laid schema declares has exactly the columns, types,
+key and `required` flags `weaver-types-Spec` section 2.1 lists, and the eight vocabulary
+tables stand all or none. The floor's parse holds the same rule, so a schema the member
+opens has passed it once already; the member runs the floor's check again on the parsed
+file before it stands a table, and a schema that fails answers `schema-refused:
+<table>`, naming the first table out of shape, or `schema-refused: vocabulary` where
+some of the eight stand and not all. Whether a serving load's schema declares `routes`
+is admin's and the harness's to judge, not the member's (`weaver-admin-Spec` section 4):
+a `Seeding` run stands a schema laid before `routes`, so its agent's state can be read
+and carried into a new agent.
 
 **Each named append is proved at open, after the named queries**, on the same scratch
 connection standing the schema (`state-management-spec-15` VB-APPEND). The member
@@ -1017,31 +1027,34 @@ before, and a loop's `write`, which always carries a turn, never lands in a decl
 table, a cut the operator approved on 2026-12-11. An action row's append is apart from
 it (section 3).
 
-**The `query` ask runs a named query of the laid schema**, per the contract's ninth ask
-of 2026-12-12 (`weaver-harness-state-contract` section 2). The member finds the query
-the laid schema declares under the ask's `name`, and answers
-`{"answer":{"query":{"refused":"unknown-query"}}}` where none is. It answers the refusal
-`parameters` where `params` does not hold exactly the query's declared parameters, each
-once by name, or where a value is not of its declared type: a `text` parameter a string,
-an `integer` one an integer from -2^63 to 2^63 - 1, and a `boolean` one `true` or
-`false`, bound as 1 or 0 as a `boolean` column holds it (section 3). **It runs the
-statement section 3 proved at open**, prepared on the live connection from the same text
-under the same authorizer, and **binds each parameter by name** to the `:name` the
-statement references, never splicing a value into the statement's text. It maps each
-result value by the engine's type: a null as `null`, an integer as a JSON integer, a
-text in a result column the proof marked a `json` column's (section 3) as that value,
-spliced raw as its stored compact spelling where it parses as a written value
-(`weaver-harness-loop-contract` section 2.2) whose text is its own compact spelling,
-and every other text as a JSON string, so a
-`boolean` column answers 0 or 1 and an expression over a `json` column a string. A
-real number, a blob, a text that is not valid UTF-8, or a marked column's value that is
-not a written value in its own compact spelling (a compound `SELECT`'s later arm,
-section 3)
-refuses the answer `value-type`, since no frame of the seam carries one. It holds no
-write: the proof found the statement read-only and the authorizer holds it to a `SELECT`
-of the declared tables. **Declared tables carry no session**, so the query reads them
-whole, and the session restriction of the standing asks above is not its definition. Row
-order is the statement's, the engine's own where it names no `ORDER BY`.
+**The `query` ask runs a named query, the laid schema's or a row's** (section 3), per
+the contract's ninth ask of 2026-12-12 (`weaver-harness-state-contract` section 2). The
+member finds the query the laid schema declares under the ask's `name`, or the proven
+row of `queries` of that name, and answers
+`{"answer":{"query":{"refused":"unknown-query"}}}` where none is. **A row's answer holds
+at most its `most_rows`**, and `more` is true where one more stood. **Where the row holds
+a `frame`, the answer closes with it**, a `frame` member after `more`, counted inside
+the answer's bound. A refusal carries none. It answers the refusal `parameters` where
+`params` does not hold exactly the query's declared parameters, each once by name, or
+where a value is not of its declared type: a `text` parameter a string, an `integer` one
+an integer from -2^63 to 2^63 - 1, and a `boolean` one `true` or `false`, bound as 1 or
+0 as a `boolean` column holds it (section 3). **It runs the statement section 3 proved
+at open**, prepared on the live connection from the same text under the same authorizer,
+and **binds each parameter by name** to the `:name` the statement references, never
+splicing a value into the statement's text. It maps each result value by the engine's
+type: a null as `null`, an integer as a JSON integer, a text in a result column the
+proof marked a `json` column's (section 3) as that value, spliced raw as its stored
+compact spelling where it parses as a written value (`weaver-harness-loop-contract`
+section 2.2) whose text is its own compact spelling, and every other text as a JSON
+string, so a `boolean` column answers 0 or 1 and an expression over a `json` column a
+string. A real number, a blob, a text that is not valid UTF-8, or a marked column's
+value that is not a written value in its own compact spelling (a compound `SELECT`'s
+later arm, section 3) refuses the answer `value-type`, since no frame of the seam
+carries one. It holds no write: the proof found the statement read-only and the
+authorizer holds it to a `SELECT` of the declared tables. **Declared tables carry no
+session**, so the query reads them whole, and the session restriction of the standing
+asks above is not its definition. Row order is the statement's, the engine's own where
+it names no `ORDER BY`.
 
 **The answer is bounded at `QUERY_ANSWER_BOUND`, 65280 bytes of its value's spelling**
 (`weaver-harness-loop-contract` section 2.2). The member renders
@@ -1234,7 +1247,8 @@ always precedes the ask that reads its outcome.
 event row (`weaver-trace-Spec` section 3): every row of each table its `tables` names.
 **Its `tables` must be exactly the tables of the nine the laid schema declares, in their
 order**: the nine where it declares them all, `routes` alone where it declares none of
-the eight. A schema that declares none of the nine has nothing to clear, so its empty
+the eight, and either followed by `queries` where the schema declares it. A schema that
+declares none of them has nothing to clear, so its empty
 list is refused too. A record naming any other list is refused and dropped whole, as a
 malformed distillate is, and the harness never authors one (`weaver-harness-Spec`
 section 6.1). The writes the run lands after it fill the tables again.
@@ -1242,14 +1256,15 @@ section 6.1). The writes the run lands after it fill the tables again.
 **The `tables` ask answers the nine tables' rows**, once per serving run, after
 `restored` (`weaver-harness-state-contract` section 2): `{"ask":"tables"}` answers
 `{"answer":{"tables":{"<table>":[<row>, ...], ...}}}`, one member for each of the nine
-the laid schema declares, in the nine's order, each row an object of its columns by name
+the laid schema declares, and `queries` last where it declares that, in the nine's
+order, each row an object of its columns by name
 in the table's order, **a null column left out**, its values spelled as the `query` ask
 spells them (a `boolean` as 0 or 1), save a `json` column's value, spliced raw in the
 spelling its frame gave it, where the `query` ask splices only a compact spelling and
 refuses any other `value-type` (section 4, the `query` ask), every string in its
 shortest spelling (only `"`, `\` and the control characters escaped, a control character
 by its two-character escape where JSON has one), and each table's rows in its key's
-order. A schema that declares none of the nine answers `{"answer":{"tables":{}}}`.
+order. A schema that declares none of them answers `{"answer":{"tables":{}}}`.
 **The answer is bounded at `TABLES_ANSWER_BOUND`, 262144 bytes of its value's
 spelling**, the bound of the one frame the nine are laid in
 (`weaver-admin-operator-contract` sections 8.16 and 8.18, and for an install in a
@@ -1283,12 +1298,18 @@ the stamp it restored, its `lineage` carrying `digest`, `run`, `sequence` and `t
 <name>` where a rule does not (section 3), and `stamp
 disagrees with the image` where the image's own last landing is not the stamp's,
 immediately and
-parking never. **The `snapshot` ask writes a save point and answers its stamp, and the
-finished name follows the acknowledgement**, per the contract's sixth ask of 2026-10-02
-as amended by the operator's ruling of 2026-10-06 on #1: the ask carries `ask`, the
-harness's ordinal for the exchange (Codex on #94, round 10), and the member serializes
-the whole database with its schema and its stamp, writes it as a part in its room, never
-over one that stands, and answers
+parking never. **Where the laid schema declares `queries`, the first two of these carry
+a second member, `queries`** (section 3): the list of its rows in name order, each
+`{"name":...,"sha256":...}` with the sha256 of the text's bytes in lowercase
+hexadecimal, then `frame_sha256` over the `frame`'s bytes where the row holds one, or
+`{"refused":"<name>"}` for the first that does not prove. It is answered as the rows
+stand at the ask, so a run that wrote them asks again and reads their proof. The answer
+of a schema without the table is as it was. **The `snapshot` ask writes a save point and
+answers its stamp, and the finished name follows the acknowledgement**, per the
+contract's sixth ask of 2026-10-02 as amended by the operator's ruling of 2026-10-06 on
+#1: the ask carries `ask`, the harness's ordinal for the exchange (Codex on #94, round
+10), and the member serializes the whole database with its schema and its stamp, writes
+it as a part in its room, never over one that stands, and answers
 `{"answer":{"snapshot":{"ask":N,"save-point":...,"run":...,"sequence":...,"turn":...,"digest":...}}}`
 echoing the ordinal and naming the finished name the file will take, the position it
 covers with the last turn that run's holdings carry, and the digest of its bytes, or
@@ -1314,15 +1335,15 @@ order like every ask, so the save point covers exactly the distillates the strea
 carried before it, and a write that failed part way is what the load's check exists to
 catch.
 
-**Five protocol bounds are this crate's elections, each named with what its
+**Six protocol bounds are this crate's elections, each named with what its
 breach means, per the audit of 2026-08-26 and, for the last two, the query act of
 2026-12-12.** The answer ceiling is one
 mebibyte: an answer past it is not sent at all, silence the asking side's
 bound converts into the missing answer per `weaver-harness-state-contract`
-section 3, because custody never invents an answer shape for a fault - and
-the ceiling is reachable on an ordinary session through `replay`, which
-serves every held event, so a loop reading a missing answer there is told
-the truth about the seam and nothing about the holdings. The inbound frame
+section 3, because custody never invents an answer shape for a fault. **The `replay`
+answer's ceiling is its own, sixteen mebibytes** (2026-12-28), since it serves every held
+event and an ordinary session reaches one mebibyte: past it the member answers the size
+and the ceiling, by the same section, and says so on its standard error. The inbound frame
 cap is eight mebibytes: one frame larger is not the seam's traffic and the
 door that carried it ends as closure, the peer holding a credential and not
 a license to exhaust this process. The answer write deadline is two

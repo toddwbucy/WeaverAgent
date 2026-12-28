@@ -313,6 +313,11 @@ pub const LOOP_ASK_LINE_BOUND: usize = 1024 * 1024;
 /// past it before the line takes a sequence.
 pub const STATE_WRITE_VALUE_BOUND: usize = 61440;
 
+/// **The bound on a clean close's `reply_text`**, 61440 bytes of its JSON
+/// spelling, per `weaver-trace-Spec` section 3: a written value's bound, for
+/// the same reason, the close crossing the same lines.
+pub const REPLY_TEXT_BOUND: usize = STATE_WRITE_VALUE_BOUND;
+
 /// **The bound on a `state.write` key**, 255 bytes, per `weaver-trace-Spec`
 /// section 3: a key is a string of 1 to 255 bytes, and the recorder refuses an
 /// empty one or a longer one before the line takes a sequence. The crate's own,
@@ -730,7 +735,8 @@ pub struct StateClear {
 
 /// **The nine, in their order**, the `tables` a `state.clear` names where the
 /// laid schema declares them all; `routes` alone where it declares none of the
-/// eight (`weaver-trace-Spec` sections 3 and 5).
+/// eight (`weaver-trace-Spec` sections 3 and 5). Either is followed by
+/// [`CLEARED_QUERIES`] where the schema declares that table.
 pub const CLEARED_TABLES: [&str; 9] = [
     "vocabulary",
     "gate_input",
@@ -742,6 +748,10 @@ pub const CLEARED_TABLES: [&str; 9] = [
     "settings",
     "routes",
 ];
+
+/// **The table of queries**, named last by a `state.clear` where the laid
+/// schema declares it (`state-management-spec-15` VB-QUERIES).
+pub const CLEARED_QUERIES: &str = "queries";
 
 /// **One row an action appended through a named append**: the declared
 /// table, the append, the values it binds spliced as one object, the origin
@@ -931,8 +941,15 @@ pub enum TurnClose {
     /// **A clean close names its reply**, on the operator's answer of
     /// 2026-12-02 to the survey's third choice: what the dialer received,
     /// `null` where it received none (the world's `ended` close), and never
-    /// skipped, so a clean close always carries the member.
-    Clean { reply: Option<Reply> },
+    /// skipped, so a clean close always carries the member. `reply_text` is
+    /// the loop's own text beside its digest, on the operator's ruling of
+    /// 2026-12-28, absent for every other reply and for a text past
+    /// [`REPLY_TEXT_BOUND`], whose digest alone stands.
+    Clean {
+        reply: Option<Reply>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        reply_text: Option<String>,
+    },
     /// The cause is the stop directive's, and absent where a fault, which
     /// nobody asked for, stopped the turn.
     Stopped {
@@ -977,7 +994,7 @@ pub enum StopReason {
 /// What a clean close's dialer received, per `weaver-trace-Spec` section 3:
 /// the pass's nth decode, whose text the record already holds as that
 /// decode's `message.assistant`, or the loop's own text named by the sha256
-/// of its UTF-8 bytes and not written whole.
+/// of its UTF-8 bytes, the text itself beside it in the close's `reply_text`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Reply {
@@ -1503,6 +1520,24 @@ pub struct SchemaIdentity {
     pub sha256: String,
     pub version: u64,
     pub origin: String,
+    /// **The queries held as rows, each named with its digest**, on the
+    /// operator's approval of 2026-12-28 (`state-management-spec-15`
+    /// VB-QUERIES): what the member proved from the state this load restored,
+    /// in name order. Absent where the schema declares no `queries`, so such a
+    /// load is spelled as it was, and in a `Seeding` run, which serves none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub queries: Option<Vec<QueryIdentity>>,
+}
+
+/// **One query held as a row, as the load event names it**: its name, the
+/// sha256 hex of its text's bytes, and that of its `frame`, the sentence that
+/// hands its rows to the model, absent where the row holds none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct QueryIdentity {
+    pub name: String,
+    pub sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub frame_sha256: Option<String>,
 }
 
 /// The turn-context election as the load event names it, per

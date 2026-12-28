@@ -1077,6 +1077,177 @@ fn a_post_flush_request_without_a_recall_refuses_certification() {
     assert_eq!(close["payload"]["outcome"]["kind"], "abandoned", "{close}");
 }
 
+/// A turnless `message.system` of `run`, as the member answers it.
+fn prompt_event(run: &str, sequence: u64, text: &str) -> String {
+    format!(
+        concat!(
+            r#"{{"envelope":{{"kind":"message.system","run":"{r}","sequence":"{s}"}},"#,
+            r#""pairs":{{"role":"system","content":[{{"type":"text","text":"{t}"}}]}}}}"#
+        ),
+        r = run,
+        s = sequence,
+        t = text
+    )
+}
+
+/// The chat's own identity recall, naming the sha256 of each prompt it seated.
+fn seated_recall(seated: &[&str]) -> String {
+    use sha2::Digest;
+    let digests: Vec<String> = seated
+        .iter()
+        .map(|text| format!("{:x}", sha2::Sha256::digest(text.as_bytes())))
+        .collect();
+    format!(
+        concat!(
+            r#"{{"envelope":{{"kind":"recall","run":"r-1","sequence":"2"}},"#,
+            r#""pairs":{{"ask":{{"verb":"identity"}},"returned":[],"seated":{}}}}}"#
+        ),
+        serde_json::to_string(&digests).expect("renders")
+    )
+}
+
+/// The close of a replay over these holdings, and the kinds authored.
+fn closed_over(
+    events: &[String],
+    spu: fn(std::os::fd::OwnedFd),
+) -> (serde_json::Value, Vec<String>) {
+    let (outcome, lines) = run_drive(Some(holdings(events)), spu);
+    assert!(outcome.is_ok());
+    let kinds = lines
+        .iter()
+        .map(|line| line["kind"].as_str().expect("a kind").to_string())
+        .collect();
+    let close = lines.last().expect("the close stands");
+    (close["payload"]["outcome"].clone(), kinds)
+}
+
+/// The detail of an identity refusal, no identity and no turn authored.
+fn refused_over(events: &[String]) -> String {
+    let (outcome, kinds) = closed_over(events, idle_decode);
+    assert_eq!(outcome["kind"], "abandoned", "{outcome}");
+    assert!(
+        !kinds
+            .iter()
+            .any(|k| k == "replay.identity" || k == "turn.started"),
+        "{kinds:?}"
+    );
+    outcome["reason"]["detail"]
+        .as_str()
+        .expect("a detail")
+        .into()
+}
+
+const CHAT_PROMPT: &str = "You are Karl.";
+
+/// **A chat of an agent with a prompt certifies**, per
+/// `diagnostic-replay-loop` section 2: the prompt's text stands only in the
+/// `Seeding` run, so the holdings carry that run's one `message.system`, and it
+/// passes wherever it lands, since the chat's recall names its digest. Of two
+/// seedings the newest governs, as in the member's identity answer.
+///
+/// Perturbation: drop the `is_prefix` skip from `group` and each refuses as
+/// spanning runs; take the oldest run in place of the newest and the last does.
+#[test]
+fn a_chat_with_the_prompt_its_recall_names_certifies() {
+    let chat = [seated_recall(&[CHAT_PROMPT]), generation("t-1", 4, 6)];
+    let prompt = prompt_event("r-0", 2, CHAT_PROMPT);
+    let first = [std::slice::from_ref(&prompt), &chat[..]].concat();
+    let last = [&chat[..], std::slice::from_ref(&prompt)].concat();
+    let reseeded = [
+        &[prompt_event("r-a", 2, "An older one."), prompt],
+        &chat[..],
+    ]
+    .concat();
+    for events in [first, last, reseeded] {
+        let (outcome, kinds) = closed_over(&events, answers_refed);
+        assert_eq!(outcome["kind"], "certified", "{outcome}");
+        assert!(kinds.iter().any(|k| k == "replay.identity"), "{kinds:?}");
+    }
+}
+
+/// **A chat with a prompt that flushes certifies where the seat recalled**, the
+/// `/remember` loop's own shape, and refuses where it did not: the prompt's
+/// identity recall is what says the record carries the kind, so the flush owes
+/// one (section 2).
+///
+/// Perturbation: take `seated` from every recall, whatever its verb, and the
+/// first refuses.
+#[test]
+fn a_chat_with_a_prompt_replays_past_its_flush() {
+    let over = |between: &[String]| {
+        let before = [
+            prompt_event("r-0", 2, CHAT_PROMPT),
+            seated_recall(&[CHAT_PROMPT]),
+            generation("t-36", 250, 252),
+            flush_event(255, 26551, 38),
+        ];
+        let events = [&before[..], between, &[generation("t-37", 259, 261)]].concat();
+        closed_over(&events, m1_spu).0
+    };
+    let recalled = over(&[recall_event(257, "recall")]);
+    assert_eq!(recalled["kind"], "certified", "{recalled}");
+    let unrecalled = over(&[]);
+    assert!(
+        unrecalled["reason"]["detail"]
+            .as_str()
+            .is_some_and(|d| d.contains("no recall between them")),
+        "{unrecalled}"
+    );
+}
+
+/// **A prompt the source did not seat refuses at identity, and so does a
+/// missing one**, before any forward pass: another text, a newer seeding than
+/// the one the chat ran under, one of two messages, none at all, and a prompt
+/// beside a source whose recall names none.
+///
+/// Perturbation: drop the call of `seats_the_recorded_prompt` and each
+/// certifies; compare the lengths alone and the first two do.
+#[test]
+fn a_prompt_the_source_did_not_seat_refuses_at_identity() {
+    let chat = [seated_recall(&[CHAT_PROMPT]), generation("t-1", 4, 6)];
+    let with = |prompts: &[String]| refused_over(&[prompts, &chat[..]].concat());
+    let right = prompt_event("r-0", 2, CHAT_PROMPT);
+    let other = with(&[prompt_event("r-0", 2, "You are Anna.")]);
+    assert!(other.contains("the source seated the prompt"), "{other}");
+    let newer = with(&[right.clone(), prompt_event("r-2", 9, "You are Anna.")]);
+    assert_eq!(newer, other, "the newest run's prompt is the one seated");
+    let missing = with(&[]);
+    assert!(missing.ends_with("the holdings carry []"), "{missing}");
+
+    let two = [
+        right.clone(),
+        seated_recall(&[CHAT_PROMPT, "Answer briefly."]),
+        generation("t-1", 4, 6),
+    ];
+    assert!(refused_over(&two).contains("the source seated the prompt"));
+
+    let unnamed = refused_over(&[right, generation("t-1", 4, 6)]);
+    assert!(unnamed.contains("names no prompt seated"), "{unnamed}");
+}
+
+/// **No other event of another run passes**: the seeding run's `load`, and a
+/// `message.system` that carries a turn.
+///
+/// Perturbation: skip every `message.system`, or every event of a run other
+/// than the first, and one of the two certifies.
+#[test]
+fn any_other_event_of_the_seeding_run_refuses() {
+    let load = r#"{"envelope":{"kind":"load","run":"r-0","sequence":"1"},"pairs":{}}"#;
+    let turned = concat!(
+        r#"{"envelope":{"kind":"message.system","run":"r-0","turn":"t-0","sequence":"3"},"#,
+        r#""pairs":{"role":"system","content":[]}}"#
+    );
+    for extra in [load, turned] {
+        let detail = refused_over(&[
+            prompt_event("r-0", 2, CHAT_PROMPT),
+            extra.to_string(),
+            seated_recall(&[CHAT_PROMPT]),
+            generation("t-1", 4, 6),
+        ]);
+        assert!(detail.contains("the holdings span runs"), "{detail}");
+    }
+}
+
 /// The source's `load` event as the holdings carry it, naming `turn_context`
 /// where `elected` is given and carrying no such pair where it is not.
 fn load_event(elected: Option<&str>) -> String {
@@ -1085,6 +1256,26 @@ fn load_event(elected: Option<&str>) -> String {
         None => "{}".to_string(),
     };
     format!(r#"{{"envelope":{{"kind":"load","run":"r-1","sequence":"0"}},"pairs":{pairs}}}"#)
+}
+
+/// **Holdings past the bound of one answer end the pass at once and say so**,
+/// per `diagnostic-replay-loop` section 4: the close names the size and the
+/// bound, no identity is authored, and no `recall`, since no event returned.
+///
+/// Perturbation: close with `ReplayAskUnanswered` there and the reason fails.
+#[test]
+fn an_answer_past_the_bound_abandons_naming_both_numbers() {
+    let answer = r#"{"answer":{"replay":{"past-bound":{"bytes":20000000,"bound":16777216}}}}"#;
+    let (outcome, lines) = run_drive(Some(format!("{answer}\n")), idle_decode);
+    assert!(outcome.is_ok());
+    let kinds: Vec<_> = lines.iter().map(|line| line["kind"].clone()).collect();
+    assert_eq!(kinds, ["replay.opened", "replay.closed"]);
+    assert_eq!(
+        lines[1]["payload"]["outcome"],
+        serde_json::json!({"kind": "abandoned", "reason": {
+            "kind": "replay_answer_past_bound", "bytes": 20_000_000, "bound": 16_777_216
+        }})
+    );
 }
 
 /// **A flush in a run whose `load` names `turn_context` independent owes no
