@@ -4497,7 +4497,8 @@ fn record_filtered(run: &mut Run, room: impl Fn(&crate::record::Record) -> bool)
 /// a run, per `weaver-harness-Spec` section 4 on the operator's approval of
 /// 2026-12-28: after a serving turn's close and in a leave. The tee's loss
 /// names the first event it did not carry. A seam that died on a missed or
-/// malformed answer names none, the tee standing beside it. Either way every
+/// malformed answer says `null`, since the tee stands beside it and what
+/// landed is not known. Either way every
 /// later save point refuses, and without this line nothing would say so.
 fn report_state_lost(run: &mut Run, room: impl Fn(&crate::record::Record) -> bool) {
     if run.state_lost_said || run.recorder.failed() {
@@ -4518,7 +4519,7 @@ fn report_state_lost(run: &mut Run, room: impl Fn(&crate::record::Record) -> boo
             .as_ref()
             .is_some_and(crate::state::StateSeam::dead) =>
         {
-            serde_json::json!({"organ": "state", "lost": "seam"})
+            serde_json::json!({"organ": "state", "lost": "seam", "first_missing": null})
         }
         None => return,
     };

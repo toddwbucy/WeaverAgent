@@ -701,7 +701,8 @@ fn state_lost(events: &[serde_json::Value]) -> Vec<&serde_json::Value> {
 /// 2026-12-28), by an agent with no filter rule laid: the member's end closes,
 /// the next turn's first distillate loses the tee, and that turn's close is
 /// followed by one turnless fault naming the first event that did not cross.
-/// The dialer is answered as before, and later turns say nothing more.
+/// The dialer is answered as before, later turns say nothing more, and no save
+/// point is taken for the rest of the run.
 ///
 /// Perturbations: drop the report after a turn, and no fault stands; forget
 /// that it was said, and a second stands.
@@ -743,7 +744,16 @@ fn a_lost_tee_is_said_once_after_the_turn_that_met_it() {
         .expect("the member goes");
     entered.turn(2, "two");
     entered.turn(3, "three");
+    let ChannelState::Entered(run) = &mut entered.harness.state else {
+        panic!("the run stands");
+    };
+    assert_eq!(
+        take_save_point(run, None),
+        Err(weaver_types::SavePointLeg::MemberDead),
+        "no later run is restored from the short state"
+    );
     let events = entered.events();
+    assert!(!kinds(&events).contains(&"save_point"));
     let said = state_lost(&events);
     assert_eq!(said.len(), 1, "{:?}", kinds(&events));
     assert!(said[0].get("turn").is_none(), "{}", said[0]);
@@ -792,6 +802,10 @@ fn a_dead_seam_is_said_and_a_run_without_a_member_says_nothing() {
     assert!(!run.state_lost_said, "no room, so it is said later");
     report_state_lost(&mut run, |_| true);
     report_state_lost(&mut run, |_| true);
+    assert_eq!(
+        take_save_point(&mut run, None),
+        Err(weaver_types::SavePointLeg::MemberDead)
+    );
     run.recorder.drain().expect("the record drains");
     let events: Vec<serde_json::Value> = crate::scratch::read_sink(&sink.0)
         .expect("the sink reads back")
@@ -802,6 +816,6 @@ fn a_dead_seam_is_said_and_a_run_without_a_member_says_nothing() {
     assert_eq!(said.len(), 1, "{:?}", kinds(&events));
     assert_eq!(
         said[0]["payload"]["account"],
-        serde_json::json!({"organ": "state", "lost": "seam"})
+        serde_json::json!({"organ": "state", "lost": "seam", "first_missing": null})
     );
 }

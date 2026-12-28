@@ -3078,8 +3078,11 @@ operator's approval of 2026-12-28. The run serves on and takes no later save poi
 the harness says it once a run (`weaver-harness-Spec` section 4). The payload is
 `{"case":"state_lost","account":{"organ":"state","lost":"tee","first_missing":"41"}}`:
 `first_missing` is the sequence of the first event that did not cross to state, spelled
-as an envelope's `sequence` is. Where the tee stands and the state seam died, `lost` is
-`"seam"` and `first_missing` is absent.
+as an envelope's `sequence` is, and no event from it on is in state. Where the member
+died, events just before it may not have landed either, and the harness cannot tell.
+Where the tee stands and the state seam died, `lost` is `"seam"` and `first_missing` is
+`null`: what landed is not known. The line is turnless and stands only between two turns
+or in the leave, so turns before it may be short in state already.
 
 **`LoopBroken` is the fault the relay authors where a pass breaks**, on the operator's
 ruling of 2026-12-02: its account is the break's reason line of
