@@ -749,6 +749,8 @@ mod query;
 
 mod remember;
 
+mod find;
+
 mod rows;
 
 mod search;

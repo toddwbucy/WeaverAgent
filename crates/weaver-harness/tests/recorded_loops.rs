@@ -1551,3 +1551,650 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
         command,
     ]);
 }
+
+// `/find` (the Chat loop alone): a prepared query and the loop's own text.
+
+/// Stands in a case for the plain list's `before`, which the design leaves to the
+/// loop: any integer no nine-digit number reaches.
+const EVERY: &str = "every number";
+const FIND_LINES: &str = "/find takes one of these:\n/find conversations\n/find conversations before 9\n/find conversations locker code\n/find conversation 3\n/find conversation 3.15\n/add, /change and /remove are not there yet.";
+const NO_CONVERSATION: &str = "No conversation is recorded yet.";
+
+/// The cases held to the Chat loop: every ask and the answer. The plain list's
+/// `before` reads as `EVERY`, and the runs asked for their numbers are read from
+/// their JSON text, whose spacing the design does not state.
+fn find_held_to(cases: Vec<Case>) {
+    let inputs: Vec<Value> = cases
+        .iter()
+        .map(|(name, inputs, _, _)| json!({"name": name, "inputs": inputs}))
+        .collect();
+    let (ran, _) = run_cases(CHAT, &inputs);
+    for ((name, _, asks, answer), (mut asked, said)) in cases.iter().zip(ran) {
+        for ask in asked.as_array_mut().expect("the asks") {
+            let Some(query) = ask.get_mut("query") else {
+                continue;
+            };
+            if query[0] == "conversations"
+                && query[1]["before"].as_i64().is_some_and(|b| b > 999_999_999)
+            {
+                query[1]["before"] = json!(EVERY);
+            }
+            if query[0] == "conversation_numbers" {
+                let runs = text(&query[1]["runs"]);
+                query[1]["runs"] = serde_json::from_str(&runs).expect("a JSON list");
+            }
+        }
+        assert_eq!(&asked, asks, "{name}: {CHAT} asked otherwise");
+        assert_eq!(&said, answer, "{name}");
+    }
+}
+
+/// A `/find` pass: its asks and then the loop's own text, under a later turn of a
+/// full context, so that a decode, a flush, a recall or a look at the context
+/// would be seen among the asks.
+fn find_ends(name: &str, line: &str, answers: Value, mut asks: Vec<Value>, sentence: &str) -> Case {
+    asks.push(json!({"end": {"text": sentence}}));
+    (
+        name.to_string(),
+        json!({"text": line, "seated": true, "first_turn": false, "fullness": [900, 1000],
+               "flush": [900, 0], "recall": [], "query": answers}),
+        Value::Array(asks),
+        format!("answered the loop's text: {sentence}"),
+    )
+}
+
+fn list_asked(before: Value) -> Value {
+    json!({"query": ["conversations", {"before": before, "most": 15, "caller": "operator"}]})
+}
+
+fn open_asked(number: u64, place: u64) -> Value {
+    json!({"query": ["conversation",
+        {"number": number, "place": place, "most": 20, "caller": "operator"}]})
+}
+
+fn numbers_asked(runs: &[&str]) -> Value {
+    json!({"query": ["conversation_numbers", {"runs": runs, "caller": "operator"}]})
+}
+
+fn listed(rows: Value) -> Value {
+    json!({"columns": ["number", "run", "exchanges", "total", "subject"],
+           "rows": rows, "more": false})
+}
+
+fn opened(rows: Value) -> Value {
+    json!({"columns": ["run", "place", "total", "length", "text"], "rows": rows, "more": false})
+}
+
+fn numbered(rows: Value) -> Value {
+    json!({"columns": ["run", "number"], "rows": rows, "more": false})
+}
+
+/// An opened conversation's rows from place `from`, one for each text, of `total`
+/// exchanges, each as long as its text.
+fn exchanges(run: &str, from: u64, total: u64, texts: &[String]) -> Value {
+    Value::Array(
+        texts
+            .iter()
+            .zip(from..)
+            .map(|(said, place)| json!([run, place, total, said.chars().count(), said]))
+            .collect(),
+    )
+}
+
+/// What an opened conversation 3 shows: its header, its second line and the
+/// exchanges, a blank line before each.
+fn shown(header: &str, second: &str, from: u64, texts: &[String]) -> String {
+    let mut out = format!("{header}\n{second}");
+    for (said, place) in texts.iter().zip(from..) {
+        out.push_str(&format!("\n\n3.{place}\n{said}"));
+    }
+    out
+}
+
+const RUN_A: &str = "2026-12-28T09:00:00.000Z-a-0000000000000003";
+const RUN_B: &str = "2026-12-27T09:00:00.000Z-a-0000000000000002";
+const RUN_C: &str = "2026-12-20T09:00:00.000Z-a-0000000000000001";
+
+/// **`/find conversations`** asks the newest 15, or those before N, and shows the
+/// table: the smallest and largest numbers shown, one row each with its subject's
+/// white space made single spaces, the conversation to read and, above 1, the
+/// older ones. No row has its own sentence. Perturbations, each in the loop: the
+/// header's two numbers swapped; `%4d` to `%3d`; `%9d` to `%8d`; the subject's
+/// white space kept; a null subject written as it stands; `To read one` naming the
+/// smallest; `For older ones` kept at 1; `most` 16; a full stop left on the line.
+#[test]
+fn find_lists_conversations() {
+    let two = listed(json!([
+        [3, RUN_A, 40, 3, "The code for the Quillfen locker is 7194."],
+        [
+            2,
+            RUN_B,
+            6,
+            3,
+            "How do I prune\nthe pear\t\ttree  by the wall?"
+        ],
+    ]));
+    let table = "Conversations 2 to 3 of 3, the newest first.\n No.  Date        Exchanges  Subject\n   3  2026-12-28         40  The code for the Quillfen locker is 7194.\n   2  2026-12-27          6  How do I prune the pear tree by the wall?\nTo read one: /find conversation 3\nFor older ones: /find conversations before 2";
+    let all = listed(json!([
+        [2, RUN_B, 1, 1234, null],
+        [1, RUN_C, 12345, 1234, ""],
+    ]));
+    let bare = "Conversations 1 to 2 of 1234, the newest first.\n No.  Date        Exchanges  Subject\n   2  2026-12-27          1  (no subject)\n   1  2026-12-20      12345  (no subject)\nTo read one: /find conversation 2";
+    let none = listed(json!([]));
+    let plain = |name: &str, line: &str, answer: &Value, sentence: &str| {
+        find_ends(
+            name,
+            line,
+            json!([answer]),
+            vec![list_asked(json!(EVERY))],
+            sentence,
+        )
+    };
+    let before = |line: &str, n: u64, answer: &Value, sentence: &str| {
+        find_ends(
+            line,
+            line,
+            json!([answer]),
+            vec![list_asked(json!(n))],
+            sentence,
+        )
+    };
+    find_held_to(vec![
+        plain("the list", "/find conversations", &two, table),
+        plain(
+            "any letter case, white space and a full stop",
+            " \n\t/FiNd   CONVERSATIONS. \n",
+            &two,
+            table,
+        ),
+        plain(
+            "null and empty subjects, down to 1",
+            "/find conversations",
+            &all,
+            bare,
+        ),
+        plain("no row", "/find conversations", &none, NO_CONVERSATION),
+        before("/find conversations before 4", 4, &two, table),
+        before("/Find Conversations before 3.", 3, &all, bare),
+        before(
+            "/find conversations before 999999999",
+            999_999_999,
+            &two,
+            table,
+        ),
+        before(
+            "/find conversations before 1",
+            1,
+            &none,
+            "There is no conversation before 1.",
+        ),
+    ]);
+}
+
+/// **`/find conversation N` and `N.P`** ask that conversation from a place and show
+/// its header, what is shown of how many, each exchange under `N.P` after a blank
+/// line, and `For more` only below the total; no row has a sentence for each form.
+/// Perturbations, each in the loop: `exchanges` for one; `For more` kept at the
+/// total, or naming the last shown; the places counted from 1 whatever P; the
+/// blank line dropped; the sentence for no row chosen by the number alone.
+#[test]
+fn find_opens_a_conversation() {
+    let said: Vec<String> = ["user: one\nassistant: two", "user: three", "user: four"]
+        .map(String::from)
+        .to_vec();
+    let answer = |from: u64, total: u64, texts: &[String]| {
+        json!([opened(exchanges(RUN_C, from, total, texts))])
+    };
+    let case = |line: &str, n: u64, p: u64, answers: Value, sentence: &str| {
+        find_ends(line, line, answers, vec![open_asked(n, p)], sentence)
+    };
+    let part = shown(
+        "No. 3  2026-12-20  40 exchanges",
+        "Exchanges 1 to 3 of 40. For more: /find conversation 3.4",
+        1,
+        &said,
+    );
+    let tail = shown(
+        "No. 3  2026-12-20  17 exchanges",
+        "Exchanges 15 to 17 of 17.",
+        15,
+        &said,
+    );
+    let one = shown(
+        "No. 3  2026-12-20  1 exchange",
+        "Exchanges 1 to 1 of 1.",
+        1,
+        &said[..1],
+    );
+    let none = |line: &str, n: u64, p: u64, sentence: &str| {
+        case(line, n, p, json!([opened(json!([]))]), sentence)
+    };
+    find_held_to(vec![
+        case("/find conversation 3", 3, 1, answer(1, 40, &said), &part),
+        case("/FIND Conversation 3.", 3, 1, answer(1, 40, &said), &part),
+        case(
+            "/find conversation 3.15",
+            3,
+            15,
+            answer(15, 17, &said),
+            &tail,
+        ),
+        case(
+            " /find conversation 3.15.",
+            3,
+            15,
+            answer(15, 17, &said),
+            &tail,
+        ),
+        case(
+            "/find conversation 3.1",
+            3,
+            1,
+            answer(1, 1, &said[..1]),
+            &one,
+        ),
+        none(
+            "/find conversation 9",
+            9,
+            1,
+            "There is no conversation 9. To see them all: /find conversations",
+        ),
+        none(
+            "/find conversation 3.99",
+            3,
+            99,
+            "There is no exchange 3.99. To see the conversation: /find conversation 3",
+        ),
+        none(
+            "/find conversation 999999999.999999999",
+            999_999_999,
+            999_999_999,
+            "There is no exchange 999999999.999999999. To see the conversation: /find conversation 999999999",
+        ),
+    ]);
+}
+
+/// **An opened conversation shows what fits**: exchanges while their UTF-8 bytes,
+/// headings included, stay within 12000, the first always, and one longer than
+/// 4000 ends with ` [cut]`. Perturbations, each in the loop: the bound counted in
+/// characters; the headings left out; a later exchange taken after one did not
+/// fit; the first left out where it alone is past the bound; `> 4000` to
+/// `>= 4000`; the mark left off.
+#[test]
+fn find_shows_the_exchanges_that_fit() {
+    let case = |name: &str, rows: Value, sentence: String| {
+        find_ends(
+            name,
+            "/find conversation 3",
+            json!([opened(rows)]),
+            vec![open_asked(3, 1)],
+            &sentence,
+        )
+    };
+    let header = "No. 3  2026-12-20  40 exchanges";
+    let upto = |last: u64| {
+        format!(
+            "Exchanges 1 to {last} of 40. For more: /find conversation 3.{}",
+            last + 1
+        )
+    };
+    let of = |count: usize, said: &str| -> Vec<String> { vec![said.to_string(); count] };
+    let fits = |name: &str, said: Vec<String>, fit: usize| {
+        case(
+            name,
+            exchanges(RUN_C, 1, 40, &said),
+            shown(header, &upto(fit as u64), 1, &said[..fit]),
+        )
+    };
+    let mut unequal = of(1, &"\u{e9}".repeat(4000));
+    unequal.push("\u{e9}".repeat(4000));
+    unequal.push("small".to_string());
+    // 4000 characters, 16000 bytes.
+    let huge = of(2, &"\u{1f600}".repeat(4000));
+    // A row whose text was cut: its length says so.
+    let cut = "c".repeat(4000);
+    let marked = case(
+        "cut above 4000 and not at it",
+        json!([[RUN_C, 1, 2, 4001, cut], [RUN_C, 2, 2, 4000, cut],]),
+        shown(
+            header.replace("40 exchanges", "2 exchanges").as_str(),
+            "Exchanges 1 to 2 of 2.",
+            1,
+            &[format!("{cut} [cut]"), cut.clone()],
+        ),
+    );
+    let all: Vec<String> = of(20, "user: hi");
+    find_held_to(vec![
+        // Four of 2900 bytes are within 12000, five are not.
+        fits("the bound", of(6, &"a".repeat(2900)), 4),
+        // Four of 3000 bytes are 12000 before their headings.
+        fits("the headings count", of(5, &"a".repeat(3000)), 3),
+        fits("bytes, not characters", of(5, &"\u{e9}".repeat(1500)), 3),
+        fits("none after one that does not fit", unequal, 1),
+        fits("the first is always shown", huge, 1),
+        fits("the twenty the query gives", all, 20),
+        marked,
+    ]);
+}
+
+/// **`/find conversations WORDS`** asks `search_said` as `/remember` does and then
+/// the numbers of its runs, each once in their order, and shows the exchanges in
+/// the query's order under their numbers. A run with no number shows its date
+/// alone; numbers that do not come leave every date alone and no last line.
+/// Perturbations, each in the loop: `most` 15 in the search; a run asked twice;
+/// the numbers paired with the rows by position; the row's `frame` shown; the
+/// words in the order typed; the retry dropped; the numbers asked again on
+/// `interrupted`; the last line kept without numbers.
+#[test]
+fn find_searches_conversations() {
+    let mut found = rows(json!([
+        [RUN_A, 2, "user: the locker code\nassistant: Noted."],
+        [RUN_C, 1, "user: a locker"],
+        [RUN_A, 1, "assistant: code"],
+    ]));
+    found["frame"] = json!("Here is what you remember.");
+    let both = search(&["locker", "code"], "", "~");
+    let asked = numbers_asked(&[RUN_A, RUN_C]);
+    let numbers = numbered(json!([[RUN_C, 1], [RUN_A, 3]]));
+    let head = "Found in earlier conversations: locker, code.";
+    let body = "\n\nNo. 3  2026-12-28\nuser: the locker code\nassistant: Noted.\n\nNo. 1  2026-12-20\nuser: a locker\n\nNo. 3  2026-12-28\nassistant: code";
+    let whole = format!("{head}{body}\n\nTo read one: /find conversation 3");
+    let dates = format!(
+        "{head}\n\n2026-12-28\nuser: the locker code\nassistant: Noted.\n\n2026-12-20\nuser: a locker\n\n2026-12-28\nassistant: code"
+    );
+    let one_missing = format!(
+        "{head}\n\nNo. 3  2026-12-28\nuser: the locker code\nassistant: Noted.\n\n2026-12-20\nuser: a locker\n\nNo. 3  2026-12-28\nassistant: code\n\nTo read one: /find conversation 3"
+    );
+    let line = "/find conversations code locker";
+    let case = |name: &str, line: &str, answers: Value, sentence: &str| {
+        find_ends(
+            name,
+            line,
+            answers,
+            vec![both.clone(), asked.clone()],
+            sentence,
+        )
+    };
+    let single = |name: &str, line: &str, words: &[&str]| {
+        let named = words.join(", ");
+        find_ends(
+            name,
+            line,
+            json!([rows(json!([]))]),
+            vec![search(words, "", "~")],
+            &format!("Nothing in the record matches: {named}."),
+        )
+    };
+    let interrupted = json!({"refused": "interrupted"});
+    let three = "/find conversations pear locker code";
+    find_held_to(vec![
+        case("found", line, json!([found, numbers]), &whole),
+        case(
+            "any letter case and a full stop",
+            "  /FIND Conversations Code LOCKER.",
+            json!([found, numbers]),
+            &whole,
+        ),
+        case(
+            "a number that did not come",
+            line,
+            json!([found, numbered(json!([[RUN_A, 3]]))]),
+            &one_missing,
+        ),
+        case(
+            "no answer for the numbers",
+            line,
+            json!([found, null]),
+            &dates,
+        ),
+        case(
+            "the numbers refused",
+            line,
+            json!([found, {"refused": "bound"}]),
+            &dates,
+        ),
+        case(
+            "the numbers interrupted are not asked again",
+            line,
+            json!([found, interrupted]),
+            &dates,
+        ),
+        find_ends(
+            "interrupted, then fewer words",
+            three,
+            json!([interrupted, found, numbers]),
+            vec![
+                search(&["locker", "pear", "code"], "", "~"),
+                search(&["locker", "pear"], "", "~"),
+                asked.clone(),
+            ],
+            &format!(
+                "Found in earlier conversations: locker, pear.{body}\n\nTo read one: /find conversation 3"
+            ),
+        ),
+        single("nothing found", "/find conversations 7194", &["7194"]),
+        single(
+            "conversations never opens",
+            "/find conversations 3.15",
+            &["15"],
+        ),
+        single(
+            "before with more after it is a search",
+            "/find conversations before 9 pears",
+            &["pears"],
+        ),
+        single(
+            "another noun among the words",
+            "/find conversations conversation",
+            &["conversation"],
+        ),
+    ]);
+}
+
+/// **A search's when** is read as `/remember` reads it, and the header and the
+/// sentence for nothing found name its span; no usable date and a bad date give
+/// `/remember`'s sentences, and no usable word gives the lines of `/find`.
+/// Perturbations, each in the loop: the when not read; the span left off either
+/// sentence; the full stop left before the when; `NO_WORDS` of `/remember` for no
+/// word; the search asked with no word.
+#[test]
+fn find_bounds_a_search_by_its_when_and_says_why_it_asks_none() {
+    let shape = json!([{"run": "2026-12-28T08:00:00Z-now", "kinds": []}]);
+    let found = rows(json!([[RUN_C, 1, "user: a locker"]]));
+    let numbers = numbered(json!([[RUN_C, 1]]));
+    let result = |span: &str| {
+        format!(
+            "Found in earlier conversations{span}: locker.\n\nNo. 1  2026-12-20\nuser: a locker\n\nTo read one: /find conversation 1"
+        )
+    };
+    let since = |name: &str, line: &str| {
+        find_ends(
+            name,
+            line,
+            json!([found, numbers]),
+            vec![
+                search(&["locker"], "2026-12-20", "~"),
+                numbers_asked(&[RUN_C]),
+            ],
+            &result(" since 2026-12-20"),
+        )
+    };
+    let shaped = |name: &str, line: &str, asks: Vec<Value>, answers: Value, sentence: &str| {
+        let mut case = find_ends(name, line, answers, asks, sentence);
+        case.1["shape"] = shape.clone();
+        case
+    };
+    let lines = |line: &str| find_ends(line, line, json!([]), vec![], FIND_LINES);
+    let mut unknown = find_ends(
+        "no usable date",
+        "/find conversations locker yesterday",
+        json!([]),
+        vec![json!("session_shape")],
+        NO_DATE,
+    );
+    unknown.1["shape"] = json!(null);
+    find_held_to(vec![
+        since(
+            "since at the end",
+            "/find conversations locker since 2026-12-20.",
+        ),
+        since(
+            "since at the start",
+            "/find conversations since 2026-12-20, locker",
+        ),
+        shaped(
+            "yesterday",
+            "/find conversations locker yesterday",
+            vec![
+                json!("session_shape"),
+                search(&["locker"], "2026-12-27", "2026-12-28"),
+                numbers_asked(&[RUN_C]),
+            ],
+            json!([found, numbers]),
+            &result(" on 2026-12-27"),
+        ),
+        shaped(
+            "last week, nothing found",
+            "/find conversations last week locker",
+            vec![
+                json!("session_shape"),
+                search(&["locker"], "2026-12-21", "~"),
+            ],
+            json!([rows(json!([]))]),
+            "Nothing in the record since 2026-12-21 matches: locker.",
+        ),
+        unknown,
+        find_ends(
+            "a bad date",
+            "/find conversations since 2026-02-30 locker",
+            json!([]),
+            vec![],
+            "2026-02-30 is not a date.",
+        ),
+        lines("/find conversations what is it"),
+        lines("/find conversations since 2026-12-20"),
+        lines("/find conversations before"),
+        lines("/find conversations before x"),
+    ]);
+}
+
+/// **A query that does not run says so** in `/remember`'s words for all three
+/// forms, unanswered or refused, and only the search asks again on
+/// `interrupted`. Perturbations, each in the loop: a refused list or opening read
+/// as no row; a null answer read as no row; the list or the opening asked again.
+#[test]
+fn find_says_that_a_query_did_not_run() {
+    let not_run = |reason: &str| {
+        format!(
+            "The search did not run ({reason}). This does not say that the record holds nothing."
+        )
+    };
+    let forms: [(&str, Value); 4] = [
+        ("/find conversations", list_asked(json!(EVERY))),
+        ("/find conversations before 7", list_asked(json!(7))),
+        ("/find conversation 3.15", open_asked(3, 15)),
+        ("/find conversations locker", search(&["locker"], "", "~")),
+    ];
+    let mut cases = Vec::new();
+    for (line, asked) in forms {
+        for (answer, reason) in [
+            (json!(null), "no answer"),
+            (json!({"refused": "bound"}), "bound"),
+            // One word: the search too is not asked again.
+            (json!({"refused": "interrupted"}), "interrupted"),
+        ] {
+            cases.push(find_ends(
+                &format!("{line}: {reason}"),
+                line,
+                json!([answer]),
+                vec![asked.clone()],
+                &not_run(reason),
+            ));
+        }
+    }
+    let interrupted = json!({"refused": "interrupted"});
+    cases.push(find_ends(
+        "the search interrupted twice",
+        "/find conversations pear locker code",
+        json!([interrupted, interrupted]),
+        vec![
+            search(&["locker", "pear", "code"], "", "~"),
+            search(&["locker", "pear"], "", "~"),
+        ],
+        &not_run("interrupted"),
+    ));
+    find_held_to(cases);
+}
+
+/// **Every other line that begins with `/find`, `/add`, `/change` or `/remove`**
+/// ends with the lines of `/find` and asks nothing. Perturbations, each in the
+/// loop: a wrong noun searched or decoded; a number of ten digits opened; `\d` for
+/// `[0-9]`; more than one full stop dropped; `/add`, `/change` or `/remove` left
+/// to the model.
+#[test]
+fn find_answers_every_other_command_line_with_its_lines() {
+    let cases = [
+        "/find",
+        "/find.",
+        " \n /FIND \n",
+        "/find locker",
+        "/find locker conversations",
+        "/find conversationz",
+        "/find conversationsx 3",
+        "/find conversation",
+        "/find conversation.",
+        "/find conversation locker",
+        "/find conversation three",
+        "/find conversation 3 4",
+        "/find conversation 3 please",
+        "/find conversation before 3",
+        "/find conversation .5",
+        "/find conversation 3..",
+        "/find conversation 3.4.5",
+        "/find conversation -3",
+        "/find conversation 3,5",
+        "/find conversation 1234567890",
+        "/find conversation 3.1234567890",
+        "/find conversation \u{663}",
+        "/add",
+        "/add this to the notes",
+        "/ADD.\n",
+        " /Change the locker code",
+        "/change",
+        "/remove conversation 3",
+        "\n/ReMoVe\nit",
+    ]
+    .map(|line| find_ends(line, line, json!([]), vec![], FIND_LINES));
+    find_held_to(cases.to_vec());
+}
+
+/// **A line that only looks like one of the four commands is the person's** and
+/// is decoded as before, with no query. Perturbations, each in the loop: the
+/// white space or end after the word not asked for; the command matched past the
+/// start of the line; the letters matched past ASCII.
+#[test]
+fn a_line_like_find_is_an_ordinary_line() {
+    let cases = [
+        "/finder conversations",
+        "/findconversation 3",
+        "/find, conversations",
+        "/find.conversations",
+        "/additional notes",
+        "/address",
+        "/changes since monday",
+        "/removed the file",
+        "Please /find conversations",
+        "find conversations",
+        "// find",
+        "/f\u{131}nd conversations",
+    ]
+    .map(|line| {
+        decodes(
+            line,
+            json!({"text": line, "seated": true, "first_turn": true}),
+            vec![json!("seated"), json!("first_turn")],
+            json!([["user", [line]]]),
+        )
+    });
+    find_held_to(cases.to_vec());
+}

@@ -15,11 +15,11 @@ const SCHEMA: &str =
 
 const LOOP: &str = include_str!("../../../../../../../loop-runner/library/remember.py");
 
-const FIRST: &str = "2026-12-01T09:00:00.000Z-a-0000000000000001";
-const SECOND: &str = "2026-12-20T09:00:00.000Z-a-0000000000000002";
-const THIRD: &str = "2026-12-21T00:00:00.000Z-a-0000000000000003";
-const USER: &str = "message.user";
-const ASSISTANT: &str = "message.assistant";
+pub(super) const FIRST: &str = "2026-12-01T09:00:00.000Z-a-0000000000000001";
+pub(super) const SECOND: &str = "2026-12-20T09:00:00.000Z-a-0000000000000002";
+pub(super) const THIRD: &str = "2026-12-21T00:00:00.000Z-a-0000000000000003";
+pub(super) const USER: &str = "message.user";
+pub(super) const ASSISTANT: &str = "message.assistant";
 
 fn empty() -> Sqlite {
     let schema = weaver_types::parse_schema(SCHEMA.as_bytes()).expect("the schema parses");
@@ -31,7 +31,7 @@ fn empty() -> Sqlite {
 }
 
 /// One message of a turn the loop ran, the `loop.ask` before a person's among it.
-fn said(
+pub(super) fn said(
     store: &mut Sqlite,
     session: &str,
     run: &str,
@@ -58,7 +58,7 @@ fn said(
 }
 
 /// One message as the tee hands it over, its blocks spelled as the trace does.
-fn message(
+pub(super) fn message(
     store: &mut Sqlite,
     session: &str,
     run: &str,

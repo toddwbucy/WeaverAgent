@@ -62,3 +62,24 @@ rows and the prompt pass the rules admin lays by, and the reply fits the context
 a schema an agent can grow in. Beside that loop's tables it declares `working` for working
 data, the eight vocabulary tables, and `queries`. They stand empty but for `queries`: a
 schema is laid once, so a table left out can never be added.
+
+### The /find command
+
+`/find` is the first of the base tools: a verb, a noun and the rest. The loop runs a
+prepared query and answers with its own text. It asks for no decode, so the model never
+sees the line or the answer, and no later search finds them.
+
+| Line | What it shows |
+| --- | --- |
+| `/find conversations` | The newest 15 conversations: number, date, exchanges, subject |
+| `/find conversations before 9` | The 15 before number 9 |
+| `/find conversations locker code` | The exchanges that hold the words, as `/remember` searches them, `yesterday`, `last week` and `since 2026-12-20` included |
+| `/find conversation 3` | Conversation 3, as much as fits one answer |
+| `/find conversation 3.15` | The same from its exchange 15 on |
+
+- A conversation is one load of the agent. Its number is its place in the record, the
+  oldest 1, and never changes.
+- Any other line that begins with `/find` gets the list of these forms. So does one that
+  begins with `/add`, `/change` or `/remove`, which are not built, so that the model
+  never answers such a line as if it had kept something.
+- `tools/find-check/` proves the command on a real agent.

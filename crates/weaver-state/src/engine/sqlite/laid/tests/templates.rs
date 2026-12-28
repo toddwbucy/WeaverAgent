@@ -22,7 +22,7 @@ const REMEMBER: &str =
 /// (`templates/README.md`), and never after.
 const HELD: &[(&str, &str)] = &[(
     "chat/1",
-    "66c0038b575b51ff8d5e4891f6d44ac339f5ed1604bc1e337e9058cfa76b1168",
+    "d4ca73260a02ec8561fc32db891bedb7eb679e6fdaec19fd6cb0e416021dfa30",
 )];
 
 fn sha(bytes: &[u8]) -> String {
@@ -58,7 +58,7 @@ struct Settings {
     reply_tokens: u32,
 }
 
-struct Template {
+pub(super) struct Template {
     folder: PathBuf,
     list: List,
 }
@@ -76,13 +76,13 @@ impl Template {
         std::fs::read_to_string(self.folder.join(file)).expect("a file of the template")
     }
 
-    fn schema(&self) -> SchemaFile {
+    pub(super) fn schema(&self) -> SchemaFile {
         weaver_types::parse_schema(self.text("schema.toml").as_bytes()).expect("the schema parses")
     }
 
     /// The rows of `queries` as an install carries them: each `[[query]]` with
     /// an approval added.
-    fn queries(&self) -> Vec<TableRow> {
+    pub(super) fn queries(&self) -> Vec<TableRow> {
         #[derive(serde::Deserialize)]
         #[serde(deny_unknown_fields)]
         struct File {
@@ -100,7 +100,7 @@ impl Template {
     }
 
     /// A store standing the schema with the rows landed.
-    fn store(&self) -> Sqlite {
+    pub(super) fn store(&self) -> Sqlite {
         let mut store = Sqlite::stand().expect("stands");
         store
             .stand_schema(&self.schema())
@@ -141,7 +141,7 @@ fn templates() -> Vec<Template> {
         .collect()
 }
 
-fn chat() -> Template {
+pub(super) fn chat() -> Template {
     Template::open(&Path::new(ROOT).join("chat/1"))
 }
 
