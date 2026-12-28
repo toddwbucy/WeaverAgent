@@ -1108,16 +1108,6 @@ fn serve_decode(
                     }
                     continue;
                 }
-                // An empty path is a malformed exchange rather than a no-op:
-                // a recorded generation produced at least one token, so a
-                // pathless re-feed is asking to certify nothing, per the
-                // registry's second arm.
-                if path.is_empty() {
-                    if send_refusal(decode, &TokenRefusal::RefeedPathEmpty).is_err() {
-                        return Err(());
-                    }
-                    continue;
-                }
                 // **The recorded generation's values are judged as a
                 // generation's are**, per `weaver-spu-Spec` sections 7.5 and
                 // 8, before anything is appended. A re-feed carries no bound:

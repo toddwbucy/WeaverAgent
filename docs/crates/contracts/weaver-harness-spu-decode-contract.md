@@ -322,9 +322,11 @@ protoautonomic design names as the defect class, made unrepresentable here
 by the answer's own type. The ask refuses, typed, where the instruction
 carries no admitted re-feed permission - admin's, set from the binding's
 kind like the column's and named individually beside it per the no-bundle
-rule - where the session is not open, where the ask is out of order, or
-where the recorded path is empty, an empty path being a replay of nothing
-wearing an exchange.
+rule - where the session is not open, or where the ask is out of order.
+**An empty path is no refusal**, on the planning seat's answer of
+2026-12-28: it is the record of a generation that drew nothing. The SPU
+appends the input and the terminator as that generation did, and answers no
+draw, no field and no column.
 
 **An interrupted re-feed has a distinct terminal answer.** A matching cancel ends the
 drive at a token boundary and leaves the recorded prefix and the family's terminator
@@ -635,8 +637,7 @@ Refusals are typed and enumerable. The cases:
   rather than answered thin at the first sampled position, the registry
   being that clause's and this list citing it
 - the re-feed arrives against any arm of `weaver-spu-PRD` section 13.14's
-  registry - no admitted re-feed permission, or an empty recorded path -
-  the registry being that clause's and this list citing it, the session and
+  registry - no admitted re-feed permission - the registry being that clause's and this list citing it, the session and
   ordering arms above covering the re-feed as they cover every ask
 - the carried scale, before any append, per
   `weaver-spu-adapter-scale-Spec-amendment` SCL-2:
@@ -848,9 +849,8 @@ How each check is implemented is Spec work. What must be checkable:
 - Every call the parse could not recover crosses on the answer as its report,
   the fragment, the reason and the grammar, on a generation's answer and a
   re-feed's alike, and nothing of it reaches the SPU's standard error alone.
-- A re-feed against either arm of `weaver-spu-PRD` section 13.14's registry
-  refuses typed before any device work - no admitted permission, or an
-  empty recorded path - and the seam's session and ordering refusals cover
+- A re-feed against the arm of `weaver-spu-PRD` section 13.14's registry
+  refuses typed before any device work - no admitted permission - and the seam's session and ordering refusals cover
   it as they cover every ask.
 - Readout reductions appear exactly when the residency was admitted with
   the election, and a tap failure while elected is a fault, never a

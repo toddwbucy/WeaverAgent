@@ -518,6 +518,10 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
     }
     .expect("the context-keeping loop starts");
     run.loop_arm = Some(arm);
+    // **What a fresh copy is started from**, as an enter that reached the loop
+    // leaves it.
+    run.loop_wires = Some(election);
+    harness.organs.loop_launch = Some(launch);
     harness.state = ChannelState::Entered(Box::new(run));
     Entered {
         harness,

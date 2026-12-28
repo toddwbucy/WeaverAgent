@@ -602,6 +602,14 @@ fn a_broken_pass_spells_loop_broken() {
     );
 }
 
+/// **A fresh copy that does not start spells `loop_not_started`**, per
+/// `weaver-types-Spec` section 4. Perturbation: rename the variant and it fails.
+#[test]
+fn a_loop_that_did_not_start_spells_loop_not_started() {
+    let encoded = serde_json::to_value(FaultCase::LoopNotStarted).unwrap();
+    assert_eq!(encoded, "loop_not_started");
+}
+
 const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 fn report_holding(prompt: HeldPrompt) -> SavePointReport {

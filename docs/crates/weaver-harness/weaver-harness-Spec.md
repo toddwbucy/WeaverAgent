@@ -1113,15 +1113,14 @@ load D4b serves (`weaver-admin-harness-contract` section 3).
 | Starting | its launcher forks, after the gate stands | Idle, at a right `hello`; Failed otherwise | no pass is sent to it |
 | Idle | its `hello` judged, or its pass closed | Passing, when a turn whose route names it opens and no runner is Passing; Broken, where the harness meets its pair's or its last word's end of file | it is sent nothing |
 | Passing | the harness sends `pass` with `carried` | Idle, at `end` or `refuse`, or a halt, and the turn's close; Broken, at a break or the runner's death | the pass's asks are answered one at a time; a held ask waits outside the pass's 10 seconds |
-| Broken | a break, an expired bound or a death, met as above | the turn in flight, if it was this runner's, closes after a `fault` of the case `loop_broken`, and service ends as `ChannelLost` does (section 6, the loop's pass) | no further pass is sent to any runner |
-| Failed | a start that fails | the load refuses; every runner started is killed and reaped | no turn is served |
+| Broken | a break, an expired bound or a death, met as above | the turn in flight, if it was this runner's, closes after a `fault` of the case `loop_broken`; the runner is killed and reaped and a fresh copy is Starting, except under a held leave, whose wind-down runs without the loop (`weaver-harness-loop-contract` section 3.3, invariant 10) | no further pass is sent to it |
+| Failed | a start that fails | at the load, the load refuses and every runner started is killed and reaped; in a standing run, Starting again at the next message, after a `fault` of the case `loop_not_started` | no turn is served by it |
 | Stopped | the leave takes the arm | none | the runner has read its end of file or been killed at the deadline |
 
 Invariants: at most one runner is Passing, which is the guard on Idle to Passing; a
 turn runs the loop of its dialer's first matching route and no other; a runner whose
-`hello` names another digest never reaches Idle; one Broken runner ends service for
-every loop, since the agent serves under the routes it laid or not at all, and the
-other runners stand Idle until the leave that follows takes every arm; every runner is
+`hello` names another digest never reaches Idle; a Broken runner is replaced alone, the
+other runners standing Idle, on the operator's approval of 2026-12-28; every runner is
 reaped before the leave answers.
 
 **A leave meets a Passing runner as a pass meets it today** (section 6, the loop's
@@ -2905,8 +2904,12 @@ of `weaver-harness-loop-contract`, since version 2, holds the bracket per pass:
   and service goes on. A halted pass closes with its halt's close, whatever the loop
   asks. A break or an expired bound closes it `Stopped { reason: loop }`, or with the
   halt's close where the pass had halted, after a `fault` of the case `loop_broken`,
-  and ends service as `ChannelLost` does
-  (`weaver-gate-world-contract` section 3, `weaver-trace-Spec` section 3).
+  and service goes on with a fresh copy of the loop, or without one where a leave is
+  held or the copy does not start
+  (`weaver-gate-world-contract` section 3, `weaver-trace-Spec` section 3,
+  `weaver-harness-loop-contract` section 3.3, invariants 10 and 11). **The start of that
+  copy holds the serving thread**, as the enter's does, until its `hello` or its bound,
+  and what admin or a dialer sends meanwhile waits.
 - **Every answered ask is recorded.** After the port's own events and before the
   `return`, the relay authors one `loop.ask` naming the ask, its tag, its arguments and
   the value returned. `end` and `refuse` author none: the turn's close records them.
@@ -2957,7 +2960,11 @@ flush replays inside its bracket between the generations it fell between. The re
 in `src/loop_relay/tests.rs`, over a scripted loop and a recording seat: each listed
 ask reaches its seat call and its `loop.ask`; a halted pass closes with its halt
 whatever the loop ends it with; a reply naming no generation of the pass is a break; a
-refusal closes stopped by the loop and leaves the relay idle. Watched to fail when the
+refusal closes stopped by the loop and leaves the relay idle; a stopped pass has the
+stop's bound left and no more. The replacement's in `src/lifecycle/stop_tests.rs`, over
+the real runner: a silent loop is ended by a stop and the next message served by a fresh
+copy, with one `load` and no `unload`; a break nobody stopped, a loop found dead between
+two turns, a copy that does not start, and a break under a held leave. Watched to fail when the
 bracket opens after the `pass` frame, when a halted decode generates, when a reply
 reaches the dialer before the close, and when an ask goes unrecorded.
 The query's, in the same file: a halted pass's `query` reaches no seat call and records

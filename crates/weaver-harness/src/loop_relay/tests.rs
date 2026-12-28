@@ -144,6 +144,7 @@ fn quick() -> Bounds {
     Bounds {
         hello: Duration::from_millis(400),
         pass: Duration::from_millis(400),
+        stop: Duration::from_millis(100),
         asks: LOOP_PASS_ASKS,
     }
 }
@@ -187,6 +188,11 @@ fn drive<T: Send>(
         let result = relay.pass(seat, text);
         (result, loop_side.join().expect("the loop's side"))
     })
+}
+
+/// A break of an open pass, or one standing before it.
+fn broke(result: &Result<TurnOutcome, TurnError>) -> bool {
+    matches!(result, Err(TurnError::LoopBroken { .. }))
 }
 
 fn lost(result: &Result<TurnOutcome, TurnError>) -> bool {
@@ -487,12 +493,12 @@ impl Seat for Stand {
         }
     }
     /// The engine's close, as far as the relay meets it: a halted pass
-    /// answers its halt's close whatever its end, and a break answers
-    /// `ChannelLost` (`weaver-harness-loop-contract` section 3.3, invariant
+    /// answers its halt's close whatever its end, a break among them, and a break
+    /// of an open pass answers `LoopBroken` (`weaver-harness-loop-contract` section 3.3, invariant
     /// 11). The engine's own tests hold the closes themselves.
     fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError> {
         self.calls.push(Call::Close(end.clone()));
-        let answered = match (self.halt, &end) {
+        match (self.halt, &end) {
             (Some(Halt::Directive), _) => Ok(outcome(Delivered::Nothing, "", true)),
             (Some(Halt::Unload), _) => Ok(outcome(Delivered::Unloaded, "", false)),
             (Some(Halt::Refused), _) => Err(TurnError::Refused {
@@ -510,12 +516,11 @@ impl Seat for Stand {
             (None, PassEnd::Ended) => Ok(outcome(Delivered::Nothing, "", false)),
             (None, PassEnd::Refused) => Ok(outcome(Delivered::LoopRefused, "", false)),
             (None, PassEnd::Turn) => panic!("the relay never closes loop 0's turn"),
-            (None, PassEnd::Broken(_)) => Err(TurnError::ChannelLost),
-        };
-        if matches!(end, PassEnd::Broken(_)) {
-            return Err(TurnError::ChannelLost);
+            (None, PassEnd::Broken(_)) => Err(TurnError::LoopBroken { turn: Some(key()) }),
         }
-        answered
+    }
+    fn stopped(&self) -> bool {
+        self.halt == Some(Halt::Directive)
     }
     fn halted(&self) -> bool {
         self.halt.is_some()
@@ -556,6 +561,9 @@ impl Seat for Stand {
         {
             if self.halt.is_none() {
                 self.halt = Some(halted);
+            }
+            if self.stopped() {
+                return LoopWait::Stopped(std::time::Duration::ZERO);
             }
             return LoopWait::Heard(std::time::Duration::ZERO);
         }
@@ -647,7 +655,7 @@ fn verdict_of(case: &Value) -> String {
     });
     let said = lines.text();
     if !said.is_empty() {
-        if !lost(&result) {
+        if !broke(&result) {
             return format!("named {said} but answered {result:?}");
         }
         if !matches!(seat.calls.last(), Some(Call::Close(PassEnd::Broken(reason))) if format!("{PREFIX}{reason}\n") == said)
@@ -1144,13 +1152,19 @@ fn a_reply_naming_no_generation_of_the_pass_is_a_break() {
             far.end(1, 5, reply);
         });
         let reason = format!("a reply naming decode {n}, which is no generation of the pass");
-        assert!(lost(&result), "{reply}: {result:?}");
+        match halt_first {
+            true => assert!(
+                matches!(&result, Ok(outcome) if outcome.aborted),
+                "{result:?}"
+            ),
+            false => assert!(broke(&result), "{reply}: {result:?}"),
+        }
         assert_eq!(lines.text(), format!("{PREFIX}{reason}\n"));
         assert_eq!(
             seat.calls.last(),
             Some(&Call::Close(PassEnd::Broken(reason)))
         );
-        assert!(lost(&relay.pass(&mut seat, "y")), "Broken");
+        assert!(broke(&relay.pass(&mut seat, "y")), "Broken");
     }
 }
 
@@ -1258,7 +1272,7 @@ fn a_loop_ask_the_record_refuses_sends_the_loop_nothing() {
     );
     let opened = seat.calls.len();
     let (again, _) = drive(&mut relay, &far, &mut seat, "y", |_| ());
-    assert!(lost(&again), "{again:?}");
+    assert!(broke(&again), "{again:?}");
     assert_eq!(seat.calls.len(), opened, "the next entry opens no turn");
 }
 
@@ -1270,10 +1284,10 @@ fn a_broken_relay_answers_at_once_and_sends_nothing() {
         far.frame().expect("the pass");
         far.send("not json");
     });
-    assert!(lost(&result));
+    assert!(broke(&result));
     let started = Instant::now();
     let again = relay.pass(&mut seat, "y");
-    assert!(lost(&again));
+    assert!(broke(&again));
     assert!(started.elapsed() < Duration::from_millis(100), "at once");
     assert!(far.raw(200).is_none(), "nothing is sent once broken");
     assert_eq!(
@@ -1312,7 +1326,7 @@ fn a_tag_used_twice_in_one_pass_is_a_break() {
         far.frame().expect("the return");
         far.ask(1, 5, "seated", "");
     });
-    assert!(lost(&result));
+    assert!(broke(&result));
     assert_eq!(
         lines.text(),
         format!("{PREFIX}the tag 5 used twice in one pass\n")
@@ -1341,7 +1355,7 @@ fn sixty_four_asks_end_a_pass_and_a_sixty_fifth_is_a_break() {
         }
         far.ask(2, 64, "seated", "");
     });
-    assert!(lost(&result));
+    assert!(broke(&result));
     assert_eq!(
         lines.text(),
         format!("{PREFIX}an ask past the 64 one pass may make\n")
@@ -1363,8 +1377,14 @@ fn a_frame_standing_when_a_pass_opens_is_a_break() {
     assert!(result.is_ok());
     let calls = seat.calls.len();
     let again = relay.pass(&mut seat, "y");
-    assert!(lost(&again));
-    assert_eq!(seat.calls.len(), calls, "the look's break opens no turn");
+    assert!(broke(&again));
+    // The turn opens and closes as a break, so the record holds the fault.
+    let held = &seat.calls[calls..];
+    assert_eq!(held.len(), 2, "{held:?}");
+    assert!(
+        matches!(&held[1], Call::Close(PassEnd::Broken(_))),
+        "{held:?}"
+    );
     assert_eq!(
         lines.text(),
         format!("{PREFIX}a frame or an end of file standing when a pass opens\n")
@@ -1381,7 +1401,7 @@ fn an_end_of_file_standing_when_a_pass_opens_is_a_break() {
     // until its exec, and a close alone stands only when the last copy goes.
     let _ = shutdown(far.end.as_raw_fd(), Shutdown::Both);
     drop(far);
-    assert!(lost(&relay.pass(&mut seat, "x")));
+    assert!(broke(&relay.pass(&mut seat, "x")));
     assert_eq!(
         lines.text(),
         format!("{PREFIX}a frame or an end of file standing when a pass opens\n")
@@ -1407,7 +1427,7 @@ fn silence_past_the_bound_is_a_break_in_a_read() {
         loop_side.join().expect("the loop's side");
         (result, waited)
     });
-    assert!(lost(&result));
+    assert!(broke(&result));
     assert_eq!(
         lines.text(),
         format!("{PREFIX}the bound expired in a read\n")
@@ -1434,7 +1454,7 @@ fn the_bound_is_summed_across_the_waits_of_one_pass() {
         far.ask(1, 1, "seated", "");
         (first, far.frame())
     });
-    assert!(lost(&result), "the waits sum past the bound: {result:?}");
+    assert!(broke(&result), "the waits sum past the bound: {result:?}");
     assert_eq!(
         answered.0.map(|frame| frame["tag"].clone()),
         Some(json!(0)),
@@ -1485,11 +1505,59 @@ fn a_loop_that_stops_reading_meets_the_bound_in_a_send() {
         far.ask(1, 0, "recall", r#","last_turns":4"#);
         far.close_after(1500);
     });
-    assert!(lost(&result));
+    assert!(broke(&result));
     assert_eq!(
         lines.text(),
         format!("{PREFIX}the bound expired in a send\n")
     );
+}
+
+/// **A stopped pass has the stop's bound left and not the pass's** (the
+/// contract's section 5): the stop heard in the relay's wait, or inside a
+/// decode, leaves a silent loop 100 ms of a pass's 5 s here, the break names
+/// the stop, and the pass answers as stopped. A loop that ends its pass inside
+/// that time breaks nothing. Perturbations: drop the cut at the wait, or the one
+/// after an ask, and its row waits out the pass's bound; cut to nothing, and the
+/// last row breaks.
+#[test]
+fn a_stopped_pass_breaks_past_the_stops_bound_and_not_before() {
+    for (in_decode, ends) in [(false, false), (true, false), (false, true)] {
+        let row = format!("in a decode {in_decode}, ends {ends}");
+        let (mut relay, far, lines) = made(Bounds {
+            pass: Duration::from_secs(5),
+            ..quick()
+        });
+        let mut seat = stand();
+        if in_decode {
+            seat.answer = Answer::Halt(Halt::Directive);
+        } else {
+            seat.halt_on_wait = Some(Halt::Directive);
+        }
+        let started = Instant::now();
+        let (result, _) = drive(&mut relay, &far, &mut seat, "x", |far| {
+            far.frame().expect("the pass");
+            if in_decode {
+                far.decode(1, 0, "one");
+                far.frame().expect("the halt");
+            }
+            if ends {
+                thread::sleep(Duration::from_millis(20));
+                far.end(1, 1, "null");
+            }
+        });
+        assert!(
+            matches!(&result, Ok(outcome) if outcome.aborted),
+            "{row}: {result:?}"
+        );
+        assert!(started.elapsed() < Duration::from_secs(3), "{row}");
+        assert_eq!(relay.broken(), !ends, "{row}");
+        let named = format!("{PREFIX}the loop did not end its pass after the operator's stop\n");
+        assert_eq!(
+            lines.text(),
+            if ends { String::new() } else { named },
+            "{row}"
+        );
+    }
 }
 
 // ---- A loop that goes away (the contract's section 4).
@@ -1502,7 +1570,7 @@ fn an_end_of_file_inside_a_pass_is_a_break() {
         far.frame().expect("the pass");
         let _ = shutdown(far.end.as_raw_fd(), Shutdown::Write);
     });
-    assert!(lost(&result));
+    assert!(broke(&result));
     assert_eq!(
         lines.text(),
         format!("{PREFIX}the loop's end of the pair closed\n")
@@ -1520,7 +1588,7 @@ fn a_send_to_a_loop_that_has_gone_is_a_break() {
         let _ = shutdown(far.end.as_raw_fd(), Shutdown::Read);
         far.ask(1, 0, "seated", "");
     });
-    assert!(lost(&result));
+    assert!(broke(&result));
     assert_eq!(lines.text(), format!("{PREFIX}a send to the loop failed\n"));
 }
 
@@ -1532,7 +1600,7 @@ fn a_message_past_the_envelope_is_a_break() {
         far.frame().expect("the pass");
         far.send(&"x".repeat(MAX_ENVELOPE_BYTES + 1));
     });
-    assert!(lost(&result));
+    assert!(broke(&result));
     assert_eq!(
         lines.text(),
         format!("{PREFIX}a message past the envelope's 64 KiB\n")
@@ -1631,7 +1699,7 @@ fn a_series_that_breaks_its_rules_is_a_break() {
             }
             far.close_after(1500);
         });
-        assert!(lost(&result), "{name}");
+        assert!(broke(&result), "{name}");
         assert_eq!(lines.text(), format!("{PREFIX}{want}\n"), "{name}");
     }
 }
@@ -1649,7 +1717,7 @@ fn a_series_whose_frame_has_no_kind_is_a_break() {
         })
         .expect("the series");
     });
-    assert!(lost(&result));
+    assert!(broke(&result));
     assert_eq!(lines.text(), format!("{PREFIX}a frame with no kind\n"));
 }
 
@@ -1692,7 +1760,7 @@ fn a_frame_of_the_relays_own_past_the_total_bound_is_a_break() {
         far.frame().expect("the pass");
         far.ask(1, 0, "recall", r#","last_turns":4"#);
     });
-    assert!(lost(&result));
+    assert!(broke(&result));
     assert_eq!(
         lines.text(),
         format!("{PREFIX}a frame of the relay's own past the total bound\n")
@@ -1713,7 +1781,7 @@ fn a_read_that_fails_is_a_break() {
     });
     let result = relay.pass(&mut seat, "x");
     closer.join().unwrap();
-    assert!(lost(&result));
+    assert!(broke(&result));
     assert_eq!(
         lines.text(),
         format!("{PREFIX}a read from the loop failed\n")
@@ -1751,7 +1819,7 @@ fn a_series_whose_slices_do_not_sum_to_its_preamble_is_a_break() {
             }
             far.close_after(1500);
         });
-        assert!(lost(&result), "{name}");
+        assert!(broke(&result), "{name}");
         assert_eq!(lines.text(), format!("{PREFIX}{series}\n"), "{name}");
     }
 }
@@ -1931,7 +1999,7 @@ fn a_write_the_record_refuses_sends_the_loop_nothing() {
         "weaver-harness: the loop relay stopped: the record did not take a loop.ask or a state.write\n"
     );
     let (again, _) = drive(&mut relay, &far, &mut seat, "y", |_| ());
-    assert!(lost(&again), "{again:?}");
+    assert!(broke(&again), "{again:?}");
 }
 
 /// **A read the member does not answer returns `null`** (the contract's row
@@ -2114,7 +2182,7 @@ fn a_querys_time_counts_toward_the_pass_bound() {
         }
         returned
     });
-    assert!(lost(&result), "{result:?}");
+    assert!(broke(&result), "{result:?}");
     assert_eq!(returned, 5, "five returns, none for the sixth query");
     assert_eq!(
         lines.text(),

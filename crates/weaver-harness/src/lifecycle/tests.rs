@@ -415,6 +415,7 @@ fn entered_run_on(
             carried: Some(crate::engine::test_carried()),
             turn_context: weaver_types::TurnContext::Continuous,
             loop_arm: None,
+            loop_wires: None,
             enter_refused: false,
             seeding: false,
         },
@@ -11052,6 +11053,9 @@ mod seeding;
 
 #[path = "filtered_tests.rs"]
 mod filtered;
+
+#[path = "stop_tests.rs"]
+mod stop;
 
 #[path = "seeding_tables_tests.rs"]
 mod seeding_tables;

@@ -553,7 +553,7 @@ pub enum PassEnd {
     /// goes on.
     Refused,
     /// A break of the seam, its one reason line: a `fault` of the case
-    /// `loop_broken` before the close, and service ends
+    /// `loop_broken` before the close, service going on
     /// (`weaver-harness-loop-contract` section 3.2).
     Broken(String),
 }
@@ -589,6 +589,9 @@ pub enum LoopWait {
     /// the loop's (`weaver-harness-loop-contract` section 5), and waits
     /// again.
     Heard(std::time::Duration),
+    /// [`LoopWait::Heard`] in a pass the operator stopped: the loop has the
+    /// stop's bound left at most (section 5).
+    Stopped(std::time::Duration),
     /// The wait on the loop's end failed.
     Failed,
 }
@@ -646,6 +649,11 @@ pub enum TurnError {
     /// `refusal` event (`weaver-trace-Spec` section 3). No wire vocabulary
     /// carries it ahead of the SPU's acts.
     AdapterRefused { turn: TurnKey },
+    /// **The loop broke and nothing had halted its pass**, per
+    /// `weaver-harness-loop-contract` section 3.3, invariant 11: service goes
+    /// on, and the harness replaces the loop. The turn it closed, or none
+    /// where the break stood before the pass and no turn opened.
+    LoopBroken { turn: Option<TurnKey> },
 }
 
 /// What a completed turn produced for loop 1: the emission verbatim and how it
@@ -1687,6 +1695,13 @@ impl<'a> Ports<'a> {
         self.pass.as_ref().is_some_and(|pass| pass.halt.is_some())
     }
 
+    /// Whether the open pass heard the operator's stop, whatever halted it
+    /// first: a stop ends a loop that does not answer after a refused decode
+    /// too. False with no pass open.
+    pub fn pass_stopped(&self) -> bool {
+        self.pass.as_ref().is_some_and(|pass| pass.stop.is_some())
+    }
+
     /// **The pass opens its turn**, per `weaver-harness-Spec` section 6 and
     /// `weaver-harness-loop-contract` section 3.2: the turn key minted and
     /// `turn.started` authored with `request`, the text the pass was handed,
@@ -1827,6 +1842,9 @@ impl<'a> Ports<'a> {
             Ok(()) if pass.halt.is_none() && unload => pass.halt = Some(Halt::Unload),
             Ok(()) if pass.halt.is_none() && stopped => pass.halt = Some(Halt::Directive),
             Ok(()) => {}
+        }
+        if self.pass_stopped() {
+            return LoopWait::Stopped(spent);
         }
         LoopWait::Heard(spent)
     }
@@ -1981,7 +1999,8 @@ impl<'a> Ports<'a> {
             }
             Err(TurnError::Faulted { .. }) => Some(Halt::Faulted),
             Err(TurnError::Unlicensed { .. }) => Some(Halt::Unlicensed),
-            Err(TurnError::ChannelLost) => Some(Halt::Lost),
+            // No decode answers a broken loop, which is the relay's to find.
+            Err(TurnError::ChannelLost | TurnError::LoopBroken { .. }) => Some(Halt::Lost),
         };
         if let Ok(Ran { generation, .. }) = &ran {
             self.contexts
@@ -2068,11 +2087,17 @@ impl<'a> Ports<'a> {
                 end => self.close_ended(&mut pass, end),
             },
         };
-        // **A break ends service whatever its close was**, a halt's error
-        // included: the close records the halt, and the entry answers
-        // `ChannelLost` (contract section 3.3, invariant 11).
+        // **A break keeps service** (contract section 3.3, invariant 11): a
+        // pass that had halted answers as its halt does, a lost one still
+        // `ChannelLost`, and an open one names the broken loop.
         let answered = match answered {
-            _ if broken => Err(TurnError::ChannelLost),
+            Ok(outcome)
+                if broken && outcome.delivered == Delivered::Nothing && !outcome.aborted =>
+            {
+                Err(TurnError::LoopBroken {
+                    turn: Some(outcome.turn),
+                })
+            }
             answered => answered,
         };
         // **The reading is taken after everything this turn authors**, the
