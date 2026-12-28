@@ -1,8 +1,9 @@
 # The operational ontology of WeaverAgent
 
-**Status:** DRAFT, for review.
+**Status:** MERGED.
 **Version:** 0.1 **Date filed:** 2026-12-28 **Document ID:** operational-ontology
 **Parent:** state-management-primitives-PRD
+**Landing PR:** #938
 
 ## 1. What this document is
 

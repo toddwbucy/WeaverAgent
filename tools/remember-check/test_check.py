@@ -162,6 +162,13 @@ def judge(turns, loop="remember", replies=None, trace=None):
     return run(CHECK, "judge", "--trace", paths[0], "--replies", paths[1], "--loop", loop)
 
 
+def stored(events, *more):
+    """The events as a run's file from Weaver Web's store holds them."""
+    bodies = [{"run": {"started": "2026-12-28T10:00:00Z"}}] + [{"event": e} for e in events]
+    bodies += list(more) + [{"end": {"reason": "closed"}}]
+    return [dict({"n": n, "prev": "0" * 64}, **body) for n, body in enumerate(bodies, 2)]
+
+
 def expect(name, turns, status, needle="", **kw):
     got, out, err = judge(turns, **kw)
     check(name, got == status and needle in out + err,
@@ -371,6 +378,9 @@ expect("a partial talk phase", good, 2, "talk phase holds 1 of 40",
                          "run": lines[0]["run"], "turn": "t-99", "reply": ""}],
        trace=events + [dict(events[0], turn="t-99", kind="turn.closed", payload={})])
 expect("an empty trace", good, 2, "holds no lines", trace=[])
+expect("a run's file from Weaver Web's store", good, 0, "18 ok", trace=stored(events))
+expect("a run's file that lost lines", good, 2, "events were lost",
+       trace=stored(events, {"gap": {"lines": 1, "bytes": 9}}))
 expect("a trace with no loop.ask", good, 2, "no loop.ask",
        trace=[e for e in events if e["kind"] != "loop.ask"])
 expect("a turn missing from the trace", good, 2, "not whole",

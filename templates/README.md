@@ -38,12 +38,14 @@ The first `install_state` carries the prompt, and one entry for each table of
   `approved_by` and `approved_at` added. `sql` is the string a TOML reader answers;
 - the eight vocabulary tables: an empty list each.
 
+`tools/template-install/frame.py` makes that install for an operator at the machine.
+
 ## The settings
 
 `context-capacity` is the context in tokens, which `deploy/create-agent.sh` takes as
-`--context-capacity`. `reply-tokens` is the most tokens of one reply. **That script has no
-option for it yet** and writes 4096, so an agent made today does not have the template's
-reply length, and a page that shows it must say so.
+`--context-capacity`. `reply-tokens` is the most tokens of one reply. Give it as
+`--reply-tokens`. Without it that script writes 4096, which is not the template's reply
+length.
 
 ## The fit test
 
