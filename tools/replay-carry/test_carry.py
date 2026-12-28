@@ -100,6 +100,24 @@ def stubbed(scratch):
     absent = os.path.join(scratch, "absent.sock")
     done = run(GOOD, absent, "--wait", "0")
     check("no door is said", done.returncode == 1 and b"no member" in done.stderr, done.stderr)
+    # The socket an ended run leaves: bound, and no one listens.
+    left = os.path.join(scratch, "left.sock")
+    ended = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    ended.bind(left)
+    ended.close()
+    waits = [(path, words, subprocess.Popen(
+        [sys.executable, "-I", "-B", CARRY, path, "--wait", "4"], stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE))
+             for path, words in ((absent, "nothing stands at"), (left, "no one listens on"))]
+    for path, words, waiting in waits:
+        waiting.stdin.write(GOOD)
+        waiting.stdin.close()
+        waiting.stdin = None
+    for path, words, waiting in waits:
+        said = waiting.communicate(timeout=60)[1].decode()
+        check("a wait for no door is said once, with the door's path: " + words,
+              waiting.returncode == 1 and said.count(words) == 1 and path in said
+              and "<territory>/state/preload.sock" in said and "after 4 s" in said, said)
     # No door stands for these, so 2 shows that each was judged before any dial.
     for name, stream in (
             ("an empty stream", b""),

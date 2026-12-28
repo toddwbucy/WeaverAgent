@@ -3,7 +3,8 @@
 
     weaver-analysis preload RECORD - --diagnostic ... | carry.py DOOR [--wait SECONDS]
 
-DOOR is the member's socket, <territory>/preload.sock. See README.md beside this file.
+DOOR is the member's socket, <territory>/state/preload.sock. See README.md beside this
+file.
 Exit status: 0 the member read the whole stream; 1 it could not be reached, or closed
 before the end; 2 a usage error, or a stream that is not one whole preload. Nothing is
 sent on 2.
@@ -15,6 +16,7 @@ import sys
 import time
 
 STALL = 60  # seconds with nothing read by the member
+QUIET = 3  # seconds a door is waited for before that is said
 
 
 class Stop(Exception):
@@ -73,7 +75,9 @@ def judged(stream):
 
 def dialed(path, wait):
     """A connection, tried again while the load has not stood the door yet."""
-    until = time.monotonic() + wait
+    began = time.monotonic()
+    until = began + wait
+    said = False
     while True:
         channel = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         try:
@@ -83,6 +87,13 @@ def dialed(path, wait):
             channel.close()
             if time.monotonic() >= until:
                 raise Stop("no member at the door after %d s: %s" % (wait, e), 1)
+            if not said and time.monotonic() >= began + QUIET:
+                said = True
+                stands = ("nothing stands at" if isinstance(e, FileNotFoundError)
+                          else "a socket that no one listens on stands at")
+                print("carry.py: %s %s. Waiting %d s in all. A replay's door is "
+                      "<territory>/state/preload.sock" % (stands, path, wait),
+                      file=sys.stderr, flush=True)
             time.sleep(0.1)
 
 
