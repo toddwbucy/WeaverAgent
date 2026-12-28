@@ -2354,9 +2354,9 @@ the save point and the entries' digest and count.
   selecting `origin`, which the producer rewrites. The probes both crates' tests read
   (`crates/weaver-types/tests/fixtures/query-origin-probes.txt`) record each verdict,
   the gaps named.
-- **`install-state` runs the floor's checks on the nine tables' rows** it carries
-  (`weaver-types-Spec` section 4.2, at the laying), after the rows' own judgment and
-  before any lock, each table's rows across its parts in order. It refuses
+- **`install-state` runs the floor's checks on the rows of the nine tables and of
+  `queries`** it carries (`weaver-types-Spec` section 4.2, at the laying), after the
+  rows' own judgment and before any lock, each table's rows across its parts in order. It refuses
   `TablesRefused` naming `check`, the table, the row's place among that table's rows
   counted across its parts, the check by its name and, for a check of one column, the
   column, as in
@@ -2370,7 +2370,7 @@ the save point and the entries' digest and count.
   matched noun and receives no text but the turn (`state-management-spec-15`
   VB-APPEND and section 4). The routes' check of the agent's own principal reads the
   agent's uid and its groups, the gate's own count of a dialer's, only where an install
-  carries one of the nine. An account that does not resolve, or whose groups do not
+  carries one of these ten. An account that does not resolve, or whose groups do not
   read whole, a lookup of either source failing, refuses `BoundaryUnverified`, since
   a narrower set would admit a route naming a group the lookup missed.
 - **A row of a table some named append names carries `origin` `operator`**: an
