@@ -37,6 +37,7 @@ FOUND = ("[From the record]\nExchanges from earlier conversations, each under th
          "conversation began. If they do not answer the question, say so.")
 CLEARED = ("[From the record]\nThe working context was cleared to make room. The last of this "
            "conversation:")
+LAST = "[From the record]\nThe last of this conversation:"
 LOST = ("[From the record]\nThe working context was cleared to make room, and the conversation "
         "could not be read back.\n\n")
 
@@ -155,8 +156,9 @@ def cut(text, room):
     return text.encode("utf-8")[:room].decode("utf-8", "ignore")
 
 
-def reentry(recalled, room):
-    """The last of this conversation as one block, the newest kept while there is room."""
+def reentry(recalled, room, head, nothing):
+    """The last of this conversation as one block under head, the newest kept while there is
+    room, or nothing where there is none of it."""
     lines = []
     for event in reversed(recalled or []):
         # A load starts a new conversation: an earlier run's turns stay out.
@@ -175,8 +177,8 @@ def reentry(recalled, room):
         lines.append(line)
         room = room - size
     if not lines:
-        return LOST
-    return CLEARED + "\n" + "\n".join(reversed(lines)) + "\n\n"
+        return nothing
+    return head + "\n" + "\n".join(reversed(lines)) + "\n\n"
 
 
 def tokens(texts):
@@ -215,11 +217,13 @@ def converse(board, texts):
             # prompt and the person's line leave. The rest is the reply's.
             left = capacity - resident - tokens(texts[-1:])
             room = max(left, 0) // 4 * 3
-            texts = [reentry(board.recall(RECALL_TURNS), room)] + fitted(texts, room)
+            texts = [reentry(board.recall(RECALL_TURNS), room, CLEARED, LOST)] + fitted(texts, room)
     elif not first:
-        # No decode of this conversation was answered, so the size is not known.
+        # No decode of this conversation was answered, so the size is not known. Nothing was
+        # cleared either, and where nothing was said yet there is nothing to tell.
         empty = True
-        texts = [reentry(board.recall(RECALL_TURNS), UNSIZED_ROOM)] + texts
+        last = reentry(board.recall(RECALL_TURNS), UNSIZED_ROOM, LAST, "")
+        texts = ([last] if last else []) + texts
     delta = [{"role": "user", "content": [{"type": "text", "text": text} for text in texts]}]
     # The Granite template's lead where no system message stands, as the bare loop's.
     if empty and not seated:

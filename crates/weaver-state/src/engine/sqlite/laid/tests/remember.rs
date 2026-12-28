@@ -30,8 +30,35 @@ fn empty() -> Sqlite {
     store
 }
 
-/// One message as the tee hands it over, its blocks spelled as the trace does.
+/// One message of a turn the loop ran, the `loop.ask` before a person's among it.
 fn said(
+    store: &mut Sqlite,
+    session: &str,
+    run: &str,
+    at: (&str, i64),
+    kind: &str,
+    blocks: &[&str],
+) {
+    if kind == USER {
+        store
+            .land(&Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
+                past_carrying: false,
+                session: session.into(),
+                run: run.into(),
+                turn: Some(at.0.into()),
+                kind: "loop.ask".into(),
+                sequence: at.1,
+                pairs: Vec::new(),
+            })
+            .expect("the ask lands");
+    }
+    message(store, session, run, at, kind, blocks);
+}
+
+/// One message as the tee hands it over, its blocks spelled as the trace does.
+fn message(
     store: &mut Sqlite,
     session: &str,
     run: &str,
@@ -290,6 +317,28 @@ fn asking_again_never_hides_the_fact() {
             "after search {n}"
         );
     }
+}
+
+/// **A search never finds the turn an unload makes**: the harness runs it with no
+/// loop, so it holds no `loop.ask`, and neither its request nor the summary is an
+/// answer, while a person's message in the same words is. Perturbation: drop the
+/// query's `EXISTS`.
+#[test]
+fn a_search_never_finds_the_unload_turn() {
+    let mut store = talked();
+    let s = &mut store;
+    let request = "The agent is unloading now. Summarize the work so far.";
+    let summary = "Rex eats at seven. The work is done.";
+    message(s, "s-2", THIRD, ("t-2", 3), USER, &[request]);
+    message(s, "s-2", THIRD, ("t-2", 4), ASSISTANT, &[summary]);
+    let words = ["summarize", "work"];
+    assert!(search(&store, &words, "", "~").is_empty());
+    said(&mut store, "s-2", THIRD, ("t-3", 5), USER, &[request]);
+    assert_eq!(
+        texts(&search(&store, &words, "", "~")),
+        [format!("user: {request}")],
+        "the turn is known by its record and not by its words"
+    );
 }
 
 /// **`since` and `until` bound the run by its load's day**, the first

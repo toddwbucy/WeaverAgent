@@ -1131,7 +1131,8 @@ fn the_remember_loop_bounds_a_search_by_its_when() {
 /// room not held at zero; `and room` dropped; `RECALL_TURNS` 40 to 8; the run test dropped;
 /// the `MARK` test dropped; `break` to `continue`; `if not lines` dropped; `// 4 * 3` to
 /// `* 3 // 4`; `"ignore"` to `"replace"`; the lines left newest first; `except` narrowed
-/// to `RecursionError`. Each fails here.
+/// to `RecursionError`; the unknown size's `LAST` to `CLEARED`, its `""` to `LOST`, or its
+/// empty block sent. Each fails here.
 #[test]
 fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
     let system = |user: Value| json!([["system", [""]], ["user", user]]);
@@ -1194,6 +1195,25 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
                 if seated { user(delta) } else { system(delta) },
             )
         };
+    // The same block where nothing was cleared: it does not say that anything was.
+    let uncleared =
+        |block: &str| block.replace("The working context was cleared to make room. ", "");
+    // A later turn of an unknown size with nothing to read back: no block at all.
+    let silent = |name: &str, seated: bool, recall: Value| {
+        let delta = json!(["hello"]);
+        decodes(
+            name,
+            json!({"text": "hello", "seated": seated, "first_turn": false,
+                   "fullness": null, "recall": recall}),
+            vec![
+                json!("seated"),
+                json!("first_turn"),
+                json!("fullness"),
+                json!({"recall": 40}),
+            ],
+            if seated { user(delta) } else { system(delta) },
+        )
+    };
     let event = |kind: &str, run: &str, content: &str| {
         json!({"kind": kind, "run": run, "turn": "t-1", "sequence": "1",
                "pairs": [["content", content]]})
@@ -1349,7 +1369,7 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
             json!(null),
             0,
             conversation.clone(),
-            &read_back,
+            &uncleared(&read_back),
         ),
         empty(
             "no decode answered yet, a message past the bound",
@@ -1357,7 +1377,19 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
             json!(null),
             600,
             json!([asked(&[&"d".repeat(20000)])]),
-            &cleared(&format!("user: {}", "d".repeat(1500 - 6))),
+            &uncleared(&cleared(&format!("user: {}", "d".repeat(1500 - 6)))),
+        ),
+        silent("no decode answered yet, and nothing said", false, json!([])),
+        silent(
+            "no decode answered yet, a search that found nothing before it",
+            true,
+            json!([{"kind": "turn.closed", "run": "now", "turn": "t-1", "sequence": "3",
+                    "pairs": []}]),
+        ),
+        silent(
+            "no decode answered yet, the record unreachable",
+            true,
+            json!(null),
         ),
         // Nine bytes need four tokens.
         kept("exactly three quarters", "abcdefghi", json!([746, 1000])),
