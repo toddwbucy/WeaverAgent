@@ -51,10 +51,10 @@ class Door:
     def __init__(self, path, most=None, says=b"", late=0):
         self.got, self.most, self.says = b"", most, says
         self.path = path
+        self.stood = threading.Event()
         self.late = threading.Timer(late, self.stand)
         self.late.start()
         self.thread = threading.Thread(target=self.serve, daemon=True)
-        self.stood = threading.Event()
         self.thread.start()
 
     def stand(self):
@@ -88,10 +88,10 @@ def stubbed(scratch):
         check(name, done.returncode == status and needle in said, "%d %s" % (done.returncode, said))
         return door
 
-    door = carried("a whole preload crosses, byte for byte", GOOD, 0, '"carried": 2')
+    door = carried("a whole preload crosses, byte for byte", GOOD, 0, '"read_by_the_member": 2')
     door.thread.join(5)
     check("the door read the stream", door.got == GOOD)
-    carried("a door that stands late is waited for", GOOD, 0, '"carried": 2', late=0.5)
+    carried("a door that stands late is waited for", GOOD, 0, '"read_by_the_member": 2', late=0.5)
     carried("a door that closes at once is not a carry", GOOD, 1, "closed before the end", most=0)
     carried("nor one that closes part way", OPENER + line(event(1, "x" * 4_000_000)) + SEAL, 1,
             "closed before the end", most=1000)
@@ -108,6 +108,10 @@ def stubbed(scratch):
             ("a stream with no opener", line(event(1)) + line(event(2)) + SEAL),
             ("an opener with no session", line({"session": "", "election": ELECTION})
              + line(event(1)) + SEAL),
+            ("an election the member cannot read", line({"session": "replay-1", "election": {}})
+             + line(event(1)) + SEAL),
+            ("an event of another session", OPENER + line(event(1, session="other")) + SEAL),
+            ("a line that is no event", OPENER + line({"kind": "message.user"}) + SEAL),
             ("a seal before the end", OPENER + SEAL + line(event(1)) + SEAL),
             ("a line that is not JSON", OPENER + b"{nope\n" + SEAL),
             ("a preload of nothing", OPENER + SEAL)):

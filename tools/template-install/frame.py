@@ -8,6 +8,7 @@ output and what it holds to standard error. See README.md beside this file. Exit
 0 the frame is written; 2 a usage error, or a folder that is not the template it says.
 """
 import argparse
+import datetime
 import hashlib
 import json
 import os
@@ -78,11 +79,12 @@ def main():
             raise Stop("--approved-by is empty")
         if not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ", named.approved_at, re.ASCII):
             raise Stop("--approved-at is a time in UTC to the second")
+        datetime.datetime.strptime(named.approved_at, "%Y-%m-%dT%H:%M:%SZ")
         if named.caller_uid < 0:
             raise Stop("--caller-uid is a uid")
         template, digest, files = opened(named.template)
         held = state(template, files, named.caller_uid, named.approved_by, named.approved_at)
-    except (Stop, OSError, KeyError, TypeError, UnicodeDecodeError, tomllib.TOMLDecodeError) as e:
+    except (Stop, OSError, KeyError, TypeError, ValueError) as e:
         print("frame.py: %s: %s" % (type(e).__name__, e), file=sys.stderr)
         return 2
     body = json.dumps(held, ensure_ascii=False, separators=(",", ":")).encode()

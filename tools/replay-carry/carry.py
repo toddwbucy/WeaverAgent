@@ -23,6 +23,23 @@ class Stop(Exception):
         self.status = status
 
 
+def elects(election):
+    """Whether the member can read this election: `all_kinds`, and `keys` of a kind and its
+    paths."""
+    return (isinstance(election, dict) and isinstance(election.get("all_kinds"), bool)
+            and isinstance(election.get("keys"), list)
+            and all(isinstance(key, dict) and isinstance(key.get("kind"), str)
+                    and isinstance(key.get("paths"), list) for key in election["keys"]))
+
+
+def distillate(frame, session):
+    """Whether a line has the form the member lands, and is of the opener's session."""
+    envelope = frame.get("envelope")
+    return (isinstance(envelope, dict) and envelope.get("session") == session
+            and all(isinstance(envelope.get(k), str) for k in ("run", "sequence", "kind"))
+            and isinstance(frame.get("pairs"), dict))
+
+
 def judged(stream):
     """The session and the count of distillates of one whole preload: an opener, the
     distillates and the seal (weaver-analysis-state-contract section 2). The member drops
@@ -40,7 +57,7 @@ def judged(stream):
         frames.append(frame)
     opener = frames[0]
     session = opener.get("session")
-    if not isinstance(session, str) or not session or not isinstance(opener.get("election"), dict):
+    if not isinstance(session, str) or not session or not elects(opener.get("election")):
         raise Stop("the first line is no opener with a session and an election", 2)
     if frames[-1] != {}:
         raise Stop("the last line is not the seal, so the preload died", 2)
@@ -48,6 +65,9 @@ def judged(stream):
         raise Stop("a seal stands before the end", 2)
     if len(frames) < 3:
         raise Stop("the preload holds no event", 2)
+    for number, frame in enumerate(frames[1:-1], 2):
+        if not distillate(frame, session):
+            raise Stop("line %d is no event of the session %r" % (number, session), 2)
     return session, len(frames) - 2
 
 
@@ -100,7 +120,7 @@ def main():
     except (Stop, OSError) as e:
         print("carry.py: %s" % e, file=sys.stderr)
         return getattr(e, "status", 1)
-    print(json.dumps({"carried": count, "session": session, "bytes": len(stream)}))
+    print(json.dumps({"read_by_the_member": count, "session": session, "bytes": len(stream)}))
     return 0
 
 

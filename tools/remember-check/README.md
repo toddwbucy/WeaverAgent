@@ -51,7 +51,8 @@ search crosses it: with the agent unloaded, change `session` in the declaration,
 run `remember` once more to a new file. Judge that file beside the same `plain.jsonl`.
 **Do not install the prompt again for it**: an install replaces all of state, so the search
 would have nothing to find. The prompt is held by session name, so this load would seat
-none. This step has not been run live.
+none, and a reply that differs may differ for that. The search's own answer does not
+depend on it. This step has not been run live.
 
 ## What the judge says
 

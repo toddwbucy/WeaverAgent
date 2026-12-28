@@ -1842,12 +1842,12 @@ fn through_does_not_move_past_a_line_not_landed() {
 }
 
 /// **Many whole frames waiting are never one frame past the bound.** A peer
-/// that writes faster than the member lands gives one wakeup more than the
-/// bound holds: the reader stops there, the caller takes the frames, and none
-/// is lost. One frame past the bound still ends the channel. Perturbation:
-/// answer `false` at the bound whatever the buffer holds.
+/// that writes faster than the member lands has twice the bound waiting: the
+/// frames are taken read by read, and none is lost. A frame at the bound is
+/// taken, and one byte more ends the channel. Perturbation: read on past the
+/// end of a frame, and the burst ends the channel.
 #[test]
-fn frames_waiting_past_the_bound_are_taken_and_one_frame_past_it_ends_the_channel() {
+fn a_burst_of_whole_frames_is_taken_and_one_frame_past_the_bound_ends_the_channel() {
     use std::io::Write as _;
 
     let bound = LineReader::FRAME_BOUND;
@@ -1856,30 +1856,21 @@ fn frames_waiting_past_the_bound_are_taken_and_one_frame_past_it_ends_the_channe
         ours.set_nonblocking(true).unwrap();
         let writer =
             std::thread::spawn(move || (0..count).try_for_each(|_| peer.write_all(&frame)).is_ok());
-        // The buffer stands just under the bound, so the next read passes it
-        // however the two threads are timed.
-        let held = vec![b'x'; bound - 1];
-        let mut buffer = if count > 1 {
-            [&held[..], b"\n"].concat()
-        } else {
-            Vec::new()
-        };
-        let mut taken = 0;
-        loop {
-            let live = fill_buffer(&mut ours, &mut buffer);
+        let (mut buffer, mut taken, mut most) = (Vec::new(), 0, 0);
+        while fill_buffer(&mut ours, &mut buffer) {
+            most = most.max(buffer.len());
             while take_frame(&mut buffer).is_some() {
                 taken += 1;
-            }
-            if !live {
-                break;
             }
             std::thread::yield_now();
         }
         drop(ours);
-        (taken, writer.join().unwrap())
+        (taken, writer.join().unwrap(), most)
     };
-    let frame = [&[b'y'; 99_999][..], b"\n"].concat();
-    assert_eq!(run(frame, 100), (101, true), "every frame is taken");
-    let over = [&vec![b'z'; bound + 1_000_000][..], b"\n"].concat();
-    assert_eq!(run(over, 1), (0, false), "one frame past the bound");
+    let frame = |length: usize| [&vec![b'y'; length][..], b"\n"].concat();
+    let (taken, written, most) = run(frame(99_999), 2 * bound / 100_000);
+    assert_eq!((taken, written), (2 * bound / 100_000, true));
+    assert!(most <= 100_000 + 65_536, "the buffer held {most} bytes");
+    assert_eq!(run(frame(bound), 1).0, 1, "a frame at the bound");
+    assert_eq!(run(frame(bound + 1), 1).0, 0, "one byte past it");
 }

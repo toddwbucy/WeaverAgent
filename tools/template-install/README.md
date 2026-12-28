@@ -7,7 +7,7 @@ the template's loop, the template's queries as rows, and the other tables empty.
 
     python3 -I -B tools/template-install/frame.py templates/chat/1 \
         --caller-uid "$(id -u weaver-gatecon)" --approved-by WHO --approved-at WHEN > state.frame
-    sudo "$ADMIN" install-state AGENT < state.frame
+    sudo /opt/weaver/bin/weaver-admin install-state AGENT < state.frame
 
 - **`WHO` has no default.** It is the person who approved the queries and the route, and
   `WHEN` is when they did, in UTC to the second. Both go into the agent's rows.
