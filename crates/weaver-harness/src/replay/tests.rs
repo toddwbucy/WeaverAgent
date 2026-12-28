@@ -1151,8 +1151,8 @@ const CHAT_PROMPT: &str = "You are Karl.";
 fn a_chat_with_the_prompt_its_recall_names_certifies() {
     let chat = [seated_recall(&[CHAT_PROMPT]), generation("t-1", 4, 6)];
     let prompt = prompt_event("r-0", 2, CHAT_PROMPT);
-    let first = [&[prompt.clone()], &chat[..]].concat();
-    let last = [&chat[..], &[prompt.clone()]].concat();
+    let first = [std::slice::from_ref(&prompt), &chat[..]].concat();
+    let last = [&chat[..], std::slice::from_ref(&prompt)].concat();
     let reseeded = [
         &[prompt_event("r-a", 2, "An older one."), prompt],
         &chat[..],
