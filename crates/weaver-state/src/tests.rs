@@ -1840,3 +1840,46 @@ fn through_does_not_move_past_a_line_not_landed() {
         );
     }
 }
+
+/// **Many whole frames waiting are never one frame past the bound.** A peer
+/// that writes faster than the member lands gives one wakeup more than the
+/// bound holds: the reader stops there, the caller takes the frames, and none
+/// is lost. One frame past the bound still ends the channel. Perturbation:
+/// answer `false` at the bound whatever the buffer holds.
+#[test]
+fn frames_waiting_past_the_bound_are_taken_and_one_frame_past_it_ends_the_channel() {
+    use std::io::Write as _;
+
+    let bound = LineReader::FRAME_BOUND;
+    let run = |frame: Vec<u8>, count: usize| {
+        let (mut peer, mut ours) = std::os::unix::net::UnixStream::pair().unwrap();
+        ours.set_nonblocking(true).unwrap();
+        let writer =
+            std::thread::spawn(move || (0..count).try_for_each(|_| peer.write_all(&frame)).is_ok());
+        // The buffer stands just under the bound, so the next read passes it
+        // however the two threads are timed.
+        let held = vec![b'x'; bound - 1];
+        let mut buffer = if count > 1 {
+            [&held[..], b"\n"].concat()
+        } else {
+            Vec::new()
+        };
+        let mut taken = 0;
+        loop {
+            let live = fill_buffer(&mut ours, &mut buffer);
+            while take_frame(&mut buffer).is_some() {
+                taken += 1;
+            }
+            if !live {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        drop(ours);
+        (taken, writer.join().unwrap())
+    };
+    let frame = [&[b'y'; 99_999][..], b"\n"].concat();
+    assert_eq!(run(frame, 100), (101, true), "every frame is taken");
+    let over = [&vec![b'z'; bound + 1_000_000][..], b"\n"].concat();
+    assert_eq!(run(over, 1), (0, false), "one frame past the bound");
+}

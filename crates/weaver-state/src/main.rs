@@ -1137,8 +1137,11 @@ fn take_frame(buffer: &mut Vec<u8>) -> Option<String> {
 fn fill_buffer(stream: &mut std::os::unix::net::UnixStream, buffer: &mut Vec<u8>) -> bool {
     use std::io::Read;
     loop {
+        // **The bound is one frame's, not the wakeup's.** Whole frames past it
+        // are a peer that writes faster than this process lands: the caller
+        // takes them, and the next wakeup reads on.
         if buffer.len() > LineReader::FRAME_BOUND {
-            return false;
+            return buffer.contains(&b'\n');
         }
         let mut chunk = [0u8; 65536];
         match stream.read(&mut chunk) {
