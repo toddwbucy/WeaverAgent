@@ -12,7 +12,7 @@
 //! Every break of the contract's section 4 is one it observes on its own end,
 //! named in one line on the writer it is given (the worker's standard error
 //! when deployed) and in the `loop_broken` fault before the turn's close, and
-//! answered `Err(TurnError::ChannelLost)`.
+//! answered `Err(TurnError::LoopBroken)`, or as the pass's halt is.
 //!
 //! The relay's states are the contract's section 3.1. `Unannounced` lasts only
 //! while [`LoopRelay::make`] reads the `hello`. `Open(N, a, d)` and

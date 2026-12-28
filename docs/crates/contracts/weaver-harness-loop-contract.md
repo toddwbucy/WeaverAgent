@@ -729,7 +729,7 @@ counts the asks of the open pass, and the 65th is a break.
 | `Idle` | between passes, no turn open |
 | `Open(N, a, d)` | pass N is open, its turn's bracket open, it has asked `a` times and decoded `d` times, and nothing has halted it |
 | `Halted(N, a, d, r)` | pass N is open and halted for the reason `r` of 2.2: no generation runs in it again, and its close is `r`'s |
-| `Broken` | the seam broke, terminal for the load |
+| `Broken` | the seam broke, terminal for this copy of the loop: the harness kills and reaps it and starts a fresh copy, whose relay begins `Unannounced` (invariant 10) |
 
 **The `hello` is read when the relay is made, before any pass.** Making the relay reads
 the `hello` under its own bound of section 5, and gives either a relay that is `Idle` or
@@ -749,7 +749,7 @@ names both.
 | `Unannounced` | a `hello` with the version and the digest it was given | loop | `Idle` | the making succeeds |
 | `Unannounced` | any other frame, end of file, a failed read, or no frame within the bound | loop | none | the making fails, naming the reason |
 | `Idle` | the harness calls the entry, and a look at the socket without waiting finds nothing | harness | `Open(N+1, 0, 0)` | opens the turn, sends `pass` |
-| `Idle` | the harness calls the entry, and the look finds a frame or end of file | loop | `Broken` | opens no turn, answers `Err(ChannelLost)` |
+| `Idle` | the harness calls the entry, and the look finds a frame or end of file | loop | `Broken` | opens no turn; the harness authors a turnless `loop_broken`, and a fresh copy takes the pass (invariant 10) |
 | `Open` or `Halted` | an `ask` of rows 1 to 3, 5, 6, 8 or 9 for pass N, a tag unused in it, `a` < 64 | loop | the same state, `a+1` | calls the row's `Ports` method, authors `loop.ask`, sends `return` |
 | `Open(N, a, d)` | an `ask` of row 4 (`flush`), as above | loop | `Open(N, a+1, d)` | calls `flush(keep)`, authors `loop.ask`, sends `return` |
 | `Halted(N, a, d, r)` | an `ask` of row 4, as above | loop | `Halted(N, a+1, d, r)` | asks the seat nothing, authors `loop.ask` with `null`, sends `return` `null` |
@@ -758,16 +758,16 @@ names both.
 | `Open(N, a, d)` | an `ask` of row 7 (`decode`), as above, and the seat completes it | loop | `Open(N, a+1, d+1)` | calls `decode`, authors `loop.ask`, sends the generation |
 | `Open(N, a, d)` | an `ask` of row 7, as above, and the seat does not complete it | loop, harness or an organ | `Halted(N, a+1, d+1, r)` | authors `loop.ask`, sends the halt |
 | `Halted(N, a, d, r)` | an `ask` of row 7, as above | loop | `Halted(N, a+1, d+1, r)` | runs no generation, authors `loop.ask`, sends the halt `r` |
-| `Open(N, a, d)` | the operator's stop directive, or a forced unload, heard while the relay waits on the loop | harness | `Halted(N, a, d, r)`, `r` the directive or the unload | nothing to the loop; the next decode returns the halt |
+| `Open(N, a, d)` | the operator's stop directive, or a forced unload, heard while the relay waits on the loop | harness | `Halted(N, a, d, r)`, `r` the directive or the unload | nothing to the loop; the next decode returns the halt, and after the operator's stop the loop has 250 ms left at most (section 5) |
 | `Open(N, a, d)` | an `end` for pass N with a reply of 2.2's form, `a` < 64 | loop | `Idle` | closes the turn `Clean` with the reply; the dialer receives the reply, or `ended` where it is `null` |
 | `Halted(N, a, d, r)` | an `end` for pass N, as above | loop | `Idle` | closes the turn with `r`'s close; the reply is not delivered |
 | `Open(N, a, d)` | a `refuse` for pass N | loop | `Idle` | closes the turn `Stopped { reason: loop }`; the dialer receives the stopped close |
 | `Halted(N, a, d, r)` | a `refuse` for pass N | loop | `Idle` | closes the turn with `r`'s close |
-| `Open` or `Halted` | any frame section 4 names a break | loop | `Broken` | authors the break's `fault`, closes the turn (below), answers `Err(ChannelLost)` |
-| `Open` or `Halted` | the pass's bound expires, in a read or in a send | loop | `Broken` | as a break |
+| `Open` or `Halted` | any frame section 4 names a break | loop | `Broken` | authors the break's `fault`, closes the turn (below), answers `Err(LoopBroken)`, or as `r` does where the pass had halted (invariant 11) |
+| `Open` or `Halted` | the pass's bound expires, in a read or in a send, or what a stop left of it does | loop | `Broken` | as a break |
 | `Open` or `Halted` | the `loop.ask` of an answered ask, or the `state.write` of a `write`, cannot be authored | harness | `Broken` | sends the loop nothing more, closes the turn with the pass's halt (authoring nothing over a latched record), answers `Err(ChannelLost)`; no `fault`, the loop having broken nothing |
 | `Open` or `Halted` | end of file, a failed read, or a failed or unfinished send | loop | `Broken` | as a break |
-| `Broken` | the harness calls the entry | harness | `Broken` | opens no turn, sends nothing, answers `Err(ChannelLost)` at once |
+| `Broken` | the harness calls the entry | harness | `Broken` | opens no turn, sends nothing, answers `Err(LoopBroken)` naming no turn, at once |
 
 **A broken pass's close.** The harness authors a `fault` event of the case
 `loop_broken`, carrying the reason line of section 4, then closes the turn `Stopped {
@@ -821,13 +821,25 @@ write's `state.write` cannot be authored, and the pass breaks by the row above.
 9. Every event in the record is the harness's. Each answered ask authors exactly one
    `loop.ask` beside what its `Ports` call authors, a `write` its one `state.write`
    before it, and the close records `end` and `refuse`.
-10. `Broken` is terminal for the load. Nothing respawns the loop, and the agent has no
-    supervisor.
+10. **The harness replaces a broken loop**, on the operator's approval of 2026-12-28. It
+    kills and reaps the copy that broke before the dialer is answered, and after the
+    answer it starts a fresh copy by the enter's steps (`weaver-harness-Spec` section
+    2.5): the same launcher, the same path and the same digest expected. A message that
+    finds no loop standing starts one before its pass. So a copy starts only for a
+    message that came, at most one before its pass and one after it, and never by
+    itself. Under a held leave none starts, since the wind-down runs without the loop. A
+    copy that does not start is a turnless `fault` of the case `loop_not_started`, the
+    agent stays loaded, and a message whose own start fails is answered `refused`. **A
+    loop file changed since the enter is such a copy**: its digest refuses it, and the
+    agent stands without a loop until the first text is back or it is loaded again.
 11. **The entry's result keeps service except where the seam is lost.** A pass closed
     `Clean`, or stopped by the loop, the directive or the unload, answers the turn's
     outcome. A pass halted `"refused"`, `"faulted"` or `"unlicensed"` answers that error
     as the seat raised it, and each keeps service as a refused, faulted or unlicensed
-    turn does. A pass halted `"lost"`, and every break, answers `Err(ChannelLost)`.
+    turn does. A break in a pass that had halted answers as its halt does, and a break
+    in an open one answers `Err(LoopBroken)` naming the turn, which keeps service too. A
+    pass halted `"lost"`, and one whose event the record did not take, answer
+    `Err(ChannelLost)`.
 
 ## 4. Failure
 
@@ -837,12 +849,14 @@ closes `Stopped { reason: loop }`, the dialer receives the stopped close naming 
 relay is `Idle`, and the next turn opens the next pass, on the operator's answer of
 2026-12-02 to the survey's first choice.
 
-**A loop that breaks this contract, dies, or stays silent past the bound is
-`Err(TurnError::ChannelLost)` from the entry, its turn closed as section 3.2 says.** The
-harness then does what it does with that error (`lifecycle.rs`): where no organ hung up,
-service ends and the worker exits (`bin/worker/main.rs`). Where an organ died in the
-turn, the lifecycle table meets the death. There is no new state and no new row in the
-lifecycle table (the Planner's ruling of 2026-11-25, point 1).
+**A loop that breaks this contract, dies, or stays silent past the bound keeps service
+too**, on the operator's approval of 2026-12-28. Its turn closes as section 3.2 says, the
+dialer receives the stopped close naming the operator's stop where one halted the pass
+and the failed loop where none did (`weaver-gate-world-contract` section 3), and the
+harness replaces the loop (invariant 10). Its own memory is lost with it, which no loop
+may keep between passes. What it wrote stays in state, and what its decodes left stays in
+the context. **What still ends service** is a record that takes no more and a channel lost
+where no organ hung up.
 
 The breaks the relay observes, each named in one line on the worker's standard error as
 the relay meets it, and the same line in the `loop_broken` fault's reason:
@@ -866,7 +880,7 @@ the relay meets it, and the same line in the `loop_broken` fault's reason:
   reply outside its form or naming no generation of the pass, a key or a
   written value outside its form, the value's spelling past 61,440 bytes included, or a
   query's `name` or `params` outside the shape the relay judges (section 2.2).
-- The pass's bound expiring in a read or a send.
+- The pass's bound expiring in a read or a send, or what the operator's stop left of it.
 - End of file, a failed read, or a send that fails or does not finish.
 
 ## 5. The bounds
@@ -887,11 +901,15 @@ comes, meets the bound like silence does.
 
 **A stop or an unload never waits on the loop to be heard.** While the relay waits on
 the loop it also waits on the verb connection, as a decode's streaming wait does, so a
-stop directive or a forced unload halts the pass when it arrives. The loop then has what
-remains of its 10 seconds to end the pass, and its close is the halt's. 10 seconds is
+stop directive or a forced unload halts the pass when it arrives. After an unload the
+loop has what remains of its 10 seconds to end the pass. **After the operator's stop it
+has 250 ms of its own time at most**, `LOOP_STOP_BOUND_MS`, on the operator's approval of
+2026-12-28, whether the stop was heard in a wait or inside a decode: a healthy loop ends
+its pass or records why inside it, and past it the pass breaks, so a stop ends a loop that
+does not answer. Either way the close is the halt's. 10 seconds is
 the Planner's ruling of 2026-11-25, to be measured against the slowest node a January
-loop holds. The constants are `LOOP_PASS_BOUND_MS`, 10,000, and `LOOP_PASS_ASKS`, 64,
-beside `LOWER_BOUND_MS` in `weaver-types` `wire.rs`.
+loop holds. The constants are `LOOP_PASS_BOUND_MS`, 10,000, `LOOP_STOP_BOUND_MS`, 250,
+and `LOOP_PASS_ASKS`, 64, beside `LOWER_BOUND_MS` in `weaver-types` `wire.rs`.
 
 ## 6. Identity
 
@@ -1343,7 +1361,7 @@ Version 2 lands with these, in the same act:
 - `weaver-agent-PRD` sections 5.5 and 9: the loop is the laid wire file, with no
   compiled loop, and its install is no longer parked. Section 6.1: no work prompt
   enters through admin, and the system prompt enters through admin's `install-state`.
-- `weaver-types-Spec` section 4: `FaultCase::LoopBroken`.
+- `weaver-types-Spec` section 4: `FaultCase::LoopBroken` and `FaultCase::LoopNotStarted`.
 - `weaver-spu-Spec` section 6 and the adapter amendment (ADP-7): the declared set and
   the switch per generation, and `model.request` naming the adapter each generation ran
   under. These land with the SPU's own acts, after this one, and until they do only

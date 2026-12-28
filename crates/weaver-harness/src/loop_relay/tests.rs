@@ -498,7 +498,7 @@ impl Seat for Stand {
     /// 11). The engine's own tests hold the closes themselves.
     fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError> {
         self.calls.push(Call::Close(end.clone()));
-        let answered = match (self.halt, &end) {
+        match (self.halt, &end) {
             (Some(Halt::Directive), _) => Ok(outcome(Delivered::Nothing, "", true)),
             (Some(Halt::Unload), _) => Ok(outcome(Delivered::Unloaded, "", false)),
             (Some(Halt::Refused), _) => Err(TurnError::Refused {
@@ -517,8 +517,7 @@ impl Seat for Stand {
             (None, PassEnd::Refused) => Ok(outcome(Delivered::LoopRefused, "", false)),
             (None, PassEnd::Turn) => panic!("the relay never closes loop 0's turn"),
             (None, PassEnd::Broken(_)) => Err(TurnError::LoopBroken { turn: Some(key()) }),
-        };
-        answered
+        }
     }
     fn stopped(&self) -> bool {
         self.halt == Some(Halt::Directive)

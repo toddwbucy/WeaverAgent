@@ -718,12 +718,17 @@ on the operator's ruling of 2026-12-02). The relay alone sees a loop's frame bre
 grammar, its bound expire or its channel end, and the loop, being the party that
 broke, cannot report it. That is the fault `loop_broken`, carrying the break's reason
 line, authored directly before the turn's close, which is how a reader tells a broken
-pass from a refused one: both close `Stopped { reason: loop }`, a refusal keeping
-service and a break ending it. **A pass a directive or a fault had already halted keeps
+pass from a refused one: both close `Stopped { reason: loop }` and both keep service,
+the broken loop replaced by a fresh copy (the operator's approval of 2026-12-28). **A pass a directive or a fault had already halted keeps
 its halt's close** when it then breaks: the `loop_broken` fault stands before that close
 instead, as `weaver-types-Spec` section 4 and `weaver-harness-Spec` section 6.1 state.
 
-With these seven named the corpus-wide case set closes across all three
+**The eighth is a fresh copy of the loop that did not start**, on the same approval. The
+harness alone starts it, and the loop that is not there cannot say so. That is the
+fault `loop_not_started`, turnless, carrying the reason. The agent stays loaded, and the
+next message tries once more.
+
+With these eight named the corpus-wide case set closes across all three
 organs, and the payload's shape is the trace act's to elect against it.
 
 **The harness reads, the model does not.** The harness reads the trace continuously,
