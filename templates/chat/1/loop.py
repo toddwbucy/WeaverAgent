@@ -126,7 +126,8 @@ def search(board, rest):
         return None, "The search did not run (%s). This does not say that the record holds nothing." % reason
     if not found["rows"]:
         return None, "Nothing in the record%s matches: %s." % (span, ", ".join(words))
-    block = FOUND
+    # A query held as a row may carry the operator's own sentence for its rows.
+    block = MARK + "\n" + found["frame"] if "frame" in found else FOUND
     for run, _, said in found["rows"]:
         block = block + "\n\n" + run[:10] + "\n" + said
     return block + "\n\n", None

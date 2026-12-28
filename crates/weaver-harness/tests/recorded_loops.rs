@@ -754,7 +754,7 @@ const NO_DATE: &str =
 /// `> 1`; `words[:2]` to `words[:3]`; the retry dropped; `key=len` without
 /// `reverse=True`; `[:5]` to `[:6]`; `[:64]` to `[:65]`; `word not in words` dropped;
 /// the `'s` drop dropped; `len(word) > 1` to `> 0`; `ensure_ascii=False` dropped;
-/// `"most": 6` to 5. Each fails here.
+/// `"most": 6` to 5; the answer's `frame` unread; the mark left off it. Each fails here.
 #[test]
 fn the_remember_loop_searches_for_a_command_and_for_no_other_line() {
     let one = rows(json!([[
@@ -770,6 +770,10 @@ fn the_remember_loop_searches_for_a_command_and_for_no_other_line() {
         format!("{FOUND}\n\n2026-12-20\nuser: my dog eats at six\nassistant: Noted.\n\n");
     let block_two =
         format!("{FOUND}\n\n2026-12-20\nuser: the dog\n\n2026-11-02\nassistant: eat\n\n");
+    // A row's own sentence takes the place of the loop's, under the loop's mark.
+    let mut framed = one.clone();
+    framed["frame"] = json!("You remember this.");
+    let block_framed = block_one.replace(FOUND, "[From the record]\nYou remember this.");
     let first = |text: &str, answers: Value| json!({"text": text, "seated": true, "first_turn": true, "query": answers});
     let found =
         |name: &str, text: &str, words: &[&str], block: &str, line: &str, answers: Value| {
@@ -813,6 +817,14 @@ fn the_remember_loop_searches_for_a_command_and_for_no_other_line() {
             &block_one,
             "/remember when does my dog eat",
             json!([one]),
+        ),
+        found(
+            "the row holds a frame",
+            "/remember the dog",
+            &["dog"],
+            &block_framed,
+            "/remember the dog",
+            json!([framed]),
         ),
         found(
             "the command in odd case, led and ended by white space, with a full stop",

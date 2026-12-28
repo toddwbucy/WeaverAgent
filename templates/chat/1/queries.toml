@@ -11,6 +11,8 @@
 # adds, and a curly apostrophe counts as the straight one.
 # A turn whose message is the command is left out whole, its reply too: the reply was
 # made from the record, so it must never stand before what a person said.
+# `frame` is the sentence the loop puts before the rows, spoken to the model as the agent.
+# The loop puts its mark, `[From the record]`, on a line above it.
 [[query]]
 name = "search_said"
 purpose = "The exchanges of every conversation that hold the words: the most words first, then the newest."
@@ -45,6 +47,7 @@ found AS (
 SELECT run, hits, substr(text, 1, 2000) AS text
 FROM found WHERE hits > 0 AND :caller <> '' ORDER BY hits DESC, last DESC LIMIT :most"""
 translate_returns = false
+frame = "Here is what you remember of earlier conversations, each exchange under the date its conversation began. If this does not answer the question, say so."
 
 [[query]]
 name = "search_notes"

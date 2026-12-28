@@ -597,6 +597,11 @@ type = "boolean"
 required = true
 
 [[table.column]]
+name = "frame"
+type = "text"
+required = false
+
+[[table.column]]
 name = "approved_by"
 type = "text"
 required = true

@@ -22,7 +22,7 @@ const REMEMBER: &str =
 /// (`templates/README.md`), and never after.
 const HELD: &[(&str, &str)] = &[(
     "chat/1",
-    "c2ff064a39488e6dae2a07f388223a2ce8b8cb74ae580dda67988c7cb34b25ea",
+    "18441bf435fad58bda9ab38624f443999968de78fcfb5f1c5ee10990908fc211",
 )];
 
 fn sha(bytes: &[u8]) -> String {
@@ -336,6 +336,13 @@ fn the_chat_templates_rows_answer() {
         );
     }
     assert_eq!(search(&store, &["dog", "eat"], "", "~").len(), 2);
+
+    // The row's own sentence comes with its rows, and the loop reads it.
+    let asked = r#"{"words":"[\"dog\"]","since":"","until":"~","most":6,"caller":"operator"}"#;
+    let frame = ask(&store, "search_said", asked)["frame"].clone();
+    let frame = frame.as_str().expect("the row holds a frame");
+    assert!(frame.contains("you remember"), "{frame}");
+    assert!(source.contains(r#"found["frame"]"#));
 
     append(&mut store, "add_note", "notes", "note", "The dog is Rex.");
     let notes = r#"{"words":"[\"rex\"]","most":6,"caller":"agent"}"#;
