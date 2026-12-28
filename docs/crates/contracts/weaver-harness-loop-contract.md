@@ -1185,8 +1185,16 @@ context with a `resident_after` other than 0, and one that leaves a seated conte
 0, each refuses the pass. No install lays it. `crates/weaver-harness/tests/recorded_loops.rs` holds it
 to its cases, written in the test.
 
-**The library's fourth and fifth loops are the docs lookup loop, `docs-lookup.py`, and
-its control, `docs-lookup-control.py`**, the workflow document
+**The library speaks version 5.** The board, `loop-runner/weaver_board.py`, which every
+loop of the library imports, holds the version the runner's `hello` names, sends
+`scale` on `decode`, `flush` and `fullness`, and asks `query` through `board.query`
+(section 7). The frame fixture it shares with the relay,
+`crates/weaver-harness/tests/fixtures/loop-frames.json`, names version 5, carries
+`"scale": null` on each of those three asks and the `query` frames, valid and broken,
+and a `weaver-loop/4` `hello` is refused as any other version is (section 3.1).
+
+**The library also holds the docs lookup loop, `docs-lookup.py`, and its control,
+`docs-lookup-control.py`**, the workflow document
 `Loops/docs-lookup-loop.md`. Each pass asks the bare loop's decode, then the named query
 `last_tool_result`. Where it shows that the turn's newest program failed, the pass asks
 `find_docs` for the names in the error, flushes, and asks one more decode, of the request
@@ -1195,14 +1203,6 @@ the same file but its docstring and one constant, and leaves the documentation o
 that decode's message. Both need the two queries, which the example
 `Loops/docs-lookup-schema.toml` declares. No install lays them.
 `loop-runner/test_docs_lookup.py` holds them to their cases and to each other.
-
-**The library speaks version 5.** The board, `loop-runner/weaver_board.py`, which every
-loop of the library imports, holds the version the runner's `hello` names, sends
-`scale` on `decode`, `flush` and `fullness`, and asks `query` through `board.query`
-(section 7). The frame fixture it shares with the relay,
-`crates/weaver-harness/tests/fixtures/loop-frames.json`, names version 5, carries
-`"scale": null` on each of those three asks and the `query` frames, valid and broken,
-and a `weaver-loop/4` `hello` is refused as any other version is (section 3.1).
 
 **The fixed text, byte for byte.** Each block is one string, with no newline at its end
 unless one is written as `\n`.
