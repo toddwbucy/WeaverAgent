@@ -29,6 +29,7 @@ column = [
   { name = "place", type = "text", required = true },
   { name = "name", type = "text", required = true },
   { name = "amount", type = "integer", required = false },
+  { name = "value", type = "text", required = false },
   { name = "facts", type = "json", required = false },
   { name = "turn", type = "text", required = true },
   { name = "at", type = "text", required = true },
@@ -161,7 +162,8 @@ fn a_write_takes_what_its_action_needs() {
     refuses("add", "kept", r#""id", "body""#, "write.0.takes");
     refuses("add", "kept", "", "write.0.takes");
     refuses("add", "held", r#""place""#, "write.0.takes");
-    refuses("change", "held", r#""place", "amount""#, "write.0.takes");
+    let part = r#""place", "amount", "value""#;
+    refuses("change", "held", part, "write.0.takes");
     refuses("change", "held", r#""place", "name""#, "write.0.takes");
     refuses("remove", "held", r#""place""#, "write.0.takes");
     let whole = r#""place", "name", "amount""#;

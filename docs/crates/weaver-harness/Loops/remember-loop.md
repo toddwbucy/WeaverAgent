@@ -132,10 +132,12 @@ turns with the very same message are one row, the newest. So a question asked ag
 again leaves room for its answer. Another wording is another row. A message that holds
 none of the words, such as "Tell me more.", is found by its replies, and each stands.
 
-**4.03. Two empty tables.** `notes` is for what the agent chooses to keep, in its own
-words. `ste_pairs` is for a text beside its STE form. Their appends, `add_note` and
-`add_ste_pair`, are declared. No act fills either table yet. What a person tells the
-agent is never put in `notes`: it is in the messages, under the person's own turn.
+**4.03. Two empty tables.** `notes` is for what the agent keeps: its own notes, and
+those a person asks it to keep. `ste_pairs` is for a text beside its STE form. Their
+appends, `add_note` and `add_ste_pair`, are declared. No act fills either table yet.
+What was said is in the messages, and nothing changes it there. Each table states its
+`access` (`weaver-types-Spec` section 2.1): `notes` is `open`, `ste_pairs` is `adds`,
+and `entries` and `routes` are `read`.
 
 **4.04. One JSON text.** A pair holds `original`, `ste`, `passed` and `made_by` in one
 JSON text, because an append hands a row one received text (`weaver-types-Spec`

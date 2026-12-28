@@ -7,6 +7,7 @@ about = "The /remember loop: template 1 with its routes, two tables for later wo
 [[table]]
 name = "entries"
 about = "One value under each key."
+access = "read"
 key = "key"
 
 [[table.column]]
@@ -24,6 +25,7 @@ about = "The entry's value, in its compact spelling."
 [[table]]
 name = "routes"
 about = "Which laid loop serves each caller. The rules are read in position order, and the first match wins."
+access = "read"
 key = "position"
 
 [[table.column]]
@@ -132,11 +134,12 @@ parameters = [
   { name = "caller", type = "text" },
 ]
 
-# The agent's own notes. A row is added and never changed. What a person tells the agent
-# is never put here: that is in the messages, under the person's own turn.
+# The agent's notes: its own, and those a person asks it to keep. It may add, change and
+# remove them. What was said is in the messages, and nothing changes it there.
 [[table]]
 name = "notes"
-about = "What the agent chose to keep, in its own words. Empty until an act fills it."
+about = "What the agent keeps. Empty until an act fills it."
+access = "open"
 key = "id"
 
 [[table.column]]
@@ -203,6 +206,7 @@ parameters = [
 [[table]]
 name = "ste_pairs"
 about = "A text beside its STE form. Empty until an act fills it."
+access = "adds"
 key = "id"
 
 [[table.column]]

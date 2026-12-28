@@ -242,6 +242,7 @@ fn a_writes_proof_admits_its_one_action() {
         }
         for sql in [
             "DELETE FROM plain WHERE id = 1",
+            "DELETE FROM plain",
             "UPDATE secret_notes SET name = 'x' WHERE place = 'a' AND name = 'b'",
             "UPDATE secret_notes SET amount = (SELECT max(id) FROM secret) WHERE place = 'a'",
             "DELETE FROM secret_notes WHERE amount = 1",
