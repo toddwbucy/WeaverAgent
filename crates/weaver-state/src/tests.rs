@@ -5,6 +5,41 @@
 #[test]
 fn the_answer_bound_is_the_contracts_mebibyte() {
     assert_eq!(super::ANSWER_BOUND, 1024 * 1024);
+    // The replay answer's own, the harness's `REPLAY_ANSWER_BOUND_BYTES`.
+    assert_eq!(super::REPLAY_ANSWER_BOUND, 16 * 1024 * 1024);
+}
+
+/// **Each answer crosses to its own bound**, per
+/// `weaver-harness-state-contract` section 3: a replay answer at sixteen
+/// mebibytes crosses whole, one byte more crosses as its size and the bound,
+/// and every other answer past one mebibyte is silence, as is a fault, the
+/// replay's among them.
+///
+/// Perturbation: hold the replay to `ANSWER_BOUND` and the first fails; answer
+/// nothing past its bound and the second does; let the replay's arm take every
+/// ask and the recall crosses.
+#[test]
+fn a_replay_answer_past_its_bound_names_its_size() {
+    use super::{ANSWER_BOUND, REPLAY_ANSWER_BOUND, sendable};
+    use weaver_state::Ask;
+    let whole = "x".repeat(REPLAY_ANSWER_BOUND);
+    assert_eq!(
+        sendable(&Ask::Replay, Ok(whole.clone())).map(|frame| frame.len()),
+        Some(REPLAY_ANSWER_BOUND)
+    );
+    assert_eq!(
+        sendable(&Ask::Replay, Ok(whole + "x")).as_deref(),
+        Some(
+            "{\"answer\":{\"replay\":{\"past-bound\":{\"bytes\":16777217,\"bound\":16777216}}}}\n"
+        )
+    );
+    let recall = Ask::Recall { last_turns: None };
+    assert!(sendable(&recall, Ok("x".repeat(ANSWER_BOUND))).is_some());
+    for ask in [recall, Ask::Identity, Ask::Shape] {
+        assert_eq!(sendable(&ask, Ok("x".repeat(ANSWER_BOUND + 1))), None);
+    }
+    let fault = || weaver_state::CustodyFault::SavePoint("a fault".into());
+    assert_eq!(sendable(&Ask::Replay, Err(fault())), None);
 }
 
 /// A path under the temp directory, removed when the test ends, pass or

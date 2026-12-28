@@ -677,9 +677,9 @@ section 7 and does not exist until it merges there.
   unboundedly for an answer: an answer that has not arrived inside the
   harness's own bound is a missing answer, treated as the dead peer of
   section 5, and the turn proceeds without the fact.
-- **One answer frame is bounded at one mebibyte, 1048576 octets, at both
-  ends.** The custodian renders no answer frame past it and answers nothing
-  in its place, per section 4, and the harness reads none past it, retiring
+- **One answer frame, but the `replay` answer, is bounded at one mebibyte, 1048576
+  octets, at both ends.** The custodian renders no answer frame past it and answers
+  nothing in its place, per section 4, and the harness reads none past it, retiring
   the seam, so an answer that would pass it is the missing answer at both
   ends by the same number. Each end holds the number as its own constant
   (`weaver-state`'s `ANSWER_BOUND`, `weaver-harness`'s `ANSWER_BOUND_BYTES`),
@@ -700,6 +700,17 @@ section 7 and does not exist until it merges there.
 
 ## 4. What state owes
 
+- **The `replay` answer has a bound of its own, sixteen mebibytes, 16777216 octets**,
+  the planning seat's answer of 2026-12-28. It is a session's elected events whole, so it
+  grows with the conversation, and it is a diagnostic load's one read and never a
+  turn's. Each end holds the number (`weaver-state`'s `REPLAY_ANSWER_BOUND`,
+  `weaver-harness`'s `REPLAY_ANSWER_BOUND_BYTES`) under the same two watches. **Past it
+  the custodian answers the size and not silence**:
+  `{"answer":{"replay":{"past-bound":{"bytes":n,"bound":n}}}}`, `bytes` the octets of the
+  frame that did not fit, its line feed counted. The ask waits up to ten minutes for a
+  seal, so silence there reads as a driver that never sealed. It is an answer: the seam
+  stands, the replay reads no event, and the harness authors no `recall`. No part of the
+  events crosses.
 - **Custody whole.** What arrived is held, organized, and attributable by its
   envelope, and nothing that arrived is judged, ranked, or discarded by any
   policy of the custodian's own. Retention is total across runs and sessions in the

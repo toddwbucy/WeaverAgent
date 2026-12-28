@@ -24,6 +24,7 @@ pub use serving_store::{FileCommit, FileFault, ObservedFiling, ReadFault, Servin
 pub use filter::{
     FILTER_OUTCOME_BOUND, RULE_ROW_BOUND, RULE_TABLES_BOUND, RuleHolding, RuleLanding, RuleRefusal,
 };
+pub use store::render_replay_past_bound;
 pub use store::{
     AppendOutcome, Ask, CustodyFault, Distillate, Election, HeldWrite, ImageFacts, ORIGINS,
     ProvenAppend, ProvenCopy, ProvenQuery, ProvenRule, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND,

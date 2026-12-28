@@ -138,7 +138,7 @@ pub use seat::Seat;
 pub use spawn::fork_organ;
 pub use state::{
     AnswerOrigin, FILTER_OUTCOME_BOUND, FilteredAnswer, QueryAnswer, ReadAnswer, Recalled,
-    RunShape, SessionShape, StateSeam, filtered_ask,
+    ReplayAnswer, RunShape, SessionShape, StateSeam, filtered_ask,
 };
 pub use tools::ToolResult;
 pub use weaver_trace::LoopIdentity;

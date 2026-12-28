@@ -162,6 +162,7 @@ mod writer;
 pub mod serving;
 
 pub use canonical::{MonotonicNs, Sequence};
+pub use event::REPLY_TEXT_BOUND;
 pub use event::{
     ADMIN_ACT_BOUND, BehaviourSide, BoundHit, Branch, CLEARED_QUERIES, CLEARED_TABLES, Candidate,
     Cause, ClassifyAsk, ClassifyScored, ContextAdapter, ConversationSet, Elections, ElisionSpan,
