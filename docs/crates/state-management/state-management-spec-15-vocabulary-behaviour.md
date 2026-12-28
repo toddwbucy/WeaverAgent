@@ -489,12 +489,13 @@ uses the trace's spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE).
    tool's return or a named query's answer marked `external` where the operator elects
    it (below). A person's words reach the `gate_input` and `model_output` tables as the
    model's STE rendering of them, marked `model`, and the link lets a rule still see the
-   outside root. **A command is the exception: a loop may look it up in the person's own
-   words**, since the rendering may change or lose the word the command is about. What
-   its action receives is then a copy of those words and keeps their mark, `external` or
-   `operator` (rule 3), so nothing taken from a command reads as the model's. Which text
-   a lookup reads is the loop's (VB-LOOP). An action's answer is looked up at
-   `state_output` as it is
+   outside root. **A command, and nothing else, is the exception: a loop may look it up
+   in the person's own words, before any rendering**, on the operator's approval of
+   2026-12-28, which stands beside the ruling of 2026-12-16 below. The rendering may
+   change or lose the word the command is about. What its action receives is then a copy
+   of those words and keeps their mark, `external` or `operator` (rule 3), so nothing
+   taken from a command reads as the model's. Which text a lookup reads is the loop's
+   (VB-LOOP). An action's answer is looked up at `state_output` as it is
    (section 1), so it keeps its own mark there, and **an external tool's return drives
    no row without the translation**, on the operator's ruling of 2026-12-16 at about
    14:16 UTC. In his words of about 14:15 UTC, a tool's return from outside is not put
