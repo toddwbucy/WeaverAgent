@@ -11180,7 +11180,7 @@ esac
                 once.unlink(missing_ok=True)
                 rule, held = self.window_admin(
                     f"if [ \"$1\" = load ] && [ ! -e '{once}' ]; then : > '{once}'; "
-                    f"kill -{sig} -- -$(ps -o pgid= -p $$ | tr -d ' '); sleep 5; fi\n")
+                    f"kill -s {sig} -- -$(ps -o pgid= -p $$ | tr -d ' '); sleep 5; fi\n")
                 run = subprocess.run(["bash", str(self.repo / "deploy" / "update-stack.sh"), "--install"],
                                      env=self.env, text=True, capture_output=True, timeout=60,
                                      start_new_session=True)
@@ -11203,7 +11203,7 @@ esac
         rule, held = self.window_admin(
             f"if [ \"$1\" = validate ] && [ ! -e '{self.root / 'signalled'}' ]; then "
             f": > '{self.root / 'signalled'}'; "
-            "kill -TERM -- -$(ps -o pgid= -p $$ | tr -d ' '); sleep 5; fi\n")
+            "kill -s TERM -- -$(ps -o pgid= -p $$ | tr -d ' '); sleep 5; fi\n")
         prefix = self.root / "installed"
         installed = prefix / "bin"
         installed.mkdir(parents=True, exist_ok=True)
@@ -11247,7 +11247,7 @@ esac
         rule, held = self.window_admin(
             f"if [ \"$1\" = validate ] && [ ! -e '{self.root / 'signalled'}' ]; then "
             f": > '{self.root / 'signalled'}'; "
-            "kill -TERM -- -$(ps -o pgid= -p $$ | tr -d ' '); sleep 5; fi\n")
+            "kill -s TERM -- -$(ps -o pgid= -p $$ | tr -d ' '); sleep 5; fi\n")
         prefix = self.root / "installed"
         installed = prefix / "bin"
         installed.mkdir(parents=True, exist_ok=True)
@@ -20224,6 +20224,13 @@ class PurgeRecordTests(unittest.TestCase):
     and the member's groups holding the operator and the connector, so only
     the connector's group goes with its user."""
 
+    def next_second(self):
+        """Waits out this second. The purge knows an object by its inode, its
+        owner and its birth's second, and ext4 gives a new folder a removed
+        one's inode at once, so one remade in the same second is the same
+        object to it, as none is between two real runs."""
+        time.sleep(1.05 - time.time() % 1)
+
     def setUp(self):
         self.script = (DEPLOY / "decommission.sh").read_text()
         probe = subprocess.run(["unshare", "--map-root-user", "true"], capture_output=True)
@@ -20492,6 +20499,7 @@ class PurgeRecordTests(unittest.TestCase):
         box = self.box()
         self.assertEqual(self.run_purge(box, phases=1).returncode, 0)
         self.assertFalse((box / "etc/weaver").exists())
+        self.next_second()
         (box / "etc/weaver/stack").mkdir(parents=True)
         (box / "etc/weaver/stack/prefix").write_text("/opt/weaver\n")
         ran = self.run_purge(box)
@@ -20505,6 +20513,7 @@ class PurgeRecordTests(unittest.TestCase):
         self.assertEqual(self.run_purge(box, phases=0).returncode, 0)
         root = box / "etc/weaver/admin/a"
         shutil.rmtree(root)
+        self.next_second()
         root.mkdir()
         (root / "territory").write_text(f"{box}/var/lib/weaver-agent/weaver-a\n")
         ran = self.run_purge(box)

@@ -7,6 +7,9 @@
 #     toolkit stand here.
 #   - Every test marked `#[ignore]`: the instruments that ask for a model, a card,
 #     real root or a live system, as their own lines say.
+#   - Two tests of weaver-runner's start, while the image's kernel has a Landlock
+#     ABI below 9: the runner refuses such a kernel, and they test what comes after.
+#     The step prints the ABI it finds, and runs them from 9 on.
 name: ci
 
 on:
@@ -100,7 +103,20 @@ jobs:
         run: |
           WEAVER_VOCAB_QWEN2=$(ls ~/.cargo/git/checkouts/llama-cpp-rs-*/*/llama-cpp-sys-2/llama.cpp/models/ggml-vocab-qwen2.gguf | head -n 1)
           export WEAVER_VOCAB_QWEN2
-          cargo test --workspace --locked --no-fail-fast
+          # The machine leaves files of its own open in every step, and two tests
+          # list what a child is handed. 255 is this script.
+          for fd in $(ls /proc/$$/fd); do
+            if [ "$fd" -gt 2 ] && [ "$fd" -ne 255 ]; then eval "exec $fd>&-"; fi
+          done
+          abi=$(python3 -c 'import ctypes; print(ctypes.CDLL(None).syscall(444, None, 0, 1))')
+          echo "Landlock ABI $abi"
+          skip=()
+          if [ "$abi" -lt 9 ]; then
+            skip=(--skip the_first_steps_refuse_with_their_words
+                  --skip a_refusal_writes_its_word_and_its_line_and_exits_two)
+            echo "left out below ABI 9: ${skip[*]}"
+          fi
+          cargo test --workspace --locked --no-fail-fast -- "${skip[@]}"
       # Last: it builds a state member without its engine over the other one.
       - name: the state member without an engine
         if: ${{ !cancelled() }}
@@ -138,8 +154,12 @@ jobs:
                   else:
                       yield test.id().split(".", 1)[1]
           every = list(ids(unittest.defaultTestLoader.loadTestsFromModule(module)))
-          print("\n".join(every[int(os.environ["PART"]) - 1 :: 4]))
+          mine = every[int(os.environ["PART"]) - 1 :: 4]
+          print("\n".join(" ".join(mine[i::16]) for i in range(16)))
           P
           test -s /var/tmp/part
-          echo "part $PART of 4: $(wc -l < /var/tmp/part) tests"
-          xargs -x -n 2000 python3 deploy/test_plans.py -v < /var/tmp/part
+          echo "part $PART of 4: $(wc -w < /var/tmp/part) tests, in 16 runs, 4 at a time"
+          # Under xargs, since a job of `&` ignores the interrupt that some tests send.
+          xargs -d '\n' -P 4 -I{} bash -c \
+            'out=$(python3 deploy/test_plans.py -v {} 2>&1); rc=$?; echo "$out"; exit $rc' \
+            < /var/tmp/part
