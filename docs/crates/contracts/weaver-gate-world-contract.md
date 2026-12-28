@@ -189,8 +189,9 @@ operator's ruling of 2026-12-02, `weaver-harness-loop-contract` section 0):
   operator's stop, the agent's unload, a refusal or a fault of the interior's, a hold
   that ended without a person's release, or the agent's loop refusing the turn or
   breaking in it, the reason naming which. A loop that broke answers `the agent's loop
-  failed`, or the operator's stop where one had halted the turn, and the agent serves the
-  next request (`weaver-harness-loop-contract` section 3.3, invariant 10).
+  failed`, or the reason of what had halted the turn before it broke, such as the
+  operator's stop or a refusal, and the agent serves the next request
+  (`weaver-harness-loop-contract` section 3.3, invariant 10).
 - `refused`, carrying `reason`: the request was refused and its work never ran, by
   section 2's rules or the agent's state. An agent whose loop broke and whose fresh copy
   did not start answers `the agent's loop did not start`, naming no turn, and tries once

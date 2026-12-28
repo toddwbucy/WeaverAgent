@@ -729,7 +729,7 @@ counts the asks of the open pass, and the 65th is a break.
 | `Idle` | between passes, no turn open |
 | `Open(N, a, d)` | pass N is open, its turn's bracket open, it has asked `a` times and decoded `d` times, and nothing has halted it |
 | `Halted(N, a, d, r)` | pass N is open and halted for the reason `r` of 2.2: no generation runs in it again, and its close is `r`'s |
-| `Broken` | the seam broke, terminal for this copy of the loop: the harness kills and reaps it and starts a fresh copy, whose relay begins `Unannounced` (invariant 10) |
+| `Broken` | the seam broke, terminal for this copy of the loop: the harness kills and reaps it and, but under a held leave, starts a fresh copy, whose relay begins `Unannounced` (invariant 10) |
 
 **The `hello` is read when the relay is made, before any pass.** Making the relay reads
 the `hello` under its own bound of section 5, and gives either a relay that is `Idle` or
@@ -750,7 +750,7 @@ names both.
 | `Unannounced` | any other frame, end of file, a failed read, or no frame within the bound | loop | none | the making fails, naming the reason |
 | `Idle` | the harness calls the entry, and a look at the socket without waiting finds nothing | harness | `Open(N+1, 0, 0)` | opens the turn, sends `pass` |
 | `Idle` | the harness calls the entry, and the look finds a frame or end of file | loop | `Broken` | opens the turn, sends nothing, and closes it as a break |
-| `Idle` | the harness looks before it calls the entry, and finds a frame or end of file | loop | `Broken` | opens no turn; the harness authors a turnless `loop_broken`, and a fresh copy takes the pass (invariant 10) |
+| `Idle` | the harness looks before it calls the entry, and finds a frame or end of file | loop | `Broken` | opens no turn; the harness authors a turnless `loop_broken`, and a fresh copy takes the pass, or the message is refused where none starts (invariant 10) |
 | `Open` or `Halted` | an `ask` of rows 1 to 3, 5, 6, 8 or 9 for pass N, a tag unused in it, `a` < 64 | loop | the same state, `a+1` | calls the row's `Ports` method, authors `loop.ask`, sends `return` |
 | `Open(N, a, d)` | an `ask` of row 4 (`flush`), as above | loop | `Open(N, a+1, d)` | calls `flush(keep)`, authors `loop.ask`, sends `return` |
 | `Halted(N, a, d, r)` | an `ask` of row 4, as above | loop | `Halted(N, a+1, d, r)` | asks the seat nothing, authors `loop.ask` with `null`, sends `return` `null` |
@@ -760,7 +760,7 @@ names both.
 | `Open(N, a, d)` | an `ask` of row 7, as above, and the seat does not complete it | loop, harness or an organ | `Halted(N, a+1, d+1, r)` | authors `loop.ask`, sends the halt |
 | `Halted(N, a, d, r)` | an `ask` of row 7, as above | loop | `Halted(N, a+1, d+1, r)` | runs no generation, authors `loop.ask`, sends the halt `r` |
 | `Open(N, a, d)` | the operator's stop directive, or a forced unload, heard while the relay waits on the loop | harness | `Halted(N, a, d, r)`, `r` the directive or the unload | nothing to the loop; the next decode returns the halt, and after the operator's stop the loop has 250 ms left at most (section 5) |
-| `Halted(N, a, d, r)` | the operator's stop directive, heard as above | harness | the same state | nothing to the loop, and `r` stands; the loop has 250 ms left at most |
+| `Halted(N, a, d, r)` | the operator's stop directive, heard as above | harness | the same state | nothing to the loop, and `r` stands; the loop has 250 ms left at most. Where `r` is `"lost"` no stop is heard (section 5) |
 | `Open(N, a, d)` | an `end` for pass N with a reply of 2.2's form, `a` < 64 | loop | `Idle` | closes the turn `Clean` with the reply; the dialer receives the reply, or `ended` where it is `null` |
 | `Halted(N, a, d, r)` | an `end` for pass N, as above | loop | `Idle` | closes the turn with `r`'s close; the reply is not delivered |
 | `Open(N, a, d)` | a `refuse` for pass N | loop | `Idle` | closes the turn `Stopped { reason: loop }`; the dialer receives the stopped close |
@@ -909,7 +909,10 @@ has 250 ms of its own time at most**, `LOOP_STOP_BOUND_MS`, on the operator's ap
 2026-12-28, whether the stop was heard in a wait or inside a decode, and whatever had
 halted the pass before it: a healthy loop ends
 its pass or records why inside it, and past it the pass breaks, so a stop ends a loop that
-does not answer. Either way the close is the halt's. **The one wait that hears neither**
+does not answer. Either way the close is the halt's. **A pass halted `"lost"` reads no
+stop**, the harness having lost a channel of its own: it waits on the loop's end alone,
+for what remains of the 10 seconds, and then the loss is answered. A stop heard before
+the loss keeps its 250 ms. **The one wait that hears neither**
 is for a fresh copy's `hello` (invariant 10), which holds the serving thread as the
 enter's does: a stop or an unload sent meanwhile is heard at its end, 10 seconds at most.
 The pass's 10 seconds is

@@ -1586,9 +1586,11 @@ the close (`weaver-types-Spec` section 4, `FaultCase::LoopBroken`), which is
 `Stopped { reason: loop }`, or the halt's close where the pass had halted. Both keep service,
 and the fault before the close is what tells them apart. **The run goes on after
 `loop_broken`**, on the operator's approval of 2026-12-28: a fresh copy of the loop is
-started, with no second `load` and no `unload`. The same case stands turnless where the
+started, with no second `load` and no `unload`. Under a held leave none is started, and
+the leave's own events follow. The same case stands turnless where the
 loop is found broken between two turns, and a fresh copy that did not start is the
-turnless `loop_not_started`. **`StopReason` gains `Held`**,
+turnless `loop_not_started`, after which the run stands without a loop until a later
+message starts one. **`StopReason` gains `Held`**,
 on the loop contract's version 6 (`weaver-harness-loop-contract` section 2.5): a pass a
 hold ended without a release closes `Stopped { reason: held }`, and the `turn.path`
 `refused` before it names the cause. **Specified, not yet built:** no build closes a

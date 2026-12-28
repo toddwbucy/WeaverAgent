@@ -708,8 +708,8 @@ A declared bound that passes after the leave already turned forced (a join, the 
 
 | State | The loop breaks, or does not end its pass after the operator's stop |
 |---|---|
-| S2 | nothing at that moment: the next request finds it, a turnless `fault` `loop_broken` is authored, a fresh copy is started, and the request is served by it |
-| S3 | a `fault` `loop_broken`, the turn closed `Stopped`, its caller answered, a fresh copy started: S2. A copy that does not start is a `fault` `loop_not_started`, and the run stands in S2 without a loop: each later request tries one start and is refused where it fails, and an unload runs as from any S2 |
+| S2 | nothing at that moment: the next request finds it, a turnless `fault` `loop_broken` is authored, a fresh copy is started, and the request is served by it. Where the copy does not start, a turnless `fault` `loop_not_started` follows and the request is refused, naming no turn: S2 without a loop, as below |
+| S3 | a `fault` `loop_broken`, the turn closed `Stopped`, for the loop's break or, where the pass had halted before it, for what halted it, its caller answered, a fresh copy started: S2. A copy that does not start is a `fault` `loop_not_started`, and the run stands in S2 without a loop: each later request tries one start and is refused where it fails, and an unload runs as from any S2 |
 | S4 | as in S3 without a fresh copy, the wind-down running without the loop: S5 |
 | S5 and after | no loop runs |
 

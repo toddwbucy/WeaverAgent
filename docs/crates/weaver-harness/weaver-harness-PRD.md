@@ -719,7 +719,8 @@ grammar, its bound expire or its channel end, and the loop, being the party that
 broke, cannot report it. That is the fault `loop_broken`, carrying the break's reason
 line, authored directly before the turn's close, which is how a reader tells a broken
 pass from a refused one: both close `Stopped { reason: loop }` and both keep service,
-the broken loop replaced by a fresh copy (the operator's approval of 2026-12-28). **A pass a directive or a fault had already halted keeps
+the broken loop replaced by a fresh copy unless a leave is held (the operator's approval
+of 2026-12-28). **A pass a directive or a fault had already halted keeps
 its halt's close** when it then breaks: the `loop_broken` fault stands before that close
 instead, as `weaver-types-Spec` section 4 and `weaver-harness-Spec` section 6.1 state.
 
