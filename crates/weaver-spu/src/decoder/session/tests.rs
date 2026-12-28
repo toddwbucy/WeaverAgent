@@ -331,6 +331,95 @@ fn each_positioned_sink_fires_at_the_position_it_names() {
     );
 }
 
+/// **A generation that drew nothing re-feeds with an empty path** (`weaver-spu-Spec`
+/// section 4.6): what reaches the engine is what the generation's own pass sent,
+/// the input and the terminator, whatever ended it: a cancel before the first
+/// draw, an end mark drawn first, or a context the input filled. The re-feed
+/// draws nothing and gives no column, where the end mark's own draw took one.
+///
+/// Perturbations: refuse an empty path in `refeed`, and it fails; take a column
+/// before the path is walked, and the column count fails.
+#[test]
+fn a_generation_that_drew_nothing_refeeds_as_it_ran() {
+    let session = |capacity: usize| {
+        let log = Rc::new(RefCell::new(Log {
+            script: vec![TokenId(9)],
+            columns: Some(vec![vec![0.5]]),
+            ..Default::default()
+        }));
+        let mut session = Session::new(
+            Box::new(Recorder(Rc::clone(&log), DISTRIBUTION.to_vec())),
+            capacity,
+            FlushMechanism::TruncateToPosition,
+            false,
+        );
+        session.open(&[TokenId(4)]).expect("the prefix lands");
+        session.ask_columns();
+        (session, log)
+    };
+    let sampler = || SamplerBuild {
+        seed: 11,
+        sampling: carried_with_window(64),
+    };
+    let input = [TokenId(5), TokenId(6)];
+    for (cancelled, capacity, stopped, took) in [
+        (true, 64, Stopped::Cancelled, 0),
+        (false, 64, Stopped::Complete, 1),
+        (false, 4, Stopped::CapacityReached, 0),
+    ] {
+        let mut cancel = CancelsAfter {
+            polls: 0,
+            limit: if cancelled { 0 } else { usize::MAX },
+        };
+        let (mut source, ran) = session(capacity);
+        let mut columns = 0;
+        let generated = source
+            .append_and_generate(
+                &input,
+                &StopCondition {
+                    stop_tokens: vec![TokenId(9)],
+                    terminator: TokenId(0),
+                    max_tokens: 8,
+                },
+                &mut cancel,
+                &mut |_| {},
+                PositionedSinks {
+                    field: None,
+                    on_column: &mut |_, _| columns += 1,
+                },
+                sampler(),
+            )
+            .expect("the generation runs");
+        assert_eq!((generated.stopped, columns), (stopped, took));
+        assert!(generated.tokens.is_empty(), "{stopped:?} drew nothing");
+        // What tells a full context from a stop in `model.output`.
+        assert_eq!(
+            source.resident_len() == capacity,
+            stopped == Stopped::CapacityReached
+        );
+
+        let (mut replay, refed) = session(capacity);
+        let mut columns = 0;
+        let answer = replay
+            .refeed(
+                &input,
+                &[],
+                TokenId(0),
+                &mut NeverCancels,
+                PositionedSinks {
+                    field: None,
+                    on_column: &mut |_, _| columns += 1,
+                },
+                sampler(),
+            )
+            .expect("the empty path re-feeds");
+        assert!(answer.tokens.is_empty());
+        assert_eq!((answer.stopped, columns), (Stopped::Complete, 0));
+        assert_eq!(refed.borrow().decoded, ran.borrow().decoded, "{stopped:?}");
+        assert_eq!(replay.resident_tokens(), source.resident_tokens());
+    }
+}
+
 /// **The re-feed appends the recorded token whatever the draw said, and
 /// the draws land in the answer's output slots.** The scripted backend
 /// draws one path while the recorded path is another, so the two are

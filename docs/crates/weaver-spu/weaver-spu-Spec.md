@@ -1966,7 +1966,7 @@ to: spu-refeed-appends-the-recorded-path
 ```
 
 **The permission is judged first across the seam**: an instruction without
-the admitted permission meets the registry's first arm before the session
+the admitted permission meets the registry's one arm before the session
 is touched. Perturbation: remove the permission check from the dispatch
 arm and the drive runs against a serving instruction.
 
@@ -1980,19 +1980,15 @@ from: weaver-spu
 to: spu-refeed-permission-judged-first
 ```
 
-**An empty path refuses on the registry's second arm**, a replay of
-nothing wearing an exchange. Perturbation: remove the empty-path check and
-the empty re-feed reaches the session.
-
-```graph
-node: spu-refeed-empty-path-refused
-kind: assertion
-tag: perturbation
-
-edge: asserts
-from: weaver-spu
-to: spu-refeed-empty-path-refused
-```
+**A generation that drew nothing re-feeds with an empty path**, on the planning seat's
+answer of 2026-12-28. The input and the terminator are appended, which is what that
+generation appended whatever ended it, and nothing is drawn, so no field and no column
+crosses. A generation whose first draw was the end mark gave a column for that draw, and
+its re-feed gives none, the stop token being in no recorded path. Watched by one test
+over the three endings, each generation beside its re-feed at the session, and by the null
+re-feed's own test on a device, which sends an empty path across the seam. Perturbation:
+refuse an empty path in the session and the first fails, in the dispatch arm and the
+second does.
 
 **The null re-feed recomputes the recorded draws exactly**, across two
 processes of the real engine against the real weights: the source process

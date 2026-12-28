@@ -1162,7 +1162,7 @@ No new floor measurement mirror or generation variant is introduced.
 CUT-RELOAD's ReloadTail, ReloadItem, StagedTail, Staged, ReloadRefused, Busy and
 ReloadCode are private harness types defined by Spec 06. They add no wire arm.
 STAGED-APPEND consumes the pinned tail in the next ordinary AppendAndGenerate. ReFeed's
-rendered string, nonempty token path, sampling set and ReFed answer retain their
+rendered string, token path, sampling set and ReFed answer retain their
 diagnostic meaning.
 [SEAM-2, PLACE-5, R20-15, R20-16]
 

@@ -320,7 +320,6 @@ fn refusal_reason(refusal: &weaver_types::TokenRefusal) -> &'static str {
         weaver_types::TokenRefusal::RefeedPermissionAbsent => {
             "the re-feed permission was not granted"
         }
-        weaver_types::TokenRefusal::RefeedPathEmpty => "the re-feed carried no token path",
         weaver_types::TokenRefusal::ColumnPermissionAbsent => {
             "the column permission was not granted"
         }

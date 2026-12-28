@@ -866,10 +866,9 @@ fn measurement_members(
     let weights_hash = pair(event, "weights_hash").ok_or_else(|| missing("weights_hash"))?;
     let weights_hash: String = serde_json::from_str(weights_hash)
         .map_err(|_| format!("the weights hash of turn {turn} does not parse"))?;
+    // A generation that drew nothing records an empty path, which is re-fed as
+    // any other (`diagnostic-replay-loop` section 2).
     let output_tokens = parse_tokens(output, "output_tokens")?;
-    if output_tokens.is_empty() {
-        return Err(format!("turn {turn} records a generation with no output"));
-    }
     Ok(SourceGeneration {
         rendered: request.rendered,
         template: request.template,
