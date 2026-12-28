@@ -112,6 +112,20 @@ The destination's own flush stays turnless, its recorder refusing a turned one. 
 landing while a request stands unpaired, holding no counts, or naming a turn another
 turn has followed rejects the grouping. The M1 run `m1-002` flushed at 255 and re-entered at 259, and a walk that
 passed the flush by re-fed turn 37 onto every earlier turn's tokens and diverged there.
+**The prompt is the one event of another run that passes.** A chat's own run holds no
+text of its prompt, which the `Seeding` run entered, so the holdings carry that run's
+turnless `message.system` beside the chat's events, anywhere in them. The enter's
+`identity` ask has seated it already (`weaver-harness-state-contract` section 2), by the
+same open as a serving load's. **It must be the prompt the source seated**: the digests
+of the newest run's turnless `message.system` events, in landing order, equal the
+`seated` list of the source's own identity `recall`, or the identity step refuses the
+source, naming both lists. So a prompt missing from the holdings refuses too, and is not
+met as a divergence. A prompt of another run beside a source whose recall names none
+refuses. Any other event of another run refuses, since this pass replays one run. The
+elected `recall` therefore carries `seated`, and a source whose recall has no such
+member and whose prompt stands in its own run certifies as before. The prompt's token
+identifiers are not on the record: the digest holds its text, and the template and the
+weights hash are compared as every generation's are.
 **A source whose open recorded an `identity_prefix_unrecorded` fault does not certify**:
 the identity step refuses it, the input its run opened under being missing from the
 record, and a fault of any other case passes by. Within a turn, `model.request` and

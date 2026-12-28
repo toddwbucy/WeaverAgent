@@ -494,6 +494,12 @@ fn refuse_identity(seat: &mut impl ReplaySeat, detail: String) -> Result<(), Tur
 /// opened a second session the replay has no fresh context for, so
 /// holdings spanning runs refuse at identity instead of replaying a
 /// conversation across a boundary the source never crossed.
+///
+/// **The prompt is the one event of another run that passes**: a chat's own run
+/// holds no text of its prompt, which the `Seeding` run entered, so the
+/// holdings carry that run's turnless `message.system` beside the chat. The
+/// enter has seated it already, from the member's identity answer, and
+/// [`seats_the_recorded_prompt`] judges that it is the one the source seated.
 fn group(events: &[Recalled]) -> Result<Grouped, String> {
     let mut edits: Vec<Placed> = Vec::new();
     // A pass's edit that landed before the pass's first request, by its
@@ -521,7 +527,12 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
     let mut order: Vec<String> = Vec::new();
     let mut pending: std::collections::BTreeMap<String, PendingRequest> = Default::default();
     let mut paired: std::collections::BTreeMap<String, Vec<SourceGeneration>> = Default::default();
+    // The digests the source's own open seated, off its identity recall.
+    let mut seated: Option<Vec<String>> = None;
     for event in events {
+        if is_prefix(event) {
+            continue;
+        }
         match run {
             None => run = Some(&event.run),
             Some(held) if held == event.run => {}
@@ -652,8 +663,13 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                 let verb = pair(event, "ask")
                     .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
                     .and_then(|ask| ask.get("verb").and_then(|v| v.as_str()).map(str::to_string));
-                if verb.as_deref() == Some("recall") {
-                    flushed = None;
+                match verb.as_deref() {
+                    Some("recall") => flushed = None,
+                    Some("identity") => {
+                        seated =
+                            pair(event, "seated").and_then(|raw| serde_json::from_str(raw).ok());
+                    }
+                    _ => {}
                 }
             }
             // **An open whose prefix went unrecorded does not certify**, per
@@ -668,13 +684,13 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                     event.sequence
                 ));
             }
-            // Turnless events - the run brackets, the seated prefix - inform
-            // identity and feed nothing
-            // positionally, and kinds this walk does not read pass by, per
+            // Turnless events - the run brackets - inform identity and feed
+            // nothing positionally, and kinds this walk does not read pass by, per
             // the versionless-schema rule.
             _ => {}
         }
     }
+    seats_the_recorded_prompt(events, run, seated.as_deref())?;
     if let Some((turn, _)) = pending.iter().next() {
         return Err(format!("a model.request in turn {turn} pairs with nothing"));
     }
@@ -701,6 +717,52 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
         turns: grouped,
         edits,
     })
+}
+
+/// A turnless `message.system`: the seated prefix, which feeds no position.
+fn is_prefix(event: &Recalled) -> bool {
+    event.kind == "message.system" && event.turn.is_none()
+}
+
+/// **What this load's open seated is what the source's seated**, per
+/// `diagnostic-replay-loop` section 2. The open took the member's identity
+/// answer: the turnless `message.system` events of the newest run holding any,
+/// in landing order (`weaver-harness-state-contract` section 2), and these are
+/// the same holdings, read by the same rule. The source's identity recall names
+/// each message it seated by digest, and the two lists must be equal.
+///
+/// A source whose recall names no digest, one written before the member stood or
+/// one with no prompt, certifies as before on a prefix of its own run or none.
+/// A prefix of another run it does not vouch for refuses.
+fn seats_the_recorded_prompt(
+    events: &[Recalled],
+    run: Option<&str>,
+    seated: Option<&[String]>,
+) -> Result<(), String> {
+    let newest = events.iter().rfind(|event| is_prefix(event));
+    let prefix: Vec<Recalled> = events
+        .iter()
+        .filter(|event| is_prefix(event) && newest.is_some_and(|last| last.run == event.run))
+        .cloned()
+        .collect();
+    let Some(seated) = seated else {
+        return match newest {
+            Some(last) if run.is_some_and(|run| run != last.run) => Err(format!(
+                "the holdings carry a prompt of run {}, and the source's recall names no prompt seated",
+                last.run
+            )),
+            _ => Ok(()),
+        };
+    };
+    let held = crate::state::identity_material(&prefix)
+        .ok_or_else(|| "a message.system of the holdings does not parse".to_string())?;
+    let held = crate::state::seated_digests(&held);
+    if held != seated {
+        return Err(format!(
+            "the source seated the prompt {seated:?} and the holdings carry {held:?}"
+        ));
+    }
+    Ok(())
 }
 
 /// The request's elected members, half a [`SourceGeneration`] until its
