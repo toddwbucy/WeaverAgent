@@ -1051,7 +1051,9 @@ fn the_remember_loop_bounds_a_search_by_its_when() {
 /// quarters, and what is read back after it. Perturbations, each in the loop: `> full`
 /// to `>= full`; `need` counted in characters; the block left out of `need`; `empty =
 /// True` after a flush dropped; `not seated` dropped from the system message's test;
-/// `is not None` dropped from the flush's test; the found block's cut dropped; `RECALL_TURNS` 40 to 8; the run test dropped;
+/// `is not None` dropped from the flush's test; the found block's cut dropped, before the
+/// flush or after it; what the flush left, or the person's line, dropped from the room; the
+/// room not held at zero; `and room` dropped; `RECALL_TURNS` 40 to 8; the run test dropped;
 /// the `MARK` test dropped; `break` to `continue`; `if not lines` dropped; `// 4 * 3` to
 /// `* 3 // 4`; `"ignore"` to `"replace"`; the lines left newest first; `except` narrowed
 /// to `RecursionError`. Each fails here.
@@ -1151,7 +1153,7 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
         user(json!([lost, block, "/remember dog"])),
     );
 
-    // A quarter of 400 tokens is 300 bytes: the block is cut there, and the line stands.
+    // A quarter of 403 tokens is 100, or 300 bytes: the block is cut there, and the line stands.
     let long = "\u{e9}".repeat(200);
     let whole = format!("{FOUND}\n\n2026-12-20\n{long}\n\n");
     let mut at = 300;
@@ -1162,7 +1164,7 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
         "a found block is cut to a quarter of the context",
         json!({"text": "/remember dog", "seated": true, "first_turn": false,
                "query": [rows(json!([["2026-12-20T09:00:00Z-a", 1, long]]))],
-               "fullness": [10, 400]}),
+               "fullness": [10, 403]}),
         vec![
             search(&["dog"], "", "~"),
             json!("seated"),
@@ -1172,8 +1174,41 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
         user(json!([format!("{}\n\n", &whole[..at]), "/remember dog"])),
     );
 
+    // A prompt of 600 of 1000 tokens and a line of 5 leave 395: each block gets a quarter
+    // of that, 98 tokens or 294 bytes, though a quarter of the context is 750.
+    let much = "y".repeat(900);
+    let found = format!("{FOUND}\n\n2026-12-20\n{much}\n\n");
+    let crowded = |name: &str, left: u64, blocks: [String; 2]| {
+        decodes(
+            name,
+            json!({"text": "/remember dog", "seated": true, "first_turn": false,
+                   "query": [rows(json!([["2026-12-20T09:00:00Z-a", 1, much]]))],
+                   "fullness": [900, 1000], "flush": [900, left], "recall": [asked(&[&much])]}),
+            vec![
+                search(&["dog"], "", "~"),
+                json!("seated"),
+                json!("first_turn"),
+                json!("fullness"),
+                json!({"flush": 0}),
+                json!({"recall": 40}),
+            ],
+            user(json!([blocks[0], blocks[1], "/remember dog"])),
+        )
+    };
+    let both = [
+        cleared(&format!("user: {}", "y".repeat(294 - 6))),
+        format!("{}\n\n", &found[..294]),
+    ];
+    assert!(
+        600 + (both[0].len() + both[1].len()) / 3 + 5 < 1000 * 9 / 10,
+        "both blocks at their bound leave room for a reply"
+    );
+    let none = [lost.to_string(), "\n\n".to_string()];
+
     held_to(vec![
         shortened,
+        crowded("a long prompt: both blocks share what it leaves", 600, both),
+        crowded("a prompt that leaves no room for either", 998, none),
         opening(
             "a first turn, nothing seated",
             false,
@@ -1249,7 +1284,7 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
             "the cut inside a character",
             "hello",
             true,
-            json!([100, 12]),
+            json!([100, 14]),
             json!([asked(&["\u{e9}\u{e9}\u{e9}"])]),
             &cleared("user: \u{e9}"),
         ),

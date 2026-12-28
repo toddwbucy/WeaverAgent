@@ -164,7 +164,7 @@ def reentry(recalled, room):
         size = len(line.encode("utf-8"))
         if size > room:
             # Only the newest is cut, so that something of it is read back.
-            if not lines:
+            if not lines and room:
                 lines.append(cut(line, room))
             break
         lines.append(line)
@@ -174,21 +174,36 @@ def reentry(recalled, room):
     return CLEARED + "\n" + "\n".join(reversed(lines)) + "\n\n"
 
 
+def tokens(texts):
+    """An estimate, at three bytes a token."""
+    return len("".join(texts).encode("utf-8")) // 3 + 1
+
+
+def fitted(texts, room):
+    """The texts, what a search found cut to room bytes, the best rows kept."""
+    if len(texts) > 1 and len(texts[0].encode("utf-8")) > room:
+        return [cut(texts[0], room) + "\n\n", texts[1]]
+    return texts
+
+
 def converse(board, texts):
     """One decode of the user message, the context cleared first where it would not fit."""
     seated = board.seated()
     empty = board.first_turn()
-    if not empty:
-        full = board.fullness()
-        # What a search found takes a quarter of the context at most, the best rows first.
-        room = full["capacity"] // 4 * 3 if full else 0
-        if full and len(texts) > 1 and len(texts[0].encode("utf-8")) > room:
-            texts = [cut(texts[0], room) + "\n\n", texts[1]]
-        need = len("".join(texts).encode("utf-8")) // 3 + 1
-        # A flush the harness does not confirm leaves the pass as it was.
-        if full and (full["resident"] + need) * 4 > full["capacity"] * 3 and board.flush(0) is not None:
-            empty = True
-            texts = [reentry(board.recall(RECALL_TURNS), room)] + texts
+    full = None if empty else board.fullness()
+    if full:
+        capacity = full["capacity"]
+        texts = fitted(texts, capacity // 4 * 3)
+        if (full["resident"] + tokens(texts)) * 4 > capacity * 3:
+            flushed = board.flush(0)
+            # A flush the harness does not confirm leaves the pass as it was.
+            if flushed is not None:
+                empty = True
+                # What was found and what is read back get a quarter each of what the
+                # prompt and the person's line leave. The rest is the reply's.
+                left = capacity - flushed["resident_after"] - tokens(texts[-1:])
+                room = max(left, 0) // 4 * 3
+                texts = [reentry(board.recall(RECALL_TURNS), room)] + fitted(texts, room)
     delta = [{"role": "user", "content": [{"type": "text", "text": text} for text in texts]}]
     # The Granite template's lead where no system message stands, as the bare loop's.
     if empty and not seated:
