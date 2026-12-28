@@ -1,0 +1,110 @@
+# The queries of the Chat template, version 1. Each [[query]] is one row of the agent's
+# `queries` table (state-management-spec-15 section 8.1). An install carries it with the
+# same members, and adds `approved_by` and `approved_at`: who approved it, and when.
+
+# Every exchange that holds one of the words, from every session and every run.
+# `words` is a JSON list of words as text. `since` and `until` bound the run's name,
+# which begins with the time of its load in UTC: `since` is inclusive, `until`
+# exclusive, and the empty text and `~` leave the side open. `caller` changes no row: it
+# names who asked, `operator` or `agent`, in the record of the ask. The words are
+# counted in what was said alone, never in the `user: ` and `assistant: ` this query
+# adds, and a curly apostrophe counts as the straight one.
+# A turn whose message is the command is left out whole, its reply too: the reply was
+# made from the record, so it must never stand before what a person said.
+[[query]]
+name = "search_said"
+purpose = "The exchanges of every conversation that hold the words: the most words first, then the newest."
+words = ["remember", "said", "told", "conversation"]
+statement = "SELECT"
+parameters = [
+  { name = "words", type = "text" },
+  { name = "since", type = "text" },
+  { name = "until", type = "text" },
+  { name = "most", type = "integer" },
+  { name = "caller", type = "text" },
+]
+most_rows = 20
+sql = """
+WITH word(w) AS (SELECT DISTINCT lower(value) FROM json_each(:words)),
+said AS (
+  SELECT e.run, e.turn, max(e.id) AS last,
+         group_concat(CASE e.kind WHEN 'message.user' THEN 'user: ' ELSE 'assistant: ' END
+                      || p.text, char(10) ORDER BY e.id, p.ordinal) AS text,
+         replace(lower(group_concat(p.text, char(10))), char(8217), '''') AS bare
+  FROM event e JOIN part p ON p.event_id = e.id
+  WHERE e.kind IN ('message.user', 'message.assistant') AND p.block = 'text'
+    AND e.run >= :since AND e.run < :until
+    AND p.text NOT LIKE '[From the record]%'
+  GROUP BY e.run, e.turn
+  HAVING NOT max(e.kind = 'message.user'
+                 AND (p.text LIKE '/remember %' OR p.text LIKE 'examine your memory for %'))),
+found AS (
+  SELECT run, last, text,
+         (SELECT count(*) FROM word WHERE instr(bare, w) > 0) AS hits
+  FROM said)
+SELECT run, hits, substr(text, 1, 2000) AS text
+FROM found WHERE hits > 0 AND :caller <> '' ORDER BY hits DESC, last DESC LIMIT :most"""
+translate_returns = false
+
+[[query]]
+name = "search_notes"
+purpose = "The agent's own notes that hold the words: the most words first, then the newest."
+words = ["note", "notes"]
+statement = "SELECT"
+parameters = [
+  { name = "words", type = "text" },
+  { name = "most", type = "integer" },
+  { name = "caller", type = "text" },
+]
+most_rows = 20
+sql = """
+WITH word(w) AS (SELECT DISTINCT lower(value) FROM json_each(:words)),
+found AS (
+  SELECT id, at, origin, note,
+         (SELECT count(*) FROM word
+          WHERE instr(replace(lower(note), char(8217), ''''), w) > 0) AS hits
+  FROM notes)
+SELECT id, at, origin, hits, substr(note, 1, 2000) AS note
+FROM found WHERE hits > 0 AND :caller <> '' ORDER BY hits DESC, id DESC LIMIT :most"""
+translate_returns = false
+
+# A row whose text is not JSON is left out of the answer, so it spoils no other row.
+[[query]]
+name = "ste_pairs_with"
+purpose = "The pairs whose original or STE form holds the text, the newest first."
+words = ["ste", "pairs"]
+statement = "SELECT"
+parameters = [
+  { name = "text", type = "text" },
+  { name = "most", type = "integer" },
+]
+most_rows = 20
+sql = """
+WITH good AS (
+  SELECT id, at, turn, origin, CASE WHEN json_valid(pair) THEN pair END AS pair
+  FROM ste_pairs)
+SELECT id, at, turn, origin,
+       substr(json_extract(pair, '$.original'), 1, 2000) AS original,
+       substr(json_extract(pair, '$.ste'), 1, 2000) AS ste,
+       json_extract(pair, '$.passed') AS passed,
+       json_extract(pair, '$.made_by') AS made_by
+FROM good
+WHERE instr(lower(json_extract(pair, '$.original')), lower(:text)) > 0
+   OR instr(lower(json_extract(pair, '$.ste')), lower(:text)) > 0
+ORDER BY id DESC LIMIT :most"""
+translate_returns = false
+
+[[query]]
+name = "working_in"
+purpose = "What stands in one place of the working data, by name."
+words = ["inventory", "working"]
+statement = "SELECT"
+parameters = [
+  { name = "place", type = "text" },
+  { name = "most", type = "integer" },
+]
+most_rows = 64
+sql = """
+SELECT name, value, amount, at, origin FROM working
+WHERE place = :place ORDER BY name LIMIT :most"""
+translate_returns = false

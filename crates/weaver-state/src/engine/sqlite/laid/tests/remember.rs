@@ -65,8 +65,12 @@ fn said(
 
 /// Three runs of two sessions: a fact, talk beside it, one earlier search of
 /// each form with its reply, and a reply that speaks of the command.
-fn talked() -> Sqlite {
-    let mut store = empty();
+pub(super) fn talked() -> Sqlite {
+    talk(empty())
+}
+
+/// The same talk landed in `store`.
+pub(super) fn talk(mut store: Sqlite) -> Sqlite {
     let s = &mut store;
     said(
         s,
@@ -133,7 +137,7 @@ fn talked() -> Sqlite {
     store
 }
 
-fn ask(store: &Sqlite, name: &str, parameters: &str) -> serde_json::Value {
+pub(super) fn ask(store: &Sqlite, name: &str, parameters: &str) -> serde_json::Value {
     let Strict::Object(parameters) = parse_strict(parameters.as_bytes()).expect("strict") else {
         panic!("not an object")
     };
@@ -147,7 +151,12 @@ fn ask(store: &Sqlite, name: &str, parameters: &str) -> serde_json::Value {
 }
 
 /// `search_said`'s rows as (run, hits, text).
-fn search(store: &Sqlite, words: &[&str], since: &str, until: &str) -> Vec<(String, i64, String)> {
+pub(super) fn search(
+    store: &Sqlite,
+    words: &[&str],
+    since: &str,
+    until: &str,
+) -> Vec<(String, i64, String)> {
     let parameters = serde_json::json!({
         "words": serde_json::to_string(words).expect("a list"),
         "since": since, "until": until, "most": 6, "caller": "operator",
@@ -314,7 +323,7 @@ fn a_save_point_carries_the_messages_to_the_next_load() {
     assert_eq!(search(&next, &["dog", "eat"], "", "~"), before);
 }
 
-fn append(store: &mut Sqlite, name: &str, table: &str, column: &str, text: &str) {
+pub(super) fn append(store: &mut Sqlite, name: &str, table: &str, column: &str, text: &str) {
     let values = serde_json::json!({
         column: text, "turn": "t-1", "at": "2026-12-20T09:01:00Z", "origin": "model",
     });

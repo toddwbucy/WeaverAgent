@@ -1951,8 +1951,10 @@ version = "0.1.0"
 dependencies = [
  "nix",
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2",
+ "toml",
  "weaver-trace",
  "weaver-traits",
  "weaver-types",

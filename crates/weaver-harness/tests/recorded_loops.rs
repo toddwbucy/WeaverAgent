@@ -55,6 +55,11 @@ const REMEMBER: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
     "/../../loop-runner/library/remember.py"
 );
+/// The Chat template's own copy of that loop, held to the same cases.
+const CHAT: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../templates/chat/1/loop.py"
+);
 const RUNNER: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../loop-runner/runner.py");
 const ONE_LINE_EXPECTED: &str = concat!(
     env!("CARGO_MANIFEST_DIR"),
@@ -685,10 +690,12 @@ fn held_to(cases: Vec<Case>) {
         .iter()
         .map(|(name, inputs, _, _)| json!({"name": name, "inputs": inputs}))
         .collect();
-    let (ran, _) = run_cases(REMEMBER, &inputs);
-    for ((name, _, asks, answer), (asked, said)) in cases.iter().zip(ran) {
-        assert_eq!(&asked, asks, "{name}: the /remember loop asked otherwise");
-        assert_eq!(&said, answer, "{name}");
+    for file in [REMEMBER, CHAT] {
+        let (ran, _) = run_cases(file, &inputs);
+        for ((name, _, asks, answer), (asked, said)) in cases.iter().zip(ran) {
+            assert_eq!(&asked, asks, "{name}: {file} asked otherwise");
+            assert_eq!(&said, answer, "{name}: {file}");
+        }
     }
 }
 
