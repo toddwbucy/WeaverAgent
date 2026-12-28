@@ -236,11 +236,8 @@ fn a_quote_in_the_search_text_answers_engine() {
 /// One event of a turn, as the tee's distillate carries it.
 fn event(turn: &str, sequence: i64, kind: &str, content: Option<&str>) -> Distillate {
     Distillate {
-        session: "s-1".into(),
-        run: "r-1".into(),
         turn: Some(turn.into()),
         kind: kind.into(),
-        sequence,
         pairs: content
             .map(|text| {
                 (
@@ -253,6 +250,7 @@ fn event(turn: &str, sequence: i64, kind: &str, content: Option<&str>) -> Distil
             })
             .into_iter()
             .collect(),
+        ..super::install_write("r-1", sequence, "", "")
     }
 }
 
