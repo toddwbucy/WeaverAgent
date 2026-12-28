@@ -377,6 +377,7 @@ fn entered_run_on(
             diagnostic: None,
             state: None,
             filtered: Default::default(),
+            state_lost_said: false,
             grants_at_enter: None,
             load: weaver_types::LoadFacts {
                 session: SessionId("s".into()),
@@ -5148,8 +5149,8 @@ fn an_spu_that_dies_in_its_release_is_a_fault_before_unload() {
 
 /// **A member seam found dead at the release reads `Unconfirmed`, with no
 /// fault** (`weaver-admin-Spec` 3.0, S7 x the member dies;
-/// `weaver-harness-state-contract` section 5, a dead peer being no
-/// fault). Perturbation: read every member `Closed`, and this one is.
+/// `weaver-harness-state-contract` section 5: none is authored at the
+/// release). Perturbation: read every member `Closed`, and this one is.
 #[test]
 fn a_member_seam_dead_at_the_release_reads_unconfirmed() {
     let (mut run, _spare, _sink) = entered_run(None);

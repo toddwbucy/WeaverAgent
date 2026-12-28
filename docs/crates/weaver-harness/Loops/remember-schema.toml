@@ -88,6 +88,8 @@ parameters = [{ name = "key", type = "text" }]
 # made from the record, so it must never stand before what a person said.
 # A turn that holds no `loop.ask` is left out: the harness ran it with no loop, which is
 # how it asks for the summary at an unload, so no person said its message.
+# A thought the model closed with `</think>` is left out, as the loop leaves it out of what
+# the person gets: only what follows the last one counts and shows.
 # Where the person's message itself holds a word, turns with the very same message are one
 # row, the newest, so a question asked again and again never pushes out its answer. A
 # message with none of the words ("Tell me more.") is not counted so: its replies differ.
@@ -96,22 +98,31 @@ name = "search_said"
 about = "The exchanges that hold the words: the most words first, then the newest."
 sql = """
 WITH word(w) AS (SELECT DISTINCT lower(value) FROM json_each(:words)),
-said AS (
-  SELECT e.run, e.turn, max(e.id) AS last,
-         group_concat(CASE e.kind WHEN 'message.user' THEN 'user: ' ELSE 'assistant: ' END
-                      || p.text, char(10) ORDER BY e.id, p.ordinal) AS text,
-         group_concat(CASE WHEN e.kind = 'message.user' THEN p.text END,
-                      char(10) ORDER BY e.id, p.ordinal) AS asked,
-         replace(lower(group_concat(p.text, char(10))), char(8217), '''') AS bare
+line AS (
+  SELECT e.id, e.run, e.turn, e.kind, p.ordinal,
+         CASE WHEN e.kind = 'message.assistant' AND instr(p.text, '</think>') > 0
+              THEN coalesce(nullif(trim((
+                     SELECT value FROM json_each(
+                       '[' || replace(json_quote(p.text), '</think>', '","') || ']')
+                     ORDER BY key DESC LIMIT 1), char(32, 9, 10, 13)), ''), p.text)
+              ELSE p.text END AS text
   FROM event e JOIN part p ON p.event_id = e.id
   WHERE e.kind IN ('message.user', 'message.assistant') AND p.block = 'text'
     AND e.run >= :since AND e.run < :until
     AND p.text NOT LIKE '[From the record]%'
     AND EXISTS (SELECT 1 FROM event a
-                WHERE a.run = e.run AND a.turn = e.turn AND a.kind = 'loop.ask')
-  GROUP BY e.run, e.turn
-  HAVING NOT max(e.kind = 'message.user'
-                 AND (p.text LIKE '/remember %' OR p.text LIKE 'examine your memory for %'))),
+                WHERE a.run = e.run AND a.turn = e.turn AND a.kind = 'loop.ask')),
+said AS (
+  SELECT run, turn, max(id) AS last,
+         group_concat(CASE kind WHEN 'message.user' THEN 'user: ' ELSE 'assistant: ' END
+                      || line.text, char(10) ORDER BY id, ordinal) AS text,
+         group_concat(CASE WHEN kind = 'message.user' THEN line.text END,
+                      char(10) ORDER BY id, ordinal) AS asked,
+         replace(lower(group_concat(line.text, char(10))), char(8217), '''') AS bare
+  FROM line
+  GROUP BY run, turn
+  HAVING NOT max(kind = 'message.user'
+                 AND (line.text LIKE '/remember %' OR line.text LIKE 'examine your memory for %'))),
 found AS (
   SELECT run, last, text, asked,
          (SELECT count(*) FROM word WHERE instr(bare, w) > 0) AS hits

@@ -2105,25 +2105,30 @@ fn find_bounds_a_search_by_its_when_and_says_why_it_asks_none() {
     ]);
 }
 
-/// **A query that does not run says so** in `/remember`'s words for all three
-/// forms, unanswered or refused, and only the search asks again on
+/// **A query that does not run says so**, the search in `/remember`'s words,
+/// unanswered or refused, and only the search asks again on
 /// `interrupted`. Perturbations, each in the loop: a refused list or opening read
 /// as no row; a null answer read as no row; the list or the opening asked again.
 #[test]
 fn find_says_that_a_query_did_not_run() {
-    let not_run = |reason: &str| {
+    let not_run = |what: &str, reason: &str| {
         format!(
-            "The search did not run ({reason}). This does not say that the record holds nothing."
+            "The {what} did not run ({reason}). This does not say that the record holds nothing."
         )
     };
-    let forms: [(&str, Value); 4] = [
-        ("/find conversations", list_asked(json!(EVERY))),
-        ("/find conversations before 7", list_asked(json!(7))),
-        ("/find conversation 3.15", open_asked(3, 15)),
-        ("/find conversations locker", search(&["locker"], "", "~")),
+    let looked = "look into the record";
+    let forms: [(&str, &str, Value); 4] = [
+        ("/find conversations", looked, list_asked(json!(EVERY))),
+        ("/find conversations before 7", looked, list_asked(json!(7))),
+        ("/find conversation 3.15", looked, open_asked(3, 15)),
+        (
+            "/find conversations locker",
+            "search",
+            search(&["locker"], "", "~"),
+        ),
     ];
     let mut cases = Vec::new();
-    for (line, asked) in forms {
+    for (line, what, asked) in forms {
         for (answer, reason) in [
             (json!(null), "no answer"),
             (json!({"refused": "bound"}), "bound"),
@@ -2135,7 +2140,7 @@ fn find_says_that_a_query_did_not_run() {
                 line,
                 json!([answer]),
                 vec![asked.clone()],
-                &not_run(reason),
+                &not_run(what, reason),
             ));
         }
     }
@@ -2148,7 +2153,14 @@ fn find_says_that_a_query_did_not_run() {
             search(&["locker", "pear", "code"], "", "~"),
             search(&["locker", "pear"], "", "~"),
         ],
-        &not_run("interrupted"),
+        &not_run("search", "interrupted"),
+    ));
+    cases.push(find_ends(
+        "a question mark ends the line as a full stop does",
+        "/find, conversations before 7?!",
+        json!([{"refused": "bound"}]),
+        vec![list_asked(json!(7))],
+        &not_run(looked, "bound"),
     ));
     find_held_to(cases);
 }
@@ -2156,7 +2168,7 @@ fn find_says_that_a_query_did_not_run() {
 /// **Every other line that begins with `/find`, `/add`, `/change` or `/remove`**
 /// ends with the lines of `/find` and asks nothing. Perturbations, each in the
 /// loop: a wrong noun searched or decoded; a number of ten digits opened; `\d` for
-/// `[0-9]`; more than one full stop dropped; `/add`, `/change` or `/remove` left
+/// `[0-9]`; a mark after `/add` taken for a word's letter; `/add`, `/change` or `/remove` left
 /// to the model.
 #[test]
 fn find_answers_every_other_command_line_with_its_lines() {
@@ -2176,7 +2188,6 @@ fn find_answers_every_other_command_line_with_its_lines() {
         "/find conversation 3 please",
         "/find conversation before 3",
         "/find conversation .5",
-        "/find conversation 3..",
         "/find conversation 3.4.5",
         "/find conversation -3",
         "/find conversation 3,5",
@@ -2185,6 +2196,10 @@ fn find_answers_every_other_command_line_with_its_lines() {
         "/find conversation \u{663}",
         "/add",
         "/add this to the notes",
+        "/add: the locker code is 7194",
+        "/change, please",
+        "/remove!",
+        "/find?",
         "/ADD.\n",
         " /Change the locker code",
         "/change",
@@ -2197,15 +2212,15 @@ fn find_answers_every_other_command_line_with_its_lines() {
 
 /// **A line that only looks like one of the four commands is the person's** and
 /// is decoded as before, with no query. Perturbations, each in the loop: the
-/// white space or end after the word not asked for; the command matched past the
+/// white space, mark or end after the word not asked for; the command matched past the
 /// start of the line; the letters matched past ASCII.
 #[test]
 fn a_line_like_find_is_an_ordinary_line() {
     let cases = [
         "/finder conversations",
         "/findconversation 3",
-        "/find, conversations",
-        "/find.conversations",
+        "/find-conversations",
+        "/find/conversations",
         "/additional notes",
         "/address",
         "/changes since monday",
