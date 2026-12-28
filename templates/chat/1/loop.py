@@ -14,10 +14,10 @@ import re
 
 # The command in either form, in ASCII letters of any case, then white space or the end.
 COMMAND = r"\s*(?:((?ai:/remember))|(?ai:examine your memory for))(?!\S)"
-# These end at a full stop that ends the line too, so "/add." is no line for the model.
-FIND = r"\s*(?ai:/find)(?=\s|\.?\s*\Z)"
+# These end at any mark of punctuation too, so "/add: a thing" is no line for the model.
+FIND = r"\s*(?ai:/find)(?=[\s.,:;!?]|\Z)"
 # Words kept for later, which must not reach the model as talk meanwhile.
-NOT_YET = r"\s*(?ai:/add|/change|/remove)(?=\s|\.?\s*\Z)"
+NOT_YET = r"\s*(?ai:/add|/change|/remove)(?=[\s.,:;!?]|\Z)"
 WHEN = r"(?ai:(yesterday|last week|since ([0-9]{4}-[0-9]{2}-[0-9]{2})))"
 # Words that are in nearly every exchange, so a search for them finds everything.
 COMMON = """about after again all also am an and any are aren't as at be because been
@@ -105,11 +105,12 @@ def words_of(rest):
     return [word[:64] for word in sorted(words, key=len, reverse=True)[:5]]
 
 
-def unrun(found):
+def unrun(found, what="search"):
     """The sentence for a query that did not run, or None."""
     if found is None or "refused" in found:
         reason = "no answer" if found is None else found["refused"]
-        return "The search did not run (%s). This does not say that the record holds nothing." % reason
+        return ("The %s did not run (%s). This does not say that the record holds nothing."
+                % (what, reason))
     return None
 
 
@@ -183,8 +184,8 @@ def listed(board, before):
     # The stand-in is above every number that can be written.
     found = board.query("conversations", {"before": 1000000000 if before is None else before,
                                           "most": 15, "caller": "operator"})
-    if unrun(found):
-        return unrun(found)
+    if unrun(found, "look into the record"):
+        return unrun(found, "look into the record")
     rows = found["rows"]
     if not rows:
         if before is None:
@@ -206,8 +207,8 @@ def opened(board, number, place):
     """Conversation number from exchange place on; place is None where none was written."""
     found = board.query("conversation", {"number": number, "place": 1 if place is None else place,
                                          "most": 20, "caller": "operator"})
-    if unrun(found):
-        return unrun(found)
+    if unrun(found, "look into the record"):
+        return unrun(found, "look into the record")
     rows = found["rows"]
     if not rows:
         if place is None:
@@ -255,7 +256,7 @@ def searched(board, asked):
 
 def find(board, rest):
     """The text that answers "/find REST"."""
-    asked = rest[:-1].rstrip() if rest.endswith(".") else rest
+    asked = rest.strip(" \t\r\n.,:;!?")
     parts = asked.split(None, 1)
     row = gate_input("find", parts[0].lower()) if parts else None
     if row is None:

@@ -511,3 +511,47 @@ fn the_queries_of_find_answer_inside_the_time_bound() {
     assert_eq!(numbers(&store, &six).len(), 6);
     assert!(start.elapsed() < QUERY_TIME_BOUND, "{:?}", start.elapsed());
 }
+
+/// **A closed thought is not shown and does not use up the cut**: the loop kept
+/// it from the person, so the opening and the search give what follows the last
+/// `</think>`. The person's own text is never cut so, and a reply that ends in
+/// its thought is given whole. Perturbation: give `p.text` in either query.
+#[test]
+fn a_closed_thought_is_left_out_of_what_find_shows() {
+    let mut store = empty();
+    let thought = "Rex is the \"dog\", \\ I think.\n".repeat(200);
+    let reply = format!("{thought}</think>one</think>\n\nRex eats at \"seven\", \u{e9}.");
+    exchange(
+        &mut store,
+        FIRST,
+        "t-1",
+        1,
+        "When does Rex </think> eat?",
+        &reply,
+    );
+    exchange(
+        &mut store,
+        FIRST,
+        "t-2",
+        3,
+        "And the pear?",
+        "A pear.</think>",
+    );
+    let one = "user: When does Rex </think> eat?\nassistant: Rex eats at \"seven\", \u{e9}.";
+    let two = "user: And the pear?\nassistant: A pear.</think>";
+    assert_eq!(
+        json!(open(&store, 1, 1, 20)),
+        json!([
+            [FIRST, 1, 2, one.chars().count(), one],
+            [FIRST, 2, 2, two.chars().count(), two]
+        ])
+    );
+    let asked = |word: &str| {
+        let parameters = json!({"words": json!([word]).to_string(), "since": "", "until": "~",
+                                "most": 6, "caller": "operator"});
+        rows(&store, "search_said", parameters, &["run", "hits", "text"])
+    };
+    assert_eq!(json!(asked("seven")), json!([[FIRST, 1, one]]));
+    // The thought is no match either.
+    assert_eq!(json!(asked("dog")), json!([]));
+}

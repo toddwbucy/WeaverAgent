@@ -79,6 +79,9 @@ sees the line or the answer, and no later search finds them.
 
 - A conversation is one load of the agent. Its number is its place in the record, the
   oldest 1, and never changes.
+- A mark of punctuation at the end of a line counts for nothing.
+- What the model wrote before a closing `</think>` is left out, as Chat leaves it out of
+  its answers.
 - Any other line that begins with `/find` gets the list of these forms. So does one that
   begins with `/add`, `/change` or `/remove`, which are not built, so that the model
   never answers such a line as if it had kept something.
