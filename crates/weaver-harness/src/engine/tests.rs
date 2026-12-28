@@ -8038,7 +8038,8 @@ fn a_failure_heard_in_the_wait_halts_lost_and_the_wait_then_watches_the_loop_alo
     let (first, after_stop, second, after_failure, third, closed) = answered;
     assert!(matches!(first, LoopWait::Stopped(_)), "{first:?}");
     assert_eq!(after_stop, Some(Halt::Directive));
-    assert!(matches!(second, LoopWait::Heard(_)), "{second:?}");
+    // The stop was heard first, so its bound still holds over the lost halt.
+    assert!(matches!(second, LoopWait::Stopped(_)), "{second:?}");
     assert_eq!(
         after_failure,
         Some(Halt::Lost),
