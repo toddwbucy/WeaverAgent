@@ -148,6 +148,16 @@ fn generation(calls: &[(usize, &'static str)]) -> weaver_types::TokenAnswer {
 /// the model's peer takes 100 seconds over every generation, which spends no
 /// tool time. A decode of more rounds than the bound answers with a call.
 fn drive(granted: crate::tools::GrantedTools, turns: &[Vec<Decode>]) -> Left {
+    drive_ending(granted, turns, &[])
+}
+
+/// [`drive`], the decodes `at_bound` names by turn and place ending with a call
+/// the turn's round bound leaves unrun.
+fn drive_ending(
+    granted: crate::tools::GrantedTools,
+    turns: &[Vec<Decode>],
+    at_bound: &[(usize, usize)],
+) -> Left {
     let clock = Driven::new();
     let script: Vec<Call> = turns
         .iter()
@@ -158,7 +168,11 @@ fn drive(granted: crate::tools::GrantedTools, turns: &[Vec<Decode>]) -> Left {
         .collect();
     let mut place = 0;
     let mut generations = Vec::new();
-    for rounds in turns.iter().flatten() {
+    let named = turns.iter().enumerate().flat_map(|(turn, decodes)| {
+        let named = decodes.iter().enumerate();
+        named.map(move |(place, rounds)| ((turn, place), rounds))
+    });
+    for (at, rounds) in named {
         for round in rounds {
             let calls: Vec<_> = round
                 .iter()
@@ -168,7 +182,7 @@ fn drive(granted: crate::tools::GrantedTools, turns: &[Vec<Decode>]) -> Left {
             place += round.len();
             generations.push(generation(&calls));
         }
-        if rounds.len() <= crate::tools::MAX_TOOL_ROUNDS {
+        if rounds.len() <= crate::tools::MAX_TOOL_ROUNDS && !at_bound.contains(&at) {
             generations.push(generation(&[]));
         }
     }
@@ -525,6 +539,26 @@ fn a_model_that_keeps_calling_is_ended_by_the_round_bound() {
     assert_eq!(left.results.len(), 32);
     (1..32).for_each(|place| left.refused_for_time(place));
     assert_eq!(left.emissions, [""]);
+}
+
+/// **The round bound is the turn's, over all its decodes** (the same
+/// section): two decodes that each ask twenty rounds run 32 together, the
+/// second ending at its twelfth, and the next turn has its rounds whole.
+///
+/// Perturbation: count each decode's rounds from zero, and the second decode
+/// runs on into the next turn's script, so the count fails.
+#[test]
+fn the_round_bound_is_shared_by_a_turns_decodes() {
+    let rounds = |n| vec![vec![ran("sh", 1)]; n];
+    let mut second = rounds(12);
+    second.push(vec![ran("sh", 1)]);
+    let left = drive_ending(
+        granted(180),
+        &[vec![rounds(20), second], vec![rounds(3)]],
+        &[(0, 1)],
+    );
+    assert_eq!(left.sent.len(), 20 + 12 + 3);
+    assert_eq!(left.emissions, ["", "answered."]);
 }
 
 /// A graceful leave held on `connection`, its drain unbounded.

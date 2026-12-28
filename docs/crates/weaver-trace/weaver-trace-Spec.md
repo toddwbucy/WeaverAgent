@@ -1595,7 +1595,11 @@ on the loop contract's version 6 (`weaver-harness-loop-contract` section 2.5): a
 hold ended without a release closes `Stopped { reason: held }`, and the `turn.path`
 `refused` before it names the cause. **Specified, not yet built:** no build closes a
 turn `held`; it arrives with the code act of the loop contract's version 6 (the same
-section 2.5). **A decode naming an adapter by
+section 2.5). **`StopReason` gains `Capped`**, on the planning seat's answer of
+2026-12-28: the loop asked past its decode cap and gave the pass no reply
+(`weaver-harness-loop-contract` section 2.2), so the turn closes
+`Stopped { reason: capped }`. The `loop.ask` whose value is `{"capped": n}`, before the
+close, names the cap, and no `fault` stands: the loop broke nothing. **A decode naming an adapter by
 string halts `refused`** until the SPU holds a declared adapter set and switches per
 generation, on the planning seat's decision of 2026-12-03: the harness turns the name
 away without asking the SPU, so the halt stands in that decode's `loop.ask` and in the

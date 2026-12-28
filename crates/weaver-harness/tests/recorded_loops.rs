@@ -138,7 +138,13 @@ fn wired(wires: &str) -> (LoopRelay<Lines>, Lines, Runner) {
     );
     drop::<OwnedFd>(far);
     let lines = Lines::default();
-    let relay = LoopRelay::make(near, &digest, lines.clone()).expect("the loop's hello");
+    let relay = LoopRelay::make(
+        near,
+        &digest,
+        weaver_types::laid_loop::DECODES_DEFAULT,
+        lines.clone(),
+    )
+    .expect("the loop's hello");
     (relay, lines, child)
 }
 
@@ -408,6 +414,7 @@ fn answered(result: &Result<TurnOutcome, TurnError>) -> String {
             Delivered::LoopText => format!("answered the loop's text: {}", outcome.emission),
             Delivered::Nothing => "ended".to_string(),
             Delivered::LoopRefused => "stopped by the loop".to_string(),
+            Delivered::Capped(cap) => format!("stopped at its cap of {cap}"),
             Delivered::Unloaded => "stopped by the unload".to_string(),
         },
         Err(TurnError::ChannelLost) => "ChannelLost".to_string(),
