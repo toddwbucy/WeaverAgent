@@ -489,10 +489,14 @@ run_build() {
   # removes the file.
   trap 'rm -f -- "$BUILD_MESSAGES"' EXIT
   printf '   output: %s\n' "$log"
+  # **The connectors' two packages are left out** (weaver-connectors-Spec section 3):
+  # built in one command with them, the agent's programs would be compiled with the
+  # features that the connectors ask of the libraries both use.
   NVCC_CCBIN="$NVCC_CCBIN" \
   NVCC_APPEND_FLAGS="-objtemp${NVCC_APPEND_FLAGS:+ $NVCC_APPEND_FLAGS}" \
   CMAKE_CUDA_ARCHITECTURES="86-real;89-real;120a-real;121a-real" \
-    cargo build --release --locked --workspace --message-format=json-render-diagnostics \
+    cargo build --release --locked --workspace --exclude weaver-link --exclude weaver-connectors \
+      --message-format=json-render-diagnostics \
       --features "$FEATURES" >"$BUILD_MESSAGES" 2>"$log" || rc=$?
   if [ "$rc" -ne 0 ]; then
     rm -f -- "$BUILD_MESSAGES"
