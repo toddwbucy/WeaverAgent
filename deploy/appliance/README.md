@@ -5,8 +5,8 @@ at the VM's console, to finish setting the machine up. The appliance ships with 
 so the console comes first (the operator's ruling of 2026-11-27). An operator who turns
 SSH on can run it there too, and nothing refuses that. It runs from the
 login prompt to the agent standing made: the first part (W0 to W5, and W9), the second
-part (W6 and W7, then the model step, which says the model moves at Weaver Web's
-Confirm), and the agent's step, which makes the agent once Confirm stands. The agent's
+part (W6 and W7, then the model step, which says the model moves at Weaver Web's button
+"Build it"), and the agent's step, which makes the agent once the model stands. The agent's
 state and its loop come from Weaver Web's pages and are not here (the operator's ruling
 of 2026-12-22).
 
@@ -453,12 +453,12 @@ operator's step 4, and the first page's own order.
   so one digest names the file and what Weaver Web keeps. There is no drives report: at
   WeaverWeb's survey reader head (`4c76a066`, not in its `main`) `--drives-report` is a
   usage error, exit 2, before any dial. gate-con's request is not made.
-- **The code's screen**, in the page's order from its top: open "New agent", compare the
-  pane "Weaver Web's fingerprint" with the four rows of four groups shown and tick its
-  box, pick this machine under "Appliances awaiting final initialization", type the
-  agent's name in "Name the agent" and the code in "Code from the SSH session", then
-  press "Finalize the pairing". The fingerprint is compared before the code (the
-  operator's ruling of 2026-11-25, 72 w).
+- **The code's screen:** open "Make an agent", at its first step, "Pair", compare the
+  fingerprint there with the four rows of four groups shown and tick its box, pick this
+  machine under "Appliances waiting", type the agent's name in "Name the agent" and the
+  code in "Code on the console", then press "Pair". The page shows the fingerprint below
+  the list and the fields. The screen has it first, since the fingerprint is compared
+  before the code (the operator's ruling of 2026-11-25, 72 w).
   `pair.log` keeps it too.
 - **Its outcomes:** paired; expired, and `refused` with `code_missed`, each offering a new
   code on a new call; unreachable, asking where Weaver Web is again; unknown, comparing
@@ -468,7 +468,7 @@ operator's step 4, and the first page's own order.
   `frame_refused`, `no_report`, `code_missed`, `report_refused` and `format_refused`. Each
   crosses with no detail, so the walk owns every sentence. `setup_closed` says "Weaver Web
   did not take this pairing." A word it does not know takes the last: "Weaver Web refused
-  the pairing." Both go on "The page "New agent" in Weaver Web says why.", since a pairing
+  the pairing." Both go on "The page "Make an agent" in Weaver Web says why.", since a pairing
   begun there is told `setup_closed` where an open setup holds the agent's name, and that
   page shows the reason (WeaverWeb's source at its pushed base).
 - **The request, before the call** (Weaver Web `main`, `46cfbd5e`): `admin-con request
@@ -529,14 +529,18 @@ operator's step 4, and the first page's own order.
 
 ## The model, at Confirm
 
+**Confirm** is Weaver Web's own word for the first part of a build. On the Workbench the
+person presses "Build it", which runs it, and no page there shows the word. This file
+keeps it for what Weaver Web does, and the walk prints the button's name.
+
 The model moves onto the models disk at Weaver Web's Confirm (the operator's ruling of
 2026-11-29). The walk pulls nothing and never stops the link (the ruling of
 2026-12-01, which took out W8, the walk's own pull). After the link is admitted, the
 walk's model step says, and asks nothing:
 
-    In Weaver Web, pick the agent's model and press Confirm.
+    In Weaver Web, pick the agent's model and press "Use this model". Pick its cards and press "Use this placement". Then press "Build it".
     The model then moves onto the models disk at <place> over the management link. Weaver Web shows its progress, and says when it is done.
-    If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+    If Weaver Web says the move failed or ended, press "Build it" there again, and it resumes.
 
 A second run, and a walk resumed after the pairing, say the same after the link. The
 agent's step follows, after the checks of the network and the card where `SECOND_RUN` is
@@ -561,7 +565,7 @@ a pull are hashed whole, once, before its first progress shows.
 
 ## The agent, at Confirm
 
-Once the operator has pressed Confirm in Weaver Web, the walk makes the agent, and makes
+Once Weaver Web hands out the confirmed choices, the walk makes the agent, and makes
 nothing more of it (the operator's ruling of 2026-12-22): the agent's state and its loop
 come from Weaver Web's pages, and the appliance holds no default loop. The step follows
 the model step in a first run, in a walk resumed after the pairing and in a second run.
@@ -571,8 +575,8 @@ check, the making, what is said of the link, and validate. Where nothing stops i
 operator sees:
 
     == The agent ==
-    Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
-    Weaver Web has no Confirm for this agent yet. Setup asks again every 15 seconds, or at once when you press Enter.
+    Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
+    The agent's model is not in place yet. Setup asks again every 15 seconds, or at once when you press Enter.
     Weaver Web confirmed the agent's setup.
     The agent's folder goes on the state disk, at <place>.
     Setup runs create-agent.sh, which makes the agent's accounts and its folder. This takes a minute.
@@ -580,9 +584,8 @@ operator sees:
     create-agent.sh ended with 0. Its last words:
       <its last 12 lines>
     The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
-    Setup leaves the management link as it is, so the model's move that Confirm started goes on.
-    The agent's grants show in Weaver Web at the link's next hello, or when you press "Read the grants again" there.
-    Weaver Web refuses that press while the model moves, so press it once the move is done.
+    Weaver Web finds the agent by itself, in about a minute, and then checks its model.
+    If its page says that a part failed, press the button there again.
     Setup asked weaver-admin to validate the agent <agent>. It answers config_invalid, naming loop: the agent has no loop yet.
     A new agent answers so. Its state and its loop come from Weaver Web's pages.
     The agent <agent> is set up.
@@ -591,7 +594,7 @@ operator sees:
 does not take. A paired name that is not 2 to 16 lowercase letters and digits beginning
 with a letter, or that is `gatecon`, `admincon`, `stack` or begins with `admin`
 (`create-agent.sh`'s own rule), stops the walk before the model step tells the operator
-to press Confirm. So no model moves onto a machine that has to be made again, Weaver Web
+to press the button. So no model moves onto a machine that has to be made again, Weaver Web
 is not asked, and the name never reaches a command line: "This machine is paired as the
 agent `<agent>`, a name create-agent.sh does not take, so setup cannot set the agent
 up." "It takes 2 to 16 lowercase letters and digits that begin with a letter, and no
@@ -601,9 +604,12 @@ name."
 **1. The wait.** `admin-con setup describe --config
 /etc/weaver-web/connectors/<agent>/admin/admin-con.toml`, as `weaver-admincon`, every 15
 seconds, or at once at Enter, until Weaver Web answers with the confirmed choices. It
-writes nothing. While it waits it says once each, with "Setup asks again every 15
+writes nothing. Weaver Web writes the choices once the model's move is done, so the wait
+lasts as long as the person takes and the move after it (WeaverWeb `f8fe7f9a`,
+`src/store/tuple.rs` and `src/surfaces/setup/workbench/build.rs`). While it waits it says
+once each, with "Setup asks again every 15
 seconds, or at once when you press Enter.":
-- "Weaver Web has no Confirm for this agent yet.", for an answer with no choices;
+- "The agent's model is not in place yet.", for an answer with no choices;
 - "Weaver Web did not answer.", for `unreachable`;
 - "Weaver Web is answering another question about this setup.", for the refusal `busy`.
 
@@ -614,7 +620,7 @@ It stops the walk, exit status 1, on:
 | an answer that names another agent | "Weaver Web answered for another agent, not `<agent>`." "Its answer is in /var/lib/weaver-setup/describe.log. Make this machine again from the appliance file, and pair it again." |
 | any refusal but `busy` | "Weaver Web would not say how to set up the agent: it refused the question (`<reason>`)." "Its reason is in /var/lib/weaver-setup/describe.log. Type weaver-setup to try again." |
 | anything outside the grammar | "Setup cannot read what Weaver Web said about the agent." and the same second line |
-| the console's input ending | "Setup stopped waiting for Confirm." "Type weaver-setup to wait again." |
+| the console's input ending | "Setup stopped waiting for the agent's model." "Type weaver-setup to wait again." |
 
 **2. The check.** `read-lines.py describe <agent>`, as `nobody`, reads the one line and
 its exit status. The answer must be `described`, for this agent by name, and its choices
@@ -716,17 +722,15 @@ Each is followed by "Make a new setup in Weaver Web, then type weaver-setup."
 **4. The link, left as it is** (the operator's ruling of 2026-12-25). `create-agent.sh`
 starts the weaver-admin service again, which the management link asks, so the walk looks
 at the service's two units as after the pairing, in the run that made the agent. It does
-not start admin-con's instance again, and neither stops it nor waits for it: a link
-stopped ends the model's move, which Confirm started minutes before. In every run that
-comes to this part, where the link's service runs, it says: "Setup leaves the management
-link as it is, so the model's move that Confirm started goes on." "The agent's grants
-show in Weaver Web at the link's next hello, or when you press "Read the grants again"
-there." "Weaver Web refuses that press while the model moves, so press it once the move
-is done." Where the service does not run by then, no model moves, and the walk says so
-instead, with "Type weaver-setup again once this run has ended, and setup starts it." It
-starts nothing itself, and exits as it would have.
+not start admin-con's instance again, and neither stops it nor waits for it. No model
+moves by then, since the choices the walk waited for are written after the move. In every
+run that comes to this part, where the link's service runs, it says: "Weaver Web finds the
+agent by itself, in about a minute, and then checks its model." "If its page says that a
+part failed, press the button there again." Where the service does not run by then, the
+walk says so instead, with "Type weaver-setup again once this run has ended, and setup
+starts it." It starts nothing itself, and exits as it would have.
 
-What that leaves to wait for, as WeaverWeb's text and source have it at `63354bf5`
+What that leaves to wait for, as WeaverWeb's text and source have it at `f8fe7f9a`
 (`weaver-web-Spec` section 7.2, `src/link/admin_con.rs`, `src/link/listener.rs`):
 - admin-con asks the weaver-admin service for the agent's grants at its hello alone. It
   said hello at the pairing, before the agent's sudo rule stood, so it declared none.
@@ -734,10 +738,11 @@ What that leaves to wait for, as WeaverWeb's text and source have it at `63354bf
   what it declared, and runs nothing: checking the model, laying the state, installing
   the loop and loading the agent all wait for it.
 - The next hello comes by itself: where the service answered admin-con with no grant,
-  Weaver Web closes the link after 30 seconds, then after 60, 120 and so on to at most
-  10 minutes between, and admin-con dials again. It comes at once at the press of "Read
-  the grants again".
-  Weaver Web does neither while a transfer runs, so both wait for the model's move.
+  Weaver Web closes the link and admin-con dials again. While a build of the Workbench
+  waits for the agent, it does so every 30 seconds, for up to an hour. Otherwise it does so
+  after 30 seconds, then after 60, 120 and so on to at most 10 minutes between. It does
+  not while a transfer runs. The Workbench has no button for it. The older pages have one,
+  "Read the grants again".
 - Nothing waits for a start of admin-con. Its account gains no group from
   `create-agent.sh`, which refuses one that holds any but its own, and its unit names no
   dependency on the weaver-admin service, so the service's own start leaves it running.
@@ -1318,6 +1323,7 @@ them):
 ```bash
 tests/test-walk.sh [TRANSCRIPT-FOLDER]   # 0 when every check passes
 tests/perturb-walk.sh [NAME]             # 0 when every perturbation is caught
+tests/page-names.sh WEAVERWEB            # the names of Weaver Web's pages, before an image is made
 tests/test-make.sh                       # make/: check-parts, seal, finish and finish-copy
 tests/perturb-make.sh [NAME]
 ```
@@ -1394,12 +1400,15 @@ appliance is the live trial's to show.
   measures it.
 - **The 30 seconds.** Enough for admin-con's first dial and four retries, and for a
   Weaver Web that answers at once. Not measured against a real Weaver Web.
-- **Weaver Web's page names**, from its first page as built at its survey reader head and
-  not in its `main` yet: the page "New agent", its list "Appliances awaiting final
-  initialization", the panes "Weaver Web's fingerprint" and "At the appliance", the
-  fields "Name the agent" and "Code from the SSH session", the button "Finalize the
-  pairing", and the agent's Pair page. They are set once, at the top of
-  `walk/weaver-setup` (`PAGE_*`), so one edit changes every sentence that names them.
+- **Weaver Web's page names**, as its `main` has them at `f8fe7f9a`. They are set once, at
+  the top of `walk/weaver-setup` (`PAGE_*`), so one edit changes every sentence that names
+  them, and `test-walk.sh` holds that none is typed elsewhere. **Before an image is made,
+  run `tests/page-names.sh WEAVERWEB`** on a checkout of WeaverWeb at the commit whose
+  release the image meets: it names each button and page the Workbench there does not
+  show. No test here reads that checkout, so nothing else tells of a renamed button.
+- **Where an unfinished pairing shows.** After an answer lost on the way, the walk sends
+  the person to the agent's Pair page to compare this machine's fingerprint. That is the
+  older page. The Workbench does not show a paired machine's fingerprint.
 - **`admin-con pair`'s shape**, read from WeaverWeb's survey reader head
   (`4c76a06690fea62ee56dfb58f713efc6e678bcd4`, `src/link/box_commands.rs`:61-85 and
   :251-282, `src/link/frames.rs`:686-712), not from its `main`: its six options, the
