@@ -1,0 +1,28 @@
+# One trace filter rule over its table `seen`, and `notes`, which no rule names
+# (state-management-spec-16 TF-RULE): what the crates' tests of a rule's own
+# reach lay.
+
+[[table]]
+name = "seen"
+key = "id"
+column = [
+  { name = "id", type = "integer", required = true },
+  { name = "event_run", type = "text", required = true },
+  { name = "event_sequence", type = "text", required = true },
+  { name = "origin", type = "text", required = true },
+  { name = "request", type = "text", required = false },
+]
+
+[[table]]
+name = "notes"
+key = "k"
+column = [{ name = "k", type = "text", required = true }]
+
+[[rule]]
+name = "chat_turns"
+kind = "turn.started"
+table = "seen"
+match = [{ path = "loop", equals = "chat" }]
+copy = [
+  { column = "request", path = "request" },
+]
