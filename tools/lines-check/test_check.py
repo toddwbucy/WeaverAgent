@@ -409,8 +409,8 @@ def world():
                     full = dict(stands)
                     if kind != "state.remove":
                         full.update(turn="%s/%s" % (run_name, turn), at=AT,
-                                    origin="operator")
-                    record = {"table": table, "values": full, "origin": "operator",
+                                    origin="external")
+                    record = {"table": table, "values": full, "origin": "external",
                               "append" if kind == "state.append" else "write": write}
                     if kind != "state.append":
                         record["before"] = {k: v for k, v in rows[key].items()
@@ -447,8 +447,23 @@ def save_point(name, tables):
             store.execute("INSERT INTO %s VALUES (%s)" % (table, ", ".join("?" * len(columns))),
                           [one_row.get(column) for column in columns])
     store.commit()
+    image = store.serialize()
     store.close()
+    write_save_point(path, image)
     return path
+
+
+def write_save_point(path, image, version=2, length=None, summed=None):
+    """The three parts of a save point's file, as the member writes them. That the real
+    one reads is held by a test of weaver-state, which writes one and has it read."""
+    stamp = json.dumps({"weaver-save-point": version, "run": "r", "sequence": 1, "turn": 1,
+                        "schema": "0" * 64, "schema-file": "0" * 64,
+                        "image": len(image) if length is None else length,
+                        "taken": {"pid": 1, "ordinal": 0, "wall_ns": "1"}},
+                       separators=(",", ":")).encode()
+    summed = hashlib.sha256(stamp + b"\n" + (summed or image)).hexdigest()
+    with open(path, "wb") as f:
+        f.write(stamp + b"\n" + json.dumps({"check": summed}).encode() + b"\n" + image)
 
 
 def judge(made, replies=None, trace=None, stores=("before", "after")):
@@ -742,11 +757,11 @@ for store in ("before", "after"):
     for name, table, edit in (
             ("a note missing", "notes", lambda t: t.pop(1)),
             ("a note more", "notes",
-             lambda t: t.update({99: {"id": 99, "note": "x", "origin": "operator"}})),
+             lambda t: t.update({99: {"id": 99, "note": "x", "origin": "external"}})),
             ("a removed note still there", "notes",
-             lambda t: t.update({3: {"id": 3, "note": N3, "origin": "operator"}})),
+             lambda t: t.update({3: {"id": 3, "note": N3, "origin": "external"}})),
             ("an old text", "notes", lambda t: t[1].update(note=N1)),
-            ("a note of another origin", "notes", lambda t: t[1].update(origin="model")),
+            ("a note of another origin", "notes", lambda t: t[1].update(origin="operator")),
             ("a note of another turn", "notes", lambda t: t[1].update(turn="x")),
             ("another amount", "working",
              lambda t: t["inventory", "lamp"].update(amount=3)),
@@ -763,7 +778,7 @@ for store in ("before", "after"):
               and "1 FAIL" in out, out[-800:] + err[-500:])
 
 LOST_ROW = {"id": 20, "note": N20, "turn": RUNS["lost"] + "/t-1", "at": AT,
-            "origin": "operator"}
+            "origin": "external"}
 for store in ("before", "after"):
     expect("the lost note in the save point %s fails" % store,
            rows(store, "notes", lambda t: t.update({20: dict(LOST_ROW)})), 1,
@@ -805,6 +820,30 @@ missing = os.path.join(SCRATCH, "none.db")
 status, _, err = run(CHECK, *BASE, "--store", missing)
 check("a save point that is not there is an input error",
       status == 2 and "cannot read the save point" in err and not os.path.exists(missing), err)
+
+# A file that is no whole save point of this version is refused, never judged.
+with open(save_point("whole.db", GOOD["after"]), "rb") as f:
+    IMAGE = f.read().split(b"\n", 2)[2]
+torn = os.path.join(SCRATCH, "torn.db")
+
+
+def bare(path):
+    with open(path, "wb") as out_file:
+        out_file.write(IMAGE)
+
+
+for name, make, why in (
+        ("a bare store", bare, ""),
+        ("another version", lambda p: write_save_point(p, IMAGE, version=3), "of version 2"),
+        ("another length", lambda p: write_save_point(p, IMAGE, length=1), "as long as"),
+        ("a changed image", lambda p: write_save_point(p, IMAGE, summed=b"x"), "its check"),
+        ("an image that is no store", lambda p: write_save_point(p, b"x" * 512), "")):
+    make(torn)
+    status, out, err = run(CHECK, "judge", "--trace", os.path.join(SCRATCH, "trace.ndjson"),
+                           "--replies", os.path.join(SCRATCH, "replies.jsonl"),
+                           "--store", torn)
+    check("%s is an input error" % name,
+          status == 2 and "cannot read the save point" in err and why in err, err)
 status, _, err = run(CHECK, *BASE, "--store", os.path.join(SCRATCH, "replies.jsonl"))
 check("a file that is no database is an input error", status == 2, err)
 status, _, err = run(CHECK, *BASE, "--store", path, "--store", path, "--store", path)

@@ -45,7 +45,7 @@ impl Held {
         let mut values = values;
         for (column, _) in &prepared.fills {
             values[column] = match column.as_str() {
-                "turn" => json!("r/t"),
+                "turn" => json!("r/t-1"),
                 "at" => json!(format!("2026-12-28T10:00:{:02}Z", self.sequence % 60)),
                 _ => json!("operator"),
             };
@@ -68,7 +68,7 @@ impl Held {
                 past_carrying: false,
                 session: "s".into(),
                 run: "r".into(),
-                turn: Some("t".into()),
+                turn: Some("t-1".into()),
                 kind: kind.into(),
                 sequence: self.sequence,
                 pairs,
@@ -323,4 +323,74 @@ fn nothing_kept_and_an_unnamed_caller_give_no_rows() {
             "{name}"
         );
     }
+}
+
+/// **The live check of the lines reads a save point as this crate writes it**
+/// (`tools/lines-check/check.py`, `stored`): the rows of `notes` and `working`,
+/// out of a file the real writer finished in a room. Perturbations: have the
+/// check open the file as a bare store, or read another version of the stamp.
+#[test]
+fn the_live_check_reads_a_save_point_this_crate_wrote() {
+    use crate::save_point::{Room, SavePoint};
+    let mut held = held();
+    held.note("The locker code is 7194.");
+    held.note("The bell rings at noon.");
+    held.change("remove_note", json!({"id": 1}));
+    held.thing("inventory", "lamp", None, Some(2));
+    held.thing("inventory", "map", Some("of the coast"), None);
+
+    let digest = "0".repeat(64);
+    let schema = held.store.schema().expect("the schema");
+    let position = held.store.position().expect("reads").expect("a position");
+    let image = held.store.image().expect("the image");
+    let point = SavePoint::take(position, &schema, &digest, image);
+    let room = std::env::temp_dir().join(format!("wa-lines-point-{}", std::process::id()));
+    std::fs::create_dir(&room).expect("a room of its own");
+    let name = Room::open(&room).and_then(|open| open.write(&point));
+    let check = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../tools/lines-check/check.py"
+    );
+    let read = name.as_ref().map(|name| {
+        std::process::Command::new("python3")
+            .args(["-I", "-B", "-c"])
+            .arg(
+                "import json, runpy, sys\n\
+                 print(json.dumps(runpy.run_path(sys.argv[1])['stored'](sys.argv[2])))",
+            )
+            .arg(check)
+            .arg(room.join(name))
+            .output()
+    });
+    std::fs::remove_dir_all(&room).expect("the room goes");
+    let read = read
+        .expect("the save point is written")
+        .expect("python3 runs");
+    assert!(
+        read.status.success(),
+        "{}",
+        String::from_utf8_lossy(&read.stderr)
+    );
+    let rows: Value = serde_json::from_slice(&read.stdout).expect("JSON");
+    let of = |table: &str, members: &[&str]| -> Value {
+        let rows = rows[table].as_array().expect("rows").iter();
+        rows.map(|row| {
+            members
+                .iter()
+                .map(|each| row[*each].clone())
+                .collect::<Value>()
+        })
+        .collect()
+    };
+    assert_eq!(
+        of("notes", &["id", "note", "turn", "origin"]),
+        json!([[2, "The bell rings at noon.", "r/t-1", "operator"]])
+    );
+    assert_eq!(
+        of("working", &["place", "name", "value", "amount"]),
+        json!([
+            ["inventory", "lamp", null, 2],
+            ["inventory", "map", "of the coast", null]
+        ])
+    );
 }
