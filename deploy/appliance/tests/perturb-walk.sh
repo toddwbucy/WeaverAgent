@@ -175,7 +175,7 @@ P=(
  "free space is compared again@@walk/read-lines.py@@DRIVE_MEMBERS = (\"mounted\", \"label\", \"filesystem\", \"bytes\", \"project_quota\")@@DRIVE_MEMBERS = (\"mounted\", \"label\", \"filesystem\", \"bytes\", \"free_bytes\", \"project_quota\")@@names what differs, never the free space"
  "the list of cards is not checked@@$F@@ \"\$SURVEY\" \"\$CARDS_FILE\" \"\$LIBRARY_PATH\")@@ \"\$SURVEY\" \"\$LIBRARY_PATH\")@@a list of cards that differs is refused"
  "the programs beside the worker are not checked@@$F@@    for p in weaver-admin weaver-state; do stack+=@@    for p in; do stack+=@@a program beside the worker that differs is refused"
- "a button's name is typed in place@@$F@@press \\\"\$PAGE_BUILD\\\" there again@@press \\\"Build it\\\" there again@@the names of Weaver Web's pages stand in one place in the walk"
+ "a button's name is typed in place@@$F@@press \\\"\$PAGE_BUILD\\\" there again@@press \\\"Build it\\\" there again@@a page's name stands elsewhere too, or the list is gone"
  "the list comes before the fingerprint@@$F@@    blank; say \"In Weaver Web, open the page \\\"\$PAGE_FIRST\\\", at its first step, \\\"\$PAGE_STEP\\\".\"
     say \"Compare the fingerprint there with this, four rows of four groups, and tick its box:\"
     blank; grouped \"\$fp\"
