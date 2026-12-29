@@ -122,6 +122,7 @@ fn a_manifest_whose_creation_fails_is_unmade_and_the_next_append_succeeds() {
         position: None,
         arrived: Arrival::Leave,
         entries: None,
+        changes_given_up: 0,
     };
     let mut failing =
         |_: BorrowedFd<'_>, _: u32, _: u32| -> nix::Result<()> { Err(nix::errno::Errno::EPERM) };
@@ -181,6 +182,7 @@ fn a_new_manifest_takes_its_owner_and_group_explicitly() {
         position: None,
         arrived: Arrival::Leave,
         entries: None,
+        changes_given_up: 0,
     };
     let mut chowned = Vec::new();
     let mut counting = |_: BorrowedFd<'_>, uid: u32, gid: u32| -> nix::Result<()> {
@@ -302,10 +304,10 @@ fn a_published_file_under_another_group_is_refused() {
         std::fs::set_permissions(dir.join(&name), std::fs::Permissions::from_mode(0o640)).unwrap();
     }
     assert!(
-        name_at_restore(dir_fd.as_fd(), wrong, &name, mine).is_err(),
+        name_at_restore(dir_fd.as_fd(), wrong, &name, mine, 0).is_err(),
         "restore refuses a file under another group"
     );
-    name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &name, mine)
+    name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &name, mine, 0)
         .expect("its own group reads");
     assert!(
         select(dir_fd.as_fd(), wrong, mine).is_err(),
@@ -1627,6 +1629,7 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
                 Arrival::Leave
             },
             entries: None,
+            changes_given_up: 0,
         };
         append_line(dir_fd.as_fd(), mine, &line).unwrap();
         lines.push(line);
@@ -1689,8 +1692,14 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
         next_ordinal(&read_manifest(dir_fd.as_fd(), mine).unwrap()),
         4
     );
-    let again =
-        name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &lines[1].name, mine).unwrap();
+    let again = name_at_restore(
+        dir_fd.as_fd(),
+        (mine.uid, mine.gid),
+        &lines[1].name,
+        mine,
+        0,
+    )
+    .unwrap();
     assert_eq!(
         (again.ordinal, again.arrived, again.digest.as_str()),
         (4, Arrival::Restore, lines[1].digest.as_str()),
@@ -1701,8 +1710,14 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
         .expect("the renamed one");
     assert_eq!(named.line.ordinal, 4);
     assert!(named.lineage.named_at_restore);
-    let first =
-        name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &lines[0].digest, mine).unwrap();
+    let first = name_at_restore(
+        dir_fd.as_fd(),
+        (mine.uid, mine.gid),
+        &lines[0].digest,
+        mine,
+        0,
+    )
+    .unwrap();
     assert_eq!(first.ordinal, 5);
     let named = select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
         .unwrap()
@@ -1734,8 +1749,18 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
     // file carries refuses. Perturbation: open the digest as a name
     // and the first call refuses.
     let stray_digest = judge(&stray).unwrap().digest;
-    assert!(name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &"0".repeat(64), mine).is_err());
-    let named = name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &stray_digest, mine).unwrap();
+    assert!(
+        name_at_restore(
+            dir_fd.as_fd(),
+            (mine.uid, mine.gid),
+            &"0".repeat(64),
+            mine,
+            0
+        )
+        .is_err()
+    );
+    let named =
+        name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &stray_digest, mine, 0).unwrap();
     assert_eq!(named.name, stray_name);
     assert_eq!((named.ordinal, named.arrived), (6, Arrival::Restore));
     let latest = select(dir_fd.as_fd(), (mine.uid, mine.gid), mine)
@@ -1755,18 +1780,18 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
     )
     .unwrap();
     assert!(matches!(
-        name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &stray_name, mine),
+        name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &stray_name, mine, 0),
         Err(LifecycleRefusal::ConfigInvalid { .. })
     ));
     std::fs::rename(dir.join(&stray_name), dir.join("aside")).unwrap();
     assert!(matches!(
-        name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &stray_digest, mine),
+        name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &stray_digest, mine, 0),
         Err(LifecycleRefusal::BoundaryUnverified)
     ));
     std::fs::rename(dir.join("aside"), dir.join(&stray_name)).unwrap();
     std::fs::write(dir.join(&stray_name), &stray).unwrap();
     assert_eq!(
-        name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &stray_name, mine)
+        name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &stray_name, mine, 0)
             .unwrap()
             .ordinal,
         6
@@ -1782,7 +1807,8 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
             dir_fd.as_fd(),
             (mine.uid, mine.gid),
             "20200101T000000Z-aa.save-point",
-            mine
+            mine,
+            0
         )
         .is_err()
     );
@@ -1934,6 +1960,7 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
             position: None,
             arrived: Arrival::Leave,
             entries: None,
+            changes_given_up: 0,
         },
     )
     .unwrap();
@@ -2281,6 +2308,7 @@ fn a_fifo_at_the_manifest_is_refused_without_blocking() {
         position: None,
         arrived: Arrival::Leave,
         entries: None,
+        changes_given_up: 0,
     };
     let (sent, answered) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
@@ -2664,6 +2692,7 @@ fn a_manifest_lines_prompt_reads_back_in_three_states() {
             arrived: Arrival::Leave,
             prompt: prompt.clone(),
             entries: None,
+            changes_given_up: 0,
         };
         let text = render_line(&line);
         let value: serde_json::Value = serde_json::from_str(&text).unwrap();
@@ -2678,6 +2707,32 @@ fn a_manifest_lines_prompt_reads_back_in_three_states() {
     assert!(parse_line(&shaped("null")).is_some());
     for bad in ["\"AB\"", "1", "{}", &format!("\"{}\"", "C".repeat(64))] {
         assert_eq!(parse_line(&shaped(bad)), None, "{bad} is no prompt");
+    }
+}
+
+/// **A restore's line carries the changes it gave up** (`weaver-admin-Spec`
+/// section 6): the number, and no member where none was. Anything but a
+/// number is a line out of shape. Perturbation: read a bad member as none,
+/// and turns the operator gave up would land.
+#[test]
+fn a_manifest_lines_given_up_changes_read_back_or_refuse() {
+    let shaped = |given: &str| {
+        format!(
+            r#"{{"ordinal":1,"digest":"ab","name":"ab.save-point","stamp":{{"run":"r","sequence":1,"turn":0,"schema":""}},"taken":{{"wall_ns":"0"}},"arrived":"restore"{given}}}"#
+        )
+    };
+    let none = parse_line(&shaped("")).unwrap();
+    assert_eq!(none.changes_given_up, 0);
+    assert!(!render_line(&none).contains("changes_given_up"));
+    let given = parse_line(&shaped(r#","changes_given_up":7"#)).unwrap();
+    assert_eq!(given.changes_given_up, 7);
+    assert_eq!(parse_line(&render_line(&given)), Some(given));
+    for bad in ["null", "-1", "\"7\"", "1.5"] {
+        assert_eq!(
+            parse_line(&shaped(&format!(r#","changes_given_up":{bad}"#))),
+            None,
+            "{bad}"
+        );
     }
 }
 
@@ -2704,6 +2759,7 @@ fn a_manifest_lines_entries_read_back_or_refuse() {
         arrived: Arrival::Leave,
         prompt: LinePrompt::Digest("c".repeat(64)),
         entries,
+        changes_given_up: 0,
     };
     let seeded = line(Some(weaver_types::SeedEntries {
         sha256: digest.clone(),
@@ -2840,7 +2896,7 @@ fn a_published_line_carries_the_reported_prompt_and_a_restore_keeps_it() {
         (&published[1], LinePrompt::Null),
     ] {
         let again =
-            name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &source.name, mine).unwrap();
+            name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &source.name, mine, 0).unwrap();
         assert_eq!(again.arrived, Arrival::Restore);
         assert_eq!(
             again.prompt, kept,
@@ -2858,8 +2914,14 @@ fn a_published_line_carries_the_reported_prompt_and_a_restore_keeps_it() {
         )
         .unwrap();
     }
-    let named =
-        name_at_restore(dir_fd.as_fd(), (mine.uid, mine.gid), &unlisted_name, mine).unwrap();
+    let named = name_at_restore(
+        dir_fd.as_fd(),
+        (mine.uid, mine.gid),
+        &unlisted_name,
+        mine,
+        0,
+    )
+    .unwrap();
     assert_eq!(
         named.prompt,
         LinePrompt::Absent,
@@ -2948,6 +3010,7 @@ fn a_seeds_line_carries_its_entries_and_no_other_line_does() {
         (mine.uid, mine.gid),
         &published[0].name,
         mine,
+        0,
     )
     .unwrap();
     assert_eq!(again.arrived, Arrival::Restore);
@@ -3038,7 +3101,7 @@ fn list_save_points_names_every_line_and_judges_each() {
     }
     let lines = read_manifest(dir_fd.as_fd(), mine).unwrap();
     // The first, named again at a restore, becomes the fourth line.
-    name_at_restore(dir_fd.as_fd(), owner, &lines[0].name, mine).unwrap();
+    name_at_restore(dir_fd.as_fd(), owner, &lines[0].name, mine, 0).unwrap();
     // The second's file goes.
     std::fs::remove_file(dir.join(&lines[1].name)).unwrap();
     let LifecycleAnswer::SavePoints { lines: listed, cut } =
@@ -3113,6 +3176,7 @@ fn a_listing_past_the_bound_cuts_the_oldest() {
             arrived: Arrival::Leave,
             prompt: LinePrompt::Null,
             entries: None,
+            changes_given_up: 0,
         })
         .collect();
     let whole = list_within(dir_fd.as_fd(), owner, &lines, ANSWER_BOUND).unwrap();

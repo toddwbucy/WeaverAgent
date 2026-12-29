@@ -81,6 +81,7 @@ fn elections() -> Payload {
         composer: weaver_trace::LoopIdentity::compiled("test"),
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
+        changes: None,
     }))
 }
 

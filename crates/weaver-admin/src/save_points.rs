@@ -310,6 +310,11 @@ pub struct ManifestLine {
     /// from the harness's report, on that run's line alone, and absent on
     /// every other line, a seed's line published as recovered included.
     pub entries: Option<weaver_types::SeedEntries>,
+    /// **The changes a `restore` gave up**, per `weaver-admin-Spec` section 6,
+    /// the manifest line's `changes_given_up`: the number of the newest
+    /// changes file that stood in the member's room when the line was
+    /// written, on a restore's line alone. Zero is none, and no member.
+    pub changes_given_up: u64,
 }
 
 /// **The manifest line's `prompt`**, per `weaver-admin-Spec` section 4: the
@@ -616,6 +621,9 @@ fn render_line(line: &ManifestLine) -> String {
     if let Some(entries) = &line.entries {
         object["entries"] = serde_json::json!({"count": entries.count, "sha256": entries.sha256});
     }
+    if line.changes_given_up > 0 {
+        object["changes_given_up"] = serde_json::json!(line.changes_given_up);
+    }
     format!("{object}\n")
 }
 
@@ -669,6 +677,11 @@ fn parse_line(text: &str) -> Option<ManifestLine> {
                     count: members.get("count")?.as_u64()?,
                 })
             }
+        },
+        // Absent on every line but a restore's over a changes file.
+        changes_given_up: match value.get("changes_given_up") {
+            None => 0,
+            Some(number) => number.as_u64()?,
         },
     })
 }
@@ -1007,6 +1020,39 @@ pub fn open_room(territory: BorrowedFd<'_>) -> Result<Option<OwnedFd>, Lifecycle
             Err(LifecycleRefusal::BoundaryUnverified)
         }
     }
+}
+
+/// **The number of the newest changes file in the member's room**, per
+/// `weaver-state-Spec` section 3.1: the highest `<n>` of a `changes-<n>`
+/// spelled as the member spells it, zero where none or no room stands. A
+/// room that does not list refuses, so a load never passes over turns it
+/// could not see. Only the names are read; the member judges the file.
+pub fn newest_changes(territory: BorrowedFd<'_>) -> Result<u64, LifecycleRefusal> {
+    let Some(room) = open_room(territory)? else {
+        return Ok(0);
+    };
+    let names = list_directory(std::os::fd::AsFd::as_fd(&room)).map_err(|e| {
+        diag!("weaver-admin: the member's room does not list ({e})");
+        LifecycleRefusal::BoundaryUnverified
+    })?;
+    Ok(names
+        .iter()
+        .filter_map(|name| {
+            let number: u64 = name.strip_prefix("changes-")?.parse().ok()?;
+            (*name == format!("changes-{number}")).then_some(number)
+        })
+        .max()
+        .unwrap_or(0))
+}
+
+/// **Whether a load on the manifest's latest `line` lands the newest changes
+/// file**, per `weaver-admin-Spec` section 4: one stands, and no `restore`
+/// gave it up. A run after the `restore` writes a higher number, so its turns
+/// land although the restore's line is still the latest.
+pub fn lands_changes(line: Option<&ManifestLine>, newest: u64) -> bool {
+    newest > 0
+        && line
+            .is_none_or(|line| line.arrived != Arrival::Restore || newest > line.changes_given_up)
 }
 
 // Whole reads of room files on this thread, for the tests that bound them.
@@ -1632,6 +1678,7 @@ fn publish_with(
             arrived,
             prompt,
             entries: seeded,
+            changes_given_up: 0,
         };
         append_line(directory, owner, &line)?;
         lines.push(line.clone());
@@ -1928,11 +1975,17 @@ fn select_with(
 /// 2026-10-08 on #99, N6); otherwise the file is judged as a load judges one
 /// and a line naming it is appended, marked as arrived by restore, with no
 /// position. Either way the named save point is the latest after the verb.
+///
+/// **Naming a save point gives up what the last run did not save**: `newest`
+/// is the member's newest changes file, and the line written carries it. The
+/// latest is therefore named again too where the next load would land that
+/// file on it ([`lands_changes`]).
 pub fn name_at_restore(
     directory: BorrowedFd<'_>,
     file_owner: (u32, u32),
     named: &str,
     owner: Owner,
+    newest: u64,
 ) -> Result<ManifestLine, LifecycleRefusal> {
     let lines = read_manifest(directory, owner)?;
     let refuse_config = || LifecycleRefusal::ConfigInvalid {
@@ -1953,7 +2006,10 @@ pub fn name_at_restore(
             // that a newer line outranks is named again under the next
             // ordinal, marked as named at a restore, so the load that follows
             // continues from it.
-            Ok(Some(_)) if lines.iter().all(|other| other.ordinal <= line.ordinal) => {
+            Ok(Some(_))
+                if lines.iter().all(|other| other.ordinal <= line.ordinal)
+                    && !lands_changes(Some(line), newest) =>
+            {
                 Ok(line.clone())
             }
             Ok(Some(_)) => {
@@ -1965,6 +2021,7 @@ pub fn name_at_restore(
                     // (`weaver-admin-Spec` section 6): a restore's line names
                     // the same file and carries none.
                     entries: None,
+                    changes_given_up: newest,
                     ..line.clone()
                 };
                 append_line(directory, owner, &again)?;
@@ -2000,6 +2057,7 @@ pub fn name_at_restore(
         // know (`weaver-admin-Spec` section 4).
         prompt: LinePrompt::Absent,
         entries: None,
+        changes_given_up: newest,
     };
     // **A digest names the file that computes to it**: a name of the
     // published form is opened as written, and a bare digest finds the one

@@ -328,6 +328,7 @@ fn entered_run_on(
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -631,6 +632,7 @@ fn the_declared_election_reaches_the_tee() {
         schema: None,
         acts: None,
         conversations: Vec::new(),
+        land_changes: false,
     };
 
     // The fan-out fails after-load at the SPU exec, which is the point:
@@ -729,6 +731,7 @@ fn loop_enter(
         schema: None,
         acts: None,
         conversations: Vec::new(),
+        land_changes: false,
     }
 }
 
@@ -1508,6 +1511,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
         schema: None,
         acts: None,
         conversations: Vec::new(),
+        land_changes: false,
     };
     // The fan-out fails after-load at the SPU exec, which is the arm
     // this test exists for: the bracket stands and the refusal is the
@@ -1705,6 +1709,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
             schema: None,
             acts: None,
             conversations: Vec::new(),
+            land_changes: false,
         };
         // The member's end, where it stands: one half of a pair the test
         // holds, the way admin's spawn hands the harness its half, its
@@ -1854,6 +1859,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
         schema: None,
         acts: None,
         conversations: Vec::new(),
+        land_changes: false,
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::BeforeLoad(refusal)) => refusal,
@@ -2082,6 +2088,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
         schema: None,
         acts: None,
         conversations: Vec::new(),
+        land_changes: false,
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::BeforeLoad(refusal)) => refusal,
@@ -2391,6 +2398,9 @@ fn enter_against_a_member_filtering(
         }),
         acts: None,
         conversations: Vec::new(),
+        // The answer says which case stands: changes land where they were
+        // asked for, but for the run named `unasked`.
+        land_changes: restored_answer.contains("changes") && !restored_answer.contains("unasked"),
     };
     let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
     // Every line the member reads and every directive the gate stand-in
@@ -3077,6 +3087,104 @@ fn a_restored_disagreement_refuses_before_the_load() {
         matches!(refusal, Some(LifecycleRefusal::DescriptorsUnusable)),
         "a restored save point the enter does not name refuses: {refusal:?}"
     );
+}
+
+/// **`turn.closed` crosses the tee under every election** (`weaver-trace-Spec`
+/// section 11): an election of a few kinds, or of none, gains it with no path;
+/// one that elects it keeps its own paths and is not named twice; and one of
+/// every kind is as it was. A line of it then crosses. Perturbation: drop the
+/// added kind, and a load after a crash finds no finished turn to land.
+#[test]
+fn turn_closed_crosses_under_every_election() {
+    let kind = |name: &str, paths: &[&str]| weaver_types::ElectedKindConfig {
+        kind: name.into(),
+        paths: paths.iter().map(|path| path.to_string()).collect(),
+    };
+    let of = |all_kinds, keys: Vec<weaver_types::ElectedKindConfig>| {
+        tee_election_of(&weaver_types::StateElection {
+            all_kinds,
+            keys,
+            carried: Vec::new(),
+        })
+    };
+    let closes = |election: &weaver_trace::Election| {
+        election
+            .keys
+            .iter()
+            .filter(|key| key.kind == "turn.closed")
+            .map(|key| key.paths.clone())
+            .collect::<Vec<_>>()
+    };
+    let line = r#"{"session":"s","run":"r","turn":"1","kind":"turn.closed","sequence":"9","payload":{"tag":"clean"}}"#;
+    for keys in [Vec::new(), vec![kind("message.user", &["content"])]] {
+        let named = keys.len();
+        let election = of(false, keys);
+        assert_eq!(closes(&election), [Vec::<String>::new()]);
+        assert_eq!(election.keys.len(), named + 1);
+        assert!(weaver_trace::distill(line, &election).is_some());
+    }
+    assert_eq!(
+        closes(&of(false, vec![kind("turn.closed", &["tag"])])),
+        [["tag"]]
+    );
+    assert!(of(true, Vec::new()).keys.is_empty());
+}
+
+/// **What a load landed is on its `load` event, and nothing lands unasked**
+/// (`weaver-trace-Spec` section 3, `weaver-state-Spec` section 3.1): the
+/// opener carries admin's `land` and, for a serving run, `keep`; the event
+/// names the run, the count and the last sequence as the member answered
+/// them, over a save point and, with no `lineage`, over an empty store. A
+/// member that landed what was not asked for refuses the enter with the
+/// stream still clean. Perturbations: leave the answer's changes off the
+/// event, and the record is silent; drop the unasked refusal, and the load
+/// stands.
+#[test]
+fn a_load_names_what_it_landed_and_lands_nothing_unasked() {
+    const LANDED: &str =
+        r#"{"answer":{"restored":{"changes":{"run":"r-0","count":12,"sequence":90}}}}"#;
+    let changes = serde_json::json!({"run": "r-0", "count": 12, "sequence": 90});
+    let (events, refusal, read) = enter_against_a_member_answering(None, false, LANDED);
+    assert!(refusal.is_none(), "{refusal:?}");
+    assert_eq!(events[0]["kind"], "load");
+    assert_eq!(events[0]["payload"]["changes"], changes);
+    assert!(
+        events[0]["payload"].get("lineage").is_none(),
+        "{}",
+        events[0]
+    );
+    let opener: serde_json::Value = serde_json::from_str(&read[0]).unwrap();
+    assert_eq!(
+        opener["changes"],
+        serde_json::json!({"land": true, "keep": true})
+    );
+    let tee = &events[0]["payload"]["tee"];
+    assert_eq!(&opener["election"], tee, "the record names what crossed");
+    let (events, refusal, _) = enter_against_a_member_answering(
+        Some(lineage("ab", "r-0", 5, 1)),
+        false,
+        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1},"changes":{"run":"r-0","count":12,"sequence":90}}}}"#,
+    );
+    assert!(refusal.is_none(), "{refusal:?}");
+    assert_eq!(events[0]["payload"]["changes"], changes);
+    let (events, _, read) = enter_against_a_member_answering(None, false, EMPTY_RESTORED);
+    assert!(
+        events[0]["payload"].get("changes").is_none(),
+        "{}",
+        events[0]
+    );
+    let opener: serde_json::Value = serde_json::from_str(&read[0]).unwrap();
+    assert_eq!(opener["changes"]["land"], false);
+    let (events, refusal, _) = enter_against_a_member_answering(
+        None,
+        false,
+        r#"{"answer":{"restored":{"changes":{"run":"unasked","count":1,"sequence":2}}}}"#,
+    );
+    assert!(
+        matches!(refusal, Some(LifecycleRefusal::DescriptorsUnusable)),
+        "{refusal:?}"
+    );
+    assert!(events.is_empty(), "{events:?}");
 }
 
 /// **The leave takes its save point first, through four legs, records it
@@ -3820,6 +3928,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
         schema: None,
         acts: None,
         conversations: Vec::new(),
+        land_changes: false,
     };
     let mut run = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::AfterLoad(run, _)) => run,
@@ -3944,6 +4053,7 @@ fn the_declared_elections_reach_the_load_record() {
             schema: None,
             acts: None,
             conversations: Vec::new(),
+            land_changes: false,
         };
         let mut run = match harness.enter(payload, Some(sink), None) {
             Err(EnterFailure::AfterLoad(run, _)) => run,
@@ -4129,6 +4239,7 @@ fn the_diagnostic_enter_forks_no_gate() {
         schema: None,
         acts: None,
         conversations: Vec::new(),
+        land_changes: false,
     };
 
     let mut run = match harness.enter(payload, Some(sink), None) {
@@ -4289,6 +4400,7 @@ fn the_turn_rehearses_on_the_device() {
         schema: None,
         acts: None,
         conversations: Vec::new(),
+        land_changes: false,
     };
 
     // The real fan-out: real forks, real admit against real weights,

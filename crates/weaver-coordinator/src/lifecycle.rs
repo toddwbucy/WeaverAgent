@@ -2997,23 +2997,7 @@ impl Harness {
         // same channel, per Spec section 6, taken before the tee owns the
         // original, and it stands only where the tee does: one seam, both
         // directions or neither.
-        let elected = |entries: &[weaver_types::ElectedKindConfig]| {
-            entries
-                .iter()
-                .map(|elected| weaver_trace::ElectedKind {
-                    kind: elected.kind.clone(),
-                    paths: elected.paths.clone(),
-                })
-                .collect::<Vec<_>>()
-        };
-        let election = weaver_trace::Election {
-            all_kinds: payload.state_election.all_kinds,
-            keys: elected(&payload.state_election.keys),
-            // What the enter names for the operator's rules crosses to the
-            // tee as `keys` does (`weaver-trace-Spec` section 11), empty
-            // where the laid schema lays no rule.
-            carried: elected(&payload.state_election.carried),
-        };
+        let election = tee_election_of(&payload.state_election);
         // The record carries the same rule the tee applies, cloned before
         // the seam consumes it and written whether or not the seam stands,
         // per `weaver-trace-Spec` section 3: the rule is the load's fact
@@ -3043,11 +3027,19 @@ impl Harness {
                     // no state seam, so no `restored` ask goes out: a member
                     // with no seam refuses the enter `DescriptorsUnusable`
                     // before `load` below, a `Seeding` enter included.
-                    if let Ok(tee) = weaver_trace::Tee::open(
+                    // **What to do with the changes file rides it too**
+                    // (`weaver-state-Spec` section 3.1): admin says whether
+                    // to land one, and a serving run alone keeps one, since
+                    // a `Seeding` run ends in a save point of its own.
+                    if let Ok(tee) = weaver_trace::Tee::open_over(
                         channel,
                         session.0.clone(),
                         election,
                         laid_schema.clone(),
+                        Some(weaver_trace::Changes {
+                            land: payload.land_changes,
+                            keep: serving,
+                        }),
                     ) {
                         recorder.attach_tee(tee);
                         state_seam = ask_end.ok().map(crate::state::StateSeam::new);
@@ -3150,6 +3142,8 @@ impl Harness {
                         }),
                 })
             }),
+            // The member's answer below says what landed.
+            changes: None,
             reset: payload.reset.as_ref().map(|reset| weaver_trace::Reset {
                 prior_run: reset.prior_run.0.clone(),
                 reason: reset_reason(reset.reason),
@@ -3265,6 +3259,24 @@ impl Harness {
                         "organ": "harness",
                         "refusal": "restored-disagrees",
                         "why": why,
+                    })
+                );
+                return Err(EnterFailure::BeforeLoad(
+                    LifecycleRefusal::DescriptorsUnusable,
+                ));
+            }
+            // **The load names what landed** (`weaver-trace-Spec` section 3),
+            // so no change comes back without the record saying so. Changes
+            // landed where none were asked for refuse as a save point nobody
+            // named does.
+            elections.changes = state_seam.as_mut().and_then(|seam| seam.landed.take());
+            if elections.changes.is_some() && !payload.land_changes {
+                eprintln!(
+                    "{}",
+                    serde_json::json!({
+                        "organ": "harness",
+                        "refusal": "restored-disagrees",
+                        "why": "the member landed changes the enter did not ask for",
                     })
                 );
                 return Err(EnterFailure::BeforeLoad(
@@ -6036,6 +6048,38 @@ fn parked_ask_notice(bound_ms: u64) -> String {
         "bound_ms": bound_ms,
     })
     .to_string()
+}
+
+/// **The tee's election from the enter's**, the floor's spelling in and the
+/// tee's own out. `carried`, what the operator's rules read, crosses as `keys`
+/// does (`weaver-trace-Spec` section 11).
+///
+/// **`turn.closed` crosses under every election**, as its envelope at least,
+/// since a load after a crash lands the changes of finished turns alone
+/// (`weaver-state-Spec` section 3.1). It is named here, so the `load` event's
+/// `tee` says by itself what reached state.
+fn tee_election_of(election: &weaver_types::StateElection) -> weaver_trace::Election {
+    let elected = |entries: &[weaver_types::ElectedKindConfig]| {
+        entries
+            .iter()
+            .map(|elected| weaver_trace::ElectedKind {
+                kind: elected.kind.clone(),
+                paths: elected.paths.clone(),
+            })
+            .collect::<Vec<_>>()
+    };
+    let mut keys = elected(&election.keys);
+    if !election.all_kinds && !keys.iter().any(|key| key.kind == "turn.closed") {
+        keys.push(weaver_trace::ElectedKind {
+            kind: "turn.closed".into(),
+            paths: Vec::new(),
+        });
+    }
+    weaver_trace::Election {
+        all_kinds: election.all_kinds,
+        keys,
+        carried: elected(&election.carried),
+    }
 }
 
 /// **Whether the member's answer to `restored` agrees with the enter's

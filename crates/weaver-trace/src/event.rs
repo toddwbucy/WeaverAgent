@@ -1492,6 +1492,12 @@ pub struct Elections {
     /// Absent otherwise, never null.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lineage: Option<Box<Lineage>>,
+    /// **What the load landed that no save point held**, per
+    /// `weaver-trace-Spec` section 3 on the operator's approval of
+    /// 2026-12-29: over the save point `lineage` names, and over an empty
+    /// store where none is named. Absent where nothing landed, never null.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub changes: Option<LandedChanges>,
     /// The reset the load records, beside the lineage and apart from it,
     /// per the same section: present only where the agent's last run did
     /// not end in a clean unload, whether or not a save point stands, the
@@ -1590,6 +1596,17 @@ pub enum TurnContext {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct Cause {
     pub uid: u32,
+}
+
+/// **The changes a load landed from the state member's changes file**, per
+/// `weaver-trace-Spec` section 3: `run` and `sequence` are the last landed
+/// change's, and `count` is of the whole file, which after two crashes in a
+/// row holds the changes of two runs.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LandedChanges {
+    pub run: String,
+    pub count: u64,
+    pub sequence: u64,
 }
 
 /// A save point's lineage as the load event names it, per `weaver-trace-Spec`
