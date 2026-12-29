@@ -82,8 +82,9 @@ about = "The value under one key."
 sql = "SELECT value FROM entries WHERE key = :key"
 parameters = [{ name = "key", type = "text" }]
 
-# The agent's notes: its own, and those a person asks it to keep. It is to add,
-# change and remove them itself, which no act does yet. What was said is in the messages, and nothing changes it there.
+# The agent's notes: its own, and those a person asks it to keep. The writes below
+# may add, change and remove them. What was said is in the messages, and nothing
+# changes it there.
 [[table]]
 name = "notes"
 about = "What the agent keeps. Empty until an act fills it."

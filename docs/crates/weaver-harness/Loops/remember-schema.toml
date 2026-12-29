@@ -145,8 +145,8 @@ parameters = [
   { name = "caller", type = "text" },
 ]
 
-# The agent's notes: its own, and those a person asks it to keep. It is to add,
-# change and remove them itself, which no act does yet. What was said is in the messages, and nothing changes it there.
+# The agent's notes: its own, and those a person asks it to keep. What was said is in
+# the messages, and nothing changes it there.
 [[table]]
 name = "notes"
 about = "What the agent keeps. Empty until an act fills it."
