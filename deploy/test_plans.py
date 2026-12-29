@@ -10049,7 +10049,7 @@ esac
         decommission.sh's `pacman -Q cccl`, and the install refuses."""
         carried, sha = self.carried()
         pacman = ("pacman", "pacman-conf", "pacman-db-upgrade", "pacman-key")
-        fedora = self.run_bins(skip=pacman)
+        fedora = self.run_bins(skip=(*pacman, "rpm"))
         (fedora / "rpm").write_text("#!/bin/sh\nexit 99\n")
         (fedora / "rpm").chmod(0o755)
         self.assertFalse(any((fedora / n).exists() for n in pacman))
@@ -11276,7 +11276,7 @@ esac
                              env=self.env, text=True, capture_output=True, timeout=60,
                              start_new_session=True)
         self.assertEqual(run.returncode, 143, run.stdout + run.stderr)
-        self.assertIn("nothing to install", run.stdout)
+        self.assertIn("nothing else to install", run.stdout)
         self.assertIn("the stack record gains shell-binary", run.stdout)
         self.assertFalse(key.exists(), run.stdout + run.stderr)
         # The runner's keys this run wrote go with it (weaver-admin-Spec
@@ -11320,7 +11320,7 @@ esac
                              env=self.env, text=True, capture_output=True, timeout=60,
                              start_new_session=True)
         self.assertEqual(run.returncode, 143, run.stdout + run.stderr)
-        self.assertIn("nothing to install", run.stdout)
+        self.assertIn("nothing else to install", run.stdout)
         self.assertNotIn("the stack record gains shell-binary", run.stdout)
         for runner_key in ("runner-binary", "runner-interpreter"):
             self.assertIn(f"the stack record gains {runner_key} = ", run.stdout)
@@ -24898,9 +24898,10 @@ class AgentTupleInstallTests(unittest.TestCase):
                              capture_output=True, timeout=60)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         install = self.tuple.read_install_tuple(self.write([ran.stdout.rstrip("\n")]))
-        # ccbin and gate-con, the facts past the required scalars, gate-con
+        # ccbin and gate-con, the facts past the required scalars, the policy,
+        # which an older record lacks, and gate-con
         # (weaver-admin-Spec section 4) read `unknown` where the stack names none.
-        self.assertEqual(set(install["facts"]), set(self.tuple.INSTALL_SCALARS) | {"ccbin", "gate-con"})
+        self.assertEqual(set(install["facts"]), set(self.tuple.INSTALL_SCALARS) | {"ccbin", "gate-con", "selinux-policy"})
         self.assertEqual(install["facts"]["gate-con"], "unknown")
         self.assertEqual(install["members"], {"worker": "unknown", "weaver-spu": "unknown",
                                               "busybox.applets": "unknown"})
