@@ -7733,6 +7733,49 @@ fn a_loops_text_past_the_bound_stands_by_its_digest_alone() {
     }
 }
 
+/// **A turn the loop ends with its own text records no message**: `message.user` is
+/// written from a decode's delta alone, so a command line such a loop answers itself
+/// stands as `turn.started`'s request and never among what a recall gives back as said.
+/// The plain line after it is one message of each side.
+///
+/// Perturbations: author the request as a user message when the pass opens, or the loop's
+/// text as an assistant message when it closes; each fails here.
+#[test]
+fn a_turn_the_loop_ends_with_its_own_text_records_no_message() {
+    let script = vec![PeerStep::Generate {
+        emission: "Rex",
+        finish: Finish::Completed,
+        resident: 30,
+    }];
+    let (answered, run) = with_pass(script, false, |ports| {
+        ports
+            .open_pass("/add note The locker code is 7194.")
+            .expect("the pass opens");
+        ports
+            .close_pass(PassEnd::Text(
+                "Note 1 is added: The locker code is 7194.".into(),
+            ))
+            .expect("the pass closes");
+        ports
+            .open_pass("what is my dog called?")
+            .expect("the next pass opens");
+        let made = ports.decode(user("what is my dog called?"), None, None, None);
+        ports.close_pass(PassEnd::Decode(1)).expect("it closes");
+        made
+    });
+    assert!(matches!(answered, Decoded::Generated(_)), "{answered:?}");
+    let requests: Vec<_> = run.of("turn.started");
+    assert_eq!(
+        requests[0]["payload"]["request"],
+        "/add note The locker code is 7194."
+    );
+    for kind in ["message.user", "message.assistant"] {
+        let said = run.of(kind);
+        assert_eq!(said.len(), 1, "{kind}: {said:?}");
+        assert_eq!(said[0]["turn"], requests[1]["turn"], "{kind}");
+    }
+}
+
 /// **Each end the loop sends closes as the contract's section 3.2 says**:
 /// the loop's own text closes `Clean` naming its digest, the text beside it,
 /// and is delivered as it stands, no reply closes `Clean` with `null` and delivers nothing, the

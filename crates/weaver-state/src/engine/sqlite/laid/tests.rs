@@ -751,6 +751,8 @@ mod remember;
 
 mod find;
 
+mod lines;
+
 mod rows;
 
 mod search;
