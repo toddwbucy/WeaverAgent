@@ -2419,11 +2419,11 @@ fn thing_asked(place: &str, name: &str) -> Value {
 }
 
 fn places_asked() -> Value {
-    query("working_places", json!({"most": 50, "caller": "operator"}))
+    query("working_places", json!({"most": 51, "caller": "operator"}))
 }
 
 fn place_asked(place: &str) -> Value {
-    query("working_in", json!({"place": place, "most": 50}))
+    query("working_in", json!({"place": place, "most": 51}))
 }
 
 const AT: &str = "2026-12-28T09:00:00Z";
@@ -3482,6 +3482,99 @@ fn find_working_shows_the_places_and_one_place() {
             "There is nothing in Top Shelf, left. To see the places: /find working",
         ),
     ]);
+}
+
+/// **A list of the working data shows 50 lines and says where there are more.** The
+/// query's own limit is what cuts its rows, so its `more` stays false and the loop asks
+/// for one row over. Perturbations, each in the loop: `most` 50 of the places, or of one
+/// place; the 51st line shown; the count of the rows not read; `> 50` made `> 49`.
+#[test]
+fn a_working_list_past_50_lines_says_that_there_are_more() {
+    let mut cases = Vec::new();
+    for (rows, more) in [(50, ""), (51, "\nThere are more %s than these.")] {
+        let names: Vec<String> = (1..=rows).map(|n| format!("n{n:02}")).collect();
+        let shown = |end: &str| {
+            let lines: Vec<String> = names[..50].iter().map(|n| format!("{n}{end}")).collect();
+            lines.join("\n")
+        };
+        let all: Vec<Value> = names.iter().map(|n| json!([n, 1, "operator"])).collect();
+        let held: Vec<Value> = names
+            .iter()
+            .map(|n| json!([n, null, null, AT, "operator"]))
+            .collect();
+        for (line, answer, asked, head, end, what) in [
+            (
+                "/find working",
+                places(json!(all), false),
+                places_asked(),
+                "Places in the working data:",
+                ": 1 thing",
+                "places",
+            ),
+            (
+                "/find working shed",
+                things(json!(held), false),
+                place_asked("shed"),
+                "shed holds:",
+                "",
+                "things",
+            ),
+        ] {
+            cases.push(line_ends(
+                &format!("{line}, {rows} rows"),
+                line,
+                json!([answer]),
+                json!([]),
+                vec![asked],
+                &format!("{head}\n{}{}", shown(end), more.replace("%s", what)),
+            ));
+        }
+    }
+    find_held_to(cases);
+}
+
+/// **A command line is not read back to the model**: after `/add note`, a plain line whose
+/// context is cleared is given what was said, and nothing of the command's turn. The
+/// record holds that turn's text as `turn.started`'s request, and its answer as
+/// `turn.closed`'s reply, never as a message
+/// (`a_turn_the_loop_ends_with_its_own_text_records_no_message`). Perturbation, in the
+/// loop: every kind read, and every pair of it.
+#[test]
+fn a_command_line_is_not_read_back_after_the_context_is_cleared() {
+    let block = |said: &str| json!([{"type": "text", "text": said}]).to_string();
+    let event = |kind: &str, turn: &str, sequence: &str, key: &str, value: &str| {
+        json!({"kind": kind, "run": "now", "turn": turn, "sequence": sequence,
+               "pairs": [[key, value]]})
+    };
+    let request = block("/add note The locker code is 7194.");
+    let reply = block("Note 1 is added: The locker code is 7194.");
+    let recall = json!([
+        event(
+            "message.user",
+            "t-1",
+            "1",
+            "content",
+            &block("my dog is Rex")
+        ),
+        event("message.assistant", "t-1", "2", "content", &block("Noted.")),
+        event("turn.started", "t-2", "3", "request", &request),
+        event("turn.closed", "t-2", "4", "reply_text", &reply),
+    ]);
+    let case = json!({"name": "a plain line after /add note", "inputs": {
+        "text": "what is my dog called?", "seated": true, "first_turn": false,
+        "fullness": [900, 1000], "prefix": 100, "flush": [900, 100], "recall": recall}});
+    let (ran, _) = run_cases(CHAT, &[case]);
+    let (asked, _) = &ran[0];
+    let sent = asked
+        .as_array()
+        .expect("the asks")
+        .iter()
+        .find_map(|ask| ask.get("decode"))
+        .expect("the decode")
+        .to_string();
+    assert!(sent.contains("user: my dog is Rex"), "{sent}");
+    assert!(sent.contains("what is my dog called?"), "{sent}");
+    assert!(!sent.contains("7194") && !sent.contains("/add"), "{sent}");
 }
 
 /// **A place and a name are at most 200 characters each**, counted in characters,

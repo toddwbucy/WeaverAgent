@@ -522,31 +522,32 @@ def removed_thing(board, place, name):
 
 
 def listed_places(board):
-    found = board.query("working_places", {"most": 50, "caller": "operator"})
+    # One more is asked for than is shown: the query's own limit leaves `more` false.
+    found = board.query("working_places", {"most": 51, "caller": "operator"})
     if unrun(found, WORKING):
         return unrun(found, WORKING)
     if not found["rows"]:
         return ("Nothing is in the working data yet. To add something: "
                 "/add working inventory, lamp, 2, brass")
     lines = ["Places in the working data:"]
-    for place, things, _ in found["rows"]:
+    for place, things, _ in found["rows"][:50]:
         lines.append("%s: %d thing%s" % (place, things, "" if things == 1 else "s"))
-    if found["more"]:
+    if found["more"] or len(found["rows"]) > 50:
         lines.append("There are more places than these.")
     return "\n".join(lines)
 
 
 def listed_place(board, place):
-    found = board.query("working_in", {"place": place, "most": 50})
+    found = board.query("working_in", {"place": place, "most": 51})
     if unrun(found, WORKING):
         return unrun(found, WORKING)
     if not found["rows"]:
         return "There is nothing in %s. To see the places: /find working" % place
     lines = ["%s holds:" % place]
-    for name, value, amount, _, _ in found["rows"]:
+    for name, value, amount, _, _ in found["rows"][:50]:
         said = about(amount, value)
         lines.append(name + ": " + said if said else name)
-    if found["more"]:
+    if found["more"] or len(found["rows"]) > 50:
         lines.append("There are more things than these.")
     return "\n".join(lines)
 

@@ -223,7 +223,7 @@ QUINCE = "Notes that hold: quince.\n\n" + note(4, N4[:2000] + " [cut]")
 SHELF = "\n\n".join(["Notes that hold: shelf, label."]
                     + [note(n, JARS[n]) for n in range(19, 13, -1)])
 INVENTORY = "inventory holds:\ncoin: 0\nlamp: 1, dented brass\nmap: torn at the fold"
-IN_INVENTORY = ("query", "working_in", {"place": "inventory", "most": 50})
+IN_INVENTORY = ("query", "working_in", {"place": "inventory", "most": 51})
 
 FINDS = [
     says("/find notes", ALL, read_notes()),
@@ -235,12 +235,12 @@ FINDS = [
     says("/find note 1", note(1, N1B), read_note(1)),
     says("/find note 3", "There is no note 3. To see them all: /find notes", read_note(3)),
     says("/find working", "Places in the working data:\ninventory: 3 things\nshed: 1 thing",
-         q("working_places", most=50)),
+         q("working_places", most=51)),
     says("/find working inventory", INVENTORY, IN_INVENTORY),
     says("/find working shed", "shed holds:\noar: ash wood, two of them.",
-         ("query", "working_in", {"place": "shed", "most": 50})),
+         ("query", "working_in", {"place": "shed", "most": 51})),
     says("/find working cellar", "There is nothing in cellar. To see the places: /find "
-         "working", ("query", "working_in", {"place": "cellar", "most": 50})),
+         "working", ("query", "working_in", {"place": "cellar", "most": 51})),
 ]
 
 NO_ROPE = ("There is no rope in inventory. Nothing was changed. To see the place: /find "
@@ -251,7 +251,7 @@ SCRIPT = {
         says("/find notes", "There are no notes yet. To add one: /add note The locker code "
              "is 7194.", read_notes()),
         says("/find working", "Nothing is in the working data yet. To add something: /add "
-             "working inventory, lamp, 2, brass", q("working_places", most=50)),
+             "working inventory, lamp, 2, brass", q("working_places", most=51)),
         added("/add note " + N1, 1, N1),
         added("/ADD Note: " + N2, 2, N2),
         added("/add note " + N3, 3, N3),

@@ -537,7 +537,7 @@ class World:
         return stopped(sentence), [thing_asked(place, name), ask], write
 
     def do_places(self, stamp):
-        asks = [asked("working_places", most=50)]
+        asks = [asked("working_places", most=51)]
         places = [place for place, _ in self.working]
         if not places:
             return ("Nothing is in the working data yet. To add something: /add working "
@@ -549,7 +549,7 @@ class World:
         return "\n".join(out), asks, None
 
     def do_place(self, stamp, place):
-        asks = [("query", "working_in", {"place": place, "most": 50})]
+        asks = [("query", "working_in", {"place": place, "most": 51})]
         names = sorted(name for at, name in self.working if at == place)
         if not names:
             return ("There is nothing in %s. To see the places: /find working" % place,
