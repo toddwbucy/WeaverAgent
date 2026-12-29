@@ -50,8 +50,9 @@ stay as they came:
   is a written list, and it is those that the agent used already. `weaver-spu` is read
   with both of its engines.
 
-**Specified, not yet built:** every time bound of tokio's in the two packages stands on a
-list with its reason.
+**Every time bound of tokio's in the two packages stands on a list with its reason**, in
+`crates/weaver-admin/tests/connectors_time_bounds.rs`. A new one, or one that goes or
+moves to another function, fails that test.
 
 ## 4. Tests
 
