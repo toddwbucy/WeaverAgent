@@ -237,7 +237,7 @@ sudo deploy/decommission.sh --purge <dir>        # the directory --archive wrote
 ```
 
 Removes the sudo rules first, so no connector can start a run, then asks every agent
-again and refuses if any runs. Disables and stops each agent's gate-con instances and,
+again and refuses if any runs. Disables and stops each agent's gate-con and admin-con instances and,
 where the list names them, the weaver-admin service's units, stops any unit of a box
 from before #50, then removes what the list names in the order below, removes a prefix
 left empty, and prints what remains. After it, `getent passwd | grep weaver-` and
@@ -408,19 +408,20 @@ section 9). An empty file is not the default: remove the file for that. A value 
 these rules refuses that agent's `check-model` alone, `ConfigInvalid` with the reason on admin's
 standard error, and every other verb, an unload among them, goes on.
 
-Where Weaver Web's install has laid gate-con, add `--gate-con <path>` to both runs: the
-stack record then names it as `gate-con-binary`, the install tuple records it, and every
-agent `create-agent.sh` makes gets gate-con's part (`weaver-admin-Spec` section 4). The
-path is a regular file, not a link and spelled as it resolves (no link in any folder of
-it), in printable ASCII and ending in no space, root's and written by no group or
-other, as is every folder above it; an empty
-`--gate-con` is refused, and leaving the option out names none. A stack record that
-names gate-con through a linked folder is refused by `create-agent.sh` as well: name the
-resolved path once with `update-stack.sh --install --gate-con <path>`. A gate-con laid later is named with `update-stack.sh --install
---gate-con <path>`, which changes the stack record alone: only agents `create-agent.sh`
-makes afterwards get gate-con's part, and a standing agent gets it by being taken down
-and made again. A carried box names gate-con at `install-carry.sh` instead (section 3a),
-since `update-stack.sh` refuses a carried box.
+**The two connectors come with the stack.** gate-con and admin-con are built from the
+same commit and laid in `/opt/weaver-web/bin`, with their three units beside the
+weaver-admin service's. No option names another copy. The run lays the units and neither
+enables nor starts one: admin-con starts for an agent once it is paired, and gate-con
+once its config is laid. `create-agent.sh` gives each agent gate-con's part
+(`weaver-admin-Spec` section 4). An agent made before the box held gate-con gets it by
+being taken down and made again.
+
+**What the run laid is written down** in the stack record's `connectors`, one
+`<sha256> <path>` line for each of the five files. An update replaces, and a take-down
+removes, only a file that still has the digest written there. Any other file at one of the
+five names is another install's: the plan and the install refuse before any change, name
+the files and say what to do. They leave a file that is the very one they would lay. The
+two programs go together: one alone, laid by no install of ours, is refused as well.
 
 What it does, so the log can say which step a failure was at:
 
@@ -448,7 +449,8 @@ What it does, so the log can say which step a failure was at:
 4. `cargo build --release --locked --workspace --exclude weaver-link --exclude
    weaver-connectors --features weaver-spu/cuda,weaver-state/sqlite`. The connectors'
    two packages are left out, since a build together with them compiles the agent's
-   programs with other features. The engine is named, though it is the default,
+   programs with other features. A second command builds them, `cargo build --release
+   --locked -p weaver-connectors`. The engine is named, though it is the default,
    or the member refuses an agent electing it at load (measured 2026-09-11). The CUDA
    host compiler is `NVCC_CCBIN`, judged in step 1. A build that fails refuses with the
    first lines cargo names as the cause and the log's last 60, naming the log, and never
@@ -576,14 +578,16 @@ directory that came to stand meanwhile, so `<dir>` is a whole set or does not st
   lib/          the engine libraries, and libcudart, libcublas, libcublasLt and
                 libcurand, each versioned file beside its links
   deploy/       every file deploy/deployed-copy.txt names, the list included
-  units/        the weaver-admin service's unit templates, deploy/units/*.in
+  connectors/   gate-con and admin-con
+  units/        the unit templates of the weaver-admin service and the connectors,
+                deploy/units/*.in
   selinux/      weaver.pp, the SELinux module built from deploy/selinux/
   loop/         the loop runner's runner.py and weaver_board.py
 ```
 
-A set's directories hold files and links and no folder, so the unit templates travel
-in a directory of their own and are never placed under the prefix: the install lays
-them rendered. The loop runner's two files travel in `loop/`, each a file of mode
+A set's directories hold files and links and no folder, so the unit templates and the
+connectors travel in directories of their own and are never placed under the prefix: the
+install lays the units rendered, and the connectors in `/opt/weaver-web/bin`. The loop runner's two files travel in `loop/`, each a file of mode
 0644, and the install places them in `<prefix>/lib/weaver-loop/`. **No set carries the
 grant**: it names the interpreter, the loader and the libraries of the box that runs
 the loop, so the run box's install computes it there.
@@ -610,13 +614,9 @@ On the run box, as the operator, with sudo for the install step, from the set it
 <set>/deploy/install-carry.sh <set> <manifest sha256> --install  # then install under sudo
 ```
 
-Where Weaver Web's install has laid gate-con on the run box, add `--gate-con <path>` to
-both runs, with the meaning and the one check section 3 gives it: the stack record then
-names it as `gate-con-binary`, the install tuple records it after `loop.grant`, and
-every agent `create-agent.sh` makes gets gate-con's part. gate-con is never in a carry
-set, and the build half names none. Without the option the record is as before, with
-neither. Since `update-stack.sh` refuses a carried box, a gate-con laid after the
-install is named by taking the box down and installing again with the option.
+The set brings the two connectors, and the install lays them with the rule section 3
+gives: another install's file at one of the five names refuses in the plan, before any
+change.
 
 **One install at a time on a box** (#708). With `--install`, once sudo answers and
 before step 1, the install takes the install lock and makes the checks above again
@@ -693,7 +693,7 @@ trusts the digest given to it. The install then:
    one named and its copy of `deploy/carry_set.py` is the file that manifest names, and
    then runs that copy;
 2. places `bin/`, `lib/` and `deploy/` under the prefix as root, with the manifest's
-   modes, and never `units/` or `selinux/`; lays the loop runner's folder `<prefix>/lib/weaver-loop/`
+   modes, and never `units/`, `selinux/` or `connectors/`; lays the loop runner's folder `<prefix>/lib/weaver-loop/`
    with the files of `loop/` and the grant computed before sudo, and the empty pycache
    folder `<prefix>/lib/weaver-loop-pycache/`, each folder root's 0755 and each file
    root's 0644;
@@ -706,10 +706,9 @@ trusts the digest given to it. The install then:
 4. judges the deploy copy against the programs in `WEAVER_PROGRAM_DIRS` (by default
    `/usr/local/sbin`, `/usr/local/bin`, `/usr/sbin`, `/usr/bin`, `/sbin` and `/bin`);
 5. writes the stack record as section 3 step 6 does, and the install tuple: the build
-   half as carried, `loop.grant` of the placed grant, gate-con's line where
-   `--gate-con` names it, a `runtime.` line for each runtime file as it resolves here,
-   and `carry = <manifest sha256>`, and `gate-con-binary` with the record's keys where
-   the option names it. It fills the record in a directory beside it and renames
+   half as carried, `loop.grant` of the placed grant, the lines `gate-con` and
+   `admin-con`, a `runtime.` line for each runtime file as it resolves here,
+   and `carry = <manifest sha256>`. It fills the record in a directory beside it and renames
    that directory into place last, so the record stands whole or not at all;
 6. once the record stands, loads the SELinux module from root's checked copy and labels
    every folder of ours that stands (`weaver-admin-Spec` section 12.6; nothing where

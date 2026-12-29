@@ -613,12 +613,12 @@ ETC_FOLDER="$(dirname -- "$ADMIN_BASE")/$NAME"
 # named to it by the agent's root's `gate-con-config` and `gate-con-key`, the
 # names Weaver Web's unit reads. **Laid only where the stack record names
 # `gate-con-binary`**, which bootstrap-stack.sh, update-stack.sh and, on a
-# carried box, install-carry.sh write from `--gate-con`: without it the agent
-# has no part, and both lines refuse
-# `ConfigInvalid` naming `gate-con-binary`.
+# carried box, install-carry.sh write (deploy/connectors.sh). Without it, on a
+# stack from before they laid the connectors, the agent has no part, and both
+# lines refuse `ConfigInvalid` naming `gate-con-binary`.
 GATE_PART="$ETC_FOLDER/gate"
-# **Gate-con's start, Weaver Web's units** (the brief's decision 2): the
-# agent's instance of Weaver Web's `.path` template waits for the config and
+# **Gate-con's start** (the brief's decision 2): the agent's instance of the
+# `.path` template that the stack laid waits for the config and
 # starts the service when `gate-adopt` lays it. This script enables that
 # instance alone, where the template stands; admin starts no unit.
 GATE_PATH_TEMPLATE=weaver-web-gate-con@.path
@@ -745,11 +745,10 @@ refuse_python_binary "$WORKER_BINARY" "the stack's worker-binary"
 refuse_python_binary "$SPU_BINARY" "this agent's spu-binary"
 GATE_CON_BINARY=$(stack_key gate-con-binary optional) || exit 1
 if [ -n "$GATE_CON_BINARY" ]; then
-  # **Judged as the stack scripts judged it at --gate-con** (admin-service.sh's
-  # gate_con_refusal, the gate lines' own shape), since the file may have
-  # changed since: a part laid for a binary the lines refuse is never used.
+  # **Judged by admin-service.sh's gate_con_refusal**, the gate lines' own
+  # shape, since the file may have changed since the install: a part laid for a binary the lines refuse is never used.
   refusal=$(gate_con_refusal "$GATE_CON_BINARY")
-  [ -z "$refusal" ] || die "the stack record's gate-con-binary: ${refusal#--gate-con }"
+  [ -z "$refusal" ] || die "the stack record's gate-con-binary: $refusal"
   # **setfacl by the path found here**, since sudo's secure_path may not
   # list the operator's PATH: the call below runs this file, not a lookup.
   SETFACL=$(command -v setfacl) || die "setfacl is needed to lay weaver-admin's one access entry on gate-con's part $GATE_PART, and none is on PATH"
