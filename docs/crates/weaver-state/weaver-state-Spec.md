@@ -945,12 +945,15 @@ Queries read memory alone, and the drive is never read during a turn. Only the c
 is written, never the whole state again. The writer judges nothing: it writes what
 landed, and a change that did not land joins no queue.
 
-**The file stands in the state member's own room and names the save point it
-follows**, by that save point's SHA, or none where the run began with no save point.
-Each change in it has its length and a checksum. A torn end, a last entry that is short
-or fails its checksum, is dropped. **A save point taken while the agent runs starts a
-new file**, which follows that one and holds the changes landed after it. The older
-file is removed once the new save point is read back and compared.
+**The file stands in the state member's own room and names the save point it follows**,
+by that save point's SHA, or none where the run began with no save point. Each change in
+it has its length and a checksum. **A mark at its head says how far the drive has
+confirmed the file**, written after each sync. A change past the mark that is short or
+fails its checksum is a torn end: the drive never confirmed it, and it is dropped with
+all that follows it. One before the mark is damage, and stops the load. **A save point
+taken while the agent runs starts a new file**, which follows that one and holds the
+changes landed after it. The older file is removed once the new save point is read back
+and compared.
 
 **At unload** the queue empties, the whole state is saved as a save point as section 3
 states, and the save point is read back. Its SHA must equal the one in memory. A
@@ -969,9 +972,9 @@ compared. There is no other machinery for crashes. **`turn.closed` crosses the t
 every election**, as its envelope at least, so that the end of a turn is always there to
 stop at (`weaver-trace-Spec` section 11 takes this in the act that builds it).
 
-**A file whose first entry cannot be read, or a change that fails to land again, stops
-the load**, in plain words, since a load never starts on less without saying so. The
-operator names a save point to go on without the file.
+**A damaged file, or a change that fails to land again, stops the load**, in plain
+words, since a load never starts on less without saying so. The operator names a save
+point to go on without the file.
 
 **What a load landed is on the record.** The `load` event names the run that the changes
 came from, how many were landed over the save point its `lineage` names, and the last of

@@ -478,12 +478,20 @@ fn the_mark_covers_what_was_synced_and_no_more() {
 
 /// **Resume cuts at the place given, and what is added after it reads back
 /// with no trace of what was cut.** Perturbation: take out the `set_len`, and
-/// the end of the cut entries stays behind the new one.
+/// the end of the cut entries stays behind the new one; leave the old mark, and
+/// a file cut and not added to reads as shorter than its mark.
 #[test]
 fn resume_cuts_at_the_place_given_and_goes_on() {
     let room = Room::new();
     written(&room, NAME, &[b"kept", &[5; 500], b"also cut"]);
     let (changes, _) = everything(&room, NAME).expect("reads");
+    // Nothing is added the first time, so the mark is the cut's own.
+    let writer = ChangesWriter::resume(room.fd(), NAME, changes[0].ends_at).expect("resumes");
+    assert_eq!(writer.finish().stopped, None);
+    assert_eq!(
+        everything(&room, NAME),
+        Ok((vec![changes[0].clone()], false))
+    );
     let writer = ChangesWriter::resume(room.fd(), NAME, changes[0].ends_at).expect("resumes");
     assert_eq!(writer.queue(b"new".to_vec()), Queued::Joined);
     assert_eq!(writer.finish().stopped, None);
