@@ -180,7 +180,8 @@ fn text(value: &Value) -> String {
 
 /// A seat answering one case's inputs, recording in the fixture's form. A case's
 /// `decode` input, where present, names a halt every decode answers; otherwise each
-/// decode answers a generation of the text "the answer". A case's `query` input, where
+/// decode answers a generation of its `made` input, or of the text "the answer", that
+/// ended by its `finish` input, or completed. A case's `query` input, where
 /// present, lists the answers its queries are given in turn: `null` where the member does
 /// not answer, `{"refused": word}`, or the value served.
 struct Recording {
@@ -335,8 +336,14 @@ impl Seat for Recording {
             Some(halted) => Decoded::Halted { decode, halted },
             None => Decoded::Generated(Generated {
                 decode,
-                text: "the answer".to_string(),
-                finish: weaver_types::Finish::Completed,
+                text: self.inputs["made"]
+                    .as_str()
+                    .unwrap_or("the answer")
+                    .to_string(),
+                finish: match self.inputs["finish"].as_str() {
+                    Some("length") => weaver_types::Finish::Length,
+                    _ => weaver_types::Finish::Completed,
+                },
                 resident: 7,
                 capacity: 100,
                 cut: false,
@@ -1125,6 +1132,77 @@ fn the_remember_loop_bounds_a_search_by_its_when() {
         unknown("a run dated past its month", shape("2027-02-29T00:00:00Z")),
         no_date("2026-02-30"),
         no_date("2026-13-01"),
+    ]);
+}
+
+/// **What the person gets where the model closed a thought in its text**: what follows
+/// the last close, as the loop's own text, while a text with no close, one that was cut
+/// and one with nothing after the close go as the decode's, and a halt ends with no
+/// reply. Perturbations, each in the loop: `rpartition` to `partition`; `close and`
+/// dropped; the test of `said.strip()` dropped; the `finish` test dropped; the halt's
+/// `end(None)` dropped.
+#[test]
+fn the_remember_loop_answers_with_what_follows_a_closed_thought() {
+    let made = |name: &str, text: &str, finish: &str, end: Value, answer: &str| {
+        (
+            name.to_string(),
+            json!({"text": "hello", "seated": true, "first_turn": true,
+                   "made": text, "finish": finish}),
+            json!(["seated", "first_turn", {"decode": [["user", ["hello"]]]}, {"end": end}]),
+            answer.to_string(),
+        )
+    };
+    let whole = json!({"decode": 1});
+    let done = "completed";
+    held_to(vec![
+        made(
+            "no close",
+            "Blue.",
+            done,
+            whole.clone(),
+            "answered: the answer",
+        ),
+        made(
+            "a stray close and a second answer",
+            "It is blue.\n</think>\n\nBlue.\n",
+            done,
+            json!({"text": "Blue."}),
+            "answered the loop's text: Blue.",
+        ),
+        made(
+            "two closes",
+            "a</think>b</think>c",
+            done,
+            json!({"text": "c"}),
+            "answered the loop's text: c",
+        ),
+        made(
+            "a reply that quotes the mark loses its start",
+            "The mark </think> ends a thought.",
+            done,
+            json!({"text": "ends a thought."}),
+            "answered the loop's text: ends a thought.",
+        ),
+        made(
+            "nothing after the close",
+            "Blue.</think>\n",
+            done,
+            whole.clone(),
+            "answered: the answer",
+        ),
+        made(
+            "a text that was cut",
+            "It is blue.</think>Bl",
+            "length",
+            whole,
+            "answered: the answer",
+        ),
+        (
+            "a halt".to_string(),
+            json!({"text": "stop me", "seated": true, "first_turn": true, "decode": "directive"}),
+            json!(["seated", "first_turn", {"decode": [["user", ["stop me"]]]}, {"end": null}]),
+            "stopped by the directive".to_string(),
+        ),
     ]);
 }
 

@@ -2782,30 +2782,32 @@ answers `PromptSeeded` and `StateSeeded` keep their names at versions 8 to 12.
   holds `origin` `operator`, which the producer writes and admin never writes in, and
   one holding an `origin` empty or of any other value refuses. Then the nine tables'
   rows the install carries pass the checks of `state-management-spec-15` sections 1
-  (VB-ROUTE), 2, 3, 4 and 7 and the `tools` digests, each table's rows across its parts
-  in order. Either refuses `TablesRefused`, flat, naming `check`, the table, the row's
-  place among that table's rows counted from 0 across its parts, where the check is of
-  a row, the check and, for a check of one column, the column:
+  (VB-ROUTE), 2, 3, 4 and 7 and the `tools` digests, and the rows of `queries` pass
+  VB-QUERIES's, each table's rows across its parts in order. Either refuses
+  `TablesRefused`, flat, naming `check`, the table, the row's place among that table's
+  rows counted from 0 across its parts, where the check is of a row, the check and, for
+  a check of one column, the column:
 
   ```json
   {"kind":"tables_refused","cause":"check","table":"routes","row":2,"check":"spelling","column":"caller_kind"}
   ```
 
   The checks are `spelling`, `duplicate_key`, `approval`, `route_own_principal`,
-  `route_loop_not_laid`, `routes_empty`, `group_routes`, `scheme_digests`,
-  `noun_kinds`, `name_kind`, `pair_word`, `saves_without_state_append`, `action_fits`,
+  `route_loop_not_laid`, `routes_empty`, `group_routes`, `scheme_digests`, `noun_kinds`,
+  `name_kind`, `pair_word`, `saves_without_state_append`, `action_fits`,
   `action_resolves`, `script_side_effects`, `internal_reach`, `file_receiver`,
   `save_key_is_table`, `chains_to`, `cycle`, `conditions`, `condition_names_no_row`,
   `supervisory_append`, `gate_input_unsupervised`, `tool_reach`,
-  `tool_translates_internal`, `tool_digest`, `setting_name`, `setting_value` and
-  `origin`, the floor's (`weaver-types-Spec` section 2.1). `spelling`, `approval` and
-  `pair_word` name their column, and `origin` names `origin`. An install that carries
-  none of the nine is not checked by them. **These checks run at every connection
-  version**, on the planning seat's answer of 2026-12-17: any connection whose
-  `install_state` or `seed_state` carries rows of the nine or of an append-named table
-  can be answered `tables_refused`, a connection of version 8 or below included.
-  Gating them on a version would let a lower connection lay rows unchecked, a route
-  naming the agent's own principal among them.
+  `tool_translates_internal`, `tool_digest`, `setting_name`, `setting_value`,
+  `query_name_taken`, `queries_bound` and `origin`, the floor's (`weaver-types-Spec`
+  section 2.1). `spelling`, `approval` and `pair_word` name their column, and `origin`
+  names `origin`. All but `origin` run only where an install carries one of the nine or
+  `queries`. **These checks run at every connection version**, on the planning seat's
+  answer of 2026-12-17: any connection whose `install_state` or `seed_state` carries
+  rows of the nine, of `queries` or of an append-named table can be answered
+  `tables_refused`, a connection of version 8 or below included. Gating them on a
+  version would let a lower connection lay rows unchecked, a route naming the agent's
+  own principal among them.
 - **The rows cross the trace**: the `Seeding` run writes the entry as the turnless
   `state.write` it writes for any entry, and the member lands its rows in that table in
   the same transaction (`weaver-admin-Spec` section 4).

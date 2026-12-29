@@ -319,6 +319,52 @@ fn asking_again_never_hides_the_fact() {
     }
 }
 
+/// **A question asked again never pushes out its answer**: after seven plain asks of
+/// one question, each with a reply that does not know, the fact is still among the six
+/// rows, beside the newest ask alone. What the person said in the very same words is one
+/// row, while another wording is another, and a message with none of the words is never
+/// counted so, since its replies differ. Perturbations: drop `nth = 1`; order the partition by
+/// `last` ascending; partition by `asked` whatever it holds.
+#[test]
+fn a_question_asked_again_never_pushes_out_the_fact() {
+    let mut store = empty();
+    let s = &mut store;
+    let fact = "The code for the Quillfen locker is 7194.";
+    let question = "What is the code for the Quillfen locker?";
+    let words = ["quillfen", "locker", "code"];
+    said(s, "s-1", FIRST, ("t-0", 1), USER, &[fact]);
+    said(s, "s-1", FIRST, ("t-0", 2), ASSISTANT, &["Noted."]);
+    for n in 1..=7 {
+        let (turn, reply) = (format!("t-{n}"), format!("I do not know, {n}."));
+        said(s, "s-2", SECOND, (&turn, 2 * n), USER, &[question]);
+        said(s, "s-2", SECOND, (&turn, 2 * n + 1), ASSISTANT, &[&reply]);
+    }
+    let newest = format!("user: {question}\nassistant: I do not know, 7.");
+    let told = format!("user: {fact}\nassistant: Noted.");
+    assert_eq!(texts(&search(s, &words, "", "~")), [&newest, &told]);
+
+    let other = "Which code has the Quillfen locker?";
+    said(s, "s-2", THIRD, ("t-1", 1), USER, &[other]);
+    assert_eq!(
+        texts(&search(s, &words, "", "~")),
+        [&format!("user: {other}"), &newest, &told],
+        "another wording is another row"
+    );
+
+    for (turn, reply) in [
+        ("t-2", "An otter sleeps afloat."),
+        ("t-3", "An otter eats crabs."),
+    ] {
+        said(s, "s-2", THIRD, (turn, 2), USER, &["Tell me more."]);
+        said(s, "s-2", THIRD, (turn, 3), ASSISTANT, &[reply]);
+    }
+    assert_eq!(
+        search(s, &["otter"], "", "~").len(),
+        2,
+        "the same message with none of the words keeps both replies"
+    );
+}
+
 /// **A search never finds the turn an unload makes**: the harness runs it with no
 /// loop, so it holds no `loop.ask`, and neither its request nor the summary is an
 /// answer, while a person's message in the same words is. Perturbation: drop the
