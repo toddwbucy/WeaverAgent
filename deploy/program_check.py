@@ -113,7 +113,8 @@ del _DOC, _HERE, _path, _file, _source
 # **A program the image lacks, allowed only inside its guard**: (script,
 # program, the guard's text, which holds the program's word, what the guard
 # leaves). A use passes only where its word lies inside the guard's text on
-# its line, so a bare call beside a guard is still named.
+# its line, so a bare call beside a guard is still named. **A box that has the
+# program passes the same use**, since the guard's text holds the call whole.
 GUARDED = (
     ("decommission.sh", "nvcc", "command -v nvcc ||",
      "a lookup whose failure leaves NVCC empty, so the archive's record reads nvcc none"),
@@ -222,6 +223,10 @@ def check_shell(path, programs, funcs=None):
 
     dynamic_used = set()
     for kind, word, line, pos in script.refs:
+        guards = [g for p, g in allowed if p == word]
+        guarded = any(inside(g, line, pos) for g in guards)
+        if guarded:
+            used.add(word)
         if kind == "handed" or kind == "lookup" and word in programs:
             continue
         if kind == "dynamic":
@@ -230,13 +235,11 @@ def check_shell(path, programs, funcs=None):
             else:
                 findings.append((line, word, "this reader cannot name the program this runs"))
             continue
+        if guarded:
+            continue
         if word in programs:
             if word not in LEAF_NAMES and word not in WRAPPERS and word not in UNREAD_RUNNERS:
                 findings.append((line, word, "this reader does not know whether it runs a command it is handed"))
-            continue
-        guards = [g for p, g in allowed if p == word]
-        if guards and any(inside(g, line, pos) for g in guards):
-            used.add(word)
             continue
         what = "looked up" if kind == "lookup" else "called"
         why = f"{what} here, and not a program the image carries"

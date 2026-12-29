@@ -9076,7 +9076,8 @@ esac
         # box and never carried, so the build's half names none.
         expected = [k for k in self.TUPLE_KEYS if not k.startswith("runtime.") and k not in ("loop.grant", "gate-con")]
         expected.insert(expected.index("ccbin") + 1, "build-os")
-        expected[-1:-1] = ["build-runtime.cudart", "build-runtime.cublas", "build-runtime.cublaslt",
+        at = expected.index("cccl")
+        expected[at:at] = ["build-runtime.cudart", "build-runtime.cublas", "build-runtime.cublaslt",
                            "build-runtime.curand"]
         self.assertEqual(keys, expected)
         facts = dict(line.split(" = ", 1) for line in tuple_lines)
@@ -10045,13 +10046,16 @@ esac
     def test_install_carry_takes_a_box_with_rpm_and_no_pacman(self):
         """**A Fedora box passes the deploy copy's check** (#635): a program
         directory with rpm and no pacman, as Fedora's, takes the install,
-        since no copied script asks pacman. Perturbation: put back
-        decommission.sh's `pacman -Q cccl`, and the install refuses."""
+        since no copied script asks pacman. Perturbations: put back
+        decommission.sh's `pacman -Q cccl`, or judge a guarded call by its
+        guard only where the box lacks the program, and the install refuses."""
         carried, sha = self.carried()
         pacman = ("pacman", "pacman-conf", "pacman-db-upgrade", "pacman-key")
         fedora = self.run_bins(skip=(*pacman, "rpm"))
-        (fedora / "rpm").write_text("#!/bin/sh\nexit 99\n")
-        (fedora / "rpm").chmod(0o755)
+        # Fedora's own, which the SELinux module's calls name behind guards.
+        for name in ("make", "restorecon", "rpm", "selinuxenabled", "semodule"):
+            (fedora / name).write_text("#!/bin/sh\nexit 99\n")
+            (fedora / name).chmod(0o755)
         self.assertFalse(any((fedora / n).exists() for n in pacman))
         result = self.install_carry(carried, sha, "--install", WEAVER_PROGRAM_DIRS=str(fedora))
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
