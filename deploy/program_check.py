@@ -113,12 +113,31 @@ del _DOC, _HERE, _path, _file, _source
 # **A program the image lacks, allowed only inside its guard**: (script,
 # program, the guard's text, which holds the program's word, what the guard
 # leaves). A use passes only where its word lies inside the guard's text on
-# its line, so a bare call beside a guard is still named.
+# its line, so a bare call beside a guard is still named. **A box that has the
+# program passes the same use**, since the guard's text holds the call whole.
 GUARDED = (
     ("decommission.sh", "nvcc", "command -v nvcc ||",
      "a lookup whose failure leaves NVCC empty, so the archive's record reads nvcc none"),
     ("decommission.sh", "rustup", "as_op rustup show active-toolchain 2>/dev/null | cut -d' ' -f1 || echo unknown)",
      "under pipefail the archive's record reads toolchain unknown"),
+    # **The SELinux module** (deploy/selinux.sh). A box that lacks a tool of
+    # it loads and labels nothing, and refuses in words where SELinux is on:
+    # every call but the build's is reached only once each was looked up,
+    # and the build's only once selinux_build_refusal has found make.
+    ("selinux.sh", "selinuxenabled", "if command -v selinuxenabled >/dev/null; then selinuxenabled;",
+     "without it the kernel's own files say whether SELinux is on"),
+    *(("selinux.sh", program, "{ command -v semodule >/dev/null && command -v restorecon >/dev/null; }",
+       "a lookup whose failure refuses in words where SELinux is on") for program in ("semodule", "restorecon")),
+    ("selinux.sh", "restorecon", 'then admin_root restorecon -R -- "$p"',
+     "label_selinux returns before it where a tool is missing"),
+    ("selinux.sh", "semodule", 'admin_root semodule -i "$copy/$SELINUX_MODULE.pp"',
+     "load_selinux_module returns before it where a tool is missing"),
+    ("selinux.sh", "semodule", "listed=$(admin_root semodule -l)",
+     "selinux_module_stands returns before it where selinux_loads fails"),
+    ("selinux.sh", "rpm", "v=$(rpm -q --qf '%{VERSION}-%{RELEASE}\\n' selinux-policy 2>/dev/null) || v=unknown",
+     "a lookup whose failure leaves the refusal's text naming this machine's policy unknown"),
+    ("selinux.sh", "make", '|| make -C "$work"',
+     "the build scripts refuse by selinux_build_refusal, naming make, before they build"),
 )
 
 _STARTS = r"(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*|fork\w*)"
@@ -203,6 +222,10 @@ def check_shell(path, programs, funcs=None):
 
     dynamic_used = set()
     for kind, word, line, pos in script.refs:
+        guards = [g for p, g in allowed if p == word]
+        guarded = any(inside(g, line, pos) for g in guards)
+        if guarded:
+            used.add(word)
         if kind == "handed" or kind == "lookup" and word in programs:
             continue
         if kind == "dynamic":
@@ -211,13 +234,11 @@ def check_shell(path, programs, funcs=None):
             else:
                 findings.append((line, word, "this reader cannot name the program this runs"))
             continue
+        if guarded:
+            continue
         if word in programs:
             if word not in LEAF_NAMES and word not in WRAPPERS and word not in UNREAD_RUNNERS:
                 findings.append((line, word, "this reader does not know whether it runs a command it is handed"))
-            continue
-        guards = [g for p, g in allowed if p == word]
-        if guards and any(inside(g, line, pos) for g in guards):
-            used.add(word)
             continue
         what = "looked up" if kind == "lookup" else "called"
         why = f"{what} here, and not a program the image carries"

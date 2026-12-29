@@ -2238,8 +2238,7 @@ It is the coordinator loop's, `subsystem` `harness`, a serving record, and in no
 diagnostic vocabulary. A reply has at most one. **A reply without one is not known to
 have arrived**, and that is all its absence says: the world may not report, or the
 agent may have stopped first. **`delivered` is the world's word**: the caller that holds
-the reply says so, and no part of the agent saw it arrive. **Specified, not yet built:**
-no build writes `delivered` or `report`, which arrive with the world's report.
+the reply says so, and no part of the agent saw it arrive.
 
 **`conversation.set` records a channel's current conversation, the thirty-fifth
 kind**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC: only the

@@ -705,6 +705,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/retired-python.sh"
 # ADMIN_UNIT_DIR and admin_systemd: where the stack laid the weaver-admin
 # service's units, and whether systemd manages the box.
 source "$(dirname "${BASH_SOURCE[0]}")/admin-service.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/selinux.sh"
 # **The models root** (weaver-admin-Spec section 9): the stack record's
 # `models-root` where it names one, judged here as bootstrap-stack.sh judges
 # `--models-root`, or the model mount /mnt/weaver/models, written into the
@@ -830,6 +831,8 @@ bad=$(held_closed "$ADMIN_BINARY") || die "weaver-admin at $ADMIN_BINARY is not 
 # below and the declaration's parse. **No loop is laid** (the operator's
 # ruling of 2026-12-08): an agent is admitted with none, and the operator
 # builds its first in Weaver Web, which lays it through `install-loop`.
+refusal=$(selinux_tools_refusal)
+[ -z "$refusal" ] || die "$refusal"
 command -v python3 >/dev/null || die "python3 is not on PATH, and this script judges the box and the declaration with it"
 # **The stack's file names are judged as admin judges them, before anything is
 # provisioned.** Admin keys the load record's stack by file name, and
@@ -2068,6 +2071,13 @@ if [ "$ADMIN_BASE" = /etc/weaver/admin ]; then
   else
     die "$NAME is admitted, but the weaver-admin account $ADMIN_USER could not run $check_verb through $SUDO_RULE to the answer a new agent with no loop owes: $answer. Another sudo policy may override the rule. Listing what it grants the account is in deploy/HowToDeployANewAgent.md section 5."
   fi
+fi
+# **The agent's folder gets its labels** (deploy/selinux.sh): a folder made in
+# another takes its label, and the home, state's room and the logs have their
+# own. Before the service restarts, so nothing of the agent runs yet.
+if ! label_selinux "$AGENT_FOLDER"; then
+  trap - EXIT
+  die "$NAME stands made, but its folder could not be labelled for SELinux (said above), which blocks nothing today. Put the cause right, then run as root restorecon -R $AGENT_FOLDER. The weaver-admin service is not restarted, so it holds none of $NAME's groups: once every agent under $ADMIN_BASE is unloaded, run as root systemctl restart weaver-admin.socket weaver-admin.service$SCHEMA_RECOVERY"
 fi
 # **The weaver-admin service's units start once the accounts they name stand,
 # and a service already running is restarted** (deploy/admin-service.sh). The
