@@ -211,6 +211,9 @@ pub(crate) fn render_outcome(
         crate::engine::Delivered::LoopRefused => {
             render_close("stopped", "reason", LOOP_REFUSED, named)
         }
+        crate::engine::Delivered::Capped(cap) => {
+            render_close("stopped", "reason", &loop_capped(cap), named)
+        }
         crate::engine::Delivered::Unloaded => render_close("stopped", "reason", UNLOADED, named),
     }
 }
@@ -305,6 +308,15 @@ const LOOP_NOT_STARTED: &str = "the agent's loop did not start";
 /// The stopped close of a pass the agent's loop refused, on the planning
 /// seat's decision 5 of 2026-12-03.
 pub(crate) const LOOP_REFUSED: &str = "the agent's loop refused the turn";
+
+/// The stopped close of a pass whose loop asked past its decode cap and gave
+/// it no reply (`weaver-gate-world-contract` section 3).
+pub(crate) fn loop_capped(cap: u8) -> String {
+    format!(
+        "the agent's loop reached its limit of {cap} {} in one turn",
+        if cap == 1 { "decode" } else { "decodes" }
+    )
+}
 
 /// The stopped close of a pass the unload halted, which sends no reply
 /// (`weaver-harness-loop-contract` section 3.3, invariant 6).
@@ -579,6 +591,9 @@ struct Run {
     /// fresh copy of the same text (`weaver-harness-loop-contract` section
     /// 3.1): the same path and the same digest expected.
     loop_wires: Option<weaver_types::WiresElection>,
+    /// The decode cap of that loop, as the enter's `loops` names it, which a
+    /// fresh copy is held to as the first was.
+    loop_decodes: u8,
     /// **A run whose enter was refused after the load serves no dialer.** It
     /// is retained for admin's rollback alone, its gate standing where the
     /// refusal came after the raise (a loop that did not start, section
@@ -3415,6 +3430,12 @@ impl Harness {
             carried: None,
             loop_arm: None,
             loop_wires: None,
+            loop_decodes: payload
+                .wires
+                .as_ref()
+                .map_or(weaver_types::laid_loop::DECODES_DEFAULT, |wires| {
+                    decode_cap(&payload.loops, wires)
+                }),
             enter_refused: false,
             seeding: seeding_run,
             diagnostic: payload.spu_instruction.as_ref().filter(|_| diagnostic).map(
@@ -4269,7 +4290,7 @@ unsafe fn start_loop_saying(
         let _ = writeln!(diagnostic, "{line}");
     };
     // SAFETY: the caller's contract above.
-    match unsafe { crate::loop_arm::LoopArm::start(launch, wires) } {
+    match unsafe { crate::loop_arm::LoopArm::start(launch, wires, run.loop_decodes) } {
         Ok(arm) => {
             run.loop_arm = Some(arm);
             Ok(())
@@ -4312,6 +4333,22 @@ unsafe fn start_loop_saying(
     }
 }
 
+/// **The decode cap of the loop the enter composes with**: the one its laid
+/// loop carries, found by the file and the digest `wires` names, and
+/// [`weaver_types::laid_loop::DECODES_DEFAULT`] where the enter lists no such
+/// loop, as for a loop laid with no cap named.
+fn decode_cap(
+    loops: &[weaver_types::laid_loop::LaidLoop],
+    wires: &weaver_types::WiresElection,
+) -> u8 {
+    loops
+        .iter()
+        .find(|laid| laid.file == wires.file && laid.sha256 == wires.sha256)
+        .map_or(weaver_types::laid_loop::DECODES_DEFAULT, |laid| {
+            laid.max_decodes
+        })
+}
+
 /// **Whether a loop stands to take a pass**, replacing one that is gone, per
 /// `weaver-harness-loop-contract` section 3.1. A loop found broken between two
 /// turns is named by a turnless `loop_broken` and ended. Then a fresh copy of the
@@ -4351,7 +4388,7 @@ fn loop_stands(run: &mut Run, launch: Option<&crate::loop_arm::LoopLaunch>) -> b
         return false;
     }
     // SAFETY: called on the serving thread alone, as the enter's start is.
-    match unsafe { crate::loop_arm::LoopArm::start(launch, &wires) } {
+    match unsafe { crate::loop_arm::LoopArm::start(launch, &wires, run.loop_decodes) } {
         Ok(arm) => {
             run.loop_arm = Some(arm);
             true

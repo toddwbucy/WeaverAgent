@@ -417,6 +417,9 @@ struct Pass {
     spu_finishes: Vec<Option<weaver_types::Finish>>,
     /// Every call the pass's generations could not recover, in order.
     unrecovered: Vec<weaver_types::UnrecoveredCall>,
+    /// **The tool rounds the turn has run**, over every decode, held here as
+    /// `tool_time` is, so a loop of many decodes has one turn's rounds.
+    rounds: usize,
     /// **What the turn's tool calls have taken** (`weaver-harness-Spec`
     /// section 6): each from its send to its answer, over every round of
     /// every decode. Held here so a new turn starts whole.
@@ -434,6 +437,7 @@ impl Pass {
             generations: Vec::new(),
             spu_finishes: Vec::new(),
             unrecovered: Vec::new(),
+            rounds: 0,
             tool_time: std::time::Duration::ZERO,
         }
     }
@@ -549,6 +553,9 @@ pub enum PassEnd {
     Text(String),
     /// `end` with no reply: the dialer receives the `ended` close.
     Ended,
+    /// `end` with no reply, or `refuse`, after an ask past the loop's decode
+    /// cap, this one: the turn closes stopped at the cap.
+    Capped(u8),
     /// The loop's `refuse`: the turn closes stopped by the loop, and service
     /// goes on.
     Refused,
@@ -572,6 +579,10 @@ pub enum Delivered {
     Nothing,
     /// The loop refused its pass: the stopped close naming it.
     LoopRefused,
+    /// The loop asked past its decode cap, this one, and gave no reply:
+    /// the stopped close naming the cap (`weaver-harness-loop-contract`
+    /// section 2.2).
+    Capped(u8),
     /// The pass halted by the unload: the stopped close naming it, and no
     /// reply (`weaver-harness-loop-contract` section 3.3, invariant 6).
     Unloaded,
@@ -2267,6 +2278,14 @@ impl<'a> Ports<'a> {
                 false,
                 Delivered::Nothing,
             ),
+            (_, PassEnd::Capped(cap)) => (
+                TurnClose::Stopped {
+                    reason: weaver_trace::StopReason::Capped,
+                    cause: None,
+                },
+                false,
+                Delivered::Capped(*cap),
+            ),
             (_, PassEnd::Refused) => (stopped_by_loop, false, Delivered::LoopRefused),
             // A reply naming no completed decode, and a break.
             _ => (stopped_by_loop, false, Delivered::Nothing),
@@ -2378,7 +2397,8 @@ impl<'a> Ports<'a> {
         // rounds and never the turn: the final emission stands whatever the
         // model still wanted.
         let mut delta = delta;
-        let mut rounds = 0usize;
+        // **The bound is the turn's, over all its decodes.**
+        let mut rounds = self.pass.as_ref().map_or(0, |pass| pass.rounds);
         let mut unrecovered = Vec::new();
         // Calls the unload left unsent when the round loop ended on it.
         let mut unload_unsent;
@@ -2414,6 +2434,9 @@ impl<'a> Ports<'a> {
                 break generation;
             }
             rounds += 1;
+            if let Some(pass) = self.pass.as_mut() {
+                pass.rounds = rounds;
+            }
             let mut next_delta = Vec::with_capacity(calls.len());
             for call in calls {
                 let grant = self.execute_call(turn, &call, stop)?;

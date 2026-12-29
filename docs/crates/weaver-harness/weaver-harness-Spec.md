@@ -1133,8 +1133,8 @@ last word, above), or at the latest when a pass is sent to it.
 
 **The turn under version 6** is the loop's composition of the asks of
 `weaver-harness-loop-contract` section 2.5, and this crate answers each as that section
-and `state-management-spec-15` state. It counts the loop's `decode` and `translate`
-asks against that loop's `max_decodes`. It runs the matches and actions of a `lookup`
+and `state-management-spec-15` state. It counts the loop's `translate` asks beside its
+`decode` asks against that loop's `max_decodes`. It runs the matches and actions of a `lookup`
 from the tables it read at load (section 6.1), within the per-turn budget. It holds a
 turn a `tripwire` or `hold` ask holds until the held turn's exchange answers, `hold_ms`
 passes, or a stop, an unload or a fault ends it (`weaver-admin-harness-contract`
@@ -2367,7 +2367,7 @@ sends each call's clock, and no other party reads it.
   up, that no further call runs in this turn, and that the model should answer with what
   it has.
 - **The turn goes on.** A model that keeps calling is refused each time, at no cost but
-  its own generations, and the 32 rounds of a decode, the turn's token cap and the
+  its own generations, and the turn's 32 rounds, the turn's token cap and the
   context's capacity end it as they end any turn.
 - **A call killed at the turn's remainder reads apart from one killed at its own
   clock.** The outcome is the same, `Killed { by: clock }`, and the tool-result message
@@ -2874,7 +2874,7 @@ of `weaver-harness-loop-contract`, since version 2, holds the bracket per pass:
   every event the pass causes falls inside the bracket.
 - **`decode` is the port that generates**: `Ports::decode(tag, delta, sampling, adapter,
   scale)` appends the delta, generates, runs the generation's tool rounds through the gate,
-  bounded per decode as a turn's rounds were, and returns a generation (the decode's index
+  at most 32 rounds over all the turn's decodes, and returns a generation (the decode's index
   in the pass, the last generation's text and finish, the resident count and the
   capacity of the context it ran in) or a halt. It delivers nothing to the dialer.
   Each decode leaves its delta and its answer resident until the loop flushes. **`sampling` replaces only what it
@@ -2894,6 +2894,14 @@ of `weaver-harness-loop-contract`, since version 2, holds the bracket per pass:
   judges. The port refuses a non-finite scale before it writes a directive, and never
   writes it as `null`. A number where the load declares no adapter is the SPU's
   refusal, and the pass halts `"refused"`.
+- **A loop's decodes are capped by its `max_decodes`**, which the relay takes from the
+  enter's `loops` by the wire file and digest it composes with, 8 where none is listed,
+  and holds a fresh copy to as well. A decode past it never reaches this port: the relay
+  returns `{"capped": n}`, and a pass that then gives no reply closes
+  `Stopped { reason: capped }`, the dialer receiving the stopped close naming the cap
+  (`weaver-harness-loop-contract` section 2.2). The rounds inside a decode are not
+  counted by it: a model that uses tools needs more of them than a loop needs decodes,
+  and the turn's 32 rounds bound them.
 - **A halt is sticky.** The operator's stop directive, a forced unload, a join, or a held
   leave's bound passing, heard in a decode or while the relay waits on the loop, halts
   the pass, and so does a decode the seat refused, faulted, found unlicensed or lost.
@@ -2966,7 +2974,11 @@ in `src/loop_relay/tests.rs`, over a scripted loop and a recording seat: each li
 ask reaches its seat call and its `loop.ask`; a halted pass closes with its halt
 whatever the loop ends it with; a reply naming no generation of the pass is a break; a
 refusal closes stopped by the loop and leaves the relay idle; a stopped pass has the
-stop's bound left and no more. The replacement's in `src/lifecycle/stop_tests.rs`, over
+stop's bound left and no more; a decode past the loop's cap reaches no seat and answers
+the cap, at caps from 1 to 61, and a stop before, at and past it closes the turn as the
+stop's. The cap's over the real runner in `src/lifecycle/cap_tests.rs`: a capped loop
+ends in its own words, by its last decode, or by the harness's line, a loop that never
+stops asking runs its cap and no more, and a fresh copy keeps the cap. The replacement's in `src/lifecycle/stop_tests.rs`, over
 the real runner: a silent loop is ended by a stop and the next message served by a fresh
 copy, with one `load` and no `unload`; a break nobody stopped, a loop found dead between
 two turns, a copy that does not start, and a break under a held leave. Watched to fail when the

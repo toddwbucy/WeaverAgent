@@ -13,12 +13,13 @@ wire at a time or up to four outstanding:
 
 or board.ask(name, **arguments), which sends the ask and gives its tag, and
 board.wait(tag), which gives its value. A decode gives a generation, {"decode", "text",
-"finish", "resident", "capacity", "cut"}, or a halt, {"decode", "halted"}. end and
+"finish", "resident", "capacity", "cut"}, a halt, {"decode", "halted"}, or {"capped": n}
+where the loop asked past the n decodes it may in one turn (section 2.2). end and
 refuse end the pass, and each is sent only with no other ask outstanding (the contract's
 section 3). end's reply is None (the dialer receives the ended close), {"text": s}, or
 {"decode": n} naming a decode of the pass that gave a generation. turn is the loop of one
 decode: it decodes, then ends the pass with that decode as its reply, or with none where
-the decode halted. write puts a value into state under a key and gives True where the
+the decode halted or was capped. write puts a value into state under a key and gives True where the
 harness's tee took it, False otherwise; read gives None where the state member did not
 answer, {"found": False}, or {"found": True, "value": v}, v the newest value written under
 the key, its integers ints and its members in the order they were written.
@@ -712,7 +713,9 @@ class Board:
         return self.wait(self.ask("shape"))
 
     def decode(self, delta, sampling=None, adapter=None, scale=None):
-        """One decode: a generation, or a halt. scale None is the declared scale."""
+        """One decode: a generation, a halt, or {"capped": n}, past the n decodes this loop
+        may ask in one turn: nothing ran, and the pass stays open for its end. scale None is
+        the declared scale."""
         return self.wait(self.ask("decode", delta=delta, sampling=sampling, adapter=adapter,
                                   scale=scale))
 
@@ -741,7 +744,7 @@ class Board:
 
     def turn(self, delta, sampling=None, adapter=None, scale=None):
         """The loop of one decode: decode, then end the pass with that decode as its reply,
-        or with none where it halted. Returns nothing, the pass being ended. The relay
+        or with none where it halted or was capped. Returns nothing, the pass being ended. The relay
         counts the end among a pass's 64 asks, so a turn with room for one ask alone is a
         Mistake before its decode is sent."""
         self._whole()

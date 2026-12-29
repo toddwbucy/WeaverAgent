@@ -849,6 +849,19 @@ fn each_payload_renders_as_section_three_spells_it() {
         payload_of(&r, Kind::TurnClosed),
         r#"{"close":"stopped","reason":"held"}"#
     );
+    r.submit(event(
+        Kind::TurnClosed,
+        Some("t-3"),
+        Some(Payload::TurnClosed(TurnClose::Stopped {
+            reason: StopReason::Capped,
+            cause: None,
+        })),
+    ))
+    .unwrap();
+    assert_eq!(
+        payload_of(&r, Kind::TurnClosed),
+        r#"{"close":"stopped","reason":"capped"}"#
+    );
     let line = r
         .structure()
         .by_kind(Kind::TurnPath)
