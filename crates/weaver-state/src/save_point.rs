@@ -45,7 +45,7 @@
 //! next load's judgment treats it as a save point like any other.
 
 use std::io::{Read, Write};
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
 use sha2::Digest;
 
@@ -509,6 +509,43 @@ impl Room {
             return Err(io("sync room", e));
         }
         Ok(())
+    }
+
+    /// **Read a finished save point back from the drive and compare it with
+    /// what was written**, per `weaver-state-Spec` section 3.1: its digest must
+    /// be `digest`. The page cache is asked to let the file go first, so that
+    /// the bytes come from the drive. One that differs loses its finished name,
+    /// so that no load ever reads it.
+    pub fn prove(&self, name: &str, digest: &str) -> Result<(), SavePointFault> {
+        let fd = nix::fcntl::openat(
+            self.dir.as_fd(),
+            name,
+            nix::fcntl::OFlag::O_RDONLY
+                | nix::fcntl::OFlag::O_NOFOLLOW
+                | nix::fcntl::OFlag::O_CLOEXEC,
+            nix::sys::stat::Mode::empty(),
+        )
+        .map_err(|e| SavePointFault::Io(format!("read back: {e}")))?;
+        let _ = nix::fcntl::posix_fadvise(
+            &fd,
+            0,
+            0,
+            nix::fcntl::PosixFadviseAdvice::POSIX_FADV_DONTNEED,
+        );
+        let why = match read_regular(fd) {
+            Ok(held) if held.digest() == digest => return Ok(()),
+            Ok(held) => format!("the drive holds {} and memory {digest}", held.digest()),
+            Err(fault) => format!("it does not read: {fault}"),
+        };
+        let removed = self.remove_finished(name).err().unwrap_or_default();
+        Err(SavePointFault::Io(format!(
+            "the save point {name} differs from the one in memory: {why}. {removed}"
+        )))
+    }
+
+    /// The room, for the changes files that stand in it too.
+    pub fn fd(&self) -> BorrowedFd<'_> {
+        self.dir.as_fd()
     }
 
     /// Remove a part that will not be finished: a failed write, an

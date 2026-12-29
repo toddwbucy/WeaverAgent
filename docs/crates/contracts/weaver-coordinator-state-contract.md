@@ -410,9 +410,11 @@ it; an acknowledgement the custodian cannot honour is answered by nothing and th
 is removed. The answer is a stamp and never the holdings: no byte of a save point
 crosses this seam.
 
-**Specified, not yet built:** at an unload the save point is also read back and its SHA
-compared before the changes file is removed (`weaver-state-Spec` section 3.1). How a
-difference crosses this seam is written in the act that builds it.
+**At the acknowledgement the member also reads the finished save point back from the
+drive** and compares its digest with the one it answered, on the operator's approval of
+2026-12-29. One that differs loses its finished name, and the acknowledgement is
+answered by nothing, as one that the custodian cannot honour is, so the harness meets a
+leg that did not come and the leave stops. The member says why on standard error.
 
 **The `restored` ask answers what the load restored**, added 2026-10-02 on the Planner's
 ruling on #58's fourth review round, because the opener is one-way and a schema the
@@ -450,6 +452,26 @@ on it before `load`. A `Seeding` enter does not judge the rows it restored, sinc
 stand to replace them, and asks `restored` once more after its last write where it wrote
 `queries`, refusing on what that answer names. The answer under a schema without the
 table is as it was.
+
+**The opener may say what is to happen with the changes file**, on the operator's
+approval of 2026-12-29 (`weaver-state-Spec` section 3.1): the member `changes`,
+`{"land":B,"keep":B}`, both present and each true or false. `land` asks the member to
+land what a crash left over the save point, and `keep` to write this run's changes. A
+serving load asks for both, and for `keep` alone where the operator named the save
+point. A `Seeding` load asks for `land` alone. A diagnostic opener carries no `changes`,
+and neither does the preload door's, and the member then touches no changes file. Any
+other shape refuses the opener.
+
+**`restored` says what was landed from the file**: where a load landed changes, an
+answer that is not `refused` carries `changes`, `{"run":R,"count":N,"sequence":S}`, the
+run whose change came last, how many were landed and that last one's sequence number.
+The harness writes the three on `load`. A file that is damaged, or a change that does
+not land again, answers `refused` with `changes-refused: ` and the reason, and the enter
+is refused as on any reason.
+
+**Specified, not yet built:** the harness's half of both. The member takes the opener's
+`changes` and answers them, and no opener carries them yet, so no changes file is
+written.
 
 **The `read` ask returns the newest value a loop wrote under a key**, added 2026-12-03
 with `weaver-coordinator-loop-contract` version 3, on the planning seat's acceptance of act
