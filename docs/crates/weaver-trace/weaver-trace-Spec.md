@@ -1588,19 +1588,24 @@ reason: loop }`, or the halt's close where the pass had halted. Both keep servic
 the fault before the close is what tells them apart. **The run goes on after
 `loop_broken`**, on the operator's approval of 2026-12-28: a fresh copy of the loop is
 started, with no second `load` and no `unload`. Under a held leave none is started, and
-the leave's own events follow. The same case stands turnless where the loop is found
-broken between two turns, and a fresh copy that did not start is the turnless
-`loop_not_started`, after which the run stands without a loop until a later message
-starts one. **`StopReason` gains `Held`**, on the loop contract's version 7
-(`weaver-harness-loop-contract` section 2.5): a pass a hold ended without a release
-closes `Stopped { reason: held }`, and the `turn.path` `refused` before it names the
-cause. **Specified, not yet built:** no build closes a turn `held`; it arrives with the
-code act of the loop contract's version 7 (the same section 2.5). **A decode naming an
-adapter by string halts `refused`** until the SPU holds a declared adapter set and
-switches per generation, on the planning seat's decision of 2026-12-03: the harness
-turns the name away without asking the SPU, so the halt stands in that decode's
-`loop.ask` and in the close `Stopped { reason: refused }`, and no `refusal` event is
-authored, no seam having refused an ask.
+the leave's own events follow. The same case stands turnless where the
+loop is found broken between two turns, and a fresh copy that did not start is the
+turnless `loop_not_started`, after which the run stands without a loop until a later
+message starts one. **`StopReason` gains `Held`**,
+on the loop contract's version 7 (`weaver-harness-loop-contract` section 2.5): a pass a
+hold ended without a release closes `Stopped { reason: held }`, and the `turn.path`
+`refused` before it names the cause. **Specified, not yet built:** no build closes a
+turn `held`; it arrives with the code act of the loop contract's version 7 (the same
+section 2.5). **`StopReason` gains `Capped`**, on the planning seat's answer of
+2026-12-28: the loop asked past its decode cap and gave the pass no reply
+(`weaver-harness-loop-contract` section 2.2), so the turn closes
+`Stopped { reason: capped }`. The `loop.ask` whose value is `{"capped": n}`, before the
+close, names the cap, and no `fault` stands: the loop broke nothing. **A decode naming an adapter by
+string halts `refused`** until the SPU holds a declared adapter set and switches per
+generation, on the planning seat's decision of 2026-12-03: the harness turns the name
+away without asking the SPU, so the halt stands in that decode's `loop.ask` and in the
+close `Stopped { reason: refused }`, and no `refusal` event is authored, no seam having
+refused an ask.
 
 **A clean close names its reply**, on the operator's answer of 2026-12-02 to the
 survey's third choice: `reply` is `null` where the loop ended its pass with no reply

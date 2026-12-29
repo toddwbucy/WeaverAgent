@@ -84,15 +84,20 @@ pub(crate) struct Bounds {
     /// What a pass the operator stopped has left, at most.
     pub(crate) stop: Duration,
     pub(crate) asks: u64,
+    /// The laid loop's own decode cap, `max_decodes` (section 2.2).
+    pub(crate) decodes: u8,
 }
 
 impl Bounds {
-    pub(crate) fn contract() -> Self {
+    /// The floor's constants, and the decode cap of the loop the relay
+    /// serves.
+    pub(crate) fn contract(decodes: u8) -> Self {
         Bounds {
             hello: Duration::from_millis(LOOP_PASS_BOUND_MS),
             pass: Duration::from_millis(LOOP_PASS_BOUND_MS),
             stop: Duration::from_millis(LOOP_STOP_BOUND_MS),
             asks: LOOP_PASS_ASKS,
+            decodes,
         }
     }
 }
@@ -124,9 +129,15 @@ impl<W: Write> LoopRelay<W> {
     /// its version and its digest with `wires_sha256`, the digest of the wire
     /// file the loop was handed (the contract's section 3.1). The relay is
     /// `Idle` when this returns, and the harness is never handed one that has
-    /// not read its `hello`.
-    pub fn make(end: OwnedFd, wires_sha256: &str, reasons: W) -> Result<Self, HelloRefused> {
-        Self::make_bounded(end, wires_sha256, reasons, Bounds::contract())
+    /// not read its `hello`. `max_decodes` is the laid loop's decode cap, which
+    /// every pass is held to.
+    pub fn make(
+        end: OwnedFd,
+        wires_sha256: &str,
+        max_decodes: u8,
+        reasons: W,
+    ) -> Result<Self, HelloRefused> {
+        Self::make_bounded(end, wires_sha256, reasons, Bounds::contract(max_decodes))
     }
 
     pub(crate) fn make_bounded(
@@ -250,6 +261,8 @@ impl<W: Write> LoopRelay<W> {
         // Each decode of the pass, in order: true where it returned a
         // generation, the only decodes a reply may name.
         let mut generated: Vec<bool> = Vec::new();
+        // Whether a decode of this pass met the loop's cap.
+        let mut capped = false;
         loop {
             let raw = recv_frame(end, &mut budget, &mut |e, f, u| seat.wait_loop(e, f, u))?;
             match loop_frame(&raw)? {
@@ -257,7 +270,14 @@ impl<W: Write> LoopRelay<W> {
                     if pass != open {
                         return Err(Break::OtherPass { named: pass, open });
                     }
-                    return Ok(Some(PassEnd::Refused));
+                    // **A refusal past the cap is the cap's**: a loop that
+                    // never stops asking is refused by its own board at the
+                    // bound of asks, and one that cannot read `capped` fails
+                    // on it, so the close names what each met.
+                    return Ok(Some(match capped {
+                        true => PassEnd::Capped(self.bounds.decodes),
+                        false => PassEnd::Refused,
+                    }));
                 }
                 LoopFrame::Ask { pass, tag, ask } => {
                     if pass != open {
@@ -285,6 +305,9 @@ impl<W: Write> LoopRelay<W> {
                     let (name, arguments, value): (&str, Box<RawValue>, Box<RawValue>) = match ask {
                         Ask::End(reply) => {
                             return match reply {
+                                // Past its cap with no words of its own,
+                                // the turn says why it ended.
+                                Reply::Ended if capped => Ok(PassEnd::Capped(self.bounds.decodes)),
                                 Reply::Ended => Ok(PassEnd::Ended),
                                 Reply::Text(text) => Ok(PassEnd::Text(text)),
                                 Reply::Decode(n) => {
@@ -474,14 +497,23 @@ impl<W: Write> LoopRelay<W> {
                                 "adapter": adapter,
                                 "scale": scale.parsed,
                             });
-                            let decoded =
-                                seat.decode(delta, sampling, adapter.as_deref(), scale.carried);
-                            generated.push(matches!(decoded, Decoded::Generated(_)));
-                            (
-                                "decode",
-                                rendered(&arguments),
-                                rendered(&decoded_value(&decoded)),
-                            )
+                            // **The loop's decode cap** (section 2.2): an ask
+                            // past it reaches no seat, runs nothing and is
+                            // numbered no decode, and the pass stays open. A
+                            // halted pass's decode generates nothing and
+                            // answers its halt.
+                            let value = if !seat.halted()
+                                && generated.len() >= usize::from(self.bounds.decodes)
+                            {
+                                capped = true;
+                                json!({"capped": self.bounds.decodes})
+                            } else {
+                                let decoded =
+                                    seat.decode(delta, sampling, adapter.as_deref(), scale.carried);
+                                generated.push(matches!(decoded, Decoded::Generated(_)));
+                                decoded_value(&decoded)
+                            };
+                            ("decode", rendered(&arguments), rendered(&value))
                         }
                     };
                     // One `loop.ask` per answered ask, after the port's own

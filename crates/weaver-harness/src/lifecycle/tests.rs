@@ -417,6 +417,7 @@ fn entered_run_on(
             turn_context: weaver_types::TurnContext::Continuous,
             loop_arm: None,
             loop_wires: None,
+            loop_decodes: weaver_types::laid_loop::DECODES_DEFAULT,
             enter_refused: false,
             seeding: false,
         },
@@ -940,7 +941,7 @@ fn unwalled_arm() -> (crate::loop_arm::LoopArm, crate::scratch::Scratch) {
         crate::loop_arm::LoopArm::start_bounded(
             &launch,
             &election,
-            crate::loop_relay::Bounds::contract(),
+            crate::loop_relay::Bounds::contract(weaver_types::laid_loop::DECODES_DEFAULT),
         )
     }
     .expect("the unwalled loop starts");
@@ -973,7 +974,7 @@ fn echo_arm() -> (crate::loop_arm::LoopArm, crate::scratch::Scratch) {
         crate::loop_arm::LoopArm::start_bounded(
             &launch,
             &election,
-            crate::loop_relay::Bounds::contract(),
+            crate::loop_relay::Bounds::contract(weaver_types::laid_loop::DECODES_DEFAULT),
         )
     }
     .expect("the echo loop starts");
@@ -11061,6 +11062,9 @@ mod changes;
 #[path = "stop_tests.rs"]
 mod stop;
 
+#[path = "cap_tests.rs"]
+mod cap;
+
 #[path = "seeding_tables_tests.rs"]
 mod seeding_tables;
 
@@ -11326,7 +11330,7 @@ fn each_end_a_loop_chooses_reaches_the_dialer() {
             crate::loop_arm::LoopArm::start_bounded(
                 &launch,
                 &election,
-                crate::loop_relay::Bounds::contract(),
+                crate::loop_relay::Bounds::contract(weaver_types::laid_loop::DECODES_DEFAULT),
             )
         }
         .expect("the loop starts"),

@@ -75,7 +75,8 @@ pub struct LoopArm {
 impl LoopArm {
     /// **Start the loop**: fork the launcher on `wires`, under the grant file
     /// `launch` names, and read the runner's `hello` against the digest admin
-    /// read. The arm returned is `Idle`.
+    /// read. The arm returned is `Idle`, and holds each pass to `max_decodes`,
+    /// the laid loop's decode cap.
     ///
     /// # Safety
     ///
@@ -85,9 +86,10 @@ impl LoopArm {
     pub unsafe fn start(
         launch: &LoopLaunch,
         wires: &WiresElection,
+        max_decodes: u8,
     ) -> Result<LoopArm, StartRefused> {
         // SAFETY: the caller's contract above.
-        unsafe { Self::start_bounded(launch, wires, Bounds::contract()) }
+        unsafe { Self::start_bounded(launch, wires, Bounds::contract(max_decodes)) }
     }
 
     /// [`LoopArm::start`] under the bounds a test sets.

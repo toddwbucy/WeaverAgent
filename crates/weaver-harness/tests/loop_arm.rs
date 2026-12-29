@@ -424,7 +424,8 @@ fn a_case_in_the_namespace() {
     let before = open_descriptors();
     // SAFETY: the case runs on this test's thread for the whole of its arm's
     // life: every arm is stopped, or the process ends, before the thread does.
-    let started = unsafe { LoopArm::start(&launch, &election) };
+    let started =
+        unsafe { LoopArm::start(&launch, &election, weaver_types::laid_loop::DECODES_DEFAULT) };
     match case.as_str() {
         "serve" => {
             let mut arm = started.expect("the loop starts");

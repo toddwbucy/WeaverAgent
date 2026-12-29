@@ -352,6 +352,8 @@ pub(super) struct Seating<'a> {
     pub(super) acts: Option<&'a [weaver_types::admin_act::AdminActRecord]>,
     /// The loop's wire file, the context-keeping loop where none.
     pub(super) wires: Option<&'a std::path::Path>,
+    /// The decode cap the enter carries for that loop, or no laid loop.
+    pub(super) max_decodes: Option<u8>,
     /// Whether every kind crosses the tee, or the rules' alone.
     pub(super) all_kinds: bool,
     /// What the enter names for the operator's rules.
@@ -366,6 +368,7 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
         state_end,
         acts,
         wires,
+        max_decodes,
         all_kinds,
         carried,
         schema,
@@ -409,7 +412,15 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
     let payload = weaver_types::EnterPayload {
-        loops: Vec::new(),
+        loops: max_decodes
+            .map(|max_decodes| weaver_types::laid_loop::LaidLoop {
+                name: "default".into(),
+                file: election.file.clone(),
+                sha256: election.sha256.clone(),
+                max_decodes,
+            })
+            .into_iter()
+            .collect(),
         session: SessionId("s-1".into()),
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
@@ -513,7 +524,7 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
         crate::loop_arm::LoopArm::start_bounded(
             &launch,
             &election,
-            crate::loop_relay::Bounds::contract(),
+            crate::loop_relay::Bounds::contract(run.loop_decodes),
         )
     }
     .expect("the context-keeping loop starts");

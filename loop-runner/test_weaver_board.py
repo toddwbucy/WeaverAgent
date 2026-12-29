@@ -428,6 +428,19 @@ board.turn(USER)
 sent = frames(harness)
 check("a turn whose decode halted ends the pass with no reply", board.ended and sent[-1] ==
       {"kind": "ask", "pass": 1, "tag": 1, "ask": "end", "reply": None})
+# Past the loop's decode cap nothing ran, and the pass stays open for an earlier reply.
+board, harness = opened()
+answer(harness, 0, {"capped": 1})
+board.turn(USER)
+check("a turn whose decode was capped ends the pass with no reply", board.ended and frames(harness)[-1] ==
+      {"kind": "ask", "pass": 1, "tag": 1, "ask": "end", "reply": None})
+board, harness = opened()
+answer(harness, 0, GENERATION)
+answer(harness, 1, {"capped": 1})
+board.decode(USER)
+check("a capped decode gives the cap", board.decode(USER) == {"capped": 1})
+check("an end naming a capped decode is a Mistake, and one naming the decode before it is sent",
+      raises(wb.Mistake, board.end, {"decode": 2}) and board.end({"decode": 1}) is None and board.ended)
 board, harness = opened()
 for name, sampling in [("an empty object", {}), ("a member besides the two", {"top_p": 1}),
                        ("a list", [1]), ("a temperature of -0.0", {"temperature": -0.0}),

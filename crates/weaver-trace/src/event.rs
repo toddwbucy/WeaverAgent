@@ -1021,6 +1021,9 @@ pub enum StopReason {
     /// version 7, section 2.5): the `turn.path` `refused` before the close
     /// names its cause.
     Held,
+    /// **The loop asked past its decode cap and gave the pass no reply** (`weaver-harness-loop-contract` section 2.2): the `loop.ask`
+    /// whose value is `{"capped": n}`, before the close, names the cap.
+    Capped,
 }
 
 /// What a clean close's dialer received, per `weaver-trace-Spec` section 3:

@@ -300,12 +300,34 @@ of:
 | `"unlicensed"` | a message of the delta not licensed for its role | the unlicensed turn's close |
 | `"lost"` | an organ's channel failed or the record latched | none the dialer receives; service ends where no organ hung up |
 
+**The loop's decode cap.** Each laid loop declares its own, `max_decodes`, an integer
+from 1 to 63, or 8 where its install named none (`weaver-admin-Spec` section 4). The
+bound is 63 since `end` counts among a pass's 64 asks. The cap counts the `decode` asks
+of one pass that reached the seat, and the next pass has its cap whole. **An ask past it
+runs nothing and returns `{"capped": n}`**, `n` the cap, and no other member: it reaches
+no seat, takes no decode's number, counts among the pass's asks and is recorded by its
+`loop.ask`. The pass stays open, so the loop can still end with an earlier decode as its
+reply, or with its own text. Asking again returns the same, until the bound of asks. **At a
+cap of 63 a loop counts its own decodes**: 63 and the capped ask are the pass's 64, so
+no ask is left for its `end`. In
+a halted pass a decode answers the halt and not the cap. **A pass that asked past its
+cap and ends with no reply, or by `refuse`, closes `Stopped { reason: capped }`**, and
+the dialer receives the stopped close naming the cap. The board refuses its wire file a
+65th ask, and the runner then refuses the pass, so a loop that never stops asking ends
+here too. **The tool rounds inside a decode are not counted by it.** Their own bound, 32,
+is the turn's over all its decodes, so a turn runs at most its cap and 32 more
+generations (`weaver-harness-Spec` section 6). The version stays 5, and a
+wire file that asks within its cap never meets `{"capped": n}`. **The shared rounds can
+reach a loop inside its cap**: where an earlier decode of the turn used all 32, a later
+decode that asks for a tool ends at that ask, with no call run.
+
 **A reply** names what the dialer receives at the pass's close. `{"decode": n}` names a
 decode of this pass that returned a generation, and the dialer receives its `text`,
 marked with that generation's cut where it was cut (`weaver-gate-world-contract`
 section 3). `{"text": s}` is the loop's own text, received as it stands, with no cut
 marked. `null` is no reply: the dialer receives the `ended` close. A reply naming a
-decode that returned a halt, or no decode of the pass, is a break. **At most one reply
+decode that returned a halt, or no decode of the pass, a capped ask's among them, is a
+break. **At most one reply
 reaches the dialer per pass, and only at its close**, since a response belongs to a turn
 already closed in the record (`weaver-gate-world-contract` section 3), so a reply sent
 before the close, and a second reply, have no form here. Streaming stays deferred.
@@ -627,9 +649,10 @@ break:
 - The stop directive, which the harness hears and which halts the pass.
 - The tool rounds, which run inside each decode and are never shown to the loop: each
   round generates, recovers the calls, executes them through the gate and feeds the
-  results back, bounded per decode. The time their calls take is bounded per turn, so a
-  later decode of a pass has what the earlier ones left, and with none left its calls
-  are refused to the model (`weaver-harness-Spec` section 6). Showing a round to the
+  results back. Their number and the time their calls take are bounded per turn, so a
+  later decode of a pass has what the earlier ones left: with no round left its calls
+  are not run, and with no time left they are refused to the model
+  (`weaver-harness-Spec` section 6). Showing a round to the
   loop is the tool-round debt of 2026-11-11, still later.
 - The wind-down turn of a graceful unload, which is the harness's own and never reaches
   the loop.
@@ -698,12 +721,9 @@ and a sentence elsewhere in this document that it changes is named here.
 - **Turns still serialize at the harness**, one at a time across every loop. Only one
   pass is open in the agent at any time.
 
-**Each loop declares its own decode cap.** `install-loop` carries `max_decodes` with the
-wire file, an integer from 1 to 63, or 8 where the install does not state it. The
-bound is 63 since `end` counts among a pass's 64 asks. The cap
-counts the `decode` and `translate` asks of one pass. An ask past it runs nothing and
-returns `{"capped": n}`, `n` the cap. The pass stays open, so the loop can still end
-with an earlier decode as its reply, or with its own text. A translation the `lookup`
+**The decode cap counts `translate` too.** The cap of section 2.2 counts the `decode` and
+`translate` asks of one pass, and a `translate` past it returns `{"capped": n}` as a
+`decode` does. A translation the `lookup`
 ask runs on an external tool's return is bounded by `turn_actions`
 (`state-management-spec-15` VB-TOOLS), not by this cap. **Every pass ends whatever the
 loop does**: it holds at most 64 asks (`LOOP_PASS_ASKS`), it has 10 seconds of the
@@ -777,9 +797,9 @@ The pass's close is `Stopped { reason: held }` (`weaver-trace-Spec` section 3), 
 reply is not delivered.
 
 **What version 7 changes in the sentences above:** `hello`'s `version` (section 2.1),
-the `pass` frame's members (2.1), `end`'s arguments (2.2), row 1's `value`, which gains
-`{"capped": n}` (2.2), "The relay is the worker's
-one loop" (section 0), the relay's rows for the five asks (3.2), the breaks they add
+the `pass` frame's members (2.1), `end`'s arguments (2.2), what the decode cap counts,
+`translate` beside `decode` (2.2), "The relay is the worker's one loop" (section 0),
+the relay's rows for the five asks (3.2), the breaks they add
 (4), and section 8's "an agent is laid with none" (an agent serves only with every
 route's loop laid).
 
@@ -832,14 +852,15 @@ names both.
 | `Halted(N, a, d, r)` | an `ask` of row 10, as above | loop | `Halted(N, a+1, d, r)` | asks the member nothing, authors `loop.ask` with `null`, sends `return` `null` |
 | `Open(N, a, d)` | an `ask` of row 13 (`change_state`), as above | loop | `Open(N, a+1, d)` | calls `change_state(name, values)`, its time counted toward the pass's bound (section 5), which authors the change's record where the member would run it; authors `loop.ask`, sends `return` |
 | `Halted(N, a, d, r)` | an `ask` of row 13, as above | loop | `Halted(N, a+1, d, r)` | asks the member nothing and records no change, authors `loop.ask` with `null`, sends `return` `null` |
-| `Open(N, a, d)` | an `ask` of row 7 (`decode`), as above, and the seat completes it | loop | `Open(N, a+1, d+1)` | calls `decode`, authors `loop.ask`, sends the generation |
-| `Open(N, a, d)` | an `ask` of row 7, as above, and the seat does not complete it | loop, harness or an organ | `Halted(N, a+1, d+1, r)` | authors `loop.ask`, sends the halt |
+| `Open(N, a, d)`, `d` below the loop's cap | an `ask` of row 7 (`decode`), as above, and the seat completes it | loop | `Open(N, a+1, d+1)` | calls `decode`, authors `loop.ask`, sends the generation |
+| `Open(N, a, d)`, `d` at the loop's cap | an `ask` of row 7, as above | loop | `Open(N, a+1, d)` | calls no port, authors `loop.ask`, sends `{"capped": n}` (2.2) |
+| `Open(N, a, d)`, `d` below the loop's cap | an `ask` of row 7, as above, and the seat does not complete it | loop, harness or an organ | `Halted(N, a+1, d+1, r)` | authors `loop.ask`, sends the halt |
 | `Halted(N, a, d, r)` | an `ask` of row 7, as above | loop | `Halted(N, a+1, d+1, r)` | runs no generation, authors `loop.ask`, sends the halt `r` |
 | `Open(N, a, d)` | the operator's stop directive, or a forced unload, heard while the relay waits on the loop | harness | `Halted(N, a, d, r)`, `r` the directive or the unload | nothing to the loop; the next decode returns the halt, and after the operator's stop the loop has 250 ms left at most (section 5) |
 | `Halted(N, a, d, r)` | the operator's stop directive, heard as above | harness | the same state | nothing to the loop, and `r` stands; the loop has 250 ms left at most. Where `r` is `"lost"` no stop is heard (section 5) |
-| `Open(N, a, d)` | an `end` for pass N with a reply of 2.2's form, `a` < 64 | loop | `Idle` | closes the turn `Clean` with the reply; the dialer receives the reply, or `ended` where it is `null` |
+| `Open(N, a, d)` | an `end` for pass N with a reply of 2.2's form, `a` < 64 | loop | `Idle` | closes the turn `Clean` with the reply; the dialer receives the reply, or `ended` where it is `null`. Where it is `null` and a decode of the pass was capped (2.2), closes it `Stopped { reason: capped }` |
 | `Halted(N, a, d, r)` | an `end` for pass N, as above | loop | `Idle` | closes the turn with `r`'s close; the reply is not delivered |
-| `Open(N, a, d)` | a `refuse` for pass N | loop | `Idle` | closes the turn `Stopped { reason: loop }`; the dialer receives the stopped close |
+| `Open(N, a, d)` | a `refuse` for pass N | loop | `Idle` | closes the turn `Stopped { reason: loop }`, or `Stopped { reason: capped }` where a decode of the pass was capped (2.2); the dialer receives the stopped close |
 | `Halted(N, a, d, r)` | a `refuse` for pass N | loop | `Idle` | closes the turn with `r`'s close |
 | `Open` or `Halted` | any frame section 4 names a break | loop | `Broken` | authors the break's `fault`, closes the turn (below), answers `Err(LoopBroken)`, or as `r` does where the pass had halted (invariant 11) |
 | `Open` or `Halted` | the pass's bound expires, in a read or in a send, or what a stop left of it does | loop | `Broken` | as a break |
@@ -886,7 +907,8 @@ cannot be authored, and the pass breaks by the row above.
    the pass authors falls between them.
 3. Every `return` answers one `ask` of the open pass, once, in the order the asks
    arrived.
-4. A pass holds at most 64 asks, and no tag twice.
+4. A pass holds at most 64 asks, and no tag twice. It runs at most its loop's
+   `max_decodes` decodes (section 2.2).
 5. A pass ends at exactly one of `end`, `refuse` and a break of section 4, which leaves
    the relay `Broken`. After `end` or `refuse` the relay reads nothing more of that pass,
    and any frame of it that follows is found by the next pass's look or read.
@@ -913,8 +935,8 @@ cannot be authored, and the pass breaks by the row above.
     loop file changed since the enter is such a copy**: its digest refuses it, and the
     agent stands without a loop until the first text is back or it is loaded again.
 11. **The entry's result keeps service except where the seam is lost.** A pass closed
-    `Clean`, or stopped by the loop, the directive or the unload, answers the turn's
-    outcome. A pass halted `"refused"`, `"faulted"` or `"unlicensed"` answers that error
+    `Clean`, or stopped by the loop, its cap, the directive or the unload, answers the
+    turn's outcome. A pass halted `"refused"`, `"faulted"` or `"unlicensed"` answers that error
     as the seat raised it, and each keeps service as a refused, faulted or unlicensed
     turn does. A break in a pass that had halted answers as its halt does, and a break
     in an open one answers `Err(LoopBroken)` naming the turn, which keeps service too. A
@@ -1151,8 +1173,8 @@ never a field to add after the fact. Adding a step or a field is a change of thi
 - **The board's `turn` helper** keeps a loop of one decode short: `board.turn(delta,
   sampling=None, adapter=None, scale=None)` asks `decode`, then ends the pass with the
   reply `{"decode": n}` where
-  it returned a generation, or with no reply where it returned a halt, and returns
-  nothing, the pass being ended. A wire file written against version 1's `turn` keeps
+  it returned a generation, or with no reply where it returned a halt or the cap, and
+  returns nothing, the pass being ended. A wire file written against version 1's `turn` keeps
   its shape through it.
 - **The board's `decode()`, `turn()`, `flush()` and `fullness()` send `scale`**, `None`
   by default, sent as `null`, the declared scale (the adapter scale amendment, SCL-1).
@@ -1436,6 +1458,7 @@ the bytes serde wrote.
 - **Query:** one ask of `query`: a named query of the agent's laid schema, run by the
   state member over the declared tables, read only, its answer bounded and recorded
   whole.
+- **Cap:** the most decodes one pass of a loop may run, its `max_decodes`.
 - **Halt:** a decode the seat did not complete, after which the pass runs no
   generation and its close is the halt's.
 - **Node:** a Python function in the wire file that makes asks. `on_turn(board, text)`

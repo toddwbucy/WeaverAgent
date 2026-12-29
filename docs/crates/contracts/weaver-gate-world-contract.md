@@ -187,8 +187,10 @@ operator's ruling of 2026-12-02, `weaver-harness-loop-contract` section 0):
   and not a refusal: nothing went wrong, and nothing was said.
 - `stopped`, carrying `reason`: the turn ended without its loop's answer, by the
   operator's stop, the agent's unload, a refusal or a fault of the interior's, a hold
-  that ended without a person's release, or the agent's loop refusing the turn or
-  breaking in it, the reason naming which. A loop that broke answers `the agent's loop
+  that ended without a person's release, or the agent's loop refusing the turn, breaking
+  in it, or asking past its decode cap and giving no reply, the reason naming which. The
+  last reads `the agent's loop reached its limit of 8 decodes in one turn`, with the
+  loop's own number (`weaver-harness-loop-contract` section 2.2). A loop that broke answers `the agent's loop
   failed`, or the reason of what had halted the turn before it broke, such as the
   operator's stop or a refusal, and the agent serves the next request
   (`weaver-harness-loop-contract` section 3.3, invariant 10).
