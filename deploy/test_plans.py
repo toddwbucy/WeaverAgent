@@ -18017,7 +18017,7 @@ class LifecycleNearMissTests(unittest.TestCase):
                         + "export MAIN_PID=$$\n"
                         + lifecycle_functions(script, "fail", "pass", "expect_eq", "json_at", "json_req", "expect_at", "ask",
                                               "expect_kind", "restore_mode", "restore_now",
-                                              "near_miss", "on_exit")
+                                              "near_miss", "on_exit", "conclude", "leave")
                         + "\n".join(traps) + "\n"
                         + 'near_miss "the territory at 0711" restore_mode "$1" 710 -- sudo -n chmod 0711 -- "$1"\n'
                         + 'echo FINISHED\n')
@@ -18136,7 +18136,7 @@ class LifecycleStep5bRestoreTests(unittest.TestCase):
                          + 'STEP_LABEL="step 5b (test)"; RESTORE=(); CREATED=0; LOGDIR=""; A=m1; AU=weaver-m1\n'
                          + f'OPERATOR=op; DECL={shlex.quote(str(self.decl))}\n'
                          + "export MAIN_PID=$$\n"
-                         + lifecycle_functions(script, "holds_group", "restore_rule", "restore_now", "on_exit")
+                         + lifecycle_functions(script, "holds_group", "restore_rule", "restore_now", "on_exit", "conclude", "leave")
                          + "\n".join(traps) + "\n"
                          + 'orig=$(base64 -w0 -- "$DECL")\n'
                          + 'RESTORE=(restore_rule "$orig")\n'
@@ -21439,7 +21439,7 @@ class RetiredLoopMoveTests(unittest.TestCase):
         restore = shell_function(update, "restore")
         self.assertIn('for agent in "${LOOPS_MOVED[@]}"; do', restore)
         self.assertIn('unmove_retired_loop "$agent"', restore)
-        self.assertIn("[ ${#LOOPS_MOVED[@]} -gt 0 ]", shell_function(update, "on_exit"))
+        self.assertIn("[ ${#LOOPS_MOVED[@]} -gt 0 ]", shell_function(update, "conclude"))
 
 
 class RoundOneOf79Tests(unittest.TestCase):
