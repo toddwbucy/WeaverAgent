@@ -109,6 +109,39 @@ fn a_tests_files_are_made_through_the_one_helper() {
     assert_eq!(source_lines(&planted, takes_the_log), ["x/src/a.rs:3"]);
 }
 
+/// Each line of a Rust file, under `src/` or `tests/`, that holds a program's
+/// first line in its code.
+fn programs_written(files: &BTreeMap<String, Vec<u8>>) -> Vec<String> {
+    let first_line = ["#", "!/"].concat();
+    let mut found = Vec::new();
+    for (path, bytes) in files.iter().filter(|(path, _)| path.ends_with(".rs")) {
+        for (at, line) in String::from_utf8_lossy(bytes).lines().enumerate() {
+            if !line.trim_start().starts_with("//") && line.contains(&first_line) {
+                found.push(format!("{path}:{}", at + 1));
+            }
+        }
+    }
+    found
+}
+
+/// **No test of the packages writes a program that it runs.** A file that one
+/// thread holds open for writing is held by each child that another starts,
+/// and the kernel refuses to run it ("Text file busy"). Weaver Web's server
+/// has one helper for such a program. The packages have none and need none.
+/// Perturbation: write a stand-in with its first line in any source or test.
+#[test]
+fn no_test_writes_a_program() {
+    let files = files();
+    assert!(files.contains_key("crates/weaver-connectors/tests/connectors_link.rs"));
+    assert_eq!(programs_written(&files), [""; 0]);
+    let line = ["#", "!/bin/sh"].concat();
+    let planted = BTreeMap::from([(
+        "x/tests/a.rs".to_owned(),
+        format!("// {line}\nwrite(p, \"{line}\");\n").into_bytes(),
+    )]);
+    assert_eq!(programs_written(&planted), ["x/tests/a.rs:2"]);
+}
+
 // ------------------------------------------------------- no privileged program
 
 /// The families a finding belongs to, so the self-test can plant one of each.

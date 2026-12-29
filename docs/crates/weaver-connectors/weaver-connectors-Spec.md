@@ -41,6 +41,8 @@ outside the packages, in `crates/weaver-admin/tests/connectors.rs`, so that the 
 stay as they came:
 
 - A test's folder, socket and log are made through one helper alone.
+- No test writes a program that it runs: the kernel can refuse to start one that
+  another thread's child still holds open.
 - No file runs a program with root's authority, calls the setuid family, gives a child
   another account or sets such a mode bit.
 - No file holds a text with the shape of a provider's key.
