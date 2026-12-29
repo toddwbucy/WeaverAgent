@@ -7862,7 +7862,8 @@ esac
         lines = text.splitlines()
         step = "\n".join(lines[lines.index('say "stack record"'):
                                 lines.index('sudo install -d -o root -g root -m 0755 "$ADMIN_BASE"')])
-        stand_in = ('set -euo pipefail\nsay() { :; }\nplan() { :; }\n'
+        # The step lays the connectors too, which has tests of its own: none here.
+        stand_in = ('set -euo pipefail\nsay() { :; }\nplan() { :; }\nCONNECTOR_LAY=()\nconnectors_stand() { :; }\n'
                     'sudo() { if [ "$1" = install ]; then shift; local a=(); while [ $# -gt 0 ]; do '
                     'case $1 in -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done; install "${a[@]}"; '
                     'else "$@"; fi; }\n')
@@ -10340,9 +10341,11 @@ esac
         units.mkdir(parents=True, exist_ok=True)
         folder.mkdir(parents=True)
         for place, mode, named in ((folder, 0o775, folder), (folder, 0o1777, folder), (units, 0o1777, units),
-                                   (folder.parent, 0o1777, folder)):
+                                   (folder.parent, 0o777, folder), (folder.parent, 0o1777, folder)):
             with self.subTest(place=place, mode=oct(mode)):
-                if place == folder.parent:
+                # An open folder above, first with the folder standing closed in
+                # it, then with none.
+                if place == folder.parent and mode == 0o1777:
                     folder.rmdir()
                 self.log.unlink(missing_ok=True)
                 place.chmod(mode)
