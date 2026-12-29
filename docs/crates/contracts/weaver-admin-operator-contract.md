@@ -3148,16 +3148,19 @@ agent runs, and an install of any table but the nine and `queries`.
 
 **Version 9 adds a third control ask, `set_conversation`**, on the operator's rulings of
 2026-12-16 at 18:42 and 18:43 UTC: only the operator sets a channel's current
-conversation, from Weaver Web, one conversation at a time per channel, no loop names it
-and the dialer's line carries no key. A turn's conversation is its channel's current one
-when the turn starts. A channel is a route, named by its `position`
-(`state-management-spec-15` VB-ROUTE), so a source's turns share the channel's
-conversation until the operator changes it. It is version 9's for section 8.18's
-reason: version 9 was not yet built when it was ruled, and the code plan of 2026-12-16
-builds this ask in the same act. On a connection below version 9, `set_conversation` is
-`ask_unknown`. The ask goes through one fixed root line under sudo, with no
-caller-chosen argument, `weaver-admin set-conversation <agent>` (`weaver-admin-Spec`
-sections 2 and 4). An operator's rule grants it, and an observer's does not.
+conversation, from Weaver Web, one conversation at a time per channel, and no loop names
+it. **A request's line may name its own conversation, and that name wins for its turn**
+(`weaver-gate-world-contract` section 2), on the operator's approval of 2026-12-29. The
+rest of this section is about a line that names none. A turn's conversation is its
+channel's current one when the turn starts. A channel is a route, named by its
+`position` (`state-management-spec-15` VB-ROUTE), so a source's turns share the
+channel's conversation until the operator changes it. It is version 9's for section
+8.18's reason: version 9 was not yet built when it was ruled, and the code plan of
+2026-12-16 builds this ask in the same act. On a connection below version 9,
+`set_conversation` is `ask_unknown`. The ask goes through one fixed root line under
+sudo, with no caller-chosen argument, `weaver-admin set-conversation <agent>`
+(`weaver-admin-Spec` sections 2 and 4). An operator's rule grants it, and an observer's
+does not.
 
 **`set_conversation`**:
 

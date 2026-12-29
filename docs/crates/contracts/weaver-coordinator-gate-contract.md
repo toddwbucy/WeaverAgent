@@ -222,6 +222,14 @@ per `weaver-gate-PRD` section 9. A line the harness cannot parse answers as a re
 turn inside the frame, content to the client and an ordinary answer on this seam, per
 `weaver-gate-world-contract` section 2.
 
+**A frame may carry a report and not a request**, on the operator's approval of
+2026-12-29 of the gate table: the client's line that says it holds a reply
+(`weaver-gate-world-contract` section 2). To the gate it is one more line. It opens an
+exchange for it as for any other, reads nothing of it and is owed one answer, which the
+coordinator loop sends. **Nothing on this seam changes for it, and the gate mints and
+keeps nothing new**: the exchange's identity, which it gave the frame, is the ID that
+the coordinator loop writes on the record (`weaver-trace-Spec` section 3, `exchange`).
+
 **Turns serialize at the harness, and the ruling is ratified with this
 act.** The channel's layer permits concurrent exchanges, so the gate opens
 one per request as clients speak, and the harness serves one turn at a time
@@ -447,12 +455,12 @@ seam of this program runs, because each is a fact the model must learn: a
 tool that does not exist is an answer the next turn reasons over, not a hole
 in the conversation.
 
-**Executions are serial and ordered by the emission.** The harness opens at
-most one at a time, in the order the family parse recovered the calls, and
-the next opens after the previous answered. Correlation is the channel's own
-exchange identity, opening party and ordinal, so no call identifier rides
-the payload, and the conversation's ordering is the emission's: the harness
-authors the tool-result turns in the order it opened the executions, which
+**Executions are serial and ordered by the emission.** The harness opens at most one at
+a time, in the order the family parse recovered the calls, and the next opens after the
+previous answered. Correlation is the channel's own exchange identity, opening party and
+ordinal, which the coordinator loop writes on the call's two lines of the record, so no
+call identifier rides the payload, and the conversation's ordering is the emission's:
+the harness authors the tool-result turns in the order it opened the executions, which
 is the order the model spoke them.
 
 **The answer crosses this seam exactly once per call and nothing else mints
