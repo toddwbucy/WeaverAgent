@@ -6605,7 +6605,8 @@ group and `0640`, and an ancestor
   account's, whose supplementary set is its own group alone, the access group not
   among it, and which holds no new privileges, confirmed by watching the member run as
   uid 0 when `become_member` is removed from the spawn's pre-exec, carry root's group
-  when `drop_to` is handed it beside the member's, and read `NoNewPrivs` 0 when `become_member` does not set it.
+  when `drop_to` is handed it beside the member's, and read `NoNewPrivs` 0
+  when `become_member` does not set it.
 - One write is one read: two envelopes are written back to back on the
   coordination channel and both writes complete before either read, and two
   reads return exactly one envelope each, confirmed by watching the first
