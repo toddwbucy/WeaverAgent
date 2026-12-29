@@ -1672,7 +1672,7 @@ DOUBLE = DOUBLE.replace('@DROP_NAMED@', DROP_NAMED).replace('@FIXTURE_ENVIRON@',
 DOUBLE = DOUBLE.replace('@TEST_ROOT@', TEST_ROOT).replace('@STRANGER_UID@', str(STRANGER_UID))
 
 # The six sampling defaults the harness reads from every serving declaration
-# (weaver-harness-Spec section 6.1), at the values create-agent.sh writes. A
+# (weaver-coordinator-Spec section 6.1), at the values create-agent.sh writes. A
 # standing agent's fixture declaration carries them, since update-stack.sh's
 # --install refuses while any agent lacks one.
 SAMPLING = ('\n[spu-instruction.decoder.tunable-values]\ntemperature = 0.7\ntop-k = 40\n'
@@ -3594,7 +3594,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         # none. Perturbation: write the table again, and this fails.
         self.assertNotIn("state-election", declaration)
         # The six sampling defaults the harness reads at every load
-        # (weaver-harness-Spec section 6.1), the five at the constants of the
+        # (weaver-coordinator-Spec section 6.1), the five at the constants of the
         # build before the carrier and the seed as it always was.
         # Perturbation: drop one from the written declaration and this names
         # it, as the made agent's first load would.
@@ -7035,7 +7035,7 @@ esac
         test = next(c for c in self.calls() if c[:2] == ["cargo", "test"])
         self.assertNotIn("weaver-analysis", test)
         self.assertEqual([test[i + 1] for i, a in enumerate(test) if a == "-p"],
-                         ["weaver-trace", "weaver-harness", "weaver-state"])
+                         ["weaver-trace", "weaver-coordinator", "weaver-state"])
 
     def test_stack_refuses_a_box_on_the_box_wide_layout(self):
         # Admin reads only `<base>/<agent>/`, so a base still holding the
@@ -7287,7 +7287,7 @@ esac
     def test_a_declaration_lacking_a_sampling_default_is_named_and_refuses_the_install(self):
         # The harness this installs reads six sampling names from every
         # serving declaration and refuses the load naming the first missing
-        # one (weaver-harness-Spec section 6.1). The plan names each agent
+        # one (weaver-coordinator-Spec section 6.1). The plan names each agent
         # whose declaration lacks any, with the keys it lacks and the values
         # that keep the build before's behaviour, and goes on. An --install
         # refuses before the build and before anything is replaced, the
@@ -10245,7 +10245,7 @@ esac
 
     def test_the_install_lays_the_loop_runner_and_its_grant(self):
         """**The loop runner's folder is laid with the binaries**
-        (weaver-harness-Spec section 2.5, deploy/loop-grant.sh): on a box
+        (weaver-coordinator-Spec section 2.5, deploy/loop-grant.sh): on a box
         that holds none, the plan lists the runner, the board, the grant and
         the pycache folder NEW, and the install lays the repository's two
         files and the grant computed from the box's interpreter, each staged
@@ -10518,7 +10518,7 @@ esac
 
     def test_bytecode_beside_the_runner_or_in_its_pycache_refuses_the_plan(self):
         """**No bytecode ships beside the runner**, and the launcher refuses a
-        pycache folder that holds anything (weaver-harness-Spec section 2.5):
+        pycache folder that holds anything (weaver-coordinator-Spec section 2.5):
         a __pycache__ in the runner's folder, or a file in the pycache
         folder, refuses the plan before anything is moved, naming it.
         Perturbation: drop either look, and the plan goes on."""
@@ -22411,22 +22411,22 @@ class DocsMirrorTests(unittest.TestCase):
         """Nesting a crate exposes both its missing home and misplaced documents."""
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch)
-            for name in ("weaver-harness", "weaver-trace"):
+            for name in ("weaver-coordinator", "weaver-trace"):
                 (root / "crates" / name).mkdir(parents=True)
                 (root / "crates" / name / "Cargo.toml").write_text("")
-            harness = root / "docs" / "crates" / "weaver-harness"
+            harness = root / "docs" / "crates" / "weaver-coordinator"
             (harness / "weaver-trace").mkdir(parents=True)
             (root / "docs" / "crates" / "contracts").mkdir()
             (root / "docs" / "crates" / "weaver-agent-PRD.md").write_text("")
             for kind in ("PRD", "Spec"):
-                (harness / f"weaver-harness-{kind}.md").write_text("")
+                (harness / f"weaver-coordinator-{kind}.md").write_text("")
                 (harness / "weaver-trace" / f"weaver-trace-{kind}.md").write_text("")
             self.assertEqual(docs_mirror_faults(root), [
                 "docs/crates/weaver-trace/weaver-trace-PRD.md is missing",
                 "docs/crates/weaver-trace/weaver-trace-Spec.md is missing",
-                "docs/crates/weaver-harness/weaver-trace/weaver-trace-PRD.md "
+                "docs/crates/weaver-coordinator/weaver-trace/weaver-trace-PRD.md "
                 "sits outside docs/crates/weaver-trace/",
-                "docs/crates/weaver-harness/weaver-trace/weaver-trace-Spec.md "
+                "docs/crates/weaver-coordinator/weaver-trace/weaver-trace-Spec.md "
                 "sits outside docs/crates/weaver-trace/",
             ])
 
@@ -22450,10 +22450,10 @@ class DocsMirrorTests(unittest.TestCase):
 # does not compile (diagnostics on stderr, no `test result` line, 101), and
 # the summary lines of a run, one per test binary.
 CARGO_COMPILE_FAILURE = (
-    "   Compiling weaver-harness v0.1.0\n"
+    "   Compiling weaver-coordinator v0.1.0\n"
     "error[E0425]: cannot find value `undeclared` in this scope\n"
-    "  --> crates/weaver-harness/src/lifecycle.rs:10:5\n"
-    "error: could not compile `weaver-harness` (lib test) due to 1 previous error\n"
+    "  --> crates/weaver-coordinator/src/lifecycle.rs:10:5\n"
+    "error: could not compile `weaver-coordinator` (lib test) due to 1 previous error\n"
 )
 
 
@@ -23008,7 +23008,7 @@ exit "${CARGO_EXIT:-0}"
         captured = "".join(f"captured line {n}\n" for n in range(100))
         stdout = ("running 1 test\ntest lifecycle::tests::x ... FAILED\n\nfailures:\n\n"
                   "---- lifecycle::tests::x stdout ----\n\n"
-                  "thread 'lifecycle::tests::x' (1) panicked at crates/weaver-harness/src/lifecycle/tests.rs:9:5:\n"
+                  "thread 'lifecycle::tests::x' (1) panicked at crates/weaver-coordinator/src/lifecycle/tests.rs:9:5:\n"
                   "the cause\n" + captured
                   + "test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.10s\n")
         for script in ("update-stack.sh", "bootstrap-stack.sh"):
@@ -23034,11 +23034,11 @@ exit "${CARGO_EXIT:-0}"
                  "test lifecycle::tests::y ... ok\n")
         stdout = ("running 3 tests\n" + noise * 40
                   + "\nfailures:\n\n---- lifecycle::tests::x stdout ----\n\n"
-                  "thread 'lifecycle::tests::x' (1) panicked at crates/weaver-harness/src/lifecycle/tests.rs:9:5:\n"
+                  "thread 'lifecycle::tests::x' (1) panicked at crates/weaver-coordinator/src/lifecycle/tests.rs:9:5:\n"
                   "the cause\n\n\nfailures:\n    lifecycle::tests::x\n\n"
                   "test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; "
                   "finished in 0.10s\n\n")
-        stderr = "error: test failed, to rerun pass `-p weaver-harness --lib`\n"
+        stderr = "error: test failed, to rerun pass `-p weaver-coordinator --lib`\n"
         for script in ("update-stack.sh", "bootstrap-stack.sh"):
             with self.subTest(script=script):
                 ran = self.step(script, "run_tests", stdout=stdout, stderr=stderr, status=101)
@@ -23047,11 +23047,11 @@ exit "${CARGO_EXIT:-0}"
                 echo = ran.stderr.split("\nREFUSED: ", 1)[0]
                 self.assertEqual(echo, "failures:\n\n---- lifecycle::tests::x stdout ----\n\n"
                                  "thread 'lifecycle::tests::x' (1) panicked at "
-                                 "crates/weaver-harness/src/lifecycle/tests.rs:9:5:\n"
+                                 "crates/weaver-coordinator/src/lifecycle/tests.rs:9:5:\n"
                                  "the cause\n\n\nfailures:\n    lifecycle::tests::x\n\n"
                                  "test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; "
                                  "0 filtered out; finished in 0.10s\n"
-                                 "error: test failed, to rerun pass `-p weaver-harness --lib`\n")
+                                 "error: test failed, to rerun pass `-p weaver-coordinator --lib`\n")
                 self.assertIn(f"the tests did not pass (cargo exited 101, 2 passed, 1 failed); "
                               f"the whole output is kept in {log}", ran.stderr)
                 log.unlink()
@@ -23069,9 +23069,9 @@ exit "${CARGO_EXIT:-0}"
         noise = ('{"depth":1024,"mark":768,"organ":"harness","peak":1,"queue":"trace"}\n'
                  "test lifecycle::tests::y ... ok\n")
         abort = (noise * 20 + "thread 'lifecycle::tests::z' (9) panicked at "
-                 "crates/weaver-harness/src/lifecycle/tests.rs:7:3:\nthe abort's cause\n" + noise * 20)
-        abort_err = ("error: test failed, to rerun pass `-p weaver-harness --lib`\n\nCaused by:\n"
-                     "  process didn't exit successfully: `weaver_harness-0` "
+                 "crates/weaver-coordinator/src/lifecycle/tests.rs:7:3:\nthe abort's cause\n" + noise * 20)
+        abort_err = ("error: test failed, to rerun pass `-p weaver-coordinator --lib`\n\nCaused by:\n"
+                     "  process didn't exit successfully: `weaver_coordinator-0` "
                      "(signal: 6, SIGABRT: process abort signal)\n")
         garbled = ("\nfailures:\n    lifecycle::tests::x\n\n" + noise.splitlines()[0]
                    + "test result: FAILED. 2 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; "
@@ -23082,7 +23082,7 @@ exit "${CARGO_EXIT:-0}"
             with self.subTest(script=script, case="abort"):
                 ran = self.step(script, "run_tests", stdout=abort, stderr=abort_err, status=101)
                 self.assertNotEqual(ran.returncode, 0)
-                self.assertIn("panicked at crates/weaver-harness/src/lifecycle/tests.rs:7:3:\n"
+                self.assertIn("panicked at crates/weaver-coordinator/src/lifecycle/tests.rs:7:3:\n"
                               "the abort's cause\n", ran.stderr)
                 self.assertIn("(signal: 6, SIGABRT: process abort signal)", ran.stderr)
                 self.assertNotIn('"queue":"trace"', ran.stderr)
@@ -24494,7 +24494,7 @@ class LoopGrantTests(unittest.TestCase):
     """deploy/loop-grant.sh's loop_grant through doubles: an interpreter that
     answers the two questions the script asks it, and an ldd on PATH that
     prints a written answer, so each refusal and each line's role is read
-    without the machine's own interpreter (weaver-harness-Spec section 2.5)."""
+    without the machine's own interpreter (weaver-coordinator-Spec section 2.5)."""
 
     def setUp(self):
         scratch = tempfile.TemporaryDirectory(prefix="weaver-loop-grant-")

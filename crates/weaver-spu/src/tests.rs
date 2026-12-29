@@ -300,7 +300,7 @@ fn a_second_admit_is_refused_at_the_position() {
 }
 
 /// **An admit carrying any sampling name refuses, naming it**, per
-/// `weaver-spu-Spec` section 8 and `weaver-harness-spu-contract` section 2:
+/// `weaver-spu-Spec` section 8 and `weaver-coordinator-spu-contract` section 2:
 /// the harness takes the six names out before it forwards the instruction,
 /// so a name standing here is a value arriving by a second route. The refusal
 /// comes before residency is asked, so the artifact this fixture names, which

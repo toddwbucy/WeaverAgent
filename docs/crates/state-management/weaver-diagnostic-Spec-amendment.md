@@ -13,7 +13,7 @@ diagnostic contract remains applicable.
 
 Amend harness Spec 4's Record conversion, diagnostic Spec 3.1/3.2's received vocabulary
 and harness-diagnostic contract 3/7. The converter is
-crates/weaver-harness/src/record.rs::convert, not code in weaver-diagnostic. This is the
+crates/weaver-coordinator/src/record.rs::convert, not code in weaver-diagnostic. This is the
 local near side of R8. WeaverAnalysis's serving trace-reader changes remain external
 work. No diagnostic path becomes a serving state feed. [SCOPE-1, FLOW-1, October 18 R8]
 

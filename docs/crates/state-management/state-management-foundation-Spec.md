@@ -33,7 +33,7 @@ double grants production qualification.
 
 **FOUNDATION-SCOPE.** The deliverable is the state-management primitives, each with a
 typed port, its invariant and its enforcement. The loop remains compiled in
-crates/weaver-harness/src/bin/worker/dev_loop/ until the pre-release reorganization. It
+crates/weaver-coordinator/src/bin/worker/dev_loop/ until the pre-release reorganization. It
 owns orchestration. This set supplies no required pass order, strategy schedule, review
 script or context-selection workflow. A component's protocol ordering remains binding,
 including commit before receipt, checked provenance before placement and filing before a
@@ -948,12 +948,12 @@ SEAM-3, FLOW-7, October 18 A1]
 | weaver-state Spec 2/3/4/5/6 | [Schema, atomic writes, read service, seeded adoption and member capture](weaver-state-Spec-amendment.md) |
 | weaver-spu Spec 1/4.2/4.3/5/6/9/10/new 12 | [Placement/rendering near side and the retired STE100 checker bin](weaver-spu-Spec-amendment.md) |
 | weaver-internal Spec 1/2/5 and harness Spec 1/6 | [Pure recall constructor, retired](weaver-internal-Spec-amendment.md) |
-| weaver-harness Spec 2/3/4/6/7/8 | [Authoring, loops, the retired classifier port, single owner, waits and halt](weaver-harness-Spec-amendment.md) |
+| weaver-coordinator Spec 2/3/4/6/7/8 | [Authoring, loops, the retired classifier port, single owner, waits and halt](weaver-coordinator-Spec-amendment.md) |
 | weaver-admin Spec 3.0/4/6/9/10 | [Custody, fixed verbs, load/save/selection and unclean recovery](weaver-admin-Spec-amendment.md) |
 | Gate and diagnostic Specs | [Gate interruption and refused input](weaver-gate-Spec-amendment.md), [diagnostic conversion and isolation](weaver-diagnostic-Spec-amendment.md) |
 | Charter clauses named by the register | [Exact charter amendments and retirement register](charter-amendments.md) |
 | Harness-trace/state/gate/SPU-decode, gate-world and admin-harness contracts | [Flow and boundary contract text](contract-amendments.md) |
-| Harness-SPU STE100 contract | [Retired in the documents with the `state-management.ste100` election](weaver-harness-spu-ste100-contract.md) (`state-management-spec-15` section 11) |
+| Harness-SPU STE100 contract | [Retired in the documents with the `state-management.ste100` election](weaver-coordinator-spu-ste100-contract.md) (`state-management-spec-15` section 11) |
 | Admin-operator, admin-harness and harness-state persistence clauses | [Persistence obligations](persistence-contract-amendments.md), represented by section 5 here |
 
 R20-5 elects this repository's analysis-state contract as authoritative. WeaverAnalysis

@@ -15,7 +15,7 @@ use crate::store::RowQueries;
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../templates");
 const REMEMBER: &str =
-    include_str!("../../../../../../../docs/crates/weaver-harness/Loops/remember-schema.toml");
+    include_str!("../../../../../../../docs/crates/weaver-coordinator/Loops/remember-schema.toml");
 
 /// **Each version and its list's sha256.** A new version adds a line. A line
 /// is edited only until a release of Weaver Web carries its version

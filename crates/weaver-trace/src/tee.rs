@@ -19,7 +19,7 @@ use std::os::unix::net::UnixStream;
 use serde::{Deserialize, Serialize};
 use serde_json::value::RawValue;
 
-/// The election, as `weaver-harness-state-contract` defines the term: the
+/// The election, as `weaver-coordinator-state-contract` defines the term: the
 /// elected kinds and their payload key paths, fixed at load. The default is
 /// the envelope of every kind and nothing more, per `weaver-trace-PRD`
 /// section 11, so a deployment that elects nothing still holds the session's

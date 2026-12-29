@@ -76,7 +76,7 @@ class ThePlan(unittest.TestCase):
     def test_every_arm_runs_the_same_admin_acts(self):
         # Each admin act's record reaches the trace as an admin.act event, counted after
         # each load by the comparison, so every arm runs the same admin lines in the same
-        # order (weaver-harness-loop-contract section 6, step 1). Perturbation: keep
+        # order (weaver-coordinator-loop-contract section 6, step 1). Perturbation: keep
         # validate inside the wires arms' branch and the compiled arm's lines differ.
         admin = re.compile(r"(?m)^\+ (?:timeout \d+ )?\S*weaver-admin (\S+) a1$")
         compiled = admin.findall(plan("--arm", "compiled", *self.common).stdout)

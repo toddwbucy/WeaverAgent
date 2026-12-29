@@ -18,7 +18,7 @@ use crate::write_grammar;
 /// which links both, pins the two equal at compile time.
 pub const ADMIN_ACT_BOUND: usize = 4096;
 
-/// The most act records one enter hands (`weaver-admin-harness-contract`
+/// The most act records one enter hands (`weaver-admin-coordinator-contract`
 /// section 3).
 pub const HANDED_ACTS_MAX: u64 = 256;
 

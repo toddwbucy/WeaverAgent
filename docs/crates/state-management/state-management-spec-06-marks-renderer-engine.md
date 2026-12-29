@@ -18,7 +18,7 @@ positions are different representations of the same placed work. [MARK-6, PLACE-
 FLOW-7]
 
 **Marks are parked until after January**, on the operator's approval of 2026-12-16 at
-20:22 UTC. The harness refuses every mark (`weaver-harness-Spec-amendment`
+20:22 UTC. The harness refuses every mark (`weaver-coordinator-Spec-amendment`
 HARNESS-MARKS), and the clauses below stand unbuilt until marks come back. Meanwhile an
 agent records a fact through a behaviour row's save (`state-management-spec-15`
 VB-SAVE). [MARK-1]
@@ -793,14 +793,14 @@ of one owning Spec must see the change and its applicability. [FLOW-7, SEAM-2, P
 | --- | --- | --- |
 | weaver-types-Spec | 4.4 | Opened facts, MeasureDelta/DeltaMeasured and tool_schemas member defined in section 2 |
 | weaver-types-Spec | 2 | placement declaration, SpanRef/member/effect and Placement refusal shapes |
-| weaver-harness-Spec | 5 | Replace harness-assembly-kind-filter-at-read-site with typed selected-source assembly. Keep harness-deterministic-assembly over the same selection and source bytes, and harness-prompt-part-order over head, messages and schemas |
-| weaver-harness-Spec | 6 and 6.1 | Sections 2 through 5 replace the state-placement path, leave stream, cancel and tool-round handling intact |
+| weaver-coordinator-Spec | 5 | Replace harness-assembly-kind-filter-at-read-site with typed selected-source assembly. Keep harness-deterministic-assembly over the same selection and source bytes, and harness-prompt-part-order over head, messages and schemas |
+| weaver-coordinator-Spec | 6 and 6.1 | Sections 2 through 5 replace the state-placement path, leave stream, cancel and tool-round handling intact |
 | weaver-spu-Spec | 4.2, 4.3, 5, 6, 9 and 10 | Read-only measurement, effective open facts and identical family rendering in the SPU amendment. Existing 4.4/4.5 Flush/Elide remain |
 | weaver-spu-PRD | 13.4 and 13.9 | Retain family-owned rendering and buffer custody. Add the read-only fit exchange and its no-mutation guarantee |
-| weaver-harness-spu-decode-contract | 2 through 4 and 8 | Add the agreement below and its conformance cases |
+| weaver-coordinator-spu-decode-contract | 2 through 4 and 8 | Add the agreement below and its conformance cases |
 | weaver-state-Spec | 3 and 4 | Section 1's mark schema, effects, guards and span read union |
 | weaver-trace-PRD and Spec | 3.1 and 3 respectively | state.mark, state.mark.position, phased state.placement, Placement refusal and unchanged flush/elision counts |
-| weaver-harness-diagnostic-contract | 3 and 7, record vocabulary | Reject these new serving kinds as OutsideDiagnosticVocabulary under DIAGNOSTIC-CONVERT. No serving mark or cut authority enters the diagnostic record |
+| weaver-coordinator-diagnostic-contract | 3 and 7, record vocabulary | Reject these new serving kinds as OutsideDiagnosticVocabulary under DIAGNOSTIC-CONVERT. No serving mark or cut authority enters the diagnostic record |
 
 The decode agreement adds one read-only exchange: the harness supplies a proposed keep,
 canonical delta and granted schemas. The SPU supplies exact render counts without

@@ -53,7 +53,7 @@ finished record from a truncated one could hold this shape and not use it.
 Fourteen rows for the fourteen files the tree holds: `src/lib.rs` and the twelve
 modules it declares beside itself, thirteen library files in all, and `src/main.rs`
 as the one bin target. The listing names existing files, per the convention
-`weaver-harness-Spec` section 1 states. Sections 3 and 4 argue the selection and
+`weaver-coordinator-Spec` section 1 states. Sections 3 and 4 argue the selection and
 preflight, and section 5 argues the deposit reader.
 
 **Edition and toolchain.** Edition 2024 on the pinned nightly, no nightly feature
@@ -83,7 +83,7 @@ hand-written text. Its tests take the parser to read a derived declaration back.
 manifest.** This crate stands outside the agent, per the charter's section 1, and
 both of its seams draw their whole vocabulary from documents rather than from
 types: `weaver-analysis-state-contract` draws the election and the distillate from
-`weaver-harness-state-contract` and the event names from `weaver-trace`, and every
+`weaver-coordinator-state-contract` and the event names from `weaver-trace`, and every
 one of those crosses this crate's wire as JSON the record already spells.
 `weaver-analysis-web-contract` draws the same way from papers of its own, one of
 them `weaver-types-Spec` section 4.4 for the resident count, and **a draw from a
@@ -303,7 +303,7 @@ destination, and declaration derivation uses that same explicit name. Source run
 turn, and sequence remain recorded facts.
 
 **The election names what the harness's open reads as well, as of 2026-09-06**, per
-`weaver-state-PRD` section 4 and `weaver-harness-Spec` section 2: a session standing
+`weaver-state-PRD` section 4 and `weaver-coordinator-Spec` section 2: a session standing
 from a preloaded record asks the store for its seated prefix and its conversation, the
 `identity` and `recall` asks, and rebuilds each
 message from
@@ -336,7 +336,7 @@ to: analysis-election-declares-what-follows
 ```
 
 **A distillate is the envelope whole and the elected pairs beside it, each value as
-the record spelled it.** The shape is `weaver-harness-state-contract`'s, drawn by
+the record spelled it.** The shape is `weaver-coordinator-state-contract`'s, drawn by
 this crate's own contract rather than restated, and the projection reaches it by
 splicing raw payload text rather than re-encoding a parsed value. **That is what
 makes the preload's indistinguishability claim true rather than approximate**: a

@@ -431,8 +431,8 @@ the fixture from being presented as production adapter support.
 | weaver-spu/src/artifact.rs::weights_hash and residency.rs | Preserve base identity while identifying each adapter |
 | weaver-spu/src/placement.rs::open_evidence | Adapter identity in successful Open evidence |
 | weaver-spu/src/main.rs::render_measurement | Actual adapter identity for each request, including base-only |
-| weaver-harness/src/open_evidence.rs | Closed Open measurement validation |
-| weaver-harness/src/replay.rs::measurement_members and compare | Replay source identity and comparison of the actual adapter |
+| weaver-coordinator/src/open_evidence.rs | Closed Open measurement validation |
+| weaver-coordinator/src/replay.rs::measurement_members and compare | Replay source identity and comparison of the actual adapter |
 | weaver-diagnostic/src/event.rs::ReplayIdentity | Diagnostic identity carrier |
 | weaver-state/src/preload_door.rs | Projection of model measurement identity for replay |
 

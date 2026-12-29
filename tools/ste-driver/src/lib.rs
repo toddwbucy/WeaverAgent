@@ -14,6 +14,6 @@ pub mod run;
 pub mod source;
 
 // The external request owner is shared as source, with no agent library edge.
-#[path = "../../../crates/weaver-harness/dev_ste_driver/mod.rs"]
+#[path = "../../../crates/weaver-coordinator/dev_ste_driver/mod.rs"]
 pub mod policy;
 pub mod prompt;

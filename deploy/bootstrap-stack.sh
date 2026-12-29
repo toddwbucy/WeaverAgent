@@ -157,7 +157,7 @@ admin_bin_dir_plain "$PREFIX/bin" \
   || die "the prefix $PREFIX holds a character outside [A-Za-z0-9/._-], which the weaver-admin service's unit cannot name in ExecStart= unquoted: choose a plain prefix"
 
 MEMBERS="worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service weaver-runner"
-# **The loop runner's folder and its grant** (weaver-harness-Spec section 2.5,
+# **The loop runner's folder and its grant** (weaver-coordinator-Spec section 2.5,
 # deploy/loop-grant.sh): the runner and the board from loop-runner/, and the
 # grant computed here, as the operator, from the interpreter that stands.
 LOOP_PYTHON=${WEAVER_LOOP_PYTHON:-/usr/bin/python3}
@@ -392,7 +392,7 @@ run_tests() {
   mkdir -p -- "${BUILT%/release}" || die "cannot make the target directory ${BUILT%/release} for the test step's log"
   printf '   output: %s\n' "$log"
   cargo test --release --locked \
-    -p weaver-trace -p weaver-harness -p weaver-state \
+    -p weaver-trace -p weaver-coordinator -p weaver-state \
     --features "$MEMBER_FEATURES" >"$log" 2>&1 || rc=$?
   # **Only a suite's own complete summary line counts** (#507, #611), its
   # five counts present through `filtered out` (libtest adds the duration

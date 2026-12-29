@@ -37,7 +37,7 @@ definitions are not harness-internal.
 The answer comes from `weaver-types`, not from any crate not yet chartered. The agent
 config file names a tool set, and the wire carries the message vocabulary (the
 permission mode it also named is retired by #29). If those definitions lived in the
-harness, then `weaver-types` would depend on `weaver-harness`, and the floor would
+harness, then `weaver-types` would depend on `weaver-coordinator`, and the floor would
 sit above the thing it is meant to be beneath. A neutral crate below both breaks that
 inversion.
 
@@ -116,7 +116,7 @@ definition - the clause that could not exist while no seam crossed is the clause
 demanded it. It is kept for the registered service the agent addresses through the
 gate (section 3.1 above), and no crate implements or dispatches it. The gate's shell
 is its own verb, dispatched with no table, and draws nothing from this crate, as
-`weaver-harness-gate-contract` section 7 records (#172). The block's history stands
+`weaver-coordinator-gate-contract` section 7 records (#172). The block's history stands
 as stated: recorded on the working list from 2026-07-29, landed here 2026-08-01, held
 until the workflow demanded the shape.
 
@@ -244,7 +244,7 @@ then.
 This crate is party to no contract. It performs nothing, so there is nothing to agree
 to. It is **named in** contracts rather than signing them, through the vocabulary
 clause of the apex vocabulary-clause rule, and the first such naming is
-`weaver-harness-trace-contract`, which draws the message model from here.
+`weaver-coordinator-trace-contract`, which draws the message model from here.
 
 That distinction is worth keeping straight. `weaver-trace` is a **contract party**,
 because it records, validates, projects, and can refuse in named ways. It is not a floor

@@ -58,7 +58,7 @@ later words. On 2026-12-14 the model was to work entirely in STE; on 2026-12-15 
 output is.
 
 **What it replaces, for now.** Spec 02's classifier is a model-based span binder: a
-separate SPU duty under `weaver-harness-spu-ste100-contract`, elected by the
+separate SPU duty under `weaver-coordinator-spu-ste100-contract`, elected by the
 declaration's `state-management.ste100`. This Spec replaces it with the plain lookup of
 section 5, on the operator's word of 2026-12-14 at about 19:45 UTC that the classifier
 adapter "can be out for now ... for now, we're going to rely on STE and some static
@@ -147,7 +147,7 @@ those actions may or may not trigger other actions, but any input not labeled fo
 processing is rejected at the gate."
 
 - **A loop is an operator's Python wire file**, laid by name with admin's
-  `install-loop`, under `weaver-harness-loop-contract` (section 2.5, version 7). It
+  `install-loop`, under `weaver-coordinator-loop-contract` (section 2.5, version 7). It
   composes the harness's primitives as asks, in any order and as often as its bounds
   allow: `translate`, `tripwire`, `hold`, `lookup` and `script` (this Spec's), and
   `decode`, `read`, `write`, `query`, `recall`, `flush` and `end` (the contract's). The
@@ -181,7 +181,7 @@ processing is rejected at the gate."
   - **The bounds**: the loop's own decode cap, declared when it is laid; the per-turn
     budget of section 7, across every lookup of the turn; at most 64 asks and 10 seconds
     of the loop's own time in a pass; and the harness closing a turn its loop never ends
-    (`weaver-harness-loop-contract` section 2.5). So every turn ends, and no laying has
+    (`weaver-coordinator-loop-contract` section 2.5). So every turn ends, and no laying has
     to prove that a loop does.
   - **The supervisory pass** runs once, when the loop ends the pass, and **a `stop`
     withholds the reply** (below).
@@ -221,7 +221,7 @@ processing is rejected at the gate."
   that check from the asks.
 
 **The default loop is the nine stages**, shipped in the loop library as
-`ste-default.py` (`weaver-harness-loop-contract` section 8). It is a worked example: no
+`ste-default.py` (`weaver-coordinator-loop-contract` section 8). It is a worked example: no
 install lays it, and an operator lays it, changes it or writes another. Its stages, in
 order:
 
@@ -252,7 +252,7 @@ it, and a person approves each row.
 
 - **The match is on the source alone**: the frame's `dialer`, the peer uid the gate
   read from the kernel, and its `dialer_groups`, the peer's groups that the routes
-  name, its primary gid among them (`weaver-harness-gate-contract` section 2). The gate
+  name, its primary gid among them (`weaver-coordinator-gate-contract` section 2). The gate
   admits on the same groups, so a peer it admits by a group always has that route. A
   `uid` row matches the dialer. A `group` row matches a dialer holding that gid among
   its groups. It never matches on the
@@ -262,7 +262,7 @@ it, and a person approves each row.
 - **The gate's access rule is derived from the routes**, so a source with no route is
   refused at accept, before any byte is read, as any refused peer is. At load the
   harness reads `routes` with the other tables and hands the gate the rule: every `uid`
-  row's uid and every `group` row's gid (`weaver-harness-gate-contract` section 2). The
+  row's uid and every `group` row's gid (`weaver-coordinator-gate-contract` section 2). The
   rule is derived at load, not written at the laying, so a restore that brings back
   older routes brings back their rule with them, and the two never differ. There is no
   default route and no fallback.
@@ -589,7 +589,7 @@ handed text is a JSON string.
   ones the process used.
 
 **What is built judges a loop's change of a row**, on the operator's approval of
-2026-12-28 (`weaver-harness-loop-contract` section 2.2, `change_state`). No build marks
+2026-12-28 (`weaver-coordinator-loop-contract` section 2.2, `change_state`). No build marks
 a loop's `write` yet. A changed row's values are judged one by one, and the least
 trusted mark is the record's and the row's:
 
@@ -666,7 +666,7 @@ is governed outside the agent, by firewall rules and identity and access managem
   call it runs to the gate, whose one granted tool is the shell, past the boundary, and
   the loop's inward callables are never offered to the model (`weaver-internal-Spec`
   section 2). So a round's result the gate answered is `external`, and its
-  `message.tool_result` record carries it (`weaver-harness-Spec-amendment`
+  `message.tool_result` record carries it (`weaver-coordinator-Spec-amendment`
   HARNESS-AUTHOR). A call the harness closes in its own word, without the gate (a tool
   not elected, or one killed at a leave), holds none of the world's text and takes the
   harness's own mark, as `tool.call.completed`'s row gives it.
@@ -681,7 +681,7 @@ is governed outside the agent, by firewall rules and identity and access managem
   harness for a gate call and for a script run alike, never the requester. A request
   through the gate is the agent's, and the record ties it to its cause: a decode's call
   by its `tool.call.started`, whose origin is the model's request
-  (`weaver-harness-Spec-amendment` HARNESS-AUTHOR), and a script run by its `match`,
+  (`weaver-coordinator-Spec-amendment` HARNESS-AUTHOR), and a script run by its `match`,
   whose `row` names the action and, through it, the tool and its placement.
 
 **What the harness cannot tell.**
@@ -691,7 +691,7 @@ is governed outside the agent, by firewall rules and identity and access managem
   rule that follows the link still sees the outside root.
 - A text a loop kept from an earlier pass and writes in a later one is compared and
   linked within the later pass only, since the loop process keeps its memory for the
-  load (`weaver-harness-loop-contract` section 1) and the harness compares within a
+  load (`weaver-coordinator-loop-contract` section 1) and the harness compares within a
   pass.
 - A decode's answer that restates a tool result in other words is `model`, linked
   through the decode's record, and never `external`.
@@ -885,7 +885,7 @@ the turn which the operator asked for.
   with no answer, the turn is Refused**, so a hold nobody answers ends.
 - **It classifies nothing beyond holding a turn for a person.** A paraphrase the table
   does not hold slips past it, which is why it is a tripwire and not a guard.
-  `weaver-harness-Spec` section 6 says the same.
+  `weaver-coordinator-Spec` section 6 says the same.
 
 ## 7. The tools table, the settings and the per-turn budget
 
@@ -1059,7 +1059,7 @@ eight.
   declares `routes` is not the member's to judge**: a `Seeding` run opens a schema laid
   before `routes`, so that agent's state can be read and carried into a new one. A
   serving load's backstop is the harness's: it refuses a `tables` answer with no
-  `routes`, or with no row in it (`weaver-harness-state-contract` section 2). With none
+  `routes`, or with no row in it (`weaver-coordinator-state-contract` section 2). With none
   of the eight, a loop's lookups find no row. A schema with no `routes` serves no turn
   once D1 lands its serving inventory's refusal, and its agent is replaced by a new
   one (section 8.16 there).
@@ -1201,7 +1201,7 @@ where this section says so.
   install's own trace holds the rows whole.
 - **A schema without the table loads as it did**, its trace the same byte for byte.
 - **A loop asks a row as it asks a query of the schema**, by its name, through the same
-  ask (`weaver-harness-loop-contract` section 2.2).
+  ask (`weaver-coordinator-loop-contract` section 2.2).
 
 **One fixed query finds the row.** The model names a verb and a noun, and never a
 statement. A schema that holds the eight and `queries` declares a query that takes the
@@ -1250,7 +1250,7 @@ fact** while marks and plan steps stay parked until after January, on the operat
 approval of 2026-12-16 at 20:22 UTC (Spec 06 and Spec 07 section 0).
 
 - **A save goes through the harness's `state.write` path**, the path a loop's `write`
-  takes today (`weaver-harness-loop-contract` section 2.2, row 8). The trace records the
+  takes today (`weaver-coordinator-loop-contract` section 2.2, row 8). The trace records the
   event first, and the store then lands it in `event` and `field` under the row's
   `saves` key. So the store stays rebuildable from the record.
 - The origin rides the event's payload as `origin`, and the save's sources as
@@ -1297,7 +1297,7 @@ deletes, no dropped tables. The cut stands for a loop's `write`.
   its `origin` column. Admin refuses a laying where its reading of the statement's text
   finds one that does not, before the member opens (`weaver-admin-Spec` section 4), and
   the member refuses it at open as the exact judgment and the backstop. This holds for
-  the queries a loop's `query` ask names as well (`weaver-harness-loop-contract`
+  the queries a loop's `query` ask names as well (`weaver-coordinator-loop-contract`
   section 2.2).
   **The answer's mark is the member's, not the selected column's**: a compound
   `SELECT`, a join or an aggregate can put any text in a column named `origin`. So the
@@ -1308,11 +1308,11 @@ deletes, no dropped tables. The cut stands for a loop's `write`.
 - **The values are bounded.** The values one append binds, spelled as the trace record's
   `values` object (`weaver-trace-Spec` section 3), are at most 61440 bytes, the bound a
   loop's written value takes (`STATE_WRITE_VALUE_BOUND`,
-  `weaver-harness-loop-contract`), so the trace record crosses the tee whole. The
+  `weaver-coordinator-loop-contract`), so the trace record crosses the tee whole. The
   harness measures that spelling, and a longer one is Failed, `value_bound`, before the
   trace record is written.
 - **A loop runs an append too**, by its `change_state` ask
-  (`weaver-harness-loop-contract` section 2.2), which hands over the columns bound to
+  (`weaver-coordinator-loop-contract` section 2.2), which hands over the columns bound to
   `received` or `noun`. What follows holds for it as well, its refusal reaching the loop
   as `landing-refused`.
 - **The trace records the append first**, as `state.append` (`weaver-trace-Spec` section
@@ -1326,7 +1326,7 @@ deletes, no dropped tables. The cut stands for a loop's `write`.
   the rebuild).
 - **The append crosses a process line.** The record carries the row to the state
   member, and the harness reads the outcome with the `append` ask, whose state table is
-  in `weaver-harness-state-contract` section 2.
+  in `weaver-coordinator-state-contract` section 2.
 
 **A save point holds everything saved**: a save is a store event, and an append is a row
 of a declared table, which the save point holds as it holds the table. It holds the
@@ -1367,9 +1367,9 @@ that act claims it.
 
 **Written in the same pull request as this Spec:**
 
-- `weaver-harness-Spec` section 6: its line "no safety classification exists here or is
+- `weaver-coordinator-Spec` section 6: its line "no safety classification exists here or is
   coming" now names the tripwire, and says it classifies nothing beyond holding a turn.
-- Spec 02 section 0 and `weaver-harness-spu-ste100-contract` section 0: each says this
+- Spec 02 section 0 and `weaver-coordinator-spu-ste100-contract` section 0: each says this
   Spec replaces the model-based binder for now, that the scheme stands, and that the
   election stands until the code act.
 - The state-management README lists this Spec and the numbers Spec 09 reserves.
@@ -1377,7 +1377,7 @@ that act claims it.
   `write`, and an action row's append is apart from it, on the approval of 2026-12-16.
   Its durability passage says an append since the last save point is lost on an
   unclean stop and is not rebuilt.
-- `weaver-harness-loop-contract` section 2.2, the `query` ask's declared-tables line:
+- `weaver-coordinator-loop-contract` section 2.2, the `query` ask's declared-tables line:
   a loop's `write` still never lands in a declared table, and an action row's append
   does, so a query may read it.
 - `weaver-admin-operator-contract` section 8.17, version 9's `held_turn` ask: a person's
@@ -1385,7 +1385,7 @@ that act claims it.
   section 8.18, version 9's `install_tables` ask, on the ruling of OPEN-10. Sections 2,
   4.1, 8, 8.2, 8.3, 8.7, 8.8, 8.10 and 9 there name them. The removal of the alias
   `seed` moves from version 9 to version 10 there (sections 2, 8, 8.12, 8.14 and 8.16),
-  in `weaver-admin-Spec` sections 2 and 4 and in `weaver-admin-harness-contract`
+  in `weaver-admin-Spec` sections 2 and 4 and in `weaver-admin-coordinator-contract`
   section 2, so version 9 carries this Spec's two asks and no change to `seed`. The
   named loops' code act moves it again, to version 11, so version 10 names the loop
   alone (`weaver-admin-operator-contract` section 8.9).
@@ -1393,13 +1393,13 @@ that act claims it.
 **Written in the pull request that made the turn a loop** (2026-12-16, VB-LOOP and
 VB-ROUTE):
 
-- `weaver-harness-loop-contract` section 2.5: version 7, its five asks, the loops by
+- `weaver-coordinator-loop-contract` section 2.5: version 7, its five asks, the loops by
   name and by source, the decode cap per loop, `carried` and `carry`, and the halt
   `"held"`. Sections 0, 2.2, 6, 8 and 10 there point to it.
 - `weaver-trace-Spec` section 3: `turn.started`'s `source` and `loop`, `loop.ask`'s
   `translate_ns` and `script_ns`, `turn.path`'s `held` and `untranslated` for the asks
   with `rephrase` retired, `StopReason`'s `held`, and `state.clear` naming nine tables.
-- `weaver-harness-gate-contract` section 2: the frame's `dialer_groups`, and the access
+- `weaver-coordinator-gate-contract` section 2: the frame's `dialer_groups`, and the access
   rule the harness derives from `routes` and hands the gate.
 - `weaver-gate-world-contract` sections 1 to 3: the route beside the access rule, a
   source with no route refused at accept, and the reply as the loop ends it.
@@ -1420,11 +1420,11 @@ VB-ROUTE):
   and the serving inventory's moved to D1 (B4); `install-state` refusing its checks and
   an append's table's `origin` as `TablesRefused` (B4); several
   named loops with their caps, read on standard input; and the runbooks named for D1.
-- `weaver-admin-harness-contract` section 3: the held turn's answer, the seventh
+- `weaver-admin-coordinator-contract` section 3: the held turn's answer, the seventh
   exchange, with its state table; the stop, the unload and a fault writing a held
   turn's `Refused` before the close; and the tables form of the `Seeding` enter,
   naming its lineage and carrying no prompt, with its state table.
-- `weaver-harness-Spec` sections 2.5, 6 and 6.1: a runner per laid loop with its state
+- `weaver-coordinator-Spec` sections 2.5, 6 and 6.1: a runner per laid loop with its state
   table, the turn under version 7, the tripwire only where a loop asks it, the nine
   tables read at load and the access rule derived from `routes` before the raise, and
   the tables-form run's clear and its read-back of its own writes alone.
@@ -1446,13 +1446,13 @@ panel and WeaverAnalysis's reader can be written against it:
   the rebuild of a declared table from the record is written there when it lands.
 - `weaver-admin-operator-contract` section 8.18: the tables-form run's `load` names its
   lineage.
-- `weaver-harness-loop-contract` section 6, step 1: a replay sets aside the clock
+- `weaver-coordinator-loop-contract` section 6, step 1: a replay sets aside the clock
   readings and elapsed times the two kinds carry, `match`'s `started_ns`, `script_ns`,
   `translate_ns` and a `turn_internal_ms` bound's value, and a `held` record's
   `deadline_ns` and `deadline_wall_ms`.
 - `weaver-admin-operator-contract` section 8.17: the hold's records are `turn.path`'s
   states, and the time a caller shows is `deadline_wall_ms`.
-- `weaver-trace-Spec-amendment` TRACE-REGISTRY and `weaver-harness-Spec-amendment`
+- `weaver-trace-Spec-amendment` TRACE-REGISTRY and `weaver-coordinator-Spec-amendment`
   HARNESS-AUTHOR: a row for each of the four kinds.
 
 **Written in the state seam's pull request** (act S15-A, A1, 2026-12-16):
@@ -1468,7 +1468,7 @@ panel and WeaverAnalysis's reader can be written against it:
   (VB-TOOLS), on the operator's pick of 2026-12-16 at 16:38 UTC, and the parse's
   refusal of a schema that declares the nine tables out of shape. Weaver Web writes the
   schema file, so its half is the other seat's.
-- `weaver-harness-state-contract` section 2: the `append` ask and the `tables` ask, the
+- `weaver-coordinator-state-contract` section 2: the `append` ask and the `tables` ask, the
   harness's read of the nine tables at load, each with its state table, and
   `state.clear` and `state.append` on the tee.
 
@@ -1484,13 +1484,13 @@ panel and WeaverAnalysis's reader can be written against it:
 - `weaver-spu-Spec-amendment` and `weaver-spu-Spec`: the `weaver-spu-ste100` checker
   bin retired. The STE LoRA adapter a `translate` ask uses stands.
 - The clauses gated on the election: `Loops/ste-conversion-loop.md` 2.04 and its other
-  election lines; in `weaver-harness-Spec-amendment` the classifier port, the input
+  election lines; in `weaver-coordinator-Spec-amendment` the classifier port, the input
   check and HARNESS-LEDGER's classifier rows, the mark coordinator keeping the refusal
   of 2026-11-02 (Q3) with no condition; the binding's rows in
   `weaver-state-Spec-amendment`, `weaver-trace-Spec-amendment` (the `ste100.result`
   kind retired there) and `weaver-gate-Spec-amendment`; Spec 06 RELOAD-CLASSIFY with
   its state table rows; and Spec 07 SCOPE. Spec 02 section 0 and
-  `weaver-harness-spu-ste100-contract` section 0 say they are retired in the documents.
+  `weaver-coordinator-spu-ste100-contract` section 0 say they are retired in the documents.
 
 **Written in the channels and conversations pull request** (act S15-A, A4,
 2026-12-16, on the operator's rulings of 18:42 and 18:43 UTC):
@@ -1508,12 +1508,12 @@ panel and WeaverAnalysis's reader can be written against it:
   (D1), `conversation` with the harness's side of the eighth exchange (D4b).
 - `weaver-types-Spec` section 2.1: `turn` is a name the store holds for itself.
 - `weaver-admin-Spec` sections 2, 3.0, 4 and 9, `weaver-admin-operator-contract`
-  section 8.19 and `weaver-admin-harness-contract` section 3: the root line
+  section 8.19 and `weaver-admin-coordinator-contract` section 3: the root line
   `set-conversation`, the territory's `conversations`, the enter's `conversations` and
   the eighth exchange.
-- `weaver-harness-Spec` section 2.5: the harness holds each channel's conversation and
+- `weaver-coordinator-Spec` section 2.5: the harness holds each channel's conversation and
   writes it on `turn.started`.
-- `weaver-harness-trace-contract` section 3: the harness authors `conversation.set`.
+- `weaver-coordinator-trace-contract` section 3: the harness authors `conversation.set`.
 
 **Written in the remaining retirements' pull request** (act S15-A, A3b, 2026-12-16, on
 the planning seat's rulings of that day on A3's nine items):
@@ -1539,7 +1539,7 @@ on marks:
   opening checks at filing and adoption, `weaver-internal::recall::query` and the
   internal amendment retire: the PRD READ-3 and its glossary row, Spec 02 RECALL, Spec
   05, Spec 08, `weaver-state-Spec-amendment` section 1 and STATE-ADOPT,
-  `weaver-types-Spec-amendment` TYPES-PAIRS, `weaver-harness-Spec-amendment`,
+  `weaver-types-Spec-amendment` TYPES-PAIRS, `weaver-coordinator-Spec-amendment`,
   `contract-amendments.md` section 2, `charter-amendments.md` INTERNAL-RECALL and
   `weaver-internal-Spec-amendment`. The harness amendment's HARNESS-RECALL, which turns
   a checked read into the trace's recall record, stands.
@@ -1588,6 +1588,6 @@ the lookup carries these, each in its owning document:
   negation stopped and absent otherwise, and the cause `nothing_received`.
 - `weaver-types-Spec` section 2.1: `rest` among the values of `receives`, and the check
   of VB-FILL.
-- `weaver-harness-loop-contract` section 2.5, the `lookup` ask: a command's text as the
+- `weaver-coordinator-loop-contract` section 2.5, the `lookup` ask: a command's text as the
   person wrote it is among the texts a loop may hand it.
-- `weaver-harness-Spec` section 6.1: the digests taken from the rows the load read.
+- `weaver-coordinator-Spec` section 6.1: the digests taken from the rows the load read.

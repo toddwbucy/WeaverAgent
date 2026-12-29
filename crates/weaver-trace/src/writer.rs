@@ -420,7 +420,7 @@ impl Recorder {
     }
 
     /// **Whether a tee stands now**: the tee attached last has not detached,
-    /// per `weaver-harness-loop-contract` section 2.2. The write port reads
+    /// per `weaver-coordinator-loop-contract` section 2.2. The write port reads
     /// it after its `state.write`'s submit returns `Ok`, since the recorder
     /// feeds the tee inside a submit that lands, so a tee standing then took
     /// that write whole. A refused submit feeds nothing, so its reading says

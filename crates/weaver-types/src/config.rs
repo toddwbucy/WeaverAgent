@@ -397,7 +397,7 @@ pub const SAMPLING_DEFAULT_NAMES: [&str; 6] = [
 
 impl DecoderInstruction {
     /// The harness loop's sampling defaults, read from `tunable_values` and
-    /// judged, per `weaver-harness-Spec` section 6.1.
+    /// judged, per `weaver-coordinator-Spec` section 6.1.
     ///
     /// **A missing name, a count that is not one, or a value outside its range
     /// refuses naming `tunable-values.<name>`.** Nothing is defaulted. A count
@@ -465,7 +465,7 @@ impl DecoderInstruction {
     }
 
     /// Take the six sampling defaults out of `tunable_values`, so no sampling
-    /// value reaches the SPU at admit (`weaver-harness-spu-contract` section
+    /// value reaches the SPU at admit (`weaver-coordinator-spu-contract` section
     /// 2). The session parameters stay.
     pub fn without_sampling_defaults(&self) -> DecoderInstruction {
         let mut forwarded = self.clone();
@@ -839,7 +839,7 @@ impl RunnerBounds {
 /// interpreter's path; the sha256 of the interpreter's tree's manifest;
 /// the capture bound the gate derives its answer bound from; the declared
 /// clock maximum, in seconds, which the harness clocks the runner's calls by
-/// (the operator's approval of 2026-12-24, `weaver-harness-Spec` section 6);
+/// (the operator's approval of 2026-12-24, `weaver-coordinator-Spec` section 6);
 /// the declared code and file bounds, in bytes, which the harness states
 /// in the schemas it assembles (its section 5); and `answer_bytes`, the most of
 /// one answer the model is given, which the gate cuts to and the harness

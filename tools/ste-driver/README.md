@@ -11,7 +11,7 @@ streams to Weaver Web and the agent keeps no trace file to capture. The command
 stands retired, and the driver unused for trace evidence, until Weaver Web
 exports a run record.
 
-The authority is `docs/crates/weaver-harness/Loops/ste-conversion-loop.md`:
+The authority is `docs/crates/weaver-coordinator/Loops/ste-conversion-loop.md`:
 
 - 4.04 and 4.11: mask protected spans with the pinned source rules.
 - 6.02: refuse changed glued literals when the caller assembles a row.

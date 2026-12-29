@@ -40,8 +40,8 @@ document governs a domain, and the name it carried claimed more.
 The domain it governs holds ten crate PRDs:
 
 ```
-weaver-admin    weaver-harness   weaver-spu      weaver-gate
-weaver-trace    weaver-traits    weaver-types    weaver-state
+weaver-admin    weaver-coordinator   weaver-spu      weaver-gate
+weaver-trace    weaver-traits        weaver-types    weaver-state
 weaver-internal weaver-diagnostic
 ```
 
@@ -79,7 +79,7 @@ tag: ratified
 **The graph does not yet carry the domain level this document now names, and that is
 stated rather than quietly deferred.** `WeaverTools` remains the one `system` node, the
 seven domain roots parent to it, and `weaver-trace`, `weaver-state`, and
-`weaver-diagnostic` parent to `weaver-harness` as members. There is no `weaver-agent`
+`weaver-diagnostic` parent to `weaver-coordinator` as members. There is no `weaver-agent`
 node.
 
 Inserting one needs a decision this document cannot take alone. Document Format
@@ -144,7 +144,7 @@ happen, reconciled turn by turn with what did, built only from the tee of
 Memory proposes and state enforces, and the trace outranks both. **State management is
 the current step**: its primitives are a contract and a proven connection to a
 database, `weaver-state`, and a contract and a proven connection to a classifier on the
-SPU, `weaver-harness-spu-classify-contract`, and the loop of section 5.5 is state
+SPU, `weaver-coordinator-spu-classify-contract`, and the loop of section 5.5 is state
 management itself. Memory is the step after it and is out, per section 9.
 
 Proto-stateful means **the agent holds real state, within a session and across
@@ -224,7 +224,7 @@ states how it serves this path.
    sequence read from the working structure, and the tool schemas. **No model is
    sent the schemas today**: the seated system prompt names the agent's tools
    (the operator's ruling of 2026-12-25), and sending them from the harness is a
-   later act (`weaver-harness-Spec` section 5).
+   later act (`weaver-coordinator-Spec` section 5).
 5. The harness issues a decode request to the **SPU** over the decode socket.
    The request carries `turn_key` and `session_key`, so the SPU can parent its
    own spans to this turn.
@@ -246,7 +246,7 @@ states how it serves this path.
    nothing), the harness sends it to the gate, and it takes one of two paths, both external, the gate being the agent's boundary (the
    operator's ruling of 2026-10-15, #172). **The shell is the gate's own verb**: the
    harness sends the call across its seam with the gate as an execution exchange
-   (`weaver-harness-gate-contract` section 2), and the gate forks a shell per call,
+   (`weaver-coordinator-gate-contract` section 2), and the gate forks a shell per call,
    as the agent's account, into the agent's `tools/` cgroup, kills `tools/` whole at
    the call's end and answers (`weaver-gate-Spec` section 8, `weaver-admin-Spec`
    section 6.1). **A registered service is addressed through the gate's agent-opened
@@ -273,7 +273,7 @@ states how it serves this path.
    `tools/` cgroup, which this program makes.
 8. When the loop ends its pass the harness emits `turn.closed`, closing the bracket in
    the stream, the close naming its kind: the loop declares when a turn ends, on the
-   operator's ruling of 2026-12-02 (`weaver-harness-loop-contract` section 3).
+   operator's ruling of 2026-12-02 (`weaver-coordinator-loop-contract` section 3).
 9. The response returns through Gate to the client, one NDJSON line out,
    delivering a turn already closed.
 
@@ -401,7 +401,7 @@ seam and are not the apex's to settle. Two cases, one property.
 The property is what the invariant protects: no process in this program talks to
 another without the second knowing who the first is. The earlier reading named
 the credential mechanism as the invariant itself, which made the coordination
-channel of `weaver-admin-harness-contract` section 2 read as an exception rather
+channel of `weaver-admin-coordinator-contract` section 2 read as an exception rather
 than as the second case, and an invariant that admits one exception in its first
 round of contact with a real seam is a rule that will admit a second.
 
@@ -599,7 +599,7 @@ file laid in the agent's loop folder**, on the operator's ruling of 2026-11-29: 
 are Python. The compiled-loop fallback is dropped for this release." No default loop is
 laid until a release decides one (the operator's ruling of 2026-12-08): the operator
 installs an agent's first loop, admin finds it standing at each load, and the worker starts it as a process of its own under the launcher's walls,
-composing through the seat over `weaver-harness-loop-contract` (`weaver-harness-Spec`
+composing through the seat over `weaver-coordinator-loop-contract` (`weaver-coordinator-Spec`
 sections 1 and 2.5). A serving load with none laid does not start. The declaration
 carries no loop key. Admin-con lays and reads the loop over the management plane
 (`weaver-admin-operator-contract` section 8.9). **The loop declares when a turn ends**,
@@ -718,7 +718,7 @@ The chain, in order:
 | Component | Owns |
 |---|---|
 | **weaver-admin** | External authorization, boundary verification, lifecycle direction, custody of the sink and of the record until Weaver Web takes it, rollback |
-| **weaver-harness** | The fan-out inside enter and leave, readiness aggregation, activity control |
+| **weaver-coordinator** | The fan-out inside enter and leave, readiness aggregation, activity control |
 | **weaver-spu** | Model admission, decoder and encoder residency, GPU release |
 | **weaver-gate** | Sole work ingress, and the loop's membrane, raised last and lowered first |
 
@@ -733,7 +733,7 @@ processes, and the operating system enforces the identity between them.
 The constitution reaches the organ whole: each starts with the environment of its
 agent's worker, which is the agent's unit as admin configured it, and never with an
 environment of its own, since an organ constituted from anywhere but its agent would
-be a host service able to serve several, per `weaver-harness-Spec` section 2.2.
+be a host service able to serve several, per `weaver-coordinator-Spec` section 2.2.
 
 **Admin is the coordinating center of the load, and the harness is the
 coordinating center of the turn.** Admin authorizes the intent, verifies the
@@ -1034,7 +1034,7 @@ training, and the desktop frontend.
 
 **The identity's source is parked here by name**, on the operator's ruling of
 2026-10-02. Today an agent's system prompt is state: the operator enters it through
-admin, and every load seats what the state member holds, per `weaver-harness-Spec`
+admin, and every load seats what the state member holds, per `weaver-coordinator-Spec`
 section 6.1, which names the one site where the identity's source is read (the
 operator's ruling of 2026-10-06). The operator's long-range direction is for state
 management to supply that identity instead, a semantic-graph store kept current by
@@ -1116,7 +1116,7 @@ runs, is retired with the Python worker on 2026-10-20 (#180), and a declaration 
 it refuses by name. The loop's opinions are settings in the declaration's
 `[state-management]` table, recorded on the load event: the table's grammar is
 `weaver-types-Spec`'s, with the declaration's other keys, and its meaning is
-`weaver-harness-Spec`'s, with the loop, per the operator's ruling of 2026-10-02 on #58's
+`weaver-coordinator-Spec`'s, with the loop, per the operator's ruling of 2026-10-02 on #58's
 sixth question.
 
 **Save points as task- or workflow-level presets are parked here by name**, on the
@@ -1298,9 +1298,9 @@ worker is the composition root: its binary compiles the harness, `weaver-trace` 
 its contract, and the floor, and it binds the coordination socket admin dials, per the
 inversion of 2026-08-05. The SPU and the gate are each their own binary, forked by the
 harness during enter and holding their channel ends from their first instruction. A
-serving enter also starts the laid loop as a process of its own (`weaver-harness-Spec`
+serving enter also starts the laid loop as a process of its own (`weaver-coordinator-Spec`
 section 2.5). A declaration may add a classify process and the runner
-(`weaver-harness-Spec` section 2, `weaver-admin-Spec` section 6). `weaver-admin` is one
+(`weaver-coordinator-Spec` section 2, `weaver-admin-Spec` section 6). `weaver-admin` is one
 agent's own organ, its management plane beside the gate as its data plane, per the
 operator's ruling of 2026-10-01: it compiles into its own processes and is never linked
 into a worker. Those processes are the operator's verb invocations against that one

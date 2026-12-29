@@ -14,7 +14,7 @@ speaks only the gate's one-line wire, as `deploy/turn.py` does. Standard library
 ## Run it
 
 Use a new agent, so that the record holds nothing but this run. It needs the schema
-`docs/crates/weaver-harness/Loops/remember-schema.toml` and the loop
+`docs/crates/weaver-coordinator/Loops/remember-schema.toml` and the loop
 `loop-runner/library/remember.py`, laid as `deploy/HowToDeployANewAgent.md` describes
 (`lay-schema`, `install-loop`). Each phase starts from a new load, so that no phase
 answers from the context of the one before. The unload takes a save point and the next

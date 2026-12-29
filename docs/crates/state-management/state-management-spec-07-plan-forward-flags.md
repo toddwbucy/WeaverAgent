@@ -20,7 +20,7 @@ validates transition evidence, while the caller chooses review and progression. 
 removes that orchestration from this Spec. [PLAN-1 through PLAN-6, SORT-1]
 
 **Plan steps are parked until after January**, on the operator's approval of 2026-12-16
-at 20:22 UTC. The harness refuses every plan effect (`weaver-harness-Spec-amendment`
+at 20:22 UTC. The harness refuses every plan effect (`weaver-coordinator-Spec-amendment`
 HARNESS-MARKS), and the clauses below stand unbuilt until they come back. Meanwhile an
 agent records a fact through a behaviour row's save (`state-management-spec-15`
 VB-SAVE). [PLAN-1]
@@ -449,7 +449,7 @@ component-failure rule. [STORE-5, FLOW-4, COST-4]
 
 ## 3. Transition ports and closure evidence
 
-**PLAN-PORT.** The worker's FoundationInput (weaver-harness
+**PLAN-PORT.** The worker's FoundationInput (weaver-coordinator
 flow/context_worker_plan_ports.rs) exposes activate(expected,step_id,successor),
 assess_act(expected,step_id,statement,act), work_reference(expected,step_id,span,through),
 observe_review(expected,step_id,pair,work,assessment),
@@ -492,7 +492,7 @@ Every other case carries null. For every read-derived refusal, copy the finalize
 owner's code and detail unchanged. A local checked allocation
 overflow after successful reads returns counter_exhausted with read_code null. A
 compiled plan or outcome template whose expansion fails its structural check
-(`weaver-harness-Spec-amendment` TEMPLATE-CHECK) returns template_rejected with
+(`weaver-coordinator-Spec-amendment` TEMPLATE-CHECK) returns template_rejected with
 read_code null, after its complete source dispositions and existing
 state_template_rejected fault record. Neither case grants an effect or a successful
 plan result. detail is diagnostic text, never another machine-coded case. [PLAN-2,
@@ -824,14 +824,14 @@ replacement retains its foundation transition notice. [PLAN-6, FLOW-7]
 | --- | --- | --- |
 | weaver-admin-Spec | 2, 3, 4 and 7 | Root-only plan-update, fixed input, lock and typed answer |
 | weaver-admin-operator-contract | 4.1 and 5 | Verb/cause, PlanUpdated and PlanUpdateRefused |
-| weaver-admin-harness-contract | 2 and 3 | Pinned update bytes and receipt-backed answer |
+| weaver-admin-coordinator-contract | 2 and 3 | Pinned update bytes and receipt-backed answer |
 | weaver-types-Spec | 2 and 4.2 | Plan identities, operator input, effect and result |
-| weaver-harness-Spec | 5, 6, 6.1 and 8 | PLAN-PORT and its private grants, no workflow |
-| weaver-harness-gate-contract | 2 | A caller-requested review uses the ordinary tool contract |
-| weaver-harness-state-contract | 2 and 3 | Guarded plan effects and typed reads |
+| weaver-coordinator-Spec | 5, 6, 6.1 and 8 | PLAN-PORT and its private grants, no workflow |
+| weaver-coordinator-gate-contract | 2 | A caller-requested review uses the ordinary tool contract |
+| weaver-coordinator-state-contract | 2 and 3 | Guarded plan effects and typed reads |
 | weaver-state-Spec | 3 and 4 | STATE-PLAN-SCHEMA, STATE-PLAN-FILE, STATE-PLAN-READ and STATE-PLAN-FLAGS |
 | weaver-trace-PRD and Spec | 3.1 and 3 | Plan records and measurement vocabulary |
-| weaver-harness-diagnostic-contract | 2 | No serving plan updater or plan-vocabulary conversion |
+| weaver-coordinator-diagnostic-contract | 2 | No serving plan updater or plan-vocabulary conversion |
 
 This new primitive depends on the flow and source retention specified by the
 foundation's INV-2 clause in section 6. It also consumes Spec 05's complete pair and

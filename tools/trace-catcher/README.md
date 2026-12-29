@@ -114,7 +114,7 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
     the service reads none, its `run` names 33554432, and no turn begins until a
     `taken` brings the bytes held to 16 MiB or less. The refusal is I05's and I08's.
   - B04 counts the driver's turns, then at most the graceful leave's own wind-down
-    turn (`weaver-harness-Spec` section 6), which every graceful unload runs and no
+    turn (`weaver-coordinator-Spec` section 6), which every graceful unload runs and no
     dialer asked. A refusal is read as admin answers it, `{"kind":
     "descriptors_unusable"}`.
   - The fixtures of the buffer's rows and the restarts' are CT4's first live

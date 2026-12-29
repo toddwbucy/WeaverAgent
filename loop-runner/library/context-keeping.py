@@ -1,10 +1,10 @@
 """The context-keeping loop, an example of the loop library
-(weaver-harness-loop-contract section 8): the loop that was compiled into the worker
+(weaver-coordinator-loop-contract section 8): the loop that was compiled into the worker
 until the Python loop's act removed it. No install lays it. It keeps a session's context
 across turns: on a later turn under pressure it flushes and re-enters the recent
 conversation from the record, as it does where a stop left the context empty, and on a
 first turn with nothing seated it opens with SYSTEM_PROMPT and the continuity line.
-crates/weaver-harness/tests/recorded_loops.rs holds it to that loop's recorded
+crates/weaver-coordinator/tests/recorded_loops.rs holds it to that loop's recorded
 expectations (tests/fixtures/context-keeping-expected.json)."""
 import json
 import re

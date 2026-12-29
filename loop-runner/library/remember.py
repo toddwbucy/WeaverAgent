@@ -1,4 +1,4 @@
-"""The /remember loop, a loop of the loop library (weaver-harness-loop-contract section
+"""The /remember loop, a loop of the loop library (weaver-coordinator-loop-contract section
 8). A line "/remember REST" or "Examine your memory for REST" searches the record of
 earlier conversations (query search_said, Loops/remember-schema.toml) and leads the
 request with what it finds; where nothing is found, or the search does not run, the pass
@@ -6,7 +6,7 @@ ends with a plain sentence and no decode. Every other line is one decode of the 
 Where the context passes three quarters of capacity it is flushed, and the last of this
 conversation is read back from the record into the request, as it is where a stop left the
 context empty.
-crates/weaver-harness/tests/recorded_loops.rs holds it to its cases."""
+crates/weaver-coordinator/tests/recorded_loops.rs holds it to its cases."""
 import json
 import re
 

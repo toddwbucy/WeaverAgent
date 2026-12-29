@@ -556,7 +556,7 @@ fn a_reset_ahead_of_queued_packets_is_read_past_to_them() {
     assert!(start.elapsed() < Duration::from_secs(1), "no reader waits");
 }
 
-/// **A state-form seed's memfd rides third** (`weaver-admin-harness-contract`
+/// **A state-form seed's memfd rides third** (`weaver-admin-coordinator-contract`
 /// section 3): the sink, the state channel's end and the entries cross on the
 /// enter's own message in that order, which is how the harness tells them
 /// apart. Perturbation: push the entries before the state end, and the
@@ -614,7 +614,7 @@ fn the_entries_ride_third_after_the_sink_and_the_state_end() {
 }
 
 /// **The act records' memfd rides last, and the laid schema's directly
-/// before it** (`weaver-admin-harness-contract` section 3): after the sink,
+/// before it** (`weaver-admin-coordinator-contract` section 3): after the sink,
 /// the state end and a state-form seed's entries, each closing up where an
 /// earlier one does not cross, so the harness takes the last descriptor as
 /// the acts and the one before as the schema. Perturbations: push the acts
@@ -756,7 +756,7 @@ fn the_start_steps_enter_hands_the_sealed_entries_third() {
 
 /// **The start step's enter hands the laid schema's bytes in their own sealed
 /// memfd, after the entries and before the act records**
-/// (`weaver-admin-harness-contract` section 3, through `send_enter`): the
+/// (`weaver-admin-coordinator-contract` section 3, through `send_enter`): the
 /// descriptor before the acts holds exactly the bytes under all four seals,
 /// with and without entries. Perturbation: hand `None` for the schema's
 /// memfd in `send_enter`, and the enter carries one descriptor fewer.

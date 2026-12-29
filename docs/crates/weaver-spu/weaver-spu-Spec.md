@@ -17,8 +17,8 @@ Build instructions for `weaver-spu`: the binary's layout, the two channel ends
 it holds, the residency mechanics, the decode submodule's interior, the family
 libraries' shape, and the elections a builder would otherwise invent. It is
 derived from `weaver-spu-PRD` and from the contracts this crate is party
-to, `weaver-harness-spu-contract`, `weaver-harness-spu-decode-contract` and
-`weaver-harness-spu-classify-contract`, together with `weaver-organ-channel`,
+to, `weaver-coordinator-spu-contract`, `weaver-coordinator-spu-decode-contract` and
+`weaver-coordinator-spu-classify-contract`, together with `weaver-organ-channel`,
 the drawn material the first of them draws.
 
 Level discipline. The charter says what the crate needs and why. This document
@@ -45,10 +45,10 @@ bound that election carries, and the lifecycle channel's JSON encoding are its
 section 4.3, the bound being a record that Spec declares beside the election
 rather than inside it, which makes the first two a pair of records and not one.
 `ModelBinding`'s ordered device set is its section 2. Three are
-`weaver-harness-Spec`'s: the descriptor numbering with the order of the two ends
+`weaver-coordinator-Spec`'s: the descriptor numbering with the order of the two ends
 of section 2.2, the OS-surface election of section 2.4, and the fork discipline
 that leaves this process two inherited descriptors, of sections 2.2 and 8, which
-`weaver-harness-spu-contract` section 1 requires of the harness and this crate
+`weaver-coordinator-spu-contract` section 1 requires of the harness and this crate
 relies on rather than re-tests. The ninth is `weaver-trace-Spec`'s, the
 absent-rather-than-zero serialization of its sections 3 and 10, which this
 crate's own refusal to produce an empty vector meets from the other side.
@@ -218,7 +218,7 @@ charter section 6 in this act.** That section said this crate draws no trait
 and ended by leaving the answer to the decode workflow, and the decode workflow
 changed it: the framing ruling of 2026-08-02 has the family library rendering
 the harness's canonical messages, and
-`weaver-harness-spu-decode-contract` section 7 draws the message model from
+`weaver-coordinator-spu-decode-contract` section 7 draws the message model from
 `weaver-traits` into this crate accordingly. The link follows the draw, per apex section
 5.3, which is what makes the party list checkable against the dependency graph. **This
 record carries both floor edges.** That the crate links the floor at all is 5.1's, the
@@ -392,7 +392,7 @@ to: spu-cudarc-caret-pinned
 
 **External, the rest.** `serde_json` for the lifecycle channel's envelopes,
 whose JSON election is `weaver-types-Spec` section 4.3's and carries no record
-here. `nix` for the OS surface, on the grounds `weaver-harness-Spec` section 2.4
+here. `nix` for the OS surface, on the grounds `weaver-coordinator-Spec` section 2.4
 argued and this crate inherits: the calls are `recvmsg`, `fcntl`, the dumpable
 `prctl`, and the descriptor adoption of section 2. `safetensors` for the native
 backend's weights, `half` and `bytemuck` for host-side tensor math,
@@ -630,7 +630,7 @@ to: spu-fixture-surface-pinned
 ## 2. The two channel ends, and the process facts
 
 **Both ends arrive at descriptors 3 and 4, inherited rather than re-decided.**
-`weaver-harness-Spec` section 2.2 elects the numbering with its order and owes
+`weaver-coordinator-Spec` section 2.2 elects the numbering with its order and owes
 it to this document, and this document takes it: **3 is the lifecycle channel
 and 4 is the decode socket**, lifecycle first because it is the channel every
 organ has and the one an organ with a single end already places there, so the
@@ -655,7 +655,7 @@ section 10 buys the dumpable flag and this suite does not buy its neighbour, whi
 the same split `weaver-gate-Spec` section 2 takes on the same pair. **Both ground where
 their twins ground, in apex section 5.1**, an end that crosses an exec and a process
 that can be attached to being two routes to the same descriptor, and the possession case
-rests on there being none. The argument is `weaver-harness-Spec` section 2.2's and
+rests on there being none. The argument is `weaver-coordinator-Spec` section 2.2's and
 `weaver-gate-Spec` section 2's and is pointed at rather than restated. The ownership pin
 beside them grounds in nothing, being the representation this crate elected for a
 descriptor and not a claim about who can reach one.
@@ -698,7 +698,7 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
 streams, and refuses to serve if it holds more.** Charter section 7 makes a
 build in which this crate holds a trace descriptor broken whether or not it
 writes through one, and the harness's fork discipline is what keeps that true,
-argued at `weaver-harness-Spec` sections 2.2 and 8 and relied on rather than
+argued at `weaver-coordinator-Spec` sections 2.2 and 8 and relied on rather than
 re-tested here, but a property this crate depends on and cannot see is a
 property worth checking at the one moment it is cheap. The check is a count
 rather than an identification, since this crate cannot know what a stray
@@ -737,7 +737,7 @@ The envelope's confinement to the first end becomes watchable the day the decode
 socket's encoding is settled, which section 12 holds open, so no capture test has
 a settled shape to assert against yet, and it stays review's by non-purchase on
 that ground. The truncation fault was reachable all along and three sibling Specs
-buy the instrument for it, `weaver-harness-Spec` section 8, `weaver-admin-Spec`
+buy the instrument for it, `weaver-coordinator-Spec` section 8, `weaver-admin-Spec`
 section 10, and `weaver-gate-Spec` section 6 each naming the same watch. Section
 10 names it here too, in the act that closed issue 37, which leaves no receiving
 crate in the corpus carrying this obligation on prose alone. **The two also ground
@@ -802,7 +802,7 @@ to: spu-service-serial-one-loop
 
 ## 3. Residency
 
-The two exchanges of `weaver-harness-spu-contract`, in the charter's order.
+The two exchanges of `weaver-coordinator-spu-contract`, in the charter's order.
 
 **Six of this section's ten records are review's, and the ground is non-purchase rather
 than reach.** Section 10's perturbation list was written before the device-assignment
@@ -860,7 +860,7 @@ and the closed set carries no detail field, so the account lands on standard
 error as one typed line, the way the engine's account of a failed load
 already does: the refusal's name, the path the step failed on, the step, and
 the uid and gid this process runs under. The line rides the worker's pipe to
-the journal per `weaver-harness-Spec` section 2.2, and is the one place an
+the journal per `weaver-coordinator-Spec` section 2.2, and is the one place an
 operator reads the fault the charter's step names. **Absent and denied are
 told apart at the resolve.** The classification reads the error the lookup
 returned and confirms no presence: a lookup the kernel refuses says that
@@ -2571,7 +2571,7 @@ it did. Two texts that ask for nothing are still calls:
   that value, because that marker ends the outer span.
 
 Each is recovered where the family's own recovery reads it, and the harness then runs it
-where the enter grants its tool, per `weaver-harness-Spec` section 6. **What bounds such
+where the enter grants its tool, per `weaver-coordinator-Spec` section 6. **What bounds such
 a call is the tools the agent elects and each tool's own containment, never the parse.**
 A rule that a call followed by text does not run is held for Granite alone until a first
 live run shows what it writes after a call. The scan reads a marker by its spelling, and
@@ -2636,12 +2636,12 @@ needs a value that is not a string (section 12).
 
 **The parse judges the form and never the tool.** A name no tool carries recovers as a
 call like any other. What answers it is the harness, which opens no exchange for a
-tool the enter did not grant, per `weaver-harness-Spec` section 6.
+tool the enter did not grant, per `weaver-coordinator-Spec` section 6.
 
 **A malformed call is the unrecovered call of section 5, and nothing is added to it
 here.** Each row below keeps the fragment as written in the turn's content, reports it
 with its reason and this family's grammar, and dispatches nothing. No retry is made
-here: what follows a malformed call is the loop's, per `weaver-harness-Spec` section
+here: what follows a malformed call is the loop's, per `weaver-coordinator-Spec` section
 6.1.
 
 | The emission holds | Reason | Judged by |
@@ -3060,7 +3060,7 @@ land once in the boot placement. A backend that renders no blocks yet writes bot
 legacy path checks the Opened answer and drops its evidence, so there a generation's
 measurement is the only record of them. **The `load` event cannot carry them**, because
 the harness authors `load` before it starts the SPU. Admit stays free of payload, per
-`weaver-harness-spu-contract` section 2, and no event kind is added.
+`weaver-coordinator-spu-contract` section 2, and no event kind is added.
 
 **The blocks cost about 2 KB a generation, and the shape after the cutover is the
 operator's choice.** The blocks the GGUF session rendered on 2026-11-12 measure 2016
@@ -3482,7 +3482,7 @@ crate judges it at each generation, before any append. A `top_k` above the depth
 refuses as `FieldBelowCutoff`, which carries both numbers. A `top_k` of zero
 refuses the same way, because zero keeps every candidate and its cutoff is the
 whole vocabulary. Under a serving binding the harness judges the declaration's
-default against the depth at load (`weaver-harness-Spec` section 6.1), before the
+default against the depth at load (`weaver-coordinator-Spec` section 6.1), before the
 admit's device work. Under a diagnostic binding the replay's input identity judges
 each recorded `top_k` before any re-feed (`diagnostic-replay-loop` section 3).
 Refusing at the first turn instead would spend that work to learn what a
@@ -3582,7 +3582,7 @@ request's `sampling` block, and the request's `adapter` records it (section 6).
 
 **The field's depth is judged at each generation now.** Until the carrier it was judged
 at admit, against the frozen `top_k`. Under a serving binding the harness's reader also
-judges the declaration's default at load (`weaver-harness-Spec` section 6.1), so a
+judges the declaration's default at load (`weaver-coordinator-Spec` section 6.1), so a
 declaration that every generation would refuse still fails before any device work. Under
 a diagnostic binding the values arrive with the replay, after admit, so the replay's
 input identity judges each recorded `top_k` against the depth before any re-feed
@@ -3668,7 +3668,7 @@ to: spu-knob-set-includes-the-seed
 ```
 
 **No sampling value reaches this crate at admit.** The harness takes the six sampling
-names out of the map before it forwards the instruction (`weaver-harness-spu-contract`
+names out of the map before it forwards the instruction (`weaver-coordinator-spu-contract`
 section 2). An instruction that names one refuses at admit as `ConfigInvalid` on
 `tunable-values.<name>`, so no value arrives by two routes.
 
@@ -3729,7 +3729,7 @@ record is then byte-identical to the record before the carrier, with three excep
   `timings`.
 - The `admin.act` events either record holds after its `load` are set aside whole,
   both records holding the same number of them, as the replay identity requires
-  (`weaver-harness-loop-contract` section 6, step 1).
+  (`weaver-coordinator-loop-contract` section 6, step 1).
 - The carrier adds two members to the record, and only on a refused append: the
   `refusal` event's ask carries the set and the bound the directive was sent
   (`weaver-types-Spec` section 4.4). A run with no refused append writes no byte that
@@ -3806,12 +3806,12 @@ number from it without caring what it spells.
 **The round is zero-based**, so a decode's first generation is round zero
 and each tool round after it one more, and the base case below pins it.
 **The tag is the loop's**, an integer the loop chooses and keeps unique
-within its pass (`weaver-harness-loop-contract` section 2.1), so two
+within its pass (`weaver-coordinator-loop-contract` section 2.1), so two
 decodes of one pass draw distinct streams. A tag used twice in one pass is
-a break that runs no second decode (`weaver-harness-loop-contract` section
+a break that runs no second decode (`weaver-coordinator-loop-contract` section
 4). **Loop 0's wind-down carries no tag**, being asked by no loop, and
 derives with `tag` 0. It is the one decode of its own turn
-(`weaver-harness-Spec` section 6), so no generation of that turn can share
+(`weaver-coordinator-Spec` section 6), so no generation of that turn can share
 its key. The first rule's ordinal was zero-based too. `splitmix64`'s
 finalizer is chosen for being short enough to state in full, standard
 enough to be recognised, and well distributed on sequential inputs, the
@@ -3860,7 +3860,7 @@ holds several decodes outstanding draws the same seeds whichever reaches
 this crate first. What is left is the loop's choice of tag. A loop that
 names its tags from its request samples alike when it runs twice over the
 same declared material. The board client numbers its tags in the order it
-sends them (`weaver-harness-loop-contract` section 7), which follows the
+sends them (`weaver-coordinator-loop-contract` section 7), which follows the
 wire file's program and the order its returns arrive in. Returns carry no
 ordering promise across tags, so a loop whose sends wait on several
 outstanding returns can carry their order into its tags. This
@@ -4044,12 +4044,12 @@ pub enum ChannelFault {
 ```
 
 **Refusals are the floor's and faults are below the exchange layer,** the same
-split `weaver-harness-Spec` section 7 and `weaver-gate-Spec` section 5 make.
+split `weaver-coordinator-Spec` section 7 and `weaver-gate-Spec` section 5 make.
 Every refusal this crate issues is a `lifecycle-refusal` on the residency seam
 or a `token-refusal` on the decode seam, drawn from the floor and never
 twinned. A fault the worker survives is a `fault-report`, also the floor's,
 carried on whichever seam the exchange belongs to, per charter section 13.10.
-**The split itself is `weaver-harness-Spec` section 7's and the record here is
+**The split itself is `weaver-coordinator-Spec` section 7's and the record here is
 this crate's side of it.** That Spec argues the principle and `weaver-gate-Spec`
 section 5 adopts it with a record of its own, so one node with three edges would
 say the wrong thing: what each crate asserts is which floor type its own seams
@@ -4084,8 +4084,8 @@ engine's failure to render a token's piece faults at the text step.
 
 **A directive out of order for its seam's state answers `OutOfOrder` and is not
 queued, on both seams.** `weaver-types-Spec` section 5 owes the refusal to each
-organ and enforces it nowhere, and section 3 of `weaver-harness-spu-contract` and
-section 3 of `weaver-harness-spu-decode-contract` each bind it here against a
+organ and enforces it nowhere, and section 3 of `weaver-coordinator-spu-contract` and
+section 3 of `weaver-coordinator-spu-decode-contract` each bind it here against a
 state of their own, so this document states it twice rather than once in the
 abstract. **The order is judged against the channel's recorded position before
 the directive reaches residency or the session,** which is what makes not-queued
@@ -4208,7 +4208,7 @@ is a fork discipline that failed upstream, leaving this process holding the
 trace descriptor or the coordination channel to admin, which would put a
 writable handle to the agent's own record inside the agent's model server. The
 mechanism is the harness's close-on-exec discipline at the fork, per
-`weaver-harness-spu-contract` section 1, and this crate's own count check at
+`weaver-coordinator-spu-contract` section 1, and this crate's own count check at
 entry, per section 2. The test starts the binary with a deliberately leaked
 extra descriptor and confirms it refuses to serve, watched to fail when the
 count check is removed.
@@ -4313,13 +4313,13 @@ than a code fact.
   wrappers rather than one.
 
   **Both watches cover the delta path and not only the prefix**, the control
-  loop's own voice travelling as a delta, and `weaver-harness` taking no
+  loop's own voice travelling as a delta, and `weaver-coordinator` taking no
   dependency on this crate, so no workspace build compiles the loop's roles
   against the families that must render them.
 - Truncation is a fault: an envelope over the 64 kibibyte bound on the lifecycle
   channel produces `Truncated` and no directive, confirmed by watching a silently
   shortened directive decode when the `MSG_TRUNC` check is removed. This is the
-  watch `weaver-harness-Spec` section 8, `weaver-admin-Spec` section 10, and
+  watch `weaver-coordinator-Spec` section 8, `weaver-admin-Spec` section 10, and
   `weaver-gate-Spec` section 6 each buy, and until issue 37 closed this crate was
   the only one of the four receiving crates carrying the obligation on prose
   alone.
@@ -4746,7 +4746,7 @@ to: spu-kernels-cross-with-their-fixtures
 
 How charter section 15 is represented: the process, its binary, its channel,
 its family, and the exchange's execution. Written against
-`weaver-harness-spu-classify-contract` and `weaver-types-Spec` sections 2 and
+`weaver-coordinator-spu-classify-contract` and `weaver-types-Spec` sections 2 and
 4.5, and everything here restates a charter clause or elects a representation
 against one.
 

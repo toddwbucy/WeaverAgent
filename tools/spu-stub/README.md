@@ -51,13 +51,13 @@ not the stub's, and it is filed as its own question.
 
 The stub follows `crates/weaver-spu/src/main.rs` and `channel.rs`:
 
-- **Descriptor 3, the lifecycle channel** (`weaver-harness-spu-contract`
+- **Descriptor 3, the lifecycle channel** (`weaver-coordinator-spu-contract`
   sections 2 and 3). `Admit` answers `Admitted` and `Release` answers `Released`,
   each closing the exchange it answers. Every other directive answers
   `OutOfOrder`. The admit's `tunable-values` set the capacity
   (`context-capacity`, default 32,768) and the generation ceiling
   (`max-tokens-per-turn`, default 4,096). The stub never refuses an admit.
-- **Descriptor 4, the decode socket** (`weaver-harness-spu-decode-contract`
+- **Descriptor 4, the decode socket** (`weaver-coordinator-spu-decode-contract`
   sections 1 to 3, and the segment series of `weaver-types-Spec` section 4.4).
   From the admit until the harness closes this end, the stub serves it alone.
   `Open` answers `Opened`, with one prefix token per identity message and the

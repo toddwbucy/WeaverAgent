@@ -48,7 +48,7 @@ fn runner_grant(tools: &[&str], seconds: u64) -> crate::RunnerGrant {
 }
 
 /// **A tool holds a clock exactly where the enter granted it**
-/// (`weaver-harness-Spec` section 6): the shell by its grant's presence, a
+/// (`weaver-coordinator-Spec` section 6): the shell by its grant's presence, a
 /// runner tool by its name in the runner's grant's `tools`, and no other
 /// name under any grant, a near match of a registered name included.
 ///
@@ -88,7 +88,7 @@ fn a_tool_holds_a_clock_exactly_where_it_is_granted() {
     );
 }
 
-/// **Each tool's clock, the interim rule** (`weaver-harness-Spec` section 6,
+/// **Each tool's clock, the interim rule** (`weaver-coordinator-Spec` section 6,
 /// the operator's approval of 2026-12-24): the shell's is 30 s whatever the
 /// runner declares; `run_python`'s is the declared maximum; `write_file`'s is
 /// 30 s, or the declared maximum where that is lower. The rows span the range

@@ -1,7 +1,7 @@
 # weaver-organ-channel
 
 **Status:** MERGED. In `main` and the source of truth. Cut as the lift
-`weaver-admin-harness-contract` section 0 anticipated, when a second organ contract
+`weaver-admin-coordinator-contract` section 0 anticipated, when a second organ contract
 needed the same channel, and ruled in on 2026-07-31. This document is the one
 statement of the organ channel's mechanics and every organ contract draws it.
 
@@ -26,7 +26,7 @@ two-initiator channel with the harness one of the two properties of an organ, so
 organ has one of these and every organ contract would otherwise describe it. This
 document describes it once.
 
-**The layering is the point, and it is not new here.** `weaver-admin-harness-contract`
+**The layering is the point, and it is not new here.** `weaver-admin-coordinator-contract`
 section 0 already marks the boundary inside itself: sections 1 and 2 are the organ
 channel, sections 3 through 7 are admin's instance, and the channel does not know what a
 load directive is in the way that IP does not know what a name lookup is. Those sections

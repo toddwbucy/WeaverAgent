@@ -19,7 +19,7 @@ half. The operator ruled on 2026-11-08 that the adapter is the point: a model
 served without its adapter is only the first step to one served with it.
 
 Amend SPU Spec sections 3 and 6, `weaver-types-Spec` section 2,
-`weaver-admin-Spec` section 4, the `weaver-harness-spu` contract (the
+`weaver-admin-Spec` section 4, the `weaver-coordinator-spu` contract (the
 `model-binding` draw), `weaver-trace`'s serving payloads, the harness replay
 and Open evidence, the diagnostic identity carrier, the
 `weaver-analysis-state` contract (this repository's copy, the authoritative
@@ -33,7 +33,7 @@ declaration carries none is base-only.
 | ADP-1 | `weaver-types-Spec` 2, `weaver-admin-Spec` 4, the harness-spu contract, `weaver-trace` serving payloads | The optional `adapter` table in the model binding, carried wherever the binding is |
 | ADP-2 | SPU Spec 3 | Admission builds the adapter request from the declaration, on the fixture's path, with the observer installed for serving |
 | ADP-3 | SPU Spec 6, the harness replay and Open evidence, diagnostic, the analysis-state contract | The adapter identity in every record that carries the base identity |
-| ADP-4 | The loop (`weaver-harness` `Loops/basic-inference-loop.md`) | The loop's own prompt yields to a seated one |
+| ADP-4 | The loop (`weaver-coordinator` `Loops/basic-inference-loop.md`) | The loop's own prompt yields to a seated one |
 | ADP-5 | Deploy runbooks | `create-agent.sh` declares the adapter |
 | ADP-6 | SPU Spec 10 | Instruments |
 | ADP-7 | SPU Spec 10 | Open cells |
@@ -123,7 +123,7 @@ Admin does not read, hash or open the adapter. The digests are the
 declaration's claims, and the SPU is what checks them.
 
 The harness carries the binding opaque to the SPU as today. The
-`weaver-harness-spu` contract's `model-binding` draw names the new table and
+`weaver-coordinator-spu` contract's `model-binding` draw names the new table and
 changes nothing else.
 
 ## 2. Admission
@@ -236,8 +236,8 @@ the next:
 | --- | --- |
 | `placement.rs::open_evidence` | The Open measurement carries `adapter`, after `weights_hash`. SPU-OPEN states the whole closed shape |
 | `main.rs::render_measurement` | Every generation's measurement carries `adapter`, the actual loaded identity, `null` for base-only |
-| `weaver-harness/src/open_evidence.rs` | Validates SPU-OPEN's closed shape and refuses a measurement without `adapter` |
-| `weaver-harness/src/replay.rs` | `SourceGeneration` and `ReplayIdentity` carry the adapter. `measurement_members` refuses a record whose measurement has no `adapter` path (absent is not `null`). The identity check before the walk (`refuse_identity`) compares the declared scale through the load's `model.context` event, its adapter `sha256` and its `scale` against the loaded binding's, as it compares the model, and the per-generation comparison treats an adapter mismatch as `IdentityBroken`, as it treats the weights hash, and compares each generation's scale with its re-feed's, as f32, never with the binding's (the adapter scale amendment, SCL-4) |
+| `weaver-coordinator/src/open_evidence.rs` | Validates SPU-OPEN's closed shape and refuses a measurement without `adapter` |
+| `weaver-coordinator/src/replay.rs` | `SourceGeneration` and `ReplayIdentity` carry the adapter. `measurement_members` refuses a record whose measurement has no `adapter` path (absent is not `null`). The identity check before the walk (`refuse_identity`) compares the declared scale through the load's `model.context` event, its adapter `sha256` and its `scale` against the loaded binding's, as it compares the model, and the per-generation comparison treats an adapter mismatch as `IdentityBroken`, as it treats the weights hash, and compares each generation's scale with its re-feed's, as f32, never with the binding's (the adapter scale amendment, SCL-4) |
 | `weaver-diagnostic/src/event.rs::ReplayIdentity` | Carries the adapter, and changes with the adapter scale amendment's SCL-4 |
 | `weaver-analysis-state` contract, then WeaverAnalysis | The election carries `adapter` as part of `model.measurement`'s identity. `preload_door.rs`'s `SELECTION` is the test oracle of that election and follows the contract |
 | `residency.rs` and `artifact.rs::weights_hash` | The base identity is unchanged. The adapter identity is the resident's, from LORA-5's ownership |
@@ -255,7 +255,7 @@ amendment's section 6 rule).
 
 **This section argues from the compiled loop of the baseline, which is gone.** Its rule
 stands, and `loop-runner/library/context-keeping.py` holds it. No loop is compiled into
-the worker (`weaver-harness-Spec` section 2.5).
+the worker (`weaver-coordinator-Spec` section 2.5).
 
 **ADP-4.** The system prompt is state (the ruling of 2026-10-06): admin's `seed`
 verb enters it (the ruling of 2026-12-02, `weaver-admin-Spec`), and every later

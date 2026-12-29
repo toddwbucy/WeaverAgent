@@ -41,14 +41,14 @@ pub const MAX_ENVELOPE_BYTES: usize = 64 * 1024;
 /// cap without renegotiation.
 pub const DECODE_MESSAGE_BOUND: usize = 8 * 1024 * 1024;
 
-/// **The lower bound**, per `weaver-harness-Spec` section 6 on the operator's
+/// **The lower bound**, per `weaver-coordinator-Spec` section 6 on the operator's
 /// ruling of 2026-10-09 on #1: a draining gate answers `GateStopped` within
 /// it, its owed writes done or their deliveries lost, and the harness waits
 /// on the answer no longer before it closes the gate's channel and reaps.
 /// Defined here once, the floor, so the gate and the harness read one value.
 pub const LOWER_BOUND_MS: u64 = 10_000;
 
-/// **The loop's pass bound**, per `weaver-harness-loop-contract` section 5 on
+/// **The loop's pass bound**, per `weaver-coordinator-loop-contract` section 5 on
 /// the Planner's ruling of 2026-11-25: the loop relay's waits on the loop's
 /// socket in one pass, reads and sends together and the slices of a segment
 /// series included, are summed, and the pass breaks when the sum passes this.
@@ -58,13 +58,13 @@ pub const LOWER_BOUND_MS: u64 = 10_000;
 pub const LOOP_PASS_BOUND_MS: u64 = 10_000;
 
 /// **What a loop has left once the operator stopped its pass**, per
-/// `weaver-harness-loop-contract` section 5 on the operator's approval of
+/// `weaver-coordinator-loop-contract` section 5 on the operator's approval of
 /// 2026-12-28: the loop's own time to end the pass, counted as the pass's bound
 /// is and never past what that bound left. Past it the pass breaks, so a stop
 /// ends a loop that does not answer.
 pub const LOOP_STOP_BOUND_MS: u64 = 250;
 
-/// **The asks one pass may make**, per `weaver-harness-loop-contract` section
+/// **The asks one pass may make**, per `weaver-coordinator-loop-contract` section
 /// 3: the relay counts the asks of the open pass, and the next past this is a
 /// break, so a loop that asks without end cannot hold its pass open.
 pub const LOOP_PASS_ASKS: u64 = 64;
@@ -73,7 +73,7 @@ pub const LOOP_PASS_ASKS: u64 = 64;
 /// this long on a harness's `Left` from the moment a force can act, and the
 /// harness's legs from the lower on sum inside it, the trace's drain, the
 /// SPU's `Release` and the reaps sharing what the lower and the save point's
-/// legs leave (`weaver-harness-Spec` section 6, the shared deadline). Defined
+/// legs leave (`weaver-coordinator-Spec` section 6, the shared deadline). Defined
 /// here once, the floor, so admin and the harness read one value.
 pub const LEAVE_BOUND_MS: u64 = 150_000;
 
@@ -177,7 +177,7 @@ pub enum Payload {
     /// vocabulary entering in the act that charters that loop.
     Tool(ToolExecution),
     /// The execution exchange's answer, closing it, one of the four contents
-    /// `weaver-harness-gate-contract` section 2 names.
+    /// `weaver-coordinator-gate-contract` section 2 names.
     ToolAnswer(ToolOutcome),
     /// Cancel the open execution at the continue position.
     ToolCancel,
@@ -191,7 +191,7 @@ pub enum Payload {
 /// One tool call as it crosses the gate seam: the name and arguments exactly
 /// as the family parse recovered them from the emission, uninterpreted by
 /// the harness that carries them, and the caller's clock, per
-/// `weaver-harness-gate-contract` section 2 as amended by the tool boundary
+/// `weaver-coordinator-gate-contract` section 2 as amended by the tool boundary
 /// ruling: one clock, the caller's, validated against the tool's declared
 /// maximum at the refusal layer and adopted as the kill clock.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -315,7 +315,7 @@ pub enum LifecycleDirective {
     Stop {
         cause: crate::Cause,
     },
-    /// **Answer the held turn** (`weaver-admin-harness-contract` section 3,
+    /// **Answer the held turn** (`weaver-admin-coordinator-contract` section 3,
     /// the seventh exchange): `release-turn`'s or `refuse-turn`'s answer, the
     /// run and the turn as the `held` record's envelope names them, and the
     /// uid sudo reports. The person's principal never crosses.
@@ -325,7 +325,7 @@ pub enum LifecycleDirective {
         turn: String,
         uid: u32,
     },
-    /// **Set a channel's conversation** (`weaver-admin-harness-contract`
+    /// **Set a channel's conversation** (`weaver-admin-coordinator-contract`
     /// section 3, the eighth exchange): the route's `position`, the
     /// conversation or `None` to clear it, and the uid sudo reports.
     SetConversation {
@@ -333,7 +333,7 @@ pub enum LifecycleDirective {
         conversation: Option<String>,
         uid: u32,
     },
-    /// **Observe the run**, per `weaver-admin-harness-contract` section 3 as
+    /// **Observe the run**, per `weaver-admin-coordinator-contract` section 3 as
     /// of 2026-09-04: admin asks what stands and carries nothing, and the
     /// harness answers `State` from whichever position it holds, the load's
     /// facts beside the state where a run stands. Authors nothing.
@@ -413,7 +413,7 @@ pub struct SavePointReport {
     pub turn: u64,
     pub event_run: RunId,
     pub position: u64,
-    /// **The prompt the save point holds**, per `weaver-admin-harness-contract`
+    /// **The prompt the save point holds**, per `weaver-admin-coordinator-contract`
     /// section 3 and the act's one exception (the planning seat's decision of
     /// 2026-12-04): the sha256 of the one turnless message the next load
     /// would seat from it, `null` where it would seat none, and absent where
@@ -523,7 +523,7 @@ impl<'de> Deserialize<'de> for HeldPrompt {
 }
 
 /// Which leg of the state seam's four-leg save point missed, per
-/// `weaver-harness-state-contract` section 2: the answer, the `finished`
+/// `weaver-coordinator-state-contract` section 2: the answer, the `finished`
 /// answer to the harness's acknowledgement, or the member being dead before
 /// the ask. **A member that fails its write answers nothing**, so that miss
 /// arrives as `Answer`.
@@ -729,7 +729,7 @@ pub enum LifecycleAnswer {
         turn: String,
     },
     /// **The harness took a channel's conversation**
-    /// (`weaver-admin-harness-contract` section 3, set a channel's
+    /// (`weaver-admin-coordinator-contract` section 3, set a channel's
     /// conversation): it holds the change from that channel's next
     /// `turn.started` and has recorded `conversation.set`.
     ConversationTaken {
@@ -1452,7 +1452,7 @@ fn deserialize_persistence_refusal<'de, D: serde::Deserializer<'de>>(
 }
 
 /// What admin supplies in the enter directive, per
-/// `weaver-admin-harness-contract` sections 3 and 5.
+/// `weaver-admin-coordinator-contract` sections 3 and 5.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct EnterPayload {
@@ -1467,7 +1467,7 @@ pub struct EnterPayload {
     /// The kind resolved, with what the kind requires riding inside it.
     pub binding: EnterBinding,
     /// The tee's election, resolved: admin fills the ruled default where
-    /// the declaration is silent, per `weaver-admin-harness-contract`
+    /// the declaration is silent, per `weaver-admin-coordinator-contract`
     /// section 5, so what crosses is always the election whole.
     pub state_election: crate::config::StateElection,
     /// The store the member stands on, resolved the same way: the embedded
@@ -1506,7 +1506,7 @@ pub struct EnterPayload {
     /// per `weaver-types-Spec` section 4 on the operator's ruling of
     /// 2026-10-06: admin's fact, copied from the root, which the harness
     /// compares with a turn's `dialer` for one thing, the mark of the turn's
-    /// line where a loop's change of a row copies it (`weaver-harness-Spec`
+    /// line where a loop's change of a row copies it (`weaver-coordinator-Spec`
     /// section 6). It admits no line by it: every `system` line is refused
     /// from every dialer (the operator's ruling of 2026-12-02).
     pub operator: u32,
@@ -1529,7 +1529,7 @@ pub struct EnterPayload {
     /// same reason. The harness lends it to loop 1's seat and names it on the
     /// load event.
     pub turn_context: crate::config::TurnContext,
-    /// **The loop admin found standing**, per `weaver-admin-harness-contract`
+    /// **The loop admin found standing**, per `weaver-admin-coordinator-contract`
     /// sections 3 and 5 and `weaver-admin-Spec` section 4: the wire file's
     /// path as admin read it and the sha256 of the bytes it read, which the
     /// relay compares with the runner's `hello`. Absent under a diagnostic
@@ -1540,7 +1540,7 @@ pub struct EnterPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub wires: Option<WiresElection>,
     /// **Every loop admin found laid**, in name order, at most
-    /// [`LOOPS_LAID`](crate::laid_loop::LOOPS_LAID) (`weaver-harness-Spec`
+    /// [`LOOPS_LAID`](crate::laid_loop::LOOPS_LAID) (`weaver-coordinator-Spec`
     /// section 2.5, `weaver-admin-Spec` section 4, several loops, by name):
     /// `wires` names the one of them the run composes with until the loop's
     /// routing lands, `default` where it is laid and the first by name
@@ -1557,7 +1557,7 @@ pub struct EnterPayload {
     /// and on the wire where `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schema: Option<EnterSchema>,
-    /// **The act records the enter hands** (`weaver-admin-harness-contract`
+    /// **The act records the enter hands** (`weaver-admin-coordinator-contract`
     /// section 3, on the operator's word of 2026-12-11): the sha256 and count
     /// of the records in the sealed memfd the enter carries as its last
     /// descriptor. Absent where admin's queue is empty and always under the
@@ -1566,7 +1566,7 @@ pub struct EnterPayload {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub acts: Option<HandedActs>,
     /// **Every channel's current conversation as admin keeps it**
-    /// (`weaver-admin-harness-contract` section 3, `weaver-admin-Spec` section
+    /// (`weaver-admin-coordinator-contract` section 3, `weaver-admin-Spec` section
     /// 4, a channel's conversation): in `channel` order, at most
     /// [`CONVERSATIONS_HELD`](crate::conversation::CONVERSATIONS_HELD), `[]`
     /// where none is set. Required on the wire with no default, as every
@@ -1701,7 +1701,7 @@ pub enum EnterBinding {
     },
     Diagnostic,
     /// **The run `seed` stands to enter a prompt**, on the operator's ruling
-    /// of 2026-12-02 (`weaver-admin-harness-contract` section 3): it carries
+    /// of 2026-12-02 (`weaver-admin-coordinator-contract` section 3): it carries
     /// the prompt's text, the bytes `seed` judged, and stands no gate, no SPU
     /// and no loop. It is never a kind a declaration states. **Under the
     /// state form it names its entries** (the operator's ruling of
@@ -1785,7 +1785,7 @@ pub const ECHO_BOUND: usize = 256;
 
 /// **The most a tool answer gains before the model reads it**, in the bytes
 /// a JSON string spells it in: the harness sets its own words before a
-/// refusal, an error and a kill's partial (`weaver-harness-Spec` section 6),
+/// refusal, an error and a kill's partial (`weaver-coordinator-Spec` section 6),
 /// and none before a result. The gate leaves this room out of the answer
 /// bound for those three (`weaver-gate-Spec` section 8), so the bound holds
 /// what the model is given and not only what the gate sent. The harness's
@@ -1820,7 +1820,7 @@ pub fn echoed(content: &str) -> std::borrow::Cow<'_, str> {
 /// to its last spelling; the typed decode refuses a repeated member, an
 /// unknown member and a missing `text` by name. `role` is carried as whatever
 /// the line wrote, `null` included, so the harness refuses every value of it,
-/// naming it, per `weaver-harness-Spec` section 6.1: every `system` line is
+/// naming it, per `weaver-coordinator-Spec` section 6.1: every `system` line is
 /// refused, the system prompt entering state through admin's `seed` alone.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1878,13 +1878,13 @@ pub struct TurnFrame {
     pub octets: String,
     /// The dialer's peer uid, the kernel credential the gate judged at
     /// accept, on every inbound frame and absent on a response, per
-    /// `weaver-harness-gate-contract` section 2 on the operator's ruling of
+    /// `weaver-coordinator-gate-contract` section 2 on the operator's ruling of
     /// 2026-10-06, which the harness refuses no line by and marks the turn's line by.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dialer: Option<u32>,
     /// The dialer's groups that the gate's access rule names, its primary
     /// gid among them, each once and ascending, on every inbound frame and
-    /// absent on a response, per `weaver-harness-gate-contract` section 2:
+    /// absent on a response, per `weaver-coordinator-gate-contract` section 2:
     /// the facts the harness picks the turn's route by, the same the gate
     /// admitted on. Bounded by the rule's gids, whatever the peer holds.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -2318,7 +2318,7 @@ pub enum TokenAnswer {
         piece: String,
     },
     /// The probability field at one decode position, per
-    /// `weaver-harness-spu-decode-contract` section 2 as of 2026-08-21 and
+    /// `weaver-coordinator-spu-decode-contract` section 2 as of 2026-08-21 and
     /// `weaver-spu-PRD` section 13.11: the ranked candidates with their
     /// probabilities and the rank the draw landed on. An intermediate like
     /// [`TokenAnswer::Token`], closing nothing.
@@ -3125,7 +3125,7 @@ pub enum FaultCase {
     OrganDeathObserved,
     MessageRecordUndecodable,
     /// The record cannot account for a seated identity prefix, per
-    /// `weaver-harness-PRD` section 5. The prefix is seated at the session's
+    /// `weaver-coordinator-PRD` section 5. The prefix is seated at the session's
     /// open whether the record took the `recall` of the identity ask or not,
     /// so without this case the record reads as an agent that seated nothing.
     /// Since the operator's ruling of 2026-10-06 (later, #1) a load authors
@@ -3135,14 +3135,14 @@ pub enum FaultCase {
     /// either way.
     IdentityPrefixUnrecorded,
     /// The unwind's sweep of the agent's `tools/` cgroup delivered no kill,
-    /// per `weaver-harness-PRD` section 5 and `weaver-admin-Spec` section
+    /// per `weaver-coordinator-PRD` section 5 and `weaver-admin-Spec` section
     /// 6.1: the gate lowered cleanly, and the harness's write of
     /// `cgroup.kill` and its pidfd-pinned pass both failed, so what `tools/`
     /// holds is left unsignalled for the run end's kill of the agent's
     /// cgroup (C2). `Left` is answered all the same.
     ToolsContainmentUndelivered,
     /// A pass of the loop broke, per `weaver-types-Spec` section 4 and
-    /// `weaver-harness-loop-contract` section 4 (the operator's ruling of
+    /// `weaver-coordinator-loop-contract` section 4 (the operator's ruling of
     /// 2026-12-02): the relay authors it with the break's reason line as its
     /// account, directly before the turn's close, `Stopped { reason: loop }`
     /// or the halt's close where the pass had halted. A refusal authors none,

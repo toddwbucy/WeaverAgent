@@ -212,7 +212,7 @@ fn a_cancel_brings_the_clock_forward() {
 }
 
 /// **The unload's interrupt ends an open execution by the cancel's path**,
-/// per `weaver-harness-gate-contract` section 2 and `weaver-admin-Spec`
+/// per `weaver-coordinator-gate-contract` section 2 and `weaver-admin-Spec`
 /// 3.0 S4 x tool return: answered `Killed { by: unload }`, its partial
 /// riding, with no clock added, so the record reads the call as never
 /// finished and re-runnable at the reload. Perturbation: answer the

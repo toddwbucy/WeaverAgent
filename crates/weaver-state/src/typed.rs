@@ -2,7 +2,7 @@
 //! seam's vocabulary names land as typed rows, and every other pair lands as
 //! the canonical JSON it crossed as.
 //!
-//! Two sources name what is typed, per `weaver-harness-state-contract`'s
+//! Two sources name what is typed, per `weaver-coordinator-state-contract`'s
 //! Vocabulary. The message kinds' `role` and `content` are the floor's
 //! message model, decoded through the `weaver-traits` types the harness
 //! rendered them from. The measurement's `perplexity`, `entropies` and

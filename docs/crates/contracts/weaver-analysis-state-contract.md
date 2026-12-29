@@ -65,7 +65,7 @@ to: weaver-state
 Every contract names the vocabulary it depends on, grouped by where it is
 defined, and a group is stated even when empty.
 
-**From `weaver-harness-state-contract`.** The `election` and the
+**From `weaver-coordinator-state-contract`.** The `election` and the
 `distillate`, defined there and drawn here rather than restated, one
 authority per gate G5. The preload is the ingest direction of that contract
 re-run with a different author, and a second definition of its nouns would
@@ -170,7 +170,7 @@ with a blank line has not sealed and its close reads as a dying sender's. A
 close without the seal is a dead driver, per section 5, and the
 distinction is the whole of the seal's job: a channel's close looks the same
 from a finished sender and a dying one, and the party waiting on the
-preload, the replay ask of `weaver-harness-state-contract` section 2, must
+preload, the replay ask of `weaver-coordinator-state-contract` section 2, must
 not answer over a prefix that looks whole. One standing of the driver, one
 preload, one seal: the driver owes at most one preload per standing of its
 own against the member.

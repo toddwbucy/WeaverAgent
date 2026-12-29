@@ -647,7 +647,7 @@ impl Store for Sqlite {
         Ok(())
     }
 
-    /// The replay query, per `weaver-harness-state-contract` section 2: every
+    /// The replay query, per `weaver-coordinator-state-contract` section 2: every
     /// held event of the declared session, whole, in landing order. No kind
     /// filter and no bound, which is what separates it from `recall` - a
     /// replay reads the rendered contributions and the recorded measurements

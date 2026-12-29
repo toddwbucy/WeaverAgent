@@ -53,7 +53,7 @@ pub struct EnterPayload {
     /// per `weaver-types-Spec` section 4 on the operator's ruling of
     /// 2026-10-06: admin's fact, copied from the root, which the harness
     /// compares with a turn's `dialer` for one thing, the mark of the turn's
-    /// line where a loop's change of a row copies it (`weaver-harness-Spec`
+    /// line where a loop's change of a row copies it (`weaver-coordinator-Spec`
     /// section 6). It admits no line by it: every `system` line is refused
     /// from every dialer (the operator's ruling of 2026-12-02).
     pub operator: u32,

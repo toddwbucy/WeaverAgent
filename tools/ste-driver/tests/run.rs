@@ -236,7 +236,7 @@ fn source_marker_collisions_refuse_before_masking_and_the_fold_is_pinned() {
         .ancestors()
         .nth(2)
         .unwrap();
-    let path = repo.join("docs/crates/weaver-harness/Loops/ste-conversion-prompt.txt");
+    let path = repo.join("docs/crates/weaver-coordinator/Loops/ste-conversion-prompt.txt");
     verify_folded_prompt(&path).unwrap();
     let directory = Directory::new();
     let changed = directory.0.join("changed-prompt");

@@ -67,7 +67,7 @@ the line fails: read the reply before taking that for a fault.
 
 Not sent: a query that does not run, and a conversation date that is not known. A live
 agent cannot be made to give either; the loop's recorded cases hold them
-(`crates/weaver-harness/tests/recorded_loops.rs`).
+(`crates/weaver-coordinator/tests/recorded_loops.rs`).
 
 A turn whose request is not in the trace is `NOT READABLE`, since nothing then shows which
 text it was asked.

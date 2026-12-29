@@ -43,7 +43,7 @@ arguing for a promotion-space entry with operator-owned risk, and that argument 
 in an act, not in a manifest edit. **The empty normal set grounds in apex section 5.1**,
 where
 `weaver-traits-Spec` section 1, `weaver-analysis-Spec` section 1 and
-`weaver-harness-Spec` section 1 ground the narrower claim of holding no internal
+`weaver-coordinator-Spec` section 1 ground the narrower claim of holding no internal
 dependency, and the reason carries because this set is the wider one: a crate that ships
 no crate at all ships no internal crate either, and the capability half is the same half
 those three argue, a member that cannot name a network crate being one that cannot reach

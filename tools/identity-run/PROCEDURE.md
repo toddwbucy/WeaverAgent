@@ -3,7 +3,7 @@
 This is the procedure for the run act 2's brief names as the gate on the compiled loop
 (`docs/project/brief-2026-11-26-the-loop-process.md` section 8, operator's ruling 73 f):
 today's loop written as wires, run on an agent, with a record identical to the compiled
-loop's by `weaver-harness-loop-contract` section 6. The build machine holds no agent, so
+loop's by `weaver-coordinator-loop-contract` section 6. The build machine holds no agent, so
 the run is made on an agent appliance with its cards and the declared model, by root,
 who is the operator there. Nothing here runs on the build machine but the comparison's
 and the plan's own tests.

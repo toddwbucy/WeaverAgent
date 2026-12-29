@@ -1,4 +1,4 @@
-"""test_weaver_board: the board client against weaver-harness-loop-contract sections 2 to
+"""test_weaver_board: the board client against weaver-coordinator-loop-contract sections 2 to
 4, standard library only. Run as python3 -I -B test_weaver_board.py; exits 1 on the first
 run with a failure."""
 import importlib.util
@@ -14,7 +14,7 @@ wb = importlib.util.module_from_spec(spec)
 sys.modules["weaver_board"] = wb
 spec.loader.exec_module(wb)
 
-FRAMES = os.path.join(HERE, "..", "crates", "weaver-harness", "tests", "fixtures", "loop-frames.json")
+FRAMES = os.path.join(HERE, "..", "crates", "weaver-coordinator", "tests", "fixtures", "loop-frames.json")
 DIGEST = "a" * 64
 failed = []
 passed = 0

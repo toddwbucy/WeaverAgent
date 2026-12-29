@@ -274,4 +274,4 @@ state-management-foundation-Spec.md#1-applicability-and-the-serving-cutover
 [representation]:
 state-management-foundation-Spec.md#5-persistence-representation-and-actor-protocols
 [capture]:
-weaver-harness-Spec-amendment.md
+weaver-coordinator-Spec-amendment.md

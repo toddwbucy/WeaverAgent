@@ -237,7 +237,7 @@ three names. Refuse unknown names, a clock for an unelected tool, a missing poli
 an out-of-range clock as ConfigInvalid naming the key. Retry
 scheduling and attempt limits belong to the caller. Retire
 weaver-types' SHELL_CLOCK_MS, and with it the interim rule that clocks each tool until
-this lands (weaver-harness-Spec section 6: the shell at 30000, run_python at the
+this lands (weaver-coordinator-Spec section 6: the shell at 30000, run_python at the
 declared maximum, write_file at the lower of the two). The turn's total, the
 declaration's `turn-tool-seconds` (weaver-types-Spec section 2), is no tool's clock and
 stays: a call is still sent on the lesser of its clock and the turn's remainder. The
@@ -497,13 +497,13 @@ PAIR-4, October 18 A1, R4]
 
 | Owner and clause | Replacement or addition |
 | --- | --- |
-| weaver-harness-Spec sections 5, 6 and 8 | Add PAIR-IDENTITY through PAIR-MATCH, PAIR-STATES, TOOL-CLOCK, RETRY and PAIR-LEAVE. Keep serial gate execution and private grants. Add the never-dispatched closures. Render the shell clock from the loaded declaration. |
-| weaver-harness-gate-contract sections 2, 4 and 5 | Execution still carries name/arguments/clock_ms and the channel's ExchangeId alone. First outcome and containment remain the gate's. Pair fate is a harness/store account derived from that outcome, not a second kill clock. A known late close is recorded rejected before lower discards it. |
-| weaver-harness-state-contract sections 2, 3, 4 and 8 | Add unclassified admitted pair metadata, atomic file_pair receipts, read joins and open-pair boot repair. The member refuses unknown pairs or a second terminal. A matched return is held whole under the request's statement binding. |
+| weaver-coordinator-Spec sections 5, 6 and 8 | Add PAIR-IDENTITY through PAIR-MATCH, PAIR-STATES, TOOL-CLOCK, RETRY and PAIR-LEAVE. Keep serial gate execution and private grants. Add the never-dispatched closures. Render the shell clock from the loaded declaration. |
+| weaver-coordinator-gate-contract sections 2, 4 and 5 | Execution still carries name/arguments/clock_ms and the channel's ExchangeId alone. First outcome and containment remain the gate's. Pair fate is a harness/store account derived from that outcome, not a second kill clock. A known late close is recorded rejected before lower discards it. |
+| weaver-coordinator-state-contract sections 2, 3, 4 and 8 | Add unclassified admitted pair metadata, atomic file_pair receipts, read joins and open-pair boot repair. The member refuses unknown pairs or a second terminal. A matched return is held whole under the request's statement binding. |
 | weaver-types-PRD section 2.3 and Spec sections 2 and 4 | Add CallId, StatementRef, PairStarted, PairEnded, PairFailure, PairFile, ReadPair and tool policy. Retain ToolExecution and ToolOutcome shapes. Share the existing shell maximum constant. |
 | weaver-state-Spec sections 3, 4 and 5 | Add the complete PAIR-SCHEMA, file_pair transaction and pair read joins to the serving catalog and its adoption validator. Diagnostic schema stays separate. |
 | weaver-trace-PRD section 3.1 and Spec sections 3 and 11 | Extend started/completed payloads and admit one new kind tool.return_rejected. Pair terminal is turnless only during boot repair. Registry projection and load coverage are PAIR-PROJECTION. Model-facing result records remain unselectable. |
-| weaver-harness-Spec section 4 and harness-diagnostic contract vocabulary | Converter rejects serving pair payloads/new rejected-return kind as outside diagnostic vocabulary. Legacy diagnostic records retain their old shapes. |
+| weaver-coordinator-Spec section 4 and harness-diagnostic contract vocabulary | Converter rejects serving pair payloads/new rejected-return kind as outside diagnostic vocabulary. Legacy diagnostic records retain their old shapes. |
 | weaver-admin-Spec sections 3.0 and 6 | Enter confirmation waits for BOOT-REPAIR. Healthy save waits for pair source dispositions through the frozen trace boundary. Broken flow still follows foundation no-save/failed-run cells. No new lifecycle command or timeout clock. |
 
 This revises the harness-gate supplies clause that unopened remaining calls have no

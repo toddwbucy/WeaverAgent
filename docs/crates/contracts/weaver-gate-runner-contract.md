@@ -37,7 +37,7 @@ hand to admin's start step (section 14). The shell the gate forks for each call
 
 | Party | Runs as | Does |
 | --- | --- | --- |
-| `weaver-gate` | the agent's uid, `weaver-<agent>` | dials the runner for each request the harness hands it, judges the runner's uid, carries the answer back on the execution exchange (`weaver-harness-gate-contract` section 2), and ends a lost runner whole (section 7) |
+| `weaver-gate` | the agent's uid, `weaver-<agent>` | dials the runner for each request the harness hands it, judges the runner's uid, carries the answer back on the execution exchange (`weaver-coordinator-gate-contract` section 2), and ends a lost runner whole (section 7) |
 | `weaver-runner` | its own uid, `weaver-<agent>-runner` (the operator's ruling of 2026-12-19) | binds the socket, admits the gate's uid alone, runs each request inside its layers, and answers it |
 
 **What crosses:** two requests, `run_python` and `write_file`, their answers, and the
@@ -95,7 +95,7 @@ answer bound. A file's bytes travel in the line as base64.
 **The runner serves one request at a time.** An admitted connection that arrives while a
 request runs is answered `refused` `busy` before its line is read, and closed. A peer
 that is not admitted gets nothing, `busy` included. The gate's executions are serial
-(`weaver-harness-gate-contract` section 2), so `busy` means a second dialer of the
+(`weaver-coordinator-gate-contract` section 2), so `busy` means a second dialer of the
 agent's uid, a stale connection or a fault.
 
 ## 2. The requests
@@ -105,7 +105,7 @@ for the call. The answer repeats it. The `id` joins the gate's record of the cal
 runner's answer, and the runner gives it no other meaning.
 
 Each request carries **`timeout_ms`**, the caller's clock, an integer from 1 to the
-declared maximum (section 4). Every call has a clock (`weaver-harness-gate-contract`
+declared maximum (section 4). Every call has a clock (`weaver-coordinator-gate-contract`
 section 2), and it is the one kill clock of the request. **The caller is the harness,
 and it states each tool's own clock** by the interim rule of that section (the
 operator's approval of 2026-12-24): the declared maximum for `run_python`, which the
@@ -114,7 +114,7 @@ raise's grant carries to the harness as `clock_max_seconds` (`weaver-types-Spec`
 
 **A call reaches the gate as one message of at most 65,536 bytes, so code or content
 past about 60 KB is refused before the gate sees it**, by the harness, and less where it
-holds many quotes, backslashes or line ends (`weaver-harness-gate-contract` section 2).
+holds many quotes, backslashes or line ends (`weaver-coordinator-gate-contract` section 2).
 The code and file bounds of section 4 are the runner's own judgment of a request line.
 Their defaults are larger than a call can carry today, and a declaration may set either
 lower, to 1 KiB, where the runner's judgment is the one a call meets. The raise's grant
@@ -238,7 +238,7 @@ writes much into a false kill.
 
 **The gate may cut each stream further, to fit the declaration's `tool-answer-bytes`**
 (the operator's approvals of 2026-12-24 and 2026-12-25; `weaver-gate-Spec` section 8.2,
-`weaver-harness-gate-contract` section 2, which states what the number counts). An
+`weaver-coordinator-gate-contract` section 2, which states what the number counts). An
 answer that fits it crosses as the runner wrote it. Where a `result` or a `killed` does
 not, the gate keeps the start of stdout and the end of the captured stderr, an error's
 last line being the one that matters, and adds the bytes it cuts to that stream's
@@ -389,7 +389,7 @@ line from the gate, then the runner's one answer line, then the runner's close.
 - **The runner waits for the request line for 10 seconds** from the connect, then
   answers `request_late`.
 - **The call's deadline is the caller's clock plus the containment bound**, the sum
-  `weaver-harness-gate-contract` section 2 promises. The gate waits for the answer
+  `weaver-coordinator-gate-contract` section 2 promises. The gate waits for the answer
   until 20 seconds past the clock, or past the cancel where it sent one first. Past
   that the runner is lost, and the gate's kill takes at most 10 seconds more (section
   7). The runner's own ending takes at most 15 of the 20 (section 3). So an answered
@@ -398,10 +398,10 @@ line from the gate, then the runner's one answer line, then the runner's close.
 - **The gate runs one call at a time, so the gate's other dialers wait while a request
   runs**, up to the request's clock and the containment bound past it. The clock is at
   most the declared maximum, 240 s by default, and at most what is left of the turn's
-  tool time, 180 s by default (`weaver-harness-Spec` section 6). Weaver Web states, as
+  tool time, 180 s by default (`weaver-coordinator-Spec` section 6). Weaver Web states, as
   of 2026-12-24, that none of its connectors times out under 240 s and that a person's
   turn page answers 202 after 60 s by default: the consumer's stated behaviour, and no
-  guarantee of this repository's (`weaver-harness-gate-contract` section 2).
+  guarantee of this repository's (`weaver-coordinator-gate-contract` section 2).
 
 ## 6. The runner's folder
 
@@ -821,7 +821,7 @@ sides.
 
 Each is a child of this act (R2), after this contract is graded:
 
-- `weaver-harness-gate-contract` section 2: the agent-opened seam is addressed; the
+- `weaver-coordinator-gate-contract` section 2: the agent-opened seam is addressed; the
   execution exchange resolves `run_python` and `write_file` beside `sh`; and `Errored`
   takes the gate's words `runner_unreachable`, `runner_untrusted` and `runner_lost`,
   where `runner_lost` follows a kill of everything the call started and its outcome is

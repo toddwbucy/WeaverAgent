@@ -290,7 +290,7 @@ fn a_client_that_hung_up_does_not_hold_the_lower() {
 }
 
 /// **A request never answered closes at the lower at once**
-/// (`weaver-harness-gate-contract` section 2: the lower waits on "every
+/// (`weaver-coordinator-gate-contract` section 2: the lower waits on "every
 /// response the harness sent"): the channel is ordered, so an exchange still
 /// open when the `Lower` is read will never be answered; its connection
 /// closes unanswered, the harness having recorded it refused, and no lost

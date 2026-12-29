@@ -91,7 +91,7 @@ fn the_boxed_payloads_cross_as_the_payloads_do() {
             state_store: weaver_types::StateStore::default(),
             state_member: false,
             composer: weaver_types::Composer {
-                binary: "weaver-harness".into(),
+                binary: "weaver-coordinator".into(),
                 file: None,
                 sha256: None,
             },
@@ -110,7 +110,7 @@ fn the_boxed_payloads_cross_as_the_payloads_do() {
             "\"surprisal\":false,",
             "\"state_election\":{\"all-kinds\":false,\"keys\":[],\"carried\":[]},",
             "\"state_store\":{\"engine\":\"sqlite\"},",
-            "\"state_member\":false,\"composer\":{\"binary\":\"weaver-harness\"}}}"
+            "\"state_member\":false,\"composer\":{\"binary\":\"weaver-coordinator\"}}}"
         ),
         "the load crosses unboxed and in the Spec's spelling"
     );
@@ -165,7 +165,7 @@ fn the_elections_carried_crosses_and_defaults_to_none() {
 }
 
 /// **The enter always carries `conversations`** (`weaver-types-Spec`
-/// section 4.2, `weaver-admin-harness-contract` section 3): `[]` where no
+/// section 4.2, `weaver-admin-coordinator-contract` section 3): `[]` where no
 /// channel has one, each line as admin keeps it, and an enter without the
 /// member refuses at the parse, as every member the enter always carries
 /// does. Perturbation: give the member a default, and the stripped enter
@@ -569,7 +569,7 @@ fn a_refusal_reason_quotes_client_content_within_the_echo_bound() {
 }
 
 /// **The dialer and its groups ride an inbound frame and are absent from a
-/// response**, per `weaver-harness-gate-contract` section 2 on the rulings of
+/// response**, per `weaver-coordinator-gate-contract` section 2 on the rulings of
 /// 2026-10-06 and 2026-12-17: a frame carried from a
 /// dialer serializes both members, its groups as an array even where empty, a
 /// frame carried with none omits both, and a line without them reads as none,
@@ -607,7 +607,7 @@ fn the_dialer_rides_inbound_frames_only() {
 }
 
 /// **A frame carrying `dialer_groups` reads in a party built before the
-/// member** (`weaver-harness-gate-contract` section 2: a harness below the
+/// member** (`weaver-coordinator-gate-contract` section 2: a harness below the
 /// loop seam's version 7 ignores it): the frame as the floor declared it
 /// before the member, a mirror here, reads the gate's frame with its octets
 /// and dialer, because the frame denies no unknown member. Perturbation: give
@@ -1009,7 +1009,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
 
 /// **The turn-context election crosses on the enter resolved and always
 /// present** (#423, `weaver-types-Spec` section 2 and
-/// `weaver-admin-harness-contract` section 5): each value serializes by its
+/// `weaver-admin-coordinator-contract` section 5): each value serializes by its
 /// declaration spelling and round-trips, and an enter missing the key refuses
 /// at the parse, so no harness re-derives an absence.
 ///
@@ -1044,7 +1044,7 @@ fn the_turn_context_crosses_on_the_enter_and_is_required() {
 
 /// **The loop admin found crosses on the enter, and is absent rather than
 /// null where none stands** (`weaver-types-Spec` section 4,
-/// `weaver-admin-harness-contract` section 5): the wire file's path and the
+/// `weaver-admin-coordinator-contract` section 5): the wire file's path and the
 /// digest round-trip by their spelling, an enter without the key reads as
 /// none, and an unknown member of the election refuses. Perturbation: drop
 /// `skip_serializing_if`, and the absent case carries `"wires":null`; drop
@@ -1773,7 +1773,7 @@ fn unrecovered_reason_is_internally_tagged_on_case() {
     );
 }
 
-/// **The twelfth case crosses as its charter names it** (`weaver-harness-PRD`
+/// **The twelfth case crosses as its charter names it** (`weaver-coordinator-PRD`
 /// section 5; `weaver-admin-Spec` 6.1, the unwind's undelivered sweep):
 /// `tools_containment_undelivered`, snake_case as every case is, and it
 /// returns. Perturbation: rename the variant's wire form, and the bytes
@@ -1864,7 +1864,7 @@ fn an_absent_adapter_is_an_omitted_key_and_null_refuses() {
 }
 
 /// The loop seam's two bounds are the contract's numbers
-/// (`weaver-harness-loop-contract` sections 3 and 5): ten seconds of the
+/// (`weaver-coordinator-loop-contract` sections 3 and 5): ten seconds of the
 /// loop's own time in a pass, and sixty-four asks.
 #[test]
 fn the_loop_pass_bounds_are_the_contracts() {
@@ -1874,7 +1874,7 @@ fn the_loop_pass_bounds_are_the_contracts() {
 }
 
 /// **A `Seeding` enter carries its prompt and no SPU instruction**, per
-/// `weaver-types-Spec` section 4.2 and `weaver-admin-harness-contract` section
+/// `weaver-types-Spec` section 4.2 and `weaver-admin-coordinator-contract` section
 /// 3 (the operator's ruling of 2026-12-02): the binding spells
 /// `{"kind":"seeding","prompt":...}`, the instruction is absent from the wire
 /// and reads back absent, and `well_formed` holds only where the instruction
@@ -1982,7 +1982,7 @@ fn a_state_form_seeding_enter_names_its_entries() {
 }
 
 /// **A tables-form `Seeding` enter carries no prompt** (`weaver-types-Spec`
-/// section 4.2, `weaver-admin-harness-contract` section 3): the binding spells
+/// section 4.2, `weaver-admin-coordinator-contract` section 3): the binding spells
 /// `{"kind":"seeding","entries":...}` with no `prompt` member, reads back as
 /// written, and is well formed with no instruction.
 ///

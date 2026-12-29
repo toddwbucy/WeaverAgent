@@ -102,7 +102,7 @@ pub struct Inventory {
     pub config: AgentConfig,
     pub identity: String,
     /// The declaration file's digest as this inventory read it, per
-    /// `weaver-admin-harness-contract` section 5 as of 2026-09-04: supplied
+    /// `weaver-admin-coordinator-contract` section 5 as of 2026-09-04: supplied
     /// on the enter so the run and the record name what they were built
     /// from, and this crate is the file's one reader.
     pub declaration: String,
@@ -148,7 +148,7 @@ pub struct Inventory {
     /// **The laid schema's bytes as the inventory read and judged them**, per
     /// `weaver-admin-Spec` section 4, filled beside [`Inventory::schema`]: the
     /// enter names their sha256 and count in its `schema` member and hands
-    /// them in a sealed memfd (`weaver-admin-harness-contract` section 3).
+    /// them in a sealed memfd (`weaver-admin-coordinator-contract` section 3).
     pub schema_bytes: Option<Vec<u8>>,
     /// **Every channel's current conversation**, per `weaver-admin-Spec`
     /// section 4 (a channel's conversation): read from the territory's

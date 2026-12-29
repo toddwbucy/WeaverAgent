@@ -5,7 +5,7 @@ use weaver_types::{AccessRule, AgentName, ExchangeId, GateInstruction};
 /// The real served channel must not insert a refusal before the next
 /// execution's answer. Removing only the late-cancel drop fails this.
 /// **The unload's interrupt crossing the answer is dropped the same way**
-/// (the first outcome wins, `weaver-harness-gate-contract` section 2):
+/// (the first outcome wins, `weaver-coordinator-gate-contract` section 2):
 /// the result already sent stands, and no `Killed` and no refusal follow
 /// it. Removing the late-interrupt drop fails the third execution.
 #[test]

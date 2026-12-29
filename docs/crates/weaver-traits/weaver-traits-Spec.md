@@ -255,7 +255,7 @@ of this shape.
 
 **The harness refuses an unlicensed message and the recorder does not.** The
 harness is the sole author and the only party that reads a message as a message,
-per `weaver-harness-trace-contract`'s vocabulary clause, and a malformed
+per `weaver-coordinator-trace-contract`'s vocabulary clause, and a malformed
 conversation message is a defect it catches before submitting, per
 `weaver-trace-PRD` section 3. The recorder judges the envelope binding and the
 octet well-formedness and never the interior, so a rule it cannot see is a rule it
@@ -291,7 +291,7 @@ that crate can appear here - and the record holds what the model spoke; and
 turn, `{ content: String }`. **Both are records and neither is a grant**:
 the block deserializes wherever the conversation crosses a seam, the decode
 seam above all, and what it grants is nothing - the capability to author a
-tool-result message is `weaver-harness-Spec` section 6's granted value,
+tool-result message is `weaver-coordinator-Spec` section 6's granted value,
 constructed at the gate exchange's completion alone. The record and the
 grant are two types on purpose, which is how the loop closes at the type
 level while the conversation still round-trips.
@@ -309,7 +309,7 @@ arriving as prose is a failed call the turn reads as success, and never a `ToolC
 which names a tool and dispatches. The family renders it back as written, the
 fragment's bytes unchanged, so a context rebuilt from the message kinds matches what
 the model emitted, per `weaver-spu-Spec` section 5. It grants nothing and dispatches
-nothing, the harness opening no execution exchange for it, per `weaver-harness-Spec`
+nothing, the harness opening no execution exchange for it, per `weaver-coordinator-Spec`
 section 6. **The block set grows by addition, under `weaver-trace-PRD` section 6's
 rule**, as the kind set does: a reader that skips what it does not know reads a message
 holding the block, and one that keys on the closed set moves with this Spec, as the
@@ -446,7 +446,7 @@ manifest has not carried since that ruling.
 content across the exchange. The schema is advertised by the trait, per the
 charter's vocabulary sentence; **how an advertisement reaches the prompt
 assembly that renders it is the schema act's**, deferred rather than absent,
-the assembly's slot for it already chartered in `weaver-harness-Spec`
+the assembly's slot for it already chartered in `weaver-coordinator-Spec`
 section 5's ordering.
 
 **The four constraints, inherited and now visible in the signature.** The
@@ -636,7 +636,7 @@ through 6, rather than gathered here, per Document Format section 6. Five
 claims are argued only in this section and carry their records at the end of
 it, among them the two pins divided out of section 2's
 posture and election claims, whose remainders are that section's. **The
-licensed combinations of section 3 are declared by `weaver-harness`,** whose
+licensed combinations of section 3 are declared by `weaver-coordinator`,** whose
 Spec section 8 carries the test and has
 discharged the owing, because an assertion belongs where its test lives. **The
 tagging test shared with `weaver-types` is declared there,** node and both

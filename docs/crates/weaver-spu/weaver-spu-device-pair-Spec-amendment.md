@@ -15,7 +15,7 @@ more than one device. The operator ruled its content on 2026-11-08. The ground
 is reproducibility: a different division of layers is a different numerical
 path, so the division must not depend on what a device holds at load time.
 
-Amend SPU Spec sections 1.2, 3, 4.1 and 10, and `weaver-harness-Spec` section
+Amend SPU Spec sections 1.2, 3, 4.1 and 10, and `weaver-coordinator-Spec` section
 2.2, as mapped below.
 The grounds are SPU PRD sections 4.1, 7 and 13.6.
 These clauses authorize code after merge. They do not claim that the mechanic
@@ -27,7 +27,7 @@ cache charged.
 
 | Clause | Destination | Addition |
 | --- | --- | --- |
-| PAIR-1 | Spec 3, and `weaver-harness-Spec` 2.2 | PCI bus numbering and a visibility mask set by the harness from the binding |
+| PAIR-1 | Spec 3, and `weaver-coordinator-Spec` 2.2 | PCI bus numbering and a visibility mask set by the harness from the binding |
 | PAIR-2 | Spec 3 | The members of a multi-device set must be identical |
 | PAIR-3 | Spec 4.1 | A deterministic even layer split for the GGUF backend |
 | PAIR-4 | Spec 3 | Room judged per device from its actual share, for GGUF |
@@ -82,7 +82,7 @@ SPU instruction, so no new channel is needed. The classify organ's launch does
 the same with its single device. No other organ gets these variables set. The
 harness reads only the ordinals, which it already reads for the trace mirror
 and the classify launch. It interprets nothing else in the binding. This
-amends `weaver-harness-Spec` section 2.2 and `spawn.rs`'s environment
+amends `weaver-coordinator-Spec` section 2.2 and `spawn.rs`'s environment
 construction.
 
 **Inside the organ, ordinals are positions.** Under that mask, the process sees
@@ -328,8 +328,8 @@ that the mechanic exists.
 | `gpu/mod.rs::room_and_reach` | One needed figure for every device, and peer access checked |
 | `lora/observation.rs::judge` | Accepts a buffer on any device of the set |
 | `tests/two_card.rs` | Two-device admission and serving under the free-memory default |
-| `weaver-admin` `start.rs` and `weaver-harness` `spawn.rs` | Environment cleared by admin, passed unchanged to the SPU |
-| `weaver-harness` `lifecycle.rs`, the SPU and classify forks | The decoder binding is in hand before the SPU fork, and classify already reads its device |
+| `weaver-admin` `start.rs` and `weaver-coordinator` `spawn.rs` | Environment cleared by admin, passed unchanged to the SPU |
+| `weaver-coordinator` `lifecycle.rs`, the SPU and classify forks | The decoder binding is in hand before the SPU fork, and classify already reads its device |
 | Pinned `llama-model.cpp`, the split step | Free-memory default, cumulative fractions over L + 1 slots, input layer on the host |
 | Pinned `llama-kv-cache.cpp` | The KV cache follows the layer's assigned device |
 | Pinned `llama.cpp`, device list | Layer mode is confined to the listed devices |

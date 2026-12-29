@@ -24,7 +24,7 @@ returns material for that primitive without choosing when it runs. [MARK-4, PLAC
 R20-12, R20-15]
 
 The baseline is local main at 2eb5c5a2. The implementation is introduced in
-weaver-harness/src/flow/sort.rs, using floor and trace types and the contracted store
+weaver-coordinator/src/flow/sort.rs, using floor and trace types and the contracted store
 and SPU ports. No caller links the store or SPU implementation. Every replacement
 applies at the [foundation cutover][transition]. Until then the previous serving
 contract applies. The loop stays in the worker's dev_loop folder. [SEAM-1 through

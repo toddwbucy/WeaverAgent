@@ -210,7 +210,7 @@ fn the_query_ask_parses_exactly() {
 
 /// **The `filtered` ask names itself as a string and carries its run, its
 /// ordinal and what is acknowledged**, and nothing else
-/// (`weaver-harness-state-contract` section 2): a member missing, extra or of
+/// (`weaver-coordinator-state-contract` section 2): a member missing, extra or of
 /// another type is no ask. Perturbation: admit any length, and the frame with
 /// a fifth member is one.
 #[test]

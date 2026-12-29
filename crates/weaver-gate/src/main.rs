@@ -9,7 +9,7 @@
 //!
 //! **The exchange service is a serial loop over the channel.** A directive out
 //! of order for the channel's state answers `OutOfOrder`, per
-//! `weaver-harness-gate-contract` section 3, and the state has four positions,
+//! `weaver-coordinator-gate-contract` section 3, and the state has four positions,
 //! before-raise, raised, draining and lowered, the last terminal
 //! (`weaver-gate-Spec` section 4).
 
@@ -465,13 +465,13 @@ fn serve_channel_event(
         }
     } else {
         // **The quiesce and the lower answer after every admitted frame**
-        // (`weaver-harness-gate-contract` section 2): what waits on the
+        // (`weaver-coordinator-gate-contract` section 2): what waits on the
         // channel's writability is sent first, so the harness meets each
         // request ahead of the answer and refuses it `Unloading`. Nothing is
         // accepted or read while this runs, so flushing before the position
         // changes is the Spec's order.
         // The quiesce's flush is the drain's wait, which only a declared
-        // `drain-bound` bounds (`weaver-harness-Spec` section 6); the lower's
+        // `drain-bound` bounds (`weaver-coordinator-Spec` section 6); the lower's
         // stops at the settle instant, each frame it could not send named
         // lost.
         let flushed = match (&envelope.payload, relay_of(state)) {
@@ -753,7 +753,7 @@ fn dispatch(state: &mut HookState, envelope: &OrganEnvelope) -> Dispatched {
     dispatch_at(state, envelope, std::time::Instant::now())
 }
 
-/// **The exchanges of `weaver-harness-gate-contract`, judged against the
+/// **The exchanges of `weaver-coordinator-gate-contract`, judged against the
 /// channel's position first.**
 ///
 /// The contract draws raise, quiesce and lower. Everything else, including a well-formed

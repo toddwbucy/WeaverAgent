@@ -509,7 +509,7 @@ pub const SCHEMA_ELECTION_BOUND: usize = 8_192;
 /// of `weaver-trace-Spec` section 3, in that section's order
 /// (`weaver-types-Spec` section 2.1). A rule's `kind` is judged against it at
 /// the parse, and Weaver Web checks a rule against it before it lays one. The
-/// floor links no trace crate, so a test in `weaver-harness`, which links
+/// floor links no trace crate, so a test in `weaver-coordinator`, which links
 /// both, pins the list to the trace's kinds.
 pub const TRACE_KINDS: [&str; 38] = [
     "load",
@@ -788,7 +788,7 @@ pub const QUERIES_BOUND: usize = 64;
 /// **The bound on a row's `frame`**, 1024 bytes of its JSON spelling, the
 /// quotes excluded (VB-QUERIES): an answer carries it beside the rows, and any
 /// one row of a table still fits the answer's bound
-/// (`weaver-harness-loop-contract` section 2.2).
+/// (`weaver-coordinator-loop-contract` section 2.2).
 pub const QUERY_FRAME_BOUND: usize = 1024;
 
 /// **The eight vocabulary tables**, which stand together or not at all: every
@@ -806,7 +806,7 @@ pub fn fixed_table(name: &str) -> Option<&'static FixedTable> {
 }
 
 /// **At most 8 laid loops an agent**, `LOOPS_LAID`
-/// (`weaver-harness-loop-contract` section 2.5), the laid loops' own
+/// (`weaver-coordinator-loop-contract` section 2.5), the laid loops' own
 /// ([`crate::laid_loop`]), so the two grammars are one.
 pub const LOOPS_LAID: usize = crate::laid_loop::LOOPS_LAID;
 
@@ -818,7 +818,7 @@ pub const MAX_DECODES: std::ops::RangeInclusive<u8> = 1..=crate::laid_loop::DECO
 /// The cap where an install states none, the laid loops' own.
 pub const MAX_DECODES_DEFAULT: u8 = crate::laid_loop::DECODES_DEFAULT;
 
-/// **A loop's name** (`weaver-harness-loop-contract` section 2.5), which a
+/// **A loop's name** (`weaver-coordinator-loop-contract` section 2.5), which a
 /// route's `loop` is judged by at the laying (`state-management-spec-15`
 /// VB-ROUTE): the laid loops' own grammar, 1 to 64 bytes of `a` to `z`, `0`
 /// to `9` and `-`, other than `wires`, so a route never names a loop no

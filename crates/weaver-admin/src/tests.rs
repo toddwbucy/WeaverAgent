@@ -107,7 +107,7 @@ fn own_fd_identity(raw: i32) -> String {
 /// the ordinary one, the end above the target and `dup2` moving it, and
 /// the equal-number corner, the end already at three with close-on-exec
 /// set, where `dup2` is a no-op and the unconditional flag clear is the
-/// whole repair, per `weaver-harness-Spec` section 2.2.
+/// whole repair, per `weaver-coordinator-Spec` section 2.2.
 ///
 /// Perturbation: remove the flag clear from `arm_member_end` and the
 /// corner layout fails, the armed number closing at exec. Remove the
@@ -247,7 +247,7 @@ fn the_vector_follows_the_kind_in_both_directions() {
 }
 
 /// **The stack names the binaries this crate started and handed the
-/// worker**, per `weaver-admin-harness-contract` section 3 and Spec
+/// worker**, per `weaver-admin-coordinator-contract` section 3 and Spec
 /// section 9: the worker on every load, the member only where it stood, and
 /// the root's SPU and the gate always.
 ///
@@ -2490,7 +2490,7 @@ fn a_joined_force_concludes_where_the_holder_did_not() {
 }
 
 /// The refusals the harness answers past the seal, the unwind run whole:
-/// the drain's, and the lower's (`weaver-harness-Spec` section 6).
+/// the drain's, and the lower's (`weaver-coordinator-Spec` section 6).
 fn refusals_past_the_seal() -> [LifecycleRefusal; 2] {
     [
         LifecycleRefusal::DescriptorsUnusable,
@@ -8148,7 +8148,7 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
 /// the enter is rendered at a deployment's width.
 fn installed_config() -> ServiceConfig {
     let mut config = unread_config();
-    config.worker = PathBuf::from("/opt/weaver/bin/weaver-harness-worker");
+    config.worker = PathBuf::from("/opt/weaver/bin/weaver-coordinator-worker");
     config.spu = PathBuf::from("/opt/weaver/bin/weaver-spu");
     config.gate = PathBuf::from("/opt/weaver/bin/weaver-gate");
     config.library_path = Some(PathBuf::from("/opt/weaver/lib"));
@@ -8189,7 +8189,7 @@ fn a_prompt_at_the_escaped_bound_fits_one_enter() {
     // 64 characters.
     let run = channel::mint_run_reference(&agent.0).expect("a run reference");
     let stack = [
-        "weaver-harness-worker",
+        "weaver-coordinator-worker",
         "weaver-state",
         "weaver-spu",
         "weaver-gate",
@@ -8444,7 +8444,7 @@ fn the_enter_carries_the_laid_schemas_election() {
 }
 
 /// **The enter names the laid schema the inventory judged**
-/// (`weaver-admin-harness-contract` section 3, `weaver-types-Spec` section
+/// (`weaver-admin-coordinator-contract` section 3, `weaver-types-Spec` section
 /// 4.2): the sha256 and byte count of the bytes read, and the declaration's
 /// `version` and `origin`, and an inventory that judged none, as a diagnostic
 /// one, names no `schema`. Perturbations: build the member as `None`, and the

@@ -534,7 +534,7 @@ pub(crate) fn hand_from(bytes: &[u8]) -> Handing {
     handing
 }
 
-/// **The handed records' sealed memfd** (`weaver-admin-harness-contract`
+/// **The handed records' sealed memfd** (`weaver-admin-coordinator-contract`
 /// section 3): exactly their canonical form, close-on-exec, then sealed
 /// against every write, growth and shrink and against further seals.
 pub(crate) fn sealed_memfd(name: &std::ffi::CStr, bytes: &[u8]) -> Result<OwnedFd, String> {

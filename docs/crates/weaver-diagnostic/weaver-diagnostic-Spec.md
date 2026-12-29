@@ -16,7 +16,7 @@ written against it under the gates of Working Process section 6.
 The representation of the mechanism `weaver-diagnostic-PRD` charters: the record a
 replay makes, the shape of the events that compose it, and the surface the harness
 authors through. **It is written against that charter and against
-`weaver-harness-diagnostic-contract`**, and it develops no rationale of its own:
+`weaver-coordinator-diagnostic-contract`**, and it develops no rationale of its own:
 where reasoning appears it traces to a clause of one of those two, per G2.
 
 **Three elections the charter left, and this document is where they land.** How much
@@ -32,11 +32,11 @@ and states that the crate paying for its absence is not the crate that can suppl
 it.
 
 **This document declares its crate's assertion records, and five `asserts` edges that
-are `weaver-harness`'s.** The five are the replay claims of sections 3.3 and 4, each
+are `weaver-coordinator`'s.** The five are the replay claims of sections 3.3 and 4, each
 carrying an edge from that crate beside this one's because the instruments stand in
 its suite and none stands here. Section 7 argues it and is the authority, this
 paragraph answering only the question a reader asks here, which is whether this
-document declares anything that is not this crate's. `weaver-harness-Spec` section 0
+document declares anything that is not this crate's. `weaver-coordinator-Spec` section 0
 carries the other half and says it declares those five nowhere.
 
 ## 1. The crate
@@ -226,7 +226,7 @@ to: diagnostic-turn-rule-per-kind
 
 **`flush` is carried because the loop is granted the flush by name.**
 `diagnostic-replay-loop` section 1 enumerates what the seat grants it, the state
-port, the decode surface, and the flush, and `weaver-harness-Spec` section 6 has the
+port, the decode surface, and the flush, and `weaver-coordinator-Spec` section 6 has the
 harness author a `flush` event on the flush's confirmation. A record that could not
 carry it would drop an act its own loop is chartered to perform, which is the
 accumulation reading broken exactly where the serving record protects it.
@@ -262,7 +262,7 @@ unrecorded while the pass went on. It splices the serving payload, the span and 
 counts, and belongs to no turn.
 
 **`refusal` is carried because the same section authors every typed refusal, and a
-replay produces two.** `weaver-harness-Spec` section 6's ruling of 2026-08-22 has a
+replay produces two.** `weaver-coordinator-Spec` section 6's ruling of 2026-08-22 has a
 refusal answering an ask this harness sent become a `refusal` event naming the ask
 and carrying the seam's own case. A replay sends asks that can be refused: **the
 flush it was just granted**, whose `keep` that section says nothing else records,
@@ -310,7 +310,7 @@ serving record's reason.** `weaver-trace-Spec` section 3 argues from a set close
 ruling and matching its charter one to one, and this set is not that one: twenty
 kinds, sixteen of them the serving vocabulary's and four this record's own, so closure
 by charter does not carry across. What carries is the contract's. Section 7 of
-`weaver-harness-diagnostic-contract` makes a change to this kind set a change both
+`weaver-coordinator-diagnostic-contract` makes a change to this kind set a change both
 parties merge in one act, which is a closure the seam states, and a consumer able to
 absorb a further kind into a wildcard would leave that stated closure unenforced on the
 side that reads.
@@ -403,7 +403,7 @@ from: weaver-diagnostic
 to: diagnostic-identity-refuses-an-unaccounted-input
 
 edge: asserts
-from: weaver-harness
+from: weaver-coordinator
 to: diagnostic-identity-refuses-an-unaccounted-input
 ```
 
@@ -424,7 +424,7 @@ from: weaver-diagnostic
 to: diagnostic-identity-absent-not-invented
 
 edge: asserts
-from: weaver-harness
+from: weaver-coordinator
 to: diagnostic-identity-absent-not-invented
 ```
 
@@ -439,7 +439,7 @@ pass that never established one**, which is the same absence-means-something
 discipline the outcome below runs on.
 
 **The monotonic clock originates at `replay.opened`.** A serving record originates
-it at `load`, per `weaver-harness-trace-contract` section 3, and this set carries no
+it at `load`, per `weaver-coordinator-trace-contract` section 3, and this set carries no
 `load`, so the pass's own opening event is the origin and every reading in the
 bracket is relative to it.
 
@@ -492,7 +492,7 @@ from: weaver-diagnostic
 to: diagnostic-divergence-position-is-the-resident-length
 
 edge: asserts
-from: weaver-harness
+from: weaver-coordinator
 to: diagnostic-divergence-position-is-the-resident-length
 ```
 
@@ -525,7 +525,7 @@ from: weaver-diagnostic
 to: diagnostic-outcome-absent-not-manufactured
 
 edge: asserts
-from: weaver-harness
+from: weaver-coordinator
 to: diagnostic-outcome-absent-not-manufactured
 ```
 
@@ -590,7 +590,7 @@ from: weaver-diagnostic
 to: diagnostic-record-identifies-itself-at-the-open
 
 edge: asserts
-from: weaver-harness
+from: weaver-coordinator
 to: diagnostic-record-identifies-itself-at-the-open
 ```
 
@@ -665,7 +665,7 @@ to: diagnostic-surface-mirrors-the-recorder
 ```
 
 **No path-taking constructor.** The receive takes a descriptor and this crate holds
-no name at any point, per the contract's section 6 and `weaver-harness-PRD`
+no name at any point, per the contract's section 6 and `weaver-coordinator-PRD`
 section 5's handle discipline. The instrument is the compile-fail set the sibling
 writer already runs: constructing a recorder from a `&str`, a `String`, or a
 `PathBuf` each fails to compile.
@@ -831,14 +831,14 @@ claims, across sections 1 through 6, rather than gathered here, per Document For
 section 6. Seventeen sit there and none sits here.
 
 **Five of the seventeen take a second `asserts` edge, and it runs from
-`weaver-harness`.** That the record identifies itself at the open, that an absent
+`weaver-coordinator`.** That the record identifies itself at the open, that an absent
 identity is not invented, that an outcome is not manufactured, that a divergence
 position is the resident length at the draw, and that an unaccounted input is refused
 are five claims **this crate holds no instrument that can falsify**: the recorder
-validates shape and never meaning, per `weaver-harness-diagnostic-contract` section 4,
+validates shape and never meaning, per `weaver-coordinator-diagnostic-contract` section 4,
 and `weaver-diagnostic-PRD` section 1 has the harness author while this crate is the
 mechanism it authors through. The instruments for all five sit in
-`crates/weaver-harness/src/replay.rs`, so the second edge is what lets apex section 11's
+`crates/weaver-coordinator/src/replay.rs`, so the second edge is what lets apex section 11's
 chain close on the crate that holds them.
 **The instrument is the discriminating test and the wording is not.**
 `diagnostic-session-is-the-replays-own` is written the same way and takes no second
@@ -849,11 +849,11 @@ owed to `WeaverTools-Document-Format` under issue #631.** `weaver-types-Spec` se
 0 has one claim be one node with an `asserts` edge per crate bound by it, the node
 living at "the statement both floor Specs share", and that qualifier is the
 load-bearing half: it is what makes the tagging test a case where neither Spec owns
-the node. There is no shared statement here, `weaver-harness-Spec` stating none of the
+the node. There is no shared statement here, `weaver-coordinator-Spec` stating none of the
 five. `weaver-traits-Spec` section 7 runs the other way, moving a record to the crate
 whose suite holds its test because "an assertion belongs where its test lives", which
 is how the licensed combinations and the close-on-exec test came to be declared in
-`weaver-harness-Spec`, at its section 4 and its section 2.3 and discharged at its
+`weaver-coordinator-Spec`, at its section 4 and its section 2.3 and discharged at its
 section 8's sorting. **What moved there was the crate and never the placement.** Each
 of the two landed at the clause arguing it, which is where this rule puts a record
 either way, and the crate moved because the subject moved with it, a claim about the
@@ -861,7 +861,7 @@ harness's own refusal being the harness's to state. The subject of these five is
 record, which is this crate's, so the clause that argues them is here and only the
 edge crosses. **That is a third case, and the Format does not carry it**, its section
 4 stating no cardinality for `asserts` and no cross-document case, so until it does
-this disposition is argued here and not ruled. `weaver-harness-Spec` section 8 states
+this disposition is argued here and not ruled. `weaver-coordinator-Spec` section 8 states
 the crossing from the side that holds the instruments, which is the half both rules
 ask for either way.
 

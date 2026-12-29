@@ -579,7 +579,7 @@ for agent in $AGENTS; do
 done
 
 # **A declaration lacking a sampling default is named, before the build**
-# (weaver-harness-Spec section 6.1): the harness this installs reads six names
+# (weaver-coordinator-Spec section 6.1): the harness this installs reads six names
 # from spu-instruction.decoder's tunable-values at every load and refuses the
 # load where any is missing, naming it. A plan names each such agent with the
 # keys it lacks and goes on. An --install refuses while any stands, before
@@ -788,7 +788,7 @@ MEMBERS="worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-lau
 # beside the members, and its applet list, installed into the members'
 # directory and rolled back with them.
 SHELL_FILES="busybox busybox.applets"
-# **The loop runner's folder and its grant** (weaver-harness-Spec section 2.5,
+# **The loop runner's folder and its grant** (weaver-coordinator-Spec section 2.5,
 # deploy/loop-grant.sh), under the stack record's prefix: the runner and the
 # board from loop-runner/, and the grant computed again at every run, as the
 # operator, from the interpreter that stands, laid and rolled back with the
@@ -1008,7 +1008,7 @@ run_tests() {
   mkdir -p -- "${BUILT%/release}" || die "cannot make the target directory ${BUILT%/release} for the test step's log"
   printf '  output: %s\n' "$log"
   cargo test --release --locked \
-    -p weaver-trace -p weaver-harness -p weaver-state \
+    -p weaver-trace -p weaver-coordinator -p weaver-state \
     --features "$MEMBER_FEATURES" >"$log" 2>&1 || rc=$?
   # **Only a suite's own complete summary line counts** (#507, #611), its
   # five counts present through `filtered out` (libtest adds the duration

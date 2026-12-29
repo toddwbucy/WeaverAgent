@@ -1406,7 +1406,7 @@ the same toolchain, target and Cargo profile:
 ```sh
 cargo test -p weaver-state --locked --features sqlite
 cargo build -p weaver-state --locked --features sqlite --bin weaver-state
-cargo test -p weaver-harness --locked --test state_flow
+cargo test -p weaver-coordinator --locked --test state_flow
 ```
 
 A test-owned stream proxy may hold, fragment, corrupt or discard a real response between

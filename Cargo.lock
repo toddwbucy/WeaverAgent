@@ -1875,6 +1875,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "weaver-coordinator"
+version = "0.1.0"
+dependencies = [
+ "nix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "weaver-diagnostic",
+ "weaver-internal",
+ "weaver-trace",
+ "weaver-traits",
+ "weaver-types",
+]
+
+[[package]]
 name = "weaver-diagnostic"
 version = "0.1.0"
 dependencies = [
@@ -1889,21 +1904,6 @@ dependencies = [
  "nix",
  "serde",
  "serde_json",
- "weaver-types",
-]
-
-[[package]]
-name = "weaver-harness"
-version = "0.1.0"
-dependencies = [
- "nix",
- "serde",
- "serde_json",
- "sha2",
- "weaver-diagnostic",
- "weaver-internal",
- "weaver-trace",
- "weaver-traits",
  "weaver-types",
 ]
 

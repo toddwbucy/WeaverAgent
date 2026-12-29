@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The identity run's comparison, per `weaver-harness-loop-contract` section 6 and act 2's
+"""The identity run's comparison, per `weaver-coordinator-loop-contract` section 6 and act 2's
 brief (`docs/project/brief-2026-11-26-the-loop-process.md`) section 8.
 
 **The command stands retired until Weaver Web exports a run record.** The record now

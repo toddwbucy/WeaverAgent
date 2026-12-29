@@ -1,6 +1,6 @@
 //! A stand-in SPU for live contract tests. It speaks the SPU's two seams,
-//! `weaver-harness-spu-contract` (descriptor 3, the lifecycle channel) and
-//! `weaver-harness-spu-decode-contract` (descriptor 4, the decode socket),
+//! `weaver-coordinator-spu-contract` (descriptor 3, the lifecycle channel) and
+//! `weaver-coordinator-spu-decode-contract` (descriptor 4, the decode socket),
 //! with the floor's own wire types, and reads no model, touches no device and
 //! opens no network socket.
 //!
@@ -349,7 +349,7 @@ impl Decode {
     }
 
     /// The open's evidence, shaped to pass the harness's check
-    /// (`crates/weaver-harness/src/open_evidence.rs`): one prefix token per
+    /// (`crates/weaver-coordinator/src/open_evidence.rs`): one prefix token per
     /// identity message, one terminal token, the request's two members, the
     /// measurement's seven, and the one identity block spanning the rendering.
     fn open(&mut self, session: SessionId, messages: &[Message]) -> Frames {

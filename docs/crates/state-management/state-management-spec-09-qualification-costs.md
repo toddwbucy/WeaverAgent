@@ -455,7 +455,7 @@ pending_count/bytes and input_pending are current gauges. The remaining counts a
 deltas since sample_start_ns, including this transition. Bytes count the exact admitted
 raw_block plus context bytes when present, once per obligation. They are traffic
 measures, not heap accounting. rejected_count stays and is always zero, since no block
-is rejected as not STE100 (`weaver-harness-Spec-amendment` HARNESS-ACCOUNT). A duplicate
+is rejected as not STE100 (`weaver-coordinator-Spec-amendment` HARNESS-ACCOUNT). A duplicate
 receipt increments neither, because it fails the channel. [CLASS-6, COST-2, FALS-5]
 
 Each sample also carries retained_blocks:DecimalU64, retained_bytes:DecimalU64 and
@@ -501,7 +501,7 @@ measurement alone. [FLOW-5, CLASS-6, FALS-5, COST-4]
 
 | Count | Exact source predicate |
 | --- | --- |
-| Input submissions | Distinct input_id entering `weaver-harness-Spec-amendment` HARNESS-INPUT's shape check |
+| Input submissions | Distinct input_id entering `weaver-coordinator-Spec-amendment` HARNESS-INPUT's shape check |
 | Input refusals | Refusal case invalid_input_shape for that input_id |
 | Untranslated texts | turn.path records naming `untranslated` (`weaver-trace-Spec` section 3), per task |
 | Flow component halts | First fault with case state_flow_failed per run, separate from every lookup or translation outcome |
@@ -696,10 +696,10 @@ agent crate. [SEAM-4, SCOPE-1]
 | Document | Section | Amendment |
 | --- | --- | --- |
 | weaver-trace-PRD and Spec | 3.1 and Spec 3 | Add state.store.measurement and feature-owned state measurement kinds, keep score unchanged |
-| weaver-harness-trace-contract | 2, 3 and 5 | New measurement payloads, no residue admission |
-| weaver-harness-Spec | 4 and 6 | CLOCK, load metadata and STORE-OBSERVATION authoring |
+| weaver-coordinator-trace-contract | 2, 3 and 5 | New measurement payloads, no residue admission |
+| weaver-coordinator-Spec | 4 and 6 | CLOCK, load metadata and STORE-OBSERVATION authoring |
 | weaver-state-Spec | 2 and 4 | Operation wall/byte counters and snapshot-only OS samples |
-| weaver-harness-state-contract | 2 and 3 | Required observation beside responses, missing optional OS attribution is unknown |
+| weaver-coordinator-state-contract | 2 and 3 | Required observation beside responses, missing optional OS attribution is unknown |
 | weaver-types-Spec | 4 | StateOperationObservation and phase/resource/disk shapes |
 | toddwbucy/WeaverAnalysis, docs/weaver-analysis-Spec.md | Owed external act, owned by WeaverAnalysis | RUN-EVIDENCE, EVIDENCE-VERIFY and sections 3 and 4's collector, build-record reader, calibration and verdict obligations |
 

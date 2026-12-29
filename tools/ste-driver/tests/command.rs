@@ -234,7 +234,7 @@ fn command_refuses_changed_kit_fold_and_bundle_before_a_gate_call() {
         "raise RuntimeError('must not run')",
     )
     .unwrap();
-    let fold = fake_repo.join("docs/crates/weaver-harness/Loops/ste-conversion-prompt.txt");
+    let fold = fake_repo.join("docs/crates/weaver-coordinator/Loops/ste-conversion-prompt.txt");
     std::fs::create_dir_all(fold.parent().unwrap()).unwrap();
     std::fs::write(fold, "wrong prompt").unwrap();
     changed = base.clone();

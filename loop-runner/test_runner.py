@@ -1,4 +1,4 @@
-"""test_runner: the runner against weaver-harness-loop-contract section 7, standard library
+"""test_runner: the runner against weaver-coordinator-loop-contract section 7, standard library
 only. Run as python3 -I -B test_runner.py; exits 1 on the first run with a failure."""
 import atexit
 import fcntl

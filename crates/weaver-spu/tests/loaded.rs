@@ -2,7 +2,7 @@
 //! conforms: spu-readout-refused-at-admit
 //!
 //! The success path: a real artifact admitted onto a real device and released,
-//! per `weaver-spu-Spec` section 3 and `weaver-harness-spu-contract` sections 3
+//! per `weaver-spu-Spec` section 3 and `weaver-coordinator-spu-contract` sections 3
 //! and 4. This is the path `tests/seam.rs` names as its gap, closed here for
 //! the build that carries a backend.
 //!
@@ -530,7 +530,7 @@ mod seam_success {
     /// engine, and answers with the generation and its measurement, a flush
     /// returns the session to its prefix, and the whole conversation crosses
     /// the real decode socket as the trio's JSON. This is the decode seam's
-    /// service act watched whole, per `weaver-harness-spu-decode-contract`
+    /// service act watched whole, per `weaver-coordinator-spu-decode-contract`
     /// section 2 and `weaver-spu-Spec` section 9.
     #[test]
     fn the_declared_ceiling_governs_the_generation() {
@@ -1112,7 +1112,7 @@ mod seam_success {
         );
         // **The request states the set and the bound this generation
         // carried**, per `weaver-spu-Spec` section 8 and
-        // `weaver-harness-spu-decode-contract` section 8: member for member,
+        // `weaver-coordinator-spu-decode-contract` section 8: member for member,
         // under the names the carried set renders, with `generation_seed`
         // beside them and the bound in `stop`. A recorded run so names the
         // draw it was and is re-entered by carrying it again. Every value is
