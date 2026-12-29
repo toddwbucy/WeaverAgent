@@ -4380,8 +4380,9 @@ finer.
 
 **A reply that cannot be handed to the gate** leaves `reply.ended` with `failed`: the
 send failed, or the gate died in the turn and none stands to send to. Where the send
-finds the gate dead, the event is written before that death is met. A close that names
-no turn is no reply and leaves none. **Specified, not yet built:** the report, and with
+finds the gate dead, the event is written before that death is met. Where a loss inside
+the turn ends service, the turn's close stands and its reply is never sent, so the event
+is written before service ends. A close that names no turn is no reply and leaves none. **Specified, not yet built:** the report, and with
 it Delivered and the replies kept. `failed` is built.
 
 ```graph
