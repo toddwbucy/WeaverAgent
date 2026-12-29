@@ -9587,6 +9587,9 @@ fn a_decode_that_holds_a_tools_words_is_marked_external() {
         ports.record_ask("recall", 4, &none, &raw(serde_json::json!([])), None);
         let held = &ports.pass.as_ref().expect("open").handed;
         let marks: Vec<Origin> = held.iter().map(|each| each.origin).collect();
+        let said: Vec<_> = held.iter().map(|each| each.said.as_deref()).collect();
+        let text = Some("It says: 42 files here.");
+        assert_eq!(said, [text, text, None, None], "a decode's text alone");
         let _ = ports.close_pass(PassEnd::Ended);
         marks
     });

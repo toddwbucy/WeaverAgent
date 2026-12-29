@@ -228,6 +228,9 @@ pub(crate) struct Handed {
     pub(crate) sequence: weaver_trace::Sequence,
     pub(crate) origin: Origin,
     pub(crate) value: String,
+    /// What the model said, where the answer is a decode's: a value is looked
+    /// for in it at any length.
+    pub(crate) said: Option<String>,
 }
 
 /// The least bytes a text holds to be looked for inside another
@@ -315,7 +318,9 @@ pub(crate) fn origin_of_row(
 /// VB-ORIGIN, the rules on a copy and on a mix): one that stands letter for
 /// letter in the turn's line has the line's mark, and one the old row held has
 /// that row's. Any other is the loop's own, or the least trusted mark of the
-/// line it holds and of each answer the pass handed it whose text it copies. The least trusted of the
+/// line it holds and of each answer the pass handed it whose text it copies. **What stands
+/// in a decode's text is that decode's at any length**, an integer by its digits, since a
+/// chance match lowers the mark and never raises it. The least trusted of the
 /// values is the whole's. A `null` and an empty text hold nothing and are not judged.
 fn origin_of(
     values: &[(String, Strict)],
@@ -325,15 +330,16 @@ fn origin_of(
     handed: &[Handed],
 ) -> Origin {
     let judged = values.iter().filter_map(|(name, value)| {
-        let copied = match value {
+        let spelled = match value {
             Strict::Null => return None,
             Strict::Str(text) if text.is_empty() => return None,
-            Strict::Str(text) => line.contains(text.as_str()),
-            Strict::Int(number) => line.contains(&number.to_string()),
-            Strict::Neg(number) => line.contains(&number.to_string()),
-            _ => false,
+            Strict::Str(text) => Some(text.clone()),
+            Strict::Int(number) => Some(number.to_string()),
+            Strict::Neg(number) => Some(number.to_string()),
+            _ => None,
         };
-        if copied {
+        let stands_in = |text: &str| spelled.as_ref().is_some_and(|each| text.contains(each));
+        if stands_in(line) {
             return Some(mark);
         }
         let kept = before.filter(|row| {
@@ -344,16 +350,23 @@ fn origin_of(
         if let Some(row) = kept {
             return Some(origin_held(row));
         }
-        let Strict::Str(text) = value else {
-            return Some(Origin::Loop);
+        // The bound of eight bytes is a text's: no other value is looked for elsewhere.
+        let text = match value {
+            Strict::Str(text) => Some(text.as_str()),
+            _ => None,
         };
         let copied = handed
             .iter()
             .filter(|each| rank(each.origin) < rank(Origin::Loop))
-            .filter(|each| holds_of(text, &each.value))
+            .filter(|each| {
+                each.said.as_deref().is_some_and(stands_in)
+                    || text.is_some_and(|text| holds_of(text, &each.value))
+            })
             .map(|each| each.origin);
         // A text that holds the line, and more, holds what the dialer sent.
-        let holds_line = (!line.is_empty() && copies(text, line)).then_some(mark);
+        let holds_line = text
+            .is_some_and(|text| !line.is_empty() && copies(text, line))
+            .then_some(mark);
         copied
             .chain(holds_line)
             .chain([Origin::Loop])
