@@ -7012,7 +7012,9 @@ esac
         build = next(c for c in self.calls() if c[:2] == ["cargo", "build"])
         self.assertIn("--locked", build)
         self.assertIn("--workspace", build)
-        self.assertNotIn("--exclude", build)
+        # Only the connectors' two packages stay out of the agent's build.
+        self.assertEqual([build[i + 1] for i, word in enumerate(build) if word == "--exclude"],
+                         ["weaver-link", "weaver-connectors"])
         self.assertIn("weaver-spu/cuda", build[-1])
         # The eight members, the runner among them, the shell's busybox and
         # applet list (#29), the loop runner's two files, the grant and its
@@ -23195,6 +23197,33 @@ exit "${CARGO_EXIT:-0}"
         self.assertEqual(settings("update-stack.sh"), settings("bootstrap-stack.sh"))
         self.assertIn(("CMAKE_CUDA_ARCHITECTURES", '"86-real;89-real;120a-real;121a-real"'),
                       settings("update-stack.sh"))
+
+    def test_every_build_of_the_agent_leaves_the_connectors_out(self):
+        """**The agent's programs are never built or tested in one command
+        with the connectors** (`weaver-connectors-Spec` section 3), whose
+        features cargo would join to theirs: each `--workspace` command of a
+        deploy script, of the runbook and of CI names both packages. No
+        script builds the two, so no carry set can hold them, and CI tests
+        them in a step of their own. Perturbation: drop an `--exclude` from
+        any one command."""
+        root = DEPLOY.parent
+        places = {}
+        for path in (*sorted(DEPLOY.glob("*.sh")), DEPLOY / "REDEPLOY.md", root / ".github" / "workflows" / "ci.yml"):
+            text = "\n".join(l for l in path.read_text().splitlines() if not l.lstrip().startswith("#"))
+            for said in re.findall(r"\bcargo (?:build|test|run|rustc)\b(?:[^\n`|;&]|(?<=\\)\n|\n(?=   \S))*", text):
+                if "--workspace" in said or "--all " in said:
+                    places.setdefault(path.name, []).append(said)
+                    for package in ("weaver-link", "weaver-connectors"):
+                        self.assertIn(f"--exclude {package}", " ".join(said.replace("\\", " ").split()), path.name)
+                elif path.name != "ci.yml":
+                    self.assertNotIn("weaver-link", said, path.name)
+                    self.assertNotIn("weaver-connectors", said, path.name)
+        self.assertEqual({name: len(found) for name, found in places.items()},
+                         {"bootstrap-stack.sh": 1, "update-stack.sh": 1, "REDEPLOY.md": 1, "ci.yml": 2})
+        self.assertIn("cargo test -p weaver-link -p weaver-connectors --locked",
+                      (root / ".github" / "workflows" / "ci.yml").read_text())
+        members = re.search(r'^MEMBERS="([^"]*)"', (DEPLOY / "bootstrap-stack.sh").read_text(), re.M).group(1).split()
+        self.assertFalse({"gate-con", "admin-con"} & set(members))
 
     def test_a_run_of_no_tests_refuses(self):
         for script in ("update-stack.sh", "bootstrap-stack.sh"):

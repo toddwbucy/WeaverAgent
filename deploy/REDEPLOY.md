@@ -439,8 +439,10 @@ What it does, so the log can say which step a failure was at:
    block through its `test result:` line and the first `error` and `panicked at` lines
    outside them (the log's last 20 where none stands), and naming the log, which is
    kept (#128). `update-stack.sh`'s test step does the same.
-4. `cargo build --release --locked --workspace --features
-   weaver-spu/cuda,weaver-state/sqlite`. The engine is named, though it is the default,
+4. `cargo build --release --locked --workspace --exclude weaver-link --exclude
+   weaver-connectors --features weaver-spu/cuda,weaver-state/sqlite`. The connectors'
+   two packages are left out, since a build together with them compiles the agent's
+   programs with other features. The engine is named, though it is the default,
    or the member refuses an agent electing it at load (measured 2026-09-11). The CUDA
    host compiler is `NVCC_CCBIN`, judged in step 1. A build that fails refuses with the
    first lines cargo names as the cause and the log's last 60, naming the log, and never

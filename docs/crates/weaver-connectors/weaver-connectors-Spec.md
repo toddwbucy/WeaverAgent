@@ -49,6 +49,9 @@ stay as they came:
 - **No package of the agent takes a library that the connectors brought.** What both use
   is a written list, and it is those that the agent used already. `weaver-spu` is read
   with both of its engines.
+- **The agent's programs are never built in one command with the two packages**, by a
+  script, the runbook or CI: cargo would join the features that both ask for, and the
+  programs would come out with other bytes (measured on 2026-12-29).
 
 **Every time bound of tokio's in the two packages stands on a list with its reason**, in
 `crates/weaver-admin/tests/connectors_time_bounds.rs`. A new one, or one that goes or
