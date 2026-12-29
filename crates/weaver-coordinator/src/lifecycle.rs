@@ -421,6 +421,31 @@ fn close_of(close: &str, exchange: &ExchangeId) -> (String, Option<String>) {
     (serde_json::Value::Object(members).to_string(), turn)
 }
 
+/// **Service ends with a closed turn unanswered**, so its reply has its end
+/// here (`weaver-coordinator-Spec` section 6.2, REPLY-ENDED). A line that
+/// opened no turn has no reply, and a turn that is not closed has none yet. A
+/// record that has failed takes nothing more, and service ends either way.
+fn reply_never_sent(run: &mut Run, exchange: &ExchangeId, turns_before: u64) {
+    if run.turn_ordinal == turns_before || run.turn_in_flight.is_some() {
+        return;
+    }
+    let Some(exchange) = crate::authorship::crossing(exchange) else {
+        return;
+    };
+    let _ = run.author.author(
+        &mut run.recorder,
+        Kind::ReplyEnded,
+        Subsystem::Harness,
+        None,
+        Some(Payload::ReplyEnded(weaver_trace::ReplyEnded {
+            exchange,
+            turn: weaver_trace::TurnRef(format!("t-{}", run.turn_ordinal)),
+            end: weaver_trace::ReplyEnd::Failed,
+            report: None,
+        })),
+    );
+}
+
 /// **A reset's reason as the record writes it: the wire's own spelling**
 /// (#99 area 3, C5), `no-clean-unload` or `forced-unload`, taken from the
 /// enum's serde so the record and the enter cannot drift apart. A unit
@@ -1821,6 +1846,7 @@ impl Harness {
                     // `Left` claiming a clean close (the security review of
                     // 1b50cae).
                     Err(crate::engine::TurnError::ChannelLost) if !organ_hung_up(run) => {
+                        reply_never_sent(run, &exchange, turns_before);
                         return Err(ChannelFault::Closed);
                     }
                     // **An organ that died mid-turn is met by the table**
@@ -1837,7 +1863,13 @@ impl Harness {
                         // run's count says whether the line opened one.
                         let opened = (run.turn_ordinal != turns_before)
                             .then(|| TurnKey(format!("t-{}", run.turn_ordinal)));
-                        let turn = close_turn_on_death(run, death_context(run))?.or(opened);
+                        let turn = match close_turn_on_death(run, death_context(run)) {
+                            Ok(turn) => turn.or(opened),
+                            Err(fault) => {
+                                reply_never_sent(run, &exchange, turns_before);
+                                return Err(fault);
+                            }
+                        };
                         if let Some(held) = run.leave.as_mut() {
                             held.progress.leave =
                                 crate::lifecycle_table::leave_on_arrival(held.progress.leave, true);

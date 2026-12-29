@@ -561,6 +561,11 @@ from: weaver-coordinator
 to: harness-fork-to-exec-bounded-calls
 ```
 
+**Specified, not yet built:** on the operator's approval of 2026-12-29, each of the
+worker's starts, the SPU, the classify arm, the gate and the loop's launcher, names the
+SELinux domain its child is to run in, the child writing it before its exec, a step the
+six calls above do not count (`weaver-admin-Spec` section 12).
+
 **The organs die with the worker, so an orphaned SPU never holds the device**, on the
 operator's ruling of 2026-10-03 on #50 that the agent leaves systemd, whose cgroup ended
 every process of the unit when the unit stopped. The worker owns its organs now: the
@@ -4380,8 +4385,9 @@ finer.
 
 **A reply that cannot be handed to the gate** leaves `reply.ended` with `failed`: the
 send failed, or the gate died in the turn and none stands to send to. Where the send
-finds the gate dead, the event is written before that death is met. A close that names
-no turn is no reply and leaves none.
+finds the gate dead, the event is written before that death is met. Where a loss inside
+the turn ends service, the turn's close stands and its reply is never sent, so the event
+is written before service ends. A close that names no turn is no reply and leaves none.
 
 ```graph
 node: harness-parse-refuses-not-faults

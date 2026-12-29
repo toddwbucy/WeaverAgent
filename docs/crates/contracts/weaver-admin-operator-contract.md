@@ -244,6 +244,11 @@ back before it answers, within the rollback's bound `weaver-admin-Spec` section 
 invocation finishes even when its caller disappears**, its outcome recorded in the
 agent's `admin.log`, so a caller that gives up reads the outcome from the next `show`.
 
+**Specified, not yet built:** `show` also says how far behind the drive is in writing
+state's changes, on the operator's approval of 2026-12-29 (`weaver-state-Spec` section
+3.1). The answer's member and its form are written in the act that builds it, with the
+version of the service that carries it.
+
 **`validate`'s answer carries the words that tell the model its tools**, on the
 operator's ruling of 2026-12-25 that the seated system prompt carries them and admin
 prints them. An agent whose declaration elects a tool answers:
