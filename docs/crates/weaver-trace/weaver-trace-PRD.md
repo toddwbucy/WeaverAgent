@@ -334,8 +334,9 @@ its closure.
 | `state.filtered` | what the operator's rules landed in state and what they refused, after each turn and once in a leave, where a rule is laid |
 | `state.change` | one row of a declared table a loop changed: the new values with their origin, and the whole old row |
 | `state.remove` | one row of a declared table a loop removed: its key, and the whole old row |
+| `reply.ended` | what became of a reply that went to the gate: `delivered`, on the world's own report, or `failed`, where the send failed |
 
-Thirty-eight kinds. Adding one is an edit to this charter and to every contract whose
+Thirty-nine kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position
@@ -387,9 +388,17 @@ that it is on the record. **`state.filtered` is the thirty-sixth**, on the opera
 approval of 2026-12-17 that state fills itself from the trace by rules the operator lays
 (`state-management-spec-16`). **`state.change` and `state.remove` are the thirty-seventh
 and thirty-eighth**, on the operator's approval of 2026-12-28 that a running agent
-changes and removes rows of its own tables, each recorded first with the old value. Each
-was named in `weaver-trace-Spec` section 3 with its emitter before this table caught up
-with it, the gap this edit closes. `weaver-trace-Spec` section 3 argues each shape.
+changes and removes rows of its own tables, each recorded first with the old value.
+**`reply.ended` is the thirty-ninth**, on the operator's approval of 2026-12-29 of the
+gate table: the close of a turn says that a reply went out, and nothing said that it
+arrived. Each was named in `weaver-trace-Spec` section 3 with its emitter before this
+table caught up with it, the gap this edit closes. `weaver-trace-Spec` section 3 argues
+each shape.
+
+**What crosses the gate is named on the record by its exchange ID**, on the same
+approval. The ID stands on the lines that a crossing already makes and on `reply.ended`,
+so a request and its reply, or a call and its return, are told together by one ID and
+never by their order. `weaver-trace-Spec` section 3 names the lines.
 
 **Every judgment the loop makes is a fact on the record**, on the operator's ruling of
 2026-10-02 on issue #1, and the kinds above are its precedents. The loop is state

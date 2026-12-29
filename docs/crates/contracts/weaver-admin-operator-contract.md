@@ -244,6 +244,11 @@ back before it answers, within the rollback's bound `weaver-admin-Spec` section 
 invocation finishes even when its caller disappears**, its outcome recorded in the
 agent's `admin.log`, so a caller that gives up reads the outcome from the next `show`.
 
+**Specified, not yet built:** `show` also says how far behind the drive is in writing
+state's changes, on the operator's approval of 2026-12-29 (`weaver-state-Spec` section
+3.1). The answer's member and its form are written in the act that builds it, with the
+version of the service that carries it.
+
 **`validate`'s answer carries the words that tell the model its tools**, on the
 operator's ruling of 2026-12-25 that the seated system prompt carries them and admin
 prints them. An agent whose declaration elects a tool answers:
@@ -3148,16 +3153,19 @@ agent runs, and an install of any table but the nine and `queries`.
 
 **Version 9 adds a third control ask, `set_conversation`**, on the operator's rulings of
 2026-12-16 at 18:42 and 18:43 UTC: only the operator sets a channel's current
-conversation, from Weaver Web, one conversation at a time per channel, no loop names it
-and the dialer's line carries no key. A turn's conversation is its channel's current one
-when the turn starts. A channel is a route, named by its `position`
-(`state-management-spec-15` VB-ROUTE), so a source's turns share the channel's
-conversation until the operator changes it. It is version 9's for section 8.18's
-reason: version 9 was not yet built when it was ruled, and the code plan of 2026-12-16
-builds this ask in the same act. On a connection below version 9, `set_conversation` is
-`ask_unknown`. The ask goes through one fixed root line under sudo, with no
-caller-chosen argument, `weaver-admin set-conversation <agent>` (`weaver-admin-Spec`
-sections 2 and 4). An operator's rule grants it, and an observer's does not.
+conversation, from Weaver Web, one conversation at a time per channel, and no loop names
+it. **A request's line may name its own conversation, and that name wins for its turn**
+(`weaver-gate-world-contract` section 2), on the operator's approval of 2026-12-29. The
+rest of this section is about a line that names none. A turn's conversation is its
+channel's current one when the turn starts. A channel is a route, named by its
+`position` (`state-management-spec-15` VB-ROUTE), so a source's turns share the
+channel's conversation until the operator changes it. It is version 9's for section
+8.18's reason: version 9 was not yet built when it was ruled, and the code plan of
+2026-12-16 builds this ask in the same act. On a connection below version 9,
+`set_conversation` is `ask_unknown`. The ask goes through one fixed root line under
+sudo, with no caller-chosen argument, `weaver-admin set-conversation <agent>`
+(`weaver-admin-Spec` sections 2 and 4). An operator's rule grants it, and an observer's
+does not.
 
 **`set_conversation`**:
 
