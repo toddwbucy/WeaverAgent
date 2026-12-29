@@ -1320,19 +1320,26 @@ fn prepare_territory(
 /// **The privilege drop at the member's spawn**, run in the pre-exec while
 /// the fork still holds this crate's root: the supplementary set becomes the
 /// member's own group alone, then the gids, then the uids, each of the three
-/// values set so no saved id survives for the member to return to.
+/// values set so no saved id survives for the member to return to. **It sets
+/// `PR_SET_NO_NEW_PRIVS` first**, as the worker's start does, so nothing the
+/// member runs gains a privilege by an exec. Both starts of the member pass
+/// here, the load's and the seeding's.
 ///
 /// **The order is not interchangeable.** `setgroups` and `setresgid` both
 /// need the privilege `setresuid` gives away, so a drop that took the uid
 /// first would fail its group call with `EPERM`, and the member would not
 /// spawn. Issue #675 was that failure in the store probe.
 ///
-/// Async-signal-safe throughout, per the pre-exec contract: three syscalls
+/// Async-signal-safe throughout, per the pre-exec contract: four syscalls
 /// and no allocation. A failure returns the error, which fails the spawn, so
 /// a member this crate could not unprivilege does not run at all.
 ///
 /// conforms: admin-member-spawn-drops-to-its-account
 fn become_member(member: inventory::MemberAccount) -> std::io::Result<()> {
+    // SAFETY: a prctl on the calling thread, async-signal-safe.
+    if unsafe { nix::libc::prctl(nix::libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } == -1 {
+        return Err(std::io::Error::last_os_error());
+    }
     // The drop lives in `inventory::drop_to` since issue #675, so the order
     // described above is implemented once.
     inventory::drop_to(member.uid, &member_groups(member))
