@@ -9,7 +9,10 @@ set -uo pipefail
 WALK=$(dirname -- "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")")/walk/weaver-setup
 shown=("$1"/src/surfaces/templates/workbench*.html)
 named=$1/src/surfaces/setup/workbench.rs
-[ -f "${shown[0]}" ] && [ -f "$named" ] || { echo "no Workbench under $1" >&2; exit 2; }
+# A file that cannot be read is no answer: a name in it would count as missing.
+for f in "${shown[@]}" "$named"; do
+    [ -f "$f" ] && [ -r "$f" ] || { echo "no Workbench to read at $f" >&2; exit 2; }
+done
 # The names are the lines of the walk's one list that hold a plain text. PAGE_AGENT is the
 # older Pair page's, which the Workbench does not name.
 mapfile -t names < <(grep -E '^PAGE_[A-Z]+="[^$]*"$' "$WALK" | grep -v '^PAGE_AGENT=')

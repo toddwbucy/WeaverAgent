@@ -207,7 +207,7 @@ P=(
  "a damaged MANIFEST is said as lacking@@$F@@    badmanifest)
 @@    badmanifest_not)
 @@a MANIFEST with no links' marker is damaged"
- "setup_closed sends to a setup's pairing page@@$F@@            setup_closed) refuse \"Weaver Web did not take this pairing.\" \"The page \\\"\$PAGE_FIRST\\\" in Weaver Web says why. Then type \$START.\" ;;@@            setup_closed) refuse \"The setup in Weaver Web is past its pairing step.\" \"Open the pairing page of a setup in Weaver Web again, then type \$START.\" ;;@@setup_closed sends the operator to the page New agent"
+ "setup_closed sends to a setup's pairing page@@$F@@            setup_closed) refuse \"Weaver Web did not take this pairing.\" \"The page \\\"\$PAGE_FIRST\\\" in Weaver Web says why. Then type \$START.\" ;;@@            setup_closed) refuse \"The setup in Weaver Web is past its pairing step.\" \"Open the pairing page of a setup in Weaver Web again, then type \$START.\" ;;@@setup_closed sends the operator to the page Make an agent"
  "the last branch sends to a setup's pairing page@@$F@@            *) refuse \"Weaver Web refused the pairing.\" \"The page \\\"\$PAGE_FIRST\\\" in Weaver Web says why. Then type \$START.\" ;;@@            *) refuse \"Weaver Web refused the pairing.\" \"Check the setup's pairing page in Weaver Web, then type \$START.\" ;;@@a word the walk does not know, code_misses among them, takes the last branch"
  "a program that differs is listed by ldd@@walk/read-lines.py@@                say(\"differs\", name)
                 continue@@                say(\"differs\", name)@@ldd ran on a program that differs"
