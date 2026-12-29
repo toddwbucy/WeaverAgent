@@ -815,7 +815,8 @@ records the same way, queued and handed at the next enter (section 3).
 
 **Specified, not yet built:** after a crash the state member lands its changes file
 over the save point that this lineage names (`weaver-state-Spec` section 3.1). The
-reset is still named, and the `load` event says how many changes were landed.
+reset is still named, and the `load` event says which run's
+changes were landed and how many.
 
 **Admin guarantees** that the trace sink handle it passes is a connection to the
 weaver-admin service's intake, opened for this run and admitted by the service
