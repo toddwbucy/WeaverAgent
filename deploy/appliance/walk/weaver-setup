@@ -44,8 +44,8 @@
 #      2026-12-01, on the operator's of 2026-11-29 that the model moves at Confirm)
 #   the agent: once Confirm stands, the agent made from the confirmed choices by
 #      create-agent.sh with no state schema, and weaver-admin's validate asked and shown
-#      (the operator's ruling of 2026-12-22). The link is left as it is, so the model's
-#      move goes on (the operator's ruling of 2026-12-25)
+#      (the operator's ruling of 2026-12-22). The link is left as it is (the operator's
+#      ruling of 2026-12-25)
 # W0, the prompt at login, is setup-prompt.sh.
 #
 # Exit status: 0 done, or stopped as ruled. 1 a refusal. 2 the settings are not complete,
@@ -105,19 +105,23 @@ SURVEY_FILE=$R/etc/weaver/survey.json
 # a sha256 for each regular file under /usr, /etc, /opt and /boot.
 STAMP=$R/etc/weaver-appliance/stamp
 MANIFEST=$R/etc/weaver-appliance/MANIFEST
-# Weaver Web's page names, from its first page as built at its survey reader's head
-# (4c76a066, in its main by 3dbd79e4), as that head names them on 2026-11-26. Not yet measured
-# against a running page. One edit here sets every sentence that names them.
-PAGE_FIRST="New agent"
-PAGE_WAITING="Appliances awaiting final initialization"
-PAGE_FINGERPRINT="Weaver Web's fingerprint"
+# The names Weaver Web's Workbench shows, as its main has them at f8fe7f9a. They stand here
+# and nowhere else in this file: tests/test-walk.sh holds that, and tests/page-names.sh
+# compares each with a checkout of WeaverWeb, before an image is made.
+PAGE_FIRST="Make an agent"
+PAGE_STEP="Pair"
+PAGE_LEFT="At the appliance"
+PAGE_WAITING="Appliances waiting"
 PAGE_NAME="Name the agent"
-PAGE_CODE="Code from the SSH session"
-PAGE_ACTION="Finalize the pairing"
-PAGE_PORT="The page \"New agent\" shows it beside the address, in its pane \"At the appliance\""
+PAGE_CODE="Code on the console"
+PAGE_ACTION="Pair"
+PAGE_MODEL="Use this model"
+PAGE_PLACE="Use this placement"
+PAGE_BUILD="Build it"
+# Where the port is shown, and the agent's own Pair page, which is the older one: Weaver
+# Web keeps it, and the Workbench has no page for a machine that is paired already.
+PAGE_PORT="The page \"$PAGE_FIRST\" shows it beside the address, under \"$PAGE_LEFT\""
 PAGE_AGENT="The agent's Pair page"
-# The button's name at WeaverWeb 63354bf5 (its weaver-web-Spec section 7.2).
-PAGE_GRANTS="Read the grants again"
 # The programs the walk calls, found on the PATH at the start. nvidia-smi and mokutil
 # are left to W3, which has its own sentences for them: without nvidia-smi the driver does
 # not answer, and mokutil only chooses between two sentences for a driver that is not
@@ -1751,7 +1755,7 @@ route_ok() {
         fi
     done
 }
-# ask_where: where Weaver Web is, in one entry as its page New agent shows it: an address, or
+# ask_where: where Weaver Web is, in one entry as its first page shows it: an address, or
 # an address and its port, an IPv6 address in brackets. The port is asked only if absent.
 # ask_where again: asked once more, after Weaver Web did not answer, without the heading.
 # The question's lines stay within 80 columns, the narrowest console a VM shows.
@@ -1845,10 +1849,10 @@ show_code() {
     # The operator compares Weaver Web's fingerprint with the page's before entering the
     # code (the operator's ruling of 2026-11-25, 72 w), and the log keeps it too.
     printf "Weaver Web's fingerprint, as the call saw it: %s\n" "$fp" >>"$LOGS/pair.log"
-    # The screen follows the page from its top: the fingerprint's pane stands above the
-    # list, and its box is ticked before the form is taken.
-    blank; say "In Weaver Web, open the page \"$PAGE_FIRST\"."
-    say "Compare the pane \"$PAGE_FINGERPRINT\" with this, four rows of four groups, and tick its box:"
+    # The page shows the fingerprint without a title, below the list and the two fields.
+    # The screen has it first all the same.
+    blank; say "In Weaver Web, open the page \"$PAGE_FIRST\", at its first step, \"$PAGE_STEP\"."
+    say "Compare the fingerprint there with this, four rows of four groups, and tick its box:"
     blank; grouped "$fp"
     blank; say "Then, under \"$PAGE_WAITING\", pick this machine, $BOX."
     say "Type the agent's name in \"$PAGE_NAME\", and this code in \"$PAGE_CODE\":"
@@ -1856,7 +1860,7 @@ show_code() {
     blank; say "Then press \"$PAGE_ACTION\"."
     blank
     if [ "$min" = 1 ]; then say "The code is good for 1 more minute."; else say "The code is good for $min more minutes."; fi
-    say "This screen goes on by itself once the pairing is finalized."
+    say "This screen goes on by itself once this machine is paired."
 }
 # pair_once: one dial. OUTCOME holds its checked outcome line.
 pair_once() {
@@ -2193,7 +2197,7 @@ do_after_pairing() {
 # agent_named AGENT: the paired name is one create-agent.sh takes. The pairing admits names
 # it does not take (its rule for the name: a unix user, a group and a folder, and none of
 # the reserved words). Such a name is refused before the model step tells the operator to
-# press Confirm, so no model moves onto a machine that has to be made again. The agent's
+# press the button, so no model moves onto a machine that has to be made again. The agent's
 # step follows the model step in every run, so no such name reaches Weaver Web's ask or
 # create-agent.sh's command line.
 agent_named() {
@@ -2204,6 +2208,8 @@ agent_named() {
     fi
 }
 # ---------------------------------------------------------------- the model, at Confirm
+# "Confirm" in this file is the first part of what the button PAGE_BUILD names does: Weaver
+# Web's source calls it so, and no page of the Workbench shows the word.
 # model_step: the model moves onto the models disk at Weaver Web's Confirm (the operator's
 # ruling of 2026-11-29): Confirm alone starts admin-con's transfer into models_dir over the
 # live management link (WeaverWeb main 3dbd79e4, admin_con.rs), and Weaver Web shows its
@@ -2221,13 +2227,13 @@ agent_named() {
 # hand").
 model_step() {
     local models
-    # Before the operator is told to press Confirm, which starts the model's move.
+    # Before the operator is told to press the button that starts the model's move.
     agent_named "$(rec_get "$STATE/paired" agent)"
     models=$(rec_get "$STATE/directories" models)
     heading "The model"
-    say "In Weaver Web, pick the agent's model and press Confirm."
+    say "In Weaver Web, pick the agent's model and press \"$PAGE_MODEL\". Pick its cards and press \"$PAGE_PLACE\". Then press \"$PAGE_BUILD\"."
     say "The model then moves onto the models disk at $models over the management link. Weaver Web shows its progress, and says when it is done."
-    say "If Weaver Web says the move failed or ended, press Confirm there again, and it resumes."
+    say "If Weaver Web says the move failed or ended, press \"$PAGE_BUILD\" there again, and it resumes."
 }
 
 # ---------------------------------------------------------------- the agent, at Confirm
@@ -2243,7 +2249,7 @@ model_step() {
 #                agent is told by its config root alone
 #   the service  the weaver-admin service looked at, as after the pairing, since
 #                create-agent.sh starts it again and the link asks it
-#   the link     left as it is, and the operator told so (link_left, below)
+#   the link     left as it is, and the operator told what comes next (link_left, below)
 #   validate     weaver-admin's verb, asked as root, its answer read as nobody and shown
 # It loads nothing and installs nothing. The setup describe exchange is WeaverWeb's
 # (read-lines.py), which admits a describe beside the live link (its weaver-web-Spec
@@ -2282,7 +2288,7 @@ wait_confirm() {
         case ${CONFIRMED[0]:-fault} in
         confirmed | unusable) return 0 ;;
         none)
-            [ "$said" = none ] || say "Weaver Web has no Confirm for this agent yet. Setup asks again every $CONFIRM_EVERY seconds, or at once when you press Enter."
+            [ "$said" = none ] || say "The agent's model is not in place yet. Setup asks again every $CONFIRM_EVERY seconds, or at once when you press Enter."
             said=none ;;
         unreachable)
             [ "$said" = unreachable ] || say "Weaver Web did not answer. Setup asks again every $CONFIRM_EVERY seconds, or at once when you press Enter."
@@ -2302,7 +2308,7 @@ wait_confirm() {
         esac
         IFS= read -r -t "$CONFIRM_EVERY" key; rc=$?
         if [ "$rc" -ne 0 ] && [ "$rc" -le 128 ]; then
-            blank; say "Setup stopped waiting for Confirm."; say "Type $START to wait again."; exit 1
+            blank; say "Setup stopped waiting for the agent's model."; say "Type $START to wait again."; exit 1
         fi
     done
 }
@@ -2462,27 +2468,25 @@ show_validate() {
     *) refuse "Setup cannot read what weaver-admin answered when asked to validate the agent $agent." "Its reason is in /var/lib/weaver-setup/validate.log. Type $START to ask again." ;;
     esac
 }
-# link_left: what the operator is told of the management link, which this step never
-# starts again (the operator's ruling of 2026-12-25): a stop of the link ends the model's
-# move that Confirm started. admin-con reads the agent's grants at its hello alone, and it
-# said hello before the agent stood, so Weaver Web holds none for the agent until the
-# next. Weaver Web has admin-con say hello again at the operator's press, and by itself
-# while it holds none, and does neither while a transfer runs (WeaverWeb's
-# weaver-web-Spec section 7.2 at 63354bf5). admin-con's account gains no group from
-# create-agent.sh, so its process lacks nothing that a start would give it. A link that
-# does not run by now moves no model. It is said, and not started: a walk started again
-# starts it (link_again).
+# link_left: what the operator is told once the agent stands. This step never starts the
+# management link again (the operator's ruling of 2026-12-25). admin-con reads the agent's
+# grants at its hello alone, and it said hello before the agent stood, so Weaver Web holds
+# none until the next. Weaver Web asks for that hello by itself while it holds none, every
+# 30 seconds while a build waits for the agent (its weaver-web-Spec section 7.2 at
+# f8fe7f9a), and no model moves by now, since Weaver Web hands out the confirmed choices
+# only once the model stands. admin-con's account gains no group from create-agent.sh, so
+# its process lacks nothing that a start would give it. A link that does not run by now is
+# said, and not started: a walk started again starts it (link_again).
 link_left() {
     local unit
     unit=$(link_unit "$1") || refuse "Setup cannot name the management link's service for the agent $1." "Type $START to try again."
     if ! timeout 10 systemctl is-active --quiet -- "$unit"; then
-        say "The management link's service, $unit, is not running now, so no model moves and Weaver Web cannot reach the agent."
+        say "The management link's service, $unit, is not running now, so Weaver Web cannot reach the agent."
         say "Type $START again once this run has ended, and setup starts it."
         return 0
     fi
-    say "Setup leaves the management link as it is, so the model's move that Confirm started goes on."
-    say "The agent's grants show in Weaver Web at the link's next hello, or when you press \"$PAGE_GRANTS\" there."
-    say "Weaver Web refuses that press while the model moves, so press it once the move is done."
+    say "Weaver Web finds the agent by itself, in about a minute, and then checks its model."
+    say "If its page says that a part failed, press the button there again."
 }
 # make_agent AGENT: the step, from wherever an earlier run stopped
 make_agent() {
@@ -2503,7 +2507,7 @@ make_agent() {
     if [ -n "$outcome" ]; then
         say "Setup made the agent $agent before, and stopped before its last step. Setup goes on from there."
     else
-        say "Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed."
+        say "Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web."
         wait_confirm "$agent"
         confirmed=${CONFIRMED[1]}
         [ "${CONFIRMED[0]}" = confirmed ] || unusable "${CONFIRMED[2]:-}"

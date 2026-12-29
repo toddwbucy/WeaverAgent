@@ -102,28 +102,28 @@ Type its address on the management network, with no prefix such as /24,
 or its address and port as Weaver Web shows them, such as 192.0.2.5:7443.
 Weaver Web's address: weaver-web.example:7443
 
-Weaver Web lists this machine under "Appliances awaiting final initialization" by the name typed here. Every appliance starts with the same one, so give this machine its own.
+Weaver Web lists this machine under "Appliances waiting" by the name typed here. Every appliance starts with the same one, so give this machine its own.
 Type this machine's name (letters, digits, dot, underscore and dash): appliance-one
 
 Setup calls Weaver Web at weaver-web.example, port 7443, from 192.0.2.10.
 
-In Weaver Web, open the page "New agent".
-Compare the pane "Weaver Web's fingerprint" with this, four rows of four groups, and tick its box:
+In Weaver Web, open the page "Make an agent", at its first step, "Pair".
+Compare the fingerprint there with this, four rows of four groups, and tick its box:
 
       8f3a 5c01 e722 b4d9
       06a1 c3d5 f7e9 b2c4
       1d3f 5b7a 9c0e 2f46
       a8b6 c4d2 e0f1 937b
 
-Then, under "Appliances awaiting final initialization", pick this machine, appliance-one.
-Type the agent's name in "Name the agent", and this code in "Code from the SSH session":
+Then, under "Appliances waiting", pick this machine, appliance-one.
+Type the agent's name in "Name the agent", and this code in "Code on the console":
 
       HWX5R 0F74A
 
-Then press "Finalize the pairing".
+Then press "Pair".
 
 The code is good for 10 more minutes.
-This screen goes on by itself once the pairing is finalized.
+This screen goes on by itself once this machine is paired.
 
 The code expired before it was entered.
 Press Enter for a new code, or type stop: stop
