@@ -42,10 +42,10 @@ to: state-custody-without-policy
 ```
 
 **The manifest declares two internal crates in `[dependencies]`, `weaver-types`
-and `weaver-traits`.** No unit here consumes `weaver-types`, this crate's tests
-included, and charter section 5 keeps that consumer cell open. That floor link is
-declared at charter section 1 and kept on the operator's ruling of 2026-09-14, a
-link held for work not yet done being an election rather than a leftover.
+and `weaver-traits`.** `weaver-types` has its consumers: `src/main.rs` parses the laid
+schema through `weaver_types::parse_schema`, and `src/engine/sqlite.rs` stands the
+declared tables from its schema types. That floor link is declared at charter section 1,
+and the operator's ruling of 2026-09-14 kept it while it had no consumer.
 `weaver-traits` has its consumer: `src/typed.rs` decodes a message kind's `role`
 and `content` through `weaver_traits::Role` and `weaver_traits::ContentBlock`, the
 types the harness renders them from, per section 3's typed landing, and charter
@@ -97,10 +97,12 @@ operator's ruling of 2026-10-08 on #99, a restore being a reload of state made o
 load, and the live restore belongs to A5 with the decode seam's `Reopen`. **The room is
 opened once by its path and held as a directory descriptor for the member's life**: every
 save point is written relative to it and never by a path, and the `grants` ask reads its
-boundary through it. **The vector carries no flag**: it is the territory
+boundary through it. **Admin's vector carries no flag**: it is the territory
 and, under a diagnostic binding, the preload name, per `weaver-admin-Spec` section 6.
 The engine flag and the service engine's three flags left it with that engine, and the
-member refuses any flag by name.
+member's parse of that vector refuses any flag. The member also reads a first argument
+`--mode=serving|seed|diagnostic` (`src/member/entry.rs`), which admin's live launch
+does not pass.
 
 The first door's end arrives with the process, per the operator's ruling of 2026-08-26:
 admin creates the pair at the spawn and this member inherits its end, so the peer is
@@ -1628,9 +1630,9 @@ reads is a data-shaped empty joint.
 
 ## 5. What is enforced, and by which instrument
 
-**This crate's tests stand in in-file `#[cfg(test)]` suites beside the units they
-watch, and one integration target, `tests/run_lock.rs`, starts the member binary as
-admin does**, so Document Format
+**This crate's tests stand in `#[cfg(test)]` suites under `src/` beside the units
+they watch, and in the integration targets under `tests/`, `run_lock.rs` among them,
+which starts the member binary as admin does**, so Document Format
 section 5's review rule reaches this crate at the item where an instrument sits
 rather than at a directory, which is the scope that rule states. **No claim here
 is cited at a test.** Every `conforms:` line in the crate sits at a `//!` file

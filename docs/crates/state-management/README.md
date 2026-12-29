@@ -10,8 +10,10 @@ that govern the Specs. The owning amendments below are normative parts of the sa
 and name each crate Spec, charter and contract they amend. An Implements: line may name
 sections here as it names a crate Spec's sections.
 
-The set specifies primitive mechanics and contracts. The loop owns orchestration and
-remains in crates/weaver-harness/src/bin/worker/dev_loop/ until pre-release. The crate
+The set specifies primitive mechanics and contracts. The loop owns orchestration. **Where
+a document here compiles the loop into the worker, or places it in the worker's dev_loop
+folder, it is out of date**: that folder is gone, and a loop is a Python file under
+`weaver-harness-loop-contract`. The crate
 name remains weaver-state. The operator deferred its rename to pre-release on
 2026-10-19.
 

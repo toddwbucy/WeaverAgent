@@ -1,12 +1,13 @@
 # weaver-runner - Spec
 
-**Status:** DRAFT, for review. It authorizes no code until it merges.
+**Status:** MERGED. In `main` and the source of truth.
 
 **Date filed:** 2026-12-19
 **Document ID:** `weaver-runner-Spec`
 **Parent:** `weaver-runner-PRD`
 **Seam:** `weaver-gate-runner-contract`
 **Editorial:** Per the Working Rules.
+**Landing PR:** #858
 
 ---
 

@@ -7,12 +7,13 @@
 //! conforms: harness-elision-authors-from-the-ask
 //!
 //! Loop 1's seat and the decode surface it composes, per `weaver-harness-Spec`
-//! sections 6 and 6.1. The loop itself is the builder's, written at the worker
-//! composition root and compiled into the worker binary. What this crate holds
-//! is the seat and the granted surface the loop composes against.
+//! sections 6 and 6.1. The loop itself is the builder's: the wire file laid in
+//! the agent's loop folder, run behind the loop relay. No loop is compiled into
+//! the worker. What this crate holds is the seat and the granted surface the
+//! loop composes against.
 //!
 //! **The extension seam is crossed at loaded-and-idle itself**: loop 0 hands a
-//! standing interior to whatever loop 1 the binary carries, and takes it back
+//! standing interior to whatever loop 1 the run stands, and takes it back
 //! at the stop and at the leave, the bracket discipline being loop 0's for
 //! every loop alike. The interior is handed as a borrow, so a loop holds the
 //! surface for exactly as long as loop 0 lends it and cannot outlive the run.

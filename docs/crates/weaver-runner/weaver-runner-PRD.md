@@ -1,12 +1,13 @@
 # weaver-runner - PRD (crate charter)
 
-**Status:** DRAFT, for review. It authorizes no code until it merges.
+**Status:** MERGED. In `main` and the source of truth.
 
 **Date filed:** 2026-12-19
 **Document ID:** `weaver-runner-PRD`
 **Parent:** `weaver-agent-PRD`
 **Seam:** `weaver-gate-runner-contract`
 **Editorial:** Per the Working Rules.
+**Landing PR:** #858
 
 ---
 

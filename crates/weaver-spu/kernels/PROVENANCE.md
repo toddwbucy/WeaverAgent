@@ -30,6 +30,10 @@ the hashes below are the check, not the assurance.
 | `tests/fixtures/gptoss/yarn_rope_l0.txt` | same path | `12d4a7d0a1b34daf` |
 | `tests/fixtures/gptoss/mxfp4_gate_up_l0e0.txt` | same path | `b40322380629c8fd` |
 
+**`build.rs` has changed since the carry**, in one comment line, by commit `ee0eb4c5` of
+2026-12-25. Its sha256 in this tree begins `3205905aa4df1e1d`, and the row above is what
+crossed. The other rows hold in this tree.
+
 Verify with `sha256sum` against either tree while the quarry stands. Phase two's
 closing checklist removes the quarry, which is why the values are recorded here
 rather than left to be recomputed from a tree that will not exist.

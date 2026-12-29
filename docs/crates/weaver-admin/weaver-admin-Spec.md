@@ -142,8 +142,8 @@ and `write` on cgroup files), and the gate lines' (`killpg` for the bound's kill
 the command's group, `prctl`'s no-new-privileges and `geteuid` in the account's pre-exec,
 through `nix`'s `signal` and `process` features), and the sealed memfds of the enter, a
 state-form install's entries and the laid schema
-(`memfd_create` and `fcntl`'s `F_ADD_SEALS`, through `nix`'s `memfd` and `fs`
-features, section 4). **The raw `libc` calls this crate makes
+(`memfd_create` and `fcntl`'s `F_ADD_SEALS`, through `nix`'s `fs` feature,
+section 4). **The raw `libc` calls this crate makes
 are listed here, all of them**, each made through `nix`'s re-exported `libc`, adding no
 dependency, and each descriptor a raw call opens wrapped at once as an owned one:
 - **Not wrapped by `nix` 0.31**: `fgetxattr`, for the delegate mark section 6.1 reads
@@ -2431,9 +2431,9 @@ that land together in the one run (step 2, below). Admin-con reaches it through 
 `install_state` (section 8.16), on the same root line, through its `seed_state`
 (section 8.14) on the alias's, and, for an install too large for one frame, through its
 `install_series` (section 8.20), a series of frames on the same root line (section
-4.1). **An install replaces all of state**: its `Seeding` run restores no save point,
-so the next load holds the install's prompt and entries alone, and whatever a loop wrote
-since the last install is gone from the next load, though it stays in the trace, and a
+4.1), which is written ahead of its code. **An install replaces all of state**: its
+`Seeding` run restores no save point, so the next load holds the install's prompt and
+entries alone, and whatever a loop wrote since the last install is gone from the next load, though it stays in the trace, and a
 rebuild from the trace honours the install in the event and field rows it rebuilds,
 following the lineage the record names, where the install's `load` names none, and
 rebuilds no declared table's rows in this act (`weaver-state-Spec` section 3). An entry

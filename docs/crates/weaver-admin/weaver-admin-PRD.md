@@ -330,8 +330,9 @@ per apex section 6. The line is worth stating in its live form rather than its
 abstract one, because the operator-facing surface of section 8 is where it will be
 tested: reporting the agent's state and driving a verb are in bounds,
 and carrying a work prompt to a loaded agent is out however convenient a menu makes it.
-The system prompt is not such a prompt: it enters state through the `seed` verb while
-the agent is unloaded, on the operator's ruling of 2026-12-02, per `weaver-admin-Spec`.
+The system prompt is not such a prompt: it enters state through the `install-state`
+verb while the agent is unloaded, on the operator's ruling of 2026-12-02, per
+`weaver-admin-Spec`.
 
 **Activity control's mechanics.** The abort of a turn belongs to the harness and
 returns the agent to loaded and idle. What this crate holds is the conveyance: the
@@ -416,8 +417,9 @@ draws nothing from it.
 
 ## 4. The lifecycle
 
-Three verbs, and two acts that are not verbs. The invariant that orders them is stated
-first because every subsection depends on it.
+Three verbs make the lifecycle, beside two acts that are not verbs. The crate's other
+verbs are `weaver-admin-Spec` section 2's. The invariant that orders the lifecycle is
+stated first because every subsection depends on it.
 
 **No verb of this crate writes the boundary.** Admitting and removing a principal are
 operator acts on the operating system, performed before an agent exists and after it

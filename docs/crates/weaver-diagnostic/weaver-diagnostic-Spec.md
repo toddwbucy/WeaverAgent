@@ -43,7 +43,7 @@ carries the other half and says it declares those five nowhere.
 
 **Layout.** One module per obligation, re-exported at the root.
 
-    src/lib.rs        re-exports, and nothing else
+    src/lib.rs        module roots, re-exports and the compile-fail set
     src/event.rs      the envelope, the kind set, the payload shapes, section 3
     src/recorder.rs   the receive, the submit, and the write, section 5
     src/failure.rs    the failure vocabulary, section 6
@@ -271,7 +271,7 @@ partial account being the point of authoring one. Routing either to `fault` woul
 collapse a refusal into a death, which is the collapse this section refuses twice
 elsewhere.
 
-**The nine serving kinds this set does not carry are absent by construction rather than
+**Serving kinds this set does not carry are absent by construction rather than
 by omission.** A replay runs no Gate, calls no tool, and asks no classifier, so
 `tool.call.started`, `tool.call.completed`, and the classify pair have nothing to author
 them, and a variant standing for a case nothing produces is the reserved slot apex

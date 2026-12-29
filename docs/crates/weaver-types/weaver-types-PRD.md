@@ -408,7 +408,8 @@ load and no declaration names (`weaver-admin-Spec` section 5), and a declaration
 still names it refuses `ConfigInvalid` naming it (`weaver-types-Spec` section 2).
 `permission-mode` is retired by #29, the elected
 tool set and the shell's compiled command list being the permission. `tool-set` elects
-the registered tools, `sh` the one, judged at the parse (`weaver-types-Spec` section 2).
+the registered tools, `sh`, `run_python` and `write_file`, judged at the parse
+(`weaver-types-Spec` section 2).
 
 **`field-election` was added to this file on 2026-08-21 and drawn by
 neither contract until this act, which is the same defect one paragraph
@@ -572,8 +573,8 @@ and not that proof. The claim is stronger for the exchange rather than weaker, t
 that left having been the one whose predicate a compromised group grant could widen.
 **The count was two and is not closed at two**: the egress ruling of 2026-08-07 charters
 the gate's agent-opened seam as a third, and what credential a registered tool presents
-on it is the tool-seam contract's, so this subsection states the shared rule and leaves
-the enumeration open rather than naming a consumer whose contract does not exist.
+on it is the tool-seam contract's, `weaver-gate-runner-contract` section 1 for the
+runner, so this subsection states the shared rule and leaves the enumeration open.
 
 **Alongside the identity type, this crate carries the authorization predicate, and
 that is a deliberate exception to holding only data.** The rule that decides whether a

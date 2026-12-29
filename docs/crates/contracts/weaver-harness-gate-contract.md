@@ -4,7 +4,7 @@
 of 2026-08-01 that a document on `main` is merged and not a draft. This content
 replaces the placeholder of 2026-07-29 at its own name, which is the consumption the
 v0.6 stub ruling shapes. It governs the lifecycle half of this seam, the raise, the
-quiesce and the lower. The exchanges that carry work arrive with the token workflow.
+quiesce and the lower, and the exchanges that carry work, per section 2.
 
 **Date filed:** 2026-07-31
 **Document ID:** `weaver-harness-gate-contract`
@@ -467,7 +467,7 @@ contain the execution being that completion by closure (section 5), per
 replaced. A gate that needs an instruction it was not given has a failed raise rather
 than a second request to make.
 
-**No exchange carries work, and no exchange carries a path this crate did not need.**
+**No exchange carries a path this crate did not need.**
 The instruction names the sockets the gate must hold, which is the one name this seam
 exists to deliver, operator-declared and admin-validated. The gate learns no trace
 path, no record name, and nothing of the interior.

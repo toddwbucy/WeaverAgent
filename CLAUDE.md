@@ -75,7 +75,8 @@ does not count it. Beside them stands its own `weaver-admin`, the
 agent's lifecycle driver and management plane. Admin runs per verb as root, from the
 operator's root shell or, for the `weaver-admin` service that admin-con asks, through a
 strict sudo rule that grants fixed command lines with no caller-chosen argument, and is
-not resident while the agent serves. No supervisor is part of the agent. By the Spec
+not resident while the agent serves. The service is resident, a systemd unit of the
+box and not of the agent. No supervisor is part of the agent. By the Spec
 merged in #72 (2026-10-03), the agent leaves systemd: admin's start step does custody
 itself, and restart or hardening belongs to whoever packages the agent. The code
 landed in #75, #77, #80 and #79. The verbs
@@ -97,9 +98,11 @@ line is a Unix domain socket, and there is no listening network socket anywhere.
 - **`weaver-harness`** is the content-neutral switchboard: it holds the sockets, routes
   between organs, authors the trace, and holds no opinion about content. Its
   `src/bin/worker` is the composition root, run under the agent's uid by admin's start
-  step. Its loop is developed, tested and deployed in Rust under `dev_loop`.
-  Loops are workflow documents under `docs/crates/weaver-harness/Loops/`, not code in
-  the switchboard.
+  step. No loop is compiled into it: an agent's loop is the Python file laid in its loop
+  folder, run as its own confined process by `loop-runner/` through
+  `weaver-loop-launch` (`weaver-harness-loop-contract`). `create-agent.sh` lays
+  none, and `templates/` holds one to install. The workflow documents are under
+  `docs/crates/weaver-harness/Loops/`.
 - **`weaver-trace`** writes the record, one event per line in canonical form, and tees
   it across the custody boundary. **`weaver-diagnostic`** is the harness's third member
   and writes the diagnostic-trace (residual readouts) beside it.
@@ -124,15 +127,19 @@ line is a Unix domain socket, and there is no listening network socket anywhere.
   process. **The gate is the agent's boundary** (the operator's ruling of 2026-10-15,
   #172): every tool on its far side is external, the shell the gate runs per call
   included, and a new tool defaults to external unless it bears directly on the loop.
+- **`weaver-runner`** is the gate's first registered tool, external to the agent: it runs
+  the agent's Python and writes its files under its own account, where the declaration
+  elects it (`weaver-gate-runner-contract`).
 - **`weaver-traits`** and **`weaver-types`** are the floor: messages, providers, tools,
-  permissions, identities, the wire and the agent declaration parser (`config` feature).
+  identities, the wire and the agent declaration parser (`config` feature).
   They compile on stable and are demand-derived from what the organs need.
 
 Cargo edges run downward only: every crate links at most the floor, the harness links
-its two members, `weaver-state` links `weaver-trace`, and no organ links another organ.
-Each crate's manifest test reads its own manifest to pin its part of that shape: a
+its members `weaver-trace` and `weaver-diagnostic` and also `weaver-internal`,
+`weaver-state` links `weaver-trace` for its tests alone, and no organ links another
+organ. Each crate's manifest test reads its own manifest to pin its part of that shape: a
 `tests/manifest.rs` in every crate but `weaver-state`, whose test is
-`trace_is_a_dev_dependency_only` in `src/main.rs`.
+`trace_is_a_dev_dependency_only` in `src/tests.rs`.
 
 ### Where the documents are
 
@@ -155,13 +162,13 @@ authoritative and WeaverAnalysis mirrors it until the suite repository takes
 ownership. The remaining copies have no ownership ruling. Every edit names which
 copy it changes.
 
-`docs/technical/` is a dated, non-normative reader's snapshot (one page per crate,
-`index.md` first). `docs/project/` holds handoffs, audits, sketches and the vision; the
-most recent handoffs are the fastest way to learn where the work stands.
+`docs/technical/` is a dated, non-normative reader's snapshot (`index.md` first),
+behind the code in many places. `docs/project/` holds handoffs, audits, sketches and the
+vision, and the most recent handoffs are the fastest way to learn where the work stands.
 
 The Python SPU and Python worker retire on the operator's ruling of 2026-10-20 (#180).
 The remaining runtime is the Rust worker and organs with their engine and system
-libraries. Practical Python tooling remains outside the agent runtime.
+libraries, and the Python interpreter the loop and the runner use.
 
 ## What governs the work
 
@@ -257,16 +264,17 @@ trace file or trace group, since the record streams to the weaver-admin
 service's intake; small fixes are #39. The scripts are
 `bootstrap-stack.sh`, `update-stack.sh`, `create-agent.sh`, `verify-load.sh`,
 `decommission.sh`, and `deploy/turn.py <agent> "<text>"` sends one turn through a
-loaded agent's gate as the operator's uid with no sudo. **The system prompt is
+loaded agent's gate as the box's gate-con account, the one uid the gate's rule names
+(its head gives the command). **The system prompt is
 state** (the operator's ruling of 2026-10-06, #76): the declaration carries no identity,
 and every load seats what the state member holds. **It enters state through admin**
-(the operator's ruling of 2026-12-02): admin's `seed` verb reads it on standard input
-while the agent is unloaded and stands one `Seeding` run with no gate and no generation,
-reached by admin-con's `install_prompt` (service version 4) or from a root shell, and
+(the operator's ruling of 2026-12-02): admin's `install-state` verb reads it on standard
+input while the agent is unloaded and stands one `Seeding` run with no gate and no
+generation, reached by admin-con's `install_prompt` or from a root shell, and
 the gate refuses every `system` line. The prompt holds no control character but tab,
 line feed and carriage return, and is at most 32768 bytes counted as JSON escapes it
 (#743, `weaver-admin-operator-contract` section 8.12). `deploy/turn.py --system` is
-retired; `tools/identity-run/run-arm.sh` still stops there (#741). A previous state
+retired. A previous state
 loads by name the same way: `list-save-points` names the published save points, and
 `restore` takes one by name on standard input, then `load`
 (`HowToDeployANewAgent.md` section 5). The declaration's `[restore]` is retired, and a
@@ -292,7 +300,9 @@ down a single agent is by hand, `HowToDeployANewAgent.md` section 7 (#35).
 made under an earlier layout or declaration is taken down and recreated with
 `create-agent.sh`, and admin and the scripts refuse it by name. `deploy/verify-lifecycle.sh`
 drives a throwaway agent through the lifecycle (plan by default, `--apply` to act,
-`--keep` to stop with it loaded for the checks it cannot make). Run logs of redeploys are kept under `docs/project/redeploy-*.md`.
+`--keep` to stop with it loaded for the checks it cannot make). Its `--apply` stops at
+the first load today, since it lays no loop (its head). Run logs of redeploys are kept
+under `docs/project/redeploy-*.md`.
 
 **A verifier is graded against live shapes before it is trusted.** Its event fixtures
 come from a real trace and its refusal orders from admin's code, it runs live at the

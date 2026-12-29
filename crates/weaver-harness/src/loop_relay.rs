@@ -1,4 +1,4 @@
-//! **The loop relay**, per `weaver-harness-loop-contract` version 3: the
+//! **The loop relay**, per `weaver-harness-loop-contract` version 6: the
 //! harness's function of the entry's type for a loop on the far end of one
 //! `SOCK_SEQPACKET` pair. It opens the pass's turn, sends the pass, and calls,
 //! for each ask the loop makes, the [`Seat`] method its row names, authoring

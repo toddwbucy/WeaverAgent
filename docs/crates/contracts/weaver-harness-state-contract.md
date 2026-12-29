@@ -243,13 +243,13 @@ earlier session stay outside their view: that bound is each ask's own definition
 never the store's wall. An ask that reaches across sessions enters under section 7 like
 any further ask.
 
-**The ask vocabulary is closed and enumerated here, and it holds twelve names: `shape`,
-`recall`, `replay`, `grants`, `identity`, `snapshot`, `restored`, `read`, `query`,
-`append`, `tables` and `filtered`.** **The live `restore` ask is retired**, on the
-operator's ruling of 2026-10-08 on #99: a restore is a reload of state, made only at a
-load through the save point admin hands the member at spawn, and the live restore
-belongs to A5 with the decode seam's `Reopen`; a frame naming `restore` is an unknown
-ask and answers nothing. The
+**The ask vocabulary is closed and enumerated here, and it holds thirteen names:
+`shape`, `recall`, `replay`, `grants`, `identity`, `snapshot`, `restored`, `read`,
+`query`, `append`, `tables`, `filtered` and `prepare`.** **The live `restore` ask is
+retired**, on the operator's ruling of 2026-10-08 on #99: a restore is a reload of
+state, made only at a load through the save point admin hands the member at spawn, and
+the live restore belongs to A5 with the decode seam's `Reopen`; a frame naming
+`restore` is an unknown ask and answers nothing. The
 shape ask carries no members, the session being the opener's, and asks for the session's
 shape - what happened, in what order, in which run, which is the phrase the charter uses
 for what the default election holds. Its answer carries the session's runs in the order

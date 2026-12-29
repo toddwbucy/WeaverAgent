@@ -3249,6 +3249,11 @@ records and the answers above.
 
 ### 8.20 The install in a series (version 12)
 
+**Version 12 is written here ahead of its code.** The service speaks versions 1 to 11 and
+refuses a version 12 opening `version_unknown`, and `install-state` reads the one-frame
+forms alone. Every other section's word on version 12 or on `install_series` is ahead of
+the code with this one.
+
 **Version 12 adds one control ask, `install_series`**, on the operator's approval of
 2026-12-24 that the state install is widened so a whole library's documents table fits.
 An install of state crosses as a series of frames, and the root program lands them in
