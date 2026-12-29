@@ -1649,7 +1649,7 @@ mod seam_success {
     #[test]
     fn the_null_refeed_recomputes_the_recorded_draws_exactly() {
         use weaver_traits::{ContentBlock, Message, Role};
-        use weaver_types::{SessionId, TokenAnswer, TokenDirective, TokenRefusal, TurnKey};
+        use weaver_types::{SessionId, TokenAnswer, TokenDirective, TurnKey};
 
         let Some(model) = model_present() else {
             eprintln!("SKIP the_null_refeed_recomputes: no model at {MODEL}");

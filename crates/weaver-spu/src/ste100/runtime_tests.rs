@@ -396,6 +396,15 @@ fn wait_worker_ready(runtime: &Runtime<Adapter>) {
     );
     assert_ne!(fd.revents & libc::POLLIN, 0);
 }
+/// The runtime released its end of the seam and sent nothing more. The wait
+/// comes first: another test's child may hold a copy of that end for a moment
+/// (`fixture_release`).
+fn assert_closed(peer: &mut Channel, why: &str) {
+    await_release_until(peer.readiness(), release_deadline());
+    let read = peer.try_receive();
+    assert!(read.is_err(), "{why}: {read:?}");
+}
+
 fn assert_dropped(control: &Control, owner: thread::ThreadId, files: &[Weak<Vec<u8>>]) {
     let Event::Dropped {
         thread,
@@ -502,10 +511,7 @@ fn ste100_runtime_detects_first_overlap_fragment_while_admission_is_held_and_dis
     control.admit(AdmissionStep::Proceed);
     assert_dropped(&control, owner, &files);
     assert!(runtime.advance().is_err());
-    assert!(
-        peer.try_receive().is_err(),
-        "late admission cannot send Ready"
-    );
+    assert_closed(&mut peer, "late admission cannot send Ready");
 }
 
 #[test]
@@ -564,10 +570,7 @@ fn ste100_runtime_overlap_wins_even_when_a_complete_check_is_already_available()
         }
         assert_dropped(&control, owner, &files);
         assert!(runtime.advance().is_err());
-        assert!(
-            peer.try_receive().is_err(),
-            "overlap cannot receive a completed prefix"
-        );
+        assert_closed(&mut peer, "overlap cannot receive a completed prefix");
     }
 }
 
@@ -615,10 +618,7 @@ fn ste100_runtime_component_result_and_invalid_output_end_after_one_correlated_t
             RuntimeProgress::Stopped(Stop::ComponentFailed)
         );
         assert_dropped(&control, owner, &files);
-        assert!(
-            peer.try_receive().is_err(),
-            "terminal component reply is unique"
-        );
+        assert_closed(&mut peer, "terminal component reply is unique");
     }
 }
 
@@ -660,7 +660,7 @@ fn ste100_runtime_worker_panic_is_one_terminal_no_result_and_never_ready_after_a
     ));
     assert_dropped(&control, owner, &files);
     assert_eq!(runtime.position(), Position::Closed);
-    assert!(peer.try_receive().is_err());
+    assert_closed(&mut peer, "the seam is closed");
 }
 
 #[test]
@@ -683,7 +683,7 @@ fn ste100_runtime_admission_refusal_never_becomes_ready() {
     let message = message(&mut runtime, &mut peer);
     assert_eq!(message.tag, Tag::AdmissionRefused);
     assert_eq!(runtime.position(), Position::Closed);
-    assert!(peer.try_receive().is_err());
+    assert_closed(&mut peer, "the seam is closed");
     let deadline = Instant::now() + Duration::from_secs(30);
     while files.iter().any(|file| file.strong_count() > 0) {
         assert!(Instant::now() < deadline);
@@ -731,7 +731,7 @@ fn ste100_runtime_pending_ready_and_reply_reject_new_traffic_before_any_send() {
         assert!(runtime.advance().is_err());
         assert_eq!(runtime.position(), Position::Failed);
         assert_dropped(&control, owner, &files);
-        assert!(peer.try_receive().is_err());
+        assert_closed(&mut peer, "the seam is closed");
     }
 }
 
@@ -757,7 +757,7 @@ fn ste100_runtime_drop_does_not_join_a_held_check_but_keeps_inputs_until_worker_
         detached,
         "reactor disposal joined a model call before its owner released it"
     );
-    assert!(peer.try_receive().is_err());
+    assert_closed(&mut peer, "the seam is closed");
 }
 
 fn defect_with_encoded_length(request: &Ste100Request, length: usize) -> Ste100Result {
@@ -801,9 +801,9 @@ fn ste100_runtime_whole_reply_exact_bound_succeeds_and_one_byte_over_closes_with
             wait_worker_ready(&runtime);
             assert!(runtime.advance().is_err());
             assert_eq!(runtime.position(), Position::Failed);
-            assert!(
-                peer.try_receive().is_err(),
-                "over-bound output must not become a truncated answer"
+            assert_closed(
+                &mut peer,
+                "over-bound output must not become a truncated answer",
             );
         }
         assert_dropped(&control, owner, &files);
@@ -1039,7 +1039,7 @@ fn ste100_runtime_production_constructor_cannot_select_a_test_adapter_even_for_v
             "production must not invoke test-only admission"
         );
         assert_eq!(runtime.position(), Position::Closed);
-        assert!(peer.try_receive().is_err());
+        assert_closed(&mut peer, "the seam is closed");
     }
 }
 
