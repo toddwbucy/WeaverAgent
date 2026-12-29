@@ -986,8 +986,8 @@ pub enum LifecycleRefusal {
     /// Another invocation holds this agent's invocation lock, so this one
     /// touched nothing.
     InvocationInFlight,
-    /// The run lock was held and no process holding it could be found, so no
-    /// signal was sent.
+    /// The run lock was held and no process of the agent's scope holds it, so
+    /// no signal was sent.
     LockHolderUnknown,
     /// A constituent of the run still held the run lock after the unload's
     /// escalation, so the agent was not reported unloaded.
@@ -1572,6 +1572,12 @@ pub struct EnterPayload {
     /// where none is set. Required on the wire with no default, as every
     /// member the enter always carries is.
     pub conversations: Vec<crate::conversation::ConversationLine>,
+    /// **Whether the load lands what the last run did not save**
+    /// (`weaver-admin-coordinator-contract` section 3, `weaver-admin-Spec`
+    /// section 4): true where a changes file stands in the member's room that
+    /// no `restore` gave up. Required on the wire with no default, so turns
+    /// are never lost behind an absence.
+    pub land_changes: bool,
 }
 
 /// **The laid schema an enter carries** (`weaver-types-Spec` section 4.2): the
@@ -1815,19 +1821,22 @@ pub fn echoed(content: &str) -> std::borrow::Cow<'_, str> {
 
 /// A request line as the harness parses it, per `weaver-gate-world-contract`
 /// section 2 and `weaver-gate-Spec` section 4: one JSON object carrying `text`,
-/// a string, and at most `role` beside it, each member once. **Typed rather
-/// than read as a value**, because a value's map collapses a repeated member
-/// to its last spelling; the typed decode refuses a repeated member, an
+/// a string, and at most `role`, `conversation` and `person` beside it, each
+/// member once. **Typed rather than read as a value**, because a value's map
+/// collapses a repeated member to its last spelling; the typed decode refuses a repeated member, an
 /// unknown member and a missing `text` by name. `role` is carried as whatever
 /// the line wrote, `null` included, so the harness refuses every value of it,
 /// naming it, per `weaver-coordinator-Spec` section 6.1: every `system` line is
 /// refused, the system prompt entering state through admin's `seed` alone.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// `conversation` and `person` are names by one rule
+/// (`weaver-gate-world-contract` section 2), and only [`TurnRequest::parse`]
+/// makes one of these from a line, so none holds a name outside it.
+#[derive(Debug, Clone, PartialEq)]
 pub struct TurnRequest {
     pub text: String,
-    #[serde(default, deserialize_with = "present_as_written")]
     pub role: Option<serde_json::Value>,
+    pub conversation: Option<String>,
+    pub person: Option<String>,
 }
 
 impl TurnRequest {
@@ -1843,12 +1852,111 @@ impl TurnRequest {
             Some(b'{') => {}
             _ => return Err("a request is one JSON object".into()),
         }
-        serde_json::from_slice::<TurnRequest>(octets).map_err(|error| {
+        // The line as written, before the two names are judged.
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Written {
+            text: String,
+            #[serde(default, deserialize_with = "present_as_written")]
+            role: Option<serde_json::Value>,
+            #[serde(default, deserialize_with = "present_as_written")]
+            conversation: Option<serde_json::Value>,
+            #[serde(default, deserialize_with = "present_as_written")]
+            person: Option<serde_json::Value>,
+        }
+        let written = serde_json::from_slice::<Written>(octets).map_err(|error| {
             format!(
-                "a request is one JSON object carrying the text member, a string, and at most the role member beside it, each once: {}",
+                "a request is one JSON object carrying the text member, a string, and at most the role, conversation and person members beside it, each once: {}",
                 echoed(&error.to_string())
             )
+        })?;
+        Ok(TurnRequest {
+            text: written.text,
+            role: written.role,
+            conversation: line_name("conversation", written.conversation)?,
+            person: line_name("person", written.person)?,
         })
+    }
+}
+
+/// A request's `conversation` or `person`, absent or a name by the rule of
+/// `set_conversation`'s (`weaver-gate-world-contract` section 2). Any other
+/// value refuses the line by the member's name. The value is not quoted: it
+/// is a client's key for a person, and the reason has no need of it.
+fn line_name(member: &str, written: Option<serde_json::Value>) -> Result<Option<String>, String> {
+    match written {
+        None => Ok(None),
+        Some(serde_json::Value::String(name)) if crate::conversation::name_admitted(&name) => {
+            Ok(Some(name))
+        }
+        Some(_) => Err(format!(
+            "a request's {member} member is a string of 1 to {} bytes of ASCII letters, digits, '.', '_' and '-'",
+            crate::conversation::NAME_BOUND
+        )),
+    }
+}
+
+/// **The world's word that it holds a reply** (`weaver-gate-world-contract`
+/// section 2): the run and the exchange that the reply's close carried.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeliveryReport {
+    pub run: RunId,
+    pub exchange: ExchangeId,
+}
+
+/// A line of the world's in either of its two forms.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WorldLine {
+    Request(TurnRequest),
+    Report(DeliveryReport),
+}
+
+impl WorldLine {
+    /// The one parse of a line: **an object that holds a `delivered` member is
+    /// a report**, decoded typed and strictly, so a line that mixes the two
+    /// forms, or repeats a member, refuses; every other line is read as a
+    /// request.
+    pub fn parse(octets: &[u8]) -> Result<WorldLine, String> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Line {
+            delivered: Delivered,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Delivered {
+            run: String,
+            exchange: Crossing,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Crossing {
+            opener: Opener,
+            ordinal: u64,
+        }
+        let reports = serde_json::from_slice::<
+            std::collections::BTreeMap<String, serde::de::IgnoredAny>,
+        >(octets)
+        .is_ok_and(|members| members.contains_key("delivered"));
+        if !reports {
+            return TurnRequest::parse(octets).map(WorldLine::Request);
+        }
+        serde_json::from_slice::<Line>(octets)
+            .map(|line| {
+                WorldLine::Report(DeliveryReport {
+                    run: RunId(line.delivered.run),
+                    exchange: ExchangeId {
+                        opener: line.delivered.exchange.opener,
+                        ordinal: line.delivered.exchange.ordinal,
+                    },
+                })
+            })
+            .map_err(|error| {
+                format!(
+                    "a report is one JSON object carrying the delivered member alone, with the reply's run and exchange: {}",
+                    echoed(&error.to_string())
+                )
+            })
     }
 }
 
@@ -2693,6 +2801,10 @@ pub enum WorldRefusal {
     NoLoop,
     /// The prompt holds a hole, which the fault beside this names.
     PromptHole,
+    /// A report of a reply that another run gave.
+    ReportOtherRun,
+    /// A report of no reply that this account may report now.
+    ReportUnknown,
     /// The run has recorded as many of these as it keeps. This line, and
     /// each after it that opens no turn, was answered and is not recorded.
     More,

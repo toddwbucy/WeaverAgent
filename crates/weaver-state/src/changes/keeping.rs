@@ -6,7 +6,8 @@ use std::os::fd::BorrowedFd;
 use std::time::{Duration, Instant};
 
 use super::{
-    Behind, ChangesFault, ChangesWriter, Follows, HEADER_BYTES, MADE, Queued, read, remove,
+    Behind, ChangesFault, ChangesWriter, Follows, HEADER_BYTES, MADE, Queued, WAITING_BOUND, read,
+    remove,
 };
 
 /// How long the member waits at its end for the drive to take what waits.
@@ -50,6 +51,9 @@ pub struct Keeping<'a> {
     turn_ended: bool,
     /// What landed since a save point was taken and not yet acknowledged.
     since: Option<Vec<(Vec<u8>, bool)>>,
+    /// The bytes `since` holds, and how many it may.
+    since_bytes: u64,
+    since_bound: u64,
     /// Why nothing more is written in this run.
     stopped: Option<String>,
 }
@@ -81,6 +85,8 @@ impl<'a> Keeping<'a> {
             writer: None,
             turn_ended: false,
             since: None,
+            since_bytes: 0,
+            since_bound: WAITING_BOUND,
             stopped: None,
         };
         if wanted.land
@@ -122,11 +128,24 @@ impl<'a> Keeping<'a> {
 
     /// One change landed in memory: it joins the queue. Nothing here waits
     /// for the drive but the first change's file being made.
-    pub fn landed(&mut self, change: &[u8], ends_a_turn: bool) {
-        if let Some(since) = &mut self.since {
-            since.push((change.to_vec(), ends_a_turn));
-        }
+    ///
+    /// **Answers `false` where more landed since a save point was taken than
+    /// may be held for it**: its acknowledgement never came, so the save point
+    /// is given up, the caller discards it, and this run's file goes on as it
+    /// was. Nothing is lost, since that file has every change.
+    #[must_use]
+    pub fn landed(&mut self, change: &[u8], ends_a_turn: bool) -> bool {
         self.write(change, ends_a_turn);
+        let Some(since) = self.since.as_mut().filter(|_| self.keep) else {
+            return true;
+        };
+        self.since_bytes += change.len() as u64;
+        if self.since_bytes > self.since_bound {
+            self.abandoned();
+            return false;
+        }
+        since.push((change.to_vec(), ends_a_turn));
+        true
     }
 
     fn write(&mut self, change: &[u8], ends_a_turn: bool) {
@@ -172,6 +191,7 @@ impl<'a> Keeping<'a> {
     /// its acknowledgement belongs to the next file as well.
     pub fn taken(&mut self) {
         self.since = Some(Vec::new());
+        self.since_bytes = 0;
     }
 
     /// The save point was not finished: this run's file goes on as it was.

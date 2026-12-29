@@ -119,6 +119,7 @@ OPTIONS = {
     ("install", "-g"): ("argument", "create-agent.sh:1162"),
     ("install", "-m"): ("argument", "create-agent.sh:1162"),
     ("install", "-T"): ("flag", "loop-grant.sh:191"),
+    ("install", "--"): ("flag", "selinux.sh:58"),
     ("visudo", "-cqf"): ("argument", "create-agent.sh:1072"),
     ("sed", "-n"): ("flag", "create-agent.sh:1443"),
 }

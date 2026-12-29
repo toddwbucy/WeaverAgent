@@ -589,6 +589,7 @@ pub struct Elections {
     pub loops: Vec<LaidLoopIdentity>,
     pub tee: Option<Election>,
     pub lineage: Option<Lineage>,
+    pub changes: Option<LandedChanges>,
     pub reset: Option<Reset>,
     pub stack: BTreeMap<String, String>,
     pub boundary: Option<String>,
@@ -644,6 +645,12 @@ pub struct Branch {
     pub parent: String,
     pub run: String,
     pub through: u64,
+}
+
+pub struct LandedChanges {
+    pub run: String,
+    pub count: u64,
+    pub sequence: u64,
 }
 
 pub struct Reset {
@@ -1032,15 +1039,14 @@ operator's ruling of 2026-12-16 at 18:42 UTC: the channel is the matched route, 
 no source opened. **It stands on every `turn.started` the harness authors once the
 store's `turn` table stands**, so its presence is the marker: a `turn.started` without
 it was written before, and lands no `turn` row (`weaver-state-Spec` section 3).
-**Specified, not yet built:** no build writes `conversation`. The line's name arrives
-with the code act of the gate table that carries it, and the channel's setting with the
-loop's code act D4b (`weaver-coordinator-Spec` section 2.5). Until D4b a line that names
-none leaves the member absent.
+**Specified, not yet built:** no build writes the channel's setting or `null` as
+`conversation`, so the member does not yet stand on every `turn.started`; both arrive
+with the loop's code act D4b (`weaver-coordinator-Spec` section 2.5). Until D4b a line
+that names none leaves the member absent.
 **`person` is who sent the message, as the request's line names them**, on the same
 approval, and absent where the line names nobody and on Loop 0's own turn. It is the
 dialer's word and not the kernel's: `source.dialer` is the account that the channel
-verified, and that account answers for the name. **Specified, not yet built:** it
-arrives in the same code act as the line's `conversation`.
+verified, and that account answers for the name.
 **Absent and `null` are two values**: the floor reads the member with a deserializer
 that keeps them apart (`absent_or_null`, `weaver-types-Spec` section 4.3, absent reading
 `None` and `null` reading `Some(None)`), since serde's plain `Option` reads both as
@@ -1405,6 +1411,16 @@ without a deposit beside it. Both ride the `Elections` payload on the drift reas
 above, and a record older than this act lacks the members, which reads as those facts
 being unrecoverable and never as a default. Neither is read from the deployment: the
 harness authors what the enter carried, as it authors the store's identity.
+
+**The `load` event names what it landed that no save point held**, on the operator's
+approval of 2026-12-29 (`weaver-state-Spec` section 3.1): `changes`,
+`{"run":R,"count":N,"sequence":S}`, present only where the state member landed changes
+from its changes file, never null. `run` and `sequence` are those of the last change
+landed. `count` is of the whole file, which after two crashes in a row holds the changes
+of two runs. They were landed over the save point that `lineage` names, and over an empty
+store where the event carries no `lineage`: `changes` stands there too. The harness copies
+the three from the member's `restored` answer, before the event is authored, so no build
+lands a change and is silent on the record.
 
 **The `load` event names the runner's interpreter and tree**, on the operator's approval
 of 2026-12-21, for `weaver-types-Spec` section 2's claim that the record names the
@@ -2221,8 +2237,7 @@ It is the coordinator loop's, `subsystem` `harness`, a serving record, and in no
 diagnostic vocabulary. A reply has at most one. **A reply without one is not known to
 have arrived**, and that is all its absence says: the world may not report, or the
 agent may have stopped first. **`delivered` is the world's word**: the caller that holds
-the reply says so, and no part of the agent saw it arrive. **Specified, not yet built:**
-no build writes `delivered` or `report`, which arrive with the world's report.
+the reply says so, and no part of the agent saw it arrive.
 
 **`conversation.set` records a channel's current conversation, the thirty-fifth
 kind**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC: only the
@@ -3545,12 +3560,17 @@ enter, and a changed election is a new agent. Where the rule is written moves no
 the floors below, each kind that crosses whole or never crosses doing so whatever the
 election. With `all_kinds` true every kind crosses with its envelope, with it false only
 the kinds named in `keys` cross at all, beside the kinds `carried` names (below), and
-each `ElectedKind` names one kind as the
-canonical form spells it beside the payload key paths elected for it, each path dotted
-from the payload root. An entry with no paths is a meaningful election, presence itself
-being state. `Default` is the charter's default election, `all_kinds` true and `keys`
-empty: the envelope of every kind and nothing more, and the meaning of a schema file
-with no `[election]`. **`carried` holds what the operator's rules read**
+each `ElectedKind` names one kind as the canonical form spells it beside the payload key
+paths elected for it, each path dotted from the payload root. An entry with no paths is
+a meaningful election, presence itself being state. `Default` is the charter's default
+election, `all_kinds` true and `keys` empty: the envelope of every kind and nothing
+more, and the meaning of a schema file with no `[election]`. **`turn.closed` crosses
+under every election**, on the operator's approval of 2026-12-29, as its envelope at
+least: where `all_kinds` is false and `keys` does not name it, the harness adds it with
+no path. A load after a crash lands the changes of finished turns alone
+(`weaver-state-Spec` section 3.1), so the end of a turn must reach state. It is added in
+the election itself, so the `load` event's `tee` names it and each record says by itself
+what reached state. **`carried` holds what the operator's rules read**
 (`state-management-spec-16` TF-CARRY): each rule's kind with every payload path its
 conditions and copies name, resolved by admin beside `keys`, which it leaves as the
 operator elected. **A line of a carried kind crosses whatever `all_kinds` and `keys`
@@ -3558,17 +3578,17 @@ say**, since a rule runs on every line of its kind the recorder accepted
 (`state-management-spec-16` section 1 and TF-LOSS): where the election names the kind
 its pairs are the election's, and where it does not the frame holds the envelope and no
 pair but those this section has cross under every election, the members `distill` adds
-to a `turn.started` line and the kinds it distills whole (below). The floors below hold: `save_point` and `admin.act` never cross, and `turn.path`
-and `match` cross as their envelopes only, a carried path included. A line of a carried
-kind crosses with its carried paths' pairs in the
-frame's own `carried` member, beside `pairs`, under a bound this crate holds: no carried
-pair whose raw spelling passes 61,440 bytes, none whose addition would take the
-frame's carried pairs past `CARRY_FRAME_BOUND`, 131,072 bytes, and none whose addition
-would take the whole frame, with its newline and every name it may leave out, past
-`CARRYING_FRAME_BOUND`, 204,800 bytes, each path left out for size named in the frame's
-`elided`. A carried pair is measured as the frame renders
-it: its key's JSON spelling, the colon, the value's raw spelling and one comma. **The
-whole frame's bound is three numbers together**: the carried pairs' 131,072, the names'
+to a `turn.started` line and the kinds it distills whole (below). The floors below hold:
+`save_point` and `admin.act` never cross, and `turn.path` and `match` cross as their
+envelopes only, a carried path included. A line of a carried kind crosses with its
+carried paths' pairs in the frame's own `carried` member, beside `pairs`, under a bound
+this crate holds: no carried pair whose raw spelling passes 61,440 bytes, none whose
+addition would take the frame's carried pairs past `CARRY_FRAME_BOUND`, 131,072 bytes,
+and none whose addition would take the whole frame, with its newline and every name it
+may leave out, past `CARRYING_FRAME_BOUND`, 204,800 bytes, each path left out for size
+named in the frame's `elided`. A carried pair is measured as the frame renders it: its
+key's JSON spelling, the colon, the value's raw spelling and one comma. **The whole
+frame's bound is three numbers together**: the carried pairs' 131,072, the names'
 `CARRY_NAMES_BOUND`, 8,192, which is the election's own rendering bound
 (`SCHEMA_ELECTION_BOUND`, `weaver-types-Spec` section 2.1), and 65,536 of envelope and
 elected pairs, up to which a rule loses none of its room. **A frame whose envelope and
@@ -3576,24 +3596,24 @@ elected pairs alone pass `CARRYING_ELECTED_BOUND`, 196,608 bytes with the newlin
 nothing and names nothing**: it is the election's own to the byte, and the member tells
 it by its length (`weaver-state-Spec` section 4). A compile-time check holds each sum,
 and the harness, which links both crates, holds the floor's numbers equal to these. The
-paths are judged in the order `carried` names them, and a path left out stops none
-after it. A path the line's payload does not hold is in neither member, and each member
-is absent from a frame where it would be empty, so a frame no rule reads is the frame
-it was. A path `keys` already names crosses in `pairs`
-alone. **So no one frame detaches the tee by a rule's addition**: a frame the rules add
-to is at most 204,800 bytes, which one nonblocking write puts whole into the socket's
-default send buffer of 212,992 where nothing large is unread there. **A burst is not
-bounded, and a rule's copies make it likelier**: the buffer is shared with every frame
-the member has not yet read, and a write that does not fit detaches the tee, as before.
-Measured on 2026-12-25 on Linux 7.3 over a socket pair of the default buffer, one
-nonblocking write takes at most 219,264 bytes with nothing or twenty 600-byte frames
-unread, 182,720 with fifty such, 146,176 with 65,536 bytes unread, 109,632 with 131,072
-and 36,544 with 196,608. So two frames of the largest size sent before the member reads
-the first detach it. The tee measures sizes and selects,
-and the rules run in the member, never here. The authority split of section 3 governs
-these fields, the declared shape being `weaver-types-Spec` section 2's and the term's
-meaning the contract's, and what this section owns is their spelling here, snake_case,
-because this type is the opener's wire form and the custodian parses it by these names.
+paths are judged in the order `carried` names them, and a path left out stops none after
+it. A path the line's payload does not hold is in neither member, and each member is
+absent from a frame where it would be empty, so a frame no rule reads is the frame it
+was. A path `keys` already names crosses in `pairs` alone. **So no one frame detaches
+the tee by a rule's addition**: a frame the rules add to is at most 204,800 bytes, which
+one nonblocking write puts whole into the socket's default send buffer of 212,992 where
+nothing large is unread there. **A burst is not bounded, and a rule's copies make it
+likelier**: the buffer is shared with every frame the member has not yet read, and a
+write that does not fit detaches the tee, as before. Measured on 2026-12-25 on Linux 7.3
+over a socket pair of the default buffer, one nonblocking write takes at most 219,264
+bytes with nothing or twenty 600-byte frames unread, 182,720 with fifty such, 146,176
+with 65,536 bytes unread, 109,632 with 131,072 and 36,544 with 196,608. So two frames of
+the largest size sent before the member reads the first detach it. The tee measures
+sizes and selects, and the rules run in the member, never here. The authority split of
+section 3 governs these fields, the declared shape being `weaver-types-Spec` section 2's
+and the term's meaning the contract's, and what this section owns is their spelling
+here, snake_case, because this type is the opener's wire form and the custodian parses
+it by these names.
 
 **`opener` renders the seam's first frame.** One function, over the session, the
 election and, where the enter carried one, the laid schema, its bytes and their sha256

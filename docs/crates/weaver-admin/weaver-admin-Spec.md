@@ -1257,23 +1257,32 @@ after that. **The three waits are fixed**, as the leave's and the stop's are, so
 a `force-unload` holds the invocation lock at most the forced unload's total stated
 above, and a graceful `unload` with both bounds declared at most that total past their
 sum. A graceful `unload` with either bound undeclared has no
-deadline and never escalates (3.0, the bounds). **The holders are found from the kernel's descriptor tables, because
-a description lock names no pid**: `F_OFD_GETLK` reports a held lock with an `l_pid` of
-`-1`, so this crate stats `run.lock` for its device and inode and scans `/proc/<pid>/fd`
-of every process for a descriptor referring to that file, root reading every table, its
-own process excluded, since it holds a descriptor of its own to read the lock. **A
-descriptor is a holder only where its description holds the lock**:
-`/proc/<pid>/fdinfo/<n>` lists a description lock (`OFDLCK`) only on the descriptors
-sharing the description that took it, so a process with the file merely open, such as a
-concurrent `show` reading the lock, is never named a constituent. **Each target is
-pinned before it is signalled**: for each holder found it opens a pidfd (`pidfd_open`),
-confirms through `/proc/<pid>/fd/<n>` and `/proc/<pid>/fdinfo/<n>` that the descriptor
-it found still refers to the same device and inode and still holds the lock, and only
-then signals through the pidfd (`pidfd_send_signal`), so a holder that exited between
-the scan and the signal, and a pid reused since, is never signalled, a reused pid
-holding no descriptor to root's file. **Where the lock is held and the scan finds no
-holder** the verb refuses `LockHolderUnknown` and signals nothing, the description
-having been carried where no table shows it, such as a descriptor in flight on a socket.
+deadline and never escalates (3.0, the bounds). **The holders are looked for in the
+agent's own scope, because a description lock names no pid**: `F_OFD_GETLK` reports a
+held lock with an `l_pid` of `-1`, so this crate stats `run.lock` for its device and
+inode, reads the pids of `/weaver.slice/weaver-<agent>.scope` and of every cgroup
+beneath it (section 6.1), and scans `/proc/<pid>/fd` of each for a descriptor referring
+to that file, root reading every table, its own process excluded, since it holds a
+descriptor of its own to read the lock. **This search looks at no process
+outside the scope, and none is signalled.** No process of the agent stands outside it
+(6.1, C2 and C4). **A descriptor
+is a holder only where its description holds the lock**: `/proc/<pid>/fdinfo/<n>` lists
+a description lock (`OFDLCK`) only on the descriptors sharing the description that took
+it, so a process with the file merely open, such as a concurrent `show` reading the
+lock, is never named a constituent. **Each target is pinned before it is signalled**:
+for each holder found it opens a pidfd (`pidfd_open`), confirms through
+`/proc/<pid>/fd/<n>` and `/proc/<pid>/fdinfo/<n>` that the descriptor it found still
+refers to the same device and inode and still holds the lock, and only then signals
+through the pidfd (`pidfd_send_signal`), so a holder that exited between the scan and
+the signal, and a pid reused since, is never signalled, a reused pid holding no
+descriptor to root's file. **Where the lock is held and no process of the scope holds
+it** the verb refuses `LockHolderUnknown` and signals nothing. Three holders stand
+there: a load that PID1 has not moved into the scope yet, a verb that takes the run lock
+and stands nothing, and a process outside the agent that was handed the open file, which
+root must not kill on the agent's word. The refusal says on standard error that
+something outside the agent holds the lock, to try again after a minute, and the command
+by which root finds the holder, `fuser -v` on the lock file.
+
 **An agent reported unloaded while any constituent still runs is the one report this
 verb must never produce**: where the lock is still held after the escalation, the verb
 refuses `WorkerWouldNotExit` and answers no state, which the rollback of this section
@@ -1284,6 +1293,23 @@ cgroup whole (section 6.1, the run end). So what no holder scan names, an organ 
 the worker by its death signal's instant or a tool that left its execution, is ended
 too, and a cgroup that does not empty within the containment bound refuses
 `WorkerWouldNotExit` the same way.
+
+**The waits of a load between the run lock and the scope**, read in the code on
+2026-12-29, since the escalation cannot end a load there:
+
+| Wait | Bound |
+|---|---|
+| the record's intake (section 5), the connect and the answer together | 10 seconds |
+| the shell's binary asked for its applets | 10 seconds, then it is killed |
+| PID1's collection of an old scope that stands empty (6.1) | 10 seconds |
+| the request to PID1 and the move (6.1) | 10 seconds, then the helper is killed |
+| the save points and the other files read, hashed and written | none in time, only what the files hold |
+| an account's name looked up | none of this crate's: the C library's own, not measured |
+| the drive | none that a process can set |
+| standard error, where its reader stops reading | none |
+
+Root can end a load that waits on a name or on standard error. Nobody can end a process
+that waits on a drive that hangs.
 
 **A held lock after a clean leave is the case this clause exists for, and a free lock is
 the ordinary end.** The leave the previous step confirmed causes the worker to exit, the
@@ -1620,10 +1646,12 @@ opened and judged as the load judges it below before the verb answers, gone refu
 a line whose file has since gone or changed. **The verb makes the named save point the
 latest** (the operator's ruling of 2026-10-08 on #99): a listed one that a newer line
 outranks is named again under the next ordinal, marked as named at a restore, so the load
-that follows continues from it. **From S0d, and from S8b once the run lock is freed, the
-verb first publishes the room's finished save points as recovered** (section 6), as a
-`load` from there does and refusing as it refuses, and only then writes its line, so no
-recovered save point outranks the name (CodeRabbit on #715). **The line it writes keeps
+that follows continues from it. **The line it writes gives up the changes that no save
+point holds** (below), so the latest is named again too where a load would land some.
+**From S0d, and from S8b once the run lock is freed, the verb first publishes the room's
+finished save points as recovered** (section 6), as a `load` from there does and
+refusing as it refuses, and only then writes its line, so no recovered save point
+outranks the name (CodeRabbit on #715). **The line it writes keeps
 its source's `prompt` state**: the same digest where the source line names one, `null`
 where it holds none, and no member where the source carries none or no line names the
 file, so `read-prompt` answers `PromptUnknown` over it. A line `restore`
@@ -1667,6 +1695,25 @@ at the spawn alone, per section 6 and `weaver-state-Spec` section 2, so no path 
 the vector and the agent, whose worker never holds the descriptor, never reaches the
 save point. No save point selected is an absent descriptor and no refusal, the member
 standing empty.
+
+**A load lands what the last run did not save, unless a `restore` gave it up**, on the
+operator's approval of 2026-12-29 (`weaver-state-Spec` section 3.1). The state member's
+room holds that run's changes in `changes-<n>`. At a `restore` this crate writes the
+highest `n` that stands into its line, as `changes_given_up`. At a load it lists the room
+again, and the enter's `land_changes` is true where a changes file stands and the
+manifest's latest is no `restore`'s line, or is one that gave up a lower `n`. So:
+
+- the operator who names a save point loses the turns after it, also where it is the
+  latest already, and they do not come back at any later load;
+- the turns of a run that stood after the `restore` land after a crash, although the
+  `restore`'s line is still the latest;
+- a new save point's line ends what was given up, so it does not matter that the member
+  counts from one again once a save point has removed its files.
+
+A room that does not list refuses `BoundaryUnverified`, so no load passes over turns it
+could not see. This crate reads the names alone, and the member judges the file. A
+text-form install's run starts from nothing, so nothing lands there. `admin.log` says it
+where a load asks for the landing.
 
 **The clean-unload marker is written at both ends, and a write that fails refuses the
 verb at that end**: at the load after the enter answers, where a failed write rolls the
@@ -4394,8 +4441,11 @@ event's own run and sequence as the harness reported them in its `Left` or
 differing after a restore until a distillate lands, or
 absent where the file was recovered from the room after an unclean stop and no answer
 carried it; and `arrived`, one of `leave`, `demand`, `recovered`, or `restore` for a
-line the `restore` verb appended for a file it judged. **The manifest is this crate's own file and is judged on its descriptor before a byte
-is read or written**: opened `O_NOFOLLOW` and close-on-exec, read-only or append-only,
+line the `restore` verb appended for a file it judged; and on such a line alone
+`changes_given_up`, the number of the newest changes file it gave up, absent where none
+stood (section 4). **The manifest is this crate's own file and is judged on its
+descriptor before a byte is read or written**: opened `O_NOFOLLOW` and close-on-exec,
+read-only or append-only,
 and judged by `fstat` as a regular file, uid 0, gid 0, mode `0644` exactly, link count
 one; anything else refuses `BoundaryUnverified` naming what was found, so a manifest the
 operator pre-created or replaced refuses by uid, a second link refuses by count, and a
@@ -4432,11 +4482,10 @@ member's holdings only at a load, through the descriptor this crate hands it, th
 `save-point`, `restore` and `force-unload` are the operator contract's**, per section 2,
 and the publication itself carries nothing across it.
 
-**Specified, not yet built:** on the operator's approval of 2026-12-29, the state
-member keeps a changes file in its room and, after a crash, lands it over the newest
-save point where the file follows that one (`weaver-state-Spec` section 3.1). The
-changes file is no save point, and this crate does not publish it. A `Seeding` run
-writes none.
+**The state member keeps a changes file in its room**, on the operator's approval of
+2026-12-29, and after a crash lands it over the save point it follows where the load
+asks (section 4, `weaver-state-Spec` section 3.1). The changes file is no save point,
+and this crate does not publish it. A `Seeding` run writes none.
 
 **The one name left stands under the member's territory, and it is derived
 rather than told.** Per the operator's ruling of 2026-08-26 the preload name
@@ -6915,22 +6964,22 @@ Each names what settles it, and none is this Spec's to settle alone.
 
 ## 12. SELinux domains and types
 
-**Specified, not yet built:** no build holds anything this section states. It is stated
-here once for every program of the agent, on the operator's approval of 2026-12-29, and
-other documents cite it.
+**This section states SELinux once for every program of the agent**, on the operator's
+approval of 2026-12-29, and other documents cite it. The module of section 12.6 holds
+the domains, the types and the labels. What a program does itself at a start (12.3), and
+what a later act enforces, are marked where they stand.
 
-**Specified, not yet built:** each of our programs gets its own SELinux domain and our
-folders their own types. Account rights stay the first wall. SELinux adds to them and
-takes nothing's place. Our domains are permissive at first: they record what they would
-refuse and block nothing. Fedora's own policy stays enforcing. Later acts enforce one
-domain at a time, the shell first, before an image is released.
+**Each of our programs has its own SELinux domain and our folders their own types.**
+Account rights stay the first wall. SELinux adds to them and takes nothing's place. Our
+domains are permissive: they record what they would refuse and block nothing. Fedora's
+own policy stays enforcing. **Specified, not yet built:** later acts enforce one domain
+at a time, the shell first, before an image is released.
 
-**Specified, not yet built:** all agents of one VM share these names. Their accounts
-keep them apart, as today.
+All agents of one VM share these names. Their accounts keep them apart, as today.
 
 ### 12.1 The domains
 
-**Specified, not yet built:** the domains are these and no more.
+The domains are these and no more.
 
 | Domain | Program |
 | --- | --- |
@@ -6952,7 +7001,7 @@ today.
 
 ### 12.2 The types
 
-**Specified, not yet built:** the types are these.
+The types are these.
 
 | Type | On |
 | --- | --- |
@@ -6992,15 +7041,18 @@ neither sets `no_new_privs`.
 
 ### 12.4 The labels
 
-**Specified, not yet built:** the labels follow these rules.
+The labels follow these rules.
 
 - Every type is declared with Fedora's own macros.
 - Unit files and what systemd reads keep Fedora's types.
 - The sockets get a run-file type.
-- An install ends with `restorecon` on its folders, since a move keeps the old label.
+- Each log gets the log type where admin opens it: `state.log` in state's room, the other
+  three in the territory. The room gets its own type as a load makes it.
+- An install runs `restorecon` on its folders once all of it stands, since a move keeps
+  the old label. The making of an agent runs it on the agent's folder.
 - A state drive from another VM gets `restorecon` once at its adoption.
-- The models drive takes one label as a mount option, and so does a tmpfs, whose new
-  files take its label.
+- **Specified, not yet built:** the models drive takes one label as a mount option, and
+  so does a tmpfs, whose new files take its label.
 
 ### 12.5 People and domains
 
@@ -7017,3 +7069,44 @@ are Weaver Web's, and not those of the sudo rules in section 2.
 | observer, to read | admin-con | `weaver-admincon` | `weaver_admincon_t` |
 | nobody (the agent itself) | none | `weaver-<agent>` | `weaver_agent_t` |
 | nobody (the agent's shell) | none | the agent's, as the shell runs today | `weaver_shell_t` |
+
+### 12.6 The module
+
+**One module, `weaver`, declares all of it.** Its source is `deploy/selinux/`:
+`weaver.te` the types, the domains and the starts, `weaver.fc` the labels, `weaver.if`
+empty. It is built with the stack, from Fedora's own macros, on the machine that builds
+(`selinux-policy-devel`, `m4` and `make`). The machine that runs the agent needs none of
+the three. A carry set holds it as `selinux/weaver.pp`.
+
+**An install loads it once the stack stands, before the admin service starts**, and then
+labels every folder of ours that stands. **Root loads its own copy**, made in a folder
+that root alone reaches and compared with what was built, or with what the carry set
+holds once root has checked it. A module that does not load, or a folder that takes no
+label, refuses the install in plain words. An update does the same at every `--install`,
+whatever else it finds unchanged, and a refusal there rolls the update back. The
+rollback leaves the new module loaded, since it blocks nothing, and labels what it put
+back.
+
+**The module must load on the policy that the machine runs.** Built with the macros of a
+newer one, it may ask for something that the machine's policy lacks. So the build states
+the version of its macros, as `selinux-policy` in the install tuple and in a carry set's
+half of it, and it is built with the version that the appliance runs. The refusal of a
+module that does not load names both versions.
+
+**The engine's libraries take Fedora's own label for a library**, which its policy gives
+`/opt/weaver/lib`. An install puts it right, since a file placed from a temporary folder
+keeps that folder's label.
+
+**The labels stand on the default folders.** An install under another prefix, or an
+agent under another agent directory, keeps Fedora's types there. That blocks nothing
+while the domains are permissive. The act that enforces a domain says what such a folder
+needs.
+
+**Where SELinux is off nothing is loaded and nothing labelled**, and the plan says so.
+Where it is on and `semodule` or `restorecon` is missing, an install, an update and
+`create-agent.sh` refuse before they change anything and name the package to install.
+
+**The take-down leaves the module loaded** and prints the command that removes it. A
+program of ours that still ran, a connector among them, would be left with no valid
+domain, and Fedora's enforced policy then blocks it. The next install loads its own
+module over the one that stands.

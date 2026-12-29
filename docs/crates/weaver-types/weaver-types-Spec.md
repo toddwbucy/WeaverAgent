@@ -2252,16 +2252,15 @@ digits, `.`, `_` and `-`, the rule of `set_conversation`'s name, and any other v
 `null` included, refuses the line by the member's name. **`WorldLine` is the line in
 either form**: an object with a `delivered` member and no other is the report, which
 carries `run` and `exchange` and nothing else, and every other object is read as a
-request, so a line that mixes the two refuses. **Specified, not yet built:** the two
-members, `WorldLine` and the report. The parse is `TurnRequest::parse`, which refuses a
-line that does not open an object before the typed decode, since serde reads a struct
-from an array by position and `["x","system"]` would otherwise read as a `system` line.
-Its refusal quotes serde's error text, which names an unknown member whole, through
-`echoed`: text carrying client content is quoted whole up to `ECHO_BOUND`, 256 octets,
-and past it cut on a character boundary with a marker naming the quoted text's full
-length (serde's whole message here, whose tail of column and expected members a long
-name pushes past the cut), so a refusal's close always fits the envelope it returns in
-(#504). Beside it the floor holds `TOOL_ANSWER_LEAD`, 100 bytes, the most the harness
+request, so a line that mixes the two refuses. The parse is `TurnRequest::parse`, which
+refuses a line that does not open an object before the typed decode, since serde reads a
+struct from an array by position and `["x","system"]` would otherwise read as a `system`
+line. Its refusal quotes serde's error text, which names an unknown member whole,
+through `echoed`: text carrying client content is quoted whole up to `ECHO_BOUND`, 256
+octets, and past it cut on a character boundary with a marker naming the quoted text's
+full length (serde's whole message here, whose tail of column and expected members a
+long name pushes past the cut), so a refusal's close always fits the envelope it returns
+in (#504). Beside it the floor holds `TOOL_ANSWER_LEAD`, 100 bytes, the most the harness
 sets before a tool's answer, which the gate leaves out of `tool-answer-bytes`
 (`weaver-coordinator-gate-contract` section 2). The encoding is RFC 4648 section 4's
 standard alphabet, padded, with no line breaks and no interior whitespace, and the
@@ -2851,6 +2850,9 @@ Each enum spells its cases in snake case, and every struct refuses an unknown me
   carries is, and the floor's `conversation` module holds its grammar, the file's and
   the two lines' readers, and the bound: each line at most 127 bytes as the enter spells
   it, the member at most 8209.
+- **`land_changes`** on the enter says whether the load lands what the last run did not
+  save (`weaver-admin-Spec` section 4). It is required on the wire with no default, so
+  turns are never lost behind an absence.
 
   A declaration that does not parse is `ConfigInvalid` as the parse names it, one whose
   binding stands no declared table is `ConfigInvalid` naming `state-schema`, and a laid
@@ -3035,6 +3037,7 @@ pub struct EnterPayload {
     pub acts: Option<HandedActs>,
     pub schema: Option<CarriedSchema>,
     pub conversations: Vec<ConversationLine>,
+    pub land_changes: bool,
 }
 
 pub struct ConversationLine {
@@ -3344,15 +3347,15 @@ empty, as does `show`'s rung (0), the holder there being another invocation.
 **Four more cases join it on the same ruling, each one fact.** `InvocationInFlight` says
 another invocation holds this agent's invocation lock, so this one touched nothing, per
 `weaver-admin-Spec` section 3. `LockHolderUnknown` says the run lock was held and no
-process holding it could be found, the description having been carried where no
-descriptor table shows it, so no signal was sent. `WorkerWouldNotExit` says a
-constituent of the run still held the run lock after the unload's escalation, or a
-process of the agent's cgroup outlived the run end's kill bound (`weaver-admin-Spec`
-section 6.1, #111), so the agent was not reported unloaded. `Unanswered` says a stop's or an observation's answer
-did not arrive within its bound, at `stop`, at `show`, or at a `load` meeting a silent
-run, which never ends it, per `weaver-admin-Spec` section 3, so the run was left
-as it stands and the invocation lock released. None claims more than its fact, and each
-tells the caller to read the agent's state with the next `show`.
+process of the agent's scope holds it, so something outside the agent does and no signal
+was sent. `WorkerWouldNotExit` says a constituent of the run still held the run lock
+after the unload's escalation, or a process of the agent's cgroup outlived the run end's
+kill bound (`weaver-admin-Spec` section 6.1, #111), so the agent was not reported
+unloaded. `Unanswered` says a stop's or an observation's answer did not arrive within
+its bound, at `stop`, at `show`, or at a `load` meeting a silent run, which never ends
+it, per `weaver-admin-Spec` section 3, so the run was left as it stands and the
+invocation lock released. None claims more than its fact, and each tells the caller to
+read the agent's state with the next `show`.
 
 **`FaultReport` is two members, and the custody rule of apex section 5.2 is
 the whole argument for the split.** The `case` is what the harness itself

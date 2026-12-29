@@ -83,6 +83,7 @@ fn elections() -> Payload {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner: None,
+        changes: None,
     }))
 }
 
@@ -193,6 +194,7 @@ fn started(source: Option<TurnSource>, conversation: Option<Option<String>>) -> 
         loop_name: source.as_ref().map(|_| "gate".to_string()),
         source,
         conversation,
+        person: None,
         exchange: None,
     })
 }
@@ -920,4 +922,33 @@ fn a_loads_schema_without_queries_is_spelled_as_recorded() {
         ),
         "a frame's digest stands beside the text's, and only where a row holds one"
     );
+}
+
+/// **`turn.started` carries `person` where the request's line names one**, per
+/// `weaver-trace-Spec` section 3, and leaves the member out where it names
+/// nobody. Perturbations: render an absent person as `null`, or skip the
+/// member always, and a line differs.
+#[test]
+fn a_turn_started_carries_its_person_or_no_member() {
+    let (mut r, _path) = recorder(TurnlessWrites::Refused);
+    for (turn, person, spelled) in [
+        (
+            "t-1",
+            Some("pe-0123456789abcdef"),
+            r#"{"request":"hello","conversation":"garden","person":"pe-0123456789abcdef"}"#,
+        ),
+        (
+            "t-2",
+            None,
+            r#"{"request":"hello","conversation":"garden"}"#,
+        ),
+    ] {
+        let mut payload = started(None, Some(Some("garden".into())));
+        if let Payload::TurnStarted(started) = &mut payload {
+            started.person = person.map(str::to_string);
+        }
+        r.submit(event(Kind::TurnStarted, Some(turn), Some(payload)))
+            .unwrap();
+        assert_eq!(payload_of(&r, Kind::TurnStarted), spelled);
+    }
 }

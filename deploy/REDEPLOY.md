@@ -272,6 +272,9 @@ left empty, and prints what remains. After it, `getent passwd | grep weaver-` an
    named the weaver-admin service's units, `systemctl daemon-reload` runs first, so
    systemd forgets the units before the accounts they name go.
 
+**The SELinux module stays loaded** after a purge, and the plan prints the command that
+removes it (`weaver-admin-Spec` section 12.6).
+
 **The weaver-admin service's units go with the box's accounts** (#687). The socket and
 the service name the `weaver-admin` and `weaver-admincon` accounts, so the archive keeps
 and lists `weaver-admin.socket` and `weaver-admin.service` only where it lists one of
@@ -326,11 +329,12 @@ rerun trusting it trusts nothing the operator-writable archive directory holds.
   an account made again under its name are never removed as root by name alone. A path's
   identity is its device, inode, owner uid and birth time, read without following a
   final link. Device and inode alone are reused once a path is gone, and the owner and
-  the birth time tell a replacement from the original. The birth time is in whole
-  seconds and reads 0 on a filesystem that keeps none. What the identity cannot rule out
-  is a replacement on the reused device and inode with the same owner, made in the same
-  second, or at any time on a filesystem without a birth time. Only that owner, or root,
-  can make one. Two more it does not reach. A change deeper than a listed directory's
+  the birth time tell a replacement from the original. The birth time is read to the
+  nanosecond and reads 0 on a filesystem that keeps none. What the identity cannot rule
+  out is a replacement on the reused device and inode with the same owner, on a
+  filesystem without a birth time. Only that owner, or root, can make one. A purge begun
+  with a script from before 2026-12-29 (#961) recorded whole seconds, and its rerun
+  compares whole seconds. Two more it does not reach. A change deeper than a listed directory's
   direct entries (a file added two levels down) goes with the directory, as on a first
   run, the archive holding what stood when it was taken. An account made again by hand
   at its recorded number (as the archive's box facts give it) passes as the account
@@ -427,7 +431,9 @@ What it does, so the log can say which step a failure was at:
    already stands, or if `/etc/weaver/admin` holds anything. It refuses too where the
    shell's build lacks a tool (`build-busybox.sh --preflight`: tar with bzip2, make, a C
    compiler that links statically, python3, and curl unless `BUSYBOX_TARBALL` names
-   the tarball), before the long build rather than after it.
+   the tarball), or the SELinux module's build lacks one (`make`, `m4`, `checkmodule`,
+   `semodule_package`, or Fedora's macros, the package `selinux-policy-devel`), before
+   the long build rather than after it.
 2. Names the tree: the git revision, or `nogit-<lockfile sha>` on a tree without git.
 3. `cargo test --release --locked -p weaver-trace -p weaver-coordinator -p weaver-state
    --features weaver-state/sqlite`. The selection is the
@@ -500,6 +506,7 @@ What it does, so the log can say which step a failure was at:
    loop.runner.py = <64 hex>             (and weaver_board.py, grant: the loop runner's folder as laid)
    runtime.cudart = <64 hex> <file>      (and cublas, cublaslt, curand)
    cccl = <major>.<minor>.<patch>         (CCCL_VERSION in the CCCL header nvcc reads first)
+   selinux-policy = <version>-<release>   (the policy whose macros built the SELinux module)
    ```
 
    Each `runtime.` line is the file the installed SPU's library name leads to, as
@@ -529,9 +536,9 @@ deploy/bootstrap-stack.sh --carry <dir>
 ```
 
 It makes the checks of section 3 step 1 that concern the build (nvcc, the CCCL window,
-`NVCC_CCBIN`, the shell's tools) and none that concern this box's stack, which it
-neither reads nor writes, so a build box that runs an agent writes a set beside it. It
-refuses, before the build:
+`NVCC_CCBIN`, the shell's tools, the SELinux module's) and none that concern this box's
+stack, which it neither reads nor writes, so a build box that runs an agent writes a set
+beside it. It refuses, before the build:
 
 - a tree that is not a clean git checkout, since a set names one commit;
 - a `<dir>` that stands, or whose parent is not a directory the operator owns that no
@@ -568,6 +575,7 @@ directory that came to stand meanwhile, so `<dir>` is a whole set or does not st
                 libcurand, each versioned file beside its links
   deploy/       every file deploy/deployed-copy.txt names, the list included
   units/        the weaver-admin service's unit templates, deploy/units/*.in
+  selinux/      weaver.pp, the SELinux module built from deploy/selinux/
   loop/         the loop runner's runner.py and weaver_board.py
 ```
 
@@ -640,6 +648,7 @@ lock, and neither `bootstrap-stack.sh` nor `decommission.sh` takes it.
 | placing | yes | the record renamed into place | published | the record stands; the undo disarmed |
 | placing | yes | the rename refused (a record stands) | undoing | |
 | undoing | yes | the undo finishes, signals ignored | refused | what was placed removed; the lock released at exit |
+| published | yes | the SELinux module does not load, or a folder takes no label | refused | the stack stays installed, no unit laid; the lock released at exit |
 | published | yes | the units laid, enabled and started | installed | the lock released at exit |
 | published | yes | the units' step refused | refused | the stack stays installed; the lock released at exit |
 | any holding state | yes | SIGKILL | gone | the kernel releases the lock; what was placed stays |
@@ -682,7 +691,7 @@ trusts the digest given to it. The install then:
    one named and its copy of `deploy/carry_set.py` is the file that manifest names, and
    then runs that copy;
 2. places `bin/`, `lib/` and `deploy/` under the prefix as root, with the manifest's
-   modes, and never `units/`; lays the loop runner's folder `<prefix>/lib/weaver-loop/`
+   modes, and never `units/` or `selinux/`; lays the loop runner's folder `<prefix>/lib/weaver-loop/`
    with the files of `loop/` and the grant computed before sudo, and the empty pycache
    folder `<prefix>/lib/weaver-loop-pycache/`, each folder root's 0755 and each file
    root's 0644;
@@ -700,7 +709,9 @@ trusts the digest given to it. The install then:
    and `carry = <manifest sha256>`, and `gate-con-binary` with the record's keys where
    the option names it. It fills the record in a directory beside it and renames
    that directory into place last, so the record stands whole or not at all;
-6. once the record stands, lays the weaver-admin service's units as section 3 does,
+6. once the record stands, loads the SELinux module from root's checked copy and labels
+   every folder of ours that stands (`weaver-admin-Spec` section 12.6; nothing where
+   SELinux is off), then lays the weaver-admin service's units as section 3 does,
    each rendered from root's checked copy of `units/` with `<prefix>/bin`, in
    `/etc/systemd/system` (root 0644). systemd reads them again, and they are enabled
    and started where `weaver-admin` and `weaver-admincon` stand, which on a first

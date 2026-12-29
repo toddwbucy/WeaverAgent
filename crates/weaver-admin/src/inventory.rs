@@ -116,6 +116,10 @@ pub struct Inventory {
     /// at, a whole record resolved to its last run's last turn. The record's
     /// path never leaves this crate.
     pub lineage: Option<weaver_types::Lineage>,
+    /// Whether the load lands the changes the last run left in the member's
+    /// room, per `weaver-admin-Spec` section 4. The load fills it with the
+    /// lineage.
+    pub land_changes: bool,
     /// The state member's account, carried from the boundary the walk
     /// verified so the spawn takes the account the store was asked about
     /// rather than resolving it a second time. **Every agent stands a
@@ -564,6 +568,7 @@ fn judge_config(
         declaration: declaration_digest(source),
         binding,
         lineage,
+        land_changes: false,
         member_account,
         shell: None,
         runner: None,

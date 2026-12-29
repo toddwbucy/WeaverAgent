@@ -1004,6 +1004,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
         schema: None,
         acts: None,
         conversations: Vec::new(),
+        land_changes: false,
     }
 }
 
@@ -2213,8 +2214,8 @@ fn lay_schema_answers_keep_their_wire_shapes() {
 /// SCL-1): a turn line naming `scale` refuses as any unknown member does,
 /// whatever its value, and the same line without it parses.
 ///
-/// Perturbation: drop `deny_unknown_fields` from `TurnRequest`, and the
-/// lines naming a scale parse and this fails.
+/// Perturbation: drop `deny_unknown_fields` from the decode in
+/// `TurnRequest::parse`, and the lines naming a scale parse and this fails.
 #[test]
 fn a_turn_line_naming_a_scale_refuses() {
     for scale in ["0.5", "null", "0", "\"1\""] {
@@ -2337,5 +2338,100 @@ fn install_tables_answer_and_refusals_keep_their_wire_shape() {
             serde_json::from_str::<LifecycleRefusal>(&line).unwrap(),
             refused
         );
+    }
+}
+
+/// **A line is a report or a request, and never both** (`weaver-gate-world-contract`
+/// section 2): an object that holds `delivered` is read as a report alone, so
+/// a member beside it, a member missing from it or a repeated one refuses.
+/// Perturbation: let the report take unknown members, and the mixed line
+/// reads as a report with its text dropped.
+#[test]
+fn a_world_line_is_a_report_or_a_request() {
+    use weaver_types::{DeliveryReport, ExchangeId, Opener, RunId, WorldLine};
+    let parse = |line: &str| WorldLine::parse(line.as_bytes());
+    let whole = r#"{"run":"r-1","exchange":{"opener":"gate","ordinal":5}}"#;
+    assert_eq!(
+        parse(&format!(r#"{{"delivered":{whole}}}"#)),
+        Ok(WorldLine::Report(DeliveryReport {
+            run: RunId("r-1".into()),
+            exchange: ExchangeId {
+                opener: Opener::Gate,
+                ordinal: 5,
+            },
+        }))
+    );
+    assert!(matches!(
+        parse(r#"{"text":"delivered"}"#),
+        Ok(WorldLine::Request(request)) if request.text == "delivered"
+    ));
+    for line in [
+        format!(r#"{{"delivered":{whole},"text":"hi"}}"#),
+        format!(r#"{{"delivered":{whole},"delivered":{whole}}}"#),
+        r#"{"delivered":null}"#.into(),
+        r#"{"delivered":{"run":"r-1"}}"#.into(),
+        r#"{"delivered":{"run":"r-1","exchange":{"opener":"gate","ordinal":-1}}}"#.into(),
+        r#"{"delivered":{"run":"r-1","exchange":{"opener":"gate","ordinal":5,"more":1}}}"#.into(),
+        r#"{"delivered":{"run":"r-1","exchange":{"opener":"gate","ordinal":5},"text":"hi"}}"#
+            .into(),
+    ] {
+        let refused = parse(&line).expect_err(&line);
+        assert!(refused.starts_with("a report is"), "{line}: {refused}");
+    }
+}
+
+/// **`conversation` and `person` are names or the line refuses**, per
+/// `weaver-gate-world-contract` section 2: 1 to 64 bytes of ASCII letters,
+/// digits, `.`, `_` and `-`, and any other value, `null` included, refuses
+/// naming the member. An absent member reads as none, and a repeated one
+/// refuses. Perturbations: admit any string and the space case parses; decode
+/// a member with serde's own `Option` and its `null` reads as absent.
+#[test]
+fn a_request_line_names_its_conversation_and_person_by_one_rule() {
+    let parse = |line: &str| weaver_types::TurnRequest::parse(line.as_bytes());
+    let bare = parse(r#"{"text":"hi"}"#).expect("a bare line");
+    assert_eq!((bare.conversation, bare.person), (None, None));
+    let named = parse(r#"{"person":"pe-1","text":"hi","conversation":"garden"}"#).expect("both");
+    assert_eq!(named.conversation.as_deref(), Some("garden"));
+    assert_eq!(named.person.as_deref(), Some("pe-1"));
+
+    let longest = "a".repeat(64);
+    let admitted = ["a", "Az09._-", longest.as_str()];
+    let too_long = format!("\"{}\"", "a".repeat(65));
+    let refused = [
+        too_long.as_str(),
+        r#""""#,
+        "null",
+        "5",
+        "true",
+        r#"["a"]"#,
+        r#"{}"#,
+        r#""a b""#,
+        r#""a/b""#,
+        "\"\u{e9}\"",
+        r#""a\n""#,
+    ];
+    for member in ["conversation", "person"] {
+        for value in admitted {
+            let line = format!(r#"{{"text":"hi","{member}":"{value}"}}"#);
+            let request = parse(&line).expect("admitted");
+            let got = if member == "person" {
+                request.person
+            } else {
+                request.conversation
+            };
+            assert_eq!(got.as_deref(), Some(value), "{line}");
+        }
+        for value in refused {
+            let line = format!(r#"{{"text":"hi","{member}":{value}}}"#);
+            let reason = parse(&line).expect_err(&line);
+            assert!(
+                reason.starts_with(&format!("a request's {member} member is ")),
+                "{line}: {reason}"
+            );
+        }
+        let line = format!(r#"{{"text":"hi","{member}":"a","{member}":"b"}}"#);
+        let reason = parse(&line).expect_err("a repeated member");
+        assert!(reason.contains("duplicate field"), "{reason}");
     }
 }

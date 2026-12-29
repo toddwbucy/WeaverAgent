@@ -260,10 +260,10 @@ inside a run is refilled or stands empty is the loop's policy like every other
 judgment. What this charter forbids is the inversion: no design in this leg may make
 the session's continuation depend on the derivative surviving.
 
-**Specified, not yet built:** on the operator's approval of 2026-12-29, each change
-also reaches the drive while the agent runs, and a load after a crash lands the changes
-again up to the last finished turn (`weaver-state-Spec` section 3.1). That narrows the
-cost of an unclean stop stated above, which stands until it is built.
+**On the operator's approval of 2026-12-29, each change also reaches the drive while the
+agent runs**, and a load after a crash lands the changes again up to the last finished
+turn (`weaver-state-Spec` section 3.1). That narrows the cost of an unclean stop stated
+above to the changes it does not land.
 
 ## 4. Its material
 
@@ -386,9 +386,9 @@ says where state came from. A restore and a full rebuild to the same position ar
 the same holdings by construction, the save point being a cache of what the replay
 produces, and `weaver-state-Spec` section 5 names the instrument that holds them equal.
 
-**Specified, not yet built:** after a crash the load also lands the changes file over
-the latest published save point, where the file follows that one. An older save point
-that the operator names is loaded without the file (`weaver-state-Spec` section 3.1).
+**After a crash the load also lands the changes file** over the latest published save
+point, where the file follows that one. A save point that the operator names is loaded
+without the file (`weaver-state-Spec` section 3.1).
 
 **A live restore swaps state without unloading**, on the operator's ruling of
 2026-10-02.
@@ -429,9 +429,10 @@ neither a round trip nor a disk write per landing. **One database, never more**,
 no server, no network and no pool, and one peer, so the store is one agent's as every
 organ is, per `weaver-agent-PRD` section 6.
 
-**Specified, not yet built:** one writer thread of the member appends each landed
-change to a file, and nothing waits for it (`weaver-state-Spec` section 3.1). Landing
-a change still costs no wait on the drive.
+**One writer thread of the member appends each landed change to a file**, and nothing
+waits for it (`weaver-state-Spec` section 3.1). Landing a change still costs no wait on
+the drive, but for the one that begins a file: it waits once until the file is made. That
+is a run's first change, and the first after a save point taken while the agent runs.
 
 **The service engine is retired**, reversing the ruling of 2026-09-04 and its
 confirmation of 2026-09-30 on #38, on the operator's ruling of 2026-10-02, because
@@ -469,8 +470,8 @@ as it connects the trace sink and hands it down, and for the same reasons. The m
 sees its own room and a descriptor and never a path into `save-points/`, and the agent
 never reaches either.
 
-**Specified, not yet built:** the changes file of `weaver-state-Spec` section 3.1 stands
-in the member's room too, under the same custody.
+The changes file of `weaver-state-Spec` section 3.1 stands in the member's room too,
+under the same custody.
 
 **The store is reached through the seam, never as a file and never as a
 connection.** A save point opened from two processes would be a seam crossing a process

@@ -487,6 +487,9 @@ pub struct StateSeam {
     /// What the last `restored` answer said of the queries held as rows, or
     /// none where the laid schema declares no `queries`.
     pub(crate) row_queries: Option<RowQueries>,
+    /// What the load landed from the member's changes file, from the
+    /// `restored` answer; none where nothing did.
+    pub(crate) landed: Option<weaver_trace::LandedChanges>,
 }
 
 impl StateSeam {
@@ -508,6 +511,7 @@ impl StateSeam {
             restored_answer_bound_ms: RESTORED_ANSWER_BOUND_MS,
             filtered_answer_bound_ms: ANSWER_BOUND_MS,
             row_queries: None,
+            landed: None,
         }
     }
 
@@ -773,15 +777,16 @@ impl StateSeam {
         if self.dead {
             return None;
         }
-        let Some((answered, queries)) = self.restored_exchange() else {
+        let Some((answered, queries, landed)) = self.restored_exchange() else {
             self.dead = true;
             return None;
         };
         self.row_queries = queries;
+        self.landed = landed;
         Some(answered)
     }
 
-    fn restored_exchange(&mut self) -> Option<(RestoredAnswer, Option<RowQueries>)> {
+    fn restored_exchange(&mut self) -> Option<Restored> {
         if !self.send(b"{\"ask\":{\"restored\":{}}}\n") {
             return None;
         }
@@ -1233,7 +1238,10 @@ fn parse_finished_answer(line: &str) -> Option<(u64, String)> {
 /// **`queries` stands beside either of the first two** where the laid schema
 /// declares that table: a list of objects of `name`, `sha256` and, where the
 /// row holds a frame, `frame_sha256`, or `{"refused":"<name>"}`.
-fn parse_restored_answer(line: &str) -> Option<(RestoredAnswer, Option<RowQueries>)> {
+///
+/// **`changes` stands beside either of the first two** where the load landed
+/// changes no save point held: exactly `run`, `count` and `sequence`.
+fn parse_restored_answer(line: &str) -> Option<Restored> {
     let mut value: serde_json::Value = serde_json::from_str(line).ok()?;
     let body = value
         .get_mut("answer")?
@@ -1260,10 +1268,30 @@ fn parse_restored_answer(line: &str) -> Option<(RestoredAnswer, Option<RowQuerie
             refused.get("refused")?.as_str()?.to_string(),
         )),
     };
-    restored_body(body).map(|answered| (answered, queries))
+    let landed = match body.remove("changes") {
+        None => None,
+        Some(changes) => {
+            let members = changes.as_object().filter(|held| held.len() == 3)?;
+            Some(weaver_trace::LandedChanges {
+                run: members.get("run")?.as_str()?.to_string(),
+                count: members.get("count")?.as_u64()?,
+                sequence: members.get("sequence")?.as_u64()?,
+            })
+        }
+    };
+    restored_body(body).map(|answered| (answered, queries, landed))
 }
 
-/// What the load restored, from the answer's body without its `queries`.
+/// The `restored` answer's parts: what was restored, the queries table's
+/// state, and what landed over it.
+type Restored = (
+    RestoredAnswer,
+    Option<RowQueries>,
+    Option<weaver_trace::LandedChanges>,
+);
+
+/// What the load restored, from the answer's body without `queries` and
+/// `changes`.
 fn restored_body(body: &serde_json::Map<String, serde_json::Value>) -> Option<RestoredAnswer> {
     if let Some(reason) = body.get("refused") {
         return Some(RestoredAnswer::Refused(reason.as_str()?.to_string()));

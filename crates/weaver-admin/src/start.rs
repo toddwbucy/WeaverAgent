@@ -18,6 +18,8 @@ use std::time::{Duration, Instant};
 
 use weaver_types::LifecycleRefusal;
 
+use crate::containment::Cgroup;
+
 /// The run lock's number in every constituent, per `weaver-admin-Spec`
 /// section 3.
 pub const RUN_LOCK_FD: RawFd = 9;
@@ -587,11 +589,12 @@ pub struct Holder {
     pub fd: i32,
 }
 
-/// **The run lock's holders, from the kernel's descriptor tables**, per
-/// section 3: a description lock names no pid, so every process's
-/// `/proc/<pid>/fd` is scanned for a descriptor referring to the lock file's
-/// device and inode whose description holds the lock, this process
-/// excluded. Root reads every table.
+/// **The run lock's holders within the agent's own scope**, per section 3: a
+/// description lock names no pid, so each process of the scope is asked, by
+/// `/proc/<pid>/fd`, for a descriptor referring to the lock file's device and
+/// inode whose description holds the lock, this process excluded. **No process
+/// outside the scope is looked at**, so one that was handed the lock is never
+/// named and never signalled.
 pub fn holders(run_directory: &Path) -> Vec<Holder> {
     let Ok(lock) = std::fs::metadata(run_directory.join("run.lock")) else {
         return Vec::new();
@@ -599,25 +602,66 @@ pub fn holders(run_directory: &Path) -> Vec<Holder> {
     let target = (lock.dev(), lock.ino());
     let own = std::process::id() as i32;
     let mut found = Vec::new();
-    let Ok(processes) = std::fs::read_dir("/proc") else {
-        return found;
-    };
-    for process in processes.flatten() {
-        let Some(pid) = process
-            .file_name()
-            .to_str()
-            .and_then(|n| n.parse::<i32>().ok())
-        else {
-            continue;
-        };
-        if pid == own {
-            continue;
-        }
-        if let Ok(held) = holding_descriptors(pid, target) {
+    for pid in scope_processes(run_directory) {
+        if pid != own
+            && let Ok(held) = holding_descriptors(pid, target)
+        {
             found.extend(held.map(|fd| Holder { pid, fd }));
         }
     }
     found
+}
+
+/// Every process of the agent's scope, the cgroups beneath it included, each
+/// named once. None where the scope does not stand, or does not read, which
+/// is said on standard error.
+fn scope_processes(run_directory: &Path) -> Vec<i32> {
+    let Some(path) = scope_path(run_directory) else {
+        return Vec::new();
+    };
+    let listed = Cgroup::open_if_present(&path).and_then(|scope| {
+        let Some(scope) = scope else {
+            return Ok(Vec::new());
+        };
+        let mut pids = Vec::new();
+        for cgroup in scope.subtree()? {
+            // One that is removed meanwhile holds no process.
+            pids.extend(cgroup.procs().unwrap_or_default());
+        }
+        Ok(pids)
+    });
+    let mut pids = listed.unwrap_or_else(|why| {
+        diag!("weaver-admin: the agent's scope {path} does not read: {why}");
+        Vec::new()
+    });
+    pids.sort_unstable();
+    pids.dedup();
+    pids
+}
+
+/// The scope of the agent whose run directory this is, [`run_directory`]'s
+/// last component being the agent's name. **Under test it is the cgroup the
+/// test runs in**, where its stand-ins stand, or the one a test names.
+fn scope_path(run_directory: &Path) -> Option<String> {
+    #[cfg(test)]
+    {
+        let _ = run_directory;
+        TEST_SCOPE
+            .with(|named| named.borrow().clone())
+            .or_else(|| crate::containment::own_cgroup().ok())
+    }
+    #[cfg(not(test))]
+    {
+        let agent = run_directory.file_name()?.to_str()?;
+        Some(crate::scope::Site::of(agent).path())
+    }
+}
+
+// #118: a test-only hook, kept beside the production code it observes.
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEST_SCOPE: std::cell::RefCell<Option<String>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 /// **Whether one process holds the run lock's description**, per section 7,
@@ -705,6 +749,17 @@ pub(crate) fn pidfd_signal(pidfd: &OwnedFd, signal: i32) -> bool {
     }
 }
 
+/// What a person is told where the lock is held and no process of the agent
+/// holds it (section 3).
+fn outside_holder(run_directory: &Path) -> String {
+    format!(
+        "something outside the agent holds its run lock, so this command cannot end it and has \
+         signalled nothing. It may be a load that has just begun: wait a minute and try again. \
+         To see who holds it, run as root: fuser -v {}",
+        run_directory.join("run.lock").display()
+    )
+}
+
 /// Waits up to `bound` for the run lock to be free, answering whether it is.
 pub fn wait_free(run_directory: &Path, bound: Duration) -> bool {
     let deadline = Instant::now() + bound;
@@ -761,7 +816,7 @@ pub(crate) fn escalate_within_checked(
             if !run_lock_held(run_directory)? {
                 return Ok(());
             }
-            diag!("weaver-admin: the run lock is held and no process holding it can be found");
+            diag!("weaver-admin: {}", outside_holder(run_directory));
             return Err(LifecycleRefusal::LockHolderUnknown);
         }
         for holder in found {
