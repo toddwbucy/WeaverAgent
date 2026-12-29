@@ -5,7 +5,8 @@
 //!
 //! The organ fork, per `weaver-coordinator-Spec` section 2.2. Between fork and
 //! exec the child performs six calls, `prctl`, `getppid`, `_exit` where the
-//! parent is gone, `dup2`, `fcntl`, and `execve`, and nothing else: all six
+//! parent is gone, `dup2`, `fcntl`, and `execve`, and nothing else, but for one
+//! `write` where the exec was refused and a domain was named: all of them
 //! are async-signal-safe, and the bound is the safety argument rather than a
 //! style, because the worker holds the writer's thread at every fork and a
 //! child of a multithreaded process may safely run only async-signal-safe
@@ -24,6 +25,8 @@ use std::path::Path;
 
 use std::os::fd::BorrowedFd;
 
+use weaver_types::domain::Domain;
+
 use crate::channel::place_child_ends;
 
 /// Forks an organ binary, handing it the ends it is owed at descriptor 3
@@ -39,12 +42,60 @@ use crate::channel::place_child_ends;
 /// short-lived thread would kill the organ spuriously while the worker is
 /// healthy. The worker forks from its main thread, which lives for the
 /// process.
+///
+/// **The organ starts in the SELinux domain named here** (`weaver-admin-Spec`
+/// section 12.3), written by this thread before the fork and cleared after it.
+/// A name that the kernel does not take forks nothing, and the refusal is
+/// said on the worker's own log.
 pub unsafe fn fork_organ(
+    domain: Domain,
     binary: &Path,
     ends: &[BorrowedFd<'_>],
     arguments: &[String],
     overrides: &[(&str, String)],
     stderr: Option<std::os::fd::RawFd>,
+) -> Result<nix::unistd::Pid, nix::Error> {
+    let refusals = weaver_types::domain::own().map(|own| exec_refusals(&own, domain, binary));
+    let mut forked = Err(nix::Error::EPERM);
+    let started = weaver_types::domain::start_in(domain, binary, || {
+        // SAFETY: the caller's.
+        forked = unsafe { fork_child(binary, ends, arguments, overrides, stderr, refusals) };
+        forked.map(drop).map_err(std::io::Error::from)
+    });
+    if let Err(why) = started {
+        eprintln!("the worker starts no organ: {why}");
+    }
+    forked
+}
+
+/// **What the child says where its exec is refused**, a line for each cause
+/// that names a rule, built before the fork since the child may build
+/// nothing. Each is typed as the organ's own last words are, so the death's
+/// account carries it.
+fn exec_refusals(own: &str, domain: Domain, binary: &Path) -> [(i32, Vec<u8>); 2] {
+    [nix::libc::EACCES, nix::libc::EPERM].map(|errno| {
+        let why = std::io::Error::from_raw_os_error(errno);
+        let why = weaver_types::domain::refused(own, domain, binary, why).to_string();
+        let mut line = serde_json::json!({ "start_refused": why })
+            .to_string()
+            .into_bytes();
+        line.push(b'\n');
+        (errno, line)
+    })
+}
+
+/// [`fork_organ`]'s fork, with the words for a refused exec.
+///
+/// # Safety
+///
+/// [`fork_organ`]'s.
+unsafe fn fork_child(
+    binary: &Path,
+    ends: &[BorrowedFd<'_>],
+    arguments: &[String],
+    overrides: &[(&str, String)],
+    stderr: Option<std::os::fd::RawFd>,
+    refusals: Option<[(i32, Vec<u8>); 2]>,
 ) -> Result<nix::unistd::Pid, nix::Error> {
     let program =
         CString::new(binary.as_os_str().as_encoded_bytes()).map_err(|_| nix::Error::EINVAL)?;
@@ -131,9 +182,16 @@ pub unsafe fn fork_organ(
             }
             // Call six.
             // SAFETY: execve is async-signal-safe; on success it does not
-            // return, and on failure the child exits without unwinding.
+            // return, and on failure the child exits without unwinding, after
+            // one `write` of a finished line where a domain was named.
             unsafe {
                 nix::libc::execve(program.as_ptr(), argv.as_ptr(), envp.as_ptr());
+                let errno = nix::errno::Errno::last_raw();
+                for (cause, line) in refusals.iter().flatten() {
+                    if *cause == errno {
+                        nix::libc::write(2, line.as_ptr().cast(), line.len());
+                    }
+                }
                 nix::libc::_exit(EXEC_FAILED);
             }
         }

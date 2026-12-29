@@ -1768,10 +1768,10 @@ a real run.
 
 **The agent's shell is secured like any untrusted user on a controlled box** (#29,
 the operator's rulings of 2026-10-15): every primitive an unprivileged process can
-apply to itself, or ordinary account administration gives. **Specified, not yet built:**
-on the operator's approval of 2026-12-29, SELinux adds a domain of the shell's own to
-these and takes nothing's place, account rights staying the first wall
-(`weaver-admin-Spec` section 12). Restricted bash is not used, adding nothing that
+apply to itself, or ordinary account administration gives. On the operator's approval of
+2026-12-29, SELinux adds a domain of the shell's own to these and takes nothing's place,
+account rights staying the first wall. The gate names that domain at each start
+(`weaver-admin-Spec` section 12.3). Restricted bash is not used, adding nothing that
 holds. **Landlock is the wall for the command list**, and the layers below name each
 primitive with the measurement that is its evidence: the `#[ignore]` instruments M1 to
 M10 of `tests/landlock.rs`, run on kernel 7.2.8 on 2026-10-15.

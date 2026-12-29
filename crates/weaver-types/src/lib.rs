@@ -141,6 +141,7 @@
 pub mod admin_act;
 mod config;
 pub mod conversation;
+pub mod domain;
 mod identity;
 pub mod laid_loop;
 pub mod state_flow;

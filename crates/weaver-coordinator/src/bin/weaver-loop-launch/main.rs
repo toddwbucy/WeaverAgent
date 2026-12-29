@@ -29,6 +29,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use nix::libc;
+use weaver_types::domain::{Domain, name_own_exec, refused};
 
 /// The one variable the interpreter is executed with.
 const ENVIRONMENT: &str = "LANG=C.UTF-8";
@@ -93,13 +94,22 @@ fn launch(args: &[OsString]) -> Result<std::convert::Infallible, String> {
     let argv = command(&grant, runner_dir, &wire_file)?;
     let envp = [CString::new(ENVIRONMENT).expect("no NUL")];
     let interpreter = c_path(&grant.interpreter)?;
+    // **The loop's own SELinux domain** (`weaver-admin-Spec` section 12.3),
+    // named before Landlock, whose rules would refuse the write.
+    let parent =
+        name_own_exec(Domain::Loop, &grant.interpreter).map_err(|error| error.to_string())?;
     confine::apply(&ruleset)?;
     let errno = match nix::unistd::execve(&interpreter, &argv, &envp) {
         Ok(never) => match never {},
         Err(errno) => errno,
     };
+    let why = std::io::Error::from(errno);
+    let why = match &parent {
+        Some(parent) => refused(parent, Domain::Loop, &grant.interpreter, why),
+        None => why,
+    };
     Err(format!(
-        "the interpreter {} did not execute: {errno}",
+        "the interpreter {} did not execute: {why}",
         grant.interpreter.display()
     ))
 }

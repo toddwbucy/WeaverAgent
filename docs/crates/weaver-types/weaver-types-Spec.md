@@ -4431,6 +4431,24 @@ no hot-path measurement to wait for, because there is no hot path.
 at `weaver-types-PRD` section 2.3 with their `defines` edges, per the same
 one-source rule the token trio states above.
 
+### 4.6 The domain a start names
+
+`weaver_types::domain` holds the SELinux domains that our programs start each other in,
+and the one function that names one for a start (`weaver-admin-Spec` section 12.3).
+**It is the one place where this crate reads or writes a file**, the kernel's two for the
+calling thread, `/proc/thread-self/attr/current` and `exec`. Admin, the coordinator
+loop and the gate each start programs and share no other crate, so the alternative is
+three copies of one rule.
+
+- `start_in(domain, program, start)` runs `start` with the name written, and clears it
+  after, whether the start succeeded or not. A name that the kernel does not take starts
+  nothing.
+- `name_own_exec(domain, program)` names it for a program that becomes its child.
+
+The instruments are the module's own tests, over a folder that stands for the kernel's.
+One of them holds every name equal to a domain of `deploy/selinux/weaver.te` that some
+parent may start.
+
 ## 5. What is enforced, and by which instrument
 
 **Enforced by the compiler.**

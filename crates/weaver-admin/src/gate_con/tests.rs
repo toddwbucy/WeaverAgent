@@ -755,6 +755,29 @@ fn the_adopts_command_runs_under_no_new_privileges() {
     assert_eq!(read(true), "1\n", "the account's command runs with it set");
 }
 
+/// **The request's command runs under no new privileges too**, though it runs
+/// as root (`weaver-admin-Spec` section 12.3): the stub writes its own status
+/// line. Perturbation: drop the call in `request`, and it reads 0.
+#[test]
+fn the_requests_command_runs_under_no_new_privileges() {
+    let own = std::fs::read_to_string("/proc/self/status").unwrap();
+    if own.contains("NoNewPrivs:\t1") {
+        eprintln!("SKIP: this test process already holds no_new_privs");
+        return;
+    }
+    let status = "/usr/bin/grep NoNewPrivs /proc/self/status >> '@W@'\nexit 1";
+    let f = fixture("request-nnp", status, "exit 1");
+    assert!(
+        request(&f.keys, &f.who).is_err(),
+        "the stub makes no request"
+    );
+    assert!(
+        f.witnessed().contains("NoNewPrivs:\t1"),
+        "{}",
+        f.witnessed()
+    );
+}
+
 /// **The binary is judged as the organ binaries are, and the folders as the
 /// install's** (Spec section 4): a binary or a folder its group may write,
 /// or a folder that does not stand, refuses `BoundaryUnverified`, nothing
