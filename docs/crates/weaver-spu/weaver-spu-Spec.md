@@ -2992,8 +2992,20 @@ closing count below, and the two members are defined here because they travelled
 a definition from the seam act to 2026-09-05 and a contract read the input count as the
 resident length, per issue #461.
 
-**What travels with a generation.** The token identifiers in and out, the two signal
-vectors, the timings the charter's row names, the model identity and its weights hash
+**`output_token_bytes` says how many bytes of the recorded text each drawn token
+wrote**, on the operator's approval of 2026-12-29, so that a reader of the trace can say
+which letters an entropy belongs to and no text is written twice. One number stands for
+each of `output_tokens`, in order, and **their sum is the length in bytes of the text
+that `model.output` records**. They are bytes and not characters: a character split
+across tokens counts its bytes at each. A token that writes nothing there counts 0. A
+U+FFFD that the conversion put in counts its three bytes at the token that holds the
+first byte it replaced. **Where the tokens rendered one by one are not the text, the
+member is absent**, and nothing is guessed: on the Native container a tokenizer can
+render half a character alone as a U+FFFD. It is absent too where no token was drawn. A
+replay renders it and does not compare it.
+
+**What travels with a generation.** The token identifiers in and out, the bytes each
+drawn token wrote, the two signal vectors, the timings the charter's row names, the model identity and its weights hash
 from section 3, the adapter identity beside them (`adapter`: `null` for a base-only
 load, or `artifact`, `sha256` and `scale` of the resident adapter, the scale written as
 the f32 itself and never through a generic JSON value, per the adapter binding amendment

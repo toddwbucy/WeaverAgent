@@ -656,6 +656,18 @@ mod seam_success {
             9,
             "the measurement agrees with the stream"
         );
+        let counts = measurement["output_token_bytes"]
+            .as_array()
+            .expect("the counts");
+        assert_eq!(counts.len(), 9, "one for each token");
+        assert_eq!(
+            counts
+                .iter()
+                .map(|count| count.as_u64().unwrap())
+                .sum::<u64>(),
+            generation.emission.len() as u64,
+            "their sum is the recorded text's length"
+        );
 
         drop(decode);
         drop(lifecycle);

@@ -62,7 +62,8 @@ The stub follows `crates/weaver-spu/src/main.rs` and `channel.rs`:
   From the admit until the harness closes this end, the stub serves it alone.
   `Open` answers `Opened`, with one prefix token per identity message and the
   evidence the harness's open check reads. `AppendAndGenerate` answers one
-  `Generated` (`finish` is `completed`). `Flush`, `Elide` and `MeasureDelta`
+  `Generated` (`finish` is `completed`), whose measurement names one output token
+  that carries every byte of the emission. `Flush`, `Elide` and `MeasureDelta`
   answer against a resident count that grows by the delta's messages, one
   output token and the terminator. `Cancel` answers `AtRest`. `ReFeed` refuses
   `RefeedPermissionAbsent`, and any scale refuses `ScaleWithoutAdapter`.

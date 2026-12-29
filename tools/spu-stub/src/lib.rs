@@ -434,6 +434,8 @@ fn generated(
             "weights_hash": NAME,
             "input_tokens": input,
             "output_tokens": [OUTPUT_TOKEN],
+            // One token, which carries the whole emission.
+            "output_token_bytes": [sizes.emission],
             "blocks": [{ "label": "turn-delta", "start": 0, "end": rendered.len() }],
             "timings": { "prefill_ns": "0", "decode_ns": "0" },
         });
