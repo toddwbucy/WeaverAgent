@@ -299,8 +299,10 @@ the dialer receives the stopped close naming the cap. The board refuses its wire
 65th ask, and the runner then refuses the pass, so a loop that never stops asking ends
 here too. **The tool rounds inside a decode are not counted by it.** Their own bound, 32,
 is the turn's over all its decodes, so a turn runs at most its cap and 32 more
-generations (`weaver-harness-Spec` section 6). The version stays 5: a wire file that
-asks within its cap meets nothing new.
+generations (`weaver-harness-Spec` section 6). The version stays 5, and a
+wire file that asks within its cap never meets `{"capped": n}`. **The shared rounds can
+reach a loop inside its cap**: where an earlier decode of the turn used all 32, a later
+decode that asks for a tool ends at that ask, with no call run.
 
 **A reply** names what the dialer receives at the pass's close. `{"decode": n}` names a
 decode of this pass that returned a generation, and the dialer receives its `text`,
@@ -721,9 +723,9 @@ The pass's close is `Stopped { reason: held }` (`weaver-trace-Spec` section 3), 
 reply is not delivered.
 
 **What version 6 changes in the sentences above:** `hello`'s `version` (section 2.1),
-the `pass` frame's members (2.1), `end`'s arguments (2.2), row 1's `value`, which gains
-`{"capped": n}` (2.2), "The relay is the worker's
-one loop" (section 0), the relay's rows for the five asks (3.2), the breaks they add
+the `pass` frame's members (2.1), `end`'s arguments (2.2), what the decode cap counts,
+`translate` beside `decode` (2.2), "The relay is the worker's one loop" (section 0),
+the relay's rows for the five asks (3.2), the breaks they add
 (4), and section 8's "an agent is laid with none" (an agent serves only with every
 route's loop laid).
 

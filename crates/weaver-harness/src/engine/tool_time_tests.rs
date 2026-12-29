@@ -546,7 +546,8 @@ fn a_model_that_keeps_calling_is_ended_by_the_round_bound() {
 /// second ending at its twelfth, and the next turn has its rounds whole.
 ///
 /// Perturbation: count each decode's rounds from zero, and the second decode
-/// runs on into the next turn's script, so the count fails.
+/// runs on into the next turn's script. Or start the second decode one round too
+/// high, and as many calls run, but not the same ones.
 #[test]
 fn the_round_bound_is_shared_by_a_turns_decodes() {
     let rounds = |n| vec![vec![ran("sh", 1)]; n];
@@ -557,7 +558,9 @@ fn the_round_bound_is_shared_by_a_turns_decodes() {
         &[vec![rounds(20), second], vec![rounds(3)]],
         &[(0, 1)],
     );
-    assert_eq!(left.sent.len(), 20 + 12 + 3);
+    // The call at place 32 is the second decode's thirteenth, which no round runs.
+    let places: Vec<usize> = left.sent.iter().map(|(place, _)| *place).collect();
+    assert_eq!(places, (0..32).chain(33..36).collect::<Vec<_>>());
     assert_eq!(left.emissions, ["", "answered."]);
 }
 
