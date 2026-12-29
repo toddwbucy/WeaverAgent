@@ -1071,7 +1071,9 @@ digest under the root before and after a run, as root and not, and find them equ
 - **C1 reads the install as `deploy/install-carry.sh` lays it**: its record, each program of
   the stack, and the loop runner's folder, `/opt/weaver/lib/weaver-loop`, with its grant. The
   grant holds the digest of the machine's Python, so an image whose Python was updated after
-  the install reads missing, since no loop would load on it. Run the install again.
+  the install reads missing, since no loop would load on it. `install-carry.sh` refuses a
+  machine that holds a stack, so the way to a fresh grant is the take-down and a fresh
+  install (`deploy/REDEPLOY.md` section 3a).
 - **I2 waits, and a released image has its firewall active**, by the operator's words of
   2026-12-28. It is left open while the appliance is developed.
 - **I4, I5 and I7 rest on leans** of 2026-11-24, not rulings. The hostname
