@@ -544,7 +544,8 @@ to. `tool-answer-bytes` bounds what the model is given of one tool answer, and
 `turn-tool-seconds` the time one turn's tool calls take together. `state-schema` binds
 the laid schema file, and `state-store` elects the store the state member stands on.
 `lifecycle` bounds the graceful unload and `runner` bounds the runner. `turn-context` is
-ruled to retire: it still parses, and no harness behaviour follows from it. The gate
+ruled to retire: it still parses, and one harness behaviour still follows from it, the
+cut before the wind-down where it reads `independent`. The gate
 instruction names the seams the gate holds, two as of the egress ruling of 2026-08-07,
 and it travels the way the model binding does: the operator writes it, admin validates
 it, the harness carries it uninterpreted, and the gate resolves it, per

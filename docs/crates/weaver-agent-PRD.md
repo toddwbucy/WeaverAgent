@@ -1063,10 +1063,11 @@ and each end reading the other by kernel-supplied credential. The contract for t
 registered tool is `weaver-gate-runner-contract`.
 
 **What the gate owns of that second grip and what the workflow owns are split here, so
-the workflow inherits a boundary rather than a blank page.** The registered tool binds
-its listener, in a folder that only root and the tool's own account can write. The gate
-dials it once for each call, judges the listener by its kernel-supplied credential
-before it sends, and carries the call out and the answer back. The workflow owns what a
+the workflow inherits a boundary rather than a blank page.** For the runner, the first
+registered tool, the tool binds its listener, in a folder that only root and its own
+account can write. The gate dials it once for each call, judges the listener by its
+kernel-supplied credential before it sends, and carries the call out and the answer
+back. The workflow owns what a
 credential means: which identity a registered tool presents and how that maps to its
 registration, how a tool is addressed among several, what a call and its answer are, and
 how a tool is provisioned and supervised. The split is the ordinary one between a

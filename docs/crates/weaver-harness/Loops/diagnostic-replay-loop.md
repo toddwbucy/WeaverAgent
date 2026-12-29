@@ -59,9 +59,8 @@ The operator sequences three acts, and the loop is the third:
    moment is waiting on custody rather than idle. **This loop's entry is not
    a turn's.** A serving loop runs when work arrives through Gate, and a
    diagnostic binding has no Gate, so nothing arrives to start this one: it
-   runs from the run's opening. The mechanism is the loop entry's concrete
-   signature, deferred per `weaver-harness-Spec` section 6.2 and listed in
-   that Spec's section 9, and this document records the difference rather
+   runs from the run's opening (`weaver-harness-Spec` section 6.2), and this
+   document records the difference rather
    than inventing a lifecycle event for it, a declared trigger nothing
    raises being the empty joint apex section 9 refuses. **The seat's second
    criterion landed 2026-08-31 in section 6.2**, this loop having been the

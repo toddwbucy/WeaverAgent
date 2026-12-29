@@ -3775,8 +3775,8 @@ caller rather than a message to record**, and it refuses on the same reasoning t
 tool-result door refuses in the message door: a door that writes what it was not built
 for launders a bad line into a record that looks well formed. **It judges the four rules
 of `weaver-types-Spec` section 5 itself**, the role, each block's licence, a message
-carrying nothing and a text block carrying no text, the `Seeding` run's door as much as
-any: an empty prefix is the empty turn by another route. **The system-only
+carrying nothing and a text block carrying no text, in the `Seeding` run that writes the
+prompt: an empty prefix is the empty turn by another route. **The system-only
 rule has no exception**: the record restore of issue #432, which wrote a restored
 conversation through this door as `message.restored`, retires with the operator's
 rulings of 2026-10-02 on #58, and a restoring load seats the identity alone, per section
@@ -4065,9 +4065,8 @@ preload is what arrived owed an answer, the certification is the answer it
 is owed, and no frame ever grants this seat because no Gate exists to carry
 one. The two criteria partition by binding and neither widens the other: a
 serving seat still waits on the frame and nothing else, and a diagnostic
-seat runs from the opening and takes no frame ever. The loop entry's
-concrete signature is the frameless form of the serving entry, listed with
-section 9's satellites, and the entered-state wait under this binding spans
+seat runs from the opening and takes no frame ever. Its entry is the
+frameless form of the serving entry, and the entered-state wait under this binding spans
 the coordination listener and the decode channel alone, the gate channel
 having no end to poll.
 

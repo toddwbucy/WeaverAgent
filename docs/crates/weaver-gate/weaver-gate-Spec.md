@@ -992,8 +992,7 @@ response per the world contract. `refused` carrying `reason`, the answer a
 line earns when it does not parse as the request this paragraph fixes. The
 harness renders every one of them, per its guarantee in
 `weaver-harness-gate-contract` section 4, and their Rust representation is
-the wiring act's satellite, no floor type minted ahead of the loop entry's
-signature.
+the harness's own.
 
 What the merged contracts fixed before this act still binds: the relay reads
 no content, and a line that does not parse is refused by the harness with
@@ -1481,9 +1480,10 @@ never answers an execution it cannot contain**: a failed write of
 `tools/cgroup.kill`, or a `tools/` not empty within the bound, ends this crate
 with the execution unanswered, so the harness meets the gate's death and
 closes the execution itself, as `weaver-admin-Spec` section 6.1 says. **Nor does it wait
-past the call's deadline to deliver**: where the channel takes no answer before the
-containment deadline, this crate writes one `bounded_nondelivery` line to standard
-error, naming the exchange and what was undelivered, and exits as failed.
+past the containment bound to deliver the answer of a call that ran**: where the channel
+takes no answer by then, this crate writes one `bounded_nondelivery` line to standard
+error, naming the exchange and what was undelivered, and exits as failed. An answer for a
+call of which nothing ran holds no such bound, and waits for the channel.
 
 **The shell starts in the uid's home with `HOME`, `PATH` and `TMPDIR` and no other variable.**
 This crate runs with the agent's environment, per `weaver-harness-Spec` section 2.2

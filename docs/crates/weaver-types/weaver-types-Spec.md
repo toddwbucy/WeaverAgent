@@ -479,12 +479,13 @@ and no text block of it is empty. A prefix that broke one would stand in the dec
 context where the record cannot show it, the condition `weaver-harness-PRD` section 5's
 fifth case exists to report, filed from the field as issue #369.
 
-**The harness's identity door judges them**, in a `Seeding` run and in a load alike, and
-writes `message.system` or refuses (`weaver-harness-Spec` section 6,
-`harness-identity-door-writes-system-only`). It is the one place an identity message is
-written, and the parse judges nothing of it, since no declaration reaches it. This crate
-keeps the same four rules as `check_identity_roles`, which names the message and the block
-at fault. Its tests alone call it.
+**The harness's identity door judges them where the prompt is written**, in the `Seeding`
+run, and writes `message.system` or refuses (`weaver-harness-Spec` section 6,
+`harness-identity-door-writes-system-only`). A load writes no identity message and judges
+none again: it seats what the member answers, and the member answers what that door wrote.
+The parse judges nothing of it, since no declaration reaches it. This crate keeps the
+same four rules as `check_identity_roles`, which names the message and the block at
+fault. Its tests alone call it.
 
 ```graph
 node: types-identity-role-is-system
@@ -638,8 +639,9 @@ so a declaration carrying it refuses `UnknownField` naming `turn-context`, as
 `[restore]` does. Until that act it still parses, `continuous` or `independent`, a value
 outside the two or one that is not a string refusing `BadValue` naming `turn-context`;
 admin still resolves it onto the enter, `continuous` where the declaration is silent,
-and the `load` event still names it (`weaver-trace-Spec` section 3), but no harness
-behaviour follows from it.
+and the `load` event still names it (`weaver-trace-Spec` section 3). One harness
+behaviour still follows from it: where it reads `independent`, every context is cut
+before the wind-down's turn (`weaver-harness-Spec` section 6).
 
 ```graph
 node: types-required-field-refuses
@@ -4485,21 +4487,6 @@ an append's table, a key that is not one `integer` column, a missing `event_run`
 left uncopied, a column copied twice, an empty path or segment, and an election with
 `carried` past 8192 bytes each refuse naming its place. Watched to fail when each check is removed
 from the parse.
-
-**Enforced by a perturbation-verified test at the parse.** Section 2's rule
-that every identity message carries `role: system` is a `BadValue` naming
-`identity.<n>.role`, beside the empty-device-list check. The test declares
-each of the three refused roles in turn and watches the parse refuse, and it
-is watched to fail when the call is removed from `parse` - which is not a
-hypothetical state but the one that produced the cross-precision deposit of
-2026-08-25, a run whose prefix named the agent and whose record never said so.
-
-**This entry read "enforced by nothing today" for two days**, carrying its
-date and its reason, because the instrument was withheld on an experimental
-ground rather than a technical one. It is recorded here rather than quietly
-overwritten: an unenforced rule that no section admits is indistinguishable
-from an enforced one, and the corpus is better served by a reader being able
-to see that the gap was known and named while it stood.
 
 **Which invariant each claim serves, and why most serve none.** Seven of the twenty
 carry a `grounds` edge, five to `axiom-floor-is-vocabulary-behavior-is-socket` and two

@@ -3016,10 +3016,11 @@ from: weaver-trace
 to: trace-holds-no-recording-level
 ```
 
-**No drawn vocabulary crosses this seam into this crate**, which is what keeps the
+**No drawn vocabulary crosses this seam into this crate as a type**, which is what keeps the
 no-internal-dependency rule of section 1 free of an H4 question.
-`weaver-harness-trace-contract`'s `weaver-types` clause is empty: the recorder
-receives events and never reads the operator's declaration. An earlier draft of
+`weaver-harness-trace-contract`'s `weaver-types` clause names five shapes, and each reaches
+this crate as bytes the harness rendered, spliced and never read. The recorder receives
+events and never reads the operator's declaration. An earlier draft of
 this Spec reported the contract's owed-policy sentence as a residue needing its own
 act, and the ruling dissolved the subject instead.
 

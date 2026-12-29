@@ -223,9 +223,9 @@ The crossing delivers and does not clock. A response returning through this sock
 belongs to a turn already closed in the record, per `basic-inference-loop` section 4,
 so a client that never receives its line has lost a delivery and not a turn.
 
-**One line in and one line out is the resting shape, and streaming is deferred.** The
-token workflow rules streaming, partial output, and whatever else elaborates the
-response path, as extensions to this page rather than replacements of it.
+**One line in and one line out is the resting shape, and streaming is deferred.**
+Streaming, partial output, and whatever else elaborates the response path arrive when a
+client needs them, as extensions to this page rather than replacements of it.
 
 ## 4. Ordering
 

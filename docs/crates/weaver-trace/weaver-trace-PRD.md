@@ -842,9 +842,8 @@ here would have broken.
 Six of the fifteen kinds the set held at the time carried no chartered
 shape, and this subsection settles four of them on the token workflow's
 acts of 2026-08-02: `fault` and the three `model.*` kinds. **The fifteen is
-the count of that date and not of this document**, the set standing at
-twenty since the elision joined it. The tool bracket's two came with the tool workflow
-and are stated at the end of this subsection. What follows is content
+the count of that date and not of this document**. The tool bracket's two came with
+the tool workflow and are stated at the end of this subsection. What follows is content
 and its obligations, which is this document's level. How any of it is
 represented is the Spec's.
 

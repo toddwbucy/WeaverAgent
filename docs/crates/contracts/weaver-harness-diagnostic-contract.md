@@ -283,5 +283,5 @@ re-feed whose answer reports an unrecovered call, confirming the record carries
 `model.unrecovered_call` for it.
 
 **The null replay of `weaver-diagnostic-PRD` section 4 is what certifies the
-mechanism**, and it is owed behind this contract's own Spec rather than
-asserted here.
+mechanism**. It has run, live on 2026-12-28 (`weaver-diagnostic-Spec`), and is
+a run rather than a property asserted here.

@@ -66,9 +66,10 @@ crate defines, and this contract does not redefine them. The harness draws it. T
 recorder does not, because those five payloads are opaque to it per `weaver-trace-PRD`
 section 3, so this name crosses the seam in one direction only.
 
-**From `weaver-types`.** Four shapes the harness renders and the recorder splices without
+**From `weaver-types`.** Five shapes the harness renders and the recorder splices without
 reading: `fault-report` on `fault`, `refusal-record` on `refusal`, the admin act record
-on `admin.act`, and the tool's outcome on `tool.call.completed`. The first two are nodes
+on `admin.act`, the unrecovered call's report on `model.unrecovered_call`, and the tool's
+outcome on `tool.call.completed`. The first two are nodes
 of that charter and are drawn below. The recorder receives events and never reads the
 operator's declaration, no field of which crosses this seam.
 
